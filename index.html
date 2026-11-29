@@ -752,6 +752,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
    (#402, #406, #407, #408, #409, #434). Universal cards is the only
    layout that consistently works for all renders. */
 @media(max-width:699px){.modal{max-width:none!important}}
+/* The training editor opened from the sign link (29/11/2026, Michael: "on the computer it looks like a phone"): full width on desktop. */
+@media(min-width:1000px){#m-tbt{max-width:960px}}
 @media(min-width:700px){
   .main{max-width:900px;margin:0 auto}
   .kgrid{grid-template-columns:repeat(4,1fr)}
