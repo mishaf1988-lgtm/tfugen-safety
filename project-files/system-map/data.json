@@ -958,7 +958,7 @@
    "reports": false
   },
   {
-   "id": "trig_01LMMWfscWqWfcd4ESwhVWUY",
+   "id": "trig_0189orsvZPXokzA4ccSRuAzW",
    "zone": "routines",
    "name": "משרד הסוכנים",
    "what": "משרד הסוכנים: עדכון בוקר",
@@ -1010,7 +1010,7 @@
    "reports": true
   },
   {
-   "id": "trig_01FPNTnqwBvQQMACVkeTsnWA",
+   "id": "trig_01HzE9nRWiFrUxcmr3Sjezye",
    "zone": "routines",
    "name": "בודק לתור המשימות למחשב",
    "what": "",
@@ -1026,7 +1026,7 @@
    "reports": true
   },
   {
-   "id": "trig_019h5UHA5QTPKSa4DtxsKp3k",
+   "id": "trig_018aECHaULLAV7Ga4aCvdpbn",
    "zone": "routines",
    "name": "בדיקת הניסוי השבועית",
    "what": "",
