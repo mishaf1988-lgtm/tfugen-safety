@@ -12663,6 +12663,10 @@ function svTbt(send){
   var nSig=editId?_tbtReads(editId):0;
   if(nSig&&old&&(old.title!==title||(old.body||null)!==body||(old.body_ar||null)!==tr.body_ar||(old.body_ru||null)!==tr.body_ru||(old.body_am||null)!==tr.body_am||(old.file_url||null)!==file||(old.video_url||null)!==video)&&!confirm('\u05db\u05d1\u05e8 \u05d7\u05ea\u05de\u05d5 \u05e2\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05d6\u05d5 '+nSig+' \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd, \u05e2\u05dc \u05d4\u05d8\u05e7\u05e1\u05d8 \u05d4\u05e7\u05d5\u05d3\u05dd. \u05e9\u05d9\u05e0\u05d5\u05d9 \u05d9\u05e6\u05d9\u05d2 \u05d0\u05ea \u05d4\u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05e9\u05dc\u05d4\u05dd \u05dc\u05d9\u05d3 \u05d8\u05e7\u05e1\u05d8 \u05e9\u05dc\u05d0 \u05e8\u05d0\u05d5. \u05e2\u05d3\u05d9\u05e3 \u05dc\u05d9\u05e6\u05d5\u05e8 \u05d4\u05d3\u05e8\u05db\u05d4 \u05d7\u05d3\u05e9\u05d4.\n\u05dc\u05e9\u05de\u05d5\u05e8 \u05d0\u05ea \u05d4\u05e9\u05d9\u05e0\u05d5\u05d9 \u05d1\u05db\u05dc \u05d6\u05d0\u05ea?'))return;
   var r={id:editId||gid(),d:gv('tbt-d')||null,title:title,body:body,body_ar:tr.body_ar,body_ru:tr.body_ru,body_am:tr.body_am,file_url:file,trainer:trainer,trainer_qual:trainerQ,video_url:video,quiz:quiz,kind:(g('tbt-kind')&&g('tbt-kind').value)||null,dur:gv('tbt-dur')||null,mail_cc:gv('tbt-cc')||null,dept:gv('tbt-dept')||null,s:pub?_TBT_PUB:_TBT_DRAFT,ts:new Date().toISOString()};
+  // Opened from the sign link: a complete draft is offered for publishing in the same save (the trainer just signed).
+  var _sgEff=gv('tbt-eff-ok-f'),_sgR=Object.assign({},r,{subjects:_tbtSubjects(),eff_ok:_sgEff==='1'?true:_sgEff==='0'?false:null,trainer_signed_at:old&&old.trainer_signed_at});
+  var _sgOk=!pub&&editId&&_tbtSignId===editId&&trainer&&trainerQ&&(!_tbtTyped(r.kind)||!_tbtTypedMissing(_sgR,_tbtSigDrawn).length);
+  if(_sgOk&&confirm('\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05de\u05dc\u05d0\u05d4 \u05d5\u05d7\u05ea\u05d5\u05de\u05d4. \u05dc\u05e4\u05e8\u05e1\u05dd \u05d0\u05d5\u05ea\u05d4 \u05e2\u05db\u05e9\u05d9\u05d5 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd?\n(\u05d1\u05d9\u05d8\u05d5\u05dc = \u05dc\u05e9\u05de\u05d5\u05e8 \u05db\u05d8\u05d9\u05d5\u05d8\u05d4)')){pub=true;send=1;r.s=_TBT_PUB;}
   if(!_svEditId('toolbox_talks'))r.created_by=(typeof _currentUser!=='undefined'&&_currentUser&&_currentUser.username)||null;
   if(_tbtTyped(r.kind)){
     var effOk=gv('tbt-eff-ok-f');
@@ -12935,7 +12939,7 @@ var _tbtTrSrc=null,_tbtTrRun=0;
 // Each opening of the form starts afresh: a translation still running for the
 // talk that was open before must not land in this one (checker, 03/10/2026).
 function _tbtTrReset(){
-  _tbtTrSrc=null;_tbtTrRun++;
+  _tbtTrSrc=null;_tbtTrRun++;_tbtSignId=null;
   var b=g('tbt-tr-btn');if(b&&b.dataset.label){b.disabled=false;b.textContent=b.dataset.label;}
   // Every opening fills these from the record or starts them empty: a video or questions left
   // from the talk opened before must not ride into a new one.
@@ -13474,6 +13478,20 @@ function tbtWhoPrint(){
   w.document.close();
   // Print once the signatures are in (or after 5 seconds): an empty box on paper is no evidence.
   var t0=Date.now();(function wait(){var im=Array.prototype.slice.call(w.document.images||[]);if(Date.now()-t0<5000&&im.some(function(x){return !x.complete;})){setTimeout(wait,200);return;}try{if(w._tryPrint)w._tryPrint(w.document.getElementById('tbt-pb'));else w.print();}catch(e){}})();
+}
+// Sign link (29/11/2026, Michael on WhatsApp: "do it: sign link"): #sign-tbt-<id> (routine-db op talk_sign_link) opens a
+// draft's editor on the trainer fields; saving it there, when nothing is missing, offers to publish at once, and the
+// publish shows the workers' link and QR (svTbt send). A published talk opens its card instead.
+var _tbtSignId=null;
+function tbtSignOpen(id){
+  var r=(DB.toolbox_talks||[]).filter(function(x){return x.id===id;})[0];
+  if(!r)return false;
+  if(_viewOnly()){_viewBlock();return true;}
+  if(r.s===_TBT_PUB){if(typeof showView==='function')showView('toolbox_talks',id);toast('\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05db\u05d1\u05e8 \u05e4\u05d5\u05e8\u05e1\u05de\u05d4');return true;}
+  _genEdit('toolbox_talks',id);_tbtSignId=id;
+  setTimeout(function(){var el=g('tbt-trainer');if(!el)return;try{el.scrollIntoView({block:'center'});}catch(e){}if(!el.value)try{el.focus();}catch(e){}},350);
+  toast('\u05dc\u05de\u05dc\u05d0 \u05de\u05d3\u05e8\u05d9\u05da \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea, \u05dc\u05d7\u05ea\u05d5\u05dd \u05dc\u05de\u05d8\u05d4 \u05d5\u05dc\u05e9\u05de\u05d5\u05e8. \u05d0\u05d7\u05e8\u05d9 \u05d4\u05e9\u05de\u05d9\u05e8\u05d4: \u05e4\u05e8\u05e1\u05d5\u05dd');
+  return true;
 }
 function tbtPublish(id){
   if(_viewOnly()){_viewBlock();return;}
@@ -28626,6 +28644,15 @@ function _photoPickBtn(fn){return '<button type="button" class="btn btn-s" style
     if(p)setTimeout(function(){
       try{
         var m=p.match(/^view-([a-z_]+)-(.+)$/);
+        var sg=p.match(/^sign-tbt-(.+)$/);
+        if(sg){
+          var sid='';try{sid=decodeURIComponent(sg[1]);}catch(e){sid=sg[1];}
+          var sTry=function(n){
+            if(typeof tbtSignOpen==='function'&&tbtSignOpen(sid)){try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}return;}
+            if(n>0)setTimeout(function(){sTry(n-1);},400);else toast('\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05de\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05de\u05e1\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea');
+          };
+          sTry(25);return;
+        }
         if(m&&typeof showView==='function'){
           // Wait briefly so DB has loaded
           var attempt=function(tries){
