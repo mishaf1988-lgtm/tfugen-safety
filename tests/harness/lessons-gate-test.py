@@ -108,6 +108,8 @@ check('an empty refute line: blocked', not raw('Codes screen', R + 'סקירה: 
 # 28/11/2026: the refute line must name a run or say there was no confirmed finding
 check('refute line with a real run in node: ok', raw('Codes screen', R + 'סקירה: סוכן נפרד בדק\nהפרכה: הורצה קלט עוין ב-node, נמצא נתיב אחד ותוקן', ['functions/api/codes.js']))
 check('refute line that only says "held": blocked (28/11/2026)', not raw('Codes screen', R + 'סקירה: סוכן נפרד בדק\nהפרכה: הכול החזיק, נבדק בעיון', ['functions/api/codes.js']))
+check('refute line that says nothing ran: blocked (29/11/2026)', not raw('Codes screen', R + 'סקירה: סוכן נפרד בדק\nהפרכה: לא הורצה שום הרצה, הכול נראה תקין', ['functions/api/codes.js']) and not raw('Codes screen', R + 'סקירה: סוכן נפרד בדק\nrefute: did not run anything, looks fine', ['functions/api/codes.js']))
+check('refute line with a real run and a "no further run" clause: passes (29/11/2026)', all(raw('Codes screen', R + 'סקירה: סוכן נפרד בדק\n' + t, ['functions/api/codes.js']) for t in ['הפרכה: הורצו 5 קלטים עוינים ב-node, לא הורצה שום בדיקה נוספת על הנתיב הישן', 'refute: ran node with hostile input; did not run in prod']))
 check('refute line "no confirmed finding" still ok', raw('Codes screen', R + 'סקירה: סוכן נפרד בדק\nהפרכה: אין ממצא מאושר', ['functions/api/codes.js']))
 check('an ordinary server file: no review needed', raw('Morning brief', R, ['functions/api/wa-morning.js']))
 R0 = 'רטרו: אין\nskill: אין\n'

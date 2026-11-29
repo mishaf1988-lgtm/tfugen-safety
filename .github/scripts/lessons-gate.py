@@ -123,6 +123,8 @@ REFUTE = re.compile(r"^\s*(refute|הפרכה)\s*:\s*(\S.{4,})$", re.I | re.M)
 # (hostile input in node, a command, a test) or says there was no confirmed finding to disprove; a line that only
 # says "checked" or "held" is not a refutation.
 REFUTE_RUN = re.compile(r"הרצ|הורצ|הרץ|node|\bran\b|\brun\b|executed|אין ממצא מאושר|no confirmed finding", re.I)
+# 29/11/2026 (retro): a line that says there was NO run ("לא הורצה", "did not run") is not a refutation.
+REFUTE_NO_RUN = re.compile(r"לא\s+(?:\S+\s+)?(?:הרצ|הורצ|הרץ)|בלי\s+הרצ|(?:did\s*n.t|not|never|without)\s+(?:\w+\s+)?(?:ran|run|running|executed)|no\s+runs?\b", re.I)
 # 31/10/2026 (Michael: "מאשר", the upgrade ideas after Ponytail; DECISIONS 31/10/2026): a PR that changes server code
 # says what was not checked: skipped tests, an untried path, a risk Michael should know. "מה לא נבדק: אין" is valid.
 UNCHECKED = re.compile(r"^\s*(untested|unchecked|מה לא נבדק)\s*:\s*(\S.*)$", re.I | re.M)
@@ -253,7 +255,7 @@ def _walk(title, body, files):
                        "goes to a fresh agent that tries to disprove it (project-files/security-review.md); add "
                        "'הפרכה: <what held and what was disproved>' or 'הפרכה: אין ממצא מאושר'." % ", ".join(sens))
     m = REFUTE.search(body or "")
-    if sens and m and not REFUTE_RUN.search(m.group(2)):
+    if sens and m and not any(REFUTE_RUN.search(c) and not REFUTE_NO_RUN.search(c) for c in re.split(r"[,;.]", m.group(2))):
         yield ("the 'הפרכה:' line does not say a run happened. Name what was run (hostile input in node, a command, a test) "
                "and what it proved, or write 'הפרכה: אין ממצא מאושר' (tfugen-adversarial-run).")
     if any(f.startswith(UNCHECKED_DIRS) for f in files) and not UNCHECKED.search(body or ""):
