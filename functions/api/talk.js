@@ -854,11 +854,14 @@ export function page(title, inner, tone, status, nonce, lang) {
   const color = tone === 'ok' ? '#15803d' : tone === 'err' ? '#cc1f1f' : '#1e3a8a';
   const html = '<!doctype html><html lang="' + langOf(lang) + '" dir="' + L.dir + '"><head><meta charset="UTF-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow">'
-    + '<title>' + esc(title || L.title) + '</title></head>'  // the page's own title, not "weekly training" on every page (15/10/2026)
-    + '<body style="font-family:Arial,Heebo,sans-serif;background:#f5f7fa;margin:0;padding:12px">'
-    + '<div style="background:#fff;border-radius:12px;max-width:560px;margin:0 auto;box-shadow:0 4px 20px rgba(0,0,0,.08);overflow:hidden">'
+    + '<title>' + esc(title || L.title) + '</title>'  // the page's own title, not "weekly training" on every page (15/10/2026)
+    // Desktop gets the full width (29/11/2026, Michael on WhatsApp: "on the computer it looks like a phone"); a phone keeps
+    // the 560px card. Media query only, so nothing changes below 900px.
+    + '<style>@media (min-width:900px){body.tk{padding:24px}.tk-card{max-width:1000px!important}.tk-in{font-size:17px!important;padding:22px 32px!important}}</style></head>'
+    + '<body class="tk" style="font-family:Arial,Heebo,sans-serif;background:#f5f7fa;margin:0;padding:12px">'
+    + '<div class="tk-card" style="background:#fff;border-radius:12px;max-width:560px;margin:0 auto;box-shadow:0 4px 20px rgba(0,0,0,.08);overflow:hidden">'
     + '<div style="background:' + color + ';color:#fff;padding:14px 18px;font-size:18px;font-weight:700">' + esc(title) + '</div>'
-    + '<div style="padding:16px 18px;font-size:16px;line-height:1.7;color:#1f2937">' + inner + '</div>'
+    + '<div class="tk-in" style="padding:16px 18px;font-size:16px;line-height:1.7;color:#1f2937">' + inner + '</div>'
     + '<div dir="rtl" style="padding:10px 18px;background:#f9fafb;font-size:11px;color:#9ca3af">' + SITE.company + ' - \u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea</div>'
     + '</div></body></html>';
   return new Response(html, { status: status || 200, headers: headers(nonce) });
