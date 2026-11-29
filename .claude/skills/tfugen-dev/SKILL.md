@@ -22,6 +22,7 @@ description: Use when developing features for the TFUGEN Safety Management Syste
 - **חובה** לכתוב עברית כ-`\uXXXX` ולא כתווים גולמיים
 - דוגמה: `'\u05e7\u05e8\u05d9\u05d8\u05d9'` במקום `'קריטי'`
 - המר עברית ב-JS/HTML inline strings. הערות רגילות יכולות להישאר.
+- **כלי Edit עלול לפענח `\uXXXX` ל-UTF-8 גולמי** (29/11/2026, PR 3234: בלוק של 120 שורות ב-`routine-db.js` נכנס כעברית גולמית). אחרי Edit עם `\u` בקוד: `grep` על עברית בטווח שנערך; קוד ארוך עם עברית: לכתוב לקובץ ב-scratchpad (Write שומר את ה-`\u`) ולהכניס בסקריפט python.
 - סקריפט המרה: `node -e "console.log([...'טקסט'].map(c=>'\\\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')).join(''))"`
 - **אימוג'י שברירת המחדל שלו טקסט** (🗑 🖨 👁 🌡 🗣) בכפתור: תמיד עם `\ufe0f` אחריו (`'\ud83d\uddd1\ufe0f'` או `&#128465;&#65039;`). בלעדיו כרום במחשב מצייר סמל טקסט בצבע הכפתור, והטלפון אימוג'י צבעוני. נאכף ב-`emoji-presentation-test.py` (14/10/2026, BACKLOG 13.22).
 
