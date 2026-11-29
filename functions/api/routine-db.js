@@ -4948,6 +4948,8 @@ async function routineDbHandle(context) {
       const at = await accessToken(env);
       const d = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + (OD_ROOT + TALK_VID_DIR + '/' + c.video).split('/').filter(Boolean).map(encodeURIComponent).join('/') + ':/content', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(60000) });
       if (!d.ok) return jsonResp({ ok: false, error: d.status === 404 ? 'video not found in ' + TALK_VID_DIR : 'video read ' + d.status }, 200, {});
+      // security review 29/11/2026: stop on the declared size before reading the file into the Worker's memory
+      if (Number(d.headers.get('content-length') || 0) > TALK_VID_MAX) return jsonResp({ ok: false, error: 'video size ' + d.headers.get('content-length') + ' (max ' + TALK_VID_MAX + ')' }, 200, {});
       const buf = new Uint8Array(await d.arrayBuffer());
       if (!buf.length || buf.length > TALK_VID_MAX) return jsonResp({ ok: false, error: 'video size ' + buf.length + ' (max ' + TALK_VID_MAX + ')' }, 200, {});
       // an MP4 starts with a box whose type is "ftyp" at byte 4

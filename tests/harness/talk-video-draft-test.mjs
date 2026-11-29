@@ -83,6 +83,10 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   video = new Uint8Array(TALK_VID_MAX + 1); video.set([0, 0, 0, 32, 0x66, 0x74, 0x79, 0x70]); calls = [];
   r = await call(GOOD);
   check('over 50MB: error, nothing written', !r.json.ok && /size/.test(r.json.error) && !writes().length, r.json);
+  { const real = globalThis.fetch; let read = false;
+    globalThis.fetch = async (u, o) => u.startsWith('https://graph.microsoft.com/') ? { ok: true, status: 200, headers: new Headers({ 'content-length': String(TALK_VID_MAX + 1) }), arrayBuffer: async () => { read = true; return MP4().buffer; } } : real(u, o);
+    calls = []; r = await call(GOOD); globalThis.fetch = real;
+    check('declared size over 50MB: stops before reading the file (security review 29/11/2026)', !r.json.ok && /size/.test(r.json.error) && !read && !talks.length, r.json); }
   video = MP4(); upStatus = 500; calls = [];
   r = await call(GOOD);
   check('upload failed: error, no row', !r.json.ok && /upload/.test(r.json.error) && !talks.length, r.json);
