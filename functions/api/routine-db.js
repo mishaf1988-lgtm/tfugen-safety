@@ -801,6 +801,36 @@ export const NOT_KEYBOARD = /[\u2014\u2013\u2012\u05be\u2010\u2212\u00ab\u00bb\u
 // Seven digits or more, spaces or dashes between them allowed: an ID number or a phone, never in a talk.
 export const ID_LIKE = /\d(?:[\s-]?\d){6,}/;
 const TALK_HEADING = /^##\s+(.+?)\s*$/;
+// talk_video_draft (29/11/2026, Michael on WhatsApp: "do it: a refresher training" - a digital annual refresher: the
+// worker opens a link, watches the video, answers up to 5 questions and signs with his ID; the signature goes into
+// the signed 08.01). Pure check of the request: the draft row's fields, or { error }. Only a draft (s = draft) of
+// kind annual: Michael opens it in the app, names and signs as the trainer, and publishes; nothing reaches a worker
+// before that. The video only from the training decks folder, only .mp4.
+export const TALK_VID_DIR = '11_\u05d4\u05d3\u05e8\u05db\u05d5\u05ea/04_\u05de\u05e6\u05d2\u05d5\u05ea \u05d5\u05d7\u05d5\u05de\u05e8\u05d9 \u05d4\u05d3\u05e8\u05db\u05d4';
+export const TALK_VID_MAX = 50 * 1024 * 1024;  // the app's own upload limit (_TBT_VID_MAX)
+const kbText = (v, min, max) => { const t = String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); return t.length >= min && t.length <= max && !NOT_KEYBOARD.test(t) && !ID_LIKE.test(t) ? t : null; };
+export function talkVideoDraftCheck(b) {
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  if (String(b.why || '').trim().length < 5) return { error: 'why required' };
+  for (const k of Object.keys(b)) if (['op', 'agent', 'why', 'title', 'video', 'quiz', 'subjects'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  const title = kbText(b.title, 3, 120);
+  if (!title) return { error: 'bad title (3-120 keyboard characters, no ID-like digits)' };
+  const video = String(b.video || '');
+  if (!/^[^\/\\\x00-\x1f]{1,150}\.mp4$/i.test(video) || video.indexOf('..') >= 0) return { error: 'bad video: a .mp4 file name in the training decks folder' };
+  if (!Array.isArray(b.quiz) || b.quiz.length < 1 || b.quiz.length > 5) return { error: 'quiz: 1 to 5 questions' };
+  const quiz = [];
+  for (const x of b.quiz) {
+    const q = x && kbText(x.q, 5, 200), a = x && Array.isArray(x.a) && x.a.length === 4 ? x.a.map((v) => kbText(v, 1, 120)) : null;
+    if (!q || !a || a.some((v) => !v) || !(Number.isInteger(x.c) && x.c >= 0 && x.c <= 3) || Object.keys(x).some((k) => ['q', 'a', 'c'].indexOf(k) < 0)) return { error: 'quiz: each {q, a[4], c 0-3}, keyboard text' };
+    quiz.push({ q, a, c: x.c });
+  }
+  let subjects = null;
+  if (b.subjects !== undefined && b.subjects !== null) {
+    subjects = String(b.subjects).replace(/\r/g, '').split('\n').map((l) => kbText(l, 2, 80)).filter(Boolean).slice(0, 10).join('\n');
+    if (!subjects) return { error: 'bad subjects' };
+  }
+  return { title, video, quiz, subjects };
+}
 export function talkFieldApply(row, b, today) {
   if (!row) return { error: 'talk not found' };
   const m = /^w(\d{4})(\d{2})(\d{2})$/.exec(String(row.id || ''));
@@ -4906,6 +4936,32 @@ async function routineDbHandle(context) {
       const got = w.ok ? await w.json() : null;
       if (!Array.isArray(got) || got.length !== 1) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
       return jsonResp({ ok: true, id: rid, link_v: v, text: '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df \u05d1\u05d5\u05d8\u05dc. \u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05e0\u05e9\u05dc\u05d7 \u05dc\u05e4\u05e0\u05d9 \u05db\u05df \u05db\u05d1\u05e8 \u05dc\u05d0 \u05e2\u05d5\u05d1\u05d3.' }, 200, {});
+    }
+    if (body.op === 'talk_video_draft') {
+      const c = talkVideoDraftCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      // One draft per title: a second call (a retry) returns the first, nothing new is written.
+      const ex = await fetch(url + '/rest/v1/toolbox_talks?select=id,s,video_url&created_by=eq.routine&kind=eq.annual&title=eq.' + encodeURIComponent(c.title), { headers: h, signal: tmo(SB_MS) });
+      if (!ex.ok) return jsonResp({ ok: false, error: 'read ' + ex.status }, 200, {});
+      const exRows = await ex.json();
+      if (Array.isArray(exRows) && exRows.length) return jsonResp({ ok: true, exists: true, id: exRows[0].id, s: exRows[0].s }, 200, {});
+      const at = await accessToken(env);
+      const d = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + (OD_ROOT + TALK_VID_DIR + '/' + c.video).split('/').filter(Boolean).map(encodeURIComponent).join('/') + ':/content', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(60000) });
+      if (!d.ok) return jsonResp({ ok: false, error: d.status === 404 ? 'video not found in ' + TALK_VID_DIR : 'video read ' + d.status }, 200, {});
+      const buf = new Uint8Array(await d.arrayBuffer());
+      if (!buf.length || buf.length > TALK_VID_MAX) return jsonResp({ ok: false, error: 'video size ' + buf.length + ' (max ' + TALK_VID_MAX + ')' }, 200, {});
+      // an MP4 starts with a box whose type is "ftyp" at byte 4
+      if (String.fromCharCode(buf[4], buf[5], buf[6], buf[7]) !== 'ftyp') return jsonResp({ ok: false, error: 'not an mp4 file' }, 200, {});
+      const obj = 'talkvid-' + Date.now() + '-annual.mp4';
+      const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: buf, signal: tmo(60000),
+        headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'video/mp4', 'cache-control': 'max-age=31536000' } });
+      if (!up.ok) return jsonResp({ ok: false, error: 'video upload ' + up.status, detail: (await up.text()).slice(0, 200) }, 200, {});
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const id = 'vid-' + today.replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6);
+      const row = { id, d: today, title: c.title, kind: 'annual', s: TALK_DRAFT, video_url: url + '/storage/v1/object/public/incidents-photos/' + obj, quiz: c.quiz, subjects: c.subjects, created_by: 'routine', ts: new Date().toISOString() };
+      const w = await fetch(url + '/rest/v1/toolbox_talks', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(row), signal: tmo(SB_MS) });
+      if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300), video_url: row.video_url }, 200, {});
+      return jsonResp({ ok: true, id, s: TALK_DRAFT, video_url: row.video_url, bytes: buf.length, quiz_n: c.quiz.length }, 200, {});
     }
     if (body.op === 'talk_field') {
       const id = String(body.id === undefined || body.id === null ? '' : body.id);
