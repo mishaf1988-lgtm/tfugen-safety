@@ -20,12 +20,17 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url.startsWith('https://graph.microsoft.com/')) return videoStatus === 200 ? new Response(video, { status: 200 }) : new Response('{}', { status: videoStatus });
   if (url.startsWith(SB + '/storage/v1/object/')) return new Response(upStatus === 200 ? '{"Key":"x"}' : 'no', { status: upStatus });
   if (url.startsWith(SB + '/rest/v1/toolbox_talks')) {
-    if (method === 'POST') { const r = JSON.parse(opt.body); talks.push(r); return new Response(JSON.stringify([r]), { status: 201 }); }
+    if (method === 'POST') { const r = JSON.parse(opt.body); talks.push(r); return new Response(JSON.stringify([{ ...r, ts: r.ts.replace('Z', '+00:00') }]), { status: 201 }); }
     const t = decodeURIComponent((/title=eq\.([^&]*)/.exec(url) || [])[1] || '');
     return new Response(JSON.stringify(talks.filter((x) => x.title === t && x.created_by === 'routine' && x.kind === 'annual')), { status: 200 });
   }
+  if (url.startsWith(SB + '/rest/v1/server_state')) {
+    if (method === 'GET') return new Response(JSON.stringify(made === null ? [] : [{ key: 'talk_made', value: made, updated_at: '2026-11-29T00:00:00Z' }]), { status: 200 });
+    const b = JSON.parse(opt.body); made = Array.isArray(b) ? b[0].value : b.value; return new Response(JSON.stringify([{ key: 'talk_made' }]), { status: 200 });
+  }
   return new Response('[]', { status: 200 });
 };
+let made = null;
 const call = async (body, key = 'k-123') => {
   const r = await onRequest({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body) }), env: ENV });
   return { status: r.status, json: await r.json() };
@@ -68,7 +73,9 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   check('the video copied to the photos bucket under an ascii name, no upsert', up && /\/storage\/v1\/object\/incidents-photos\/talkvid-\d+-annual\.mp4$/.test(up.url) && up.method === 'POST');
   check('video_url = the public form the worker page signs', row.video_url === up.url.replace('/storage/v1/object/', '/storage/v1/object/public/'), row.video_url);
   check('quiz and subjects kept, nothing else', row.quiz.length === 1 && row.quiz[0].c === 1 && row.subjects === GOOD.subjects && Object.keys(row).sort().join() === 'created_by,d,id,kind,quiz,s,subjects,title,ts,video_url', Object.keys(row));
-  check('no PATCH or DELETE anywhere', !calls.some((c) => c.method === 'PATCH' || c.method === 'DELETE'));
+  const rec = JSON.parse(made || '[]');
+  check('recorded for publishing on his request (29/11/2026): id, agent, and the ts string the database returned', rec.length === 1 && rec[0].id === row.id && rec[0].agent === GOOD.agent && rec[0].ts === row.ts.replace('Z', '+00:00'), rec);
+  check('no PATCH of a talk or DELETE anywhere', !calls.some((c) => (c.method === 'PATCH' && c.url.includes('toolbox_talks')) || c.method === 'DELETE'));
 
   console.log('\n4. a second call, and failures');
   calls = [];

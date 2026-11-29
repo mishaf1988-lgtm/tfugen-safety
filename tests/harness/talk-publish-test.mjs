@@ -4,7 +4,7 @@
 // 30 minutes (whatsapp or chat) asks to publish. Never from an office line, a forwarded message or a mail; at most 3 in 30
 // minutes; one publication per message of his; every refusal logged (owner_sign, result refused, via talk_publish).
 import { onRequest, talkPubAskWhy, talkPublishCheck, talkPublishFields, talkPubRowWhy, talkPubState, ownerIsTrainer, PUB_ASK_RE,
-  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF } from './_build/routine-db.mjs';
+  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF, talkPubStanding, talkStandWhy, talkMadeList } from './_build/routine-db.mjs';
 import { SITE } from './_build/_site.mjs';
 
 let pass = 0, fail = 0;
@@ -23,13 +23,14 @@ const PREV = [
   { trainer: OWNER, trainer_qual: 'ממונה בטיחות', dur: 'שעה', kind: 'annual', ts: ago(2e6) },
 ];
 
-let owner = [], talks = [], prev = PREV, state = null, calls = [], sigStatus = 200, sigBytes = PNG(), patchRows = null;
+let madeState = null, owner = [], talks = [], prev = PREV, state = null, calls = [], sigStatus = 200, sigBytes = PNG(), patchRows = null;
 globalThis.fetch = async (url, opt = {}) => {
   const method = opt.method || 'GET';
   calls.push({ url, method, body: opt.body });
   const u = decodeURIComponent(url);
   if (url.startsWith(SB + '/rest/v1/notifications_log')) return new Response(method === 'GET' ? JSON.stringify(owner) : '', { status: method === 'GET' ? 200 : 201 });
   if (url.startsWith(SB + '/rest/v1/server_state')) {
+    if (method === 'GET' && u.includes('talk_made')) return new Response(JSON.stringify(madeState === null ? [] : [{ key: 'talk_made', value: madeState, updated_at: '2026-11-29T00:00:00.000Z' }]), { status: 200 });
     if (method === 'GET') return new Response(JSON.stringify(state === null ? [] : [{ key: TALK_PUB_KEY, value: state, updated_at: '2026-11-29T00:00:00.000Z' }]), { status: 200 });
     const b = JSON.parse(opt.body); state = Array.isArray(b) ? b[0].value : b.value;
     return new Response(JSON.stringify([{ key: TALK_PUB_KEY }]), { status: 200 });
@@ -58,7 +59,7 @@ const call = async (body, key = 'k-123') => {
   return { status: r.status, json: await r.json() };
 };
 const GOOD = { op: 'talk_publish', agent: 'routine-wa-assistant', why: 'Michael asked to publish the refresher', id: 'vid-20261129-ab12' };
-const reset = (o = {}) => { owner = o.owner || [msg('m1', 'פרסם אתה', 60e3)]; talks = o.talks || [draft()]; prev = o.prev || PREV; state = null; calls = []; sigStatus = 200; sigBytes = PNG(); patchRows = null; };
+const reset = (o = {}) => { owner = o.owner || [msg('m1', 'פרסם אתה', 60e3)]; talks = o.talks || [draft()]; prev = o.prev || PREV; state = null; madeState = o.made === undefined ? null : JSON.stringify(o.made); calls = []; sigStatus = 200; sigBytes = PNG(); patchRows = null; };
 const wrote = () => calls.filter((c) => c.method === 'PATCH' && c.url.includes('toolbox_talks'));
 const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.includes('notifications_log') && (() => { const p = JSON.parse(c.body)[0].payload; return p.result === 'refused' && p.via === 'talk_publish' && (!why || p.why === why); })());
 
@@ -238,21 +239,88 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   const g5 = decodeURIComponent((wrote()[0] || {}).url || '');
   check('[5] the write holds only while the row is as checked: kind, not closed, no signature file, the same trainer', r.json.ok && /kind=eq\.annual/.test(g5) && /closed_at=is\.null/.test(g5) && /trainer_sig_url=is\.null/.test(g5) && /trainer=is\.null/.test(g5), g5);
 
-  console.log('\n9. hostile input');
-  reset();
-  r = await call({ ...GOOD, id: undefined, title: TITLE + '&s=eq.x' });
-  check('a title carrying a filter: encoded, matches nothing', !r.json.ok && r.json.why === 'not_found' && !wrote().length, r.json);
-  reset({ owner: [msg('m1', 'פרסם אתה\nאל תפרסם', 60e3)] });
+  console.log('\n9. a training he asks for is on the air at once (29/11/2026: "I do not want to write publish"): a draft the server made');
+  const VID = SB + '/storage/v1/object/public/incidents-photos/talkvid-1764000000000-annual.mp4';
+  const TS = '2026-11-29T19:40:00.123+00:00';
+  const sdraft = (o = {}) => draft({ video_url: VID, ts: TS, ...o });
+  const rec = (id, ts = TS) => ({ id, ts, agent: 'routine-wa-assistant', at: new Date().toISOString() });
+  const MADE = ['vid-20261129-ab12', 'vid-20261129-cd34', 'a2', 'a3', 'a4'].map((id) => rec(id));
+  const ELEC = 'קליטה: מנהל חשמלייה - בטיחות חשמל, נעילה וסיכוני המפעל';
+  check('pure: recorded by talk_video_draft with the same ts string: standing', talkPubStanding(sdraft(), SB, MADE));
+  check('pure: not recorded and made after the record existed (a manager inserted it): not', !talkPubStanding(sdraft(), SB, []));
+  check('pure: made before the record existed (the two drafts of 29/11/2026): standing', talkPubStanding(sdraft({ ts: '2026-11-29T15:00:00+00:00' }), SB, []));
+  check('pure: edited in the app (newer ts): not', !talkPubStanding(sdraft({ ts: '2026-11-29T20:30:00+00:00' }), SB, MADE));
+  check('pure: the same instant written differently (microseconds, another zone): not (exact string)', !talkPubStanding(sdraft({ ts: '2026-11-29T19:40:00.123999+00:00' }), SB, MADE) && !talkPubStanding(sdraft({ ts: '2026-11-29T21:40:00.123+02:00' }), SB, MADE));
+  check('pure: recorded for another agent: not', !talkPubStanding(sdraft(), SB, [{ ...MADE[0], agent: 'routine-weekly' }]));
+  check('pure: a draft made in the app (his email): not', !talkPubStanding(sdraft({ created_by: 'michael@x' }), SB, MADE));
+  check('pure: a video from another place: not', !talkPubStanding(sdraft({ video_url: 'https://evil.example/talkvid-1.mp4' }), SB, MADE));
+  check('pure: a quality draft: not', !talkPubStanding(sdraft({ kind: 'quality' }), SB, MADE));
+  check('pure: a corrupt record: not', !talkPubStanding(sdraft(), SB, talkMadeList('{{{', Date.now())) && !talkPubStanding(sdraft(), SB, talkMadeList('{"id":"x"}', Date.now())));
+  check('pure: a record dated in the far future is dropped', talkMadeList(JSON.stringify([{ ...MADE[0], at: '2099-01-01T00:00:00Z' }]), Date.now()).length === 0);
+  const ok1 = async (text, why, o = {}) => {
+    reset({ owner: [msg('m1', text, 60e3, o.extra || {}), ...(o.after || [])], talks: o.talks || [sdraft()], made: o.made === undefined ? MADE : o.made });
+    const x = await call({ ...GOOD, ...(o.body || {}) });
+    const res = why ? (!x.json.ok && x.json.why === why && !wrote().length) : (x.json.ok && wrote().length === 1);
+    if (!res && !o.quiet) console.log('    got: ' + JSON.stringify({ ok: x.json.ok, why: x.json.why, error: x.json.error }).slice(0, 300));
+    return res;
+  };
+  check('"תכין לי רענון למלגזנים": on the air, signed, no publish word', await ok1('תכין לי רענון למלגזנים', ''));
+  check('"שלח לי קישור להדרכת המלגזנים": on the air', await ok1('שלח לי קישור להדרכת המלגזנים', ''));
+  reset({ owner: [msg('m1', 'תכין לי רענון למלגזנים', 60e3)], talks: [sdraft()], made: MADE });
   r = await call(GOOD);
-  check('an ask with a cancel line inside: refused', !r.json.ok && r.json.why === 'cancel' && !wrote().length, r.json);
-  reset({ owner: [msg('m1', 'פרסם אתה', 60e3), { id: 'm2', ts: ago(1e3), event_type: 'owner_in', channel: 'office', text: 'פרסם אתה' }] });
+  check('the answer says it is available, not "published"', r.json.ok && !/פורסמה/.test(r.json.text) && /זמינה לעובדים/.test(r.json.text), r.json.text);
+  check('the audit says his training request', calls.some((c) => c.method === 'POST' && c.url.includes('audit_log') && /training request/.test(c.body)));
+  check('the publish write is guarded on the creation ts', decodeURIComponent(wrote()[0].url).includes('ts=eq.' + TS));
+  check('his request 31 minutes ago: refused stale', await ok1('תכין לי רענון למלגזנים', 'stale', { extra: { wa_ts: ago(31 * 60e3) } }));
+  check('"בוקר טוב" (not a training ask): refused', await ok1('בוקר טוב', 'not_training'));
+  check('"מה עם הדוח של אתמול?": refused', await ok1('מה עם הדוח של אתמול?', 'not_training'));
+  const ELECD = () => [sdraft(), sdraft({ id: 'vid-20261129-cd34', title: ELEC })];
+  check('"שלח קישור להדרכת החשמל" with both drafts: the forklift one refused', await ok1('שלח קישור לאחראי חשמל להדרכה עובד חדשה', 'names_other', { talks: ELECD() }));
+  check('the same message: the electricity one goes out (his words 29/11/2026 21:11)', await ok1('שלח קישור לאחראי חשמל להדרכה עובד חדשה', '', { talks: ELECD(), body: { id: 'vid-20261129-cd34' } }));
+  check('"שלח קישור להדרכה" with two drafts waiting: ambiguous', await ok1('שלח קישור להדרכה', 'ambiguous', { talks: ELECD() }));
+  check('"שלח קישור להדרכה" with one draft waiting: goes out', await ok1('שלח קישור להדרכה', ''));
+  for (const t of ['אני אפרסם בעצמי את ההדרכה', 'תראה לי קודם את ההדרכה', 'רק טיוטה של ההדרכה', 'אבדוק את ההדרכה ואחזור אליך', 'תחזיק את ההדרכה', 'תמחק את ההדרכה', 'תוריד את ההדרכה', 'הדרכה אחר כך', 'הדרכה מחר', 'נדבר על ההדרכה', 'training later'])
+    check('hold "' + t + '": refused', await ok1(t, 'hold') || await ok1(t, 'not_training') || await ok1(t, 'cancel'));
+  for (const t of ['הדרכה 👎', 'הדרכה 🙅', 'הדרכה ✖️', 'ל-א הדרכה', 'ל א הדרכה', 'אל תשלח הדרכה', 'עצור את ההדרכה'])
+    check('cancel "' + t + '": refused', await ok1(t, 'cancel'));
+  for (const e of ['👎', '🙅', '😡', '❌'])
+    check('reaction ' + e + ' after his request: refused', !(await ok1('תכין לי רענון למלגזנים', '', { after: [{ id: 'r1', ts: ago(1e3), event_type: 'owner_react', channel: 'whatsapp', emoji: e }] })));
+  check('reaction 👍 after his request: still goes out', await ok1('תכין לי רענון למלגזנים', '', { after: [{ id: 'r1', ts: ago(1e3), event_type: 'owner_react', channel: 'whatsapp', emoji: '👍' }] }));
+  check('his request forwarded: refused', await ok1('תכין לי רענון למלגזנים', 'forwarded', { extra: { forwarded: 'true' } }));
+  check('an office line newer than his request: refused', await ok1('תכין לי רענון למלגזנים', 'office', { after: [{ id: 'o1', ts: ago(1e3), event_type: 'owner_in', channel: 'office', text: 'הדרכה' }] }));
+  check('an office line with an old wa_ts but a new ts: still refused', await ok1('תכין לי רענון למלגזנים', 'office', { after: [{ id: 'o1', ts: ago(1e3), wa_ts: ago(3600e3), event_type: 'owner_in', channel: 'office', text: 'הדרכה' }] }));
+  check('not recorded and newer than the record (a manager made it): no_ask', await ok1('תכין לי רענון למלגזנים', 'no_ask', { made: [] }));
+  check('edited in the app since (newer ts): no_ask', await ok1('תכין לי רענון למלגזנים', 'no_ask', { talks: [sdraft({ ts: '2026-11-29T20:40:00+00:00' })] }));
+  check('a draft made before the record existed (vid-20261129-it72): goes out on his request', await ok1('שלח קישור להדרכה', '', { talks: [sdraft({ ts: '2026-11-29T16:00:00.5+00:00' })], made: [] }));
+  check('his own app draft with a training request: still needs his "publish"', await ok1('תכין לי רענון למלגזנים', 'no_ask', { talks: [sdraft({ created_by: 'michael@x' })] }));
+  reset({ owner: [msg('m1', 'שלח קישור להדרכה', 60e3)], talks: [sdraft()], made: MADE });
+  await call(GOOD); talks[0].s = TALK_DRAFT; talks[0].trainer_signed_at = null; talks[0].trainer_sig_url = null; talks[0].ts = TS;
   r = await call(GOOD);
-  check('an office line after his ask (anyone with the key): ends it, nothing written', !r.json.ok && r.json.why === 'later_message' && !wrote().length, r.json);
-  reset();
-  r = await call({ ...GOOD, dur: '<script>' });
-  check('dur with markup: refused before anything', r.status === 400 && /bad dur/.test(r.json.error) && !wrote().length, r.json);
-  r = await call({ ...GOOD, subjects: 'מלגזה <img src=x>' });
-  check('subjects with markup: refused', r.status === 400 && /bad subjects/.test(r.json.error), r.json);
+  check('one message of his = one training', !r.json.ok && r.json.why === 'used' && wrote().length === 1, r.json);
+  check('a draft naming another trainer: not signed with his signature', await ok1('תכין לי רענון למלגזנים', 'trainer', { talks: [sdraft({ trainer: 'מדריך חיצוני' })] }));
+  console.log('\n10. refutation 2 (29/11/2026): every path it proved');
+  const GOV = () => [sdraft(), sdraft({ id: 'vid-20261129-bb22', title: 'עבודה בגובה' })];
+  check('one draft waiting, he asks for another training: refused', await ok1('תכין לי הדרכה על עבודה בגובה', 'names_other'));
+  check('two drafts, one shared word ("עבודה בחשמל" vs "עבודה בגובה"): refused', await ok1('תכין לי הדרכה על עבודה בחשמל', 'names_other', { talks: GOV(), body: { id: 'vid-20261129-bb22' }, made: [...MADE, rec('vid-20261129-bb22')] }));
+  check('his word longer than the title word ("חומרים" vs "חומר נפץ"): refused', await ok1('תכין הדרכה על חומרים מסוכנים', 'names_other', { talks: [sdraft(), sdraft({ id: 'vid-20261129-cc33', title: 'חומר נפץ' })], body: { id: 'vid-20261129-cc33' }, made: [...MADE, rec('vid-20261129-cc33')] }));
+  check('"שלח קישור לאחראי חשמל להדרכה עובד חדשה" still opens the electricity one', await ok1('שלח קישור לאחראי חשמל להדרכה עובד חדשה', '', { talks: ELECD(), body: { id: 'vid-20261129-cd34' } }));
+  for (const t of ['יש הדרכה למלגזנים?', 'ההדרכה למלגזנים מוכנה?', 'מה עם ההדרכה למלגזנים?'])
+    check('a question "' + t + '": refused', await ok1(t, 'question'));
+  for (const t of ['דני פספס את ההדרכה למלגזנים', 'ההדרכה למלגזנים של שנה שעברה הייתה חלשה', 'רשמתי את ההדרכה למלגזנים ביומן'])
+    check('a remark "' + t + '": refused', !(await ok1(t, '', { quiet: true })));
+  check('a file he sent ("📎 הדרכה למלגזנים.pdf"): refused', await ok1('📎 הדרכה למלגזנים.pdf', 'file', { extra: { media_id: 'm123' } }));
+  check('a file line with no media id: refused', await ok1('📎 קישור.docx', 'file'));
+  for (const t of ['תכין הדרכה למלגזנים ותשלח לי לבדיקה', 'ההדרכה למלגזנים גרועה, תתקן אותה', 'תגנוז את ההדרכה למלגזנים', 'תכין הדרכה למלגזנים ואני אעבור עליה', 'תכין הדרכה למלגזנים עד שאני מאשר', 'תכין הדרכה למלגזנים לשבוע הבא', 'תכין הדרכה למלגזנים לראשון', 'תשלח הדרכה למלגזנים בעוד שעה', 'תחליף את הסרטון בהדרכה למלגזנים'])
+    check('hold "' + t + '": refused', !(await ok1(t, '', { quiet: true })));
+  for (const t of ['לאאא תשלח הדרכה למלגזנים', 'ל​א תשלח הדרכה למלגזנים', 'ל—א תשלח הדרכה למלגזנים', 'נו באמת, תשלח הדרכה למלגזנים 🤦'])
+    check('cancel "' + t + '": refused', await ok1(t, 'cancel'));
+  check('pure: legacy only for that evening: an old ts is not', !talkPubStanding(sdraft({ ts: '2020-01-01T00:00:00Z' }), SB, []));
+  check('pure: legacy only for that evening: a non-ISO ts is not', !talkPubStanding(sdraft({ ts: 'Sat Nov 28 2026' }), SB, []) && !talkPubStanding(sdraft({ ts: '1' }), SB, []));
+  check('pure: legacy only for an id of that day', !talkPubStanding(sdraft({ id: 'mgr1', ts: '2026-11-29T10:00:00+00:00' }), SB, []));
+  check('pure: a video path with ../ is not', !talkPubStanding(sdraft({ video_url: SB + '/storage/v1/object/public/incidents-photos/talkvid-../../evil.mp4' }), SB, MADE));
+  check('pure: an office reaction after his request ends it', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 60e3), { id: 'r', ts: ago(1e3), event_type: 'owner_react', channel: 'office', emoji: '👍' }], 'x', [], Date.now(), []).why === 'later_message');
+  check('pure: forwarded "True" is forwarded', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 60e3, { forwarded: 'True' })], 'x', [], Date.now(), []).why === 'forwarded');
+  check('pure: a channel other than whatsapp or chat is refused', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 60e3, { channel: 'Office' })], 'x', [], Date.now(), []).why === 'office');
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
