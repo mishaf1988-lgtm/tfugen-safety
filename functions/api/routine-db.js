@@ -123,6 +123,10 @@
 //              the file counts when the file at path is byte for byte that WhatsApp file and it was his message right before the ask
 //              (SIGN_MEDIA_MS) or right after it (SIGN_MEDIA_AFTER_MS: the delivery order flips) (signAskFor, signSameAsMedia).
 //              27/11/2026: the ask counts only as his LAST message in the window (the very file right after it excepted).
+//   talk_publish  (29/11/2026, Michael: "publish and sign in my name, only when I ask") {agent: routine-wa-assistant, why, id | title,
+//              dur?, subjects?}: publishes ONE annual / quality draft and signs it as the trainer with his saved signature (the
+//              image sign_now uses), only when his own LAST message of 30 minutes asks to publish (talkPubAskWhy), at most
+//              TALK_PUB_MAX in 30 minutes, one per message of his; audit_log source talk_publish_assistant; returns the workers' link.
 //   dev_request / dev_done  (20/10/2026) {agent, text} a request to development, kept in server_state.dev_inbox;
 //              a new one fires the Routine DEV_TRIGGER at once when DEV_FIRE_TOKEN is set (21/10/2026, devFireText);
 //              {id, note} closes one. devInboxAdd / devInboxDone.
@@ -244,7 +248,7 @@ export { WA_RULES_HASH };
 import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, TTS_MODELS, aiTts } from '../_ocr.js';
 import { stateCas } from '../_cas.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, answerRow } from '../_claudelog.js';
-import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
+import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown } from './hazard-report.js';
@@ -890,6 +894,165 @@ export function talkFieldApply(row, b, today) {
   const after = lines.slice(end);
   const body = lines.slice(0, at + 1).concat(sec, after.length ? [''] : [], after).join('\n');
   return { body, replaced: h >= 0 };
+}
+// talk_publish (29/11/2026, Michael on WhatsApp "\u05e4\u05e8\u05e1\u05dd \u05d0\u05ea\u05d4" on the forklift refresher draft, and in the questionnaire
+// "do it: publish and sign in my name, only when I ask"; changes DECISIONS 29/11/2026 of talk_video_draft only on his own ask):
+// the WhatsApp assistant publishes ONE annual / quality draft and signs it as the trainer with Michael's saved signature
+// (the same image sign_now stamps on PDFs, functions/_sign.js SIGN_BUCKET / SIGN_OBJ), only when his own LAST message of
+// the last TALK_PUB_MS (owner_in, whatsapp or chat; never a line in the office, a forwarded message, a mail or a file) asks to
+// publish, at most TALK_PUB_MAX in that window, one publication per message of his. The row gets what the app writes on
+// publish (index.html svTbt / tbtPublish, talk.js signTrainer): s, trainer, trainer_qual, dur, subjects, eff_*, trainer_sig_url,
+// trainer_signed_at, eff_by. The admin's "reset trainer signature" button in the app undoes the signature as before.
+export const TALK_PUB = '\u05e4\u05d5\u05e8\u05e1\u05de\u05d4';
+export const TALK_PUB_KEY = 'talk_publish', TALK_PUB_MS = 30 * 60e3, TALK_PUB_MAX = 3, TALK_PUB_KINDS = ['annual', 'quality'];
+export const TALK_PUB_SIG_MAX = 2 * 1024 * 1024;
+// the app's default effectiveness line (index.html _TBT_EFF_DEF)
+export const TALK_EFF_DEF = '\u05e0\u05e9\u05d0\u05dc\u05d5 \u05e9\u05d0\u05dc\u05d5\u05ea \u05e2\u05dc \u05e0\u05d5\u05e9\u05d0\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d1\u05e1\u05d9\u05d5\u05dd \u05d4\u05d4\u05d3\u05e8\u05db\u05d4, \u05d5\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e2\u05e0\u05d5 \u05e0\u05db\u05d5\u05df.';
+// Security review and refutation 29/11/2026: only the imperative counts ("publish" / "you will publish"), as the first word of
+// his message (after at most one courtesy word such as "please", "so", "ok"), never the infinitive or the noun ("remind me to
+// publish", "publishing was put off"), and no word that puts it off or makes it a condition (tomorrow, after, remind, need,
+// can, when, if, soon, later).
+const PUB_IMP = ['\u05e4\u05e8\u05e1\u05dd', '\u05ea\u05e4\u05e8\u05e1\u05dd', '\u05d5\u05ea\u05e4\u05e8\u05e1\u05dd', '\u05d5\u05e4\u05e8\u05e1\u05dd', '\u05e4\u05e8\u05e1\u05de\u05d9', '\u05ea\u05e4\u05e8\u05e1\u05de\u05d9', '\u05e4\u05e8\u05e1\u05de\u05d5', '\u05ea\u05e4\u05e8\u05e1\u05de\u05d5'];
+const PUB_LEAD = ['\u05d1\u05d1\u05e7\u05e9\u05d4', '\u05e0\u05d0', '\u05d0\u05d6', '\u05d9\u05d0\u05dc\u05dc\u05d4', '\u05d0\u05d5\u05e7\u05d9\u05d9', '\u05d0\u05d5\u05e7\u05d9', '\u05d8\u05d5\u05d1', '\u05e1\u05d1\u05d1\u05d4', '\u05db\u05df', '\u05de\u05e2\u05d5\u05dc\u05d4', '\u05e2\u05db\u05e9\u05d9\u05d5'];
+const PUB_LATER = ['\u05de\u05d7\u05e8', '\u05d0\u05d7\u05e8\u05d9', '\u05d0\u05d7\u05e8', '\u05e0\u05d3\u05d7\u05d4', '\u05e0\u05d3\u05d7\u05d9\u05ea', '\u05ea\u05d6\u05db\u05d9\u05e8', '\u05ea\u05d6\u05db\u05d9\u05e8\u05d9', '\u05dc\u05d4\u05d6\u05db\u05d9\u05e8', '\u05e6\u05e8\u05d9\u05da', '\u05e6\u05e8\u05d9\u05db\u05d4', '\u05d0\u05e4\u05e9\u05e8', '\u05de\u05ea\u05d9', '\u05db\u05e9\u05d0\u05e0\u05d9', '\u05db\u05e9', '\u05ea\u05db\u05e3', '\u05d1\u05d4\u05de\u05e9\u05da', '\u05d0\u05dd', '\u05d0\u05d5\u05dc\u05d9', '\u05d1\u05e7\u05e8\u05d5\u05d1', '\u05de\u05d7\u05e8\u05ea\u05d9\u05d9\u05dd', '\u05d1\u05e9\u05d1\u05d5\u05e2'];
+// every form of the word (a filler when a message is matched against titles)
+export const PUB_WORD_RE = /^[\u05d5\u05e9\u05d4]?[\u05ea\u05dc]?\u05e4\u05e8\u05e1(?:\u05dd|\u05d5\u05dd|\u05de\u05d9|\u05de\u05d5|\u05de\u05ea)$/;
+const pubWords = (t) => String(t || '').replace(/[\u0591-\u05c7]/g, '').toLowerCase().split(/[^a-z0-9\u05d0-\u05ea]+/).filter(Boolean);
+// Pure: is this text an ask to publish now?
+export function pubAskIs(t) {
+  const w = pubWords(t);
+  const i = w.length > 1 && PUB_LEAD.indexOf(w[0]) >= 0 ? 1 : 0;
+  if (!w.length || PUB_IMP.indexOf(w[i]) < 0) return false;
+  const strip2 = (x) => [x, x.replace(/^[\u05d5\u05e9\u05d4\u05dc\u05d1\u05db\u05de]/, ''), x.replace(/^[\u05d5\u05e9\u05d4\u05dc\u05d1\u05db\u05de]{2}/, '')];
+  return !w.some((x) => strip2(x).some((y) => PUB_LATER.indexOf(y) >= 0));
+}
+// kept for the cheap first look in the handler: any message of his that is an ask
+export const PUB_ASK_RE = { test: (t) => pubAskIs(t) };
+// words of an ask that do not name a training (they would match any title)
+const PUB_FILLER = ['\u05d4\u05d3\u05e8\u05db\u05d4', '\u05d4\u05d3\u05e8\u05db\u05ea', '\u05d4\u05d3\u05e8\u05db\u05d5\u05ea', '\u05e8\u05e2\u05e0\u05d5\u05df', '\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', '\u05e9\u05e0\u05ea\u05d9', '\u05e9\u05e0\u05ea\u05d9\u05ea', '\u05d0\u05d9\u05db\u05d5\u05ea', '\u05d8\u05d9\u05d5\u05d8\u05d4', '\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd', '\u05d0\u05ea\u05d4', '\u05d0\u05d5\u05ea\u05d4', '\u05d0\u05d5\u05ea\u05d5', '\u05d0\u05d5\u05ea\u05df', '\u05d0\u05d5\u05ea\u05dd', '\u05e2\u05db\u05e9\u05d9\u05d5', '\u05de\u05e2\u05db\u05e9\u05d9\u05d5', '\u05d1\u05d1\u05e7\u05e9\u05d4', '\u05d1\u05e9\u05de\u05d9', '\u05ea\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d5\u05dd', '\u05dc\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d9\u05de\u05d4', '\u05de\u05d3\u05e8\u05d9\u05da', '\u05db\u05de\u05d3\u05e8\u05d9\u05da', '\u05e9\u05dc\u05d4', '\u05e9\u05dc\u05d5', '\u05e9\u05dc\u05da', '\u05e9\u05dc\u05e0\u05d5', '\u05d6\u05d0\u05ea', '\u05d4\u05d6\u05d0\u05ea', '\u05d4\u05d6\u05d5', '\u05d4\u05d6\u05d4', '\u05d9\u05d5\u05dd', '\u05d4\u05d9\u05d5\u05dd', '\u05d9\u05d0\u05dc\u05dc\u05d4', '\u05ea\u05d5\u05d3\u05d4', '\u05db\u05d1\u05e8', '\u05d0\u05d7\u05d9', '\u05e1\u05d1\u05d1\u05d4', '\u05d1\u05e9\u05d1\u05d9\u05dc\u05d9', '\u05e9\u05d4\u05db\u05e0\u05ea', '\u05e9\u05d4\u05db\u05e0\u05d5', '\u05e9\u05d1\u05e0\u05d9\u05ea', '\u05e9\u05d9\u05e6\u05e8\u05ea', '\u05e9\u05e9\u05dc\u05d7\u05ea', '\u05d2\u05dd', '\u05d0\u05d5\u05e7\u05d9\u05d9', '\u05d0\u05d5\u05e7\u05d9', '\u05d8\u05d5\u05d1', '\u05de\u05e2\u05d5\u05dc\u05d4'];
+// Pure: the content words of a text (Hebrew of 3+ letters with and without one prefix letter; latin letters and digits of
+// any length, so "5S" counts), fillers and publish words left out.
+export function pubContent(t) {
+  return pubWords(t).filter((w) => /[a-z0-9]/.test(w) || w.length >= 3)
+    .map((w) => (/^[\u05d4\u05d5\u05dc\u05d1\u05de\u05e9][\u05d0-\u05ea]{3,}$/.test(w) ? [w, w.slice(1)] : [w]))
+    .filter((v) => !v.some((x) => PUB_FILLER.indexOf(x) >= 0 || PUB_WORD_RE.test(x)));
+}
+// Pure: { ask, why } as signAskWhy, for publishing. rows = his owner_in / owner_react rows of the window (any order);
+// title = the training asked for; used = ask ids that published already; others = the titles of the OTHER drafts waiting
+// (security review 29/11/2026: one word of the title was enough, and "publish the work at height refresher" published the
+// forklift one). Every content word of his ask must be in this title, and this title must fit it better than any other
+// waiting draft; an ask with no content word only when no other draft waits. why: empty, later_message, no_ask, office,
+// forwarded, stale, same_second, cancel, question, used, no_name, names_other, ambiguous.
+export function talkPubAskWhy(rows, title, used, nowMs, others) {
+  const hayOf = (x) => new Set([].concat(...pubContent(x)));
+  const hay = hayOf(title);
+  const oth = (Array.isArray(others) ? others : []).map(hayOf);
+  const usedSet = new Set(Array.isArray(used) ? used : []);
+  const fwd = (r) => r.forwarded === true || r.forwarded === 'true';
+  const react = (r) => r && (r.event_type === 'owner_react' || (r.emoji !== undefined && r.emoji !== null && r.text === undefined));
+  const clip = (x) => /^\s*\ud83d\udcce/.test(String((x && x.text) || ''));
+  const no = (why) => ({ ask: null, why });
+  const list = (Array.isArray(rows) ? rows : []).filter((r) => r && (!react(r) || signCancels(String(r.emoji || ''))))
+    .map((r, k) => ({ r, k, t: signRowMs(r) })).sort((a, b) => (b.t - a.t) || (a.k - b.k)).map((x) => x.r);
+  if (!list.length) return no('empty');
+  const isAsk = (x) => x && x.id && !react(x) && x.channel !== 'office' && !fwd(x) && !clip(x) && pubAskIs(String(x.text || ''));
+  const r = list[0], t = String((r && r.text) || '');
+  // only his LAST message counts (as sign_now, 27/11/2026): any later message of his ends the ask
+  if (!isAsk(r)) {
+    if (list.slice(1).some(isAsk)) return no('later_message');
+    return no(r && r.channel === 'office' ? 'office' : r && fwd(r) ? 'forwarded' : 'no_ask');
+  }
+  const rw = r.wa_ts ? Date.parse(r.wa_ts) : NaN;
+  if (Number.isFinite(rw) && Number.isFinite(nowMs) && nowMs - rw > TALK_PUB_MS) return no('stale');
+  if (Number.isFinite(rw) && list.some((x) => x !== r && x.wa_ts && Math.floor(Date.parse(x.wa_ts) / 1000) === Math.floor(rw / 1000))) return no('same_second');
+  if (signCancels(t)) return no('cancel');
+  if (SIGN_QUESTION_RE.test(t)) return no('question');
+  if (usedSet.has(r.id)) return no('used');
+  const words = pubContent(t);
+  if (!words.length) return oth.length ? no('no_name') : { ask: r, why: '' };
+  const hit = (h) => words.filter((v) => v.some((x) => h.has(x))).length;
+  if (hit(hay) < words.length) return no('names_other');
+  if (oth.some((h) => hit(h) >= words.length)) return no('ambiguous');
+  return { ask: r, why: '' };
+}
+// Pure: is the trainer exactly the owner (security review 29/11/2026: every word of his name inside "X and <owner>", "not
+// <owner> but X" was enough)? Exactly his name after spaces are evened out, or his name, a comma and a title of at most
+// four words with no comma after it.
+export function ownerIsTrainer(trainer, owner) {
+  const n = (v) => String(v || '').replace(/\s+/g, ' ').trim();
+  const t = n(trainer), o = n(owner);
+  if (!o || !t) return false;
+  if (t === o) return true;
+  if (t.indexOf(o + ',') !== 0 && t.indexOf(o + ' ,') !== 0) return false;
+  const rest = t.slice(t.indexOf(',') + 1).trim();
+  return rest.length >= 2 && rest.indexOf(',') < 0 && rest.split(' ').length <= 4 && !/[<>]/.test(rest);
+}
+// Pure: the request. { id } or { title } (exactly one), dur? and subjects? only to fill what the draft lacks.
+export function talkPublishCheck(b) {
+  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id', 'title', 'dur', 'subjects'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (b.agent !== 'routine-wa-assistant') return { error: 'talk_publish: the WhatsApp assistant only' };
+  if (String(b.why || '').trim().length < 5) return { error: 'why required' };
+  const hasId = b.id !== undefined && b.id !== null && b.id !== '', hasT = b.title !== undefined && b.title !== null && b.title !== '';
+  if (hasId === hasT) return { error: 'give id or title (exactly one)' };
+  if (hasId && !/^[A-Za-z0-9_-]{1,60}$/.test(String(b.id))) return { error: 'bad id' };
+  const title = hasT ? String(b.title).trim() : null;
+  if (hasT && (typeof b.title !== 'string' || title.length < 3 || title.length > 120 || /[\u0000-\u001f\u007f<>]/.test(title))) return { error: 'bad title (3-120 characters, one line)' };
+  let dur = null;
+  if (b.dur !== undefined && b.dur !== null) { dur = kbText(b.dur, 1, 40); if (!dur || /[<>]/.test(dur)) return { error: 'bad dur (1-40 keyboard characters)' }; }
+  let subjects = null;
+  if (b.subjects !== undefined && b.subjects !== null) {
+    subjects = String(b.subjects).replace(/\r/g, '').split('\n').map((l) => kbText(l, 2, 80)).filter(Boolean).slice(0, 10).join('\n');
+    if (!subjects || /[<>]/.test(subjects)) return { error: 'bad subjects' };
+  }
+  return { id: hasId ? String(b.id) : null, title, dur, subjects };
+}
+// Pure: why this row may not be published by the assistant ('' = it may).
+export function talkPubRowWhy(row) {
+  if (!row) return 'not_found';
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(String(row.id || ''))) return 'bad_row_id';
+  if (TALK_PUB_KINDS.indexOf(row.kind) < 0) return 'kind';
+  if (row.s === TALK_PUB) return 'published';
+  if (row.s !== TALK_DRAFT) return 'not_draft';
+  if (typeof row.created_by !== 'string' || !row.created_by.trim()) return 'no_creator';
+  if (row.trainer_signed_at || row.trainer_sig_url) return 'signed';
+  if (row.closed_at) return 'closed';
+  return '';
+}
+// Pure: the fields written on publish, as the app writes them (svTbt for an annual / quality training), or { error, missing }.
+// prev = published talks, newest first: the trainer and qualification of the newest one Michael (owner) was the trainer of,
+// and its duration when the draft and the request have none (index.html _tbtTrainerFill takes the newest trainer).
+export function talkPublishFields(row, prev, c, owner, today, nowIso) {
+  const mine = (Array.isArray(prev) ? prev : []).filter((x) => x && x.kind !== 'contractor' && x.trainer && x.trainer_qual && ownerIsTrainer(x.trainer, owner));
+  const last = mine[0] || null;
+  const lastDur = mine.find((x) => TALK_PUB_KINDS.indexOf(x.kind) >= 0 && x.dur) || null;
+  const trainer = row.trainer && ownerIsTrainer(row.trainer, owner) && row.trainer_qual ? row.trainer : last ? last.trainer : null;
+  const trainer_qual = trainer === row.trainer ? row.trainer_qual : last ? last.trainer_qual : null;
+  // a draft naming someone else as the trainer is not signed with Michael's signature
+  if (row.trainer && !ownerIsTrainer(row.trainer, owner)) return { error: 'the draft names another trainer', missing: [] };
+  const dur = c.dur || row.dur || (lastDur ? lastDur.dur : null);
+  const subjects = row.subjects || c.subjects || null;
+  const m = [];
+  if (!trainer || !trainer_qual) m.push('trainer');
+  if (!dur) m.push('dur');
+  if (!subjects) m.push('subjects');
+  if (m.length) return { error: 'missing: ' + m.join(', '), missing: m };
+  // Effectiveness "yes" is recorded at publish by Michael's decisions of 14/10/2026 and 29/11/2026 (the trainer marks it before
+  // publishing, the date is the training day, the line is the app's default), not by the workers' results. What the draft
+  // already holds (eff_ok, eff_desc, eff_d) is kept; only an empty field is filled.
+  return { fields: { s: TALK_PUB, d: today, trainer, trainer_qual, dur, subjects, eff_req: true, eff_d: row.eff_d || today,
+    eff_desc: row.eff_desc || TALK_EFF_DEF, eff_ok: typeof row.eff_ok === 'boolean' ? row.eff_ok : true, eff_by: trainer, trainer_signed_at: nowIso, ts: nowIso } };
+}
+// Pure: the publications of the window, and whether this ask was used (server_state talk_publish).
+export function talkPubState(raw, nowMs, askId) {
+  let l = []; try { l = JSON.parse(raw || '[]'); } catch (e) { l = []; }
+  l = (Array.isArray(l) ? l : []).filter((x) => x && Date.parse(x.at) >= nowMs - 30 * 864e5).slice(-50);
+  return { list: l, n: l.filter((x) => Date.parse(x.at) >= nowMs - TALK_PUB_MS).length, used: l.some((x) => x.ask === askId) };
+}
+// What Michael reads back (keyboard characters only).
+export function talkPubText(t, f, link) {
+  return '\u05e4\u05d5\u05e8\u05e1\u05de\u05d4 \u05d5\u05e0\u05d7\u05ea\u05de\u05d4 \u05d1\u05e9\u05de\u05da \u05db\u05de\u05d3\u05e8\u05d9\u05da: ' + String(t.title || '') + '. \u05de\u05d3\u05e8\u05d9\u05da: ' + f.trainer + ', ' + f.trainer_qual + '. \u05de\u05e9\u05da: ' + f.dur + '.'
+    + (link ? '\n\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd: ' + link : '')
+    + '\n\u05d4-QR \u05dc\u05d4\u05d3\u05e4\u05e1\u05d4: \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4, \u05de\u05e1\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea, \u05db\u05e4\u05ea\u05d5\u05e8 "\u05e7\u05d9\u05e9\u05d5\u05e8". \u05dc\u05d1\u05d9\u05d8\u05d5\u05dc \u05d4\u05d7\u05ea\u05d9\u05de\u05d4: "\u05d0\u05d9\u05e4\u05d5\u05e1 \u05d7\u05ea\u05d9\u05de\u05ea \u05de\u05d3\u05e8\u05d9\u05da" \u05d1\u05e2\u05e8\u05d9\u05db\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d4.';
 }
 // expiry_set: the tables, the note column of each, and the one extra field it may set.
 // task_add (01/11/2026, Michael in the questionnaire: "\u05d1\u05e6\u05e2: \u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05de\u05d1\u05d5\u05d3\u05e7 \u05d4\u05ea\u05d5\u05e7\u05e3"): the validity checker wrote
@@ -5011,6 +5174,94 @@ async function routineDbHandle(context) {
       let worker_url = null;
       if (info.can_link) { const pt = await makePermToken(env, rows[0].id, rows[0].link_v || 0); worker_url = pt ? talkUrl(pt) : null; }
       return jsonResp({ ok: true, ...info, worker_url, qr: info.can_link ? '\u05d4-QR \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4: \u05de\u05e1\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea, \u05db\u05e4\u05ea\u05d5\u05e8 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4' : null }, 200, {});
+    }
+    if (body.op === 'talk_publish') {
+      // 29/11/2026: the assistant publishes and signs as the trainer in Michael's name, only on his own ask (talkPubAskWhy)
+      const c = talkPublishCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
+      const today = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const logOwner = async (payload) => {
+        try {
+          await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
+            body: JSON.stringify([{ id: 'tp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(),
+              event_type: 'owner_sign', channel: 'server', payload: { via: 'talk_publish', ...payload } }]) });
+        } catch (e) { /* the answer still says it */ }
+      };
+      const refused = async (why, error, status) => {
+        await logOwner({ title: ('talk_publish refused (' + why + '): ' + (c.id || c.title)).slice(0, 120), result: 'refused', why, id: c.id || null });
+        return jsonResp({ ok: false, error, why }, status || 400, {});
+      };
+      // his messages of the window: every message of his counts as a later message, also an office line and a stop reaction
+      const or = await fetch(url + '/rest/v1/notifications_log?select=id,ts,event_type,channel,text:payload->>text,forwarded:payload->>forwarded,media_id:payload->>media_id,emoji:payload->>emoji,wa_ts:payload->>wa_ts&event_type=in.(owner_in,owner_react)&channel=in.(whatsapp,chat,office)&ts=gte.' + encodeURIComponent(new Date(nowMs - TALK_PUB_MS).toISOString()) + '&order=ts.desc&limit=20', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+      const rows = or && or.ok ? await or.json().catch(() => []) : [];
+      if (!(Array.isArray(rows) ? rows : []).some((r) => r && r.event_type === 'owner_in' && r.channel !== 'office' && PUB_ASK_RE.test(String(r.text || '')))) return refused('no_ask', 'talk_publish: no message of Michael in the last 30 minutes asks to publish. Tell him the draft waits for him (or for his "publish")');
+      const sel = 'select=id,title,s,kind,created_by,trainer,trainer_qual,dur,subjects,eff_desc,eff_ok,trainer_signed_at,trainer_sig_url,closed_at,link_v';
+      const tr = await fetch(url + '/rest/v1/toolbox_talks?' + sel + '&' + (c.id ? 'id=eq.' + encodeURIComponent(c.id) : 'title=eq.' + encodeURIComponent(c.title)) + '&limit=3', { headers: h, signal: tmo(SB_MS) });
+      if (!tr.ok) return jsonResp({ ok: false, error: 'read ' + tr.status }, 200, {});
+      const found = await tr.json();
+      if (!Array.isArray(found) || !found.length) return refused('not_found', 'talk_publish: no training with that ' + (c.id ? 'id' : 'exact title'));
+      if (found.length > 1) return refused('ambiguous', 'talk_publish: ' + found.length + ' trainings have that title; give the id');
+      const row = found[0];
+      const rw = talkPubRowWhy(row);
+      if (rw) return refused(rw, 'talk_publish: this training cannot be published by the assistant (' + rw + '): only an annual / quality draft that is not signed or closed');
+      // the other drafts waiting (any creator): his ask must fit this one better than each of them (security review 29/11/2026)
+      const cr = await fetch(url + '/rest/v1/toolbox_talks?select=id,title&s=eq.' + encodeURIComponent(TALK_DRAFT) + '&kind=in.(annual,quality)&trainer_signed_at=is.null&closed_at=is.null&limit=100', { headers: h, signal: tmo(SB_MS) });
+      const cand = cr.ok ? await cr.json().catch(() => null) : null;
+      if (!Array.isArray(cand)) return jsonResp({ ok: false, error: 'read drafts ' + cr.status }, 200, {});
+      const others = cand.filter((x) => x && x.id !== row.id).map((x) => String(x.title || ''));
+      const sr0 = await stateRead([TALK_PUB_KEY]).catch(() => []);
+      const used = talkPubState(((sr0 || [])[0] || {}).value, nowMs, null).list.map((x) => x.ask);
+      const w = talkPubAskWhy(rows, row.title, used, nowMs, others);
+      if (!w.ask) return refused(w.why || 'no_ask', 'talk_publish: his ask counts only as his LAST message of 30 minutes, unused, with no cancel or question word, naming this training (a word of its title) or with this the only draft waiting. Refused: ' + (w.why || 'no_ask'));
+      const pv = await fetch(url + '/rest/v1/toolbox_talks?select=trainer,trainer_qual,dur,kind,ts&s=eq.' + encodeURIComponent(TALK_PUB) + '&trainer=not.is.null&order=ts.desc&limit=100', { headers: h, signal: tmo(SB_MS) });
+      const prev = pv.ok ? await pv.json().catch(() => []) : [];
+      const pf = talkPublishFields(row, prev, c, SITE.owner, today, nowIso);
+      if (pf.error) return refused(pf.missing && pf.missing.length ? 'missing' : 'trainer', 'talk_publish: ' + pf.error + '. Ask Michael for what is missing (dur and subjects may be sent with the request) or let him publish in the app', 200);
+      // the rate limit and one publication per message of his, written before anything else
+      let limited = false, usedNow = false;
+      const cas = await stateCas(url, h, TALK_PUB_KEY, (raw) => {
+        const st = talkPubState(raw, nowMs, w.ask.id);
+        if (st.n >= TALK_PUB_MAX) { limited = true; return { write: false }; }
+        if (st.used) { usedNow = true; return { write: false }; }
+        return { value: JSON.stringify(st.list.concat([{ ask: w.ask.id, id: row.id, at: nowIso }])) };
+      }, () => tmo(SB_MS)).catch(() => ({ written: false }));
+      if (limited) return refused('limit', 'talk_publish: ' + TALK_PUB_MAX + ' publications in 30 minutes already', 200);
+      if (usedNow) return refused('used', 'talk_publish: that message of Michael was used already');
+      if (!cas.written) return jsonResp({ ok: false, error: cas.conflict ? 'save conflict, try again' : 'save ' + (cas.status || 'failed') }, 200, {});
+      // his saved signature (the private bucket, as sign_now), copied under the training's own name: a later new signature
+      // image never changes what this training shows
+      const sg = await fetch(url + '/storage/v1/object/' + SIGN_BUCKET + '/' + SIGN_OBJ, { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_MS) }).catch(() => null);
+      if (!sg || !sg.ok) return jsonResp({ ok: false, error: 'no signature image (' + (sg ? sg.status : 'fetch') + '); nothing was published' }, 200, {});
+      const sig = new Uint8Array(await sg.arrayBuffer());
+      if (!sig.length || sig.length > TALK_PUB_SIG_MAX || sig[0] !== 0x89 || sig[1] !== 0x50 || sig[2] !== 0x4E || sig[3] !== 0x47) return jsonResp({ ok: false, error: 'the signature image is not a PNG; nothing was published' }, 200, {});
+      const obj = 'sig-' + row.id + '-trainer-' + Array.from(crypto.getRandomValues(new Uint8Array(6))).map((x) => x.toString(16).padStart(2, '0')).join('') + '.png';
+      const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: sig, signal: tmo(SB_MS), headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'image/png', 'x-upsert': 'false' } }).catch(() => null);
+      if (!up || !up.ok) return jsonResp({ ok: false, error: 'signature upload ' + (up ? up.status : 'fetch') + '; nothing was published' }, 200, {});
+      const sigUrl = url + '/storage/v1/object/public/incidents-photos/' + obj;
+      // still a draft with no trainer signature at the moment of the write, else nothing is written
+      // refutation 29/11/2026: the write holds only while the row is still exactly what was checked (draft, kind, not closed,
+      // not signed, the same trainer)
+      const guard = '&s=eq.' + encodeURIComponent(TALK_DRAFT) + '&kind=eq.' + encodeURIComponent(row.kind) + '&trainer_signed_at=is.null&trainer_sig_url=is.null&closed_at=is.null'
+        + (row.trainer ? '&trainer=eq.' + encodeURIComponent(row.trainer) : '&trainer=is.null');
+      const pw = await fetch(url + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(row.id) + guard, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, signal: tmo(SB_MS),
+        body: JSON.stringify({ ...pf.fields, trainer_sig_url: sigUrl }) });
+      const got = pw.ok ? await pw.json().catch(() => null) : null;
+      if (!Array.isArray(got) || got.length !== 1) {
+        await logOwner({ title: ('talk_publish failed: ' + row.title).slice(0, 120), result: 'failed', id: row.id, error: 'write ' + pw.status });
+        return jsonResp({ ok: false, error: pw.ok ? 'the training changed meanwhile (published or signed); nothing was written' : 'write ' + pw.status }, 200, {});
+      }
+      // the audit trail: who (the assistant), on whose ask (his message id), which training and which signature file
+      try {
+        await fetch(url + '/rest/v1/audit_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
+          body: JSON.stringify({ user_email: null, table_name: 'toolbox_talks', record_id: String(row.id), op: 'upd', source: 'talk_publish_assistant',
+            title: ('talk_publish by routine-wa-assistant on Michael ask ' + w.ask.id + ': published, trainer signed ' + obj).substring(0, 200) }) });
+      } catch (e) { /* the owner_sign line below still records it */ }
+      await logOwner({ title: ('published and signed (his ask): ' + row.title).slice(0, 120), result: 'signed', id: row.id, ask: w.ask.id, sig: obj });
+      let link = null;
+      try { const tok = await makePermToken(env, row.id, Number(row.link_v) || 0); link = tok ? talkUrl(tok) : null; } catch (e) { link = null; }
+      return jsonResp({ ok: true, published: true, id: row.id, title: row.title, trainer: pf.fields.trainer, trainer_qual: pf.fields.trainer_qual, dur: pf.fields.dur,
+        sig: obj, url: link, text: talkPubText(row, pf.fields, link) }, 200, {});
     }
     if (body.op === 'talk_field') {
       const id = String(body.id === undefined || body.id === null ? '' : body.id);
