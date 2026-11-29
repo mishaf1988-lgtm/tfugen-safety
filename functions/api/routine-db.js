@@ -209,6 +209,8 @@
 //              (drafts_made: same recipients, same subject or a reply draft, 30 days). A JSON file into
 //              OD_DRAFT_TRASH; the flow "טיוטות למחיקה" (flow 8) moves it only if it is still a draft with
 //              that subject. Logged in drafts_trashed.
+//   talk_sign_link (29/11/2026, Michael: "do it: sign link") {id}: read only; the link that opens a draft training's
+//               editor in the app (sign and publish there), what is missing, and after publishing the workers' link.
 //   talk_field  (15/10/2026, Michael: "בצע: הדרכה שבועית מהשטח") {id, dept, text}: into this week's
 //              shared weekly draft (private.talk_week: id w<YYYYMMDD>, s draft, kind null,
 //              created_by 'routine', a "## <department>" section per department) put a short part
@@ -246,7 +248,7 @@ import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, signAdd, signMark, signAskTe
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown } from './hazard-report.js';
-import { ttsWav, speechText, refileInduction } from './talk.js';
+import { ttsWav, speechText, refileInduction, makePermToken, talkUrl, TYPED_KINDS } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { ctrExtend } from '../_ctrok.js';
 import { CTR_STATE, statePatch } from '../_ctr.js';
@@ -775,6 +777,8 @@ export const COLUMNS = {
   trustee_tasks: ['id', 'n', 't', 'active'],
   trustee_winners: ['id', 'm', 'u', 'pts'],
   // talk_field reads this week's draft: no trainer signature, no links, no translations.
+  // (talk_sign_link, 29/11/2026, is the one op that returns a workers' link: the same permanent link the app gives a
+  // manager, only for a published, signed, complete annual / quality training.)
   toolbox_talks: ['id', 'd', 's', 'kind', 'dept', 'created_by', 'title', 'body'],
   // 23/10/2026 (Michael in the questionnaire: "do it: how many signed the talk"): counts only, per talk and department;
   // no name, ID number, phone, signature or employee number.
@@ -801,6 +805,34 @@ export const NOT_KEYBOARD = /[\u2014\u2013\u2012\u05be\u2010\u2212\u00ab\u00bb\u
 // Seven digits or more, spaces or dashes between them allowed: an ID number or a phone, never in a talk.
 export const ID_LIKE = /\d(?:[\s-]?\d){6,}/;
 const TALK_HEADING = /^##\s+(.+?)\s*$/;
+// talk_sign_link (29/11/2026, Michael on WhatsApp: "do it: sign link"). Pure: what the assistant sends Michael for one
+// training: the link that opens its editor in the app on the trainer fields (index.html #sign-tbt-<id>; saving there offers
+// to publish), what is still missing before it can be published (the same list as the app's _tbtTypedMissing), and
+// whether the workers' link can be made (published, annual / quality, nothing missing, not closed). { error } or the info.
+export const TALK_SIGN_ID = /^[A-Za-z0-9_-]{3,60}$/;
+export function talkSignCheck(b) {
+  for (const k of Object.keys(b)) if (['op', 'agent', 'id'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  const id = String(b.id === undefined || b.id === null ? '' : b.id);
+  if (!TALK_SIGN_ID.test(id)) return { error: 'bad id' };
+  return { id };
+}
+export function talkSignInfo(r, appUrl) {
+  if (!r || r.kind === 'contractor') return { error: 'not a training' };
+  const typed = TYPED_KINDS.indexOf(r.kind) >= 0;
+  const missing = [];
+  if (typed && !r.d) missing.push('\u05ea\u05d0\u05e8\u05d9\u05da');
+  if (!r.trainer || !r.trainer_qual) missing.push('\u05de\u05d3\u05e8\u05d9\u05da \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea');
+  if (typed) {
+    if (!r.dur) missing.push('\u05de\u05e9\u05da');
+    if (!String(r.subjects || '').trim()) missing.push('\u05e1\u05d5\u05d2\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4');
+    if (r.eff_ok !== true && r.eff_ok !== false) missing.push('\u05d0\u05e4\u05e7\u05d8\u05d9\u05d1\u05d9 \u05db\u05df/\u05dc\u05d0');
+    if (!r.trainer_signed_at) missing.push('\u05d7\u05ea\u05d9\u05de\u05ea \u05d4\u05de\u05d3\u05e8\u05d9\u05da');
+  }
+  // security review 29/11/2026: published only on the exact status, as talk.js checks (S_PUB); anything else = other.
+  const status = r.s === TALK_DRAFT ? 'draft' : r.s !== '\u05e4\u05d5\u05e8\u05e1\u05de\u05d4' ? 'other' : typed && r.closed_at ? 'closed' : 'published';
+  const sign_url = appUrl + '/#sign-tbt-' + encodeURIComponent(r.id);
+  return { id: r.id, title: r.title || '', status, typed, missing, sign_url, can_link: status === 'published' && typed && !missing.length };
+}
 // talk_video_draft (29/11/2026, Michael on WhatsApp: "do it: a refresher training" - a digital annual refresher: the
 // worker opens a link, watches the video, answers up to 5 questions and signs with his ID; the signature goes into
 // the signed 08.01). Pure check of the request: the draft row's fields, or { error }. Only a draft (s = draft) of
@@ -4964,6 +4996,21 @@ async function routineDbHandle(context) {
       const w = await fetch(url + '/rest/v1/toolbox_talks', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(row), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300), video_url: row.video_url }, 200, {});
       return jsonResp({ ok: true, id, s: TALK_DRAFT, video_url: row.video_url, bytes: buf.length, quiz_n: c.quiz.length }, 200, {});
+    }
+    // talk_sign_link: read only, nothing is written. The workers' link is the permanent one the app shows with its QR
+    // (talk.js op link for PERM_KINDS), made only for a published, signed, complete annual / quality training.
+    if (body.op === 'talk_sign_link') {
+      const c = talkSignCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const g = await fetch(url + '/rest/v1/toolbox_talks?select=id,title,d,s,kind,trainer,trainer_qual,trainer_signed_at,subjects,dur,eff_ok,closed_at,link_v&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
+      if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
+      const rows = await g.json();
+      if (!Array.isArray(rows) || rows.length !== 1) return jsonResp({ ok: false, error: 'no such training' }, 200, {});
+      const info = talkSignInfo(rows[0], SITE.appUrl);
+      if (info.error) return jsonResp({ ok: false, error: info.error }, 200, {});
+      let worker_url = null;
+      if (info.can_link) { const pt = await makePermToken(env, rows[0].id, rows[0].link_v || 0); worker_url = pt ? talkUrl(pt) : null; }
+      return jsonResp({ ok: true, ...info, worker_url, qr: info.can_link ? '\u05d4-QR \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4: \u05de\u05e1\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea, \u05db\u05e4\u05ea\u05d5\u05e8 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4' : null }, 200, {});
     }
     if (body.op === 'talk_field') {
       const id = String(body.id === undefined || body.id === null ? '' : body.id);
