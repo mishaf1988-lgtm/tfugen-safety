@@ -3223,6 +3223,11 @@ const callIn = async (body) => {
           check('golden: a question runs once a day; a re-run after a fix (row -fix) once more; a second plain run and a second fix re-run are refused with no fire (idea 46, 29/11/2026)',
             GOLD_DAY_MAX === 1 && g1.ok && g1b.ok && !g1c.ok && !g1d.ok && /already ran 1 time as a re-run after a fix/.test(g1c.error || '') && /already ran 1 time on/.test(g1d.error || '') && g10.ok && other.ok && plain.ok && fires.length === 5, { g1, g1b, g1c, g1d, g10, other, plain, fires: fires.length });
           check('golden: a capital G, a leading zero or a row outside the pattern does not step around the count (security review 21/11/2026)', !big.ok && !zero.ok && !odd.ok && /already ran/.test(big.error || '') && /already ran/.test(zero.error || '') && /a golden row is/.test(odd.error || '') && fires.length === 5, { big, zero, odd });
+          // 29/11/2026 (idea 46, pairs): the -fix mark is read from the row; 3 rows that must read as a fix re-run, 3 that must not
+          check('golden: a row names a fix re-run only with a letter and -fix: 3 match, 3 do not, hostile ones get no free run (idea 46, 29/11/2026)',
+            goldOf('drill-gold-261121-g1b-fix').fix === true && goldOf('drill-gold-261121-g10c-fix-2').fix === true && goldOf('drill-gold-261121-G1b-FIX').fix === true
+            && goldOf('drill-gold-261121-g1b').fix === false && goldOf('drill-gold-261121-g1').fix === false && goldOf('drill-gold-261121-g1b-x').fix === false
+            && goldOf('drill-gold-261121-g1-fix') === null && goldOf('drill-gold-261121-g1-fix-b') === null && goldOf('drill-gold-261121-gfix') === null);
           check('golden: g1 and g10 are different questions, a letter or a tail is the same question, a training drill is not golden',
             goldOf('drill-gold-261121-g10').q === 'g10' && goldOf('drill-gold-261115-g4e-1755').q === 'g4' && goldOf('drill-gold-261121-g1c').q === 'g1' && goldOf('drill-261121-x1') === null && goldOf('drill-gold-261121-x') === null
             // real rows from notifications_log (drill_in, 14/11 to 21/11/2026)
