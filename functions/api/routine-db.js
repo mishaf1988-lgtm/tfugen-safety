@@ -5137,6 +5137,7 @@ async function routineDbHandle(context) {
       let worker_url = null;
       if (info.can_link) { const pt = await makePermToken(env, rows[0].id, rows[0].link_v || 0); worker_url = pt ? talkUrl(pt) : null; }
       return jsonResp({ ok: true, ...info, worker_url, qr: info.can_link ? '\u05d4-QR \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4: \u05de\u05e1\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea, \u05db\u05e4\u05ea\u05d5\u05e8 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4' : null }, 200, {});
+    }
     if (body.op === 'talk_publish') {
       // 29/11/2026: the assistant publishes and signs as the trainer in Michael's name, only on his own ask (talkPubAskWhy)
       const c = talkPublishCheck(body);
