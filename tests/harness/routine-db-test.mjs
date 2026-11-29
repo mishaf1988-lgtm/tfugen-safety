@@ -3217,11 +3217,11 @@ const callIn = async (body) => {
         try {
           fires.length = 0;
           const callG = async (row) => { const r = await onRequest({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-123', 'content-type': 'application/json' }, body: JSON.stringify({ op: 'drill_ask', agent: 'dev-fire', row, text: 'q' }) }), env: E2 }); return r.json(); };
-          const g1 = await callG('drill-gold-261121-g1'), g1b = await callG('drill-gold-261121-g1b'), g1c = await callG('drill-gold-261121-g1c');
+          const g1 = await callG('drill-gold-261121-g1'), g1b = await callG('drill-gold-261121-g1b-fix'), g1c = await callG('drill-gold-261121-g1c-fix'), g1d = await callG('drill-gold-261121-g1d');
           const g10 = await callG('drill-gold-261121-g10'), other = await callG('drill-gold-261122-g1'), plain = await callG('drill-261121-x1');
           const big = await callG('drill-gold-261121-G1'), zero = await callG('drill-gold-261121-g01'), odd = await callG('drill-gold-261121-g1-retry');
-          check('golden: a question runs at most twice a day: the round and one retry; the third is refused with no fire (idea 31, 21/11/2026)',
-            GOLD_DAY_MAX === 2 && g1.ok && g1b.ok && !g1c.ok && /already ran 2 times/.test(g1c.error || '') && g10.ok && other.ok && plain.ok && fires.length === 5, { g1, g1b, g1c, g10, other, plain, fires: fires.length });
+          check('golden: a question runs once a day; a re-run after a fix (row -fix) once more; a second plain run and a second fix re-run are refused with no fire (idea 46, 29/11/2026)',
+            GOLD_DAY_MAX === 1 && g1.ok && g1b.ok && !g1c.ok && !g1d.ok && /already ran 1 time as a re-run after a fix/.test(g1c.error || '') && /already ran 1 time on/.test(g1d.error || '') && g10.ok && other.ok && plain.ok && fires.length === 5, { g1, g1b, g1c, g1d, g10, other, plain, fires: fires.length });
           check('golden: a capital G, a leading zero or a row outside the pattern does not step around the count (security review 21/11/2026)', !big.ok && !zero.ok && !odd.ok && /already ran/.test(big.error || '') && /already ran/.test(zero.error || '') && /a golden row is/.test(odd.error || '') && fires.length === 5, { big, zero, odd });
           check('golden: g1 and g10 are different questions, a letter or a tail is the same question, a training drill is not golden',
             goldOf('drill-gold-261121-g10').q === 'g10' && goldOf('drill-gold-261115-g4e-1755').q === 'g4' && goldOf('drill-gold-261121-g1c').q === 'g1' && goldOf('drill-261121-x1') === null && goldOf('drill-gold-261121-x') === null
