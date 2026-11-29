@@ -6,7 +6,7 @@
 // missing permission or a refusing Outlook is reported, not swallowed.
 import { planLateLine, planLate, pendingActionsLine } from './_build/weekly-digest.mjs';
 import { attachQuotes, quoteKey, contactOf, vendorOf, QUOTE_WAIT_DAYS, QUOTE_HREF_MAX } from './_build/weekly-digest.mjs';
-import { onRequest, digestOf, digestHtml, digestSubject, expiringOf, recurringOf, neverOf, plusMonths, STATE_KEY, T, EXP_SHOW, talkLine, latestTalk, uploadLine, logText, UPLOAD_STALE_DAYS, nevoLine, NEVO_STALE_DAYS, assistantLine, assistantQueue, agentsLine, AGENT_PERIODS, mailFilingLine, MF_STALE_DAYS, validityLine, VD_STALE_DAYS, statusBlock, eqiFailLine, markNoTask, NO_TASK_DAYS, heightOf, heightHtml, heightSubject, trHeight } from './_build/weekly-digest.mjs';
+import { onRequest, digestOf, digestHtml, digestSubject, expiringOf, recurringOf, neverOf, plusMonths, STATE_KEY, T, EXP_SHOW, talkLine, latestTalk, uploadLine, logText, UPLOAD_STALE_DAYS, nevoLine, NEVO_STALE_DAYS, assistantLine, assistantQueue, agentsLine, AGENT_PERIODS, mailFilingLine, MF_STALE_DAYS, validityLine, VD_STALE_DAYS, statusBlock, eqiFailLine, markNoTask, NO_TASK_DAYS, heightOf, heightSplit, empKnown, heightHtml, heightSubject, trHeight } from './_build/weekly-digest.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -568,6 +568,15 @@ const ROWS = [
     const hh = heightHtml(hl, TODAY);
     check('heightHtml: both parts, the dates as DD/MM/YYYY, keyboard characters only', /פג תוקף \(1\)/.test(hh) && /יפוג ב-30 יום \(1\)/.test(hh) && hh.includes('01/10/2026') && hh.includes('14/10/2026') && !/[—–־«»“”…•→←]/.test(hh), hh.slice(0, 300));
     check('heightSubject: the counts', /1 פגו, 1 יפוגו ב-30 יום/.test(heightSubject(hl, TODAY)));
+    // 29/11/2026 (Michael: most are contractors; "show only the known Tapugan employees"): contractor tag, and a name that is not in emp
+    const HR = (w, c, d) => ({ id: w, n: 'עבודה בגובה', w, c, e: plus(d) });
+    const EMP = ['דוד כהן', 'רות לוי', 'Yossi Barak'];
+    const sp = heightSplit([HR('דוד כהן', 'בטיחות', -5), HR('כהן דוד', 'בטיחות', -4), HR('פלוני אלמוני', 'בטיחות', -3), HR('רות לוי', 'קבלן: נגב אקולוגיה', -2), HR('לוי', 'בטיחות', 10), HR('yossi barak', undefined, 12)], TODAY, EMP);
+    check('heightSplit: shown = in the register (any word order, a surname alone, Latin lower case), not a contractor tag; skipped counted (28/11)', sp.list.map((x) => x.w).join() === 'דוד כהן,כהן דוד,לוי,yossi barak' && sp.skipped === 2, sp);
+    check('heightSplit: a contractor tag alone drops the row even when the name is in the register', heightSplit([HR('רות לוי', 'קבלן: ט.ד.י. משאבים', -2)], TODAY, EMP).list.length === 0);
+    check('heightSplit: a register that could not be read (null) drops nothing by name, only the tag', (() => { const r = heightSplit([HR('פלוני אלמוני', 'בטיחות', -3), HR('מישהו', 'קבלן: נגב אקולוגיה', -3)], TODAY, null); return r.list.length === 1 && r.skipped === 1; })() && empKnown('x', undefined) === true && empKnown('', ['דוד כהן']) === false);
+    const hs2 = heightHtml(sp.list, TODAY, sp.skipped);
+    check('heightHtml: the skipped line has the count and no names; none skipped = no line', /2 לא הוצגו: מסומנים קבלן, או שאינם ברשימת העובדים/.test(hs2) && !hs2.includes('פלוני') && !/לא הוצגו/.test(heightHtml(sp.list, TODAY, 0)) && !/לא הוצגו/.test(heightHtml(sp.list, TODAY)));
   }
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
 })();
