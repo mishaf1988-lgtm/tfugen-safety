@@ -908,18 +908,45 @@ export const TALK_PUB_KEY = 'talk_publish', TALK_PUB_MS = 30 * 60e3, TALK_PUB_MA
 export const TALK_PUB_SIG_MAX = 2 * 1024 * 1024;
 // the app's default effectiveness line (index.html _TBT_EFF_DEF)
 export const TALK_EFF_DEF = '\u05e0\u05e9\u05d0\u05dc\u05d5 \u05e9\u05d0\u05dc\u05d5\u05ea \u05e2\u05dc \u05e0\u05d5\u05e9\u05d0\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d1\u05e1\u05d9\u05d5\u05dd \u05d4\u05d4\u05d3\u05e8\u05db\u05d4, \u05d5\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e2\u05e0\u05d5 \u05e0\u05db\u05d5\u05df.';
-// publish / to publish / publishing, with up to two prefix letters (and, that, the; you will, to)
-export const PUB_ASK_RE = new RegExp('(?:^|[^\\u05d0-\\u05ea])[\u05d5\u05e9\u05d4]?[\u05ea\u05dc]?\u05e4\u05e8\u05e1(?:\u05dd|\u05d5\u05dd|\u05de\u05d9|\u05de\u05d5)(?:[^\\u05d0-\\u05ea]|$)');
+// Security review and refutation 29/11/2026: only the imperative counts ("publish" / "you will publish"), as the first word of
+// his message (after at most one courtesy word such as "please", "so", "ok"), never the infinitive or the noun ("remind me to
+// publish", "publishing was put off"), and no word that puts it off or makes it a condition (tomorrow, after, remind, need,
+// can, when, if, soon, later).
+const PUB_IMP = ['\u05e4\u05e8\u05e1\u05dd', '\u05ea\u05e4\u05e8\u05e1\u05dd', '\u05d5\u05ea\u05e4\u05e8\u05e1\u05dd', '\u05d5\u05e4\u05e8\u05e1\u05dd', '\u05e4\u05e8\u05e1\u05de\u05d9', '\u05ea\u05e4\u05e8\u05e1\u05de\u05d9', '\u05e4\u05e8\u05e1\u05de\u05d5', '\u05ea\u05e4\u05e8\u05e1\u05de\u05d5'];
+const PUB_LEAD = ['\u05d1\u05d1\u05e7\u05e9\u05d4', '\u05e0\u05d0', '\u05d0\u05d6', '\u05d9\u05d0\u05dc\u05dc\u05d4', '\u05d0\u05d5\u05e7\u05d9\u05d9', '\u05d0\u05d5\u05e7\u05d9', '\u05d8\u05d5\u05d1', '\u05e1\u05d1\u05d1\u05d4', '\u05db\u05df', '\u05de\u05e2\u05d5\u05dc\u05d4', '\u05e2\u05db\u05e9\u05d9\u05d5'];
+const PUB_LATER = ['\u05de\u05d7\u05e8', '\u05d0\u05d7\u05e8\u05d9', '\u05d0\u05d7\u05e8', '\u05e0\u05d3\u05d7\u05d4', '\u05e0\u05d3\u05d7\u05d9\u05ea', '\u05ea\u05d6\u05db\u05d9\u05e8', '\u05ea\u05d6\u05db\u05d9\u05e8\u05d9', '\u05dc\u05d4\u05d6\u05db\u05d9\u05e8', '\u05e6\u05e8\u05d9\u05da', '\u05e6\u05e8\u05d9\u05db\u05d4', '\u05d0\u05e4\u05e9\u05e8', '\u05de\u05ea\u05d9', '\u05db\u05e9\u05d0\u05e0\u05d9', '\u05db\u05e9', '\u05ea\u05db\u05e3', '\u05d1\u05d4\u05de\u05e9\u05da', '\u05d0\u05dd', '\u05d0\u05d5\u05dc\u05d9', '\u05d1\u05e7\u05e8\u05d5\u05d1', '\u05de\u05d7\u05e8\u05ea\u05d9\u05d9\u05dd', '\u05d1\u05e9\u05d1\u05d5\u05e2'];
+// every form of the word (a filler when a message is matched against titles)
+export const PUB_WORD_RE = /^[\u05d5\u05e9\u05d4]?[\u05ea\u05dc]?\u05e4\u05e8\u05e1(?:\u05dd|\u05d5\u05dd|\u05de\u05d9|\u05de\u05d5|\u05de\u05ea)$/;
+const pubWords = (t) => String(t || '').replace(/[\u0591-\u05c7]/g, '').toLowerCase().split(/[^a-z0-9\u05d0-\u05ea]+/).filter(Boolean);
+// Pure: is this text an ask to publish now?
+export function pubAskIs(t) {
+  const w = pubWords(t);
+  const i = w.length > 1 && PUB_LEAD.indexOf(w[0]) >= 0 ? 1 : 0;
+  if (!w.length || PUB_IMP.indexOf(w[i]) < 0) return false;
+  const strip2 = (x) => [x, x.replace(/^[\u05d5\u05e9\u05d4\u05dc\u05d1\u05db\u05de]/, ''), x.replace(/^[\u05d5\u05e9\u05d4\u05dc\u05d1\u05db\u05de]{2}/, '')];
+  return !w.some((x) => strip2(x).some((y) => PUB_LATER.indexOf(y) >= 0));
+}
+// kept for the cheap first look in the handler: any message of his that is an ask
+export const PUB_ASK_RE = { test: (t) => pubAskIs(t) };
 // words of an ask that do not name a training (they would match any title)
-const PUB_FILLER = ['\u05d4\u05d3\u05e8\u05db\u05d4', '\u05d4\u05d3\u05e8\u05db\u05ea', '\u05e9\u05e0\u05ea\u05d9', '\u05e9\u05e0\u05ea\u05d9\u05ea', '\u05d0\u05d9\u05db\u05d5\u05ea', '\u05d8\u05d9\u05d5\u05d8\u05d4', '\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd', '\u05d0\u05ea\u05d4', '\u05d0\u05d5\u05ea\u05d4', '\u05d0\u05d5\u05ea\u05d5', '\u05e2\u05db\u05e9\u05d9\u05d5', '\u05d1\u05d1\u05e7\u05e9\u05d4', '\u05d1\u05e9\u05de\u05d9', '\u05ea\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d5\u05dd', '\u05dc\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d9\u05de\u05d4', '\u05de\u05d3\u05e8\u05d9\u05da', '\u05db\u05de\u05d3\u05e8\u05d9\u05da', '\u05e4\u05e8\u05e1\u05dd', '\u05e4\u05e8\u05e1\u05d5\u05dd', '\u05e4\u05e8\u05e1\u05de\u05d9', '\u05e4\u05e8\u05e1\u05de\u05d5', '\u05e9\u05dc\u05d4', '\u05e9\u05dc\u05d5', '\u05d6\u05d0\u05ea', '\u05d4\u05d6\u05d5', '\u05d4\u05d6\u05d4', '\u05d9\u05d5\u05dd', '\u05d9\u05d0\u05dc\u05dc\u05d4', '\u05ea\u05d5\u05d3\u05d4', '\u05db\u05d1\u05e8', '\u05d4\u05d9\u05d5\u05dd', '\u05d0\u05d7\u05d9', '\u05e1\u05d1\u05d1\u05d4', '\u05d0\u05d5\u05ea\u05df', '\u05d0\u05d5\u05ea\u05dd', '\u05e9\u05dc\u05da', '\u05d1\u05e9\u05d1\u05d9\u05dc\u05d9', '\u05de\u05e2\u05db\u05e9\u05d9\u05d5'];
+const PUB_FILLER = ['\u05d4\u05d3\u05e8\u05db\u05d4', '\u05d4\u05d3\u05e8\u05db\u05ea', '\u05d4\u05d3\u05e8\u05db\u05d5\u05ea', '\u05e8\u05e2\u05e0\u05d5\u05df', '\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', '\u05e9\u05e0\u05ea\u05d9', '\u05e9\u05e0\u05ea\u05d9\u05ea', '\u05d0\u05d9\u05db\u05d5\u05ea', '\u05d8\u05d9\u05d5\u05d8\u05d4', '\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd', '\u05d0\u05ea\u05d4', '\u05d0\u05d5\u05ea\u05d4', '\u05d0\u05d5\u05ea\u05d5', '\u05d0\u05d5\u05ea\u05df', '\u05d0\u05d5\u05ea\u05dd', '\u05e2\u05db\u05e9\u05d9\u05d5', '\u05de\u05e2\u05db\u05e9\u05d9\u05d5', '\u05d1\u05d1\u05e7\u05e9\u05d4', '\u05d1\u05e9\u05de\u05d9', '\u05ea\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d5\u05dd', '\u05dc\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d9\u05de\u05d4', '\u05de\u05d3\u05e8\u05d9\u05da', '\u05db\u05de\u05d3\u05e8\u05d9\u05da', '\u05e9\u05dc\u05d4', '\u05e9\u05dc\u05d5', '\u05e9\u05dc\u05da', '\u05e9\u05dc\u05e0\u05d5', '\u05d6\u05d0\u05ea', '\u05d4\u05d6\u05d0\u05ea', '\u05d4\u05d6\u05d5', '\u05d4\u05d6\u05d4', '\u05d9\u05d5\u05dd', '\u05d4\u05d9\u05d5\u05dd', '\u05d9\u05d0\u05dc\u05dc\u05d4', '\u05ea\u05d5\u05d3\u05d4', '\u05db\u05d1\u05e8', '\u05d0\u05d7\u05d9', '\u05e1\u05d1\u05d1\u05d4', '\u05d1\u05e9\u05d1\u05d9\u05dc\u05d9', '\u05e9\u05d4\u05db\u05e0\u05ea', '\u05e9\u05d4\u05db\u05e0\u05d5', '\u05e9\u05d1\u05e0\u05d9\u05ea', '\u05e9\u05d9\u05e6\u05e8\u05ea', '\u05e9\u05e9\u05dc\u05d7\u05ea', '\u05d2\u05dd', '\u05d0\u05d5\u05e7\u05d9\u05d9', '\u05d0\u05d5\u05e7\u05d9', '\u05d8\u05d5\u05d1', '\u05de\u05e2\u05d5\u05dc\u05d4'];
+// Pure: the content words of a text (Hebrew of 3+ letters with and without one prefix letter; latin letters and digits of
+// any length, so "5S" counts), fillers and publish words left out.
+export function pubContent(t) {
+  return pubWords(t).filter((w) => /[a-z0-9]/.test(w) || w.length >= 3)
+    .map((w) => (/^[\u05d4\u05d5\u05dc\u05d1\u05de\u05e9][\u05d0-\u05ea]{3,}$/.test(w) ? [w, w.slice(1)] : [w]))
+    .filter((v) => !v.some((x) => PUB_FILLER.indexOf(x) >= 0 || PUB_WORD_RE.test(x)));
+}
 // Pure: { ask, why } as signAskWhy, for publishing. rows = his owner_in / owner_react rows of the window (any order);
-// title = the training's title; used = ask ids that published already; single = this draft is the only one waiting, so
-// an ask that names no training ("\u05e4\u05e8\u05e1\u05dd \u05d0\u05ea\u05d4") is about it. why: empty, later_message, no_ask, office, forwarded, stale,
-// same_second, cancel, question, used, no_name.
-export function talkPubAskWhy(rows, title, used, nowMs, single) {
-  const toks = (t) => String(t || '').toLowerCase().split(/[^a-z\u05d0-\u05ea]+/).filter((w) => w.length >= 3);
-  const strip = (w) => /^[\u05d4\u05d5\u05dc\u05d1\u05de\u05e9][\u05d0-\u05ea]{3,}$/.test(w) ? [w, w.slice(1)] : [w];
-  const hay = new Set(); toks(title).forEach((w) => strip(w).forEach((x) => { if (PUB_FILLER.indexOf(x) < 0) hay.add(x); }));
+// title = the training asked for; used = ask ids that published already; others = the titles of the OTHER drafts waiting
+// (security review 29/11/2026: one word of the title was enough, and "publish the work at height refresher" published the
+// forklift one). Every content word of his ask must be in this title, and this title must fit it better than any other
+// waiting draft; an ask with no content word only when no other draft waits. why: empty, later_message, no_ask, office,
+// forwarded, stale, same_second, cancel, question, used, no_name, names_other, ambiguous.
+export function talkPubAskWhy(rows, title, used, nowMs, others) {
+  const hayOf = (x) => new Set([].concat(...pubContent(x)));
+  const hay = hayOf(title);
+  const oth = (Array.isArray(others) ? others : []).map(hayOf);
   const usedSet = new Set(Array.isArray(used) ? used : []);
   const fwd = (r) => r.forwarded === true || r.forwarded === 'true';
   const react = (r) => r && (r.event_type === 'owner_react' || (r.emoji !== undefined && r.emoji !== null && r.text === undefined));
@@ -928,7 +955,7 @@ export function talkPubAskWhy(rows, title, used, nowMs, single) {
   const list = (Array.isArray(rows) ? rows : []).filter((r) => r && (!react(r) || signCancels(String(r.emoji || ''))))
     .map((r, k) => ({ r, k, t: signRowMs(r) })).sort((a, b) => (b.t - a.t) || (a.k - b.k)).map((x) => x.r);
   if (!list.length) return no('empty');
-  const isAsk = (x) => x && x.id && !react(x) && x.channel !== 'office' && !fwd(x) && !clip(x) && PUB_ASK_RE.test(String(x.text || ''));
+  const isAsk = (x) => x && x.id && !react(x) && x.channel !== 'office' && !fwd(x) && !clip(x) && pubAskIs(String(x.text || ''));
   const r = list[0], t = String((r && r.text) || '');
   // only his LAST message counts (as sign_now, 27/11/2026): any later message of his ends the ask
   if (!isAsk(r)) {
@@ -941,17 +968,24 @@ export function talkPubAskWhy(rows, title, used, nowMs, single) {
   if (signCancels(t)) return no('cancel');
   if (SIGN_QUESTION_RE.test(t)) return no('question');
   if (usedSet.has(r.id)) return no('used');
-  if (toks(t).some((w) => strip(w).some((x) => PUB_FILLER.indexOf(x) < 0 && hay.has(x)))) return { ask: r, why: '' };
-  // security self-review 29/11/2026: "publish the new procedure" while one draft waits is not an ask for that draft. With no
-  // word of the title, the ask counts only when it names nothing else (every word of 3+ letters a filler or a publish word).
-  if (single !== true) return no('no_name');
-  return toks(t).every((w) => strip(w).some((x) => PUB_FILLER.indexOf(x) >= 0 || PUB_ASK_RE.test(x))) ? { ask: r, why: '' } : no('names_other');
+  const words = pubContent(t);
+  if (!words.length) return oth.length ? no('no_name') : { ask: r, why: '' };
+  const hit = (h) => words.filter((v) => v.some((x) => h.has(x))).length;
+  if (hit(hay) < words.length) return no('names_other');
+  if (oth.some((h) => hit(h) >= words.length)) return no('ambiguous');
+  return { ask: r, why: '' };
 }
-// Pure: does the trainer name hold every word of the owner's name (Michael's signature goes only under his own name)?
+// Pure: is the trainer exactly the owner (security review 29/11/2026: every word of his name inside "X and <owner>", "not
+// <owner> but X" was enough)? Exactly his name after spaces are evened out, or his name, a comma and a title of at most
+// four words with no comma after it.
 export function ownerIsTrainer(trainer, owner) {
-  const w = (s) => String(s || '').replace(/[^a-zA-Z\u05d0-\u05ea]+/g, ' ').trim().split(' ').filter(Boolean);
-  const have = new Set(w(trainer)), want = w(owner);
-  return want.length > 0 && want.every((x) => have.has(x));
+  const n = (v) => String(v || '').replace(/\s+/g, ' ').trim();
+  const t = n(trainer), o = n(owner);
+  if (!o || !t) return false;
+  if (t === o) return true;
+  if (t.indexOf(o + ',') !== 0 && t.indexOf(o + ' ,') !== 0) return false;
+  const rest = t.slice(t.indexOf(',') + 1).trim();
+  return rest.length >= 2 && rest.indexOf(',') < 0 && rest.split(' ').length <= 4 && !/[<>]/.test(rest);
 }
 // Pure: the request. { id } or { title } (exactly one), dur? and subjects? only to fill what the draft lacks.
 export function talkPublishCheck(b) {
@@ -1002,8 +1036,11 @@ export function talkPublishFields(row, prev, c, owner, today, nowIso) {
   if (!dur) m.push('dur');
   if (!subjects) m.push('subjects');
   if (m.length) return { error: 'missing: ' + m.join(', '), missing: m };
-  return { fields: { s: TALK_PUB, d: today, trainer, trainer_qual, dur, subjects, eff_req: true, eff_d: today,
-    eff_desc: row.eff_desc || TALK_EFF_DEF, eff_ok: row.eff_ok === false ? false : true, eff_by: trainer, trainer_signed_at: nowIso, ts: nowIso } };
+  // Effectiveness "yes" is recorded at publish by Michael's decisions of 14/10/2026 and 29/11/2026 (the trainer marks it before
+  // publishing, the date is the training day, the line is the app's default), not by the workers' results. What the draft
+  // already holds (eff_ok, eff_desc, eff_d) is kept; only an empty field is filled.
+  return { fields: { s: TALK_PUB, d: today, trainer, trainer_qual, dur, subjects, eff_req: true, eff_d: row.eff_d || today,
+    eff_desc: row.eff_desc || TALK_EFF_DEF, eff_ok: typeof row.eff_ok === 'boolean' ? row.eff_ok : true, eff_by: trainer, trainer_signed_at: nowIso, ts: nowIso } };
 }
 // Pure: the publications of the window, and whether this ask was used (server_state talk_publish).
 export function talkPubState(raw, nowMs, askId) {
@@ -5168,12 +5205,14 @@ async function routineDbHandle(context) {
       const row = found[0];
       const rw = talkPubRowWhy(row);
       if (rw) return refused(rw, 'talk_publish: this training cannot be published by the assistant (' + rw + '): only an annual / quality draft that is not signed or closed');
-      const cr = await fetch(url + '/rest/v1/toolbox_talks?select=id&s=eq.' + encodeURIComponent(TALK_DRAFT) + '&kind=in.(annual,quality)&trainer_signed_at=is.null&closed_at=is.null&created_by=not.is.null&limit=3', { headers: h, signal: tmo(SB_MS) });
-      const cand = cr.ok ? await cr.json().catch(() => []) : [];
-      const single = Array.isArray(cand) && cand.length === 1 && cand[0].id === row.id;
+      // the other drafts waiting (any creator): his ask must fit this one better than each of them (security review 29/11/2026)
+      const cr = await fetch(url + '/rest/v1/toolbox_talks?select=id,title&s=eq.' + encodeURIComponent(TALK_DRAFT) + '&kind=in.(annual,quality)&trainer_signed_at=is.null&closed_at=is.null&limit=100', { headers: h, signal: tmo(SB_MS) });
+      const cand = cr.ok ? await cr.json().catch(() => null) : null;
+      if (!Array.isArray(cand)) return jsonResp({ ok: false, error: 'read drafts ' + cr.status }, 200, {});
+      const others = cand.filter((x) => x && x.id !== row.id).map((x) => String(x.title || ''));
       const sr0 = await stateRead([TALK_PUB_KEY]).catch(() => []);
       const used = talkPubState(((sr0 || [])[0] || {}).value, nowMs, null).list.map((x) => x.ask);
-      const w = talkPubAskWhy(rows, row.title, used, nowMs, single);
+      const w = talkPubAskWhy(rows, row.title, used, nowMs, others);
       if (!w.ask) return refused(w.why || 'no_ask', 'talk_publish: his ask counts only as his LAST message of 30 minutes, unused, with no cancel or question word, naming this training (a word of its title) or with this the only draft waiting. Refused: ' + (w.why || 'no_ask'));
       const pv = await fetch(url + '/rest/v1/toolbox_talks?select=trainer,trainer_qual,dur,kind,ts&s=eq.' + encodeURIComponent(TALK_PUB) + '&trainer=not.is.null&order=ts.desc&limit=100', { headers: h, signal: tmo(SB_MS) });
       const prev = pv.ok ? await pv.json().catch(() => []) : [];
@@ -5201,7 +5240,11 @@ async function routineDbHandle(context) {
       if (!up || !up.ok) return jsonResp({ ok: false, error: 'signature upload ' + (up ? up.status : 'fetch') + '; nothing was published' }, 200, {});
       const sigUrl = url + '/storage/v1/object/public/incidents-photos/' + obj;
       // still a draft with no trainer signature at the moment of the write, else nothing is written
-      const pw = await fetch(url + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(row.id) + '&s=eq.' + encodeURIComponent(TALK_DRAFT) + '&trainer_signed_at=is.null', { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, signal: tmo(SB_MS),
+      // refutation 29/11/2026: the write holds only while the row is still exactly what was checked (draft, kind, not closed,
+      // not signed, the same trainer)
+      const guard = '&s=eq.' + encodeURIComponent(TALK_DRAFT) + '&kind=eq.' + encodeURIComponent(row.kind) + '&trainer_signed_at=is.null&trainer_sig_url=is.null&closed_at=is.null'
+        + (row.trainer ? '&trainer=eq.' + encodeURIComponent(row.trainer) : '&trainer=is.null');
+      const pw = await fetch(url + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(row.id) + guard, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, signal: tmo(SB_MS),
         body: JSON.stringify({ ...pf.fields, trainer_sig_url: sigUrl }) });
       const got = pw.ok ? await pw.json().catch(() => null) : null;
       if (!Array.isArray(got) || got.length !== 1) {

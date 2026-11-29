@@ -46,7 +46,7 @@ globalThis.fetch = async (url, opt = {}) => {
       Object.assign(t, JSON.parse(opt.body)); return new Response(JSON.stringify([t]), { status: 200 });
     }
     if (/select=trainer,trainer_qual,dur,kind,ts/.test(u)) return new Response(JSON.stringify(prev), { status: 200 });
-    if (/select=id&s=eq\./.test(u)) return new Response(JSON.stringify(talks.filter((x) => x.s === TALK_DRAFT && ['annual', 'quality'].includes(x.kind) && !x.trainer_signed_at && !x.closed_at && x.created_by).map((x) => ({ id: x.id }))), { status: 200 });
+    if (/select=id(?:,title)?&s=eq\./.test(u)) return new Response(JSON.stringify(talks.filter((x) => x.s === TALK_DRAFT && ['annual', 'quality'].includes(x.kind) && !x.trainer_signed_at && !x.closed_at).map((x) => ({ id: x.id, title: x.title }))), { status: 200 });
     const dq = (m) => (m ? decodeURIComponent(m[1]) : undefined);
     const id = dq(/[?&]id=eq\.([^&]*)/.exec(url)), title = dq(/title=eq\.([^&]*)/.exec(url)); // parsed before decoding, as PostgREST does
     return new Response(JSON.stringify(talks.filter((x) => (id !== undefined ? x.id === id : x.title === title))), { status: 200 });
@@ -86,15 +86,16 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
 
   console.log('\n3. the ask (pure)');
   const now = Date.now();
-  const W = (rows, single = true, used = []) => talkPubAskWhy(rows, TITLE, used, now, single).why;
+  const W = (rows, single = true, used = []) => talkPubAskWhy(rows, TITLE, used, now, single ? [] : ['הדרכת איכות במחסן']).why;
   check('"פרסם אתה", the only draft waiting: ok', W([msg('a', 'פרסם אתה', 1e3)]) === '');
   check('"תפרסם את זה בבקשה", the only draft waiting: ok', W([msg('a', 'תפרסם את זה בבקשה', 1e3)]) === '');
   check('"פרסם את הנוהל החדש" while one draft waits: names something else, refused', W([msg('a', 'פרסם את הנוהל החדש', 1e3)]) === 'names_other');
   check('"פרסם אתה", other drafts waiting: no_name',W([msg('a', 'פרסם אתה', 1e3)], false) === 'no_name');
-  check('"תפרסם את הרענון", other drafts waiting: names it, ok', W([msg('a', 'תפרסם את הרענון', 1e3)], false) === '');
+  check('"תפרסם את רענון המלגזנים", other drafts waiting: names it, ok', W([msg('a', 'תפרסם את רענון המלגזנים', 1e3)], false) === '');
   check('"פרסם את ההדרכה השנתית" names no word of its own: no_name', W([msg('a', 'פרסם את ההדרכה השנתית', 1e3)], false) === 'no_name');
-  check('"לפרסם?": a question, refused', W([msg('a', 'לפרסם?', 1e3)]) === 'question');
-  check('"אל תפרסם": cancel', W([msg('a', 'אל תפרסם', 1e3)]) === 'cancel');
+  check('"לפרסם?": not an imperative, refused', W([msg('a', 'לפרסם?', 1e3)]) === 'no_ask');
+  check('"פרסם?": a question, refused', W([msg('a', 'פרסם?', 1e3)]) === 'question');
+  check('"אל תפרסם": refused', W([msg('a', 'אל תפרסם', 1e3)]) === 'no_ask');
   check('"פרסם, לא עכשיו": cancel', W([msg('a', 'פרסם, לא עכשיו', 1e3)]) === 'cancel');
   check('"פרסם" and then "רגע": later_message', W([msg('a', 'פרסם', 60e3), msg('b', 'רגע', 1e3)]) === 'later_message');
   check('forwarded message: refused', W([msg('a', 'פרסם אתה', 1e3, { forwarded: 'true' })]) === 'forwarded');
@@ -104,7 +105,7 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   check('WhatsApp says sent 31 minutes ago: stale', W([msg('a', 'פרסם אתה', 1e3, { wa_ts: ago(31 * 60e3) })]) === 'stale');
   check('a stop reaction after the ask: later message ends it', W([msg('a', 'פרסם אתה', 60e3), { id: 'r', ts: ago(1e3), event_type: 'owner_react', channel: 'whatsapp', emoji: '\u{1F6D1}' }]) === 'later_message');
   check('a thumbs-up reaction after the ask: not a message', W([msg('a', 'פרסם אתה', 60e3), { id: 'r', ts: ago(1e3), event_type: 'owner_react', channel: 'whatsapp', emoji: '\u{1F44D}' }]) === '');
-  check('"פרסומת" is not "publish"', !PUB_ASK_RE.test('ראיתי פרסומת') && PUB_ASK_RE.test('לפרסם') && PUB_ASK_RE.test('פרסום') && PUB_ASK_RE.test('ותפרסם'));
+  check('only the imperative at the start is an ask (refutation 29/11/2026)', !PUB_ASK_RE.test('ראיתי פרסומת') && !PUB_ASK_RE.test('לפרסם') && !PUB_ASK_RE.test('פרסום') && PUB_ASK_RE.test('ותפרסם') && PUB_ASK_RE.test('בבקשה פרסם') && PUB_ASK_RE.test('פרסם אתה'));
   check('no rows: empty', W([]) === 'empty');
 
   console.log('\n4. the row and the fields (pure)');
@@ -199,6 +200,42 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   reset(); patchRows = [];
   r = await call(GOOD);
   check('published or signed between the read and the write: error, the answer says so', !r.json.ok && /changed meanwhile/.test(r.json.error), r.json);
+
+  console.log('\n10. the paths the security review and the refutation proved (29/11/2026), each refused');
+  const GH = 'רענון שנתי לעבודה בגובה';
+  reset({ owner: [msg('m1', 'פרסם את רענון העבודה בגובה', 60e3)], talks: [draft(), draft({ id: 'vid-x2', title: GH })] });
+  r = await call(GOOD);
+  check('[1] two drafts, his ask names the work at height one, the forklift id asked: refused, nothing written', !r.json.ok && r.json.why === 'names_other' && !wrote().length, r.json);
+  reset({ owner: [msg('m1', 'פרסם את הדרכת הבטיחות בחשמל', 60e3)], talks: [draft({ title: 'הדרכת בטיחות במלגזה' })] });
+  r = await call(GOOD);
+  check('[1] "electricity" asked, the forklift safety draft the only one: refused, nothing written', !r.json.ok && r.json.why === 'names_other' && !wrote().length, r.json);
+  reset({ owner: [msg('m1', 'פרסם את רענון המלגזנים', 60e3)], talks: [draft(), draft({ id: 'vid-x2', title: 'רענון שנתי למלגזנים בלילה' })] });
+  r = await call(GOOD);
+  check('[1] two drafts fit his words equally: ambiguous, nothing written', !r.json.ok && r.json.why === 'ambiguous' && !wrote().length, r.json);
+  check('[1] "5S" counts as a word: the 5S draft yes, a 6S ask on it no', talkPubAskWhy([msg('a', 'פרסם את 5S', 1e3)], 'הדרכת 5S', [], Date.now(), ['הדרכת 6S']).why === ''
+    && talkPubAskWhy([msg('a', 'פרסם את 6S', 1e3)], 'הדרכת 5S', [], Date.now(), ['הדרכת 6S']).why === 'names_other');
+  for (const t of ['תזכיר לי לפרסם את הרענון', 'צריך לפרסם את הרענון מחר', 'לפרסם את הרענון אחרי שאבדוק', 'מתי לפרסם את הרענון', 'אפשר לפרסם את הרענון', 'פרסום הרענון נדחה', 'פרסם את הרענון מחר', 'פרסם אחרי שאבדוק']) {
+    reset({ owner: [msg('m1', t, 60e3)] });
+    r = await call(GOOD);
+    check('[2] "' + t + '" is not an ask now: refused, nothing written', !r.json.ok && !wrote().length, r.json);
+  }
+  for (const tn of ['יוסי כהן ו ' + OWNER, 'לא ' + OWNER + ' אלא יוסי כהן', OWNER + ' ויוסי כהן']) {
+    reset({ talks: [draft({ trainer: tn, trainer_qual: 'ממונה בטיחות' })] });
+    r = await call(GOOD);
+    check('[3] draft trainer "' + tn.replace(OWNER, '<owner>') + '": refused, nothing written', !r.json.ok && !wrote().length, r.json);
+  }
+  reset({ prev: [{ trainer: 'יוסי כהן במקום ' + OWNER, trainer_qual: 'מדריך', dur: 'שעה', kind: 'annual', ts: ago(1e5) }] });
+  r = await call(GOOD);
+  check('[3] the only earlier talk names "X instead of <owner>": not copied, refused missing, nothing written', !r.json.ok && r.json.why === 'missing' && !wrote().length, r.json);
+  check('[3] ownerIsTrainer: exact, or his name, a comma and a short title', ownerIsTrainer(' ' + OWNER + '  ', OWNER) && ownerIsTrainer(OWNER + ', ממונה בטיחות', OWNER)
+    && !ownerIsTrainer(OWNER + ', ממונה בטיחות, ויוסי כהן', OWNER) && !ownerIsTrainer('יוסי ' + OWNER, OWNER));
+  reset({ talks: [draft({ eff_ok: false, eff_desc: 'נבדק בשטח', eff_d: '2026-11-20' })] });
+  r = await call(GOOD);
+  check('[4] what the draft holds of effectiveness is kept (eff_ok false, its line, its date)', r.json.ok && talks[0].eff_ok === false && talks[0].eff_desc === 'נבדק בשטח' && talks[0].eff_d === '2026-11-20' && talks[0].d !== '2026-11-20', talks[0]);
+  reset();
+  r = await call(GOOD);
+  const g5 = decodeURIComponent((wrote()[0] || {}).url || '');
+  check('[5] the write holds only while the row is as checked: kind, not closed, no signature file, the same trainer', r.json.ok && /kind=eq\.annual/.test(g5) && /closed_at=is\.null/.test(g5) && /trainer_sig_url=is\.null/.test(g5) && /trainer=is\.null/.test(g5), g5);
 
   console.log('\n9. hostile input');
   reset();
