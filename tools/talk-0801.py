@@ -29,10 +29,11 @@ After exit 0 (the assistant, in this order; a step that fails = fix and run agai
 Exit 0 = ok, 1 = a problem (one line each on stderr), prints one JSON line {ok, docx, preview_pdf, next, ...}."""
 import argparse, importlib.util, json, os, shutil, sys, tempfile
 
-from lxml import etree
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import pydeps  # noqa: E402
+pydeps.ensure()
+from lxml import etree  # noqa: E402
 import rtl_ooxml  # noqa: E402
 
 

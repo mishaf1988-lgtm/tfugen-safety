@@ -6,7 +6,7 @@ left alone at the bottom of page 1, page 2 was almost empty, David/Times beside 
 the wrong side, 22.11.2026, and in the Excel form: no logo or page number, the table not centred with a big gap on top
 and 9 empty rows, and text cut in cells.
 
-Usage: python3 tools/pdf-visual-check.py <file.pdf> [--expect texts.txt] [--json] [--allow-fonts NAME,NAME] [--no-render]
+Usage: python3 tools/pdf-visual-check.py <file.pdf> [--expect texts.txt] [--json] [--allow-fonts NAME,NAME] [--no-render] [--blank]
 Needs poppler (pdfinfo, pdftotext, pdfimages, pdffonts, pdftoppm); the render checks (centring, empty rows,
 cut text) read pdftoppm's grey PGM directly, no Pillow. Every page is checked:
   page_of   "page X of Y" on every page, X <= Y, page 1 of each document is 1, X follows the page before
@@ -94,10 +94,13 @@ def _ov(a, b):
     return w * h / small
 
 
-def analyze(pages, allow_fonts=(), expect=()):
+def analyze(pages, allow_fonts=(), expect=(), blank=False):
     """pages: [{w, h, lines: [{text, x0, y0, x1, y1, words: [{t, x0, y0, x1, y1, ink?: (left, mid, right)}]}],
     images: int, fonts: [names], ink_box?: (x0, y0, x1, y1), table_box?: (x0, y0, x1, y1), rules?: [y, ...]}]. Returns a list of problems
-    {page, check, msg} (msg in Hebrew, page 1-based)."""
+    {page, check, msg} (msg in Hebrew, page 1-based). blank: an empty form for signatures (29/11/2026,
+    dev-20261129112753-wzsx, the forklift refresher 08.01): empty rows at the end of the participants table are the
+    point of the form, so no 'rows'; 'dir' comes back with warn=True (a template paragraph justified to both sides
+    was flagged while it read right to left), shown but not failing."""
     probs = []
 
     def bad(i, check, msg):
@@ -156,6 +159,8 @@ def analyze(pages, allow_fonts=(), expect=()):
         d = rtl_left(body, p['w'])
         if d:
             bad(i, 'dir', 'טקסט עברי מיושר לשמאל (%d שורות, למשל "%s"): פסקה בכיוון שמאל לימין; לבנות ב-rtl_ooxml / form-fill, PDF ב-od_pdf' % d)
+            if blank:
+                probs[-1]['warn'] = True
         for ln in p['lines']:
             m = DOT_DATE.search(ln['text'])
             if m:
@@ -200,7 +205,7 @@ def analyze(pages, allow_fonts=(), expect=()):
                 if any(top < (ln['y0'] + ln['y1']) / 2 < bot for ln in p['lines']):
                     break
                 empty += 1
-            if empty >= 3:
+            if empty >= 3 and not blank:
                 bad(i, 'rows', '%d שורות ריקות בסוף הטבלה' % empty)
     if expect:
         have = {}
@@ -403,6 +408,8 @@ def main(argv=None):
     ap.add_argument('--json', action='store_true')
     ap.add_argument('--allow-fonts', default='')
     ap.add_argument('--no-render', action='store_true')
+    ap.add_argument('--blank', action='store_true', help='an empty form for signatures: empty table rows allowed, '
+                    'left-aligned Hebrew only a warning (check it by eye)')
     ap.add_argument('--expect', help='a UTF-8 file, one line per text you wrote into the form (cell values, headings): '
                     'each must appear whole in the PDF; a word missing = cut by its cell (LibreOffice and Excel drop clipped text)')
     a = ap.parse_args(argv)
@@ -419,10 +426,16 @@ def main(argv=None):
     if a.expect:
         with open(a.expect, encoding='utf-8') as f:
             expect = [x.strip() for x in f if x.strip()]
-    probs = analyze(pages, a.allow_fonts.split(','), expect)
+    allp = analyze(pages, a.allow_fonts.split(','), expect, blank=a.blank)
+    probs = [x for x in allp if not x.get('warn')]
+    warns = [x for x in allp if x.get('warn')]
     for x in probs:
         print('FAIL: ' + x['msg'], file=sys.stderr)
+    for x in warns:
+        print('WARN (by eye): ' + x['msg'], file=sys.stderr)
     out = {'ok': not probs, 'pages': len(pages), 'problems': probs if a.json else len(probs)}
+    if warns:
+        out['warnings'] = warns if a.json else len(warns)
     if note:
         out['note'] = note
     print(json.dumps(out, ensure_ascii=False))
