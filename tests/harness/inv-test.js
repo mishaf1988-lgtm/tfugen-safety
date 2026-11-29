@@ -83,6 +83,8 @@ const FIVE_WHY = '1. למה זה קרה?\n   המלגזה נסעה מהר\n2. ל
   });
   check('hub card is no longer a placeholder and launches the agent', !launch.hub.soon && launch.hub.launcher.some(o => /_invOpen\(\)/.test(o)), launch.hub);
   check('incident view has a "full investigation" launcher', launch.viewBtn && launch.viewBtnVisible, launch);
+  const isoDt = await page.evaluate(() => { const r = DB.inc.find(x => x.id === 'i2'); r.dt = '2026-10-20T11:00:00+00:00'; showView('inc', 'i2'); return document.getElementById('view-body').textContent; });
+  check('incident view shows a timestamp with time and zone as DD/MM/YYYY, not the raw ISO string (29/11/2026)', /20\/10\/2026/.test(isoDt) && !/T11:00/.test(isoDt) && !/2026-10-20T/.test(isoDt), isoDt.slice(0, 300));
   const noId = await page.evaluate(() => { _invOpen(); const v = document.getElementById('inv-inc').value; closeModal('m-inv'); return v; });
   check('hub launcher without an id preselects the newest incident', noId === 'i2', noId);
   const rep = await page.evaluate(() => { window._currentUser = null; _applyRoleGates(); showView('inc', 'i2'); const btn = Array.from(document.querySelectorAll('#view-body button')).find(b => /_invOpen\(/.test(b.getAttribute('onclick') || '')); return btn ? getComputedStyle(btn).display : 'missing'; });

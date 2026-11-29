@@ -148,6 +148,15 @@ let ACCEPT = true, DIALOGS = [];
     check('an unreadable date returns null rather than NaN', r.bad === null, r.bad);
     check('a count of 0 does not freeze the date in place', r.zero === '2027-09-01', r.zero);
 
+    // 29/11/2026: a type with no next date said "? " on the card; now it says it has not been set
+    const noDue = await page.evaluate(() => {
+      __blankReg();
+      DB.inspection_types = [{ id: 'i7', name: 'דיגום שפכים', recur_count: 3, recur_unit: 'month', next_due: null, active: true }];
+      goPage('itp');
+      return (g('itp-list') || {}).textContent || '';
+    });
+    check('recurring type without a next date says it was not set, not a question mark (29/11/2026)', /טרם נקבע/.test(noDue) && !/📅\s*\?/.test(noDue), noDue.slice(0, 200));
+
     DIALOGS = []; ACCEPT = true;
     const done = await page.evaluate(() => {
       __blankReg();
