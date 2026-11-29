@@ -293,7 +293,7 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   check('a draft made before the record existed (vid-20261129-it72): goes out on his request', await ok1('שלח קישור להדרכה', '', { talks: [sdraft({ ts: '2026-11-29T16:00:00.5+00:00' })], made: [] }));
   check('his own app draft with a training request: still needs his "publish"', await ok1('תכין לי רענון למלגזנים', 'no_ask', { talks: [sdraft({ created_by: 'michael@x' })] }));
   reset({ owner: [msg('m1', 'שלח קישור להדרכה', 60e3)], talks: [sdraft()], made: MADE });
-  await call(GOOD); talks[0].s = TALK_DRAFT; talks[0].trainer_signed_at = null; talks[0].trainer_sig_url = null;
+  await call(GOOD); talks[0].s = TALK_DRAFT; talks[0].trainer_signed_at = null; talks[0].trainer_sig_url = null; talks[0].ts = TS;
   r = await call(GOOD);
   check('one message of his = one training', !r.json.ok && r.json.why === 'used' && wrote().length === 1, r.json);
   check('a draft naming another trainer: not signed with his signature', await ok1('תכין לי רענון למלגזנים', 'trainer', { talks: [sdraft({ trainer: 'מדריך חיצוני' })] }));
