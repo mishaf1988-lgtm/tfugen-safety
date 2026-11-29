@@ -27,6 +27,8 @@ const writes = () => calls.filter((c) => c.method !== 'GET');
   calls = [];
   check('no key: 403, nothing read', (await call({ op: 'talk_sign_link', id: FULL.id }, '')).status === 403 && !calls.length);
   check('a good id passes', talkSignCheck({ op: 'talk_sign_link', agent: 'routine-wa-assistant', id: FULL.id }).id === FULL.id);
+  check('the id copied from the sign link (tbt-<id>, sign-tbt-<id>) is the training id (fault 29/11/2026)', talkSignCheck({ id: 'tbt-' + FULL.id }).id === FULL.id && talkSignCheck({ id: 'sign-tbt-' + FULL.id }).id === FULL.id && talkSignCheck({ id: 'tbt-vid-20261129-it72' }).id === 'vid-20261129-it72');
+  check('only a leading link prefix is dropped (x-tbt-1 stays)', talkSignCheck({ id: 'x-tbt-1' }).id === 'x-tbt-1');
   check('an extra field is refused (no status or link from the caller)', !!talkSignCheck({ op: 'talk_sign_link', id: FULL.id, s: PUB }).error);
   check('an id with a slash or a hash is refused', !!talkSignCheck({ id: 'a/b#c' }).error && !!talkSignCheck({ id: '' }).error);
   check('an id with a filter is refused (no PostgREST injection)', !!talkSignCheck({ id: 'x&s=eq.y' }).error);

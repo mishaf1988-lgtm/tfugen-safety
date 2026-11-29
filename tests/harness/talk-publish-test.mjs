@@ -72,6 +72,7 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   console.log('\n2. the request (pure)');
   const bad = (o, why) => { const x = talkPublishCheck({ ...GOOD, ...o }); check(why, !!x.error, x); };
   check('a good request passes', !talkPublishCheck(GOOD).error);
+  check('the id copied from the sign link (tbt-vid-...) is the training id (fault 29/11/2026)', talkPublishCheck({ ...GOOD, id: 'tbt-vid-20261129-it72' }).id === 'vid-20261129-it72');
   bad({ title: TITLE }, 'id and title together: refused');
   bad({ id: undefined }, 'neither id nor title: refused');
   bad({ id: "x' or 1=1" }, 'an id with quotes: refused');
