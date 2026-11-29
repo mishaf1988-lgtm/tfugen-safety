@@ -199,6 +199,25 @@ def main():
         vis6 = shutil.which('soffice') and shutil.which('pdftotext')
         logo6 = any('\u05dc\u05d5\u05d2\u05d5' in x for x in js6.get('errors') or [])
         check('a template with no image: images 0 in the summary (compared with the template, not a fixed number); the visual check names the missing logo', js6.get('images') == 0 and (rc6 == 1 and logo6 if vis6 else rc6 == 0), js6)
+        # 29/11/2026 (dev-20261129112753-wzsx): the logo only in the first-page header (titlePg, default header empty)
+        m = load_tool()
+        fp = os.path.join(tmp, 'firstpage.docx')
+        d = docx.Document()
+        sec = d.sections[0]
+        sec.different_first_page_header_footer = True
+        fh = sec.first_page_header.add_table(1, 3, Cm(16))
+        fh.cell(0, 0).paragraphs[0].add_run().add_picture(logo, width=Cm(2))
+        fh.cell(0, 1).text = FORM
+        fh.cell(0, 2).text = PAGE
+        sec.header.paragraphs[0].text = ''
+        d.add_paragraph('x')
+        d.save(fp)
+        px_ = m.parts_xml(fp)
+        extra_ = m.first_page_logo(fp, px_)
+        sp_ = next(px_['word/document.xml'].iter(qn('w:sectPr')))
+        refs_ = {r.get(qn('w:type')): r.get(qn('r:id')) for r in sp_.findall(qn('w:headerReference'))}
+        check('logo only in the first-page header: the default header now points at it (page 2 gets the logo)', extra_ is not None and refs_.get('default') == refs_.get('first'), refs_)
+        check('a template whose default header already has the logo: left as is', m.first_page_logo(tpl, m.parts_xml(tpl)) is None)
         bad = dict(spec, cells=[{'label': 'no such label', 'value': 'x'}])
         with open(sp, 'w', encoding='utf-8') as f:
             json.dump(bad, f, ensure_ascii=False)

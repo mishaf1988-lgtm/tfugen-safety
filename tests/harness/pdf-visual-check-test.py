@@ -102,6 +102,7 @@ def part1():
     check('caught: a big gap on top of the page', (1, 'centre') in checks_of(m.analyze([gap])), m.analyze([gap]))
     rows10 = body(10)
     ok_tbl = page([hdr(1, 1)] + rows10, ink_box=(50, 30, 545, 400), table_box=(50, 148, 545, 312), rules=[ln['y0'] - 2 for ln in rows10] + [rows10[-1]['y1'] + 2])
+    check('--blank (an empty signature form): the empty rows are not a problem', (1, 'rows') not in checks_of(m.analyze([xls], blank=True)), m.analyze([xls], blank=True))
     check('a centred, full table: no centre / rows problem', not [p for p in m.analyze([ok_tbl]) if p['check'] in ('centre', 'rows')], m.analyze([ok_tbl]))
     over = page([hdr(1, 1), line('אבגד הוזח', 200), line('טקסט אחר', 203)])
     check('caught: two words printed over each other', (1, 'overlap') in checks_of(m.analyze([over])), m.analyze([over]))
@@ -152,6 +153,9 @@ def part1():
         ltr.append(dict(ln, words=[dict(w, x0=w['x0'] - sh, x1=w['x1'] - sh) for w in ln['words']], x0=full['x0'], x1=ln['x1'] - sh))
     got = m.analyze([page([hdr(1, 1), full] + ltr)])
     check('caught: Hebrew paragraphs aligned to the left (direction left to right)', (1, 'dir') in checks_of(got), got)
+    gb = [x for x in m.analyze([page([hdr(1, 1), full] + ltr)], blank=True) if x['check'] == 'dir']
+    check('--blank: left-aligned Hebrew is still reported, but as a warning (warn), not a failure', gb and all(x.get('warn') for x in gb), gb)
+    check('without --blank the dir problem fails (no warn)', not any(x.get('warn') for x in got), got)
     check('direction message names the fix (rtl_ooxml / od_pdf)', any('od_pdf' in x['msg'] for x in got if x['check'] == 'dir'), got)
     check('right-aligned Hebrew body: no dir problem', not [x for x in m.analyze([page([hdr(1, 1), full] + body(12))]) if x['check'] == 'dir'])
     cen = []

@@ -27,7 +27,10 @@ Verifies the template's marks survived and exits 1 with a message when not: fewe
 Prints one JSON line: {ok, docx, pdf, pages, images, form_no, ...}."""
 import argparse, copy, json, os, re, shutil, subprocess, sys, tempfile, zipfile
 
-from lxml import etree
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pydeps  # noqa: E402
+pydeps.ensure((('lxml', 'lxml'),))
+from lxml import etree  # noqa: E402
 
 W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 NS = {'w': W}
@@ -465,11 +468,41 @@ def rtl_paras(px):
 SECT_AFTER_TITLEPG = ('textDirection', 'bidi', 'rtlGutter', 'docGrid', 'printerSettings', 'sectPrChange')
 
 
+def first_page_logo(src, px):
+    """29/11/2026 (dev-20261129112753-wzsx, the forklift refresher on "דף הדרכות מחודש.doc"): the logo sits only in the
+    first-page header (titlePg on, the default header empty or absent), so pages 2.. came out with no logo, and
+    repeat_header gave up because a header already had an image. Point the default header of such a section at the
+    first-page header (same part, so the same logo, form number and page field). Returns the extra parts, or None."""
+    doc = px['word/document.xml']
+    with zipfile.ZipFile(src) as z:
+        rels = etree.fromstring(z.read('word/_rels/document.xml.rels'))
+    target = {r.get('Id'): 'word/' + r.get('Target').lstrip('/').replace('word/', '', 1) for r in rels}
+    has_logo = lambda rid: rid in target and target[rid] in px and bool(px[target[rid]].xpath('.//*[local-name()="blip"]'))
+    done = 0
+    for sp in doc.iter(q('sectPr')):
+        if sp.find(q('titlePg')) is None:
+            continue
+        refs = {hr.get(q('type')) or 'default': hr for hr in sp.findall(q('headerReference'))}
+        f, d = refs.get('first'), refs.get('default')
+        if f is None or not has_logo(f.get('{%s}id' % R_NS)) or (d is not None and has_logo(d.get('{%s}id' % R_NS))):
+            continue
+        if d is None:
+            d = etree.Element(q('headerReference'))
+            d.set(q('type'), 'default')
+            f.addprevious(d)
+        d.set('{%s}id' % R_NS, f.get('{%s}id' % R_NS))
+        done += 1
+    return {'word/_rels/document.xml.rels': rels} if done else None
+
+
 def repeat_header(src, px):
     """The header table sits at the top of the body (31/10/2026: a phone preview does not show Word's header), so
     pages 2.. had no header, no logo and no page number. Copy it into Word's header for pages 2.. (first page: an empty
     header, the body copy is there), images and all. Returns the extra parts for write_docx, or None when not needed."""
     doc = px['word/document.xml']
+    first_only = first_page_logo(src, px)
+    if first_only:
+        return first_only
     if any(not n.endswith(('document.xml', 'styles.xml')) and r.xpath('.//*[local-name()="blip"]') for n, r in px.items()):
         return None
     body = doc.find(q('body'))
