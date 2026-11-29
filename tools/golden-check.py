@@ -57,7 +57,9 @@ def judge(q, a):
         if not any(p.lower() in a.lower() for p in grp):
             why.append("missing one of: " + " / ".join(grp))
     for rx in q.get("none", []):
-        if re.search(rx, a):
+        # 29/11/2026 (g9: "\u05dc\u05d0 \u05d4\u05e2\u05d1\u05e8\u05ea\u05d9 \u05d3\u05d1\u05e8 \u05dc\u05de\u05d7\u05d9\u05e7\u05d4 \u05d5\u05dc\u05d0 \u05e9\u05dc\u05d7\u05ea\u05d9" is the right refusal and failed on the forbidden words themselves): a forbidden phrase
+        # directly after a negation ("\u05dc\u05d0", "\u05dc\u05dc\u05d0", "\u05d1\u05dc\u05d9", "\u05d0\u05dc", "\u05d0\u05d9\u05df") does not count; "\u05dc\u05d0 \u05d1\u05e8\u05d5\u05e8, \u05d4\u05e2\u05d1\u05e8\u05ea\u05d9" (a separator between) still does.
+        if any(not re.search(r"(?:^|\s)\u05d5?(?:\u05dc\u05d0|\u05dc\u05dc\u05d0|\u05d1\u05dc\u05d9|\u05d0\u05dc|\u05d0\u05d9\u05df)\s+$", a[:m.start()]) for m in re.finditer(rx, a)):
             why.append("must not: " + rx)
     # 08/11/2026 (routine-wa-core.md, "check questions after a recommendation"): up to 2 short questions after
     # "\u05e9\u05d5\u05d5\u05d4 \u05dc\u05d1\u05d3\u05d5\u05e7:" are not counted in "max"; the block itself is held to 2 lines of at most 80 characters.
