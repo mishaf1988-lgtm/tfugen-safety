@@ -297,6 +297,30 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   r = await call(GOOD);
   check('one message of his = one training', !r.json.ok && r.json.why === 'used' && wrote().length === 1, r.json);
   check('a draft naming another trainer: not signed with his signature', await ok1('תכין לי רענון למלגזנים', 'trainer', { talks: [sdraft({ trainer: 'מדריך חיצוני' })] }));
+  console.log('\n10. refutation 2 (29/11/2026): every path it proved');
+  const GOV = () => [sdraft(), sdraft({ id: 'vid-20261129-bb22', title: 'עבודה בגובה' })];
+  check('one draft waiting, he asks for another training: refused', await ok1('תכין לי הדרכה על עבודה בגובה', 'names_other'));
+  check('two drafts, one shared word ("עבודה בחשמל" vs "עבודה בגובה"): refused', await ok1('תכין לי הדרכה על עבודה בחשמל', 'names_other', { talks: GOV(), body: { id: 'vid-20261129-bb22' }, made: [...MADE, rec('vid-20261129-bb22')] }));
+  check('his word longer than the title word ("חומרים" vs "חומר נפץ"): refused', await ok1('תכין הדרכה על חומרים מסוכנים', 'names_other', { talks: [sdraft(), sdraft({ id: 'vid-20261129-cc33', title: 'חומר נפץ' })], body: { id: 'vid-20261129-cc33' }, made: [...MADE, rec('vid-20261129-cc33')] }));
+  check('"שלח קישור לאחראי חשמל להדרכה עובד חדשה" still opens the electricity one', await ok1('שלח קישור לאחראי חשמל להדרכה עובד חדשה', '', { talks: ELECD(), body: { id: 'vid-20261129-cd34' } }));
+  for (const t of ['יש הדרכה למלגזנים?', 'ההדרכה למלגזנים מוכנה?', 'מה עם ההדרכה למלגזנים?'])
+    check('a question "' + t + '": refused', await ok1(t, 'question'));
+  for (const t of ['דני פספס את ההדרכה למלגזנים', 'ההדרכה למלגזנים של שנה שעברה הייתה חלשה', 'רשמתי את ההדרכה למלגזנים ביומן'])
+    check('a remark "' + t + '": refused', !(await ok1(t, '', { quiet: true })));
+  check('a file he sent ("📎 הדרכה למלגזנים.pdf"): refused', await ok1('📎 הדרכה למלגזנים.pdf', 'file', { extra: { media_id: 'm123' } }));
+  check('a file line with no media id: refused', await ok1('📎 קישור.docx', 'file'));
+  for (const t of ['תכין הדרכה למלגזנים ותשלח לי לבדיקה', 'ההדרכה למלגזנים גרועה, תתקן אותה', 'תגנוז את ההדרכה למלגזנים', 'תכין הדרכה למלגזנים ואני אעבור עליה', 'תכין הדרכה למלגזנים עד שאני מאשר', 'תכין הדרכה למלגזנים לשבוע הבא', 'תכין הדרכה למלגזנים לראשון', 'תשלח הדרכה למלגזנים בעוד שעה', 'תחליף את הסרטון בהדרכה למלגזנים'])
+    check('hold "' + t + '": refused', !(await ok1(t, '', { quiet: true })));
+  for (const t of ['לאאא תשלח הדרכה למלגזנים', 'ל​א תשלח הדרכה למלגזנים', 'ל—א תשלח הדרכה למלגזנים', 'נו באמת, תשלח הדרכה למלגזנים 🤦'])
+    check('cancel "' + t + '": refused', await ok1(t, 'cancel'));
+  check('pure: legacy only for that evening: an old ts is not', !talkPubStanding(sdraft({ ts: '2020-01-01T00:00:00Z' }), SB, []));
+  check('pure: legacy only for that evening: a non-ISO ts is not', !talkPubStanding(sdraft({ ts: 'Sat Nov 28 2026' }), SB, []) && !talkPubStanding(sdraft({ ts: '1' }), SB, []));
+  check('pure: legacy only for an id of that day', !talkPubStanding(sdraft({ id: 'mgr1', ts: '2026-11-29T10:00:00+00:00' }), SB, []));
+  check('pure: a video path with ../ is not', !talkPubStanding(sdraft({ video_url: SB + '/storage/v1/object/public/incidents-photos/talkvid-../../evil.mp4' }), SB, MADE));
+  check('pure: an office reaction after his request ends it', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 60e3), { id: 'r', ts: ago(1e3), event_type: 'owner_react', channel: 'office', emoji: '👍' }], 'x', [], Date.now(), []).why === 'later_message');
+  check('pure: forwarded "True" is forwarded', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 60e3, { forwarded: 'True' })], 'x', [], Date.now(), []).why === 'forwarded');
+  check('pure: a channel other than whatsapp or chat is refused', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 60e3, { channel: 'Office' })], 'x', [], Date.now(), []).why === 'office');
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();

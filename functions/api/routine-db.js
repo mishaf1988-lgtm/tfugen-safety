@@ -1033,7 +1033,9 @@ export function talkPubRowWhy(row) {
 // guarded on that ts. Drafts he made in the app keep the "publish" gate (talkPubAskWhy).
 export const TALK_MADE_KEY = 'talk_made', TALK_MADE_DAYS = 60, TALK_MADE_FROM = Date.parse('2026-11-29T19:30:00Z');
 const TRAIN_ASK = ['\u05d4\u05d3\u05e8\u05db\u05d4', '\u05d4\u05d3\u05e8\u05db\u05ea', '\u05d4\u05d3\u05e8\u05db\u05d5\u05ea', '\u05e7\u05d9\u05e9\u05d5\u05e8', '\u05dc\u05d9\u05e0\u05e7', '\u05e8\u05e2\u05e0\u05d5\u05df', '\u05e7\u05dc\u05d9\u05d8\u05d4', '\u05e7\u05dc\u05d9\u05d8\u05ea', '\u05ea\u05d3\u05e8\u05d9\u05da'];
-const TRAIN_HOLD = ['\u05d1\u05e2\u05e6\u05de\u05d9', '\u05e7\u05d5\u05d3\u05dd', '\u05d8\u05d9\u05d5\u05d8\u05d4', '\u05db\u05d8\u05d9\u05d5\u05d8\u05d4', '\u05d0\u05d7\u05d6\u05d5\u05e8', '\u05d0\u05d1\u05d3\u05d5\u05e7', '\u05ea\u05d7\u05d6\u05d9\u05e7', '\u05ea\u05de\u05d7\u05e7', '\u05ea\u05d5\u05e8\u05d9\u05d3', '\u05e0\u05d3\u05d1\u05e8', '\u05dc\u05d7\u05db\u05d5\u05ea', '\u05ea\u05d7\u05db\u05d4', 'later', 'wait', 'draft', 'no'];
+const TRAIN_HOLD = ['\u05d1\u05e2\u05e6\u05de\u05d9', '\u05e7\u05d5\u05d3\u05dd', '\u05d8\u05d9\u05d5\u05d8\u05d4', '\u05db\u05d8\u05d9\u05d5\u05d8\u05d4', '\u05d0\u05d7\u05d6\u05d5\u05e8', '\u05d0\u05d1\u05d3\u05d5\u05e7', '\u05ea\u05d7\u05d6\u05d9\u05e7', '\u05ea\u05de\u05d7\u05e7', '\u05ea\u05d5\u05e8\u05d9\u05d3', '\u05e0\u05d3\u05d1\u05e8', '\u05dc\u05d7\u05db\u05d5\u05ea', '\u05ea\u05d7\u05db\u05d4', '\u05dc\u05d1\u05d3\u05d9\u05e7\u05d4', '\u05dc\u05d1\u05d3\u05d5\u05e7', '\u05ea\u05d1\u05d3\u05d5\u05e7', '\u05ea\u05ea\u05e7\u05df', '\u05dc\u05ea\u05e7\u05df', '\u05ea\u05e7\u05df', '\u05ea\u05d2\u05e0\u05d5\u05d6', '\u05dc\u05d2\u05e0\u05d5\u05d6', '\u05d2\u05e8\u05d5\u05e2\u05d4', '\u05d2\u05e8\u05d5\u05e2', '\u05de\u05d9\u05d5\u05ea\u05e8\u05ea', '\u05de\u05d9\u05d5\u05ea\u05e8', '\u05ea\u05d7\u05dc\u05d9\u05e3', '\u05dc\u05d4\u05d7\u05dc\u05d9\u05e3', '\u05d1\u05e2\u05d9\u05d4', '\u05d0\u05e2\u05d1\u05d5\u05e8', '\u05de\u05d0\u05e9\u05e8', '\u05d0\u05d0\u05e9\u05e8', '\u05dc\u05d0\u05e9\u05e8', '\u05d0\u05d9\u05e9\u05d5\u05e8', '\u05de\u05e2\u05dc\u05d4', '\u05d0\u05e2\u05dc\u05d4', '\u05dc\u05e9\u05d1\u05d5\u05e2', '\u05dc\u05e8\u05d0\u05e9\u05d5\u05df', '\u05dc\u05e9\u05e0\u05d9', '\u05dc\u05e9\u05dc\u05d9\u05e9\u05d9', '\u05dc\u05e8\u05d1\u05d9\u05e2\u05d9', '\u05dc\u05d7\u05de\u05d9\u05e9\u05d9', '\u05d1\u05e2\u05d5\u05d3', '\u05e9\u05db\u05d7\u05ea\u05d9', '\u05d0\u05d7\u05e8\u05d9', '\u05dc\u05e4\u05e0\u05d9', '\u05e4\u05e1\u05e4\u05e1', '\u05d4\u05d9\u05d9\u05ea\u05d4', '\u05d4\u05d9\u05d4', '\u05e8\u05e9\u05de\u05ea\u05d9', 'later', 'wait', 'draft', 'no', 'fix', 'check'];
+const TRAIN_REQ = ['\u05ea\u05db\u05d9\u05df', '\u05ea\u05db\u05d9\u05e0\u05d9', '\u05ea\u05db\u05d9\u05e0\u05d5', '\u05d4\u05db\u05df', '\u05ea\u05e9\u05dc\u05d7', '\u05e9\u05dc\u05d7', '\u05ea\u05e9\u05dc\u05d7\u05d9', '\u05e9\u05dc\u05d7\u05d9', '\u05ea\u05d1\u05d9\u05d0', '\u05ea\u05d1\u05d9\u05d0\u05d9', '\u05ea\u05df', '\u05ea\u05e0\u05d9', '\u05e8\u05d5\u05e6\u05d4', '\u05e7\u05d9\u05e9\u05d5\u05e8', '\u05dc\u05d9\u05e0\u05e7', '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8', '\u05d4\u05dc\u05d9\u05e0\u05e7'];
+const TRAIN_AUD = ['\u05e2\u05d5\u05d1\u05d3', '\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd', '\u05e2\u05d5\u05d1\u05d3\u05ea', '\u05d7\u05d3\u05e9', '\u05d7\u05d3\u05e9\u05d4', '\u05d7\u05d3\u05e9\u05d9\u05dd', '\u05d0\u05d7\u05e8\u05d0\u05d9', '\u05d0\u05d7\u05e8\u05d0\u05d9\u05ea', '\u05de\u05e0\u05d4\u05dc', '\u05de\u05e0\u05d4\u05dc\u05ea', '\u05dc\u05db\u05dc', '\u05db\u05dc', '\u05dc\u05d9', '\u05dc\u05e0\u05d5'];
 const REACT_OK = ['\u{1f44d}', '\u2764\ufe0f', '\u2764', '\u{1f64f}', '\u2705', '\u{1f44c}'];
 const REACT_NO_RE = /[\u{1f44e}\u{1f645}\u2716]/u;
 export function talkMadeList(raw, nowMs) {
@@ -1043,49 +1045,61 @@ export function talkMadeList(raw, nowMs) {
 // Pure: the server made this draft for the assistant and nobody changed it since (true), else false.
 export function talkPubStanding(row, supaUrl, made) {
   if (!row || row.created_by !== 'routine' || row.kind !== 'annual' || typeof row.video_url !== 'string' || !supaUrl) return false;
-  if (row.video_url.indexOf(supaUrl + '/storage/v1/object/public/incidents-photos/talkvid-') !== 0) return false;
+  if (row.video_url !== supaUrl + '/storage/v1/object/public/incidents-photos/' + (/talkvid-\d{13}-annual\.mp4$/.exec(row.video_url) || [''])[0] || row.video_url.indexOf('talkvid-') < 0) return false;
   const ts = typeof row.ts === 'string' ? row.ts : '', rt = Date.parse(ts);
-  if (!Number.isFinite(rt)) return false;
+  if (!Number.isFinite(rt) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(ts)) return false;
   if ((Array.isArray(made) ? made : []).some((x) => x && x.id === row.id && x.agent === 'routine-wa-assistant' && x.ts === ts)) return true;
-  return rt < TALK_MADE_FROM;
+  // refutation 2, 29/11/2026: the drafts made before the record existed are only those of that evening (their id is of that day)
+  return /^vid-20261129-[a-z0-9]{4}$/.test(String(row.id || '')) && rt >= Date.parse('2026-11-29T00:00:00Z') && rt < TALK_MADE_FROM;
 }
 // Pure: { ask, why } for a draft the server made: his last message asks for THIS training. why: empty, later_message,
 // office, forwarded, stale, cancel, hold, not_training, used, names_other, ambiguous.
 export function talkStandWhy(rows, title, used, nowMs, others) {
-  const fwd = (r) => r.forwarded === true || r.forwarded === 'true' || r.forwarded === '1' || r.forwarded === 1;
+  const fwd = (r) => r.forwarded === true || String(r.forwarded || '').toLowerCase() === 'true' || r.forwarded === '1' || r.forwarded === 1;
   const isReact = (r) => r.event_type === 'owner_react';
-  const list = (Array.isArray(rows) ? rows : []).filter(Boolean).map((r, k) => ({ r, k, t: Math.max(signRowMs(r) || 0, Date.parse(r.ts || '') || 0) }))
+  const list = (Array.isArray(rows) ? rows : []).filter((r) => r && (r.event_type === 'owner_in' || r.event_type === 'owner_react'))
+    .map((r, k) => ({ r, k, t: Math.max(signRowMs(r) || 0, Date.parse(r.ts || '') || 0) }))
     .sort((a, b) => (b.t - a.t) || (a.k - b.k)).map((x) => x.r);
   const no = (why) => ({ ask: null, why });
-  // a reaction after his request ends it, unless it is plainly a yes
+  // a reaction after his request ends it, unless it is plainly a yes of his own (not an office line)
   let i = 0;
   while (i < list.length && isReact(list[i])) {
     const e = String(list[i].emoji || '').trim();
-    if (!e || REACT_OK.indexOf(e) < 0) return no(signCancels(e) ? 'cancel' : 'later_message');
+    if (list[i].channel === 'office' || !e || REACT_OK.indexOf(e) < 0) return no(signCancels(e) ? 'cancel' : 'later_message');
     i++;
   }
   const r = list[i];
   if (!r) return no('empty');
-  if (r.channel === 'office') return no('office');
+  if (r.channel !== 'whatsapp' && r.channel !== 'chat') return no('office');
   if (fwd(r)) return no('forwarded');
   const t = Number.isFinite(signRowMs(r)) ? signRowMs(r) : Date.parse(r.ts || '');
   if (!Number.isFinite(t) || (Number.isFinite(nowMs) && nowMs - t > TALK_PUB_MS)) return no('stale');
-  const text = String(r.text || '');
-  const joined = text.replace(/(^|[^\u05d0-\u05ea])\u05dc[\s\-_.]+\u05d0(?=$|[^\u05d0-\u05ea])/g, '$1\u05dc\u05d0');
-  if (signCancels(text) || signCancels(joined)) return no('cancel');
-  if (REACT_NO_RE.test(text)) return no('cancel');
+  const raw = String(r.text || '');
+  // a file he sent (the clip line wa-hook writes, or a media id) is not a request (refutation 2)
+  if (/^\s*📎/.test(raw) || (r.media_id !== undefined && r.media_id !== null && r.media_id !== '')) return no('file');
+  // hidden characters and long dashes out, a stretched letter once ("לאאא"), a split "לא" joined
+  const text = raw.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u2010-\u2015\u05be]/g, '-')
+    .replace(/([\u05d0-\u05ea])\1{2,}/g, '$1');
+  const joined = text.replace(/(^|[^\u05d0-\u05ea])\u05dc[\s\-_.]+\u05d0(?=$|[^\u05d0-\u05ea])/g, '$1\u05dc\u05d0').replace(/\u05dc\u05d0\u05d0+/g, '\u05dc\u05d0');
+  if (signCancels(raw) || signCancels(text) || signCancels(joined) || REACT_NO_RE.test(text) || /\u{1f926}|\u{1f644}/u.test(text)) return no('cancel');
   const w = pubWords(joined);
   const strip = (x) => [x, x.replace(/^[\u05d5\u05e9\u05d4\u05dc\u05d1\u05db\u05de]/, ''), x.replace(/^[\u05d5\u05e9\u05d4\u05dc\u05d1\u05db\u05de]{2}/, '')];
-  if (w.some((x) => strip(x).some((y) => TRAIN_HOLD.indexOf(y) >= 0 || PUB_LATER.indexOf(y) >= 0))) return no('hold');
-  if (!w.some((x) => strip(x).some((y) => TRAIN_ASK.indexOf(y) >= 0))) return no('not_training');
+  const has = (L) => w.some((x) => strip(x).some((y) => L.indexOf(y) >= 0));
+  if (has(TRAIN_HOLD) || has(PUB_LATER)) return no('hold');
+  if (!has(TRAIN_ASK)) return no('not_training');
+  // a request, not a remark or a question about it: a request word ("prepare", "send", "link")
+  if (!has(TRAIN_REQ)) return no(SIGN_QUESTION_RE.test(text) ? 'question' : 'not_request');
   if ((Array.isArray(used) ? used : []).indexOf(r.id) >= 0) return no('used');
-  const hayOf = (x) => new Set([].concat(...pubContent(x)));
-  const words = pubContent(joined).filter((v) => !v.some((x) => TRAIN_ASK.indexOf(x) >= 0));
-  const hit = (h) => words.filter((v) => v.some((x) => h.has(x) || [...h].some((y) => y.length >= 4 && x.length >= 4 && (y.indexOf(x) === 0 || x.indexOf(y) === 0)))).length;
+  // every content word of his (training, request and audience words aside) is in THIS title; a word of his may be the
+  // start of a longer title word ("חשמל" of "חשמלייה"), never the other way
+  const skip = (v) => v.some((x) => TRAIN_ASK.indexOf(x) >= 0 || TRAIN_REQ.indexOf(x) >= 0 || TRAIN_AUD.indexOf(x) >= 0);
+  const words = pubContent(joined).filter((v) => !skip(v));
+  const hayOf = (x) => [...new Set([].concat(...pubContent(x)))];
+  const hit = (h) => words.filter((v) => v.some((x) => h.some((y) => y === x || (x.length >= 4 && y.length > x.length && y.indexOf(x) === 0)))).length;
   const mine = hit(hayOf(title)), oth = (Array.isArray(others) ? others : []).map((x) => hit(hayOf(x)));
-  if (!oth.length) return { ask: r, why: '' };
-  if (!mine) return no(oth.some((n) => n > 0) ? 'names_other' : 'ambiguous');
-  if (oth.some((n) => n >= mine)) return no('ambiguous');
+  if (words.length && mine < words.length) return no('names_other');
+  if (!words.length && oth.length) return no('ambiguous');
+  if (words.length && oth.some((n) => n >= words.length)) return no('ambiguous');
   return { ask: r, why: '' };
 }
 // Pure: the fields written on publish, as the app writes them (svTbt for an annual / quality training), or { error, missing }.
