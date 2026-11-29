@@ -68,17 +68,35 @@ export const EXP_SRC = [
 // It goes in a second mail of its own, to the same mailbox, in the same run (heightOf, heightHtml).
 export const TR_HEIGHT = /\u05d2\u05d5\u05d1\u05d4/;
 export const trHeight = (r) => !!(r && TR_HEIGHT.test(String(r.n || '')));
-// Pure. tr rows -> the height approvals that expired or expire within EXP_DAYS, the earliest first: {w, e, days}.
-export function heightOf(rows, today) {
-  return (rows || []).filter(trHeight).map((r) => ({ w: String(r.w || '').trim(), e: ymd(r.e) }))
-    .filter((x) => x.e).map((x) => Object.assign(x, { days: dayDiff(today, x.e) }))
-    .filter((x) => x.days <= EXP_DAYS).sort((a, b) => a.days - b.days || a.w.localeCompare(b.w));
+// 29/11/2026 (Michael: "most of them are contractors, not my responsibility, their work at height is managed by them";
+// questionnaire: "do it: show only the known Tapugan employees"): the height mail shows only workers who are in the employee
+// register (emp.n) and are not tagged as a contractor (tr.c starts with "\u05e7\u05d1\u05dc\u05df:"). A name that is not in the register is not shown
+// and is counted in one line at the bottom of the mail, so a spelling difference is seen and not silently lost. When the register
+// could not be read (empNames null) nothing is dropped by name: only the contractor tag counts.
+const CTR_TAG = /^\s*\u05e7\u05d1\u05dc\u05df/;
+const nameTokens = (x) => String(x || '').replace(/[\u0591-\u05c7"'\u05f3\u05f4.,()\-]/g, ' ').toLowerCase().split(/\s+/).filter(Boolean);
+export function empKnown(name, empNames) {
+  if (!Array.isArray(empNames)) return true;
+  const t = nameTokens(name);
+  if (!t.length) return false;
+  return empNames.some((e) => { const et = nameTokens(e); return et.length && t.every((w) => et.indexOf(w) >= 0); });
 }
+// Pure. tr rows -> {list, skipped}: the height approvals that expired or expire within EXP_DAYS, the earliest first {w, e, days},
+// and how many of those were left out (contractor tag, or a name that is not in the employee register).
+export function heightSplit(rows, today, empNames) {
+  const all = (rows || []).filter(trHeight).map((r) => ({ w: String(r.w || '').trim(), e: ymd(r.e), c: r.c }))
+    .filter((x) => x.e).map((x) => Object.assign(x, { days: dayDiff(today, x.e) }))
+    .filter((x) => x.days <= EXP_DAYS);
+  const keep = all.filter((x) => !CTR_TAG.test(String(x.c || '')) && empKnown(x.w, empNames));
+  const list = keep.map((x) => ({ w: x.w, e: x.e, days: x.days })).sort((a, b) => a.days - b.days || a.w.localeCompare(b.w));
+  return { list, skipped: all.length - keep.length };
+}
+export function heightOf(rows, today, empNames) { return heightSplit(rows, today, empNames).list; }
 export function heightSubject(list, today) {
   const ex = list.filter((x) => x.days < 0).length;
   return SITE.name + ': \u05d0\u05d9\u05e9\u05d5\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4 ' + fd(today) + ' - ' + ex + ' \u05e4\u05d2\u05d5, ' + (list.length - ex) + ' \u05d9\u05e4\u05d5\u05d2\u05d5 \u05d1-' + EXP_DAYS + ' \u05d9\u05d5\u05dd';
 }
-export function heightHtml(list, today) {
+export function heightHtml(list, today, skipped) {
   const ex = list.filter((x) => x.days < 0), soon = list.filter((x) => x.days >= 0);
   const tbl = (items) => '<table style="border-collapse:collapse;width:100%;margin-bottom:8px"><tr>' + ['\u05e2\u05d5\u05d1\u05d3', '\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3', '\u05de\u05e6\u05d1'].map((t) => '<th style="' + cell + ';background:#1f3864;color:#fff">' + esc(t) + '</th>').join('') + '</tr>'
     + items.map((x) => '<tr style="background:' + (x.days < 0 ? '#fde8e8' : '#fff') + '"><td style="' + cell + '">' + esc(x.w || '\u05d1\u05dc\u05d9 \u05e9\u05dd') + '</td><td style="' + cell + ';white-space:nowrap">' + fd(x.e) + '</td><td style="' + cell + '">' + esc(expWhen(x)) + '</td></tr>').join('') + '</table>';
@@ -88,6 +106,7 @@ export function heightHtml(list, today) {
     + '<p>\u05e0\u05db\u05d5\u05df \u05dc-' + fd(today) + '. \u05e0\u05e9\u05dc\u05d7 \u05d1\u05e0\u05e4\u05e8\u05d3 \u05de\u05d4\u05e1\u05d9\u05db\u05d5\u05dd \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9, \u05dc\u05d1\u05e7\u05e9\u05ea\u05da (22/11/2026). \u05d4\u05ea\u05d5\u05e7\u05e3 \u05dc\u05e4\u05d9 \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4.</p>'
     + (ex.length ? h3('\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e3', ex.length) + tbl(ex) : '')
     + (soon.length ? h3('\u05d9\u05e4\u05d5\u05d2 \u05d1-' + EXP_DAYS + ' \u05d9\u05d5\u05dd', soon.length) + tbl(soon) : '')
+    + (skipped > 0 ? '<p style="color:#555">' + skipped + ' ' + esc('\u05dc\u05d0 \u05d4\u05d5\u05e6\u05d2\u05d5: \u05de\u05e1\u05d5\u05de\u05e0\u05d9\u05dd \u05e7\u05d1\u05dc\u05df, \u05d0\u05d5 \u05e9\u05d0\u05d9\u05e0\u05dd \u05d1\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd.') + '</p>' : '')
     + '</div>';
 }
 // The recurring duties, as the expiry page computes them: [label, table, select, rows -> [{name, owner, e}]].
@@ -596,7 +615,7 @@ export async function expiries(env, today) {
   const failed = [];
   const lists = await Promise.all(EXP_SRC.map(async ([t, label, nc, oc]) => {
     try {
-      const sel = Array.from(new Set(['id', 'e'].concat(nc, oc, QUOTE_SRC[t] ? QUOTE_SRC[t][1] : [], t === 'equip_inspections' ? ['resp_area'] : [], EXP_S_TABLES.indexOf(t) >= 0 ? ['s'] : []))).join(',');
+      const sel = Array.from(new Set(['id', 'e'].concat(nc, oc, QUOTE_SRC[t] ? QUOTE_SRC[t][1] : [], t === 'equip_inspections' ? ['resp_area'] : [], EXP_S_TABLES.indexOf(t) >= 0 ? ['s'] : [], t === 'tr' ? ['c'] : []))).join(',');
       const r = await fetch(base + t + '?select=' + sel + '&e=lte.' + lim + '&order=e.asc&limit=500', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
       if (!r.ok) { failed.push(label); return [label, nc, oc, []]; }
       const j = await r.json();
@@ -625,7 +644,13 @@ export async function expiries(env, today) {
   const pj = (k, d) => { try { return JSON.parse((qs[k] && qs[k].value) || 'null') || d; } catch (e) { return d; } };
   const expiring = markNoTask(attachQuotes(expiringOf(lists.concat(recurringOf(sets)), today), pj(VENDOR_KEY, []), pj(QUOTE_KEY, {}), today), links);
   const trList = lists.find((x) => x[5] === 'tr');
-  return { expiring, expFail: failed, never: neverOf(sets), eqiFail: eqf, height: heightOf(trList ? trList[3] : [], today), heightFail: !trList };
+  let empNames = null;
+  try {
+    const r = await fetch(base + 'emp?select=n&limit=1000', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+    if (r.ok) { const j = await r.json(); empNames = Array.isArray(j) && j.length ? j.map((x) => x.n) : null; }
+  } catch (e) { empNames = null; }
+  const hs = heightSplit(trList ? trList[3] : [], today, empNames);
+  return { expiring, expFail: failed, never: neverOf(sets), eqiFail: eqf, height: hs.list, heightSkipped: hs.skipped, heightFail: !trList };
 }
 
 // BACKLOG 12.9 (09/10/2026): an item that expired over NO_TASK_DAYS ago and has no open task
@@ -1005,13 +1030,13 @@ export async function onRequest(context) {
   try {
     const b = await build(env);
     const counts = { open: b.d.open, overdue: b.d.overdueCount, soon: b.d.soon.length, noDue: b.d.noDue.length, trustee: b.d.trustee.length, emptyRegs: b.meta.emptyRegs.length, never: (b.meta.never || []).length, expiring: b.meta.expiring.length, expired: b.meta.expiring.filter((x) => x.days < 0).length, height: b.height.length };
-    if (op !== 'send') return jsonResp({ ok: true, today: b.today, counts, digest: b.d, meta: b.meta, subject: b.subject, html: b.html, last: b.last, height: b.height, heightHtml: b.height.length ? heightHtml(b.height, b.today) : '' }, 200, cors);
+    if (op !== 'send') return jsonResp({ ok: true, today: b.today, counts, digest: b.d, meta: b.meta, subject: b.subject, html: b.html, last: b.last, height: b.height, heightSkipped: b.heightSkipped, heightHtml: b.height.length ? heightHtml(b.height, b.today, b.heightSkipped) : '' }, 200, cors);
     const lastAt = b.last && b.last.ok && b.last.at ? Date.parse(b.last.at) : 0;
     // 27/11/2026 (retro 23/11/2026 item 3): the weekly mail went but the height mail did not (send failed, or tr
     // not read). Within REPEAT_MS the next slot sends only the height mail, keeping the original at so the
     // weekly mail is not sent again.
     const lst = b.last || {};
-    const sendHeight = (token, to) => sendMail(token, to, heightSubject(b.height, b.today), heightHtml(b.height, b.today));
+    const sendHeight = (token, to) => sendMail(token, to, heightSubject(b.height, b.today), heightHtml(b.height, b.today, b.heightSkipped));
     if (lastAt && Date.now() - lastAt < REPEAT_MS && body.force !== true && (lst.heightError || lst.heightFail) && b.height.length) {
       const hrec = Object.assign({}, lst);
       let hs = false;
