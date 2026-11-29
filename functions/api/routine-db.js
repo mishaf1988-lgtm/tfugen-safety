@@ -814,9 +814,15 @@ const TALK_HEADING = /^##\s+(.+?)\s*$/;
 // to publish), what is still missing before it can be published (the same list as the app's _tbtTypedMissing), and
 // whether the workers' link can be made (published, annual / quality, nothing missing, not closed). { error } or the info.
 export const TALK_SIGN_ID = /^[A-Za-z0-9_-]{3,60}$/;
+// Pure (29/11/2026, fault-alert dev-20261129191501-4133): the assistant copied the id out of the sign link
+// (#sign-tbt-<id>) and sent "tbt-vid-...", so talk_publish answered not_found and talk_sign_link "no such training".
+// No toolbox_talks id starts with "tbt-" (ids: uid / "vid-YYYYMMDD-xxxx"), so the link prefix is dropped.
+export function talkIdFix(v) {
+  return String(v === undefined || v === null ? '' : v).trim().replace(/^(?:sign-)?tbt-(?=[A-Za-z0-9_])/, '');
+}
 export function talkSignCheck(b) {
   for (const k of Object.keys(b)) if (['op', 'agent', 'id'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
-  const id = String(b.id === undefined || b.id === null ? '' : b.id);
+  const id = talkIdFix(b.id);
   if (!TALK_SIGN_ID.test(id)) return { error: 'bad id' };
   return { id };
 }
@@ -994,7 +1000,8 @@ export function talkPublishCheck(b) {
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
   const hasId = b.id !== undefined && b.id !== null && b.id !== '', hasT = b.title !== undefined && b.title !== null && b.title !== '';
   if (hasId === hasT) return { error: 'give id or title (exactly one)' };
-  if (hasId && !/^[A-Za-z0-9_-]{1,60}$/.test(String(b.id))) return { error: 'bad id' };
+  const id = hasId ? talkIdFix(b.id) : null;
+  if (hasId && !/^[A-Za-z0-9_-]{1,60}$/.test(id)) return { error: 'bad id' };
   const title = hasT ? String(b.title).trim() : null;
   if (hasT && (typeof b.title !== 'string' || title.length < 3 || title.length > 120 || /[\u0000-\u001f\u007f<>]/.test(title))) return { error: 'bad title (3-120 characters, one line)' };
   let dur = null;
@@ -1004,7 +1011,7 @@ export function talkPublishCheck(b) {
     subjects = String(b.subjects).replace(/\r/g, '').split('\n').map((l) => kbText(l, 2, 80)).filter(Boolean).slice(0, 10).join('\n');
     if (!subjects || /[<>]/.test(subjects)) return { error: 'bad subjects' };
   }
-  return { id: hasId ? String(b.id) : null, title, dur, subjects };
+  return { id, title, dur, subjects };
 }
 // Pure: why this row may not be published by the assistant ('' = it may).
 export function talkPubRowWhy(row) {
