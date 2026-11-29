@@ -16629,7 +16629,7 @@ function rItp(){
   var unitLbl={day:'\u05d9\u05de\u05d9\u05dd',week:'\u05e9\u05d1\u05d5\u05e2\u05d5\u05ea',month:'\u05d7\u05d5\u05d3\u05e9\u05d9\u05dd',year:'\u05e9\u05e0\u05d9\u05dd'};
   box.innerHTML=rows.map(function(r){
     var safeId=esc(r.id);
-    var due=r.next_due?fd(r.next_due):'?';
+    var due=r.next_due?fd(r.next_due):'\u05d8\u05e8\u05dd \u05e0\u05e7\u05d1\u05e2'; // 29/11/2026: '?' on all 15 types read as a defect; the dates are empty in inspection_types, so say so
     var dueCol='var(--t3)';
     if(r.next_due){var dd=du(r.next_due);if(dd<0)dueCol='var(--bad)';else if(dd<=30)dueCol='var(--warn)';}
     var bg=r.active?'#dcfce7':'#fce4e4';
@@ -17393,8 +17393,8 @@ function showView(tbl,id){
     if(val===true)val='\u2713';
     else if(val===false)val='\u2717';
     else if(val===undefined||val===null||val==='')val='-';
-    // A bare date reads DD/MM/YYYY like everywhere else (it showed 2026-09-01, 04/10/2026).
-    else if(typeof val==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(val))val=fd(val);
+    // A bare date reads DD/MM/YYYY like everywhere else (it showed 2026-09-01, 04/10/2026). A timestamp with a time and zone too (29/11/2026: the incident detail showed 2026-10-20T11:00:00+00:00).
+    else if(typeof val==='string'&&/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}[0-9:.]*([Zz]|[+-]\d{2}:?\d{2})?)?$/.test(val))val=fd(val);
     // If this is a source_id linked to another table, look up the source
     // record and show its human-readable identifier (NCR-0357, EQI-005,
     // etc.) instead of the internal Supabase UUID.
