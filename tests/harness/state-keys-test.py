@@ -22,7 +22,7 @@ STATE_PRIVATE = [
     'induction_code', 'trustee_code', 'vapid_keys', 'chat_push_subs', 'od_raw_token', 'od_raw_exp',
     'ms_auth_nonce', 'owner_wa_uid', 'guess_locks',
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
-    'undo_log', 'undo_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick',
+    'undo_log', 'undo_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish',
     'sign_mail', 'claude_log_q',
     # locks and 'run again' marks of leased jobs (runLeased, stateLock)
     '*_lock', '*_dirty',
