@@ -1,0 +1,96 @@
+// /api/routine-db op talk_video_draft (29/11/2026, Michael on WhatsApp: "do it: a refresher training"): a draft
+// annual training with a video from the training decks folder and up to 5 questions. Only a draft of kind annual,
+// one per title, the video only an .mp4 from that folder (max 50MB), copied into the photos bucket; Michael names
+// and signs as the trainer and publishes in the app.
+import { onRequest, talkVideoDraftCheck, TALK_DRAFT, TALK_VID_DIR, TALK_VID_MAX } from './_build/routine-db.mjs';
+
+let pass = 0, fail = 0;
+const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
+const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
+const ENV = { ROUTINE_KEY: 'k-123', SUPABASE_SERVICE_ROLE_KEY: 'srv' };
+const Q = (q, c = 1) => ({ q, a: ['אחת', 'שתיים', 'שלוש', 'ארבע'], c });
+const GOOD = { op: 'talk_video_draft', agent: 'dev-fire', why: 'refresher for forklift drivers', title: 'רענון שנתי למלגזנים', video: '2026-11-20 - סרטון הדרכה - מלגזה.mp4', quiz: [Q('כל כמה זמן בודקים?')], subjects: 'מלגזות' };
+const MP4 = () => { const b = new Uint8Array(64); b.set([0, 0, 0, 32, 0x66, 0x74, 0x79, 0x70], 0); return b; };
+
+let talks = [], calls = [], video = MP4(), videoStatus = 200, upStatus = 200;
+globalThis.fetch = async (url, opt = {}) => {
+  const method = opt.method || 'GET';
+  calls.push({ url, method, body: opt.body });
+  if (url.startsWith(SB + '/rest/v1/oauth_tokens')) return new Response(JSON.stringify([{ user_email: 'm@x', refresh_token: 'rt', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite' }]), { status: 200 });
+  if (url.startsWith('https://graph.microsoft.com/')) return videoStatus === 200 ? new Response(video, { status: 200 }) : new Response('{}', { status: videoStatus });
+  if (url.startsWith(SB + '/storage/v1/object/')) return new Response(upStatus === 200 ? '{"Key":"x"}' : 'no', { status: upStatus });
+  if (url.startsWith(SB + '/rest/v1/toolbox_talks')) {
+    if (method === 'POST') { const r = JSON.parse(opt.body); talks.push(r); return new Response(JSON.stringify([r]), { status: 201 }); }
+    const t = decodeURIComponent((/title=eq\.([^&]*)/.exec(url) || [])[1] || '');
+    return new Response(JSON.stringify(talks.filter((x) => x.title === t && x.created_by === 'routine' && x.kind === 'annual')), { status: 200 });
+  }
+  return new Response('[]', { status: 200 });
+};
+const call = async (body, key = 'k-123') => {
+  const r = await onRequest({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body) }), env: ENV });
+  return { status: r.status, json: await r.json() };
+};
+const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('oauth_tokens'));
+
+(async () => {
+  console.log('\n1. the key');
+  calls = [];
+  check('no key: 403, nothing read or written', (await call(GOOD, '')).status === 403 && !calls.length);
+  check('wrong key: 403', (await call(GOOD, 'nope')).status === 403 && !calls.length);
+
+  console.log('\n2. the check (pure)');
+  const bad = (o, why) => { const r = talkVideoDraftCheck({ ...GOOD, ...o }); check(why, !!r.error, r); };
+  check('a good request passes, kind and status are not taken from the caller', !talkVideoDraftCheck(GOOD).error && talkVideoDraftCheck(GOOD).quiz.length === 1);
+  bad({ s: 'published' }, 'status from the caller: refused (only a draft)');
+  bad({ kind: 'weekly' }, 'kind from the caller: refused');
+  bad({ id: 'ann-2026' }, 'an id from the caller: refused (never overwrites a training)');
+  bad({ video_url: 'https://evil/x.mp4' }, 'a video URL from the caller: refused');
+  bad({ video: '../../x.mp4' }, 'a path out of the folder: refused');
+  bad({ video: 'a/b.mp4' }, 'a sub path: refused');
+  bad({ video: 'x.exe' }, 'not .mp4: refused');
+  bad({ title: 'רענון — שנתי' }, 'a long dash in the title: refused');
+  bad({ title: 'עובד 123456789' }, 'ID-like digits in the title: refused');
+  bad({ quiz: [] }, 'no questions: refused');
+  bad({ quiz: [1, 2, 3, 4, 5, 6].map(() => Q('שאלה טובה')) }, 'six questions: refused');
+  bad({ quiz: [{ q: 'שאלה טובה', a: ['a', 'b', 'c'], c: 0 }] }, 'three answers: refused');
+  bad({ quiz: [{ ...Q('שאלה טובה'), c: 4 }] }, 'correct answer out of range: refused');
+  bad({ quiz: [{ ...Q('שאלה טובה'), x: '<script>' }] }, 'an extra key in a question: refused');
+  bad({ agent: 'Bad Name' }, 'bad agent name: refused');
+  bad({ why: '' }, 'no why: refused');
+
+  console.log('\n3. the draft');
+  calls = []; talks = [];
+  let r = await call(GOOD);
+  const row = talks[0] || {};
+  check('written: one draft row, kind annual, status draft, created_by routine', r.json.ok && talks.length === 1 && row.s === TALK_DRAFT && row.kind === 'annual' && row.created_by === 'routine', r.json);
+  check('the video read from the decks folder only', calls.some((c) => c.url.startsWith('https://graph.microsoft.com/') && decodeURIComponent(c.url).includes(TALK_VID_DIR + '/' + GOOD.video)));
+  const up = calls.find((c) => c.url.startsWith(SB + '/storage/v1/object/'));
+  check('the video copied to the photos bucket under an ascii name, no upsert', up && /\/storage\/v1\/object\/incidents-photos\/talkvid-\d+-annual\.mp4$/.test(up.url) && up.method === 'POST');
+  check('video_url = the public form the worker page signs', row.video_url === up.url.replace('/storage/v1/object/', '/storage/v1/object/public/'), row.video_url);
+  check('quiz and subjects kept, nothing else', row.quiz.length === 1 && row.quiz[0].c === 1 && row.subjects === GOOD.subjects && Object.keys(row).sort().join() === 'created_by,d,id,kind,quiz,s,subjects,title,ts,video_url', Object.keys(row));
+  check('no PATCH or DELETE anywhere', !calls.some((c) => c.method === 'PATCH' || c.method === 'DELETE'));
+
+  console.log('\n4. a second call, and failures');
+  calls = [];
+  r = await call(GOOD);
+  check('same title again: returns the first draft, nothing new read or written', r.json.ok && r.json.exists && r.json.id === row.id && talks.length === 1 && !writes().length, r.json);
+  talks = []; calls = []; videoStatus = 404;
+  r = await call(GOOD);
+  check('video not in the folder: error, nothing written', !r.json.ok && /not found/.test(r.json.error) && !writes().length, r.json);
+  videoStatus = 200; video = new Uint8Array(64); calls = [];
+  r = await call(GOOD);
+  check('not an mp4 inside: error, nothing written', !r.json.ok && /not an mp4/.test(r.json.error) && !writes().length, r.json);
+  video = new Uint8Array(TALK_VID_MAX + 1); video.set([0, 0, 0, 32, 0x66, 0x74, 0x79, 0x70]); calls = [];
+  r = await call(GOOD);
+  check('over 50MB: error, nothing written', !r.json.ok && /size/.test(r.json.error) && !writes().length, r.json);
+  { const real = globalThis.fetch; let read = false;
+    globalThis.fetch = async (u, o) => u.startsWith('https://graph.microsoft.com/') ? { ok: true, status: 200, headers: new Headers({ 'content-length': String(TALK_VID_MAX + 1) }), arrayBuffer: async () => { read = true; return MP4().buffer; } } : real(u, o);
+    calls = []; r = await call(GOOD); globalThis.fetch = real;
+    check('declared size over 50MB: stops before reading the file (security review 29/11/2026)', !r.json.ok && /size/.test(r.json.error) && !read && !talks.length, r.json); }
+  video = MP4(); upStatus = 500; calls = [];
+  r = await call(GOOD);
+  check('upload failed: error, no row', !r.json.ok && /upload/.test(r.json.error) && !talks.length, r.json);
+
+  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  process.exit(fail ? 1 : 0);
+})();

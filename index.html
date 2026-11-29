@@ -12768,9 +12768,11 @@ var _TBT_SUBJ={annual:['\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05db\u05dc\u05dc\
 function _tbtSubjRender(k){var box=g('tbt-subj');if(!box)return;var on={};Array.prototype.forEach.call(box.querySelectorAll('.tbt-subj'),function(cb){if(cb.checked)on[cb.value]=1;});
   box.innerHTML=(_TBT_SUBJ[k]||[]).map(function(v){return '<label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" class="tbt-subj" value="'+esc(v)+'"'+(on[v]?' checked':'')+' style="width:20px;height:20px;-webkit-appearance:checkbox;appearance:auto;padding:0;margin:0">'+esc(v)+'</label>';}).join('');}
 function _tbtKindUi(){var k=gv('tbt-kind'),t=_tbtTyped(k),a=g('tbt-dur-f'),b=g('tbt-cc-f'),c=g('tbt-typed-f');if(a)a.style.display=t?'':'none';if(b)b.style.display=t?'':'none';if(c)c.style.display=t?'':'none';if(t){_tbtSubjRender(k);_tbtSigInit();}
-  // Annual / quality = face to face, the worker only signs he took part (15/10/2026, Michael): no text to read,
-  // video, questions or read-aloud; the topics ticked in the box above are what the page and form 08.01 show.
-  ['tbt-body','tbt-video','tbt-quiz','tbt-say-btn'].forEach(function(i){var e=g(i),f=e&&e.closest('.field');if(f)f.style.display=t?'none':'';});}
+  // Annual / quality = face to face, the worker only signs he took part (15/10/2026, Michael): no text to read
+  // or read-aloud; the topics ticked in the box above are what the page and form 08.01 show. A video and up to 5
+  // questions stay open (29/11/2026, Michael: "do it: a refresher training", the digital annual refresher for
+  // forklift drivers: video, questions, ID and signature into 08.01); empty = the face to face training as before.
+  ['tbt-body','tbt-say-btn'].forEach(function(i){var e=g(i),f=e&&e.closest('.field');if(f)f.style.display=t?'none':'';});}
 // Before an annual / quality training is published (14/10/2026, Michael: "the trainer is named and signs the training
 // and the effectiveness check, the kinds of training are ticked, before the form opens"; effectiveness "on the same day,
 // questions were asked"; in the questionnaire: "a list to tick + other", "the trainer marks yes/no and signs").
