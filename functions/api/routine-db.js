@@ -127,6 +127,8 @@
 //              dur?, subjects?}: publishes ONE annual / quality draft and signs it as the trainer with his saved signature (the
 //              image sign_now uses), only when his own LAST message of 30 minutes asks to publish (talkPubAskWhy), at most
 //              TALK_PUB_MAX in 30 minutes, one per message of his; audit_log source talk_publish_assistant; returns the workers' link.
+//              A draft the server made (talk_video_draft) needs no "publish" word (talkPubStanding, standing consent 29/11/2026):
+//              only his last message of 3 hours, not forwarded and with no cancel word (talkStandWhy).
 //   dev_request / dev_done  (20/10/2026) {agent, text} a request to development, kept in server_state.dev_inbox;
 //              a new one fires the Routine DEV_TRIGGER at once when DEV_FIRE_TOKEN is set (21/10/2026, devFireText);
 //              {id, note} closes one. devInboxAdd / devInboxDone.
@@ -1017,6 +1019,41 @@ export function talkPubRowWhy(row) {
   if (row.trainer_signed_at || row.trainer_sig_url) return 'signed';
   if (row.closed_at) return 'closed';
   return '';
+}
+// Standing consent (29/11/2026, Michael on WhatsApp, voice: "I don't want all this publishing... once I ask you for a training
+// you just send it to me... it has to be on the air all the time, and then I just get their reports"; DECISIONS 29/11/2026
+// "an assistant training is published at once"): a draft the server itself made for him (talk_video_draft: created_by
+// routine, an annual training with the server's video) needs no "publish" word. Still only while he is talking to the
+// assistant: his LAST message (whatsapp or chat, not an office line, not forwarded) within TALK_STAND_MS, with no cancel
+// word in it. Drafts he made himself in the app keep the "publish" gate (talkPubAskWhy).
+// Security review 29/11/2026: created_by, kind and video_url can be written by any manager in the app (RLS
+// toolbox_talks_admin_manager_all), and an edit in the app keeps created_by. So a draft is standing only when
+// talk_video_draft itself recorded it for the WhatsApp assistant (server_state TALK_MADE_KEY: id, ts, agent) and its ts
+// is still the ts written at creation (every edit in the app writes a new ts). The publish write is guarded on that ts too.
+export const TALK_STAND_MS = 3 * 3600e3, TALK_MADE_KEY = 'talk_made', TALK_MADE_DAYS = 60;
+export function talkMadeList(raw, nowMs) {
+  let l = []; try { l = JSON.parse(raw || '[]'); } catch (e) { l = []; }
+  return (Array.isArray(l) ? l : []).filter((x) => x && typeof x.id === 'string' && Date.parse(x.at) >= nowMs - TALK_MADE_DAYS * 864e5).slice(-100);
+}
+export function talkPubStanding(row, supaUrl, made) {
+  if (!row || row.created_by !== 'routine' || row.kind !== 'annual' || typeof row.video_url !== 'string' || !supaUrl) return false;
+  if (row.video_url.indexOf(supaUrl + '/storage/v1/object/public/incidents-photos/talkvid-') !== 0) return false;
+  const rt = Date.parse(row.ts || '');
+  return Number.isFinite(rt) && (Array.isArray(made) ? made : []).some((x) => x && x.id === row.id && x.agent === 'routine-wa-assistant' && Date.parse(x.ts || '') === rt);
+}
+// Pure: { ask, why } for a standing-consent draft. rows = his owner_in / owner_react rows (any order, office lines too).
+export function talkStandWhy(rows, nowMs) {
+  const fwd = (r) => r.forwarded === true || r.forwarded === 'true';
+  const list = (Array.isArray(rows) ? rows : []).filter((r) => r && (r.event_type === 'owner_in' || signCancels(String(r.emoji || ''))))
+    .map((r, k) => ({ r, k, t: signRowMs(r) })).sort((a, b) => (b.t - a.t) || (a.k - b.k)).map((x) => x.r);
+  if (!list.length) return { ask: null, why: 'empty' };
+  const r = list[0];
+  if (r.channel === 'office') return { ask: null, why: 'office' };
+  if (fwd(r)) return { ask: null, why: 'forwarded' };
+  const t = signRowMs(r);
+  if (Number.isFinite(t) && Number.isFinite(nowMs) && nowMs - t > TALK_STAND_MS) return { ask: null, why: 'stale' };
+  if (signCancels(String(r.text || '')) || signCancels(String(r.emoji || ''))) return { ask: null, why: 'cancel' };
+  return { ask: r, why: '' };
 }
 // Pure: the fields written on publish, as the app writes them (svTbt for an annual / quality training), or { error, missing }.
 // prev = published talks, newest first: the trainer and qualification of the newest one Michael (owner) was the trainer of,
@@ -5163,6 +5200,9 @@ async function routineDbHandle(context) {
       const row = { id, d: today, title: c.title, kind: 'annual', s: TALK_DRAFT, video_url: url + '/storage/v1/object/public/incidents-photos/' + obj, quiz: c.quiz, subjects: c.subjects, created_by: 'routine', ts: new Date().toISOString() };
       const w = await fetch(url + '/rest/v1/toolbox_talks', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(row), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300), video_url: row.video_url }, 200, {});
+      // standing consent (29/11/2026): the server's own record that it made this draft, read by talk_publish (talkPubStanding)
+      const made = await stateCas(url, h, TALK_MADE_KEY, (raw) => ({ value: JSON.stringify(talkMadeList(raw, Date.now()).concat([{ id, ts: row.ts, agent: body.agent, at: new Date().toISOString() }])) }), () => tmo(SB_MS)).catch(() => ({ written: false }));
+      if (!made.written) return jsonResp({ ok: true, id, s: TALK_DRAFT, video_url: row.video_url, bytes: buf.length, quiz_n: c.quiz.length, standing: false, note: 'draft made, but not recorded for publishing at once: Michael publishes it (or writes "publish")' }, 200, {});
       return jsonResp({ ok: true, id, s: TALK_DRAFT, video_url: row.video_url, bytes: buf.length, quiz_n: c.quiz.length }, 200, {});
     }
     // talk_sign_link: read only, nothing is written. The workers' link is the permanent one the app shows with its QR
@@ -5198,10 +5238,11 @@ async function routineDbHandle(context) {
         return jsonResp({ ok: false, error, why }, status || 400, {});
       };
       // his messages of the window: every message of his counts as a later message, also an office line and a stop reaction
-      const or = await fetch(url + '/rest/v1/notifications_log?select=id,ts,event_type,channel,text:payload->>text,forwarded:payload->>forwarded,media_id:payload->>media_id,emoji:payload->>emoji,wa_ts:payload->>wa_ts&event_type=in.(owner_in,owner_react)&channel=in.(whatsapp,chat,office)&ts=gte.' + encodeURIComponent(new Date(nowMs - TALK_PUB_MS).toISOString()) + '&order=ts.desc&limit=20', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
-      const rows = or && or.ok ? await or.json().catch(() => []) : [];
-      if (!(Array.isArray(rows) ? rows : []).some((r) => r && r.event_type === 'owner_in' && r.channel !== 'office' && PUB_ASK_RE.test(String(r.text || '')))) return refused('no_ask', 'talk_publish: no message of Michael in the last 30 minutes asks to publish. Tell him the draft waits for him (or for his "publish")');
-      const sel = 'select=id,title,s,kind,created_by,trainer,trainer_qual,dur,subjects,eff_desc,eff_ok,trainer_signed_at,trainer_sig_url,closed_at,link_v';
+      // his messages of the standing window (TALK_STAND_MS, the longer one); the "publish" gate looks only at the last 30 minutes
+      const or = await fetch(url + '/rest/v1/notifications_log?select=id,ts,event_type,channel,text:payload->>text,forwarded:payload->>forwarded,media_id:payload->>media_id,emoji:payload->>emoji,wa_ts:payload->>wa_ts&event_type=in.(owner_in,owner_react)&channel=in.(whatsapp,chat,office)&ts=gte.' + encodeURIComponent(new Date(nowMs - TALK_STAND_MS).toISOString()) + '&order=ts.desc&limit=20', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+      const rowsAll = or && or.ok ? await or.json().catch(() => []) : [];
+      const rows = (Array.isArray(rowsAll) ? rowsAll : []).filter((r) => r && Date.parse(r.ts) >= nowMs - TALK_PUB_MS);
+      const sel = 'select=id,title,s,kind,created_by,trainer,trainer_qual,dur,subjects,eff_desc,eff_ok,trainer_signed_at,trainer_sig_url,closed_at,link_v,video_url,ts';
       const tr = await fetch(url + '/rest/v1/toolbox_talks?' + sel + '&' + (c.id ? 'id=eq.' + encodeURIComponent(c.id) : 'title=eq.' + encodeURIComponent(c.title)) + '&limit=3', { headers: h, signal: tmo(SB_MS) });
       if (!tr.ok) return jsonResp({ ok: false, error: 'read ' + tr.status }, 200, {});
       const found = await tr.json();
@@ -5217,7 +5258,11 @@ async function routineDbHandle(context) {
       const others = cand.filter((x) => x && x.id !== row.id).map((x) => String(x.title || ''));
       const sr0 = await stateRead([TALK_PUB_KEY]).catch(() => []);
       const used = talkPubState(((sr0 || [])[0] || {}).value, nowMs, null).list.map((x) => x.ask);
-      const w = talkPubAskWhy(rows, row.title, used, nowMs, others);
+      const mr = await stateRead([TALK_MADE_KEY]).catch(() => []);
+      const standing = talkPubStanding(row, url, talkMadeList(((mr || [])[0] || {}).value, nowMs));
+      if (!standing && !rows.some((r) => r && r.event_type === 'owner_in' && r.channel !== 'office' && PUB_ASK_RE.test(String(r.text || '')))) return refused('no_ask', 'talk_publish: no message of Michael in the last 30 minutes asks to publish, and this draft was made in the app (only a draft the server made, talk_video_draft, is published without his "publish"). Tell him it waits for him in the app');
+      const w = standing ? talkStandWhy(rowsAll, nowMs) : talkPubAskWhy(rows, row.title, used, nowMs, others);
+      if (!w.ask && standing) return refused(w.why || 'no_ask', 'talk_publish: a draft the server made is published at once, but only while Michael talks to you: his LAST message of the last 3 hours (whatsapp or chat, not forwarded, no cancel word). Refused: ' + (w.why || 'no_ask'));
       if (!w.ask) return refused(w.why || 'no_ask', 'talk_publish: his ask counts only as his LAST message of 30 minutes, unused, with no cancel or question word, naming this training (a word of its title) or with this the only draft waiting. Refused: ' + (w.why || 'no_ask'));
       const pv = await fetch(url + '/rest/v1/toolbox_talks?select=trainer,trainer_qual,dur,kind,ts&s=eq.' + encodeURIComponent(TALK_PUB) + '&trainer=not.is.null&order=ts.desc&limit=100', { headers: h, signal: tmo(SB_MS) });
       const prev = pv.ok ? await pv.json().catch(() => []) : [];
@@ -5228,8 +5273,8 @@ async function routineDbHandle(context) {
       const cas = await stateCas(url, h, TALK_PUB_KEY, (raw) => {
         const st = talkPubState(raw, nowMs, w.ask.id);
         if (st.n >= TALK_PUB_MAX) { limited = true; return { write: false }; }
-        if (st.used) { usedNow = true; return { write: false }; }
-        return { value: JSON.stringify(st.list.concat([{ ask: w.ask.id, id: row.id, at: nowIso }])) };
+        if (st.used && !standing) { usedNow = true; return { write: false }; }
+        return { value: JSON.stringify(st.list.concat([{ ask: w.ask.id, id: row.id, at: nowIso, ...(standing ? { standing: true } : {}) }])) };
       }, () => tmo(SB_MS)).catch(() => ({ written: false }));
       if (limited) return refused('limit', 'talk_publish: ' + TALK_PUB_MAX + ' publications in 30 minutes already', 200);
       if (usedNow) return refused('used', 'talk_publish: that message of Michael was used already');
@@ -5248,7 +5293,8 @@ async function routineDbHandle(context) {
       // refutation 29/11/2026: the write holds only while the row is still exactly what was checked (draft, kind, not closed,
       // not signed, the same trainer)
       const guard = '&s=eq.' + encodeURIComponent(TALK_DRAFT) + '&kind=eq.' + encodeURIComponent(row.kind) + '&trainer_signed_at=is.null&trainer_sig_url=is.null&closed_at=is.null'
-        + (row.trainer ? '&trainer=eq.' + encodeURIComponent(row.trainer) : '&trainer=is.null');
+        + (row.trainer ? '&trainer=eq.' + encodeURIComponent(row.trainer) : '&trainer=is.null')
+        + (standing ? '&ts=eq.' + encodeURIComponent(row.ts) : '');
       const pw = await fetch(url + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(row.id) + guard, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, signal: tmo(SB_MS),
         body: JSON.stringify({ ...pf.fields, trainer_sig_url: sigUrl }) });
       const got = pw.ok ? await pw.json().catch(() => null) : null;
@@ -5260,9 +5306,9 @@ async function routineDbHandle(context) {
       try {
         await fetch(url + '/rest/v1/audit_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
           body: JSON.stringify({ user_email: null, table_name: 'toolbox_talks', record_id: String(row.id), op: 'upd', source: 'talk_publish_assistant',
-            title: ('talk_publish by routine-wa-assistant on Michael ask ' + w.ask.id + ': published, trainer signed ' + obj).substring(0, 200) }) });
+            title: ('talk_publish by routine-wa-assistant ' + (standing ? 'standing consent 29/11/2026, his last message ' : 'on Michael ask ') + w.ask.id + ': published, trainer signed ' + obj).substring(0, 200) }) });
       } catch (e) { /* the owner_sign line below still records it */ }
-      await logOwner({ title: ('published and signed (his ask): ' + row.title).slice(0, 120), result: 'signed', id: row.id, ask: w.ask.id, sig: obj });
+      await logOwner({ title: ('published and signed (' + (standing ? 'standing consent' : 'his ask') + '): ' + row.title).slice(0, 120), result: 'signed', id: row.id, ask: w.ask.id, sig: obj, standing });
       let link = null;
       try { const tok = await makePermToken(env, row.id, Number(row.link_v) || 0); link = tok ? talkUrl(tok) : null; } catch (e) { link = null; }
       return jsonResp({ ok: true, published: true, id: row.id, title: row.title, trainer: pf.fields.trainer, trainer_qual: pf.fields.trainer_qual, dur: pf.fields.dur,

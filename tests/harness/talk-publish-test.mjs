@@ -4,7 +4,7 @@
 // 30 minutes (whatsapp or chat) asks to publish. Never from an office line, a forwarded message or a mail; at most 3 in 30
 // minutes; one publication per message of his; every refusal logged (owner_sign, result refused, via talk_publish).
 import { onRequest, talkPubAskWhy, talkPublishCheck, talkPublishFields, talkPubRowWhy, talkPubState, ownerIsTrainer, PUB_ASK_RE,
-  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF } from './_build/routine-db.mjs';
+  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF, talkPubStanding, talkStandWhy } from './_build/routine-db.mjs';
 import { SITE } from './_build/_site.mjs';
 
 let pass = 0, fail = 0;
@@ -23,13 +23,14 @@ const PREV = [
   { trainer: OWNER, trainer_qual: 'ממונה בטיחות', dur: 'שעה', kind: 'annual', ts: ago(2e6) },
 ];
 
-let owner = [], talks = [], prev = PREV, state = null, calls = [], sigStatus = 200, sigBytes = PNG(), patchRows = null;
+let madeState = null, owner = [], talks = [], prev = PREV, state = null, calls = [], sigStatus = 200, sigBytes = PNG(), patchRows = null;
 globalThis.fetch = async (url, opt = {}) => {
   const method = opt.method || 'GET';
   calls.push({ url, method, body: opt.body });
   const u = decodeURIComponent(url);
   if (url.startsWith(SB + '/rest/v1/notifications_log')) return new Response(method === 'GET' ? JSON.stringify(owner) : '', { status: method === 'GET' ? 200 : 201 });
   if (url.startsWith(SB + '/rest/v1/server_state')) {
+    if (method === 'GET' && u.includes('talk_made')) return new Response(JSON.stringify(madeState === null ? [] : [{ key: 'talk_made', value: madeState, updated_at: '2026-11-29T00:00:00.000Z' }]), { status: 200 });
     if (method === 'GET') return new Response(JSON.stringify(state === null ? [] : [{ key: TALK_PUB_KEY, value: state, updated_at: '2026-11-29T00:00:00.000Z' }]), { status: 200 });
     const b = JSON.parse(opt.body); state = Array.isArray(b) ? b[0].value : b.value;
     return new Response(JSON.stringify([{ key: TALK_PUB_KEY }]), { status: 200 });
@@ -58,7 +59,7 @@ const call = async (body, key = 'k-123') => {
   return { status: r.status, json: await r.json() };
 };
 const GOOD = { op: 'talk_publish', agent: 'routine-wa-assistant', why: 'Michael asked to publish the refresher', id: 'vid-20261129-ab12' };
-const reset = (o = {}) => { owner = o.owner || [msg('m1', 'פרסם אתה', 60e3)]; talks = o.talks || [draft()]; prev = o.prev || PREV; state = null; calls = []; sigStatus = 200; sigBytes = PNG(); patchRows = null; };
+const reset = (o = {}) => { owner = o.owner || [msg('m1', 'פרסם אתה', 60e3)]; talks = o.talks || [draft()]; prev = o.prev || PREV; state = null; madeState = o.made === undefined ? null : JSON.stringify(o.made); calls = []; sigStatus = 200; sigBytes = PNG(); patchRows = null; };
 const wrote = () => calls.filter((c) => c.method === 'PATCH' && c.url.includes('toolbox_talks'));
 const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.includes('notifications_log') && (() => { const p = JSON.parse(c.body)[0].payload; return p.result === 'refused' && p.via === 'talk_publish' && (!why || p.why === why); })());
 
@@ -253,6 +254,66 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   r = await call({ ...GOOD, subjects: 'מלגזה <img src=x>' });
   check('subjects with markup: refused', r.status === 400 && /bad subjects/.test(r.json.error), r.json);
 
+  console.log('\n9. standing consent (29/11/2026, Michael: "once I ask you for a training you just send it"): a draft the server made');
+  const VID = SB + '/storage/v1/object/public/incidents-photos/talkvid-1764000000000-annual.mp4';
+  const TS = '2026-11-29T18:00:00.123+00:00';
+  const sdraft = (o = {}) => draft({ video_url: VID, ts: TS, ...o });
+  const MADE = [{ id: 'vid-20261129-ab12', ts: '2026-11-29T18:00:00.123Z', agent: 'routine-wa-assistant', at: new Date().toISOString() },
+    { id: 'vid-20261129-cd34', ts: TS, agent: 'routine-wa-assistant', at: new Date().toISOString() },
+    ...['a2', 'a3', 'a4'].map((id) => ({ id, ts: TS, agent: 'routine-wa-assistant', at: new Date().toISOString() }))];
+  check('pure: the server-made video draft it recorded is standing', talkPubStanding(sdraft(), SB, MADE));
+  check('pure: not recorded by talk_video_draft: not standing (a manager inserted it)', !talkPubStanding(sdraft(), SB, []));
+  check('pure: edited in the app after creation (new ts): not standing', !talkPubStanding(sdraft({ ts: '2026-11-29T18:30:00Z' }), SB, MADE));
+  check('pure: recorded for another agent: not standing', !talkPubStanding(sdraft(), SB, [{ ...MADE[0], agent: 'routine-weekly' }]));
+  check('pure: a draft made in the app (his email) is not', !talkPubStanding(sdraft({ created_by: 'michael@x' }), SB, MADE));
+  check('pure: a video from another place is not', !talkPubStanding(sdraft({ video_url: 'https://evil.example/talkvid-1.mp4' }), SB, MADE));
+  check('pure: a video of another bucket path is not', !talkPubStanding(sdraft({ video_url: SB + '/storage/v1/object/public/incidents-photos/x-talkvid-1.mp4' }), SB, MADE));
+  check('pure: a quality draft is not (only talk_video_draft makes annual)', !talkPubStanding(sdraft({ kind: 'quality' }), SB, MADE));
+  check('pure: no video is not', !talkPubStanding(draft(), SB, MADE));
+  reset({ owner: [msg('m1', 'תכין לי רענון למלגזנים', 2 * 3600e3)], talks: [sdraft()], made: MADE });
+  r = await call(GOOD);
+  check('his last message 2 hours ago, no "publish" word: published and signed', r.json.ok && r.json.published && wrote().length === 1 && !!r.json.url, r.json);
+  check('the audit says standing consent', calls.some((c) => c.method === 'POST' && c.url.includes('audit_log') && /standing consent/.test(c.body)));
+  reset({ owner: [msg('m1', 'תכין לי רענון למלגזנים', 4 * 3600e3)], talks: [sdraft()], made: MADE });
+  r = await call(GOOD);
+  check('his last message 4 hours ago: refused (stale), nothing written', !r.json.ok && r.json.why === 'stale' && !wrote().length && refusedLog('stale'), r.json);
+  reset({ owner: [], talks: [sdraft()], made: MADE });
+  r = await call(GOOD);
+  check('no message of his at all: refused', !r.json.ok && !wrote().length, r.json);
+  reset({ owner: [msg('m1', 'תכין לי רענון', 60e3), msg('m2', 'רגע, אל תפרסם', 10e3)], talks: [sdraft()], made: MADE });
+  r = await call(GOOD);
+  check('his last message cancels: refused', !r.json.ok && r.json.why === 'cancel' && !wrote().length, r.json);
+  reset({ owner: [msg('m1', 'תכין לי רענון', 60e3, { forwarded: 'true' })], talks: [sdraft()], made: MADE });
+  r = await call(GOOD);
+  check('his last message is forwarded: refused', !r.json.ok && r.json.why === 'forwarded' && !wrote().length, r.json);
+  reset({ owner: [msg('m1', 'תכין לי רענון', 60e3), { id: 'm2', ts: ago(1e3), event_type: 'owner_in', channel: 'office', text: 'כן' }], talks: [sdraft()], made: MADE });
+  r = await call(GOOD);
+  check('an office line is the last one: refused', !r.json.ok && r.json.why === 'office' && !wrote().length, r.json);
+  reset({ owner: [msg('m1', 'תכין לי רענון', 60e3)], talks: [sdraft({ created_by: 'michael@x' })], made: MADE });
+  r = await call(GOOD);
+  check('his own app draft with no "publish": still refused (no_ask)', !r.json.ok && r.json.why === 'no_ask' && !wrote().length, r.json);
+  reset({ owner: [msg('m1', 'תכין לי שתי הדרכות', 60e3)], talks: [sdraft(), sdraft({ id: 'vid-20261129-cd34', title: 'קליטה: מנהל חשמלייה' })], made: MADE });
+  r = await call(GOOD);
+  const r2 = await call({ ...GOOD, id: 'vid-20261129-cd34' });
+  check('one message of his, two drafts he asked for: both published (no one-per-message here)', r.json.ok && r2.json.ok && wrote().length === 2, [r.json, r2.json]);
+  reset({ owner: [msg('m1', 'תכין', 60e3)], talks: [sdraft(), sdraft({ id: 'a2', title: 'b2' }), sdraft({ id: 'a3', title: 'b3' }), sdraft({ id: 'a4', title: 'b4' })], made: MADE });
+  for (const id of ['vid-20261129-ab12', 'a2', 'a3']) await call({ ...GOOD, id });
+  r = await call({ ...GOOD, id: 'a4' });
+  check('the limit of 3 in 30 minutes still holds', !r.json.ok && r.json.why === 'limit' && wrote().length === 3, r.json);
+  reset({ owner: [msg('m1', 'תכין', 60e3)], talks: [sdraft({ trainer: 'מדריך חיצוני' })], made: MADE });
+  r = await call(GOOD);
+  check('a draft naming another trainer: not signed with his signature', !r.json.ok && !wrote().length, r.json);
+  check('pure: talkStandWhy takes a cancel reaction as last', talkStandWhy([msg('m1', 'תכין', 60e3), { id: 'r1', ts: ago(1e3), event_type: 'owner_react', channel: 'whatsapp', emoji: '\u274c' }], Date.now()).why === 'cancel');
+
+  reset({ owner: [msg('m1', 'תכין לי רענון', 60e3)], talks: [sdraft()], made: [] });
+  r = await call(GOOD);
+  check('server-looking draft not in the record (inserted by a manager): refused no_ask', !r.json.ok && r.json.why === 'no_ask' && !wrote().length, r.json);
+  reset({ owner: [msg('m1', 'תכין לי רענון', 60e3)], talks: [sdraft({ ts: '2026-11-29T18:40:00Z' })], made: MADE });
+  r = await call(GOOD);
+  check('edited in the app since (new ts): refused no_ask', !r.json.ok && r.json.why === 'no_ask' && !wrote().length, r.json);
+  reset({ owner: [msg('m1', 'תכין לי רענון', 60e3)], talks: [sdraft()], made: MADE });
+  await call(GOOD);
+  check('the publish write is guarded on the creation ts', wrote().length === 1 && decodeURIComponent(wrote()[0].url).includes('ts=eq.' + TS));
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();
