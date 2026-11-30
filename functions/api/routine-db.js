@@ -88,6 +88,8 @@
 //              exists inside the safety folder, under a new name. Graph with
 //              conflictBehavior=fail: an existing name is never replaced, no folder is
 //              created, nothing is deleted. Michael's computer is not needed. odMoveCheck.
+//   hazard_rcpt (30/11/2026) swap one address for another (same mail domain) in the recipients
+//              sheet of this year's hazard workbooks. hazardRcptCheck. dry: true only counts.
 //   od_mkdir  (18/10/2026, Michael in the questionnaire: "בצע: לבנות יצירת תיקייה בשרת (מומלץ)",
 //              after "אין פתרון לא לחכות כול פעם למחשב דלוק?") create ONE new empty folder
 //              {parent, name} inside a folder that already exists in the safety folder. Graph
@@ -246,7 +248,7 @@ import { jsonResp, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TI
 import { extractApp, rewriteApp, buildOf, appSrc, PARTS } from '../_appjs.js';
 import { accessToken, putFile, sendMailTo } from '../_onedrive.js';
 import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow } from './works.js';
-import { readZip, entryText } from '../_xlsxpatch.js';
+import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
 import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
 import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, TTS_MODELS, aiTts } from '../_ocr.js';
@@ -255,7 +257,8 @@ import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, answerRow } from '../_c
 import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
-import { respUnknown } from './hazard-report.js';
+import { respUnknown, RCPT_SHEET } from './hazard-report.js';
+import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
 import { ttsWav, speechText, refileInduction, makePermToken, talkUrl, TYPED_KINDS } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { ctrExtend } from '../_ctrok.js';
@@ -2573,6 +2576,23 @@ export function odMoveCheck(b) {
 // INV_TOP in xlsx-gaps.js (the ledger lives there), and a month folder per invoice.
 export const OD_INV_TOP = '00_\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea';
 export const OD_INV_MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/;
+// hazard_rcpt (30/11/2026, Michael: "the hazard report went out without Nahum; Slava no longer works at
+// the plant", then "בצע: נחום במקום סלבה (מומלץ)" and "fix it from here, not in Chrome"): one address
+// is swapped for another in the recipients sheet of this year's hazard workbooks (xlsm and xlsx).
+// Both addresses inside the same mail domain, so a call can never send the report outside it.
+export const HZ_MAIL_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+export function hazardRcptCheck(b) {
+  for (const k of Object.keys(b)) if (['op', 'agent', 'why', 'from', 'to', 'dry'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  if (String(b.why || '').trim().length < 5) return { error: 'why required' };
+  if (b.dry !== undefined && typeof b.dry !== 'boolean') return { error: 'dry: true or false' };
+  const from = typeof b.from === 'string' ? b.from.trim() : '', to = typeof b.to === 'string' ? b.to.trim() : '';
+  if (!HZ_MAIL_RE.test(from) || from.length > 120) return { error: 'from: one mail address' };
+  if (!HZ_MAIL_RE.test(to) || to.length > 120) return { error: 'to: one mail address' };
+  if (from.toLowerCase() === to.toLowerCase()) return { error: 'from and to are the same' };
+  if (from.split('@')[1].toLowerCase() !== to.split('@')[1].toLowerCase()) return { error: 'to must be in the same mail domain as from' };
+  return { from, to, dry: !!b.dry };
+}
 // od_mkdir: { parent, name } as Graph paths under the drive root, or { error }.
 // The parent must be a path of 1 to 5 clean folder names that already exists (checked by the handler);
 // the new name is one clean folder name.
@@ -6174,6 +6194,32 @@ async function routineDbHandle(context) {
             payload: { title: text.replace(/\s+/g, ' ').slice(0, 120), text, via: s.via || null, wamid: s.wamid || null, ref, detail: s.error || null } }]) });
       } catch (e) { /* the question went out; a missing log line is not a failure */ }
       return jsonResp({ ok: s.ok, id: r.id, created: !again, again: again || undefined, sent: s.ok, via: s.via || null, doc: doc && doc.ok ? 'sent' : (doc && doc.error) || null, spot: spot || null, error: s.error || undefined, mark_lost: markLost || undefined }, 200, {});
+    }
+    if (body.op === 'hazard_rcpt') {
+      const c = hazardRcptCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const at = await accessToken(env);
+      const G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
+      const enc = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      const folder = hzFolder(hzYear());
+      const files = [];
+      for (const k of ['xlsm', 'xlsx']) {
+        const f = HZ_FILES[k], path = G + enc(folder + '/' + f.name);
+        try {
+          const it = await fetch(path + '?select=id,eTag', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) });
+          if (!it.ok) { files.push({ file: k, ok: it.status === 404, error: it.status === 404 ? 'no file this year' : 'read ' + it.status }); continue; }
+          const etag = (await it.json()).eTag;
+          const d = await fetch(path + ':/content', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(FILE_TIMEOUT_MS) });
+          if (!d.ok) { files.push({ file: k, ok: false, error: 'read ' + d.status }); continue; }
+          const sw = await swapTextInSheet(new Uint8Array(await d.arrayBuffer()), { ...RCPT_SHEET, from: c.from, to: c.to });
+          if (!sw.bytes) { files.push({ file: k, ok: true, changed: 0, note: 'address not found' }); continue; }
+          if (c.dry) { files.push({ file: k, ok: true, changed: sw.cells.length, cells: sw.cells, dry: true }); continue; }
+          const up = await fetch(G + enc(folder + '/' + f.name) + ':/content', { method: 'PUT', body: sw.bytes,
+            headers: { Authorization: 'Bearer ' + at.token, 'Content-Type': f.type, 'If-Match': etag }, signal: tmo(FILE_TIMEOUT_MS) });
+          files.push({ file: k, ok: up.ok, changed: sw.cells.length, cells: sw.cells, error: up.ok ? undefined : up.status === 412 ? 'the file changed while it was read, try again' : 'write ' + up.status });
+        } catch (x) { files.push({ file: k, ok: false, error: String((x && x.message) || x).slice(0, 160) }); }
+      }
+      return jsonResp({ ok: files.every((f) => f.ok), year: hzYear(), files }, 200, {});
     }
     if (body.op === 'od_mkdir') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'parent', 'name'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
