@@ -4,7 +4,7 @@
 // opened from the sign link (#m-tbt in index.html) gets a desktop-only max-width.
 import { createRequire } from 'module';
 import { readFileSync } from 'fs';
-import { page, videoTags, wideOf, VID_PICK } from './_build/talk.mjs';
+import { page, videoTags, wideOf, VID_PICK, hdOf, pickVideo } from './_build/talk.mjs';
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); }
 let pass = 0, fail = 0;
@@ -30,6 +30,14 @@ check('phone: the video stays inside the phone card (under 390 wide)', vp[0] < 3
 const SB = 'https://x.supabase.co/storage/v1/object/public/incidents-photos/';
 check('wideOf: the same Storage file with -wide before .mp4', wideOf(SB + 'talkvid-1764400000000-annual.mp4') === SB + 'talkvid-1764400000000-annual-wide.mp4', wideOf(SB + 'talkvid-1764400000000-annual.mp4'));
 check('wideOf: nothing for YouTube, another bucket, another name or a query string', !wideOf('https://youtu.be/abc') && !wideOf('https://x.supabase.co/storage/v1/object/public/backups/talkvid-1-a.mp4') && !wideOf(SB + 'other.mp4') && !wideOf(SB + 'talkvid-1.mp4?x=1') && !wideOf(SB + 'a/../talkvid-1.mp4') && !wideOf(''));
+// HD copies (30/11/2026, Michael: "the quality of the video is not so good"): -hd beside each file, played when there.
+check('hdOf: the standing file gets -hd, the wide one -wide-hd', hdOf(SB + 'talkvid-1-annual.mp4') === SB + 'talkvid-1-annual-hd.mp4' && hdOf(wideOf(SB + 'talkvid-1-annual.mp4')) === SB + 'talkvid-1-annual-wide-hd.mp4', hdOf(SB + 'talkvid-1-annual.mp4'));
+check('hdOf: nothing for an empty or non-mp4 value', hdOf('') === '' && hdOf(null) === '' && hdOf('https://youtu.be/abc') === '');
+check('pickVideo: both HD copies there, both HD are played', JSON.stringify(pickVideo('t', 'th', 'w', 'wh')) === '["th","wh"]');
+check('pickVideo: no HD copies, the old files as before', JSON.stringify(pickVideo('t', undefined, 'w', undefined)) === '["t","w"]');
+check('pickVideo: only the standing HD, the wide stays the old one', JSON.stringify(pickVideo('t', 'th', 'w', undefined)) === '["th","w"]');
+check('pickVideo: only the wide HD, the standing stays the old one', JSON.stringify(pickVideo('t', undefined, 'w', 'wh')) === '["t","wh"]');
+check('pickVideo: no wide at all, one player', JSON.stringify(pickVideo('t', 'th', undefined, undefined)) === '["th",""]');
 check('no wide copy: one player as before', videoTags('t.mp4', undefined) === '<video class="tk-vid" controls playsinline preload="metadata" src="t.mp4" style="display:block;width:100%;border-radius:8px;background:#000;margin-bottom:12px"></video>');
 check('a wide copy: two players, both preload none until one is shown', (videoTags('t.mp4', 'w.mp4').match(/preload="none"/g) || []).length === 2);
 const wHtml = html.replace('<p>תוכן</p>', videoTags('t.mp4', 'w.mp4') + '<p>תוכן</p>').replace('</body>', '<script>' + VID_PICK + '</script></body>');

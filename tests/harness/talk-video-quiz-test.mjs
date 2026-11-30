@@ -31,6 +31,8 @@ globalThis.fetch = async (url, init) => {
   if (u.startsWith(SB + '/rest/v1/toolbox_talks')) { const id = decodeURIComponent((u.match(/id=eq\.([^&]+)/) || [])[1] || ''); w.talkSel = u; return json(TALKS[id] ? [TALKS[id]] : []); }
   if (u.startsWith(SB + '/rest/v1/emp')) return m === 'PATCH' ? new Response(null, { status: 204 }) : json(EMPS);
   if (u.startsWith(SB + '/rest/v1/toolbox_reads')) { if (m === 'POST') { w.inserts.push(JSON.parse(init.body)); return new Response(null, { status: 201 }); } return json([]); }
+  // the HD copies (30/11/2026) exist only when a test says so: a sign call for a missing object fails, as in Storage
+  if (u.startsWith(SB + '/storage/v1/object/sign/incidents-photos/') && /-hd\.mp4$/.test(u) && !w.hd) return json({ error: 'Object not found' }, 400);
   if (u.startsWith(SB + '/storage/v1/object/sign/incidents-photos/')) return json({ signedURL: '/object/sign/incidents-photos/' + u.split('/').pop() + '?token=abc' });
   if (u.startsWith(SB + '/storage/v1/object/incidents-photos/')) return json({ Key: 'x' });
   return json({ error: 'unexpected ' + u }, 599);
@@ -62,6 +64,9 @@ console.log('\n2. the page');
   const csp = r.headers.get('Content-Security-Policy') || '';
   check('the talk read asks for video_url and quiz', /video_url,quiz/.test(w.talkSel || ''));
   check('the Storage video plays from a signed link', /<video[^>]*controls playsinline[^>]*src="https:\/\/znhjtpcltrxxyfjczgvw\.supabase\.co\/storage\/v1\/object\/sign\/incidents-photos\/talkvid-1\.mp4\?token=abc"/.test(h));
+  w.hd = true; const hh = (await get('v1')).h; w.hd = false;
+  check('HD copies in Storage (30/11/2026): the page plays -hd on the phone and -wide-hd on the computer', /class="tk-vid tk-vt"[^>]*src="[^"]*\/talkvid-1-hd\.mp4\?token=abc"/.test(hh) && /class="tk-vid tk-vw"[^>]*src="[^"]*\/talkvid-1-wide-hd\.mp4\?token=abc"/.test(hh) && !/talkvid-1\.mp4\?/.test(hh), (hh.match(/<video[^>]*>/g) || []));
+  check('no HD copies: the old files, as before', /src="[^"]*\/talkvid-1\.mp4\?token=abc"/.test(h) && /src="[^"]*\/talkvid-1-wide\.mp4\?token=abc"/.test(h) && !h.includes('-hd.mp4'));
   check('the CSP allows the Storage media and the no-cookie YouTube frame, nothing wider', csp.includes('media-src ' + SB) && csp.includes('frame-src https://www.youtube-nocookie.com') && csp.includes("default-src 'none'"), csp);
   check('two questions, each its own group', (h.match(/<fieldset data-q=/g) || []).length === 2);
   check('an empty answer is not shown as a choice', (h.match(/name="q1"/g) || []).length === 2);

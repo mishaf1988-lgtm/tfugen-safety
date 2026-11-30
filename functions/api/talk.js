@@ -920,6 +920,11 @@ export function quizScore(quiz, raw) {
 // the same name with -wide before .mp4 (routine-db talk_video_draft / talk_video_wide put it there). A sign call for a
 // file that is not there fails, and the page is as before.
 export const wideOf = (v) => (new RegExp('/storage/v1/object/public/' + BUCKET + '/talkvid-[A-Za-z0-9_-]+\\.mp4$').test(String(v || '')) ? String(v).replace(/\.mp4$/, '-wide.mp4') : '');
+// The HD copies (30/11/2026, Michael: "the quality of the video is not so good"): -hd beside the standing file, -wide-hd
+// beside the wide one (routine-db talk_video_draft / talk_video_wide). Played when there; else the old file as before.
+export const hdOf = (v) => (/\.mp4$/.test(String(v || '')) ? String(v).replace(/\.mp4$/, '-hd.mp4') : '');
+// Pure: [standing, wide] from the four signed links; HD first, each falling back to its 8MB copy.
+export const pickVideo = (tall, tallHd, wide, wideHd) => [tallHd || tall || '', wideHd || wide || ''];
 const VSTYLE = 'display:block;width:100%;border-radius:8px;background:#000;margin-bottom:12px';
 // Pure. Two players when there is a wide copy, only one shown (page() CSS: .tk-vw from 900px, .tk-vt below); both load
 // nothing until VID_PICK gives the shown one its metadata, so a phone does not fetch the computer's file.
@@ -936,8 +941,9 @@ async function videoHtml(env, talk, L) {
   const id = ytId(v);
   if (id) return head + '<div style="position:relative;padding-top:56.25%;margin-bottom:12px"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?rel=0" title="' + esc(L.video) + '" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;border-radius:8px"></iframe></div>';
   const w = wideOf(v);
-  const [signed, wide] = await Promise.all([signedFiles(env, v), w ? signedFiles(env, w) : []]);
-  if (signed[0]) return head + videoTags(signed[0], wide[0]);
+  const [signed, tallHd, wide, wideHd] = await Promise.all([signedFiles(env, v), w ? signedFiles(env, hdOf(v)) : [], w ? signedFiles(env, w) : [], w ? signedFiles(env, hdOf(w)) : []]);
+  const [tall, wv] = pickVideo(signed[0], tallHd[0], wide[0], wideHd[0]);
+  if (tall) return head + videoTags(tall, wv || undefined);
   if (/^https:\/\//.test(v)) return head + '<p><a href="' + esc(v) + '" target="_blank" rel="noopener" style="color:#1e3a8a;font-weight:700">\u25b6 ' + esc(L.vOpen) + '</a></p>';
   return '';
 }
