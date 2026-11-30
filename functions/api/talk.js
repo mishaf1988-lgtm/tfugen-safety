@@ -857,7 +857,10 @@ export function page(title, inner, tone, status, nonce, lang) {
     + '<title>' + esc(title || L.title) + '</title>'  // the page's own title, not "weekly training" on every page (15/10/2026)
     // Desktop gets the full width (29/11/2026, Michael on WhatsApp: "on the computer it looks like a phone"); a phone keeps
     // the 560px card. Media query only, so nothing changes below 900px.
-    + '<style>@media (min-width:900px){body.tk{padding:24px}.tk-card{max-width:1000px!important}.tk-in{font-size:17px!important;padding:22px 32px!important}}</style></head>'
+    // The video on a computer fills the screen (30/11/2026, Michael: "on the computer the video on the full screen, not half
+    // a screen"): the card spreads to 96% of the window and the video takes the window's height, letterboxed.
+    + '<style>@media (min-width:900px){body.tk{padding:24px}.tk-card{max-width:min(1600px,96vw)!important}.tk-in{font-size:17px!important;padding:22px 32px!important}'
+    + '.tk-vid{height:calc(100vh - 140px)!important;object-fit:contain}}</style></head>'
     + '<body class="tk" style="font-family:Arial,Heebo,sans-serif;background:#f5f7fa;margin:0;padding:12px">'
     + '<div class="tk-card" style="background:#fff;border-radius:12px;max-width:560px;margin:0 auto;box-shadow:0 4px 20px rgba(0,0,0,.08);overflow:hidden">'
     + '<div style="background:' + color + ';color:#fff;padding:14px 18px;font-size:18px;font-weight:700">' + esc(title) + '</div>'
@@ -917,7 +920,7 @@ async function videoHtml(env, talk, L) {
   const id = ytId(v);
   if (id) return head + '<div style="position:relative;padding-top:56.25%;margin-bottom:12px"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?rel=0" title="' + esc(L.video) + '" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;border-radius:8px"></iframe></div>';
   const signed = await signedFiles(env, v);
-  if (signed[0]) return head + '<video controls playsinline preload="metadata" src="' + esc(signed[0]) + '" style="display:block;width:100%;border-radius:8px;background:#000;margin-bottom:12px"></video>';
+  if (signed[0]) return head + '<video class="tk-vid" controls playsinline preload="metadata" src="' + esc(signed[0]) + '" style="display:block;width:100%;border-radius:8px;background:#000;margin-bottom:12px"></video>';
   if (/^https:\/\//.test(v)) return head + '<p><a href="' + esc(v) + '" target="_blank" rel="noopener" style="color:#1e3a8a;font-weight:700">\u25b6 ' + esc(L.vOpen) + '</a></p>';
   return '';
 }
