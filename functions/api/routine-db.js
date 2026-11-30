@@ -925,7 +925,9 @@ const PUB_LEAD = ['\u05d1\u05d1\u05e7\u05e9\u05d4', '\u05e0\u05d0', '\u05d0\u05d
 const PUB_LATER = ['\u05de\u05d7\u05e8', '\u05d0\u05d7\u05e8\u05d9', '\u05d0\u05d7\u05e8', '\u05e0\u05d3\u05d7\u05d4', '\u05e0\u05d3\u05d7\u05d9\u05ea', '\u05ea\u05d6\u05db\u05d9\u05e8', '\u05ea\u05d6\u05db\u05d9\u05e8\u05d9', '\u05dc\u05d4\u05d6\u05db\u05d9\u05e8', '\u05e6\u05e8\u05d9\u05da', '\u05e6\u05e8\u05d9\u05db\u05d4', '\u05d0\u05e4\u05e9\u05e8', '\u05de\u05ea\u05d9', '\u05db\u05e9\u05d0\u05e0\u05d9', '\u05db\u05e9', '\u05ea\u05db\u05e3', '\u05d1\u05d4\u05de\u05e9\u05da', '\u05d0\u05dd', '\u05d0\u05d5\u05dc\u05d9', '\u05d1\u05e7\u05e8\u05d5\u05d1', '\u05de\u05d7\u05e8\u05ea\u05d9\u05d9\u05dd', '\u05d1\u05e9\u05d1\u05d5\u05e2'];
 // every form of the word (a filler when a message is matched against titles)
 export const PUB_WORD_RE = /^[\u05d5\u05e9\u05d4]?[\u05ea\u05dc]?\u05e4\u05e8\u05e1(?:\u05dd|\u05d5\u05dd|\u05de\u05d9|\u05de\u05d5|\u05de\u05ea)$/;
-const pubWords = (t) => String(t || '').replace(/[\u0591-\u05c7]/g, '').toLowerCase().split(/[^a-z0-9\u05d0-\u05ea]+/).filter(Boolean);
+// a list number at the start ("1. ", "2) ") is the number the server puts on his reply button, not a word of his
+// (dev-20261130041325-095k: "1. <title>" was refused names_other)
+const pubWords = (t) => String(t || '').replace(/^[\s\u200b-\u200f\u202a-\u202e\u2060\ufeff]*\d{1,2}\s*[.)]\s*/, '').replace(/[\u0591-\u05c7]/g, '').toLowerCase().split(/[^a-z0-9\u05d0-\u05ea]+/).filter(Boolean);
 // Pure: is this text an ask to publish now?
 export function pubAskIs(t) {
   const w = pubWords(t);
