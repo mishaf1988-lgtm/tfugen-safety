@@ -4,7 +4,7 @@
 # 1920x1080 with the same timing; split takes the narration back out of a video already built, so the wide copy needs
 # no new recording (100 a day); deck-video-subs.py --wide puts the same captions in the wide frame; deck-video-run.py
 # builds both and names the wide one "<name> (wide).mp4". Fails on the code before 30/11/2026 (no --wide, no split).
-import importlib.util, json, os, re, subprocess, sys, tempfile
+import base64, importlib.util, json, os, re, subprocess, sys, tempfile
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TOOL = os.path.join(ROOT, "tools", "deck-video.py")
@@ -109,5 +109,22 @@ check("timeout, a different size in the folder: not saved", run.save(_f, "a.mp4"
 _calls["list"] = 0; run.upload = lambda p, n: {"ok": True}; run.listing = _lst([{}])
 check("ok upload but not in the listing: one listing, the old message", run.save(_f, "a.mp4") == "not in the folder listing after upload" and _calls["list"] == 1)
 os.remove(_f)
+print("7. HD copies (30/11/2026, Michael: \"the quality of the video is not so good\")")
+check("HD name: \" (HD)\" before .mp4, for both copies", run.hd_name("a - b.mp4") == "a - b (HD).mp4" and run.hd_name(run.wide_name("a.mp4")) == "a (רחב) (HD).mp4")
+check("the same suffix as the server (routine-db TALK_HD_SUFFIX) and the same piece size (OD_VID_CHUNK)", "TALK_HD_SUFFIX = ' (HD).mp4'" in open(os.path.join(ROOT, "functions/api/routine-db.js"), encoding="utf-8").read() and "OD_VID_CHUNK = 20 * 327680" in open(os.path.join(ROOT, "functions/api/routine-db.js"), encoding="utf-8").read() and run.HD_CHUNK == 20 * 327680)
+check("HD encode: full size (no scale), CRF 28, 15 fps, AAC 96k, faststart, under 50MB", "'-crf', crf" in src and "('28', " in src and "'96k'" in src and "+faststart" in src and run.HD_MAX == 50 * 1024 * 1024 and "scale" not in src[src.index("def compress_hd"):src.index("def upload_hd")])
+check("the queue: an HD copy for each of the four", src.count("save_hd(") >= 4 and "hd_name(wide_name(name))" in src)
+_f = os.path.join(os.environ.get("TMPDIR", "/tmp"), "dv-hd-test.mp4"); _n = run.HD_CHUNK * 2 + 5; open(_f, "wb").write(b"x" * _n)
+_sent = []
+class _R: pass
+def _sh(args, **kw):
+    b = json.load(open(args[args.index("--data") + 1][1:], encoding="utf-8")); _sent.append((b["offset"], len(base64.b64decode(b["b64"])), b["size"], b["name"], b["op"]))
+    r = _R(); end = b["offset"] + len(base64.b64decode(b["b64"])); r.stdout = json.dumps({"ok": True, "done": end == b["size"], "next": end}); r.stderr = ""; return r
+_old = run.sh; run.sh = _sh
+_u = run.upload_hd(_f, "a (HD).mp4")
+check("upload_hd: three pieces in order, the last the rest, op od_put_video", _u.get("done") and [s[:2] for s in _sent] == [(0, run.HD_CHUNK), (run.HD_CHUNK, run.HD_CHUNK), (2 * run.HD_CHUNK, 5)] and all(s[2] == _n and s[3] == "a (HD).mp4" and s[4] == "od_put_video" for s in _sent), _sent)
+_sent.clear(); run.sh = lambda args, **kw: (lambda r: (setattr(r, "stdout", json.dumps({"ok": False, "error": "no upload waits"})), setattr(r, "stderr", ""), r)[2])(_R())
+check("upload_hd: the first error stops it", run.upload_hd(_f, "a (HD).mp4").get("error") == "no upload waits")
+run.sh = _old; os.remove(_f)
 print("%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

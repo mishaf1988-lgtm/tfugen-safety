@@ -24,6 +24,8 @@ STATE_PRIVATE = [
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
     'undo_log', 'undo_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
     'sign_mail', 'claude_log_q',
+    # the Graph upload session of od_put_video: its URL writes into OneDrive without a token (30/11/2026)
+    'od_vid_up',
     # locks and 'run again' marks of leased jobs (runLeased, stateLock)
     '*_lock', '*_dirty',
     # WhatsApp plumbing: de-duplication, delivery marks, failures waiting for a retry

@@ -13,6 +13,10 @@ Usage: python3 tools/deck-video-run.py [--dry] [--only=electric,forklift]
 Wide copies (30/11/2026, DECISIONS 30/11/2026): every topic also gets "<name> (wide).mp4", 1920x1080 for a computer, from
 the same voice: a new video from its fresh recordings, an older one from its own video (download and split), at most
 WIDE_PER_RUN older ones a run; a wide copy whose scene does not fit (tools/deck-video-fit.mjs) is skipped, not uploaded.
+HD copies (30/11/2026, Michael: "the quality of the video is not so good"; DECISIONS 30/11/2026): the 8MB above made the
+standing copy 540x960 at about 34 kbps. Beside each copy also "<name> (HD).mp4", the full render (1080x1920 / 1920x1080,
+CRF 28, 15 fps, AAC 96k, under 50MB), uploaded in pieces with od_put_video; talk_video_draft puts them in Storage and the
+workers' page plays them. An older video gets its standing HD from a new render of its own voice (split), like its wide one.
 Work files stay in ~/.deck-video (audio already made is reused the next day).
 """
 import base64, datetime as dt, json, os, re, secrets, shutil, subprocess, sys, time
@@ -110,6 +114,54 @@ def compress(src, out, wide=False):
     return False
 
 
+HD_MAX = 50 * 1024 * 1024   # Storage's limit for a talk video (routine-db TALK_VID_MAX)
+HD_CHUNK = 20 * 327680      # routine-db OD_VID_CHUNK: one piece of od_put_video
+
+
+def hd_name(name):
+    """The HD copy beside a file (30/11/2026): "<name> (HD).mp4"; routine-db looks for exactly this (TALK_HD_SUFFIX)."""
+    return re.sub(r'\.mp4$', '', name) + ' (HD).mp4'
+
+
+def compress_hd(src, out):
+    """The full render at CRF 28, 15 fps (still slides), a keyframe every 20 seconds, the index at the start so the
+    page starts playing before the whole file arrived; a higher CRF only if it is over HD_MAX."""
+    for crf in ('28', '31', '34'):
+        sh(['ffmpeg', '-y', '-loglevel', 'error', '-i', src, '-c:v', 'libx264', '-crf', crf, '-preset', 'slow', '-tune', 'stillimage',
+            '-r', '15', '-g', '300', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '96k', out])
+        if os.path.exists(out) and 0 < os.path.getsize(out) <= HD_MAX: return True
+    return False
+
+
+def upload_hd(path, name):
+    """od_put_video piece by piece (the server keeps the upload session); {ok, done} or the first error."""
+    data = open(path, 'rb').read()
+    os.makedirs(W, exist_ok=True)
+    off, r = 0, {'ok': False, 'error': 'empty'}
+    while off < len(data):
+        body = {'op': 'od_put_video', 'agent': 'deck-video', 'why': 'עותק HD לדף העובדים, מיכאל: האיכות לא טובה, 30/11/2026',
+                'name': name, 'size': len(data), 'offset': off, 'b64': base64.b64encode(data[off:off + HD_CHUNK]).decode()}
+        f = os.path.join(W, 'up.json'); json.dump(body, open(f, 'w'), ensure_ascii=False)
+        x = sh(['curl', '-sS', '--max-time', '180', '-X', 'POST', 'https://tapugan-safety.pages.dev/api/routine-db',
+                '-H', 'x-routine-key: ' + os.environ.get('ROUTINE_KEY', ''), '-H', 'content-type: application/json', '--data', '@' + f])
+        os.remove(f)
+        try: r = json.loads(x.stdout)
+        except Exception: return {'ok': False, 'error': (x.stdout or x.stderr)[:200]}
+        if not r.get('ok'): return r
+        off = r.get('next') if not r.get('done') else len(data)
+    return r
+
+
+def save_hd(out, name):
+    """The HD copy of a render: compress, upload, check the folder listing ('' = saved)."""
+    mp4 = os.path.join(W, 'hd.mp4')
+    if not compress_hd(out, mp4): return 'HD over %d MB' % (HD_MAX // 1048576)
+    u = upload_hd(mp4, hd_name(name))
+    if not u.get('ok'): return 'HD upload ' + str(u.get('error'))[:120]
+    if listing().get(hd_name(name)) != os.path.getsize(mp4): return 'HD not in the folder listing after upload'
+    return ''
+
+
 def upload(path, name):
     body = {'op': 'od_put_pdf', 'agent': 'deck-video', 'why': 'סרטון הדרכה מהמצגת, מיכאל: עשה עוד סרטנים, 20/11/2026',
             'dir': DIR, 'name': name, 'b64': base64.b64encode(open(path, 'rb').read()).decode()}
@@ -184,13 +236,15 @@ def main():
         if not os.path.exists(p): continue
         sc = json.load(open(p, encoding='utf-8'))
         name = fname(t, sc)
-        if name not in have or wide_name(name) not in have: todo.append((t, p, sc, name not in have))
-    print('to build: ' + ', '.join('%s (%d%s)' % (t, len(sc), '' if new else ', wide only') for t, _, sc, new in todo))
+        # the four copies (30/11/2026): standing, its HD, wide, its HD; any missing one puts the topic on the list
+        miss = [n for n in (name, hd_name(name), wide_name(name), hd_name(wide_name(name))) if n not in have]
+        if miss: todo.append((t, p, sc, name not in have, miss))
+    print('to build: ' + ', '.join('%s (%d%s)' % (t, len(sc), '' if new else ', ' + '/'.join(n[-12:] for n in miss)) for t, _, sc, new, miss in todo))
     if dry or not todo: return
     hf = setup()
     done, skipped, stop = [], [], ''
     wides = 0
-    for t, p, sc, new in todo:
+    for t, p, sc, new, miss in todo:
         work = os.path.join(W, 'work', t)
         name = fname(t, sc)
         if new:
@@ -208,15 +262,27 @@ def main():
             if err: stop = t + ': ' + err; break
             done.append(name)
             print('saved: ' + name)
+            err = save_hd(out, name)
+            if err: skipped.append(t + ' HD: ' + err)
+            else: done.append(hd_name(name)); print('saved: ' + hd_name(name))
         else:
-            # an older video: its wide copy from its own voice. A few a run, so the daily run stays short (about 10
+            # an older video: its missing copies from its own voice. A few a run, so the daily run stays short (about 10
             # minutes of rendering a video).
             if not only and wides >= WIDE_PER_RUN: continue
             if len([f for f in os.listdir(os.path.join(work, 'audio'))] if os.path.isdir(os.path.join(work, 'audio')) else []) != len(sc):
                 err = voice_from_video(p, work, name)
                 if err: skipped.append(t + ' wide: ' + err); continue
-        # the wide copy for a computer (30/11/2026): same scenes, timing and voice; refused when a scene does not fit
+            if hd_name(name) in miss:
+                # its standing HD (30/11/2026): the 8MB file in the folder is too soft to re-encode, so a new render
+                if sh([sys.executable, os.path.join(ROOT, 'tools/deck-video.py'), 'html', p, work]).returncode: skipped.append(t + ' HD: html')
+                else:
+                    out, log = render(project(hf, t, work, 'index.html', ''), t, '')
+                    err = save_hd(out, name) if out else 'render ' + log[-80:]
+                    if err: skipped.append(t + ' HD: ' + err)
+                    else: done.append(hd_name(name)); print('saved: ' + hd_name(name))
         wides += 1
+        if wide_name(name) not in miss and hd_name(wide_name(name)) not in miss: continue
+        # the wide copy for a computer (30/11/2026): same scenes, timing and voice; refused when a scene does not fit
         if sh([sys.executable, os.path.join(ROOT, 'tools/deck-video.py'), 'html', p, work, '--wide']).returncode: skipped.append(t + ' wide: html'); continue
         proj = project(hf, t, work, 'index-wide.html', '-wide')
         groot = sh(['npm', 'root', '-g']).stdout.strip()   # playwright, installed globally as for the tests
@@ -224,12 +290,17 @@ def main():
         if fit.returncode: skipped.append(t + ' wide: ' + (fit.stdout.strip().splitlines() or ['fit check failed'])[0][:120]); continue
         out, log = render(proj, t, '-wide')
         if not out: skipped.append(t + ' wide: render ' + log[-80:]); continue
-        mp4 = os.path.join(W, t + '-wide.mp4')
-        if not compress(out, mp4, wide=True): skipped.append(t + ' wide (%d MB)' % (os.path.getsize(out) // 1048576)); continue
-        err = save(mp4, wide_name(name))
-        if err: stop = t + ' wide: ' + err; break
-        done.append(wide_name(name))
-        print('saved: ' + wide_name(name))
+        if wide_name(name) in miss:
+            mp4 = os.path.join(W, t + '-wide.mp4')
+            if not compress(out, mp4, wide=True): skipped.append(t + ' wide (%d MB)' % (os.path.getsize(out) // 1048576)); continue
+            err = save(mp4, wide_name(name))
+            if err: stop = t + ' wide: ' + err; break
+            done.append(wide_name(name))
+            print('saved: ' + wide_name(name))
+        if hd_name(wide_name(name)) in miss:
+            err = save_hd(out, wide_name(name))
+            if err: skipped.append(t + ' wide HD: ' + err)
+            else: done.append(hd_name(wide_name(name))); print('saved: ' + hd_name(wide_name(name)))
     line = ('סרטונים שנשמרו בתיקיית המצגות: ' + (', '.join(done) or 'אין')) + ('. נעצר: ' + stop if stop else '')
     if skipped: line += '. skipped: ' + ', '.join(skipped)
     rdb({'op': 'agent_report', 'agent': 'deck-video', 'ok': (not stop or 'per day' in stop) and not skipped, 'line': line[:300], 'learned': 'אין'})
