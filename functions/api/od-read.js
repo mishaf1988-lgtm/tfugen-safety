@@ -18,6 +18,10 @@ import { odConfigured, accessToken, stateGet } from '../_onedrive.js';
 import { readSheetRows, sheetNames, readZip, entryText } from '../_xlsxpatch.js';
 import { pptxOutline } from '../_pptx.js';
 export const AUDIO_EXT = /\.(m4a|mp3|wav|aac|ogg|opus|webm)$/i, AUDIO_MAX = 150 * 1024 * 1024;
+// a training video (30/11/2026, Michael in the questionnaire: "do it: a lying version for the computer, a standing one for the phone"):
+// tools/deck-video.py split takes the recorded voice out of the video already in the decks folder, so the wide copy is
+// built without recording again (100 recordings a day). Raw read only, streamed, only inside the safety folder.
+export const VIDEO_EXT = /\.mp4$/i, VIDEO_MAX = 50 * 1024 * 1024;
 
 export const ROOT = '\u05e9\u05d5\u05dc\u05d7\u05df \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4/\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/';
 // The log of the skill upload task on Michael's computer (04/10/2026): one fixed file
@@ -37,11 +41,11 @@ export function safePath(p, raw, root) {
   // audio (07/11/2026, Michael: "do it: a meeting recording to a protocol"): a raw read only, for tools/meeting-stt.py
   // 18/11/2026 (folder audit 17, Michael in the questionnaire: "\u05d1\u05e6\u05e2: \u05dc\u05d0\u05e4\u05e9\u05e8 \u05dc\u05e9\u05e8\u05ea \u05dc\u05e7\u05e8\u05d5\u05d0 zip"): a .zip as raw bytes only,
   // so a folder audit can list what an old archive holds; the server never opens it.
-  const ext = raw ? /\.(xls[xmx]?|pptx?|odp|pdf|docx?|txt|csv|zip|jpe?g|png|m4a|mp3|wav|aac|ogg|opus|webm)$/i : /\.(xls[xm]|pptx)$/i;
+  const ext = raw ? /\.(xls[xmx]?|pptx?|odp|pdf|docx?|txt|csv|zip|jpe?g|png|m4a|mp3|wav|aac|ogg|opus|webm|mp4)$/i : /\.(xls[xm]|pptx)$/i;
   if (!parts.length || parts.some((x) => x === '..' || x === '.') || !ext.test(parts[parts.length - 1])) return null;
   // Photos only inside the safety folder: never from the whole desktop or the old ISO folder (security review 04/11/2026).
   // and a .zip the same (security review 18/11/2026: an archive of photos would get round the line above).
-  if (root && /\.(jpe?g|png|zip)$/i.test(parts[parts.length - 1])) return null;
+  if (root && /\.(jpe?g|png|zip|mp4)$/i.test(parts[parts.length - 1])) return null;
   if (root === 'iso-old') return raw ? ISO_OLD + parts.join('/') : null;
   // The whole desktop (24/10/2026, Michael: "I want access not only to the safety folder, to the desktop"):
   // the same read-only raw read with the one-off token; writing stays inside the safety folder.
@@ -139,9 +143,10 @@ export async function onRequest(context) {
     const r = await fetch(G + seg(full) + ':/content' + (asPdf ? '?format=pdf' : ''), { headers: { Authorization: 'Bearer ' + token }, signal: tmo(FILE_MS) });
     if (!r.ok) return jsonResp({ ok: false, error: 'onedrive ' + r.status, path: full }, 200, {});
     // a recording is passed through as a stream (an hour is 30-60 MB), never read into memory, and capped (07/11/2026)
-    if (AUDIO_EXT.test(full)) {
+    if (AUDIO_EXT.test(full) || VIDEO_EXT.test(full)) {
       if (!rawOk) return jsonResp({ error: 'forbidden' }, 403, {});
-      if (!(+r.headers.get('content-length') > 0) || +r.headers.get('content-length') > AUDIO_MAX) return jsonResp({ ok: false, error: 'audio: size unknown or over ' + (AUDIO_MAX >> 20) + ' MB' }, 200, {});
+      const cap = VIDEO_EXT.test(full) ? VIDEO_MAX : AUDIO_MAX;
+      if (!(+r.headers.get('content-length') > 0) || +r.headers.get('content-length') > cap) return jsonResp({ ok: false, error: 'media: size unknown or over ' + (cap >> 20) + ' MB' }, 200, {});
       return new Response(r.body, { status: 200, headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } });
     }
     const bytes = new Uint8Array(await r.arrayBuffer());

@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+# The wide copy of a training video (30/11/2026, Michael in the questionnaire: "do it: a lying version for the computer,
+# a standing one for the phone"; DECISIONS 30/11/2026). tools/deck-video.py html --wide lays the same scenes out at
+# 1920x1080 with the same timing; split takes the narration back out of a video already built, so the wide copy needs
+# no new recording (100 a day); deck-video-subs.py --wide puts the same captions in the wide frame; deck-video-run.py
+# builds both and names the wide one "<name> (wide).mp4". Fails on the code before 30/11/2026 (no --wide, no split).
+import importlib.util, json, os, re, subprocess, sys, tempfile
+sys.stdout.reconfigure(encoding="utf-8")
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TOOL = os.path.join(ROOT, "tools", "deck-video.py")
+def mod(name, f):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, "tools", f))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
+passed = failed = 0
+def check(label, cond, detail=None):
+    global passed, failed
+    if cond: passed += 1; print("  ✓ " + label)
+    else: failed += 1; print("  ✗ " + label + ("  -> " + str(detail)[:300] if detail is not None else ""))
+def sh(*a): return subprocess.run(list(a), capture_output=True, text=True)
+
+dv = mod("dv", "deck-video.py")
+subs = mod("subs", "deck-video-subs.py")
+run = mod("run", "deck-video-run.py")
+
+print("1. the list's columns (pure)")
+check("beside a photo: no two columns, smaller type for a long text", dv.wide_cls(["א" * 40] * 2, 80, True) == "" and dv.wide_cls(["א" * 40] * 6, 240, True) == "xs")
+check("alone, five short lines or more: two columns", "two" in dv.wide_cls(["א" * 30] * 5, 150, False).split())
+check("alone, a line over 45 characters: one column", "two" not in dv.wide_cls(["א" * 30] * 4 + ["א" * 50], 170, False).split())
+check("alone, a very long text: the smallest type", "xs" in dv.wide_cls(["א" * 70] * 5, 350, False).split())
+
+import shutil
+FF = shutil.which("ffmpeg") and shutil.which("ffprobe")
+print("2. html --wide: the same scenes and timing in 1920x1080" + ("" if FF else " (no ffmpeg here: 2 and 3 skipped)"))
+tmp = tempfile.mkdtemp()
+if FF:
+    sc = json.load(open(os.path.join(ROOT, "project-files/decks/video/electric/scenes.json"), encoding="utf-8"))
+    os.makedirs(os.path.join(tmp, "audio"))
+    for i in range(len(sc)):
+        sh("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", "%.2f" % (2 + i % 3), os.path.join(tmp, "audio", "%d.wav" % i))
+    p = os.path.join(ROOT, "project-files/decks/video/electric/scenes.json")
+    r1 = sh(sys.executable, TOOL, "html", p, tmp); r2 = sh(sys.executable, TOOL, "html", p, tmp, "--wide")
+    check("both build", r1.returncode == 0 and r2.returncode == 0, r1.stderr + r2.stderr)
+    tall = open(os.path.join(tmp, "index.html"), encoding="utf-8").read() if not r1.returncode else ""
+    wide = open(os.path.join(tmp, "index-wide.html"), encoding="utf-8").read() if not r2.returncode else ""
+    check("the standing one stays 1080x1920", 'data-width="1080" data-height="1920"' in tall and "width:1080px;height:1920px" in tall)
+    check("the wide one is 1920x1080", 'data-width="1920" data-height="1080"' in wide and "width:1920px;height:1080px" in wide and "width=1920, height=1080" in wide)
+    t_times = re.findall(r'data-start="([\d.]+)" data-duration="([\d.]+)"', tall)
+    w_times = re.findall(r'data-start="([\d.]+)" data-duration="([\d.]+)"', wide)
+    check("the same scenes and the same voice times (so the same recording fits)", t_times and t_times == w_times, (len(t_times), len(w_times)))
+    check("every line, title and warning of every scene is in the wide one", all(('id="s%d_t"' % i) in wide for i in range(len(sc))) and wide.count("<li ") == tall.count("<li ") and wide.count('class="warn"') == tall.count('class="warn"'))
+    check("a photo scene: the list beside the photo", '<div class="row"><div class="txt">' in wide and '<div class="media"><img class="photo"' in wide)
+    check("the logo on the cover and the author line on every scene", wide.count('class="logo"') == 1 and wide.count('class="by"') == len(sc))
+    check("the bottom strip stays clear for the captions", "padding:70px 110px 190px" in wide)
+    bad = sh(sys.executable, TOOL, "html", p, tmp, "--wid")
+    check("a wrong flag is refused", bad.returncode != 0)
+
+    print("3. split: the narration back out of a video, by the progress bar")
+    vid = os.path.join(tmp, "v.mp4")
+    # three scenes starting at 0, 3.0 and 6.5, 9.0 s in all; the bar fills from the right as in the composition
+    W, H = 216, 384
+    wexp = "if(lt(t,3),t/3,if(lt(t,6.5),(t-3)/3.5,(t-6.5)/2.5))*%d" % W
+    # a yellow strip slid in from the right edge, per frame (drawbox has no time variable; overlay does)
+    r = sh("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x0b2545:s=%dx%d:r=30:d=9" % (W, H), "-f", "lavfi", "-i", "color=c=0xffc300:s=%dx4:r=30:d=9" % W,
+           "-f", "lavfi", "-i", "sine=f=440:r=24000:d=9",
+           "-filter_complex", "[0][1]overlay=x='%d-(%s)':y=%d:eval=frame[v]" % (W, wexp, round(H * 1845 / 1920) - 2),
+           "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", vid)
+    check("test video made", r.returncode == 0, r.stderr)
+    three = sc[:3]
+    sp = os.path.join(tmp, "three.json"); json.dump(three, open(sp, "w", encoding="utf-8"), ensure_ascii=False)
+    out = os.path.join(tmp, "split")
+    r = sh(sys.executable, TOOL, "split", sp, out, vid)
+    check("split finds the three scenes", r.returncode == 0, r.stdout + r.stderr)
+    lens = [dv.dur(os.path.join(out, "audio", "%d.wav" % i)) for i in range(3)] if r.returncode == 0 else []
+    want = [3.0 - 1.6, 3.5 - 1.6, 2.5 - 1.6]
+    check("each narration = its scene less PAD and LEAD (within a frame)", lens and all(abs(a - b) < 0.08 for a, b in zip(lens, want)), (lens, want))
+    r = sh(sys.executable, TOOL, "split", os.path.join(ROOT, "project-files/decks/video/electric/scenes.json"), os.path.join(tmp, "s2"), vid)
+    check("split refuses when the video has a different number of scenes", r.returncode != 0 and "scenes" in (r.stdout + r.stderr), r.stderr[-200:])
+
+print("4. the captions in the wide frame")
+a = subs.ass([(0.4, 3.0, "שלום.")], subs.WIDE)
+check("wide captions: PlayRes 1920x1080, inside the bottom strip", "PlayResX: 1920" in a and "PlayResY: 1080" in a and ",%d,177" % subs.WIDE["margin"] in a and subs.WIDE["margin"] + 2 * subs.WIDE["size"] * 1.3 < 190 + 30)
+long = 'אמוניה היא גז רעיל. בדליפה: לובשים מנ"פ, מתרחקים נגד כיוון הרוח, ומדווחים למנהל המשמרת מיד.'
+check("wide caption lines are longer, none over the wide limit", all(len(x) <= subs.WIDE["maxc"] for x in subs.chunks(long, subs.WIDE["maxc"])) and len(subs.chunks(long, subs.WIDE["maxc"])) < len(subs.chunks(long)))
+check("the standing captions as before", "PlayResX: 1080" in subs.ass([(0.4, 3.0, "שלום.")]) and ",%d,177" % subs.MARGIN_V in subs.ass([(0.4, 3.0, "שלום.")]))
+
+print("5. the queue builds both, the wide one named \"(wide)\"")
+check("wide file name: the same name, \" (רחב)\" before .mp4", run.wide_name("2026-11-20 - סרטון הדרכה - מלגזה.mp4") == "2026-11-20 - סרטון הדרכה - מלגזה (רחב).mp4")
+check("the same suffix as the server looks for (routine-db TALK_WIDE_SUFFIX)", "' (\\u05e8\\u05d7\\u05d1).mp4'" in open(os.path.join(ROOT, "functions/api/routine-db.js"), encoding="utf-8").read())
+src = open(os.path.join(ROOT, "tools/deck-video-run.py"), encoding="utf-8").read()
+check("the queue: split when no recordings, html --wide, the fit check, the wide upload", "'split'" in src and "'--wide'" in src and "deck-video-fit.mjs" in src and "wide_name(" in src)
+print("%d passed, %d failed" % (passed, failed))
+sys.exit(1 if failed else 0)

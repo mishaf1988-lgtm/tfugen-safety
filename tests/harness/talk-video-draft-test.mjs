@@ -2,7 +2,7 @@
 // annual training with a video from the training decks folder and up to 5 questions. Only a draft of kind annual,
 // one per title, the video only an .mp4 from that folder (max 50MB), copied into the photos bucket; Michael names
 // and signs as the trainer and publishes in the app.
-import { onRequest, talkVideoDraftCheck, TALK_DRAFT, TALK_VID_DIR, TALK_VID_MAX } from './_build/routine-db.mjs';
+import { onRequest, talkVideoDraftCheck, TALK_DRAFT, TALK_VID_DIR, TALK_VID_MAX, talkWideCheck, talkWideObj, talkWideName, TALK_WIDE_SUFFIX } from './_build/routine-db.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -12,15 +12,18 @@ const Q = (q, c = 1) => ({ q, a: ['אחת', 'שתיים', 'שלוש', 'ארבע'
 const GOOD = { op: 'talk_video_draft', agent: 'dev-fire', why: 'refresher for forklift drivers', title: 'רענון שנתי למלגזנים', video: '2026-11-20 - סרטון הדרכה - מלגזה.mp4', quiz: [Q('כל כמה זמן בודקים?')], subjects: 'מלגזות' };
 const MP4 = () => { const b = new Uint8Array(64); b.set([0, 0, 0, 32, 0x66, 0x74, 0x79, 0x70], 0); return b; };
 
-let talks = [], calls = [], video = MP4(), videoStatus = 200, upStatus = 200;
+let talks = [], calls = [], video = MP4(), videoStatus = 200, upStatus = 200, noWide = false;
 globalThis.fetch = async (url, opt = {}) => {
   const method = opt.method || 'GET';
   calls.push({ url, method, body: opt.body });
   if (url.startsWith(SB + '/rest/v1/oauth_tokens')) return new Response(JSON.stringify([{ user_email: 'm@x', refresh_token: 'rt', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite' }]), { status: 200 });
+  if (url.startsWith('https://graph.microsoft.com/') && noWide && decodeURIComponent(url).includes(TALK_WIDE_SUFFIX)) return new Response('{}', { status: 404 });
   if (url.startsWith('https://graph.microsoft.com/')) return videoStatus === 200 ? new Response(video, { status: 200 }) : new Response('{}', { status: videoStatus });
   if (url.startsWith(SB + '/storage/v1/object/')) return new Response(upStatus === 200 ? '{"Key":"x"}' : 'no', { status: upStatus });
   if (url.startsWith(SB + '/rest/v1/toolbox_talks')) {
     if (method === 'POST') { const r = JSON.parse(opt.body); talks.push(r); return new Response(JSON.stringify([{ ...r, ts: r.ts.replace('Z', '+00:00') }]), { status: 201 }); }
+    const byId = /[?&]id=eq\.([^&]*)/.exec(url);
+    if (byId) return new Response(JSON.stringify(talks.filter((x) => x.id === decodeURIComponent(byId[1]))), { status: 200 });
     const t = decodeURIComponent((/title=eq\.([^&]*)/.exec(url) || [])[1] || '');
     return new Response(JSON.stringify(talks.filter((x) => x.title === t && x.created_by === 'routine' && x.kind === 'annual')), { status: 200 });
   }
@@ -97,6 +100,44 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   video = MP4(); upStatus = 500; calls = [];
   r = await call(GOOD);
   check('upload failed: error, no row', !r.json.ok && /upload/.test(r.json.error) && !talks.length, r.json);
+
+  console.log('\n5. the wide copy (30/11/2026: a lying version for the computer)');
+  upStatus = 200; video = MP4(); talks = []; calls = []; noWide = false;
+  r = await call(GOOD);
+  const ups = calls.filter((c) => c.url.startsWith(SB + '/storage/v1/object/') && c.method === 'POST');
+  check('the draft reads "<name> (wide).mp4" from the decks folder', calls.some((c) => c.url.startsWith('https://graph.microsoft.com/') && decodeURIComponent(c.url).includes(TALK_VID_DIR + '/' + talkWideName(GOOD.video))));
+  check('the draft puts it beside the standing one with -wide before .mp4', r.json.ok && r.json.wide === true && ups.length === 2 && ups[1].url === ups[0].url.replace(/\.mp4$/, '-wide.mp4'), ups.map((c) => c.url));
+  check('the video_url is still the standing one (no new column, no wide in the row)', talks[0].video_url.endsWith('-annual.mp4') && !JSON.stringify(talks[0]).includes('wide'), talks[0]);
+  talks = []; calls = []; noWide = true;
+  r = await call(GOOD);
+  check('no wide file in the folder: the draft as before, one upload, wide false', r.json.ok && r.json.wide === false && calls.filter((c) => c.url.startsWith(SB + '/storage/v1/object/')).length === 1, r.json);
+  noWide = false;
+  const vu = talks[0].video_url;
+  check('talkWideObj: our own talkvid file only', talkWideObj(vu, SB) === vu.split('/').pop().replace('.mp4', '-wide.mp4') && talkWideObj('https://evil/storage/v1/object/public/incidents-photos/talkvid-1-annual.mp4', SB) === null && talkWideObj(SB + '/storage/v1/object/public/backups/talkvid-1.mp4', SB) === null && talkWideObj(SB + '/storage/v1/object/public/incidents-photos/talkvid-1-annual-wide.mp4', SB) === null && talkWideObj(SB + '/storage/v1/object/public/incidents-photos/a/../talkvid-1.mp4', SB) === null && talkWideObj(null, SB) === null);
+  const W = { op: 'talk_video_wide', agent: 'deck-video', why: 'wide copy for the computer', id: talks[0].id, video: talkWideName(GOOD.video) };
+  const badW = (o, why) => { const x = talkWideCheck({ ...W, ...o }); check(why, !!x.error, x); };
+  check('talk_video_wide: a good request passes', !talkWideCheck(W).error);
+  badW({ video: GOOD.video }, 'wide: a file without " (wide)" refused (never the standing one)');
+  badW({ video: '../x' + TALK_WIDE_SUFFIX }, 'wide: a path out of the folder refused');
+  badW({ video_url: 'https://evil/x.mp4' }, 'wide: a URL from the caller refused');
+  badW({ obj: 'talkvid-1.mp4' }, 'wide: an object name from the caller refused');
+  badW({ id: 'a/b' }, 'wide: a bad id refused');
+  calls = [];
+  r = await call(W);
+  const wu = calls.filter((c) => c.url.startsWith(SB + '/storage/v1/object/'));
+  check('talk_video_wide: one upload to the -wide name of that talk, upsert', r.json.ok && wu.length === 1 && wu[0].url.endsWith('/incidents-photos/' + talkWideObj(vu, SB)), r.json);
+  check('talk_video_wide: no row written, patched or deleted', !calls.some((c) => c.url.includes('/rest/v1/toolbox_talks') && c.method !== 'GET') && !calls.some((c) => c.method === 'DELETE'));
+  calls = []; r = await call({ ...W, id: 'nope-1' });
+  check('talk_video_wide: no such training, nothing uploaded', !r.json.ok && !calls.some((c) => c.url.startsWith(SB + '/storage/')), r.json);
+  talks.push({ id: 'yt-1', video_url: 'https://youtu.be/abc' }); calls = [];
+  r = await call({ ...W, id: 'yt-1' });
+  check('talk_video_wide: a talk whose video is not our file, nothing uploaded', !r.json.ok && !calls.some((c) => c.url.startsWith(SB + '/storage/')), r.json);
+  noWide = true; calls = []; r = await call(W); noWide = false;
+  check('talk_video_wide: the file not in the folder, nothing uploaded', !r.json.ok && /not found/.test(r.json.error) && !calls.some((c) => c.url.startsWith(SB + '/storage/')), r.json);
+  video = new Uint8Array(64); calls = []; r = await call(W); video = MP4();
+  check('talk_video_wide: not an mp4 inside, nothing uploaded', !r.json.ok && !calls.some((c) => c.url.startsWith(SB + '/storage/')), r.json);
+  calls = []; r = await call(W, 'nope');
+  check('talk_video_wide: wrong key, 403, nothing read', r.status === 403 && !calls.length);
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

@@ -11,6 +11,12 @@ scenes.json: a list of scenes, each [kind, tag, title, lines, warn, narration, i
 Usage:
   python3 tools/deck-video.py tts  <scenes.json> <workdir>      narration per scene -> <workdir>/audio/<i>.wav (skips existing)
   python3 tools/deck-video.py html <scenes.json> <workdir>      -> <workdir>/index.html, timed by the audio lengths
+  python3 tools/deck-video.py html <scenes.json> <workdir> --wide  -> <workdir>/index-wide.html, 1920x1080 for a computer
+  python3 tools/deck-video.py split <scenes.json> <workdir> <video.mp4>
+        the narration back out of a video this tool built -> <workdir>/audio/<i>.wav, no recording (30/11/2026)
+Wide (30/11/2026, Michael in the questionnaire: "do it: a lying version for the computer, a standing one for the phone";
+DECISIONS 30/11/2026): the same scenes, the same timing and the same voice, laid out 16:9: the list beside the photo or
+the drawing, short lines in two columns. The talk page shows it on a computer, the standing one on a phone.
 Then, in a hyperframes project (project-files/decks/video/README.md): copy index.html, audio/, logo.jpg and the
 images, and render.
 """
@@ -40,6 +46,27 @@ li:before{content:"";position:absolute;right:0;top:22px;width:26px;height:26px;b
 .by{position:absolute;right:80px;left:80px;bottom:96px;font-size:28px;color:#cfd8e3;text-align:center}
 .num{position:absolute;left:80px;top:70px;font-size:32px;color:#cfd8e3}
 .bar{position:absolute;left:80px;right:80px;bottom:70px;height:10px;background:rgba(255,255,255,.2);border-radius:5px} .fill{margin-left:auto;height:100%;background:#ffc300;border-radius:5px}'''
+
+# 1920x1080 (30/11/2026): the bottom 190px stay clear for the captions (tools/deck-video-subs.py --wide)
+CSS_WIDE = '''*{margin:0;padding:0;box-sizing:border-box} html,body{width:1920px;height:1080px;overflow:hidden;background:#0b2545}
+#root{width:1920px;height:1080px;position:relative;font-family:"Liberation Sans","DejaVu Sans",sans-serif;direction:rtl}
+.scene{position:absolute;inset:0;padding:70px 110px 190px;background:linear-gradient(180deg,#0b2545 0%,#13315c 100%);color:#fff;text-align:right;display:flex;flex-direction:column;justify-content:center}
+.logo{display:block;margin:0 auto 40px;width:360px;border-radius:20px;background:#fff;padding:16px}
+.big{font-size:110px;font-weight:700;text-align:center;color:#ffc300;line-height:1.15} .sub{font-size:52px;text-align:center;margin-top:24px;line-height:1.3}
+.foot2{font-size:34px;text-align:center;margin-top:50px;color:#cfd8e3}
+.tag{align-self:flex-start;background:#d62828;color:#fff;font-size:32px;padding:8px 24px;border-radius:10px;margin-bottom:20px}
+.h{font-size:74px;font-weight:700;color:#ffc300;margin-bottom:40px;line-height:1.15}
+.row{display:flex;gap:60px;align-items:center} .txt{flex:1;min-width:0} .media{flex:0 0 800px}
+ul{list-style:none} li{font-size:52px;line-height:1.3;margin-bottom:26px;padding-right:50px;position:relative;break-inside:avoid}
+ul.two{column-count:2;column-gap:90px}
+ul.sm li{font-size:46px;margin-bottom:20px} ul.xs li{font-size:40px;margin-bottom:14px}
+li:before{content:"";position:absolute;right:0;top:.42em;width:.46em;height:.46em;border-radius:50%;background:#ffc300}
+.warn{margin-top:26px;background:#d62828;font-size:48px;font-weight:700;padding:22px 34px;border-radius:18px;text-align:center}
+.anim{display:block;width:800px;height:auto}
+.photo{display:block;width:800px;height:540px;object-fit:cover;border-radius:18px;margin-bottom:6px} .credit{font-size:22px;color:#cfd8e3}
+.by{position:absolute;right:110px;left:110px;bottom:34px;font-size:22px;color:#cfd8e3;text-align:center}
+.num{position:absolute;left:110px;top:26px;font-size:26px;color:#cfd8e3}
+.bar{position:absolute;left:110px;right:110px;bottom:18px;height:8px;background:rgba(255,255,255,.2);border-radius:4px} .fill{margin-left:auto;height:100%;background:#ffc300;border-radius:4px}'''
 
 
 def load(p):
@@ -82,7 +109,7 @@ def tts(scenes, work):
         print('scene %d: %.2f s' % (i, dur(f)))
 
 
-def build(scenes, work):
+def build(scenes, work, wide=False):
     e = html.escape  # for attributes (file names)
     # 25/11/2026: numbers and Latin runs ("5.22", "27/07/2026", "88 dBA") inside right-to-left text came out jumbled in the red source tag and in
     # the noise levels; each run is an isolated left-to-right piece, so its characters stay in order and the Hebrew around it keeps its own order.
@@ -111,15 +138,24 @@ def build(scenes, work):
         else:
             if tag: body.append('<div class="tag">%s</div>' % b(tag))
             body.append('<div class="h" id="s%d_t">%s</div>' % (i, b(title)))
+            media = ''
             if kind == 'photo':
-                body.append('<img class="photo" src="%s"><div class="credit">%s</div>' % (e(x[6][0]), e(x[6][1])))
+                media = '<img class="photo" src="%s"><div class="credit">%s</div>' % (e(x[6][0]), e(x[6][1]))
             if kind == 'anim':
-                svg, atl = deck_anim.anim(x[6], i, t, d)
-                body.append(svg)
+                media, atl = deck_anim.anim(x[6], i, t, d)
                 tl.extend(atl)
-            chars = sum(len(l) for l in lines) + (len(warn) if warn else 0) + (500 if kind in ('photo', 'anim') else 0)
-            cls = ' class="xs"' if chars > 330 else (' class="sm"' if chars > 220 or len(lines) > 5 else '')
-            body.append('<ul%s>%s</ul>' % (cls, ''.join('<li id="s%d_l%d">%s</li>' % (i, k, b(l)) for k, l in enumerate(lines))))
+            chars = sum(len(l) for l in lines) + (len(warn) if warn else 0)
+            items = ''.join('<li id="s%d_l%d">%s</li>' % (i, k, b(l)) for k, l in enumerate(lines))
+            if wide:
+                # beside a photo or a drawing the text column is about 900px wide; alone, short lines go in two columns
+                cls = wide_cls(lines, chars, bool(media))
+                ul = '<ul%s>%s</ul>' % (' class="%s"' % cls if cls else '', items)
+                body.append('<div class="row"><div class="txt">%s</div><div class="media">%s</div></div>' % (ul, media) if media else ul)
+            else:
+                body.append(media)
+                chars += 500 if media else 0
+                cls = ' class="xs"' if chars > 330 else (' class="sm"' if chars > 220 or len(lines) > 5 else '')
+                body.append('<ul%s>%s</ul>' % (cls, items))
             if warn: body.append('<div class="warn" id="s%d_w">%s</div>' % (i, b(warn)))
             tl.append('tl.from("#s%d_t",{x:80,opacity:0,duration:0.6,ease:"power3.out"},%.2f);' % (i, t + 0.2))
             step = (d - 2.0) / max(1, len(lines) + (1 if warn else 0))
@@ -132,16 +168,67 @@ def build(scenes, work):
         auds.append('<audio class="clip" id="a%d" src="audio/%d.wav" data-start="%.2f" data-duration="%.2f" data-track-index="1" data-volume="1"></audio>'
                     % (i, i, t + LEAD, a))
         t = round(t + d, 2)
-    page = ('<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=1080, height=1920">\n'
-            '<script src="gsap.min.js"></script><style>\n' + CSS + '\n</style></head><body>\n'
-            '<div id="root" data-composition-id="main" data-start="0" data-duration="%.2f" data-width="1080" data-height="1920" data-fps="30">\n' % t
+    w, hh = (1920, 1080) if wide else (1080, 1920)
+    page = ('<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=%d, height=%d">\n' % (w, hh)
+            + '<script src="gsap.min.js"></script><style>\n' + (CSS_WIDE if wide else CSS) + '\n</style></head><body>\n'
+            '<div id="root" data-composition-id="main" data-start="0" data-duration="%.2f" data-width="%d" data-height="%d" data-fps="30">\n' % (t, w, hh)
             + ''.join(secs) + ''.join(auds) + '\n</div><script>const tl=gsap.timeline({paused:true});' + ''.join(tl)
             + 'window.__timelines["main"]=tl;tl.seek(0);</script></body></html>')
-    open(os.path.join(work, 'index.html'), 'w', encoding='utf-8').write(page)
-    print('index.html: %d scenes, %.1f s' % (n, t))
+    out = 'index-wide.html' if wide else 'index.html'
+    open(os.path.join(work, out), 'w', encoding='utf-8').write(page)
+    print('%s: %d scenes, %.1f s' % (out, n, t))
+
+
+def wide_cls(lines, chars, media):
+    """Pure: the list's classes in the wide layout. Beside a photo or drawing: smaller type as the text grows. Alone:
+    five lines or more, none over 45 characters, in two columns."""
+    if media:
+        return 'xs' if chars > 230 or len(lines) > 5 else ('sm' if chars > 150 or len(lines) > 4 else '')
+    two = len(lines) >= 5 and max(len(l) for l in lines) <= 45
+    size = 'xs' if chars > 330 else ('sm' if chars > 230 or len(lines) > 6 else '')
+    return ' '.join(c for c in (('two' if two else ''), size) if c)
+
+
+def split(scenes, work, video):
+    """The narration back out of a video this tool built (30/11/2026): the progress bar at the bottom fills from 0 to
+    100% over each scene and starts again at the next one, so every drop of the bar is a scene's start. Scene i lasts
+    its narration + PAD + LEAD and the voice starts LEAD into it, so audio/i.wav = [start+LEAD, next start-PAD]: the
+    same recording, the same lengths, so html (and --wide) gives the same timing. Refuses when the count is wrong."""
+    pr = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate',
+                         '-of', 'csv=p=0', video], capture_output=True, text=True, check=True).stdout.strip().split(',')
+    vw, vh, (fn, fd) = int(pr[0]), int(pr[1]), pr[2].split('/')
+    fps = float(fn) / float(fd)
+    total = dur(video)
+    wide = vw > vh
+    y = round(vh * ((1080 - 22) / 1080.0 if wide else (1920 - 75) / 1920.0)) // 2 * 2
+    # two rows (a 4:2:0 video cannot be cropped to one), the first one read
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', video, '-an', '-vf', 'crop=%d:2:0:%d' % (vw, y), '-vsync', 'passthrough',
+                          '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], capture_output=True, check=True).stdout
+    row = vw * 3
+    fill = []
+    for f in range(len(raw) // (2 * row)):
+        px = raw[2 * f * row:(2 * f + 1) * row]
+        fill.append(sum(1 for k in range(0, row, 3) if px[k] > 190 and px[k + 1] > 150 and px[k + 2] < 110))
+    top = max(fill) or 1
+    starts = [0.0] + [f / fps for f in range(1, len(fill)) if fill[f - 1] - fill[f] > top * 0.5]
+    if len(starts) != len(scenes):
+        raise SystemExit('split: found %d scenes in the video, scenes.json has %d' % (len(starts), len(scenes)))
+    os.makedirs(os.path.join(work, 'audio'), exist_ok=True)
+    ends = starts[1:] + [total]
+    for i, (a, z) in enumerate(zip(starts, ends)):
+        ln = z - a - PAD - LEAD
+        if ln < 0.5: raise SystemExit('split: scene %d is %.2f s long' % (i, z - a))
+        f = os.path.join(work, 'audio', '%d.wav' % i)
+        subprocess.run(['ffmpeg', '-y', '-v', 'error', '-ss', '%.3f' % (a + LEAD), '-i', video, '-t', '%.3f' % ln, '-vn', '-ac', '1',
+                        '-ar', '24000', f], check=True)
+    print('split: %d scenes, %.1f s, %s' % (len(starts), total, os.path.join(work, 'audio')))
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4 or sys.argv[1] not in ('tts', 'html'): raise SystemExit(__doc__)
-    sc = load(sys.argv[2])
-    (tts if sys.argv[1] == 'tts' else build)(sc, sys.argv[3])
+    a = sys.argv[1:]
+    ok = (len(a) == 3 and a[0] in ('tts', 'html')) or (len(a) == 4 and a[0] == 'html' and a[3] == '--wide') or (len(a) == 4 and a[0] == 'split')
+    if not ok: raise SystemExit(__doc__)
+    sc = load(a[1])
+    if a[0] == 'tts': tts(sc, a[2])
+    elif a[0] == 'split': split(sc, a[2], a[3])
+    else: build(sc, a[2], wide='--wide' in a)

@@ -875,6 +875,42 @@ export function talkVideoDraftCheck(b) {
   }
   return { title, video, quiz, subjects };
 }
+// The wide copy of a training video (30/11/2026, Michael in the questionnaire: "do it: a lying version for the computer, a
+// standing one for the phone"; DECISIONS 30/11/2026). The decks folder holds "<name> (wide).mp4" beside "<name>.mp4"; the
+// talk page finds it in Storage by name (talk.js wideOf: the same talkvid file with -wide before .mp4), so no column.
+export const TALK_WIDE_SUFFIX = ' (\u05e8\u05d7\u05d1).mp4';
+export const talkWideName = (video) => String(video || '').replace(/\.mp4$/i, TALK_WIDE_SUFFIX);
+// Pure: the Storage object of the wide copy for a talk's video_url, or null (only a talkvid file of our own bucket).
+export function talkWideObj(videoUrl, supaUrl) {
+  const m = /^talkvid-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*\.mp4$/.exec(String(videoUrl || '').slice((supaUrl + '/storage/v1/object/public/incidents-photos/').length));
+  if (String(videoUrl || '').indexOf(supaUrl + '/storage/v1/object/public/incidents-photos/') !== 0 || !m || /-wide\.mp4$/.test(m[0])) return null;
+  return m[0].replace(/\.mp4$/, '-wide.mp4');
+}
+// talk_video_wide: puts the wide copy of an existing talk's video into Storage. Nothing in the database changes.
+export function talkWideCheck(b) {
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  if (String(b.why || '').trim().length < 5) return { error: 'why required' };
+  for (const k of Object.keys(b)) if (['op', 'agent', 'why', 'id', 'video'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (!/^[A-Za-z0-9-]{3,40}$/.test(String(b.id || ''))) return { error: 'bad id' };
+  const video = String(b.video || '');
+  if (!/^[^\/\\\x00-\x1f]{1,150}\.mp4$/i.test(video) || video.indexOf('..') >= 0 || !video.endsWith(TALK_WIDE_SUFFIX)) return { error: 'bad video: a "<name>' + TALK_WIDE_SUFFIX + '" file in the training decks folder' };
+  return { id: b.id, video };
+}
+// Reads <file> from the decks folder and puts it at incidents-photos/<obj> (overwrites an older wide copy of the same talk).
+// { ok, bytes } | { missing } (no such file) | { error }.
+async function putTalkWide(url, k, token, file, obj) {
+  const d = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + (OD_ROOT + TALK_VID_DIR + '/' + file).split('/').filter(Boolean).map(encodeURIComponent).join('/') + ':/content', { headers: { Authorization: 'Bearer ' + token }, signal: tmo(60000) });
+  if (d.status === 404) return { missing: true };
+  if (!d.ok) return { error: 'video read ' + d.status };
+  if (Number(d.headers.get('content-length') || 0) > TALK_VID_MAX) return { error: 'video size ' + d.headers.get('content-length') + ' (max ' + TALK_VID_MAX + ')' };
+  const buf = new Uint8Array(await d.arrayBuffer());
+  if (!buf.length || buf.length > TALK_VID_MAX) return { error: 'video size ' + buf.length + ' (max ' + TALK_VID_MAX + ')' };
+  if (String.fromCharCode(buf[4], buf[5], buf[6], buf[7]) !== 'ftyp') return { error: 'not an mp4 file' };
+  const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: buf, signal: tmo(60000),
+    headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'video/mp4', 'cache-control': 'max-age=3600', 'x-upsert': 'true' } });
+  if (!up.ok) return { error: 'video upload ' + up.status };
+  return { ok: true, bytes: buf.length };
+}
 export function talkFieldApply(row, b, today) {
   if (!row) return { error: 'talk not found' };
   const m = /^w(\d{4})(\d{2})(\d{2})$/.exec(String(row.id || ''));
@@ -5251,6 +5287,9 @@ async function routineDbHandle(context) {
       const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: buf, signal: tmo(60000),
         headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'video/mp4', 'cache-control': 'max-age=31536000' } });
       if (!up.ok) return jsonResp({ ok: false, error: 'video upload ' + up.status, detail: (await up.text()).slice(0, 200) }, 200, {});
+      // the wide copy for a computer, when the folder has one (30/11/2026); a draft without it is as before
+      const wideR = await putTalkWide(url, k, at.token, talkWideName(c.video), obj.replace(/\.mp4$/, '-wide.mp4')).catch((e) => ({ error: String(e).slice(0, 80) }));
+      const wide = wideR.ok ? true : wideR.missing ? false : 'error: ' + wideR.error;
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const id = 'vid-' + today.replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6);
       const row = { id, d: today, title: c.title, kind: 'annual', s: TALK_DRAFT, video_url: url + '/storage/v1/object/public/incidents-photos/' + obj, quiz: c.quiz, subjects: c.subjects, created_by: 'routine', ts: new Date().toISOString() };
@@ -5260,8 +5299,24 @@ async function routineDbHandle(context) {
       const ins = await w.json().catch(() => null);
       const dbTs = Array.isArray(ins) && ins[0] && typeof ins[0].ts === 'string' ? ins[0].ts : null;
       const made = dbTs ? await stateCas(url, h, TALK_MADE_KEY, (raw) => ({ value: JSON.stringify(talkMadeList(raw, Date.now()).concat([{ id, ts: dbTs, agent: body.agent, at: new Date().toISOString() }])) }), () => tmo(SB_MS)).catch(() => ({ written: false })) : { written: false };
-      if (!made.written) return jsonResp({ ok: true, id, s: TALK_DRAFT, video_url: row.video_url, bytes: buf.length, quiz_n: c.quiz.length, standing: false, note: 'draft made, but not recorded: it goes out when Michael asks for it by name only if made before the record existed; tell him it waits in the app' }, 200, {});
-      return jsonResp({ ok: true, id, s: TALK_DRAFT, video_url: row.video_url, bytes: buf.length, quiz_n: c.quiz.length }, 200, {});
+      if (!made.written) return jsonResp({ ok: true, id, s: TALK_DRAFT, video_url: row.video_url, bytes: buf.length, quiz_n: c.quiz.length, wide, standing: false, note: 'draft made, but not recorded: it goes out when Michael asks for it by name only if made before the record existed; tell him it waits in the app' }, 200, {});
+      return jsonResp({ ok: true, id, s: TALK_DRAFT, video_url: row.video_url, bytes: buf.length, quiz_n: c.quiz.length, wide }, 200, {});
+    }
+    // talk_video_wide (30/11/2026): the wide copy for a talk that already has its video; Storage only, no row changes
+    if (body.op === 'talk_video_wide') {
+      const c = talkWideCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const g = await fetch(url + '/rest/v1/toolbox_talks?select=id,video_url&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
+      if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
+      const rows = await g.json();
+      if (!Array.isArray(rows) || rows.length !== 1) return jsonResp({ ok: false, error: 'no such training' }, 200, {});
+      const obj = talkWideObj(rows[0].video_url, url);
+      if (!obj) return jsonResp({ ok: false, error: 'the training has no video file of its own in Storage' }, 200, {});
+      const at = await accessToken(env);
+      const r = await putTalkWide(url, k, at.token, c.video, obj);
+      if (r.missing) return jsonResp({ ok: false, error: 'video not found in ' + TALK_VID_DIR }, 200, {});
+      if (r.error) return jsonResp({ ok: false, error: r.error }, 200, {});
+      return jsonResp({ ok: true, id: c.id, obj, bytes: r.bytes }, 200, {});
     }
     // talk_sign_link: read only, nothing is written. The workers' link is the permanent one the app shows with its QR
     // (talk.js op link for PERM_KINDS), made only for a published, signed, complete annual / quality training.
