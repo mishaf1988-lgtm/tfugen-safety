@@ -12,7 +12,7 @@
 | מזהה | מתי | אחר כך | מה לזכור | מקור |
 |---|---|---|---|---|
 | oxana-review | op=mail_draft to=oxana@ |  | לאוקסנה נשלח רק קובץ הסקירה, בפורמט של הטופס המקורי (Word נשאר Word, Excel נשאר Excel) עם מעקב שינויים (`track_docx.py` / `track_xlsx.py`), בשם `<שם>_<מספר>_סקירה- DD.MM.YY`. לא PDF ולא טופס 02.03 (אותו היא מעדכנת לבד). | DECISIONS 25/11/2026 "לאוקסנה נשלח קובץ הסקירה" |
-| draft-check | op=mail_draft | folderName.{0,6}Drafts | טיוטה: `reply_to` של המייל האמיתי האחרון בשרשור, Sent Items קודם, קובץ שמוזכר נמצא ב-`attach`. "הכנתי טיוטה" רק אחרי חיפוש ב-Drafts שמראה אותה. | `domains/mail.md` 1-6 |
+| draft-check | op=mail_draft | folderName.{0,6}Drafts | טיוטה: `reply_to` של המייל האמיתי האחרון בשרשור, Sent Items קודם, קובץ שמוזכר נמצא ב-`attach`. "הכנתי טיוטה" רק אחרי חיפוש ב-Drafts שמראה אותה. בדיקה שנתית: לפנות רק כחודשיים לפני המועד. מחירים: מחיר השוק והעלות בלבד, בלי מחיר העולם. | `domains/mail.md` 1-6 |
 | form-index | op=od_put_pdf\|od_archive\|od_pdf file=\d{2}\.\d{2} | Edit\|Write\|MultiEdit\|Bash:iso-forms-index | טופס מבוקר נשמר או הוחלף: שורה ב-`project-files/iso-forms-index.md` באותה משימה (מספר, שם, איפה כל קובץ: נקי, PDF, סקירה, גרסה קודמת). | DECISIONS 25/11/2026, `domains/iso.md` 8 |
 | form-build | op=od_put_pdf file=\d{2}\.\d{2} |  | טופס מבוקר: מתחילים מה-Word המקורי (`form-fill.py`), Word וגם PDF באותו שם, PDF רק ב-`od_pdf`, ובדיקה ויזואלית של ה-PDF לפני שליחה. שינוי בטופס קיים = גם קובץ סקירה עם מעקב שינויים. | `domains/iso.md` 2-6, DECISIONS 24/10/2026 |
 | xlsx-save | op=od_put_pdf file=\.xlsx |  | Excel: `xlsx-print.py` לפני העלאה; תאריך בתא בפורמט DD/MM/YYYY (לא m/d/yyyy); שינוי בקובץ קיים = `track_xlsx.py`, בקובץ המקורי ולא בקובץ חדש. | 25/11/2026 (תאריכים בפורמט אמריקאי) |
