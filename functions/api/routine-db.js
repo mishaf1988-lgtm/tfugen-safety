@@ -253,7 +253,7 @@ import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
 import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, TTS_MODELS, aiTts } from '../_ocr.js';
 import { stateCas } from '../_cas.js';
-import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, answerRow } from '../_claudelog.js';
+import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow } from '../_claudelog.js';
 import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
@@ -2579,9 +2579,9 @@ export const OD_INV_MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/;
 // hazard_rcpt (30/11/2026, Michael: "the hazard report went out without Nahum; Slava no longer works at
 // the plant", then "בצע: נחום במקום סלבה (מומלץ)" and "fix it from here, not in Chrome"): one address
 // is swapped for another in the recipients sheet of this year's hazard workbooks (xlsm and xlsx).
-// Both addresses inside the same mail domain, so a call can never send the report outside it.
+// Both addresses inside the company mail domain (SITE.loginDomain), so a call never sends the report outside it.
 export const HZ_MAIL_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
-export function hazardRcptCheck(b) {
+export function hazardRcptCheck(b, domain = SITE.loginDomain) {
   for (const k of Object.keys(b)) if (['op', 'agent', 'why', 'from', 'to', 'dry'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
@@ -2591,6 +2591,8 @@ export function hazardRcptCheck(b) {
   if (!HZ_MAIL_RE.test(to) || to.length > 120) return { error: 'to: one mail address' };
   if (from.toLowerCase() === to.toLowerCase()) return { error: 'from and to are the same' };
   if (from.split('@')[1].toLowerCase() !== to.split('@')[1].toLowerCase()) return { error: 'to must be in the same mail domain as from' };
+  // security review 30/11/2026: an outside address already in the sheet could be swapped for another outside one
+  if (!domain || to.split('@')[1].toLowerCase() !== String(domain).toLowerCase()) return { error: 'to must be a company address' };
   return { from, to, dry: !!b.dry };
 }
 // od_mkdir: { parent, name } as Graph paths under the drive root, or { error }.
@@ -4009,7 +4011,7 @@ export async function onRequest(context) {
       const row0 = reqBody && logLine(reqBody, new Date().toISOString());
       const out = row0 ? await res.clone().json() : null;
       const body = out && out.ok === true ? reqBody : null;
-      const row = (body && answerRow(row0, reqBody, out)) || (out && reqBody.op === 'ocr_txt' ? ocrPartialRow(row0, out) : null);
+      const row = (body && answerRow(row0, reqBody, out)) || (out && reqBody.op === 'ocr_txt' ? ocrPartialRow(row0, out) : null) || (out && reqBody.op === 'hazard_rcpt' ? hazardRcptPartialRow(row0, out) : null);
       // security review 02/11/2026: a forward the server could not check (403) is not "done" yet; flow 11 checks the subject
       if (row && (out.subject_checked === 'flow 11' || out.subject_checked === 'flow 12')) row[4] = '\u05e0\u05e9\u05dc\u05d7 \u05dc\u05d6\u05e8\u05d9\u05de\u05d4, \u05d4\u05e0\u05d5\u05e9\u05d0 \u05e0\u05d1\u05d3\u05e7 \u05e9\u05dd';
       const env = context.env;

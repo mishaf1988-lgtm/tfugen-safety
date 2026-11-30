@@ -5,7 +5,7 @@
 // refuse every request that could send the report out of the mail domain.
 import { readZip, writeZip, entryText, readSheetRows, swapTextInSheet } from './_build/_xlsxpatch.mjs';
 import { hazardRcptCheck } from './_build/routine-db.mjs';
-import { logLine } from './_build/_claudelog.mjs';
+import { logLine, hazardRcptPartialRow } from './_build/_claudelog.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -58,9 +58,9 @@ check('a missing sheet throws, nothing is written', threw);
 
 console.log('\nhazard_rcpt: the request check');
 const ok = { op: 'hazard_rcpt', agent: 'main-chat', why: 'Michael: swap per his approval', from: OLD, to: NEW };
-const good = hazardRcptCheck(ok);
+const good = hazardRcptCheck(ok, 'plant.test');
 check('a valid request passes', good.from === OLD && good.to === NEW && good.dry === false, good);
-const refuse = (l, b, re) => { const r = hazardRcptCheck(b); check(l, !!r.error && re.test(r.error), r); };
+const refuse = (l, b, re) => { const r = hazardRcptCheck(b, 'plant.test'); check(l, !!r.error && re.test(r.error), r); };
 refuse('to outside the mail domain is refused', { ...ok, to: 'nh@evil.test' }, /same mail domain/);
 refuse('a look-alike domain is refused', { ...ok, to: 'nh@plant.test.evil.test' }, /same mail domain/);
 refuse('two addresses in "to" are refused', { ...ok, to: NEW + ';x@plant.test' }, /to: one mail address/);
@@ -72,12 +72,19 @@ refuse('no why is refused', { ...ok, why: '' }, /why required/);
 refuse('a bad agent is refused', { ...ok, agent: 'Main Chat' }, /bad agent/);
 refuse('dry as a string is refused', { ...ok, dry: 'yes' }, /dry/);
 refuse('a non-string from is refused', { ...ok, from: ['a@plant.test'] }, /from: one mail address/);
-check('dry: true passes and says so', hazardRcptCheck({ ...ok, dry: true }).dry === true);
+check('dry: true passes and says so', hazardRcptCheck({ ...ok, dry: true }, 'plant.test').dry === true);
+const ext = hazardRcptCheck({ ...ok, from: 'a@gmail.test', to: 'b@gmail.test' }, 'plant.test');
+check('an outside address swapped for another outside one is refused (security review)', /company address/.test(ext.error || ''), ext);
+check('no company domain known = refused', /company address/.test(hazardRcptCheck(ok, '').error || ''));
 
 console.log('\nhazard_rcpt: the Claude Log');
 const line = logLine(ok, '2026-11-30T12:00:00Z');
 check('a real swap gets a log line with both addresses', !!line && line[3].indexOf('from: ' + OLD) >= 0 && line[3].indexOf('to: ' + NEW) >= 0, line);
 check('a dry run gets no log line', logLine({ ...ok, dry: true }, '2026-11-30T12:00:00Z') === null);
+check('dry on another op does not hide its log line (security review)', !!logLine({ op: 'od_mkdir', agent: 'x1', why: 'folder', parent: 'a', name: 'b', dry: true }, '2026-11-30T12:00:00Z'));
+const part = hazardRcptPartialRow(line, { ok: false, files: [{ file: 'xlsm', ok: true, changed: 1, cells: ['B5'] }, { file: 'xlsx', ok: false, error: 'write 412' }] });
+check('xlsm written and xlsx failed = a partial log line', !!part && /B5/.test(part[3]) && /1\/2/.test(part[4]), part);
+check('nothing written = no partial line', hazardRcptPartialRow(line, { ok: false, files: [{ file: 'xlsm', ok: false }, { file: 'xlsx', ok: true, changed: 0 }] }) === null);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
