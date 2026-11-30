@@ -859,8 +859,10 @@ export function page(title, inner, tone, status, nonce, lang) {
     // the 560px card. Media query only, so nothing changes below 900px.
     // The video on a computer fills the screen (30/11/2026, Michael: "on the computer the video on the full screen, not half
     // a screen"): the card spreads to 96% of the window and the video takes the window's height, letterboxed.
-    + '<style>@media (min-width:900px){body.tk{padding:24px}.tk-card{max-width:min(1600px,96vw)!important}.tk-in{font-size:17px!important;padding:22px 32px!important}'
-    + '.tk-vid{height:calc(100vh - 140px)!important;object-fit:contain}}</style></head>'
+    // The wide copy (30/11/2026) is hidden below 900px, so a phone shows the standing video as before; this rule comes
+    // first, so the one inside the media query (also !important) wins on a computer.
+    + '<style>.tk-vw{display:none!important}@media (min-width:900px){body.tk{padding:24px}.tk-card{max-width:min(1600px,96vw)!important}.tk-in{font-size:17px!important;padding:22px 32px!important}'
+    + '.tk-vid{height:calc(100vh - 140px)!important;object-fit:contain}.tk-vt{display:none!important}.tk-vw{display:block!important}}</style></head>'
     + '<body class="tk" style="font-family:Arial,Heebo,sans-serif;background:#f5f7fa;margin:0;padding:12px">'
     + '<div class="tk-card" style="background:#fff;border-radius:12px;max-width:560px;margin:0 auto;box-shadow:0 4px 20px rgba(0,0,0,.08);overflow:hidden">'
     + '<div style="background:' + color + ';color:#fff;padding:14px 18px;font-size:18px;font-weight:700">' + esc(title) + '</div>'
@@ -913,14 +915,29 @@ export function quizScore(quiz, raw) {
   if (!keys.length) return null;
   return { ok: keys.filter((k) => first[k] === quiz[+k].c).length, n: quiz.length };
 }
+// A lying copy for the computer (30/11/2026, Michael in the questionnaire: "do it: a lying version for the computer, a
+// standing one for the phone"; DECISIONS 30/11/2026). No column: the wide copy is a file beside the standing one in Storage,
+// the same name with -wide before .mp4 (routine-db talk_video_draft / talk_video_wide put it there). A sign call for a
+// file that is not there fails, and the page is as before.
+export const wideOf = (v) => (new RegExp('/storage/v1/object/public/' + BUCKET + '/talkvid-[A-Za-z0-9_-]+\\.mp4$').test(String(v || '')) ? String(v).replace(/\.mp4$/, '-wide.mp4') : '');
+const VSTYLE = 'display:block;width:100%;border-radius:8px;background:#000;margin-bottom:12px';
+// Pure. Two players when there is a wide copy, only one shown (page() CSS: .tk-vw from 900px, .tk-vt below); both load
+// nothing until VID_PICK gives the shown one its metadata, so a phone does not fetch the computer's file.
+export function videoTags(tall, wide) {
+  if (!wide) return '<video class="tk-vid" controls playsinline preload="metadata" src="' + esc(tall) + '" style="' + VSTYLE + '"></video>';
+  return '<video class="tk-vid tk-vt" controls playsinline preload="none" src="' + esc(tall) + '" style="' + VSTYLE + ';aspect-ratio:9/16"></video>'
+    + '<video class="tk-vid tk-vw" controls playsinline preload="none" src="' + esc(wide) + '" style="' + VSTYLE + ';aspect-ratio:16/9"></video>';
+}
+export const VID_PICK = '(function(){var v=document.querySelectorAll("video.tk-vid");for(var i=0;i<v.length;i++)if(v[i].offsetWidth)v[i].preload="metadata";})();';
 async function videoHtml(env, talk, L) {
   const v = String(talk.video_url || '').trim();
   if (!v) return '';
   const head = '<div style="font-weight:700;margin:4px 0 6px">\ud83c\udfac ' + esc(L.video) + '</div>';
   const id = ytId(v);
   if (id) return head + '<div style="position:relative;padding-top:56.25%;margin-bottom:12px"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?rel=0" title="' + esc(L.video) + '" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;border-radius:8px"></iframe></div>';
-  const signed = await signedFiles(env, v);
-  if (signed[0]) return head + '<video class="tk-vid" controls playsinline preload="metadata" src="' + esc(signed[0]) + '" style="display:block;width:100%;border-radius:8px;background:#000;margin-bottom:12px"></video>';
+  const w = wideOf(v);
+  const [signed, wide] = await Promise.all([signedFiles(env, v), w ? signedFiles(env, w) : []]);
+  if (signed[0]) return head + videoTags(signed[0], wide[0]);
   if (/^https:\/\//.test(v)) return head + '<p><a href="' + esc(v) + '" target="_blank" rel="noopener" style="color:#1e3a8a;font-weight:700">\u25b6 ' + esc(L.vOpen) + '</a></p>';
   return '';
 }
@@ -1838,6 +1855,7 @@ async function showTalk(env, tok, want, g, tr, cookie) {
     + (g ? '<p style="border-top:1px solid #e5e7eb;margin-top:16px;padding-top:12px" dir="rtl"><a href="' + esc(talkUrl(tok, 'he', true, true)) + '" style="color:#1e3a8a;font-weight:700">' + (talk.trainer_signed_at ? '\u2713 \u05d4\u05de\u05d3\u05e8\u05d9\u05da \u05d7\u05ea\u05dd \u05e2\u05dc \u05e1\u05d9\u05d5\u05dd \u05d4\u05d4\u05d3\u05e8\u05db\u05d4' : '\u270d\ufe0f \u05e1\u05d9\u05d5\u05dd \u05d4\u05d4\u05d3\u05e8\u05db\u05d4: \u05d7\u05ea\u05d9\u05de\u05ea \u05d4\u05de\u05d3\u05e8\u05d9\u05da') + '</a></p>' : '')
     + '<script nonce="' + nonce + '">' + sigScript(L, draftKey(tok, g), g) + '</script>'
     + (quiz.length ? '<script nonce="' + nonce + '">' + quizScript(quiz, lang) + '</script>' : '')
+    + (vid.indexOf('tk-vw') >= 0 ? '<script nonce="' + nonce + '">' + VID_PICK + '</script>' : '')
     // The camera inside the page (13/10/2026, Michael on a Chrome tablet: the gallery opens, the
     // camera does not): getUserMedia, shutter and done. No mediaDevices = the label opens the file input.
     // Blocked (13/10/2026, the tablet said "blocked" without asking): the site permission or the

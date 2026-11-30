@@ -8,7 +8,11 @@ folder on OneDrive: narration (tools/deck-video.py tts, stops the whole run at t
 8 still frames for review, render (hyperframes), compress under the 8MB upload limit, upload with od_put_pdf, and
 check the folder listing. One agent_report line per run (agent "deck-video").
 
-Usage: python3 tools/deck-video-run.py [--dry]      (--dry: print what would be built, touch nothing)
+Usage: python3 tools/deck-video-run.py [--dry] [--only=electric,forklift]
+       (--dry: print what would be built, touch nothing; --only: these topics, with no limit on wide copies)
+Wide copies (30/11/2026, DECISIONS 30/11/2026): every topic also gets "<name> (wide).mp4", 1920x1080 for a computer, from
+the same voice: a new video from its fresh recordings, an older one from its own video (download and split), at most
+WIDE_PER_RUN older ones a run; a wide copy whose scene does not fit (tools/deck-video-fit.mjs) is skipped, not uploaded.
 Work files stay in ~/.deck-video (audio already made is reused the next day).
 """
 import base64, datetime as dt, json, os, re, secrets, shutil, subprocess, sys
@@ -18,10 +22,15 @@ W = os.path.expanduser('~/.deck-video')
 DIR = '11_הדרכות/04_מצגות וחומרי הדרכה'
 DAY = '2026-11-20'   # the file name date: the day Michael asked for the videos
 MAX = 8 * 1024 * 1024
-QUEUE = ['nh3', 'hotwork', 'forklift', 'hazmat', 'electric', 'emergency', 'machines', 'manual', 'ppe-noise',
-         'contractors', 'managers', 'trustees', 'cleaning', 'coldrooms', 'hotoil', 'environment', 'lab', 'yard']
+# 30/11/2026: electric and forklift first (their wide copies are in use), and boiler, confined and induction joined so
+# their wide copies are built too (height stays out: its composition was written by hand, kind "ladder").
+QUEUE = ['electric', 'forklift', 'nh3', 'hotwork', 'hazmat', 'emergency', 'machines', 'manual', 'ppe-noise',
+         'contractors', 'managers', 'trustees', 'cleaning', 'coldrooms', 'hotoil', 'environment', 'lab', 'yard',
+         'boiler', 'confined', 'induction']
+WIDE_PER_RUN = 3   # wide copies of older videos a run (each is a render of 5-15 minutes)
 # The file name after "סרטון הדרכה - ": the cover title up to ':' unless named here.
-NAMES = {'nh3': 'אמוניה', 'hotwork': 'עבודה באש', 'forklift': 'מלגזה', 'machines': 'מכונה עובדת, לא מכניסים יד'}
+NAMES = {'nh3': 'אמוניה', 'hotwork': 'עבודה באש', 'forklift': 'מלגזה', 'machines': 'מכונה עובדת, לא מכניסים יד',
+         'boiler': 'מפעילי דודי קיטור', 'induction': 'קליטת עובד חדש'}
 
 
 def sh(args, **kw):
@@ -77,16 +86,17 @@ def duration(path):
     except ValueError: return 0.0
 
 
-def compress(src, out):
+def compress(src, out, wide=False):
     """Under MAX. Two fixed-quality tries first (they fit a deck of up to about 30 scenes), then a bitrate computed
-    from the length (21/11/2026: the ammonia video, 52 scenes, was over 8MB even at 540p and stopped the whole queue)."""
-    for scale, crf in (('720', '34'), ('540', '36')):
+    from the length (21/11/2026: the ammonia video, 52 scenes, was over 8MB even at 540p and stopped the whole queue).
+    wide (30/11/2026): the widths of a computer screen, 1280 then 960, so the text stays sharp at full screen."""
+    for scale, crf in ((('1280', '34'), ('960', '36')) if wide else (('720', '34'), ('540', '36'))):
         sh(['ffmpeg', '-y', '-loglevel', 'error', '-i', src, '-c:v', 'libx264', '-crf', crf, '-preset', 'slow', '-tune', 'stillimage',
             '-vf', 'scale=%s:-2' % scale, '-c:a', 'aac', '-b:a', '48k', '-ac', '1', out])
         if os.path.exists(out) and 0 < os.path.getsize(out) <= MAX: return True
     sec = duration(src)
     if sec <= 0: return False
-    for scale, abr in (('540', 32), ('480', 24)):
+    for scale, abr in ((('960', 32), ('854', 24)) if wide else (('540', 32), ('480', 24))):
         # 15% for the container: at 30 fps the mp4 index alone was 1MB of a 15-minute video (measured 21/11/2026),
         # so this path also drops to 15 fps (still slides) with a keyframe every 20 seconds
         vbr = int(MAX * 8 * 0.85 / sec / 1000) - abr
@@ -111,49 +121,109 @@ def upload(path, name):
     except Exception: return {'ok': False, 'error': (r.stdout or r.stderr)[:200]}
 
 
+def wide_name(name):
+    """The wide copy beside the standing one (30/11/2026): "<name> (wide).mp4"; routine-db talk_video_draft and
+    talk_video_wide look for exactly this name (TALK_WIDE_SUFFIX)."""
+    return re.sub(r'\.mp4$', '', name) + ' (רחב).mp4'
+
+
+def project(hf, t, work, index, tag):
+    """A hyperframes project with the composition, the audio, the logo and the topic's images."""
+    proj = os.path.join(hf, 'p_' + t + tag)
+    shutil.rmtree(proj, ignore_errors=True); shutil.copytree(os.path.join(hf, 'proj'), proj)
+    shutil.copy(os.path.join(work, index), os.path.join(proj, 'index.html'))
+    shutil.copytree(os.path.join(work, 'audio'), os.path.join(proj, 'audio'))
+    shutil.copy(os.path.join(ROOT, 'logo.jpg'), proj)
+    img = os.path.join(ROOT, 'project-files/decks/img', t)
+    if os.path.isdir(img):
+        for f in os.listdir(img):
+            if f.endswith(('.jpg', '.png')): shutil.copy(os.path.join(img, f), proj)
+    return proj
+
+
+def render(proj, t, tag):
+    sh(['npx', 'hyperframes', 'snapshot', '--frames', '8', '-o', os.path.join(W, 'shots', t + tag)], cwd=proj, timeout=600)
+    r = sh(['npx', 'hyperframes', 'render', '-o', 'out.mp4', '-q', 'standard'], cwd=proj, timeout=3600)
+    out = os.path.join(proj, 'out.mp4')
+    return None if r.returncode or not os.path.exists(out) else out, r.stdout[-160:]
+
+
+def save(mp4, name):
+    u = upload(mp4, name)
+    if not u.get('ok'): return 'upload ' + str(u.get('error'))[:120]
+    if listing().get(name) != os.path.getsize(mp4): return 'not in the folder listing after upload'
+    return ''
+
+
+def voice_from_video(p, work, name):
+    """The narration of a video already in the folder (30/11/2026): download it (od-get.sh, raw .mp4) and split it,
+    so the wide copy of an old video uses no recording from the day's 100."""
+    src = os.path.join(W, 'src', re.sub(r'[^A-Za-z0-9_-]', '_', os.path.basename(work)) + '.mp4')
+    r = sh(['bash', os.path.join(ROOT, 'tools/od-get.sh'), DIR + '/' + name, src])
+    if r.returncode: return 'download ' + (r.stderr.strip().splitlines() or ['failed'])[-1][:120]
+    r = sh([sys.executable, os.path.join(ROOT, 'tools/deck-video.py'), 'split', p, work, src])
+    return '' if not r.returncode else 'split ' + (r.stderr.strip().splitlines() or ['failed'])[-1][:120]
+
+
 def main():
     dry = '--dry' in sys.argv
+    only = next((a.split('=', 1)[1].split(',') for a in sys.argv[1:] if a.startswith('--only=')), None)
     have = listing()
     todo = []
     for t in QUEUE:
+        if only and t not in only: continue
         p = os.path.join(ROOT, 'project-files/decks/video', t, 'scenes.json')
         if not os.path.exists(p): continue
         sc = json.load(open(p, encoding='utf-8'))
-        if fname(t, sc) not in have: todo.append((t, p, sc))
-    print('to build: ' + ', '.join('%s (%d)' % (t, len(sc)) for t, _, sc in todo))
+        name = fname(t, sc)
+        if name not in have or wide_name(name) not in have: todo.append((t, p, sc, name not in have))
+    print('to build: ' + ', '.join('%s (%d%s)' % (t, len(sc), '' if new else ', wide only') for t, _, sc, new in todo))
     if dry or not todo: return
     hf = setup()
     done, skipped, stop = [], [], ''
-    for t, p, sc in todo:
+    wides = 0
+    for t, p, sc, new in todo:
         work = os.path.join(W, 'work', t)
-        r = sh([sys.executable, os.path.join(ROOT, 'tools/deck-video.py'), 'tts', p, work])
-        if r.returncode:
-            stop = t + ': ' + (r.stderr.strip().splitlines() or ['tts failed'])[-1][:160]
-            break
-        if sh([sys.executable, os.path.join(ROOT, 'tools/deck-video.py'), 'html', p, work]).returncode: stop = t + ': html'; break
-        proj = os.path.join(hf, 'p_' + t)
-        shutil.rmtree(proj, ignore_errors=True); shutil.copytree(os.path.join(hf, 'proj'), proj)
-        shutil.copy(os.path.join(work, 'index.html'), proj)
-        shutil.copytree(os.path.join(work, 'audio'), os.path.join(proj, 'audio'))
-        shutil.copy(os.path.join(ROOT, 'logo.jpg'), proj)
-        img = os.path.join(ROOT, 'project-files/decks/img', t)
-        if os.path.isdir(img):
-            for f in os.listdir(img):
-                if f.endswith(('.jpg', '.png')): shutil.copy(os.path.join(img, f), proj)
-        sh(['npx', 'hyperframes', 'snapshot', '--frames', '8', '-o', os.path.join(W, 'shots', t)], cwd=proj, timeout=600)
-        r = sh(['npx', 'hyperframes', 'render', '-o', 'out.mp4', '-q', 'standard'], cwd=proj, timeout=3600)
-        if r.returncode or not os.path.exists(os.path.join(proj, 'out.mp4')): stop = t + ': render ' + r.stdout[-160:]; break
-        mp4 = os.path.join(W, t + '.mp4')
-        if not compress(os.path.join(proj, 'out.mp4'), mp4):
-            skipped.append(t + ' (%d MB)' % (os.path.getsize(os.path.join(proj, 'out.mp4')) // 1048576)); continue   # the next topic still runs
         name = fname(t, sc)
-        u = upload(mp4, name)
-        if not u.get('ok'): stop = t + ': upload ' + str(u.get('error'))[:120]; break
-        if listing().get(name) != os.path.getsize(mp4): stop = t + ': not in the folder listing after upload'; break
-        done.append(name)
-        print('saved: ' + name)
+        if new:
+            r = sh([sys.executable, os.path.join(ROOT, 'tools/deck-video.py'), 'tts', p, work])
+            if r.returncode:
+                stop = t + ': ' + (r.stderr.strip().splitlines() or ['tts failed'])[-1][:160]
+                break
+            if sh([sys.executable, os.path.join(ROOT, 'tools/deck-video.py'), 'html', p, work]).returncode: stop = t + ': html'; break
+            out, log = render(project(hf, t, work, 'index.html', ''), t, '')
+            if not out: stop = t + ': render ' + log; break
+            mp4 = os.path.join(W, t + '.mp4')
+            if not compress(out, mp4):
+                skipped.append(t + ' (%d MB)' % (os.path.getsize(out) // 1048576)); continue   # the next topic still runs
+            err = save(mp4, name)
+            if err: stop = t + ': ' + err; break
+            done.append(name)
+            print('saved: ' + name)
+        else:
+            # an older video: its wide copy from its own voice. A few a run, so the daily run stays short (about 10
+            # minutes of rendering a video).
+            if not only and wides >= WIDE_PER_RUN: continue
+            if len([f for f in os.listdir(os.path.join(work, 'audio'))] if os.path.isdir(os.path.join(work, 'audio')) else []) != len(sc):
+                err = voice_from_video(p, work, name)
+                if err: skipped.append(t + ' wide: ' + err); continue
+        # the wide copy for a computer (30/11/2026): same scenes, timing and voice; refused when a scene does not fit
+        wides += 1
+        if sh([sys.executable, os.path.join(ROOT, 'tools/deck-video.py'), 'html', p, work, '--wide']).returncode: skipped.append(t + ' wide: html'); continue
+        proj = project(hf, t, work, 'index-wide.html', '-wide')
+        groot = sh(['npm', 'root', '-g']).stdout.strip()   # playwright, installed globally as for the tests
+        fit = sh(['node', os.path.join(ROOT, 'tools/deck-video-fit.mjs'), proj], env=dict(os.environ, NODE_PATH=os.environ.get('NODE_PATH') or groot))
+        if fit.returncode: skipped.append(t + ' wide: ' + (fit.stdout.strip().splitlines() or ['fit check failed'])[0][:120]); continue
+        out, log = render(proj, t, '-wide')
+        if not out: skipped.append(t + ' wide: render ' + log[-80:]); continue
+        mp4 = os.path.join(W, t + '-wide.mp4')
+        if not compress(out, mp4, wide=True): skipped.append(t + ' wide (%d MB)' % (os.path.getsize(out) // 1048576)); continue
+        err = save(mp4, wide_name(name))
+        if err: stop = t + ' wide: ' + err; break
+        done.append(wide_name(name))
+        print('saved: ' + wide_name(name))
     line = ('סרטונים שנשמרו בתיקיית המצגות: ' + (', '.join(done) or 'אין')) + ('. נעצר: ' + stop if stop else '')
-    if skipped: line += '. over 8MB after compression: ' + ', '.join(skipped)
+    if skipped: line += '. skipped: ' + ', '.join(skipped)
     rdb({'op': 'agent_report', 'agent': 'deck-video', 'ok': (not stop or 'per day' in stop) and not skipped, 'line': line[:300], 'learned': 'אין'})
     print(line)
 

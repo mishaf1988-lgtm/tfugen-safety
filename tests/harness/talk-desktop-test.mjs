@@ -4,7 +4,7 @@
 // opened from the sign link (#m-tbt in index.html) gets a desktop-only max-width.
 import { createRequire } from 'module';
 import { readFileSync } from 'fs';
-import { page } from './_build/talk.mjs';
+import { page, videoTags, wideOf, VID_PICK } from './_build/talk.mjs';
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); }
 let pass = 0, fail = 0;
@@ -25,6 +25,24 @@ const vd = await vid(1366, 768), vp = await vid(390, 800);
 check('computer: the video spans most of the screen width (over 1150 of 1366)', vd[0] > 1150, vd);
 check('computer: the video takes most of the screen height (over 550 of 768)', vd[1] > 550, vd);
 check('phone: the video stays inside the phone card (under 390 wide)', vp[0] < 390, vp);
+// The wide copy (30/11/2026, Michael in the questionnaire: "do it: a lying version for the computer, a standing one for the
+// phone"): two players, the computer shows the 16:9 one across the card, the phone the standing one; the hidden one loads nothing.
+const SB = 'https://x.supabase.co/storage/v1/object/public/incidents-photos/';
+check('wideOf: the same Storage file with -wide before .mp4', wideOf(SB + 'talkvid-1764400000000-annual.mp4') === SB + 'talkvid-1764400000000-annual-wide.mp4', wideOf(SB + 'talkvid-1764400000000-annual.mp4'));
+check('wideOf: nothing for YouTube, another bucket, another name or a query string', !wideOf('https://youtu.be/abc') && !wideOf('https://x.supabase.co/storage/v1/object/public/backups/talkvid-1-a.mp4') && !wideOf(SB + 'other.mp4') && !wideOf(SB + 'talkvid-1.mp4?x=1') && !wideOf(SB + 'a/../talkvid-1.mp4') && !wideOf(''));
+check('no wide copy: one player as before', videoTags('t.mp4', undefined) === '<video class="tk-vid" controls playsinline preload="metadata" src="t.mp4" style="display:block;width:100%;border-radius:8px;background:#000;margin-bottom:12px"></video>');
+check('a wide copy: two players, both preload none until one is shown', (videoTags('t.mp4', 'w.mp4').match(/preload="none"/g) || []).length === 2);
+const wHtml = html.replace('<p>תוכן</p>', videoTags('t.mp4', 'w.mp4') + '<p>תוכן</p>').replace('</body>', '<script>' + VID_PICK + '</script></body>');
+const two = async (w, h) => { const p = await b.newPage({ viewport: { width: w, height: h } }); await p.setContent(wHtml); const x = await p.evaluate(() => [...document.querySelectorAll('video')].map((v) => { const r = v.getBoundingClientRect(); return { src: v.getAttribute('src'), w: Math.round(r.width), h: Math.round(r.height), pre: v.preload, shown: v.offsetWidth > 0 }; })); await p.close(); return x; };
+const wd = await two(1366, 768), wp = await two(390, 800);
+const shown = (a) => a.filter((v) => v.shown);
+check('computer: only the wide video is shown', shown(wd).length === 1 && shown(wd)[0].src === 'w.mp4', wd);
+check('computer: the wide video spans the card (over 1150 of 1366)', shown(wd)[0] && shown(wd)[0].w > 1150, wd);
+check('computer: the wide video takes most of the screen height (over 550 of 768)', shown(wd)[0] && shown(wd)[0].h > 550, wd);
+check('computer: the wide one loads its metadata, the standing one nothing', wd.find((v) => v.src === 'w.mp4').pre === 'metadata' && wd.find((v) => v.src === 't.mp4').pre === 'none', wd);
+check('phone: only the standing video is shown', shown(wp).length === 1 && shown(wp)[0].src === 't.mp4', wp);
+check('phone: the standing video stays inside the card and is tall before it loads (9:16)', shown(wp)[0] && shown(wp)[0].w < 390 && shown(wp)[0].h > shown(wp)[0].w * 1.5, wp);
+check('phone: the wide copy loads nothing', wp.find((v) => v.src === 'w.mp4').pre === 'none', wp);
 if (process.env.TK_SHOT) { const p = await b.newPage({ viewport: { width: 1366, height: 700 } }); await p.setContent(html); await p.screenshot({ path: process.env.TK_SHOT }); }
 await b.close();
 const ix = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
