@@ -283,6 +283,9 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   check('button "1. קישור חשמלייה" with both drafts: the forklift one still refused', await ok1('1. קישור חשמלייה', 'names_other', { talks: ELECD() }));
   check('pure: "2) קישור חשמלייה" = "קישור חשמלייה"', talkStandWhy([msg('m1', '2) קישור חשמלייה', 1e3)], ELEC, [], Date.now(), []).why === '' && talkStandWhy([msg('m1', 'קישור חשמלייה', 1e3)], ELEC, [], Date.now(), []).why === '');
   check('pure: "1. פרסם" is an ask, as "פרסם"', talkPubAskWhy([msg('a', '1. פרסם', 1e3)], TITLE, [], Date.now(), []).why === '');
+  // pairs: the leading list number goes ("1. ", "2) ", "\u200f3. "), nothing else does ("10.30", "123.", "1.5")
+  for (const t of ['1. פרסם', '2) פרסם', '\u200f3. פרסם']) check('pair: "' + t + '" is an ask', talkPubAskWhy([msg('a', t, 1e3)], TITLE, [], Date.now(), []).why === '');
+  for (const t of ['10.30 פרסם', '123. פרסם', '1.5 פרסם']) check('pair: "' + t + '" is not an ask', talkPubAskWhy([msg('a', t, 1e3)], TITLE, [], Date.now(), []).why === 'no_ask');
   check('pure: a number inside the text still counts ("קישור 3 חשמלייה" vs a title without 3)', talkStandWhy([msg('m1', 'קישור 3 חשמלייה', 1e3)], ELEC, [], Date.now(), []).why === 'names_other');
   check('"שלח קישור להדרכה" with one draft waiting: goes out', await ok1('שלח קישור להדרכה', ''));
   for (const t of ['אני אפרסם בעצמי את ההדרכה', 'תראה לי קודם את ההדרכה', 'רק טיוטה של ההדרכה', 'אבדוק את ההדרכה ואחזור אליך', 'תחזיק את ההדרכה', 'תמחק את ההדרכה', 'תוריד את ההדרכה', 'הדרכה אחר כך', 'הדרכה מחר', 'נדבר על ההדרכה', 'training later'])
