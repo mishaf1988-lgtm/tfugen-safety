@@ -15,7 +15,7 @@ the same voice: a new video from its fresh recordings, an older one from its own
 WIDE_PER_RUN older ones a run; a wide copy whose scene does not fit (tools/deck-video-fit.mjs) is skipped, not uploaded.
 Work files stay in ~/.deck-video (audio already made is reused the next day).
 """
-import base64, datetime as dt, json, os, re, secrets, shutil, subprocess, sys
+import base64, datetime as dt, json, os, re, secrets, shutil, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 W = os.path.expanduser('~/.deck-video')
@@ -148,11 +148,19 @@ def render(proj, t, tag):
     return None if r.returncode or not os.path.exists(out) else out, r.stdout[-160:]
 
 
-def save(mp4, name):
+def save(mp4, name, waits=(0, 30, 60, 90)):
+    """Upload, then the folder listing is the judge (30/11/2026: the wide ammonia copy was saved while curl reported
+    "The operation was aborted due to timeout", and the run stopped the whole queue on a file that was there). An upload
+    error is a failure only when the file with this exact size is not in the folder after about 3 minutes."""
     u = upload(mp4, name)
+    size = os.path.getsize(mp4)
+    for i, w in enumerate(waits if not u.get('ok') else (0,)):
+        if w: time.sleep(w - (waits[i - 1] if i else 0))
+        try: got = listing().get(name)
+        except SystemExit: got = None
+        if got == size: return ''
     if not u.get('ok'): return 'upload ' + str(u.get('error'))[:120]
-    if listing().get(name) != os.path.getsize(mp4): return 'not in the folder listing after upload'
-    return ''
+    return 'not in the folder listing after upload'
 
 
 def voice_from_video(p, work, name):
