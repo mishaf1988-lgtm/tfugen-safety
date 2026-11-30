@@ -148,7 +148,8 @@ function xmlUnesc(s) {
     : String.fromCodePoint(e[1] === 'x' ? parseInt(e.substring(2), 16) : parseInt(e.substring(1), 10))));
 }
 // The text of an <si> / <is>: all its <t> runs (rich text has several).
-const runText = (x) => { let t = ''; const re = /<t\b[^>]*>([\s\S]*?)<\/t>/g; let m; while ((m = re.exec(x || ''))) t += xmlUnesc(m[1]); return t; };
+// refute run 30/11/2026: an empty <t/> run is matched first, or it swallowed the markup up to the next </t>
+const runText = (x) => { let t = ''; const re = /<t\s*\/>|<t\b[^>]*>([\s\S]*?)<\/t>/g; let m; while ((m = re.exec(x || ''))) t += xmlUnesc(m[1] || ''); return t; };
 const ymdOfSerial = (n) => new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000).toISOString().substring(0, 10);
 // A date a person typed as text: 28/09/2026, 28.9.26, 2026-09-28.
 function ymdOfText(t) {
@@ -179,7 +180,8 @@ export async function readSheetRows(bytes, opts) {
   const xml = await entryText(entries.find((e) => e.name === path));
   const ssE = entries.find((e) => e.name === 'xl/sharedStrings.xml');
   const shared = [];
-  if (ssE) { const ss = await entryText(ssE); const re = /<si\b[^>]*>([\s\S]*?)<\/si>|<si\s*\/>/g; let m; while ((m = re.exec(ss))) shared.push(runText(m[1] || '')); }
+  // an empty <si/> first (refute run 30/11/2026): matched by the long form it shifted every later index
+  if (ssE) { const ss = await entryText(ssE); const re = /<si\s*\/>|<si\b[^>]*>([\s\S]*?)<\/si>/g; let m; while ((m = re.exec(ss))) shared.push(runText(m[1] || '')); }
   const dateCols = opts.dateCols || [], out = [];
   const rowRe = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g; let rm;
   while ((rm = rowRe.exec(xml))) {
@@ -559,4 +561,49 @@ export async function patchSheetRows(bytes, rows, opts) {
   const ctE = kept.find((e) => e.name === '[Content_Types].xml');
   ctE.text = (await entryText(ctE)).replace(/<Override [^>]*calcChain[^>]*\/>/g, '');
   return writeZip(kept);
+}
+
+// ---- One address swapped for another in a sheet (30/11/2026, Michael in the questionnaire:
+// "בצע: נחום במקום סלבה (מומלץ)", then "fix it from here, not in Chrome") ----
+// opts: {sheet, from, to, minRow, maxRow, lastCol}. Every text cell in range whose text holds
+// `from` as a whole address (case does not matter) gets it replaced by `to`, and is written back
+// as an inline string with its own style (a shared string may serve other cells, so it is not
+// edited). Formula cells are never touched. Returns {bytes, cells: [refs]}; bytes is null when
+// nothing matched, so the caller writes nothing.
+export async function swapTextInSheet(bytes, opts) {
+  const from = String(opts.from || ''), to = String(opts.to || '');
+  if (!from || !to) throw new Error('from and to required');
+  const entries = readZip(bytes);
+  const path = await sheetPath(entries, opts.sheet);
+  const e = entries.find((x) => x.name === path);
+  const xml = await entryText(e);
+  const ssE = entries.find((x) => x.name === 'xl/sharedStrings.xml');
+  const shared = [];
+  if (ssE) { const ss = await entryText(ssE); const re = /<si\s*\/>|<si\b[^>]*>([\s\S]*?)<\/si>/g; let m; while ((m = re.exec(ss))) shared.push(runText(m[1] || '')); }
+  const esc = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const tok = () => new RegExp('(^|[^A-Za-z0-9._%+-])' + esc + '(?![A-Za-z0-9._%+-])', 'gi');
+  const cells = [];
+  const out = xml.replace(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g, (whole, rattrs, inner) => {
+    const r = +((/\br="(\d+)"/.exec(rattrs) || [])[1] || 0);
+    if (!inner || r < (opts.minRow || 1) || r > opts.maxRow) return whole;
+    const inner2 = inner.replace(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, (c, cattrs, cinner) => {
+      const ref = /\br="([A-Z]+)(\d+)"/.exec(cattrs);
+      if (!ref || !cinner || colIndex(ref[1]) > opts.lastCol || /<f\b/.test(cinner)) return c;
+      const t = ((/\bt="([^"]+)"/.exec(cattrs) || [])[1]) || 'n';
+      const raw = (/<v>([\s\S]*?)<\/v>/.exec(cinner) || [])[1];
+      let text = null;
+      if (t === 's') text = raw == null ? null : shared[+raw];
+      else if (t === 'inlineStr') text = runText((/<is>([\s\S]*?)<\/is>/.exec(cinner) || [])[1]);
+      else if (t === 'str') text = raw == null ? null : xmlUnesc(raw);
+      if (typeof text !== 'string' || /<!\[CDATA\[/.test(cinner) || !tok().test(text)) return c; // CDATA: not written by Excel, left alone
+      const next = text.replace(tok(), (m, pre) => pre + to);
+      cells.push(ref[1] + ref[2]);
+      const a = cattrs.replace(/\s+t="[^"]*"/, '');
+      return '<c' + a + ' t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(next) + '</t></is></c>';
+    });
+    return inner2 === inner ? whole : whole.replace(inner, () => inner2);
+  });
+  if (!cells.length) return { bytes: null, cells };
+  e.text = out;
+  return { bytes: await writeZip(entries), cells };
 }

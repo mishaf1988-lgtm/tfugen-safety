@@ -85,7 +85,7 @@ async function readBook(token) {
   if (!r.ok) throw new Error('the workbook could not be read (onedrive ' + r.status + ')');
   return new Uint8Array(await r.arrayBuffer());
 }
-const RCPT_SHEET = { sheet: '\u05e0\u05de\u05e2\u05e0\u05d9\u05dd', minRow: 1, maxRow: 80, lastCol: 3, dateCols: [] };
+export const RCPT_SHEET = { sheet: '\u05e0\u05de\u05e2\u05e0\u05d9\u05dd', minRow: 1, maxRow: 80, lastCol: 3, dateCols: [] };
 // The department managers of the department report, for another mail to the same people
 // (talk.js "who did not sign", 14/10/2026).
 export async function readRecipients(token, env) { return parseRecipients(await readSheetRows(await readBook(token), RCPT_SHEET), env ? await rcptExtra(env) : null); }

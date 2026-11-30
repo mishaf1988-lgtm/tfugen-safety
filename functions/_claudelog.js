@@ -17,6 +17,7 @@ export const LOG_OPS = {
   od_put_video: '\u05e1\u05e8\u05d8\u05d5\u05df \u05d4\u05d3\u05e8\u05db\u05d4 HD \u05d1-OneDrive',
   od_pdf: '\u05d4\u05de\u05e8\u05ea Word \u05dc-PDF \u05d1-OneDrive',
   od_pull: '\u05d4\u05e2\u05ea\u05e7\u05ea \u05e7\u05d5\u05d1\u05e5 \u05dc\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',
+  hazard_rcpt: '\u05e2\u05d3\u05db\u05d5\u05df \u05e0\u05de\u05e2\u05e0\u05d9 \u05d3\u05d5\u05d7 \u05d4\u05de\u05e4\u05d2\u05e2\u05d9\u05dd',
   od_mkdir: '\u05d9\u05e6\u05d9\u05e8\u05ea \u05ea\u05d9\u05e7\u05d9\u05d9\u05d4 \u05d1-OneDrive',
   od_move: '\u05d4\u05e2\u05d1\u05e8\u05ea \u05e7\u05d5\u05d1\u05e5 \u05d1-OneDrive',
   od_archive: '\u05d2\u05e8\u05e1\u05d4 \u05e7\u05d5\u05d3\u05de\u05ea \u05dc\u05d0\u05e8\u05db\u05d9\u05d5\u05df',
@@ -73,8 +74,17 @@ export function logDetails(body) {
 // One sheet line for a successful write op, or null for any other op: [when, source, action, details, outcome].
 export function logLine(body, nowIso) {
   if (!body || !LOG_OPS[body.op]) return null;
+  if (body.op === 'hazard_rcpt' && body.dry === true) return null; // 30/11/2026: a dry run only counts; other ops ignore dry (security review)
   const src = short((body.agent || '?') + (body.why ? ': ' + body.why : ''), 200);
   return [ilWhen(nowIso), src, LOG_OPS[body.op], logDetails(body) || body.op, '\u05d1\u05d5\u05e6\u05e2'];
+}
+
+// 30/11/2026 (security review of hazard_rcpt): the xlsm written and the xlsx failed answers ok:false, but one file changed.
+export function hazardRcptPartialRow(row, out) {
+  if (!row || !out || !Array.isArray(out.files)) return null;
+  const done = out.files.filter((f) => f && f.ok && f.changed > 0 && !f.dry);
+  if (!done.length) return null;
+  return [row[0], row[1], row[2], short(row[3] + '; ' + done.map((f) => f.file + ' ' + (f.cells || []).join(',')).join('; '), 400), '\u05d1\u05d5\u05e6\u05e2 \u05d7\u05dc\u05e7\u05d9\u05ea: ' + done.length + '/' + out.files.length];
 }
 
 // retro 02/11/2026 (d): ocr_txt answers ok only when every file was read, so the txt files it did write on a partial run
