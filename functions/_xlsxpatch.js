@@ -148,7 +148,8 @@ function xmlUnesc(s) {
     : String.fromCodePoint(e[1] === 'x' ? parseInt(e.substring(2), 16) : parseInt(e.substring(1), 10))));
 }
 // The text of an <si> / <is>: all its <t> runs (rich text has several).
-const runText = (x) => { let t = ''; const re = /<t\b[^>]*>([\s\S]*?)<\/t>/g; let m; while ((m = re.exec(x || ''))) t += xmlUnesc(m[1]); return t; };
+// refute run 30/11/2026: an empty <t/> run is matched first, or it swallowed the markup up to the next </t>
+const runText = (x) => { let t = ''; const re = /<t\s*\/>|<t\b[^>]*>([\s\S]*?)<\/t>/g; let m; while ((m = re.exec(x || ''))) t += xmlUnesc(m[1] || ''); return t; };
 const ymdOfSerial = (n) => new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000).toISOString().substring(0, 10);
 // A date a person typed as text: 28/09/2026, 28.9.26, 2026-09-28.
 function ymdOfText(t) {
@@ -179,7 +180,8 @@ export async function readSheetRows(bytes, opts) {
   const xml = await entryText(entries.find((e) => e.name === path));
   const ssE = entries.find((e) => e.name === 'xl/sharedStrings.xml');
   const shared = [];
-  if (ssE) { const ss = await entryText(ssE); const re = /<si\b[^>]*>([\s\S]*?)<\/si>|<si\s*\/>/g; let m; while ((m = re.exec(ss))) shared.push(runText(m[1] || '')); }
+  // an empty <si/> first (refute run 30/11/2026): matched by the long form it shifted every later index
+  if (ssE) { const ss = await entryText(ssE); const re = /<si\s*\/>|<si\b[^>]*>([\s\S]*?)<\/si>/g; let m; while ((m = re.exec(ss))) shared.push(runText(m[1] || '')); }
   const dateCols = opts.dateCols || [], out = [];
   const rowRe = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g; let rm;
   while ((rm = rowRe.exec(xml))) {
@@ -577,7 +579,7 @@ export async function swapTextInSheet(bytes, opts) {
   const xml = await entryText(e);
   const ssE = entries.find((x) => x.name === 'xl/sharedStrings.xml');
   const shared = [];
-  if (ssE) { const ss = await entryText(ssE); const re = /<si\b[^>]*>([\s\S]*?)<\/si>|<si\s*\/>/g; let m; while ((m = re.exec(ss))) shared.push(runText(m[1] || '')); }
+  if (ssE) { const ss = await entryText(ssE); const re = /<si\s*\/>|<si\b[^>]*>([\s\S]*?)<\/si>/g; let m; while ((m = re.exec(ss))) shared.push(runText(m[1] || '')); }
   const esc = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const tok = () => new RegExp('(^|[^A-Za-z0-9._%+-])' + esc + '(?![A-Za-z0-9._%+-])', 'gi');
   const cells = [];
@@ -593,7 +595,7 @@ export async function swapTextInSheet(bytes, opts) {
       if (t === 's') text = raw == null ? null : shared[+raw];
       else if (t === 'inlineStr') text = runText((/<is>([\s\S]*?)<\/is>/.exec(cinner) || [])[1]);
       else if (t === 'str') text = raw == null ? null : xmlUnesc(raw);
-      if (typeof text !== 'string' || !tok().test(text)) return c;
+      if (typeof text !== 'string' || /<!\[CDATA\[/.test(cinner) || !tok().test(text)) return c; // CDATA: not written by Excel, left alone
       const next = text.replace(tok(), (m, pre) => pre + to);
       cells.push(ref[1] + ref[2]);
       const a = cattrs.replace(/\s+t="[^"]*"/, '');

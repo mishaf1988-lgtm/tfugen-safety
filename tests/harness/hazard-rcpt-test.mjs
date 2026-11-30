@@ -6,6 +6,7 @@
 import { readZip, writeZip, entryText, readSheetRows, swapTextInSheet } from './_build/_xlsxpatch.mjs';
 import { hazardRcptCheck } from './_build/routine-db.mjs';
 import { logLine, hazardRcptPartialRow } from './_build/_claudelog.mjs';
+import { SITE } from './_build/_shared.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };

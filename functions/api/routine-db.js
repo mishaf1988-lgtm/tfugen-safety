@@ -2579,9 +2579,10 @@ export const OD_INV_MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/;
 // hazard_rcpt (30/11/2026, Michael: "the hazard report went out without Nahum; Slava no longer works at
 // the plant", then "בצע: נחום במקום סלבה (מומלץ)" and "fix it from here, not in Chrome"): one address
 // is swapped for another in the recipients sheet of this year's hazard workbooks (xlsm and xlsx).
-// Both addresses inside the company mail domain (SITE.loginDomain), so a call never sends the report outside it.
-export const HZ_MAIL_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
-export function hazardRcptCheck(b, domain = SITE.loginDomain) {
+// Both addresses inside the company mail domain (SITE.mailDomain; refute run 30/11/2026: loginDomain is the app login suffix, not mail), so a call never sends the report outside it.
+// refute run 30/11/2026: no leading, trailing or double dot and no % (old relay routing) in the local part
+export const HZ_MAIL_RE = /^(?=[^@]{1,64}@)[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+export function hazardRcptCheck(b, domain = String(SITE.mailDomain || '').replace(/^@/, '')) {
   for (const k of Object.keys(b)) if (['op', 'agent', 'why', 'from', 'to', 'dry'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
