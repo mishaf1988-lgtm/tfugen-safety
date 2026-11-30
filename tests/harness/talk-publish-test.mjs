@@ -278,6 +278,12 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   check('"שלח קישור להדרכת החשמל" with both drafts: the forklift one refused', await ok1('שלח קישור לאחראי חשמל להדרכה עובד חדשה', 'names_other', { talks: ELECD() }));
   check('the same message: the electricity one goes out (his words 29/11/2026 21:11)', await ok1('שלח קישור לאחראי חשמל להדרכה עובד חדשה', '', { talks: ELECD(), body: { id: 'vid-20261129-cd34' } }));
   check('"שלח קישור להדרכה" with two drafts waiting: ambiguous', await ok1('שלח קישור להדרכה', 'ambiguous', { talks: ELECD() }));
+  // dev-20261130041325-095k (30/11/2026 06:12): his reply button "1. קישור חשמלייה" was refused names_other for the "1."
+  check('button "1. קישור חשמלייה": the electricity one goes out', await ok1('1. קישור חשמלייה', '', { talks: [sdraft({ id: 'vid-20261129-cd34', title: ELEC })], body: { id: 'vid-20261129-cd34' } }));
+  check('button "1. קישור חשמלייה" with both drafts: the forklift one still refused', await ok1('1. קישור חשמלייה', 'names_other', { talks: ELECD() }));
+  check('pure: "2) קישור חשמלייה" = "קישור חשמלייה"', talkStandWhy([msg('m1', '2) קישור חשמלייה', 1e3)], ELEC, [], Date.now(), []).why === '' && talkStandWhy([msg('m1', 'קישור חשמלייה', 1e3)], ELEC, [], Date.now(), []).why === '');
+  check('pure: "1. פרסם" is an ask, as "פרסם"', talkPubAskWhy([msg('a', '1. פרסם', 1e3)], TITLE, [], Date.now(), []).why === '');
+  check('pure: a number inside the text still counts ("קישור 3 חשמלייה" vs a title without 3)', talkStandWhy([msg('m1', 'קישור 3 חשמלייה', 1e3)], ELEC, [], Date.now(), []).why === 'names_other');
   check('"שלח קישור להדרכה" with one draft waiting: goes out', await ok1('שלח קישור להדרכה', ''));
   for (const t of ['אני אפרסם בעצמי את ההדרכה', 'תראה לי קודם את ההדרכה', 'רק טיוטה של ההדרכה', 'אבדוק את ההדרכה ואחזור אליך', 'תחזיק את ההדרכה', 'תמחק את ההדרכה', 'תוריד את ההדרכה', 'הדרכה אחר כך', 'הדרכה מחר', 'נדבר על ההדרכה', 'training later'])
     check('hold "' + t + '": refused', await ok1(t, 'hold') || await ok1(t, 'not_training') || await ok1(t, 'cancel'));
