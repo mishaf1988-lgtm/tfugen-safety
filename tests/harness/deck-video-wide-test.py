@@ -89,5 +89,25 @@ check("wide file name: the same name, \" (רחב)\" before .mp4", run.wide_name(
 check("the same suffix as the server looks for (routine-db TALK_WIDE_SUFFIX)", "' (\\u05e8\\u05d7\\u05d1).mp4'" in open(os.path.join(ROOT, "functions/api/routine-db.js"), encoding="utf-8").read())
 src = open(os.path.join(ROOT, "tools/deck-video-run.py"), encoding="utf-8").read()
 check("the queue: split when no recordings, html --wide, the fit check, the wide upload", "'split'" in src and "'--wide'" in src and "deck-video-fit.mjs" in src and "wide_name(" in src)
+print("6. an upload that timed out but reached the folder is saved, not a stop (30/11/2026, nh3 wide)")
+_size = 1234
+_f = os.path.join(os.environ.get("TMPDIR", "/tmp"), "dv-save-test.mp4"); open(_f, "wb").write(b"x" * _size)
+_calls = {"list": 0}
+def _lst(seq):
+    def f():
+        _calls["list"] += 1
+        return seq[min(_calls["list"] - 1, len(seq) - 1)]
+    return f
+run.time.sleep = lambda s: None
+run.upload = lambda p, n: {"ok": False, "error": "The operation was aborted due to timeout"}
+run.listing = _lst([{}, {"a.mp4": _size}])
+check("timeout, file appears on the second listing: saved", run.save(_f, "a.mp4") == "" and _calls["list"] == 2)
+_calls["list"] = 0; run.listing = _lst([{}])
+check("timeout, file never appears: still a stop with the upload error", run.save(_f, "a.mp4").startswith("upload The operation") and _calls["list"] == 4)
+_calls["list"] = 0; run.listing = _lst([{"a.mp4": _size - 1}])
+check("timeout, a different size in the folder: not saved", run.save(_f, "a.mp4") != "")
+_calls["list"] = 0; run.upload = lambda p, n: {"ok": True}; run.listing = _lst([{}])
+check("ok upload but not in the listing: one listing, the old message", run.save(_f, "a.mp4") == "not in the folder listing after upload" and _calls["list"] == 1)
+os.remove(_f)
 print("%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
