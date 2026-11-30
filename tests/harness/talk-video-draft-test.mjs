@@ -2,7 +2,7 @@
 // annual training with a video from the training decks folder and up to 5 questions. Only a draft of kind annual,
 // one per title, the video only an .mp4 from that folder (max 50MB), copied into the photos bucket; Michael names
 // and signs as the trainer and publishes in the app.
-import { onRequest, talkVideoDraftCheck, TALK_DRAFT, TALK_VID_DIR, TALK_VID_MAX, talkWideCheck, talkWideObj, talkWideName, TALK_WIDE_SUFFIX, TALK_HD_SUFFIX, talkHdName, odVidCheck, odVidSession, OD_VID_CHUNK, OD_VID_KEY } from './_build/routine-db.mjs';
+import { onRequest, talkVideoDraftCheck, TALK_DRAFT, TALK_VID_DIR, TALK_VID_MAX, talkWideCheck, talkWideObj, talkWideName, TALK_WIDE_SUFFIX, TALK_HD_SUFFIX, talkHdName, mp4Duration, TALK_DUR_TOL, odVidCheck, odVidSession, OD_VID_CHUNK, OD_VID_KEY } from './_build/routine-db.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -10,9 +10,10 @@ const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
 const ENV = { ROUTINE_KEY: 'k-123', SUPABASE_SERVICE_ROLE_KEY: 'srv' };
 const Q = (q, c = 1) => ({ q, a: ['אחת', 'שתיים', 'שלוש', 'ארבע'], c });
 const GOOD = { op: 'talk_video_draft', agent: 'dev-fire', why: 'refresher for forklift drivers', title: 'רענון שנתי למלגזנים', video: '2026-11-20 - סרטון הדרכה - מלגזה.mp4', quiz: [Q('כל כמה זמן בודקים?')], subjects: 'מלגזות' };
-const MP4 = () => { const b = new Uint8Array(64); b.set([0, 0, 0, 32, 0x66, 0x74, 0x79, 0x70], 0); return b; };
+// an mp4 head with a movie header (mvhd v0): timescale 1000, the length in seconds (security review 30/11/2026)
+const MP4 = (sec = 600) => { const b = new Uint8Array(96); b.set([0, 0, 0, 32, 0x66, 0x74, 0x79, 0x70], 0); const dv = new DataView(b.buffer); b.set([0x6d, 0x76, 0x68, 0x64], 36); dv.setUint32(52, 1000); dv.setUint32(56, Math.round(sec * 1000)); return b; };
 
-let talks = [], calls = [], video = MP4(), videoStatus = 200, upStatus = 200, noWide = false, noHd = true;
+let talks = [], calls = [], video = MP4(), videoStatus = 200, upStatus = 200, noWide = false, noHd = true, baseVideo = MP4(), baseStatus = 200;
 // od_put_video (30/11/2026): the Graph upload session and its own state row
 let vidState = null, vidTaken = false, sessStatus = 200, sessUrl = 'https://tapugan-my.sharepoint.com/up/abc', got = [], pieceStatus = null;
 globalThis.fetch = async (url, opt = {}) => {
@@ -29,6 +30,7 @@ globalThis.fetch = async (url, opt = {}) => {
   }
   if (url.startsWith('https://graph.microsoft.com/') && noWide && decodeURIComponent(url).includes(TALK_WIDE_SUFFIX)) return new Response('{}', { status: 404 });
   if (url.startsWith('https://graph.microsoft.com/')) return videoStatus === 200 ? new Response(video, { status: 200 }) : new Response('{}', { status: videoStatus });
+  if (url.startsWith(SB + '/storage/v1/object/') && method === 'GET') return baseStatus === 200 ? new Response(baseVideo, { status: 200 }) : new Response('no', { status: baseStatus });
   if (url.startsWith(SB + '/storage/v1/object/')) return new Response(upStatus === 200 ? '{"Key":"x"}' : 'no', { status: upStatus });
   if (url.startsWith(SB + '/rest/v1/toolbox_talks')) {
     if (method === 'POST') { const r = JSON.parse(opt.body); talks.push(r); return new Response(JSON.stringify([{ ...r, ts: r.ts.replace('Z', '+00:00') }]), { status: 201 }); }
@@ -136,7 +138,7 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   badW({ video: 'א'.repeat(130) + TALK_WIDE_SUFFIX }, 'wide: a name over 120 characters refused');
   calls = [];
   r = await call(W);
-  const wu = calls.filter((c) => c.url.startsWith(SB + '/storage/v1/object/'));
+  const wu = calls.filter((c) => c.url.startsWith(SB + '/storage/v1/object/') && c.method === 'POST');
   check('talk_video_wide: one upload to the -wide name of that talk, no upsert (never swapped, security review 30/11/2026)', r.json.ok && wu.length === 1 && wu[0].url.endsWith('/incidents-photos/' + talkWideObj(vu, SB)) && !calls.some((c) => c.url.startsWith(SB + '/storage/') && /upsert/i.test(JSON.stringify(c))), r.json);
   upStatus = 409; calls = []; r = await call(W); upStatus = 200;
   check('talk_video_wide: a wide copy already there is not replaced', !r.json.ok && /already there/.test(r.json.error), r.json);
@@ -147,9 +149,9 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   r = await call({ ...W, id: 'yt-1' });
   check('talk_video_wide: a talk whose video is not our file, nothing uploaded', !r.json.ok && !calls.some((c) => c.url.startsWith(SB + '/storage/')), r.json);
   noWide = true; calls = []; r = await call(W); noWide = false;
-  check('talk_video_wide: the file not in the folder, nothing uploaded', !r.json.ok && /not found/.test(r.json.error) && !calls.some((c) => c.url.startsWith(SB + '/storage/')), r.json);
+  check('talk_video_wide: the file not in the folder, nothing uploaded', !r.json.ok && /not found/.test(r.json.error) && !calls.some((c) => c.url.startsWith(SB + '/storage/') && c.method === 'POST'), r.json);
   video = new Uint8Array(64); calls = []; r = await call(W); video = MP4();
-  check('talk_video_wide: not an mp4 inside, nothing uploaded', !r.json.ok && !calls.some((c) => c.url.startsWith(SB + '/storage/')), r.json);
+  check('talk_video_wide: not an mp4 inside, nothing uploaded', !r.json.ok && !calls.some((c) => c.url.startsWith(SB + '/storage/') && c.method === 'POST'), r.json);
   calls = []; r = await call(W, 'nope');
   check('talk_video_wide: wrong key, 403, nothing read', r.status === 403 && !calls.length);
 
@@ -168,11 +170,20 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   const H = { op: 'talk_video_wide', agent: 'deck-video', why: 'HD copy for the workers', id: talks[0].id, video: talkHdName(GOOD.video) };
   check('talk_video_wide: an HD name passes', !talkWideCheck(H).error && !talkWideCheck({ ...H, video: talkHdName(talkWideName(GOOD.video)) }).error);
   noHd = false; calls = []; r = await call(H);
-  let hu = calls.filter((c) => c.url.startsWith(SB + '/storage/v1/object/'));
+  let hu = calls.filter((c) => c.url.startsWith(SB + '/storage/v1/object/') && c.method === 'POST');
   check('talk_video_wide (HD): one upload to <talkvid>-hd.mp4, no upsert', r.json.ok && hu.length === 1 && hu[0].url.endsWith('/incidents-photos/' + vh.split('/').pop().replace('.mp4', '-hd.mp4')) && !/upsert/i.test(JSON.stringify(hu[0])), r.json);
   calls = []; r = await call({ ...H, video: talkHdName(talkWideName(GOOD.video)) });
-  hu = calls.filter((c) => c.url.startsWith(SB + '/storage/v1/object/'));
+  hu = calls.filter((c) => c.url.startsWith(SB + '/storage/v1/object/') && c.method === 'POST');
   check('talk_video_wide (wide HD): one upload to <talkvid>-wide-hd.mp4', r.json.ok && hu.length === 1 && hu[0].url.endsWith('-wide-hd.mp4'), r.json);
+  check('mp4Duration: the mvhd length, v0 and v1; null without one', mp4Duration(MP4(629.1)) === 629.1 && mp4Duration(new Uint8Array(64)) === null && mp4Duration(null) === null && (() => { const b = new Uint8Array(80); const dv = new DataView(b.buffer); b.set([0x6d, 0x76, 0x68, 0x64], 8); b[12] = 1; dv.setUint32(32, 1000); dv.setUint32(36, 0); dv.setUint32(40, 616933); return Math.abs(mp4Duration(b) - 616.933) < 1e-9; })());
+  video = MP4(612); calls = []; r = await call(H); video = MP4();
+  check('talk_video_wide: a copy of another video (12s longer, the electric HD on the forklift training) is refused, nothing uploaded', !r.json.ok && /not the same video/.test(r.json.error) && !calls.some((c) => c.url.startsWith(SB + '/storage/') && c.method === 'POST'), r.json);
+  video = MP4(600 + TALK_DUR_TOL - 0.2); calls = []; r = await call({ ...H, video: talkHdName(talkWideName(GOOD.video)) }); video = MP4();
+  check('talk_video_wide: the same video within ' + TALK_DUR_TOL + 's (a re-encode rounds the end) passes', r.json.ok, r.json);
+  baseVideo = new Uint8Array(64); calls = []; r = await call(H); baseVideo = MP4();
+  check('talk_video_wide: the training file length unreadable, nothing uploaded', !r.json.ok && /length/.test(r.json.error) && !calls.some((c) => c.url.startsWith(SB + '/storage/') && c.method === 'POST'), r.json);
+  baseStatus = 404; calls = []; r = await call(H); baseStatus = 200;
+  check('talk_video_wide: the training file not readable, nothing uploaded', !r.json.ok && !calls.some((c) => c.url.startsWith(SB + '/storage/') && c.method === 'POST'), r.json);
   upStatus = 400; calls = []; r = await call(H); upStatus = 200;
   check('talk_video_wide (HD): an HD copy already there is never replaced', !r.json.ok && /already there/.test(r.json.error), r.json);
   check('talk_video_wide (HD): no row written', !calls.some((c) => c.url.includes('/rest/v1/toolbox_talks') && c.method !== 'GET'));
@@ -222,6 +233,15 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   check('an upload URL off Microsoft hosts is never used', !r.json.ok && !got.length && vidState === null, r.json);
   pieceStatus = 409; r = await call(piece(0)); pieceStatus = null;
   check('Graph refuses (a file appeared meanwhile): name taken', !r.json.ok && /taken/.test(r.json.error), r.json);
+  // adversarial run 30/11/2026
+  vidState = null; got = []; pieceStatus = 201; r = await call(piece(0)); pieceStatus = null;
+  check('Graph says "done" on the first piece of three: not done, the session cleared', !r.json.ok && !r.json.done && JSON.stringify(JSON.parse(vidState)) === '{}', r.json);
+  vidState = null; r = await call(piece(0)); r = await call(piece(OD_VID_CHUNK)); pieceStatus = 202; r = await call(piece(OD_VID_CHUNK * 2)); pieceStatus = null;
+  check('Graph says "go on" after the last piece: an error to start again, not stuck', !r.json.ok && /start again/.test(r.json.error) && JSON.stringify(JSON.parse(vidState)) === '{}', r.json);
+  badV({ name: 'א'.repeat(121) + TALK_HD_SUFFIX }, 'a name over 120 characters refused (talk_video_wide could not take it to Storage)');
+  badV({ name: 'abc‮dcba' + TALK_HD_SUFFIX }, 'a hidden direction mark in the name refused');
+  badV({ name: 'abc​d' + TALK_HD_SUFFIX }, 'a zero-width space in the name refused');
+  check('talk_video_wide: a hidden mark in the name refused', !!talkWideCheck({ ...H, video: 'a‮b' + TALK_HD_SUFFIX }).error);
   calls = []; r = await call(piece(0), 'nope');
   check('od_put_video: wrong key, 403, nothing read', r.status === 403 && !calls.length);
 

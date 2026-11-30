@@ -13,6 +13,8 @@ export const LOG_RUN_MAX = 40;     // lines one file run appends; the rest on th
 // The write ops of /api/routine-db and the action column of the sheet (Hebrew, as \u escapes).
 export const LOG_OPS = {
   od_put_pdf: '\u05e9\u05de\u05d9\u05e8\u05ea \u05e7\u05d5\u05d1\u05e5 \u05d1-OneDrive',
+  // 30/11/2026: an HD training video in pieces; one line, for the last piece only (answerRow)
+  od_put_video: '\u05e1\u05e8\u05d8\u05d5\u05df \u05d4\u05d3\u05e8\u05db\u05d4 HD \u05d1-OneDrive',
   od_pdf: '\u05d4\u05de\u05e8\u05ea Word \u05dc-PDF \u05d1-OneDrive',
   od_pull: '\u05d4\u05e2\u05ea\u05e7\u05ea \u05e7\u05d5\u05d1\u05e5 \u05dc\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',
   od_mkdir: '\u05d9\u05e6\u05d9\u05e8\u05ea \u05ea\u05d9\u05e7\u05d9\u05d9\u05d4 \u05d1-OneDrive',
@@ -89,6 +91,7 @@ export function ocrPartialRow(row, out) {
 // no line; a file filed or a permit extended whose mail failed = "done in part". Recipients are only the addresses the
 // server sent to; never a link (a OneDrive url, a token) or the file bytes.
 export function answerRow(row, body, out) {
+  if (row && body && body.op === 'od_put_video') return out && out.ok === true && out.done === true ? row : null;
   if (!row || !body || ANSWER_OPS.indexOf(body.op) < 0 || !out || out.ok !== true) return row;
   if (body.op === 'works_approve_mail' && !out.n) return null;
   const list = (v) => (Array.isArray(v) ? v.join(', ') : typeof v === 'string' ? v : '');

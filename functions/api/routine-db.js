@@ -888,6 +888,7 @@ export const talkWideName = (video) => String(video || '').replace(/\.mp4$/i, TA
 // talk.js plays the HD one when it is there. The 8MB files stay as they are (the old copies are evidence, never replaced).
 export const TALK_HD_SUFFIX = ' (HD).mp4';
 export const talkHdName = (video) => String(video || '').replace(/\.mp4$/i, TALK_HD_SUFFIX);
+export const TALK_HIDDEN = /[\u00a0\u00ad\u061c\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\ufeff]/;
 const TALK_WIDE_HD_SUFFIX = TALK_WIDE_SUFFIX.replace(/\.mp4$/, '') + TALK_HD_SUFFIX;
 // Pure: the Storage object of the wide copy for a talk's video_url, or null (only a talkvid file of our own bucket).
 // With a decks-folder file name: the object that file goes to (-wide, -hd or -wide-hd), or null for any other name.
@@ -906,7 +907,7 @@ export function talkWideCheck(b) {
   for (const k of Object.keys(b)) if (['op', 'agent', 'why', 'id', 'video'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   if (!/^[A-Za-z0-9-]{3,40}$/.test(String(b.id || ''))) return { error: 'bad id' };
   const video = String(b.video || '');
-  if (!/^[^\/\\\x00-\x1f:]{1,120}\.mp4$/i.test(video) || video.indexOf('..') >= 0 || !(video.endsWith(TALK_WIDE_SUFFIX) || video.endsWith(TALK_HD_SUFFIX))) return { error: 'bad video: a "<name>' + TALK_WIDE_SUFFIX + '" or "<name>' + TALK_HD_SUFFIX + '" file in the training decks folder' };
+  if (!/^[^\/\\\x00-\x1f:]{1,120}\.mp4$/i.test(video) || TALK_HIDDEN.test(video) || video.indexOf('..') >= 0 || !(video.endsWith(TALK_WIDE_SUFFIX) || video.endsWith(TALK_HD_SUFFIX))) return { error: 'bad video: a "<name>' + TALK_WIDE_SUFFIX + '" or "<name>' + TALK_HD_SUFFIX + '" file in the training decks folder' };
   return { id: b.id, video };
 }
 // od_put_video (30/11/2026): an HD training video into the decks folder, over the 8MB of od_put_pdf (one request body
@@ -921,7 +922,9 @@ export function odVidCheck(b) {
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
   for (const k of Object.keys(b)) if (['op', 'agent', 'why', 'name', 'size', 'offset', 'b64'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   const name = String(b.name || '');
-  if (!/^[^\/\\\x00-\x1f:*?"<>|]{1,140}\.mp4$/.test(name) || name.indexOf('..') >= 0 || !name.endsWith(TALK_HD_SUFFIX) || name !== name.trim()) return { error: 'bad name: a "<name>' + TALK_HD_SUFFIX + '" file' };
+  // the same 120 as talkWideCheck, so a file that went up can also go to Storage; no hidden direction or width marks
+  // (adversarial run 30/11/2026: an RLO mark made a name look like another)
+  if (!/^[^\/\\\x00-\x1f:*?"<>|]{1,120}\.mp4$/.test(name) || TALK_HIDDEN.test(name) || name.indexOf('..') >= 0 || !name.endsWith(TALK_HD_SUFFIX) || name !== name.trim()) return { error: 'bad name: a "<name>' + TALK_HD_SUFFIX + '" file' };
   const size = b.size, offset = b.offset;
   if (!Number.isInteger(size) || size < 1 || size > TALK_VID_MAX) return { error: 'size 1-' + TALK_VID_MAX };
   if (!Number.isInteger(offset) || offset < 0 || offset >= size || offset % OD_VID_CHUNK) return { error: 'bad offset: a multiple of ' + OD_VID_CHUNK + ' under size' };
@@ -941,9 +944,25 @@ export function odVidSession(raw, c, nowMs) {
   if (!(Date.parse(s.exp) > nowMs)) return null;
   return s;
 }
+// Pure: the length in seconds of an mp4 from its movie header (mvhd), or null. Security review 30/11/2026: talk_video_wide
+// adds a copy to a training that may already be signed and can never be replaced, so the copy must be the same video:
+// the same length as the training's own file within TALK_DUR_TOL seconds (the electric and forklift videos differ by 12).
+export const TALK_DUR_TOL = 1.5;
+export function mp4Duration(u8) {
+  const b = u8 instanceof Uint8Array ? u8 : new Uint8Array(0);
+  for (let i = 4; i + 36 <= b.length; i++) {
+    if (b[i] !== 0x6d || b[i + 1] !== 0x76 || b[i + 2] !== 0x68 || b[i + 3] !== 0x64) continue;
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), v = b[i + 4];
+    if (v !== 0 && v !== 1) return null;
+    const ts = dv.getUint32(i + (v ? 24 : 16)), dur = v ? dv.getUint32(i + 28) * 4294967296 + dv.getUint32(i + 32) : dv.getUint32(i + 20);
+    return ts > 0 && dur > 0 ? dur / ts : null;
+  }
+  return null;
+}
 // Reads <file> from the decks folder and puts it at incidents-photos/<obj>, only when nothing is there yet.
+// mustSec (talk_video_wide): the copy's length must be this within TALK_DUR_TOL, else nothing is uploaded.
 // { ok, bytes } | { missing } (no such file) | { error }.
-async function putTalkWide(url, k, token, file, obj) {
+async function putTalkWide(url, k, token, file, obj, mustSec) {
   const d = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + (OD_ROOT + TALK_VID_DIR + '/' + file).split('/').filter(Boolean).map(encodeURIComponent).join('/') + ':/content', { headers: { Authorization: 'Bearer ' + token }, signal: tmo(60000) });
   if (d.status === 404) return { missing: true };
   if (!d.ok) return { error: 'video read ' + d.status };
@@ -951,6 +970,7 @@ async function putTalkWide(url, k, token, file, obj) {
   const buf = new Uint8Array(await d.arrayBuffer());
   if (!buf.length || buf.length > TALK_VID_MAX) return { error: 'video size ' + buf.length + ' (max ' + TALK_VID_MAX + ')' };
   if (String.fromCharCode(buf[4], buf[5], buf[6], buf[7]) !== 'ftyp') return { error: 'not an mp4 file' };
+  if (mustSec !== undefined) { const sec = mp4Duration(buf); if (!(sec !== null && Math.abs(sec - mustSec) <= TALK_DUR_TOL)) return { error: 'not the same video as the training (length ' + (sec === null ? '?' : sec.toFixed(1)) + 's, the training ' + mustSec.toFixed(1) + 's)' }; }
   const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: buf, signal: tmo(60000),
     headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'video/mp4', 'cache-control': 'max-age=31536000' } });
   // no upsert (security review 30/11/2026): a wide or HD copy is only added, never swapped under a training workers already signed
@@ -5362,7 +5382,12 @@ async function routineDbHandle(context) {
       const obj = talkWideObj(rows[0].video_url, url, c.video);
       if (!obj) return jsonResp({ ok: false, error: 'the training has no video file of its own in Storage' }, 200, {});
       const at = await accessToken(env);
-      const r = await putTalkWide(url, k, at.token, c.video, obj);
+      // security review 30/11/2026: the copy must be the same video as the training's own file (its length)
+      const base = await fetch(url + '/storage/v1/object/incidents-photos/' + rows[0].video_url.split('/').pop(), { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(60000) });
+      if (!base.ok || Number(base.headers.get('content-length') || 0) > TALK_VID_MAX) return jsonResp({ ok: false, error: 'the training video read ' + base.status }, 200, {});
+      const baseSec = mp4Duration(new Uint8Array(await base.arrayBuffer()));
+      if (baseSec === null) return jsonResp({ ok: false, error: 'the training video length could not be read' }, 200, {});
+      const r = await putTalkWide(url, k, at.token, c.video, obj, baseSec);
       if (r.missing) return jsonResp({ ok: false, error: 'video not found in ' + TALK_VID_DIR }, 200, {});
       if (r.error) return jsonResp({ ok: false, error: r.error }, 200, {});
       return jsonResp({ ok: true, id: c.id, obj, bytes: r.bytes }, 200, {});
@@ -5882,6 +5907,11 @@ async function routineDbHandle(context) {
       const end = c.offset + c.bytes.length;
       const up = await fetch(s.url, { method: 'PUT', headers: { 'Content-Range': 'bytes ' + c.offset + '-' + (end - 1) + '/' + c.size }, body: c.bytes, signal: tmo(FILE_TIMEOUT_MS) });
       const uj = await up.json().catch(() => ({}));
+      // adversarial run 30/11/2026: "done" only for the piece that ends the file, and a last piece must end it
+      if (up.status === 202 && end === c.size || (up.status === 200 || up.status === 201) && end !== c.size) {
+        await stateCas(url, h, OD_VID_KEY, (raw) => (odVidSession(raw, c, Date.now()) ? { value: '{}' } : { write: false }), () => tmo(SB_MS)).catch(() => null);
+        return jsonResp({ ok: false, error: 'Graph answered ' + up.status + ' at byte ' + end + ' of ' + c.size + ': start again from offset 0' }, 200, {});
+      }
       if (up.status === 202) {
         const w = await stateCas(url, h, OD_VID_KEY, (raw) => (odVidSession(raw, c, Date.now()) ? { value: JSON.stringify({ ...s, next: end }) } : { write: false }), () => tmo(SB_MS));
         if (!w.written) return jsonResp({ ok: false, error: 'piece sent, but the session moved meanwhile' }, 200, {});

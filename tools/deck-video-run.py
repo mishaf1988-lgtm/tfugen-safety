@@ -136,6 +136,7 @@ def compress_hd(src, out):
 def upload_hd(path, name):
     """od_put_video piece by piece (the server keeps the upload session); {ok, done} or the first error."""
     data = open(path, 'rb').read()
+    os.makedirs(W, exist_ok=True)
     off, r = 0, {'ok': False, 'error': 'empty'}
     while off < len(data):
         body = {'op': 'od_put_video', 'agent': 'deck-video', 'why': 'עותק HD לדף העובדים, מיכאל: האיכות לא טובה, 30/11/2026',

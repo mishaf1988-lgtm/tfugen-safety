@@ -117,6 +117,8 @@ const NOW = '2026-11-01T23:10:00.000Z';
   check('works_try_mail: the Friday and the mailbox', t && t[3] === 'friday: 2026-11-27; to: m@x' && t[4] === '\u05d1\u05d5\u05e6\u05e2', t);
   const n = answerRow(L('works_mail_now'), { op: 'works_mail_now' }, { ok: true, friday: '2026-11-27', to: ['a@x', 'b@x'], cc: ['c@x'] });
   check('works_mail_now: the maintenance list and the copy', n && n[3] === 'friday: 2026-11-27; to: a@x, b@x; cc: c@x', n);
+  const vb = { op: 'od_put_video', name: 'a (HD).mp4', b64: 'AAAA' };
+  check('od_put_video (30/11/2026): one line for the last piece, with the name and never the bytes', answerRow(L('od_put_video'), vb, { ok: true, done: false, next: 1 }) === null && /name: a \(HD\)\.mp4/.test(answerRow(logLine(vb, '2026-11-30T10:00:00Z'), vb, { ok: true, done: true })[3]) && !/AAAA/.test(answerRow(logLine(vb, '2026-11-30T10:00:00Z'), vb, { ok: true, done: true }).join('|')));
   check('works_approve_mail with nothing pending (n: 0) sends nothing, so no line', answerRow(L('works_approve_mail'), { op: 'works_approve_mail' }, { ok: true, friday: '2026-11-27', n: 0 }) === null);
   const a = answerRow(L('works_approve_mail'), { op: 'works_approve_mail' }, { ok: true, friday: '2026-11-27', n: 2, to: 'm@x' });
   check('works_approve_mail: how many works and to whom', a && a[3] === 'friday: 2026-11-27; works: 2; to: m@x', a);
