@@ -50,7 +50,8 @@ if FF:
     check("every line, title and warning of every scene is in the wide one", all(('id="s%d_t"' % i) in wide for i in range(len(sc))) and wide.count("<li ") == tall.count("<li ") and wide.count('class="warn"') == tall.count('class="warn"'))
     check("a photo scene: the list beside the photo", '<div class="row"><div class="txt">' in wide and '<div class="media"><img class="photo"' in wide)
     check("the logo on the cover and the author line on every scene", wide.count('class="logo"') == 1 and wide.count('class="by"') == len(sc))
-    check("the bottom strip stays clear for the captions", "padding:70px 110px 190px" in wide)
+    check("the bottom strip stays clear for the captions", ".in{position:absolute;top:70px;right:110px;bottom:190px;left:110px" in wide)
+    check("every scene's content is in a centred box of its own, not the scene (the render sets the scene's display)", wide.count('<div class="in">') == len(sc) and "justify-content:center" in wide.split(".in{")[1].split("}")[0] and "display:flex" not in wide.split(".scene{")[1].split("}")[0])
     bad = sh(sys.executable, TOOL, "html", p, tmp, "--wid")
     check("a wrong flag is refused", bad.returncode != 0)
 

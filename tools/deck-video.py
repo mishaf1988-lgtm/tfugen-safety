@@ -47,10 +47,12 @@ li:before{content:"";position:absolute;right:0;top:22px;width:26px;height:26px;b
 .num{position:absolute;left:80px;top:70px;font-size:32px;color:#cfd8e3}
 .bar{position:absolute;left:80px;right:80px;bottom:70px;height:10px;background:rgba(255,255,255,.2);border-radius:5px} .fill{margin-left:auto;height:100%;background:#ffc300;border-radius:5px}'''
 
-# 1920x1080 (30/11/2026): the bottom 190px stay clear for the captions (tools/deck-video-subs.py --wide)
+# 1920x1080 (30/11/2026): the bottom 190px stay clear for the captions (tools/deck-video-subs.py --wide). The content sits in
+# .in, centred in height: the render sets the scene's own display (a flex .scene came out top-aligned in the video, 30/11/2026)
 CSS_WIDE = '''*{margin:0;padding:0;box-sizing:border-box} html,body{width:1920px;height:1080px;overflow:hidden;background:#0b2545}
 #root{width:1920px;height:1080px;position:relative;font-family:"Liberation Sans","DejaVu Sans",sans-serif;direction:rtl}
-.scene{position:absolute;inset:0;padding:70px 110px 190px;background:linear-gradient(180deg,#0b2545 0%,#13315c 100%);color:#fff;text-align:right;display:flex;flex-direction:column;justify-content:center}
+.scene{position:absolute;inset:0;background:linear-gradient(180deg,#0b2545 0%,#13315c 100%);color:#fff;text-align:right}
+.in{position:absolute;top:70px;right:110px;bottom:190px;left:110px;display:flex;flex-direction:column;justify-content:center}
 .logo{display:block;margin:0 auto 40px;width:360px;border-radius:20px;background:#fff;padding:16px}
 .big{font-size:110px;font-weight:700;text-align:center;color:#ffc300;line-height:1.15} .sub{font-size:52px;text-align:center;margin-top:24px;line-height:1.3}
 .foot2{font-size:34px;text-align:center;margin-top:50px;color:#cfd8e3}
@@ -161,6 +163,7 @@ def build(scenes, work, wide=False):
             step = (d - 2.0) / max(1, len(lines) + (1 if warn else 0))
             for k in range(len(lines)): tl.append('tl.from("#s%d_l%d",{x:60,opacity:0,duration:0.5},%.2f);' % (i, k, t + 0.8 + step * k))
             if warn: tl.append('tl.from("#s%d_w",{scale:0.8,opacity:0,duration:0.5,ease:"back.out(2)"},%.2f);' % (i, t + 0.8 + step * len(lines)))
+        if wide: body = ['<div class="in">%s</div>' % ''.join(body)]
         body.append('<div class="by">%s</div><div class="num">%d/%d</div><div class="bar"><div class="fill" id="s%d_bar"></div></div>' % (BY, i + 1, n, i))
         tl.append('tl.fromTo("#s%d_bar",{width:"0%%"},{width:"100%%",duration:%.2f,ease:"none"},%.2f);' % (i, d, t))
         secs.append('<section class="clip scene" id="s%d" data-start="%.2f" data-duration="%.2f" data-track-index="0">%s</section>'
