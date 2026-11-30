@@ -6,7 +6,7 @@
 import { readZip, writeZip, entryText, readSheetRows, swapTextInSheet } from './_build/_xlsxpatch.mjs';
 import { hazardRcptCheck } from './_build/routine-db.mjs';
 import { logLine, hazardRcptPartialRow } from './_build/_claudelog.mjs';
-import { SITE } from './_build/_shared.mjs';
+import { SITE } from './_build/_site.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -86,6 +86,26 @@ check('dry on another op does not hide its log line (security review)', !!logLin
 const part = hazardRcptPartialRow(line, { ok: false, files: [{ file: 'xlsm', ok: true, changed: 1, cells: ['B5'] }, { file: 'xlsx', ok: false, error: 'write 412' }] });
 check('xlsm written and xlsx failed = a partial log line', !!part && /B5/.test(part[3]) && /1\/2/.test(part[4]), part);
 check('nothing written = no partial line', hazardRcptPartialRow(line, { ok: false, files: [{ file: 'xlsm', ok: false }, { file: 'xlsx', ok: true, changed: 0 }] }) === null);
+
+console.log('\nhazard_rcpt: the refute run of 30/11/2026');
+const MD = String(SITE.mailDomain).replace(/^@/, '');
+const live = hazardRcptCheck({ ...ok, from: 'old' + SITE.mailDomain, to: 'new' + SITE.mailDomain });
+check('the default domain is the mail domain, so a real swap passes (it was the login domain and refused every call)', live.to === 'new@' + MD, live);
+check('the login domain is not accepted as mail', !!hazardRcptCheck({ ...ok, from: 'old@' + SITE.loginDomain, to: 'new@' + SITE.loginDomain }).error);
+for (const bad of ['.@plant.test', 'a..b@plant.test', 'a.@plant.test', 'evil%x.test@plant.test']) refuse('not a mailbox: ' + bad, { ...ok, to: bad }, /to: one mail address/);
+const B2 = (sst, sheet) => writeZip([
+  { name: 'xl/workbook.xml', text: '<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+  { name: 'xl/_rels/workbook.xml.rels', text: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+  { name: 'xl/sharedStrings.xml', text: '<sst>' + sst + '</sst>' },
+  { name: 'xl/worksheets/sheet1.xml', text: '<worksheet><sheetData>' + sheet + '</sheetData></worksheet>' }]);
+const S2 = { sheet: 'S', minRow: 1, maxRow: 80, lastCol: 3 };
+const e1 = await swapTextInSheet(await B2('<si/><si><t>boss@plant.test</t></si><si><t>' + OLD + '</t></si>', '<row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1" t="s"><v>2</v></c></row>'), { ...S2, from: OLD, to: NEW });
+check('an empty <si/> does not shift the index: B1 changes, A1 (boss) does not', JSON.stringify(e1.cells) === '["B1"]', e1.cells);
+const e2 = await swapTextInSheet(await B2('', '<row r="1"><c r="A1" t="inlineStr"><is><r><t/></r><r><t>' + OLD + '</t></r></is></c></row>'), { ...S2, from: OLD, to: NEW });
+const r2 = await readSheetRows(e2.bytes, S2);
+check('an empty <t/> run does not pull markup into the text', r2[0].v[0] === NEW, r2[0].v[0]);
+const e3 = await swapTextInSheet(await B2('', '<row r="1"><c r="A1" t="str"><v><![CDATA[' + OLD + ']]></v></c></row>'), { ...S2, from: OLD, to: NEW });
+check('a CDATA cell is left alone, nothing written', e3.bytes === null, e3.cells);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
