@@ -61,7 +61,7 @@ console.log('\n2. the page');
   const { r, h } = await get('v1');
   const csp = r.headers.get('Content-Security-Policy') || '';
   check('the talk read asks for video_url and quiz', /video_url,quiz/.test(w.talkSel || ''));
-  check('the Storage video plays from a signed link', /<video controls playsinline[^>]*src="https:\/\/znhjtpcltrxxyfjczgvw\.supabase\.co\/storage\/v1\/object\/sign\/incidents-photos\/talkvid-1\.mp4\?token=abc"/.test(h));
+  check('the Storage video plays from a signed link', /<video[^>]*controls playsinline[^>]*src="https:\/\/znhjtpcltrxxyfjczgvw\.supabase\.co\/storage\/v1\/object\/sign\/incidents-photos\/talkvid-1\.mp4\?token=abc"/.test(h));
   check('the CSP allows the Storage media and the no-cookie YouTube frame, nothing wider', csp.includes('media-src ' + SB) && csp.includes('frame-src https://www.youtube-nocookie.com') && csp.includes("default-src 'none'"), csp);
   check('two questions, each its own group', (h.match(/<fieldset data-q=/g) || []).length === 2);
   check('an empty answer is not shown as a choice', (h.match(/name="q1"/g) || []).length === 2);
