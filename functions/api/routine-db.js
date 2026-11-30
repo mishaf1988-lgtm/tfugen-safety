@@ -893,10 +893,10 @@ export function talkWideCheck(b) {
   for (const k of Object.keys(b)) if (['op', 'agent', 'why', 'id', 'video'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   if (!/^[A-Za-z0-9-]{3,40}$/.test(String(b.id || ''))) return { error: 'bad id' };
   const video = String(b.video || '');
-  if (!/^[^\/\\\x00-\x1f]{1,150}\.mp4$/i.test(video) || video.indexOf('..') >= 0 || !video.endsWith(TALK_WIDE_SUFFIX)) return { error: 'bad video: a "<name>' + TALK_WIDE_SUFFIX + '" file in the training decks folder' };
+  if (!/^[^\/\\\x00-\x1f:]{1,120}\.mp4$/i.test(video) || video.indexOf('..') >= 0 || !video.endsWith(TALK_WIDE_SUFFIX)) return { error: 'bad video: a "<name>' + TALK_WIDE_SUFFIX + '" file in the training decks folder' };
   return { id: b.id, video };
 }
-// Reads <file> from the decks folder and puts it at incidents-photos/<obj> (overwrites an older wide copy of the same talk).
+// Reads <file> from the decks folder and puts it at incidents-photos/<obj>, only when nothing is there yet.
 // { ok, bytes } | { missing } (no such file) | { error }.
 async function putTalkWide(url, k, token, file, obj) {
   const d = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + (OD_ROOT + TALK_VID_DIR + '/' + file).split('/').filter(Boolean).map(encodeURIComponent).join('/') + ':/content', { headers: { Authorization: 'Bearer ' + token }, signal: tmo(60000) });
@@ -907,8 +907,9 @@ async function putTalkWide(url, k, token, file, obj) {
   if (!buf.length || buf.length > TALK_VID_MAX) return { error: 'video size ' + buf.length + ' (max ' + TALK_VID_MAX + ')' };
   if (String.fromCharCode(buf[4], buf[5], buf[6], buf[7]) !== 'ftyp') return { error: 'not an mp4 file' };
   const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: buf, signal: tmo(60000),
-    headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'video/mp4', 'cache-control': 'max-age=3600', 'x-upsert': 'true' } });
-  if (!up.ok) return { error: 'video upload ' + up.status };
+    headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'video/mp4', 'cache-control': 'max-age=31536000' } });
+  // no upsert (security review 30/11/2026): a wide copy is only added, never swapped under a training workers already signed
+  if (!up.ok) return { error: up.status === 400 || up.status === 409 ? 'a wide copy is already there (it is never replaced)' : 'video upload ' + up.status };
   return { ok: true, bytes: buf.length };
 }
 export function talkFieldApply(row, b, today) {

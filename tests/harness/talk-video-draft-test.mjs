@@ -122,10 +122,14 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   badW({ video_url: 'https://evil/x.mp4' }, 'wide: a URL from the caller refused');
   badW({ obj: 'talkvid-1.mp4' }, 'wide: an object name from the caller refused');
   badW({ id: 'a/b' }, 'wide: a bad id refused');
+  badW({ video: 'a:b' + TALK_WIDE_SUFFIX }, 'wide: a colon in the name refused');
+  badW({ video: 'א'.repeat(130) + TALK_WIDE_SUFFIX }, 'wide: a name over 120 characters refused');
   calls = [];
   r = await call(W);
   const wu = calls.filter((c) => c.url.startsWith(SB + '/storage/v1/object/'));
-  check('talk_video_wide: one upload to the -wide name of that talk, upsert', r.json.ok && wu.length === 1 && wu[0].url.endsWith('/incidents-photos/' + talkWideObj(vu, SB)), r.json);
+  check('talk_video_wide: one upload to the -wide name of that talk, no upsert (never swapped, security review 30/11/2026)', r.json.ok && wu.length === 1 && wu[0].url.endsWith('/incidents-photos/' + talkWideObj(vu, SB)) && !calls.some((c) => c.url.startsWith(SB + '/storage/') && /upsert/i.test(JSON.stringify(c))), r.json);
+  upStatus = 409; calls = []; r = await call(W); upStatus = 200;
+  check('talk_video_wide: a wide copy already there is not replaced', !r.json.ok && /already there/.test(r.json.error), r.json);
   check('talk_video_wide: no row written, patched or deleted', !calls.some((c) => c.url.includes('/rest/v1/toolbox_talks') && c.method !== 'GET') && !calls.some((c) => c.method === 'DELETE'));
   calls = []; r = await call({ ...W, id: 'nope-1' });
   check('talk_video_wide: no such training, nothing uploaded', !r.json.ok && !calls.some((c) => c.url.startsWith(SB + '/storage/')), r.json);
