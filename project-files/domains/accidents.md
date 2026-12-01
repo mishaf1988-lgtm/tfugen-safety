@@ -57,6 +57,6 @@
 
 ## במערכת
 - טבלאות `inc` (תאונות: `w`, `dt`, `l`, `d`, `r`, `dy`, `reported`, `dept`, `rc`, `p`, `file_url` = תיקיית העובד) ו-`near_miss`. מסכים `pg-inc`, `pg-nm`.
-- שרת `functions/api/routine-db.js`: `inc_add` (בודק שהתיקייה קיימת, מסרב לכפילות), `thz_add` (`src`=`investigation`).
+- שרת `functions/api/routine-db.js`: `inc_add` (בודק שהתיקייה קיימת, מסרב לכפילות), `inc_reported` (קבלת משרד העבודה מתיקיית העובד: `reported` וקישור, 01/12/2026), `task_done` עם `closed_date`, `thz_add` (`src`=`investigation`).
 - כלים: `tools/investigation-doc.py`, `project-files/assistant/xlsx_add_rows.py` (לא openpyxl, מוחק גרפים).
 - נהלים: `assistant/accidents.md`, `routine-mail-triage.md` 3ב, `routine-wa-assistant.md` (כפתור "תאונה"). בדיקות: `tests/harness/inc-close-test.js`, `inc-missing-test.js`.
