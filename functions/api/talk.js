@@ -1407,7 +1407,8 @@ export const F0801_FIELD = '\u05d4\u05d3\u05e8\u05db\u05ea \u05e2\u05d5\u05d1\u0
 // The folder of a filed form 08.01: <kind's folder>/<year>; a new worker's field training: <its folder>/<field>/<year>.
 export function f0801Folder(talk, day) {
   const year = String((talk && talk.d) || day).slice(0, 4);
-  if (talk && talk.kind === KIND_FIELD) return F0801_ROOT + '/' + F0801_FIELD + '/' + (fileSafe(talk.dept) || '\u05db\u05dc\u05dc\u05d9') + '/' + year;
+  if (talk && talk.kind === KIND_FIELD) return F0801_ROOT + '/' + F0801_FIELD + '/' + // security review 01/12/2026: only a field from the list names a folder ('..' or free text would not)
+    (FIELD_LIST.indexOf(talk.dept) >= 0 ? talk.dept : '\u05db\u05dc\u05dc\u05d9') + '/' + year;
   return F0801_ROOT + '/' + (F0801_SUB[talk && talk.kind] || F0801_WEEKLY) + '/' + year;
 }
 export const F0801_SRC = SITE.odRoot + '/\u05d8\u05e4\u05e1\u05d9 \u05d4\u05d3\u05e8\u05db\u05d4 - \u05de\u05e7\u05d5\u05e8';

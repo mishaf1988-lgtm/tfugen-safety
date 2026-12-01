@@ -5494,7 +5494,7 @@ async function routineDbHandle(context) {
       const c = talkVideoDraftCheck(body);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       // One draft per title: a second call (a retry) returns the first, nothing new is written.
-      const ex = await fetch(url + '/rest/v1/toolbox_talks?select=id,s,video_url&created_by=eq.routine&kind=in.(annual,field)&title=eq.' + encodeURIComponent(c.title), { headers: h, signal: tmo(SB_MS) });
+      const ex = await fetch(url + '/rest/v1/toolbox_talks?select=id,s,video_url&created_by=eq.routine&kind=eq.' + (c.field ? 'field' : 'annual') + (c.field ? '&dept=eq.' + encodeURIComponent(c.field) : '') + '&title=eq.' + encodeURIComponent(c.title), { headers: h, signal: tmo(SB_MS) });
       if (!ex.ok) return jsonResp({ ok: false, error: 'read ' + ex.status }, 200, {});
       const exRows = await ex.json();
       if (Array.isArray(exRows) && exRows.length) return jsonResp({ ok: true, exists: true, id: exRows[0].id, s: exRows[0].s }, 200, {});

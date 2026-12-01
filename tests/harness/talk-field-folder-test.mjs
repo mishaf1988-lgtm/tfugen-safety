@@ -15,6 +15,7 @@ check('a field name with a slash cannot open another folder', f0801Folder({ kind
 check('annual stays in the annual folder (everyone signs there)', f0801Folder({ kind: 'annual', d: '2026-12-01' }) === F0801_ROOT + '/' + F0801_SUB.annual + '/2026');
 check('annual with a department stays in the annual folder too', f0801Folder({ kind: 'annual', dept: 'אחזקה וחשמל', d: '2026-11-29' }) === F0801_ROOT + '/' + F0801_SUB.annual + '/2026');
 check('quality stays', f0801Folder({ kind: 'quality', d: '2027-01-03' }) === F0801_ROOT + '/' + F0801_SUB.quality + '/2027');
+check('a field not on the list ("..", free text): the general folder (security review 01/12/2026)', f0801Folder({ kind: KIND_FIELD, dept: '..', d: '2026-12-01' }).endsWith('/' + F0801_FIELD + '/כללי/2026') && f0801Folder({ kind: KIND_FIELD, dept: 'מחסן', d: '2026-12-01' }).endsWith('/כללי/2026'));
 check('the year from the training date, else the day', f0801Folder({ kind: KIND_FIELD, dept: 'אריזה' }, '2027-02-02').endsWith('/אריזה/2027'));
 
 console.log('\n2. signed like an annual training');
