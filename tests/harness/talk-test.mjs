@@ -222,7 +222,7 @@ console.log('\n6. languages (stage 3)');
   check('Arabic: labels and the "machine translation" note', h.includes(LANGS.ar.send) && h.includes(LANGS.ar.auto) && h.includes(LANGS.ar.you));
   check('the form carries the language', h.includes('name="l" value="ar"'));
   check('language bar: only languages that have a translation', h.includes('&amp;l=ar') === false && h.includes(LANGS.he.name) && h.includes(LANGS.ar.name) && !h.includes(LANGS.ru.name) && !h.includes(LANGS.am.name));
-  check('the script gets the Arabic alerts as JSON, no raw "<"', /var T=\{"noName":"[^"]+","noSig":"[^"]+","saving":"[^"]+","send":"[^"]+","oNeed":"[^"]+","oIdNeed":"[^"]+"\};/.test(h) && h.includes(JSON.stringify(LANGS.ar.noSig)));
+  check('the script gets the Arabic alerts as JSON, no raw "<"', /var T=\{"noName":"[^"]+","fillAll":"[^"]+","noSig":"[^"]+","saving":"[^"]+","send":"[^"]+","oNeed":"[^"]+","oIdNeed":"[^"]+"\};/.test(h) && h.includes(JSON.stringify(LANGS.ar.noSig)));
   r = await get(tok, null, 'ru'); h = await r.text();
   check('Russian without a translation: Hebrew page, no Russian labels', h.includes('<html lang="he" dir="rtl">') && h.includes('עבודה &lt;b&gt;בגובה') && !h.includes(LANGS.ru.send));
   r = await get(tok, null, 'xx'); h = await r.text();
