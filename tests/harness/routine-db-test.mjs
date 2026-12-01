@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { pdfHasFont, ocrCheck, ocrMark, OCR_UNVERIFIED } from './_build/_ocr.mjs';
 import fs from 'fs';
 import { SITE } from './_build/_shared.mjs';
-import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_MAX, SECOND_GATE_MS, SECOND_GATE_KEY, secondCheckGate, languageGate, incAddRow, incReportedCheck, incReceiptInFolder, taskCloseCheck, taskClosePatch, TASK_DONE, TASK_CLOSE_MAX, thzAddRow, THZ_SRC_FROM, THZ_TRAINING_RE, ilInstant, incFilePrefix, dataGaps, equipDups, GAP_INC_DAYS, delRefOf, delAskText, DEL_ASK_KEY, DEL_TABLES, ccittPng, calInviteRefOf, calInviteAskText, calInviteRuns, CAL_INVITE_DATES_MAX, CAL_INVITE_FIELDS, asksApiCredit, triageGate, mentionsQuoteValidity, cardQuery, cardLines, cardBefore, CARD_BEFORE_N, CARD_INV_N, linkRow, autoLinkRow, LINK_RELS, calMoveRefOf, calMoveAskText, CAL_MOVE_ASK_KEY, CAL_SERVER_ONLY, CAL_INVITE_ASK_KEY, calInviteCheck, OD_CAL_INVITE, CAL_INVITED_KEY, devEta, TOUR_CLOSE_KEY, tourRefOf, OD_AUTO, OD_AUTO_DIRS, overlapReply, OVERLAP_MS, draftTrashCheck, draftTrashHits, draftDoneId, OD_DRAFT_DONE, draftThreadGate, draftVsLastOut, draftSubj, draftMadeLine, draftsArr, scrubPii, agentEntry, agentArchive, leftWaits, quotaMode, agentsPause, PAUSE_KEY, PAUSE_MAX_DAYS, QUOTA_KEY, QUOTA_DRY_UNTIL, DRAFTS_TEXT_KEY, DRAFTS_TEXT_MAX, OD_DRAFT_TRASH, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY, draftSentGate, asksOwnerToDelete, asksOwnerToAttach, refusesWithoutFlow, staleRefuses, staleReply, STALE_GAP_MS, asksApprovalNoButtons, devInboxTold, DEV_REF, calMoveCheck, calLogAdd, factsApply, factsFind, FACTS_KEY, nameCheck, nameKnown, hasPassport, incSimilar, incWords, INC_SIM_N, OD_CAL_MOVE, CAL_MOVED_KEY, STATE_READ, odDedupeCheck, odDedupeVerdict, OD_TRIGGER_DIRS, sourceUrl, htmlText, skillPath, SKILL_BASE, onRequest, cleanQuery, keyOk, TABLES, COLUMNS, STATE_WRITE, STAMP_AT, LIVE_NOTE_MAX, stampAt, AGENT_LOG_MAX, AGENT_LOG_KEEP, trimLog, expiryPatch, clientErrors, EXPIRY_TABLES, FILE_URL_PREFIX, odMoveCheck, OD_INV_TOP, addYear, odMkdirCheck, OD_MKDIR_DEPTH, skipNameOk, OD_ROOT, OD_INBOX, OD_SKIP, OD_REQ, OD_DRAFT, MAIL_REQ_ID, draftAttach, odPutPdfCheck, odPdfCheck, OD_PUT_MAX, odArchiveCheck, archiveStampName, OD_ARCHIVE_DIR, equipAddRow, EQUIP_FIT, equipFilePrefix, docsAddRow, docsFilePrefix, DOC_STATES, odExpireCheck, OD_VALID_DIR, OD_EXPIRED_DIR, devInboxAdd, devInboxDone, DEV_INBOX_MAX, POSTMAN_TRIGGER, RELAY_FIRE_GAP_S, skipMovedAdd, SKIP_MOVED_DAYS, SKIP_MOVED_MAX, CLAIM_KEY, CLAIM_HOURS, claimApply, claimItem, claimSession, pdfReadCheck, PDF_READ_MAX, waPhoneBody, WA_PHONE_STEPS, ocrTxtCheck, ocrTxtName, taskAddCheck, TASK_ADD_MAX, taskOpenDup, TASK_SOURCES, ocrLines, OD_OCR_DIR, pdfJpegs, pdfDct, ocrOne, pdfCcitt, g4Gray, grayPng, OCR_MODELS, odTrashCheck, OD_LEAD_MARKS, OD_TRASH_EXTRA, OD_TRASH_DIR, OD_REPORTS_DIR, OD_ROOT_BACKUP, odPullCheck, odSwapCheck, OD_DESKTOP, ISO_DRIVE, ISO_SWAP_ROOT, isoSwapRequest, isoUpCheck, OD_ISO_SWAP, ISO_SITE_URL, mailGotCheck, mailGotList, MAIL_GOT_MAX } from './_build/routine-db.mjs';
+import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_MAX, SECOND_GATE_MS, SECOND_GATE_KEY, secondCheckGate, languageGate, incAddRow, incReportedCheck, incReceiptInFolder, thzAddRow, THZ_SRC_FROM, THZ_TRAINING_RE, ilInstant, incFilePrefix, dataGaps, equipDups, GAP_INC_DAYS, delRefOf, delAskText, DEL_ASK_KEY, DEL_TABLES, ccittPng, calInviteRefOf, calInviteAskText, calInviteRuns, CAL_INVITE_DATES_MAX, CAL_INVITE_FIELDS, asksApiCredit, triageGate, mentionsQuoteValidity, cardQuery, cardLines, cardBefore, CARD_BEFORE_N, CARD_INV_N, linkRow, autoLinkRow, LINK_RELS, calMoveRefOf, calMoveAskText, CAL_MOVE_ASK_KEY, CAL_SERVER_ONLY, CAL_INVITE_ASK_KEY, calInviteCheck, OD_CAL_INVITE, CAL_INVITED_KEY, devEta, TOUR_CLOSE_KEY, tourRefOf, OD_AUTO, OD_AUTO_DIRS, overlapReply, OVERLAP_MS, draftTrashCheck, draftTrashHits, draftDoneId, OD_DRAFT_DONE, draftThreadGate, draftVsLastOut, draftSubj, draftMadeLine, draftsArr, scrubPii, agentEntry, agentArchive, leftWaits, quotaMode, agentsPause, PAUSE_KEY, PAUSE_MAX_DAYS, QUOTA_KEY, QUOTA_DRY_UNTIL, DRAFTS_TEXT_KEY, DRAFTS_TEXT_MAX, OD_DRAFT_TRASH, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY, draftSentGate, asksOwnerToDelete, asksOwnerToAttach, refusesWithoutFlow, staleRefuses, staleReply, STALE_GAP_MS, asksApprovalNoButtons, devInboxTold, DEV_REF, calMoveCheck, calLogAdd, factsApply, factsFind, FACTS_KEY, nameCheck, nameKnown, hasPassport, incSimilar, incWords, INC_SIM_N, OD_CAL_MOVE, CAL_MOVED_KEY, STATE_READ, odDedupeCheck, odDedupeVerdict, OD_TRIGGER_DIRS, sourceUrl, htmlText, skillPath, SKILL_BASE, onRequest, cleanQuery, keyOk, TABLES, COLUMNS, STATE_WRITE, STAMP_AT, LIVE_NOTE_MAX, stampAt, AGENT_LOG_MAX, AGENT_LOG_KEEP, trimLog, expiryPatch, clientErrors, EXPIRY_TABLES, FILE_URL_PREFIX, odMoveCheck, OD_INV_TOP, addYear, odMkdirCheck, OD_MKDIR_DEPTH, skipNameOk, OD_ROOT, OD_INBOX, OD_SKIP, OD_REQ, OD_DRAFT, MAIL_REQ_ID, draftAttach, odPutPdfCheck, odPdfCheck, OD_PUT_MAX, odArchiveCheck, archiveStampName, OD_ARCHIVE_DIR, equipAddRow, EQUIP_FIT, equipFilePrefix, docsAddRow, docsFilePrefix, DOC_STATES, odExpireCheck, OD_VALID_DIR, OD_EXPIRED_DIR, devInboxAdd, devInboxDone, DEV_INBOX_MAX, POSTMAN_TRIGGER, RELAY_FIRE_GAP_S, skipMovedAdd, SKIP_MOVED_DAYS, SKIP_MOVED_MAX, CLAIM_KEY, CLAIM_HOURS, claimApply, claimItem, claimSession, pdfReadCheck, PDF_READ_MAX, waPhoneBody, WA_PHONE_STEPS, ocrTxtCheck, ocrTxtName, taskAddCheck, TASK_ADD_MAX, taskOpenDup, TASK_SOURCES, ocrLines, OD_OCR_DIR, pdfJpegs, pdfDct, ocrOne, pdfCcitt, g4Gray, grayPng, OCR_MODELS, odTrashCheck, OD_LEAD_MARKS, OD_TRASH_EXTRA, OD_TRASH_DIR, OD_REPORTS_DIR, OD_ROOT_BACKUP, odPullCheck, odSwapCheck, OD_DESKTOP, ISO_DRIVE, ISO_SWAP_ROOT, isoSwapRequest, isoUpCheck, OD_ISO_SWAP, ISO_SITE_URL, mailGotCheck, mailGotList, MAIL_GOT_MAX } from './_build/routine-db.mjs';
 
 import { docReadCheck, docReadSensitive, docReadText, docReadPage, docReadGuard, docReadMed, DOC_READ_CUT, DOC_READ_CHARS, DOC_READ_OFFSET_MAX } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
@@ -579,8 +579,8 @@ const callIn = async (body) => {
     // 15/11/2026: ctr_revoke, link_v + 1 on one contractor talk (security review: close a leaked new-worker link); ctr-link-test.mjs
     // 13/11/2026: invoice_set, an update of the given fields of one ledger row (Michael: "do it: an invoice ledger"); invoice-ledger-test.mjs
     // 29/11/2026: talk_publish, one annual / quality draft to published with Michael's trainer signature, only on his own ask
-    // 01/12/2026: inc_reported (reported false -> true on one accident) and task_close (one open task to done, guarded by its status)
-    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and inc_reported and task_close (01/12/2026)', dels.length === 1 && patches.length === 14 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_close' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
+    // 01/12/2026: inc_reported (reported false -> true on one accident)
+    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder)', dels.length === 1 && patches.length === 14 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
   }
 
   console.log('\n4b. agent_report: append-only run log');
@@ -2508,6 +2508,41 @@ const callIn = async (body) => {
     rows = {};
   }
 
+  console.log('\n4f3e. task_done: the assistant closes a task Michael said is done (01/12/2026, "סגור את שתיהן")');
+  {
+    const { taskDoneCheck, taskDoneNotes, TASK_DONE_MAX } = await import('./_build/routine-db.mjs');
+    const OPEN = 'פתוח', DONE = 'הושלם', CANC = 'בוטל';
+    rows = { tasks: [{ id: 'tsk-a1', status: OPEN, title: 'form 16', notes: 'old' }, { id: 'tsk-b2', status: CANC, title: 'x', notes: '' }] };
+    const A = { op: 'task_done', agent: 'routine-wa-assistant', why: 'Michael: close both (01/12/2026)', id: 'tsk-a1' };
+    let x = await call(A);
+    const t = rows.tasks[0];
+    check('task_done: an open task becomes done, the old notes kept and the reason appended', x.json.ok && x.json.changed === true && t.status === DONE && /^old \| \[task_done\] routine-wa-assistant \d{4}-\d\d-\d\d /.test(t.notes) && /close both/.test(t.notes) && /^\d{4}-\d\d-\d\d$/.test(t.closed_date) && Object.keys(t).sort().join() === 'closed_date,id,notes,status,title', x.json);
+    x = await call(A);
+    check('task_done: a task already done = ok, changed false, nothing written', x.json.ok && x.json.changed === false && x.json.status === DONE, x.json);
+    x = await call({ ...A, id: 'tsk-b2' });
+    check('task_done: a cancelled task stays cancelled (never turned into done)', x.json.ok && x.json.changed === false && rows.tasks[1].status === CANC, x.json);
+    x = await call({ ...A, id: 'tsk-none' });
+    check('task_done: an unknown id = not found', x.json.ok === false && x.json.error === 'task not found', x.json);
+    check('task_done: an extra field (status, assignee, title), no why, a bad id or agent = refused',
+      (await call({ ...A, status: CANC })).status === 400 && (await call({ ...A, assignee: 'y' })).status === 400 && (await call({ ...A, why: '' })).status === 400
+      && (await call({ ...A, id: 'a&b=c' })).status === 400 && (await call({ ...A, agent: 'Bad Agent' })).status === 400 && !!taskDoneCheck({ ...A, id: '' }).error);
+    rows.tasks.push({ id: 'tsk-d4', status: OPEN, title: 'z', notes: '' });
+    x = await call({ ...A, id: 'tsk-d4', closed_date: '2026-11-22' });
+    check('task_done closed_date (01/12/2026): the day it was really done is written, not today', x.json.ok && x.json.changed && rows.tasks[2].closed_date === '2026-11-22', { j: x.json, t: rows.tasks[2] });
+    rows.tasks.pop();
+    check('task_done closed_date: a future day, a bad format, before 2026 = refused; left out = today',
+      [{ closed_date: '2026-12-02' }, { closed_date: '22/11/2026' }, { closed_date: '2025-12-31' }, { closed_date: 5 }].every((o) => !!taskDoneCheck({ ...A, ...o }, '2026-12-01').error) && taskDoneCheck(A, '2026-12-01').cd === '2026-12-01');
+    const longOld = 'line one\nline two ' + 'x'.repeat(900);
+    check('task_done: long notes with line breaks Michael wrote are kept whole (security review 01/12/2026)', taskDoneNotes(longOld, { agent: 'x1', why: 'reason' }, '2026-12-01').startsWith(longOld + ' | [task_done] x1'));
+    check('task_done: hidden direction characters and tags are cleaned from the reason', !/[‮<]/.test(taskDoneNotes('a', { agent: 'x1', why: 'b‮c<d' }, '2026-12-01')));
+    rows.tasks.push({ id: 'tsk-c3', status: OPEN, title: 'y', notes: '' });
+    state.task_done_day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) + ':' + TASK_DONE_MAX;
+    x = await call({ ...A, id: 'tsk-c3' });
+    check('task_done: at most ' + TASK_DONE_MAX + ' a day for all agents', x.json.ok === false && /max/.test(x.json.error) && rows.tasks[2].status === OPEN, x.json);
+    delete state.task_done_day;
+    rows = {};
+  }
+
   console.log('\n4f3f. thz_add: an action from an investigation or the committee becomes a tour hazard (29/10/2026, Michael: "keep connecting it automatically to the investigation and the assistant")');
   {
     const D = SITE.depts[0], H = '\u05d2\u05d1\u05d5\u05d4\u05d4';
@@ -2589,7 +2624,7 @@ const callIn = async (body) => {
     rows = {};
   }
 
-  console.log('\n4f3h. inc_reported and task_close: the Ministry of Labour receipt marks the accident reported, and the task behind it closes (01/12/2026, dev request of the assistant)');
+  console.log('\n4f3h. inc_reported: the Ministry of Labour receipt marks the accident reported and is linked to it (01/12/2026, dev request of the assistant)');
   {
     const FILE = incFilePrefix() + '2026/\u05d1\u05e8\u05d8\u05d4/JobAccidentNotice.pdf';
     rows = { inc: [{ id: 'm281026-inc2010', reported: false, file_url: incFilePrefix() + '2026/\u05d1\u05e8\u05d8\u05d4' }, { id: 'other', reported: false, file_url: incFilePrefix() + '2026/\u05d0\u05d7\u05e8' }, { id: 'nofold', reported: false }], tasks: [{ id: 'tsk-a1', title: 'x', status: '\u05e4\u05ea\u05d5\u05d7', notes: 'n0', source_table: 'inc' }, { id: 'tsk-c1', status: '\u05d1\u05d5\u05d8\u05dc', source_table: 'inc' }, { id: 'tsk-hand', status: '\u05e4\u05ea\u05d5\u05d7', source_table: null }] };
@@ -2611,26 +2646,6 @@ const callIn = async (body) => {
     check('inc_reported pure: no why, a file outside the accidents folder, a path back, an extra field (reported:false), no title = refused; a good one passes',
       [{ why: '' }, { file_url: 'https://evil.example/x.pdf' }, { file_url: incFilePrefix() + 'a/../../x.pdf' }, { reported: false }, { title: '' }, { id: 'a b' }].every((o) => !!incReportedCheck({ ...R, ...o }).error) && !incReportedCheck(R).error && incReportedCheck(R).link.item_table === 'inc');
     check('link_add pure: inc is an item table now', !linkRow({ agent: 'a1', table: 'inc', id: 'm1', rel: 'report', ref: 'abc', title: 'xy' }).error && !!linkRow({ agent: 'a1', table: 'tasks', id: 'm1', rel: 'report', ref: 'abc', title: 'xy' }).error);
-    const C = { op: 'task_close', agent: 'routine-wa-assistant', why: 'the receipt is in the folder', id: 'tsk-a1', closed_date: '2026-11-22' };
-    x = await call(C);
-    check('task_close: open -> done, the day it was done, the reason appended to the notes', x.json.ok && x.json.changed && rows.tasks[0].status === TASK_DONE && rows.tasks[0].closed_date === '2026-11-22' && /^n0 \| routine-wa-assistant \d{4}-\d{2}-\d{2}: the receipt/.test(rows.tasks[0].notes), { j: x.json, t: rows.tasks[0] });
-    x = await call(C);
-    check('task_close: already done = ok, nothing changed', x.json.ok && x.json.changed === false, x.json);
-    x = await call({ ...C, id: 'tsk-c1' });
-    check('task_close: a cancelled task is not closed as done', !x.json.ok && /cancelled/.test(x.json.error) && rows.tasks[1].status === '\u05d1\u05d5\u05d8\u05dc', x.json);
-    x = await call({ ...C, id: 'tsk-hand' });
-    check('task_close: a task Michael wrote by hand (no source) is not closed by an agent', !x.json.ok && /only a task opened from/.test(x.json.error) && rows.tasks[2].status === '\u05e4\u05ea\u05d5\u05d7', x.json);
-    x = await call({ ...C, id: 'tsk-none' });
-    check('task_close: an unknown task = refused', !x.json.ok && /not found/.test(x.json.error), x.json);
-    const T = '2026-12-01';
-    check('task_close pure: no why, a future day, a bad day, an extra field (status), a bad id = refused; no day = today',
-      [{ why: 'x' }, { closed_date: '2026-12-02' }, { closed_date: '22/11/2026' }, { status: 'x' }, { id: 'a/b' }].every((o) => !!taskCloseCheck({ ...C, ...o }, T).error) && taskCloseCheck({ ...C, closed_date: undefined }, T).cd === T);
-    check('task_close pure: a row changed to cancelled = refused; the patch keeps old notes', !!taskClosePatch({ status: '\u05d1\u05d5\u05d8\u05dc' }, { cd: T, why: 'w1234' }, 'a1', T, 'now').error && taskClosePatch({ status: '\u05e4\u05ea\u05d5\u05d7', notes: 'old', source_table: 'inc' }, { cd: T, why: 'w1234' }, 'a1', T, 'now').patch.notes === 'old | a1 ' + T + ': w1234' && taskClosePatch({ status: '\u05e4\u05ea\u05d5\u05d7', notes: 'y'.repeat(3000), source_table: 'docs' }, { cd: T, why: 'w1234' }, 'a1', T, 'now').patch.notes.startsWith('y'.repeat(3000)));
-    rows.tasks = Array.from({ length: TASK_CLOSE_MAX + 1 }, (_, i) => ({ id: 'tq' + i, status: '\u05e4\u05ea\u05d5\u05d7', source_table: 'docs' }));
-    state.task_close_day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) + ':' + TASK_CLOSE_MAX;
-    x = await call({ ...C, id: 'tq0' });
-    check('task_close: over the day cap = refused, nothing closed', !x.json.ok && /max/.test(x.json.error) && rows.tasks[0].status === '\u05e4\u05ea\u05d5\u05d7', x.json);
-    delete state.task_close_day;
     rows = {};
   }
 

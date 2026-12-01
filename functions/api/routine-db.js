@@ -1283,6 +1283,31 @@ export function taskAddCheck(b, today) {
   const notes = (clean(b.notes).slice(0, 300) + ' | ' + b.agent + ' ' + today + ': ' + clean(b.why).slice(0, 200)).replace(/^ \| /, '');
   return { row: { title, due, assignee: null, status: TASK_OPEN, priority: TASK_NORMAL, source_table: String(b.source_table), source_id: sid, notes } };
 }
+// task_done (01/12/2026, Michael to the assistant: "\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05e9\u05ea\u05d9\u05d4\u05df", two tasks from the monthly compliance report): the assistant had no
+// tool to close a row of tasks. One row by id, only open -> done (never reopen, never cancel, no other field), the status read
+// in the same PATCH filter so a row Michael changed in the app meanwhile is not overwritten, the reason appended to notes,
+// at most TASK_DONE_MAX a day for all agents. Only on Michael's own word (wa-topics/ops.md), like task_add.
+export const TASK_DONE_MAX = 10, TASK_DONE_KEY = 'task_done_day', TASK_DONE = '\u05d4\u05d5\u05e9\u05dc\u05dd', TASK_CLOSED = ['\u05d4\u05d5\u05e9\u05dc\u05dd', '\u05d1\u05d5\u05d8\u05dc'];
+export function taskDoneCheck(b, today) {
+  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id', 'closed_date'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  if (String(b.why || '').trim().length < 5) return { error: 'why required' };
+  const id = String(b.id === undefined || b.id === null ? '' : b.id);
+  if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return { error: 'bad id' };
+  // closed_date (01/12/2026, dev request of the assistant: the Ministry of Labour receipt came 22/11/2026, the task was closed
+  // a week later): the day the task was really done, from 2026-01-01 up to today; left out = today
+  if (b.closed_date !== undefined && !(isDay(b.closed_date) && b.closed_date >= '2026-01-01' && (!today || b.closed_date <= today))) return { error: 'closed_date: YYYY-MM-DD, the day it was done, not in the future' };
+  return { id, cd: b.closed_date === undefined ? (today || null) : b.closed_date };
+}
+// security review 01/12/2026: the old notes stay as they are (no cut, no cleaning); only the added part is cleaned.
+// TASK_DONE_MARK tells the accident close gate in the app (_incCloseTasks) that an agent, not a person, closed it.
+export const TASK_DONE_MARK = '[task_done]';
+export function taskDoneNotes(prev, b, today) {
+  const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>\[\]]/g, ' ').trim();
+  const add = TASK_DONE_MARK + ' ' + b.agent + ' ' + today + ' ' + TASK_DONE + ': ' + clean(b.why).slice(0, 200);
+  const p = String(prev === null || prev === undefined ? '' : prev);
+  return p.trim() ? p + ' | ' + add : add;
+}
 export const EXPIRY_TABLES = {
   docs: { note: 'nt', extra: 's' },
   equip_inspections: { note: 'notes', extra: 'd' },
@@ -1472,7 +1497,7 @@ export function incAddRow(b, today, rand, known) {
     dept, dept_group: known[dept], reported: b.reported === true, src: short(b.src === undefined ? 'Claude (' + b.agent + '), ' + ddmm(today) : b.src, 200) };
   return { row };
 }
-// inc_reported and task_close (01/12/2026, dev request of the assistant: the Ministry of Labour receipt of the 20/10/2026
+// inc_reported (01/12/2026, dev request of the assistant: the Ministry of Labour receipt of the 20/10/2026
 // accident was found and already filed in the worker's folder, and the assistant had no op to mark the inc row reported
 // or to close the task that waited for the receipt). inc_reported: reported only goes false -> true, and the receipt
 // (a file under the accidents folder, checked on the drive) is linked to the row in item_links. Pure: { row } or { error }.
@@ -1489,33 +1514,9 @@ export function incReportedCheck(b) {
   if (l.error) return { error: l.error };
   return { id, file, link: l.row };
 }
-// task_close: an open task goes to done, with the day it was done (not in the future) and the reason appended to its notes,
-// at most TASK_CLOSE_MAX a day for all agents. A cancelled task is not reopened as done. Pure: { patch } or { error }.
 export function incReceiptInFolder(file, folder) {
   const f = String(folder || '').replace(/\/+$/, '');
   return f.length > 0 && f.startsWith(incFilePrefix()) && String(file || '').startsWith(f + '/');
-}
-export const TASK_DONE = '\u05d4\u05d5\u05e9\u05dc\u05dd', TASK_CANCELLED = '\u05d1\u05d5\u05d8\u05dc', TASK_CLOSE_MAX = 10, TASK_CLOSE_KEY = 'task_close_day';
-export function taskCloseCheck(b, today) {
-  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id', 'closed_date'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
-  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
-  if (['why', 'id', 'closed_date'].some((k) => b[k] !== undefined && typeof b[k] !== 'string')) return { error: 'fields are text' };
-  const why = String(b.why || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (why.length < 5) return { error: 'why required (what shows the task is done)' };
-  const id = String(b.id || '');
-  if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return { error: 'bad id' };
-  const cd = b.closed_date === undefined ? today : b.closed_date;
-  if (!isDay(cd) || cd > today || cd < '2026-01-01') return { error: 'closed_date: YYYY-MM-DD, this year or last, not in the future' };
-  return { id, cd, why: why.slice(0, 200) };
-}
-export function taskClosePatch(row, c, agent, today, now) {
-  if (!row) return { error: 'task not found' };
-  if (row.status === TASK_DONE) return { patch: null };
-  if (row.status === TASK_CANCELLED) return { error: 'the task was cancelled: Michael decides in the app' };
-  // security review 01/12/2026: only a task opened from a row or a decision (TASK_SOURCES), not one Michael wrote by hand
-  if (!Object.prototype.hasOwnProperty.call(TASK_SOURCES, String(row.source_table || ''))) return { error: 'only a task opened from a row (docs, equipment, accident) or a committee decision; Michael closes the others in the app' };
-  const notes = (String(row.notes || '') + ' | ' + agent + ' ' + today + ': ' + c.why).replace(/^ \| /, '');
-  return { patch: { status: TASK_DONE, closed_date: c.cd, ts: now, notes } };
 }
 // inc_similar (15/11/2026, Michael in the questionnaire in the "work on the assistant" chat: "do it: similar cases in a new
 // accident"; DECISIONS 15/11/2026): the past accidents most like a new one, by shared words in the description and the place
@@ -5224,6 +5225,29 @@ async function routineDbHandle(context) {
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       return jsonResp({ ok: true, added: true, id }, 200, {});
     }
+    if (body.op === 'task_done') {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const c = taskDoneCheck(body, today);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const g = await fetch(url + '/rest/v1/tasks?select=id,status,title,notes&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
+      const cur = g.ok ? await g.json() : null;
+      if (!Array.isArray(cur)) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
+      if (cur.length !== 1) return jsonResp({ ok: false, error: 'task not found' }, 200, {});
+      const t0 = cur[0];
+      if (TASK_CLOSED.indexOf(t0.status) >= 0) return jsonResp({ ok: true, changed: false, status: t0.status, title: t0.title }, 200, {});
+      let capped = false;
+      const tw = await stateCas(url, h, TASK_DONE_KEY, (v) => { const n = hazProbeCount(v, today); if (n >= TASK_DONE_MAX) { capped = true; return { write: false }; } return { value: today + ':' + (n + 1) }; }, () => tmo(SB_MS)).catch(() => null);
+      if (capped) return jsonResp({ ok: false, error: 'max ' + TASK_DONE_MAX + ' closed tasks a day' }, 200, {});
+      if (!tw || !tw.written) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
+      const st = t0.status === null || t0.status === undefined ? 'status=is.null' : 'status=eq.' + encodeURIComponent(t0.status);
+      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st, {
+        method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ status: TASK_DONE, closed_date: c.cd || today, notes: taskDoneNotes(t0.notes, body, today) }), signal: tmo(SB_MS),
+      });
+      if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
+      const after = await w.json();
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
+      return jsonResp({ ok: true, changed: true, id: c.id, title: t0.title, status: TASK_DONE }, 200, {});
+    }
     if (body.op === 'expiry_set') {
       const t = EXPIRY_TABLES[body.table];
       if (!t) return jsonResp({ ok: false, error: 'table not allowed' }, 400, {});
@@ -5367,28 +5391,6 @@ async function routineDbHandle(context) {
       if (!lw.ok) return jsonResp({ ok: false, changed, error: 'link write ' + lw.status + ' (reported is ' + (changed ? 'now' : 'already') + ' true; send again for the link)' }, 200, {});
       const got = await lw.json().catch(() => []);
       return jsonResp({ ok: true, changed, linked: Array.isArray(got) && got.length === 1 }, 200, {});
-    }
-    if (body.op === 'task_close') {
-      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
-      const c = taskCloseCheck(body, today);
-      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
-      const g = await fetch(url + '/rest/v1/tasks?select=id,title,status,notes,closed_date,source_table&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
-      if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
-      const rows = await g.json();
-      if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
-      const p = taskClosePatch(rows.length === 1 ? rows[0] : null, c, body.agent, today, new Date().toISOString());
-      if (p.error) return jsonResp({ ok: false, error: p.error }, 200, {});
-      if (!p.patch) return jsonResp({ ok: true, changed: false, row: rows[0] }, 200, {});
-      let capped = false;
-      const tw = await stateCas(url, h, TASK_CLOSE_KEY, (cur) => { const n = hazProbeCount(cur, today); if (n >= TASK_CLOSE_MAX) { capped = true; return { write: false }; } return { value: today + ':' + (n + 1) }; }, () => tmo(SB_MS)).catch(() => null);
-      if (capped) return jsonResp({ ok: false, error: 'max ' + TASK_CLOSE_MAX + ' closed tasks a day: Michael closes the rest in the app' }, 200, {});
-      if (!tw || !tw.written) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
-      // only if nobody changed the status since the read (Michael cancelling it in the app)
-      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&status=' + (rows[0].status == null ? 'is.null' : 'eq.' + encodeURIComponent(rows[0].status)), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(p.patch), signal: tmo(SB_MS) });
-      if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
-      const after = await w.json();
-      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'not written: the task changed since the read, read it again' }, 200, {});
-      return jsonResp({ ok: true, changed: true, before: { status: rows[0].status, closed_date: rows[0].closed_date }, after: { status: after[0].status, closed_date: after[0].closed_date, title: after[0].title } }, 200, {});
     }
     if (body.op === 'thz_add') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'src', 'ref', 'action', 'descr', 'dept', 'loc', 'sev', 'resp', 'due', 'opened', 'notes'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
