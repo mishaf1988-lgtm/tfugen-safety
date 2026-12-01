@@ -211,7 +211,7 @@
 //   cal_invite_ask  (26/10/2026) {the cal_invite fields but approved, and who = the names}: asks Michael "send the
 //              invite?" with buttons; only his tap runs cal_invite (wa-hook, fastCalInvite). CAL_INVITE_ASK_KEY.
 //   del_ask  (28/10/2026) {table, id, why}: asks Michael "delete this row?" with buttons; only his tap on that
-//              message deletes it (wa-hook, fastDel), after the full row is kept in undo_log. DEL_TABLES only.
+//              message deletes it (wa-hook, fastDel), after the full row is kept in undo_log. DEL_TABLES only. ctr from 01/12/2026.
 //   tour_close_ask  (26/10/2026) {id, note}: asks Michael "close tour finding <n>?" with buttons; only his "do it" on
 //              that message closes it (wa-hook, fastTourClose). TOUR_CLOSE_KEY holds the one open request.
 //   draft_trash  (26/10/2026, Michael in the questionnaire: "to the recycle bin, automatic") {id, subject, to}:
@@ -3256,7 +3256,9 @@ export function tourCloseAskText(row, note) {
 // tap on that very message deletes it (wa-hook fastDel), after the whole row goes to UNDO_KEY. No op deletes without
 // the tap, and ncr / ncr_ai / trustee_reports are never in the list.
 export const DEL_ASK_KEY = 'del_ask', DEL_ASK_MS = 24 * 3600e3, UNDO_KEY = 'undo_log', UNDO_MAX = 200;
-export const DEL_TABLES = { inc: 'id,dt,dept,d,s', equip_inspections: 'id,code,n,s,e', docs: 'id,n,c,s,e' };
+// 01/12/2026 (dev-fire, the assistant asked: a contractor test row from the link trial of 16/11 could not be offered for
+// deletion): ctr joins the list; the ask shows the name and the kind only (no phone, no contact).
+export const DEL_TABLES = { inc: 'id,dt,dept,d,s', equip_inspections: 'id,code,n,s,e', docs: 'id,n,c,s,e', ctr: 'id,n,ty,s,e' };
 export const DEL_ID = /^[A-Za-z0-9_.-]{1,80}$/;
 export function delRefOf(about, prev) {
   const a = String(about || '');
@@ -3265,10 +3267,10 @@ export function delRefOf(about, prev) {
   return r ? r[1] : null;
 }
 export function delAskText(table, row, why) {
-  const t = { inc: '\u05d0\u05d9\u05e8\u05d5\u05e2', equip_inspections: '\u05e6\u05d9\u05d5\u05d3', docs: '\u05de\u05e1\u05de\u05da' }[table] || table;
+  const t = { inc: '\u05d0\u05d9\u05e8\u05d5\u05e2', equip_inspections: '\u05e6\u05d9\u05d5\u05d3', docs: '\u05de\u05e1\u05de\u05da', ctr: '\u05e7\u05d1\u05dc\u05df' }[table] || table;
   const fd = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).substring(8, 10) + '/' + String(v).substring(5, 7) + '/' + String(v).substring(0, 4) : '');
   const one = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
-  const what = table === 'inc' ? [fd(row.dt), one(row.dept, 40), one(row.d, 100)] : table === 'equip_inspections' ? [one(row.code, 40), one(row.n, 100)] : [one(row.n, 100), one(row.c, 40)];
+  const what = table === 'inc' ? [fd(row.dt), one(row.dept, 40), one(row.d, 100)] : table === 'equip_inspections' ? [one(row.code, 40), one(row.n, 100)] : table === 'ctr' ? [one(row.n, 100), one(row.ty, 40)] : [one(row.n, 100), one(row.c, 40)];
   // 28/10/2026: a forklift code (FL-FN637226) reads as a passport number and wa_me refused the whole ask; such a part is left out
   return '\u05de\u05d7\u05d9\u05e7\u05d4 \u05de\u05d4\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4, ' + t + ': ' + what.filter((x) => x && !hasPersonalNo(x)).join(', ') + (row.s ? ' (\u05de\u05e6\u05d1: ' + one(row.s, 30) + ')' : '') + '.\n\u05dc\u05de\u05d4: ' + String(why).slice(0, 200) + '\n\u05d4\u05e9\u05d5\u05e8\u05d4 \u05d4\u05de\u05dc\u05d0\u05d4 \u05e0\u05e9\u05de\u05e8\u05ea \u05d1\u05d2\u05d9\u05d1\u05d5\u05d9 \u05dc\u05e4\u05e0\u05d9 \u05d4\u05de\u05d7\u05d9\u05e7\u05d4.';
 }
