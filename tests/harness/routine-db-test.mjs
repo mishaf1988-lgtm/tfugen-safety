@@ -2147,7 +2147,7 @@ const callIn = async (body) => {
     const bad = async (b) => (await call(Object.assign({ op: 'del_ask', agent: 'routine-wa-assistant', table: 'inc', id: 'acc26-28', why: '\u05e2\u05d5\u05d1\u05d3 \u05e9\u05e2\u05d6\u05d1' }, b))).status === 400;
     check('ncr, ncr_ai, trustee_reports or any table not on the list, a bad id, a short why, an extra field, a missing row: refused',
       await bad({ table: 'ncr' }) && await bad({ table: 'ncr_ai' }) && await bad({ table: 'trustee_reports' }) && await bad({ table: 'emp' }) && await bad({ id: "a'b" }) && await bad({ why: 'x' }) && await bad({ s: 'x' }) && await bad({ id: 'nope' })
-      && Object.keys(DEL_TABLES).join() === 'inc,equip_inspections,docs');
+      && Object.keys(DEL_TABLES).join() === 'inc,equip_inspections,docs,ctr');
     check('delRefOf: the reply line or the last message, only del:<8>', delRefOf('x | ref del:ab12cd34 | y', null) === 'ab12cd34' && delRefOf('', { ref: 'del:ab12cd34' }) === 'ab12cd34' && delRefOf('', { ref: 'calmove:ab12cd34' }) === null && delRefOf('x | ref dev 1 |', { ref: 'del:ab12cd34' }) === null);
     const f = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'x', ref: 'del:ab12cd34', askInternal: true });
     check('wa_me from a caller cannot carry ref del: (askInternal is stripped)', f.status === 400 && /reserved/.test(f.json.error), f.json);
@@ -2160,6 +2160,11 @@ const callIn = async (body) => {
     const fl = await call({ op: 'del_ask', agent: 'main-chat', table: 'equip_inspections', id: 'm281026-fl637226', why: '\u05de\u05dc\u05d2\u05d6\u05d4 \u05e9\u05e0\u05de\u05db\u05e8\u05d4' });
     const flt = delAskText('equip_inspections', rows.equip_inspections[0], 'x');
     check('28/10/2026, updated 15/11/2026: the code FL-FN637226 is no longer read as a passport (hasPassport skips after a dash), so it stays in the ask with the name, and the ask goes out', fl.json.error === 'whatsapp not configured' && /FL-FN637226/.test(flt) && /172-571/.test(flt), { fl: fl.json, flt });
+    rows.ctr = [{ id: 'ctr26-test', n: '\u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05dc\u05d1 2', ty: '\u05d7\u05e9\u05de\u05dc', s: '\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc', e: '' }];
+    const cq = await call({ op: 'del_ask', agent: 'routine-wa-assistant', table: 'ctr', id: 'ctr26-test', why: '\u05e9\u05d5\u05e8\u05ea \u05e0\u05d9\u05e1\u05d5\u05d9 \u05de\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df' });
+    const ct = delAskText('ctr', Object.assign({ ph: '050-1234567', c: 'x' }, rows.ctr[0]), 'x');
+    check('01/12/2026: a contractor row (ctr) can be asked; the ask names the contractor and the kind, never the phone', cq.json.error === 'whatsapp not configured' && /^\u05de\u05d7\u05d9\u05e7\u05d4 \u05de\u05d4\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4, \u05e7\u05d1\u05dc\u05df: \u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05dc\u05d1 2, \u05d7\u05e9\u05de\u05dc/.test(ct) && !/1234567/.test(ct) && DEL_TABLES.ctr.indexOf('ph') < 0, { cq: cq.json, ct });
+    delete rows.ctr;
     delete rows.inc; delete rows.equip_inspections; delete state[DEL_ASK_KEY];
   }
 
