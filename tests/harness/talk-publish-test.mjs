@@ -294,6 +294,7 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   check('a cut word that is not a filler still counts ("קישור הדרכת מלגז" vs electricity)', talkStandWhy([msg('m1', 'קישור הדרכת מלגז', 1e3)], ELEC, [], Date.now(), []).why === 'names_other');
   check('3 letters are not a cut filler ("קישור הדרכת בטי")', talkStandWhy([msg('m1', 'קישור הדרכת בטי', 1e3)], ELEC, [], Date.now(), []).why === 'names_other');
   check('security review: "פרסם הדרכה לעובד" is not a cut filler, still refused', talkPubAskWhy([msg('a', 'פרסם הדרכה לעובד', 1e3)], 'עבודה בגובה', [], Date.now(), []).why === 'names_other');
+  check('pair: "קישור הדרכת רענו" (רענון cut) = "קישור הדרכת"', talkStandWhy([msg('m1', 'קישור הדרכת רענו', 1e3)], ELEC, [], Date.now(), []).why === '');
   check('pure: "פרסם בטיחו" = "פרסם"', talkPubAskWhy([msg('a', 'פרסם בטיחו', 1e3)], TITLE, [], Date.now(), []).why === '');
   check('"שלח קישור להדרכה" with one draft waiting: goes out', await ok1('שלח קישור להדרכה', ''));
   for (const t of ['אני אפרסם בעצמי את ההדרכה', 'תראה לי קודם את ההדרכה', 'רק טיוטה של ההדרכה', 'אבדוק את ההדרכה ואחזור אליך', 'תחזיק את ההדרכה', 'תמחק את ההדרכה', 'תוריד את ההדרכה', 'הדרכה אחר כך', 'הדרכה מחר', 'נדבר על ההדרכה', 'training later'])
