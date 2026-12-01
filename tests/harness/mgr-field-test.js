@@ -252,8 +252,8 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     _mfPickSev('גבוהה'); res.high = document.getElementById('mf-due').value === plus(3) && dueChips().querySelector('.on').textContent;
     _mfPickDue('7'); res.week = document.getElementById('mf-due').value === plus(7) && dueChips().querySelector('.on').textContent;
     _mfPickSev('נמוכה'); res.handKept = document.getElementById('mf-due').value === plus(7);
-    const d = document.getElementById('mf-due'); d.value = '2026-12-31'; d.dispatchEvent(new Event('change'));
-    _mfPickSev('בינונית'); res.typedKept = document.getElementById('mf-due').value === '2026-12-31' && !dueChips().querySelector('.on');
+    const d = document.getElementById('mf-due'); d.value = '2031-12-31'; d.dispatchEvent(new Event('change'));
+    _mfPickSev('בינונית'); res.typedKept = document.getElementById('mf-due').value === '2031-12-31' && !dueChips().querySelector('.on');
     res.locs = Array.from(document.querySelectorAll('#mf-loc-list option')).map((o) => o.value);
     res.locLinked = document.getElementById('mf-loc').getAttribute('list') === 'mf-loc-list';
     _mfPickDept('תוצג'); res.locsOther = Array.from(document.querySelectorAll('#mf-loc-list option')).map((o) => o.value);
