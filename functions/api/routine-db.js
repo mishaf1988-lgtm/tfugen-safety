@@ -261,7 +261,7 @@ import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
-import { ttsWav, speechText, refileInduction, makePermToken, talkUrl, TYPED_KINDS, fileDigital0801 } from './talk.js';
+import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801 } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { ctrExtend } from '../_ctrok.js';
 import { CTR_STATE, statePatch } from '../_ctr.js';
@@ -5506,9 +5506,13 @@ async function routineDbHandle(context) {
       if (!Array.isArray(rows) || rows.length !== 1) return jsonResp({ ok: false, error: 'no such training' }, 200, {});
       const info = talkSignInfo(rows[0], SITE.appUrl);
       if (info.error) return jsonResp({ ok: false, error: info.error }, 200, {});
-      let worker_url = null;
+      let worker_url = null, group_url = null;
       if (info.can_link) { const pt = await makePermToken(env, rows[0].id, rows[0].link_v || 0); worker_url = pt ? talkUrl(pt) : null; }
-      return jsonResp({ ok: true, ...info, worker_url, qr: info.can_link ? '\u05d4-QR \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4: \u05de\u05e1\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea, \u05db\u05e4\u05ea\u05d5\u05e8 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4' : null }, 200, {});
+      // 01/12/2026 (Michael: "in the same training more than one worker signs for me right away", "and so in all trainings"):
+      // for an annual / quality training the one-day group link too (one phone, workers sign one after another; the same
+      // link the app's group button opens). Not for the induction: its link is permanent and each new worker signs alone.
+      if (info.can_link && info.typed) { const gt = await makeGroupToken(env, rows[0].id); group_url = gt ? talkUrl(gt, 'he', true) : null; }
+      return jsonResp({ ok: true, ...info, worker_url, group_url, group_days: group_url ? 1 : null, qr: info.can_link ? '\u05d4-QR \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4: \u05de\u05e1\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea, \u05db\u05e4\u05ea\u05d5\u05e8 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4' : null }, 200, {});
     }
     if (body.op === 'talk_publish') {
       // 29/11/2026: the assistant publishes and signs as the trainer in Michael's name, only on his own ask (talkPubAskWhy)

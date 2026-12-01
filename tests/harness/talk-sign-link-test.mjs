@@ -2,7 +2,7 @@
 // opens a draft training's editor in the app (#sign-tbt-<id>), what is missing before publishing, and the workers'
 // permanent link only for a published, signed, complete annual / quality training. Nothing is ever written.
 import { onRequest, talkSignCheck, talkSignInfo, TALK_DRAFT } from './_build/routine-db.mjs';
-import { readPermToken } from './_build/talk.mjs';
+import { readPermToken, readGroupToken } from './_build/talk.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -40,7 +40,7 @@ const writes = () => calls.filter((c) => c.method !== 'GET');
   check('ok, status draft', r.json.ok && r.json.status === 'draft', r.json);
   check('the link opens the editor in the app', /^https:\/\/[^/]+\/#sign-tbt-vid-20261129-e04r$/.test(r.json.sign_url), r.json.sign_url);
   check('missing: trainer and signature', r.json.missing.length === 2 && r.json.missing.indexOf('חתימת המדריך') >= 0, r.json.missing);
-  check('no workers link for a draft', r.json.worker_url === null && !r.json.can_link);
+  check('no workers link and no group link for a draft', r.json.worker_url === null && r.json.group_url === null && !r.json.can_link);
   check('nothing written', !writes().length);
 
   console.log('\n3. published and complete: the workers link');
@@ -51,18 +51,24 @@ const writes = () => calls.filter((c) => c.method !== 'GET');
   const t = k ? await readPermToken(ENV, k) : null;
   check('the workers link is the permanent token of this talk and its current version', t && t.id === FULL.id && t.v === 2, t);
   check('nothing written', !writes().length);
+  // 01/12/2026 (Michael: several workers sign right away on one phone): the one-day group link, as the app's group button makes it
+  const gu = r.json.group_url ? new URL(r.json.group_url) : null;
+  const gt = gu ? await readGroupToken(ENV, gu.searchParams.get('k')) : null;
+  check('a group link too: the group token of this talk, g=1, one day', gu && gu.searchParams.get('g') === '1' && gt && gt.id === FULL.id && r.json.group_days === 1, [r.json.group_url, gt]);
+  check('the group link is not the workers link', gu && r.json.group_url !== r.json.worker_url);
   rows = [{ ...FULL, s: PUB, closed_at: '2026-11-30T00:00:00Z' }];
   r = await call({ op: 'talk_sign_link', id: FULL.id });
-  check('closed: no workers link', r.json.status === 'closed' && r.json.worker_url === null, r.json);
+  check('closed: no workers link, no group link', r.json.status === 'closed' && r.json.worker_url === null && r.json.group_url === null, r.json);
   rows = [{ ...FULL, s: PUB, trainer_signed_at: null }];
   r = await call({ op: 'talk_sign_link', id: FULL.id });
-  check('published without the trainer signature: no workers link', r.json.worker_url === null, r.json);
+  check('published without the trainer signature: no workers link, no group link', r.json.worker_url === null && r.json.group_url === null, r.json);
   rows = [{ ...FULL, s: PUB, kind: null }];
   r = await call({ op: 'talk_sign_link', id: FULL.id });
   check('weekly talk: no link from here (the app makes the 14-day link)', r.json.ok && r.json.worker_url === null && !r.json.typed, r.json);
   rows = [{ ...FULL, s: PUB, kind: 'induction' }];
   r = await call({ op: 'talk_sign_link', id: FULL.id });
   check('induction (changed 01/12/2026, Michael: send me the link): the permanent link comes from here', typeof r.json.worker_url === 'string' && r.json.can_link === true, r.json);
+  check('induction: no group link (each new worker signs alone with the permanent link)', r.json.group_url === null, r.json);
   rows = [{ ...FULL, s: PUB, kind: 'contractor' }];
   r = await call({ op: 'talk_sign_link', id: FULL.id });
   check('contractor instructions: refused', !r.json.ok, r.json);
