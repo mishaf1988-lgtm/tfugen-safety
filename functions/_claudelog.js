@@ -102,6 +102,10 @@ export function ocrPartialRow(row, out) {
 // server sent to; never a link (a OneDrive url, a token) or the file bytes.
 export function answerRow(row, body, out) {
   if (row && body && body.op === 'od_put_video') return out && out.ok === true && out.done === true ? row : null;
+  // retro 01/12/2026: hazard_rcpt answers ok:true when the address was in no file (changed 0 everywhere); nothing was written, so no line.
+  // retro 01/12/2026 (challenger): od_mkdir on a folder that already exists answers ok:true created:false, nothing was created, so no line.
+  if (row && body && body.op === 'od_mkdir' && out && out.ok === true && out.created === false) return null;
+  if (row && body && body.op === 'hazard_rcpt' && out && out.ok === true && Array.isArray(out.files) && !out.files.some((f) => f && f.changed > 0)) return null;
   if (!row || !body || ANSWER_OPS.indexOf(body.op) < 0 || !out || out.ok !== true) return row;
   if (body.op === 'works_approve_mail' && !out.n) return null;
   const list = (v) => (Array.isArray(v) ? v.join(', ') : typeof v === 'string' ? v : '');

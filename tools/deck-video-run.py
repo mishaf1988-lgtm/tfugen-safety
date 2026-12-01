@@ -203,7 +203,7 @@ def render(proj, t, tag):
 def save(mp4, name, waits=(0, 30, 60, 90)):
     """Upload, then the folder listing is the judge (30/11/2026: the wide ammonia copy was saved while curl reported
     "The operation was aborted due to timeout", and the run stopped the whole queue on a file that was there). An upload
-    error is a failure only when the file with this exact size is not in the folder after about 3 minutes."""
+    error is a failure only when the file with this exact size is not in the folder after about 90 seconds (waits 30, 60, 90)."""
     u = upload(mp4, name)
     size = os.path.getsize(mp4)
     for i, w in enumerate(waits if not u.get('ok') else (0,)):

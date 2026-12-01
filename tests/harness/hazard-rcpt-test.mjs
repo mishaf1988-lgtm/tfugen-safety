@@ -5,7 +5,7 @@
 // refuse every request that could send the report out of the mail domain.
 import { readZip, writeZip, entryText, readSheetRows, swapTextInSheet } from './_build/_xlsxpatch.mjs';
 import { hazardRcptCheck } from './_build/routine-db.mjs';
-import { logLine, hazardRcptPartialRow } from './_build/_claudelog.mjs';
+import { logLine, hazardRcptPartialRow, answerRow } from './_build/_claudelog.mjs';
 import { SITE } from './_build/_site.mjs';
 
 let pass = 0, fail = 0;
@@ -86,6 +86,11 @@ check('dry on another op does not hide its log line (security review)', !!logLin
 const part = hazardRcptPartialRow(line, { ok: false, files: [{ file: 'xlsm', ok: true, changed: 1, cells: ['B5'] }, { file: 'xlsx', ok: false, error: 'write 412' }] });
 check('xlsm written and xlsx failed = a partial log line', !!part && /B5/.test(part[3]) && /1\/2/.test(part[4]), part);
 check('nothing written = no partial line', hazardRcptPartialRow(line, { ok: false, files: [{ file: 'xlsm', ok: false }, { file: 'xlsx', ok: true, changed: 0 }] }) === null);
+check('ok:true but the address was in no file (changed 0) = no log line (retro 01/12/2026)', answerRow(line, ok, { ok: true, files: [{ file: 'xlsm', ok: true, changed: 0 }, { file: 'xlsx', ok: true, changed: 0 }] }) === null);
+check('a file missing this year (404, no changed field) = no log line', answerRow(line, ok, { ok: true, files: [{ file: 'xlsm', ok: true, error: 'no file this year' }, { file: 'xlsx', ok: true, changed: 0 }] }) === null);
+check('one file changed, one missing = the line stays (and the partial row is not needed)', answerRow(line, ok, { ok: true, files: [{ file: 'xlsm', ok: true, changed: 2 }, { file: 'xlsx', ok: true, error: 'no file this year' }] }) === line);
+check('od_mkdir on an existing folder (created:false) = no log line, a new folder keeps it', answerRow(['a', 'b', 'c', 'd', 'e'], { op: 'od_mkdir' }, { ok: true, created: false }) === null && answerRow(['a', 'b', 'c', 'd', 'e'], { op: 'od_mkdir' }, { ok: true, created: true }) !== null);
+check('a real change keeps its log line', answerRow(line, ok, { ok: true, files: [{ file: 'xlsm', ok: true, changed: 1 }] }) === line);
 
 console.log('\nhazard_rcpt: the refute run of 30/11/2026');
 const MD = String(SITE.mailDomain).replace(/^@/, '');
