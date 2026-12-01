@@ -1,4 +1,4 @@
--- dumped 2026-11-24 (no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24)
+-- dumped 2026-12-01 (item_links_item_table_check edited by hand from migrations/2026-12-01_item_links_inc.sql, 01/12/2026, not re-dumped; before that: dumped 2026-11-24, no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24)
 create schema if not exists private;
 
 create extension if not exists "uuid-ossp" with schema extensions;
@@ -190,7 +190,7 @@ alter table public.issue_types add constraint issue_types_level_check CHECK (((l
 
 alter table public.issue_types add constraint issue_types_pkey PRIMARY KEY (id);
 
-alter table public.item_links add constraint item_links_item_table_check CHECK ((item_table = ANY (ARRAY['equip_inspections'::text, 'docs'::text])));
+alter table public.item_links add constraint item_links_item_table_check CHECK ((item_table = ANY (ARRAY['equip_inspections'::text, 'docs'::text, 'inc'::text])));
 
 alter table public.item_links add constraint item_links_item_table_item_id_rel_ref_key UNIQUE (item_table, item_id, rel, ref);
 
