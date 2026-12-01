@@ -1790,6 +1790,15 @@ const callIn = async (body) => {
       const L = { agent: 'routine-wa-assistant', table: 'equip_inspections', id: '91820f7d61f7', rel: 'quote', ref: 'Trabelsi 3594, 26/10/2026', title: 'new extenders quote' };
       check('linkRow: a good link; a bad table, rel, id, short ref, a line break or no title is refused', !!linkRow(L).row && linkRow(L).row.item_table === 'equip_inspections'
         && !!linkRow({ ...L, table: 'emp' }).error && !!linkRow({ ...L, rel: 'x' }).error && !!linkRow({ ...L, id: 'a b' }).error && !!linkRow({ ...L, ref: 'ab' }).error && !!linkRow({ ...L, ref: 'a\nb c' }).error && !!linkRow({ ...L, title: '' }).error && LINK_RELS.length === 6);
+      { // 01/12/2026 (dev-20261201091758-i1qt): PR 3264 let linkRow take 'inc' but the item_links check in the database did not,
+        // so the receipt link failed with 23514. Every table linkRow accepts must be in the latest migration that sets the check.
+        const fs = await import('node:fs');
+        const dir = new URL('../../migrations/', import.meta.url);
+        const last = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().map((f) => fs.readFileSync(new URL(f, dir), 'utf8')).filter((t) => /item_links|item_table\s+in/.test(t) && /item_table\s+in\s*\(/.test(t)).pop() || '';
+        const allowed = ((last.match(/item_table\s+in\s*\(([^)]*)\)/) || [])[1] || '').match(/'[^']+'/g) || [];
+        const tables = ['equip_inspections', 'docs', 'inc'].filter((t) => !!linkRow({ ...L, table: t }).row);
+        check('linkRow tables are all allowed by the item_links check in the latest migration', tables.length === 3 && tables.every((t) => allowed.indexOf("'" + t + "'") >= 0), { tables, allowed });
+      }
       const before = calls.length;
       const r = await call({ op: 'link_add', ...L });
       const w = calls.slice(before).find((c) => /item_links\?on_conflict=/.test(c.url));
