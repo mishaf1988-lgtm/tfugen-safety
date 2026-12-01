@@ -1922,8 +1922,11 @@ export function idCheckOk(d) { let s = 0; for (let i = 0; i < 9; i++) { const x 
 export const IL_ID_WORD_RE = /\u05ea[\s"'\u05f3\u05f4.]{1,3}\u05d6|\u05d6\u05d4\u05d5\u05ea|\bID\b/;
 export function hasIsraeliId(t) {
   // security review 02/11/2026: "039 337 423" / "039.337.423" are joined, and an 8-digit ID (leading zero dropped) is padded
-  const s = String(t || '').replace(/(\d{3})[ .](\d{3})[ .](\d{3})(?![0-9])/g, '$1$2$3'), re = /(^|[^0-9])(\d{7,8}-?\d)(?![0-9])/g; let m, n = 0;
-  while ((m = re.exec(s))) { const d = m[2].replace('-', '').padStart(9, '0'); if (!/^5/.test(d) && !/^0+$/.test(d) && idCheckOk(d)) n++; }
+  // 01/12/2026 (the assistant, dev-fire): the same number twice is one person, not a list. Two links to one training
+  // (the worker link and the edit link of "vid-20261129") were refused: 20261129 padded passes the check digit and was counted twice
+  const s = String(t || '').replace(/(\d{3})[ .](\d{3})[ .](\d{3})(?![0-9])/g, '$1$2$3'), re = /(^|[^0-9])(\d{7,8}-?\d)(?![0-9])/g, seen = new Set(); let m;
+  while ((m = re.exec(s))) { const d = m[2].replace('-', '').padStart(9, '0'); if (!/^5/.test(d) && !/^0+$/.test(d) && idCheckOk(d)) seen.add(d); }
+  const n = seen.size;
   return n >= 2 || (n === 1 && IL_ID_WORD_RE.test(s));
 }
 export function hasPersonalNo(t) { return hasPassport(t) || hasIsraeliId(t); }
