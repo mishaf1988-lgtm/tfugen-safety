@@ -848,7 +848,11 @@ export function talkSignInfo(r, appUrl) {
   // security review 29/11/2026: published only on the exact status, as talk.js checks (S_PUB); anything else = other.
   const status = r.s === TALK_DRAFT ? 'draft' : r.s !== '\u05e4\u05d5\u05e8\u05e1\u05de\u05d4' ? 'other' : typed && r.closed_at ? 'closed' : 'published';
   const sign_url = appUrl + '/#sign-tbt-' + encodeURIComponent(r.id);
-  return { id: r.id, title: r.title || '', status, typed, missing, sign_url, can_link: status === 'published' && typed && !missing.length };
+  // 01/12/2026 (Michael: "send me the link to the new-worker training, here or to the assistant"): the new-worker induction
+  // (kind=induction, one permanent link and QR at the entrance, opened by HR's password) has no trainer to sign and no
+  // typed fields, so only its status counts: published = the permanent link can be made.
+  const indLink = r.kind === 'induction' && status === 'published';
+  return { id: r.id, title: r.title || '', status, typed, missing, sign_url, can_link: indLink || (status === 'published' && typed && !missing.length) };
 }
 // talk_video_draft (29/11/2026, Michael on WhatsApp: "do it: a refresher training" - a digital annual refresher: the
 // worker opens a link, watches the video, answers up to 5 questions and signs with his ID; the signature goes into

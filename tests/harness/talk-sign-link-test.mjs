@@ -62,7 +62,7 @@ const writes = () => calls.filter((c) => c.method !== 'GET');
   check('weekly talk: no link from here (the app makes the 14-day link)', r.json.ok && r.json.worker_url === null && !r.json.typed, r.json);
   rows = [{ ...FULL, s: PUB, kind: 'induction' }];
   r = await call({ op: 'talk_sign_link', id: FULL.id });
-  check('induction: no permanent link from here', r.json.worker_url === null, r.json);
+  check('induction (changed 01/12/2026, Michael: send me the link): the permanent link comes from here', typeof r.json.worker_url === 'string' && r.json.can_link === true, r.json);
   rows = [{ ...FULL, s: PUB, kind: 'contractor' }];
   r = await call({ op: 'talk_sign_link', id: FULL.id });
   check('contractor instructions: refused', !r.json.ok, r.json);
@@ -73,6 +73,18 @@ const writes = () => calls.filter((c) => c.method !== 'GET');
   r = await call({ op: 'talk_sign_link', id: FULL.id });
   check('no status (not exactly published): no workers link', r.json.status === 'other' && r.json.worker_url === null, r.json);
   check('pure info: no row = error', !!talkSignInfo(null, 'https://a').error);
+
+  console.log('\n7. the new-worker induction (01/12/2026): the permanent link, nothing else needed');
+  const IND = { id: 'ind-0802', title: 'הוראות הכנסת עובדים למשמרת', kind: 'induction', s: 'פורסמה', link_v: 2 };
+  rows = [IND];
+  r = await call({ op: 'talk_sign_link', id: IND.id });
+  check('published induction: a workers link, permanent token of its version', r.json.ok && r.json.can_link === true && /[?&]k=ind-0802-v2\./.test(String(r.json.worker_url)), r.json);
+  rows = [{ ...IND, s: 'טיוטה' }];
+  r = await call({ op: 'talk_sign_link', id: IND.id });
+  check('a draft induction: no link', r.json.ok && r.json.can_link === false && r.json.worker_url === null, r.json);
+  rows = [{ ...IND, kind: null }];
+  r = await call({ op: 'talk_sign_link', id: IND.id });
+  check('a weekly talk (no kind) is not given a link by this rule', r.json.can_link === false && r.json.worker_url === null, r.json);
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
