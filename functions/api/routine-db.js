@@ -1214,10 +1214,18 @@ export function talkStandWhy(rows, title, used, nowMs, others) {
   const words = pubContent(joined).filter((v) => !skip(v));
   const hayOf = (x) => [...new Set([].concat(...pubContent(x)))];
   const hit = (h) => words.filter((v) => v.some((x) => h.some((y) => y === x || (x.length >= 4 && y.length > x.length && y.indexOf(x) === 0)))).length;
-  const mine = hit(hayOf(title)), oth = (Array.isArray(others) ? others : []).map((x) => hit(hayOf(x)));
+  const myHay = hayOf(title), mine = hit(myHay);
   if (words.length && mine < words.length) return no('names_other');
-  if (!words.length && oth.length) return no('ambiguous');
-  if (words.length && oth.some((n) => n >= words.length)) return no('ambiguous');
+  if (!words.length && (Array.isArray(others) ? others : []).length) return no('ambiguous');
+  // dev-20261201075202-gcsi (01/12/2026): "X" and "X - team" both fit his words; the one whose whole title is inside the
+  // other wins, when no word of his is one of the other's extra words (asking for "X - team" names "team" and is refused
+  // names_other on "X", so it still needs its own word)
+  const myWords = pubContent(title);
+  const others2 = (Array.isArray(others) ? others : []).map((x) => ({ h: hayOf(x), g: pubContent(x) }));
+  const inside = (o) => myWords.length > 0 && myWords.every((v) => v.some((x) => o.h.indexOf(x) >= 0));
+  const extras = (o) => [].concat(...o.g.filter((v) => !v.some((x) => myHay.indexOf(x) >= 0)));
+  const beats = (o) => { const e = extras(o); return inside(o) && e.length > 0 && hit(e) === 0; };
+  if (words.length && others2.some((o) => hit(o.h) >= words.length && !beats(o))) return no('ambiguous');
   return { ask: r, why: '' };
 }
 // Pure: the fields written on publish, as the app writes them (svTbt for an annual / quality training), or { error, missing }.

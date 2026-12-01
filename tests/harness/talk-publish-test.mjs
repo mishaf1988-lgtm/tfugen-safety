@@ -331,6 +331,15 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   check('pure: forwarded "True" is forwarded', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 60e3, { forwarded: 'True' })], 'x', [], Date.now(), []).why === 'forwarded');
   check('pure: a channel other than whatsapp or chat is refused', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 60e3, { channel: 'Office' })], 'x', [], Date.now(), []).why === 'office');
 
+  // dev-20261201075202-gcsi (01/12/2026): "X" is wholly inside "X - team"; his ask for X picks X, never the other way
+  const EL1 = 'בטיחות בחשמל וסיכוני המפעל', EL2 = 'בטיחות בחשמל וסיכוני המפעל - צוות החשמל';
+  for (const t of ['קישור חשמל ומפעל', 'שלח קישור להדרכה בטיחות בחשמל וסיכוני המפעל', 'שלח קישור להדרכת החשמל'])
+    check('subset: "' + t + '" picks the shorter title', talkStandWhy([msg('m1', t, 1e3)], EL1, [], Date.now(), [EL2]).why === '');
+  check('subset: the same ask on the longer one is still ambiguous', talkStandWhy([msg('m1', 'קישור חשמל ומפעל', 1e3)], EL2, [], Date.now(), [EL1]).why === 'ambiguous');
+  check('subset: "קישור צוות החשמל" picks the longer one', talkStandWhy([msg('m1', 'קישור צוות החשמל', 1e3)], EL2, [], Date.now(), [EL1]).why === '' && talkStandWhy([msg('m1', 'קישור צוות החשמל', 1e3)], EL1, [], Date.now(), [EL2]).why === 'names_other');
+  check('subset: two titles not inside each other stay ambiguous', talkStandWhy([msg('m1', 'קישור חשמל', 1e3)], 'חשמל במחסן', [], Date.now(), ['חשמל בייצור']).why === 'ambiguous');
+  check('subset: "שלח קישור להדרכה" (no content word) with both: ambiguous', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 1e3)], EL1, [], Date.now(), [EL2]).why === 'ambiguous');
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();
