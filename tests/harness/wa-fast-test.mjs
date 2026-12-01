@@ -1,6 +1,7 @@
 // The server's fast lane (20/10/2026, Michael in the questionnaire: "do it: a fast lane in the server").
 // A number 1-4 that answers a hazard alert, and "what is urgent" / "expiries", are answered by wa-hook
 // itself by rules; everything else, and anything unclear, still goes to the assistant.
+import { talkPubAskText } from './_build/routine-db.mjs';
 import { failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, rateNote, calInviteManyText } from './_build/wa-hook.mjs';
 import { HAZARD_OPTIONS, hazardAsk, assistantFire, pickFire, accountOf, fireUrlOf, fastModel, fastFire, ASSISTANT_FAST_TRIGGER } from './_build/_wa.mjs';
 import { rateAgain } from './_build/chat.mjs';
@@ -121,6 +122,12 @@ console.log('\n8b. sign and publish a training only on his tap on that very ques
   check('a bare "בצע" that only follows it (no tap on it): not a publish', !bare || bare.kind !== 'talk_pub', bare);
   const other = fastRoute({ text: 'בצע', choice: 1 }, 'wa_me | x | ref calmove:ab12cd34 | 2026-12-01', null);
   check('a tap on another question: not a publish', !other || other.kind !== 'talk_pub', other);
+  // refutation 01/12/2026: in /chat a tap is matched by the first 150 characters; two questions on titles that differ at
+  // the end must not match, so the request code opens the text
+  const T1 = talkPubAskText({ title: 'x'.repeat(118) + 'AA' }, { trainer: 'מ' }, 'aaaaaaaa'), T2 = talkPubAskText({ title: 'x'.repeat(118) + 'BB' }, { trainer: 'מ' }, 'bbbbbbbb');
+  check('two questions differ in their first 150 characters', T1.slice(0, 150) !== T2.slice(0, 150) && T1.indexOf('[aaaaaaaa]') === 0);
+  const crossed = fastRoute({ text: 'בצע', choice: 1, tapped: T1.slice(0, 150) }, null, { ref: 'talkpub:bbbbbbbb', text: T2 });
+  check('a /chat tap on the older question does not publish the newer draft', !crossed || crossed.kind !== 'talk_pub', crossed);
 }
 console.log('\n9. move an event only on his yes to that question (26/10/2026 retro)');
 {

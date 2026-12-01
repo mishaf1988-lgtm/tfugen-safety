@@ -2575,8 +2575,10 @@ export function talkPubRefOf(about, prev) {
   const r = /^talkpub:([a-z0-9]{8})$/.exec(String((prev && prev.ref) || ''));
   return r ? r[1] : null;
 }
-export function talkPubAskText(row, f) {
-  return '\u05dc\u05d7\u05ea\u05d5\u05dd \u05d1\u05e9\u05de\u05da \u05db\u05de\u05d3\u05e8\u05d9\u05da \u05d5\u05dc\u05e4\u05e8\u05e1\u05dd \u05d0\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "' + String(row.title || '').slice(0, 120) + '"?\n\u05de\u05d3\u05e8\u05d9\u05da: ' + String(f.trainer || '') + (f.trainer_qual ? ', ' + f.trainer_qual : '') + (f.dur ? '. \u05de\u05e9\u05da: ' + f.dur : '') + '.\n\u05d0\u05d7\u05e8\u05d9 \u05d4\u05dc\u05d7\u05d9\u05e6\u05d4 \u05ea\u05e7\u05d1\u05dc \u05db\u05d0\u05df \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd, \u05d5\u05d2\u05dd \u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d9\u05d5\u05dd \u05d0\u05d7\u05d3 (\u05db\u05d5\u05dc\u05dd \u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05e2\u05dc \u05de\u05db\u05e9\u05d9\u05e8 \u05d0\u05d7\u05d3).';
+// refutation 01/12/2026: the request code k opens the text, so two questions never share their first 150 characters (the
+// /chat tap is matched by them, tapIsPrev); the kinds of training are shown too, not only the title.
+export function talkPubAskText(row, f, k) {
+  return '[' + String(k || '') + '] ' + '\u05dc\u05d7\u05ea\u05d5\u05dd \u05d1\u05e9\u05de\u05da \u05db\u05de\u05d3\u05e8\u05d9\u05da \u05d5\u05dc\u05e4\u05e8\u05e1\u05dd \u05d0\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "' + String(row.title || '').slice(0, 120) + '"?\n\u05de\u05d3\u05e8\u05d9\u05da: ' + String(f.trainer || '') + (f.trainer_qual ? ', ' + f.trainer_qual : '') + (f.dur ? '. \u05de\u05e9\u05da: ' + f.dur : '') + (f.subjects || row.subjects ? '.\n\u05e0\u05d5\u05e9\u05d0\u05d9\u05dd: ' + String(f.subjects || row.subjects).replace(/\n/g, ', ').slice(0, 200) : '') + '.\n\u05d0\u05d7\u05e8\u05d9 \u05d4\u05dc\u05d7\u05d9\u05e6\u05d4 \u05ea\u05e7\u05d1\u05dc \u05db\u05d0\u05df \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd, \u05d5\u05d2\u05dd \u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d9\u05d5\u05dd \u05d0\u05d7\u05d3 (\u05db\u05d5\u05dc\u05dd \u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05e2\u05dc \u05de\u05db\u05e9\u05d9\u05e8 \u05d0\u05d7\u05d3).';
 }
 export function calMoveRefOf(about, prev) {
   const a = String(about || '');
@@ -6712,7 +6714,7 @@ async function routineDbHandle(context) {
       if (pf.error) return jsonResp({ ok: false, error: 'talk_publish_ask: ' + pf.error + ' (Michael publishes it from the sign link instead)' }, 200, {});
       const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
       askPending = { key: TALK_PUB_ASK_KEY, value: JSON.stringify({ k, id: row.id, ts: row.ts, fp: talkPubFp(row), why, at: new Date(nowMs).toISOString() }) }; // written after the question went out
-      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: talkPubAskText(row, pf.fields), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'talkpub:' + k };
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: talkPubAskText(row, pf.fields, k), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'talkpub:' + k };
     }
     if (body.op === 'cal_move_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'was', 'who', 'answers'].concat(CAL_MOVE_FIELDS).indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
