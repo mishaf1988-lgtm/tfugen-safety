@@ -275,15 +275,46 @@ def merged_prs(ym):
     return out
 
 
-def conclusions(number):
-    res = []
-    for c in api('pulls/%d/commits?per_page=100' % number):
-        runs = api('commits/%s/check-runs?check_name=tests' % c['sha']).get('check_runs', [])
-        runs = [r for r in runs if r.get('conclusion')]
-        runs.sort(key=lambda r: r.get('started_at') or '')
-        # A re-run on the same commit is not a new round: the last result counts.
-        res.append(runs[-1]['conclusion'] if runs else None)
-    return res
+def conclusions_from_runs(pr, runs):
+    """The `tests` result per commit of one PR, from the runs of tests.yml (pure, tested).
+    pr: {head, created_at, merged_at}; runs: [{head_branch, head_sha, created_at, conclusion}].
+    A run belongs to the PR when it ran on the PR's branch between its opening and its merge
+    (the API leaves pull_requests empty once the branch is deleted). Commits are ordered by
+    their first run, and a re-run on the same commit is not a new round: the last result counts.
+    A cancelled run (a newer push replaced it) is not a result."""
+    lo, hi = pr.get('created_at') or '', pr.get('merged_at') or '9'
+    mine = sorted((r for r in runs if r.get('head_branch') == pr.get('head')
+                   and lo <= (r.get('created_at') or '') <= hi
+                   and r.get('conclusion') not in (None, '', 'cancelled', 'skipped')),
+                  key=lambda r: r.get('created_at') or '')
+    order, last = [], {}
+    for r in mine:
+        if r['head_sha'] not in last:
+            order.append(r['head_sha'])
+        last[r['head_sha']] = r['conclusion']
+    return [last[s] for s in order]
+
+
+def tests_runs(ym):
+    """All pull_request runs of tests.yml from 30 days before the month to its end.
+    01/12/2026: the old way (two calls per commit, about 1,500 for 500 PRs) ran past the
+    15 minute limit of the job on 01/11/2026 (run 41300832519, cancelled in Measure).
+    This is one call per 100 runs."""
+    start, end = month_range(ym)
+    # The API returns at most 1,000 runs for a filtered query, so the range goes in 3-day slices.
+    out, day = [], (start - datetime.timedelta(days=30)).date()
+    while day < end.date():
+        rng = '%s..%s' % (day.isoformat(), min(day + datetime.timedelta(days=2), end.date()).isoformat())
+        page = 1
+        while True:
+            b = api('actions/workflows/tests.yml/runs?event=pull_request&per_page=100&created=%s&page=%d' % (rng, page))
+            batch = b.get('workflow_runs') or []
+            out += [{k: r.get(k) for k in ('head_branch', 'head_sha', 'created_at', 'conclusion')} for r in batch]
+            if len(batch) < 100 or page >= 10:
+                break
+            page += 1
+        day += datetime.timedelta(days=3)
+    return out
 
 
 def main():
@@ -291,9 +322,13 @@ def main():
     ym = sys.argv[1] if len(sys.argv) > 1 else previous_month(now.date())
     if not re.match(r'^\d{4}-(0[1-9]|1[0-2])$', ym):
         sys.exit('month must be YYYY-MM, got %r' % ym)
-    prs = [{'number': p['number'], 'title': p['title'], 'body': p.get('body') or '',
-            'head': ((p.get('head') or {}).get('ref') or ''),
-            'conclusions': conclusions(p['number'])} for p in merged_prs(ym)]
+    runs = tests_runs(ym)
+    prs = []
+    for p in merged_prs(ym):
+        head = ((p.get('head') or {}).get('ref') or '')
+        prs.append({'number': p['number'], 'title': p['title'], 'body': p.get('body') or '', 'head': head,
+                    'conclusions': conclusions_from_runs({'head': head, 'created_at': p.get('created_at'),
+                                                          'merged_at': p.get('merged_at')}, runs)})
     lessons = read_lessons()
     row, detail = summarize(prs, lessons, ym)
     existing = open(OUT, encoding='utf-8').read() if os.path.exists(OUT) else ''

@@ -666,7 +666,7 @@
     "state_get",
     "state_set"
    ],
-   "m365": true,
+   "m365": false,
    "reports": true
   },
   {

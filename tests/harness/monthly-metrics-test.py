@@ -111,5 +111,23 @@ check('cost manager: 4 runs, nothing learned, no PR = a candidate; one with a PR
 check('cost manager: without PRs given, every agent has 0 and the digest still renders', '0 PRs שמוזגו' in '\n'.join(mm.agents_digest(LOGV, COM, '2026-10', set())))
 real_agents = mm.routine_agents()
 check('agents: the real routine files name their agents (step 0)', {'routine-quotes', 'routine-compliance', 'retro', 'routine-researcher'} <= real_agents, real_agents)
+
+# 01/12/2026: conclusions from the runs of tests.yml (one call per 100 runs, not two per commit)
+R = [
+    {'head_branch': 'b1', 'head_sha': 'a', 'created_at': '2026-11-02T10:00:00Z', 'conclusion': 'failure'},
+    {'head_branch': 'b1', 'head_sha': 'b', 'created_at': '2026-11-02T11:00:00Z', 'conclusion': 'failure'},
+    {'head_branch': 'b1', 'head_sha': 'b', 'created_at': '2026-11-02T11:30:00Z', 'conclusion': 'success'},
+    {'head_branch': 'b1', 'head_sha': 'c', 'created_at': '2026-11-02T12:00:00Z', 'conclusion': None},
+    {'head_branch': 'b1', 'head_sha': 'c0', 'created_at': '2026-11-02T09:59:30Z', 'conclusion': 'cancelled'},
+    {'head_branch': 'b1', 'head_sha': 'z', 'created_at': '2026-11-20T12:00:00Z', 'conclusion': 'failure'},
+    {'head_branch': 'b2', 'head_sha': 'd', 'created_at': '2026-11-02T10:30:00Z', 'conclusion': 'success'},
+]
+pr1 = {'head': 'b1', 'created_at': '2026-11-02T09:59:00Z', 'merged_at': '2026-11-02T13:00:00Z'}
+check('runs: per commit, re-run = last result, unfinished and cancelled skipped', mm.conclusions_from_runs(pr1, R) == ['failure', 'success'], mm.conclusions_from_runs(pr1, R))
+check('runs: same branch name after the merge is another PR', 'z' not in str(mm.conclusions_from_runs(pr1, R)) and mm.conclusions_from_runs(pr1, R).count('failure') == 1)
+check('runs: rounds from runs', mm.rounds_until_green(mm.conclusions_from_runs(pr1, R)) == (True, 2))
+check('runs: other branch only', mm.conclusions_from_runs({'head': 'b2', 'created_at': '2026-11-01T00:00:00Z', 'merged_at': '2026-11-03T00:00:00Z'}, R) == ['success'])
+check('runs: no run = empty', mm.conclusions_from_runs({'head': 'none', 'created_at': '', 'merged_at': ''}, R) == [])
+
 print('%d passed, %d failed' % (passed, failed))
 sys.exit(1 if failed else 0)

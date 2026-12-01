@@ -16,7 +16,9 @@ name: Monthly learning metrics
 # 08:03, project-files/routine-compliance.md step 5) opens the PR and merges it.
 on:
   schedule:
-    - cron: '7 4 1 * *'   # the 1st of every month, 07:07 Israel time in summer
+    # 01/12/2026: was 04:07 UTC; on 01/11/2026 GitHub started it only at 11:12, after the
+    # compliance report (06:03 UTC) had already looked for the row. 01:23 leaves almost 5 hours.
+    - cron: '23 1 1 * *'   # the 1st of every month, 03:23 Israel time in winter
   workflow_dispatch:
     inputs:
       month:
