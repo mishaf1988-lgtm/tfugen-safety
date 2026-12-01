@@ -789,7 +789,7 @@ export const COLUMNS = {
   trustee_winners: ['id', 'm', 'u', 'pts'],
   // talk_field reads this week's draft: no trainer signature, no links, no translations.
   // (talk_sign_link, 29/11/2026, is the one op that returns a workers' link: the same permanent link the app gives a
-  // manager, only for a published, signed, complete annual / quality training.)
+  // manager, only for a published, signed, complete annual / quality training, or a published new-worker induction (01/12/2026).)
   toolbox_talks: ['id', 'd', 's', 'kind', 'dept', 'created_by', 'title', 'body'],
   // 23/10/2026 (Michael in the questionnaire: "do it: how many signed the talk"): counts only, per talk and department;
   // no name, ID number, phone, signature or employee number.
@@ -819,7 +819,7 @@ const TALK_HEADING = /^##\s+(.+?)\s*$/;
 // talk_sign_link (29/11/2026, Michael on WhatsApp: "do it: sign link"). Pure: what the assistant sends Michael for one
 // training: the link that opens its editor in the app on the trainer fields (index.html #sign-tbt-<id>; saving there offers
 // to publish), what is still missing before it can be published (the same list as the app's _tbtTypedMissing), and
-// whether the workers' link can be made (published, annual / quality, nothing missing, not closed). { error } or the info.
+// whether the workers' link can be made (published, annual / quality, nothing missing, not closed; or a published induction). { error } or the info.
 export const TALK_SIGN_ID = /^[A-Za-z0-9_-]{3,60}$/;
 // Pure (29/11/2026, fault-alert dev-20261129191501-4133): the assistant copied the id out of the sign link
 // (#sign-tbt-<id>) and sent "tbt-vid-...", so talk_publish answered not_found and talk_sign_link "no such training".
@@ -848,7 +848,11 @@ export function talkSignInfo(r, appUrl) {
   // security review 29/11/2026: published only on the exact status, as talk.js checks (S_PUB); anything else = other.
   const status = r.s === TALK_DRAFT ? 'draft' : r.s !== '\u05e4\u05d5\u05e8\u05e1\u05de\u05d4' ? 'other' : typed && r.closed_at ? 'closed' : 'published';
   const sign_url = appUrl + '/#sign-tbt-' + encodeURIComponent(r.id);
-  return { id: r.id, title: r.title || '', status, typed, missing, sign_url, can_link: status === 'published' && typed && !missing.length };
+  // 01/12/2026 (Michael: "send me the link to the new-worker training, here or to the assistant"): the new-worker induction
+  // (kind=induction, one permanent link and QR at the entrance, opened by HR's password) has no trainer to sign and no
+  // typed fields, so only its status counts: published = the permanent link can be made.
+  const indLink = r.kind === 'induction' && status === 'published';
+  return { id: r.id, title: r.title || '', status, typed, missing, sign_url, can_link: indLink || (status === 'published' && typed && !missing.length) };
 }
 // talk_video_draft (29/11/2026, Michael on WhatsApp: "do it: a refresher training" - a digital annual refresher: the
 // worker opens a link, watches the video, answers up to 5 questions and signs with his ID; the signature goes into
@@ -1922,8 +1926,11 @@ export function idCheckOk(d) { let s = 0; for (let i = 0; i < 9; i++) { const x 
 export const IL_ID_WORD_RE = /\u05ea[\s"'\u05f3\u05f4.]{1,3}\u05d6|\u05d6\u05d4\u05d5\u05ea|\bID\b/;
 export function hasIsraeliId(t) {
   // security review 02/11/2026: "039 337 423" / "039.337.423" are joined, and an 8-digit ID (leading zero dropped) is padded
-  const s = String(t || '').replace(/(\d{3})[ .](\d{3})[ .](\d{3})(?![0-9])/g, '$1$2$3'), re = /(^|[^0-9])(\d{7,8}-?\d)(?![0-9])/g; let m, n = 0;
-  while ((m = re.exec(s))) { const d = m[2].replace('-', '').padStart(9, '0'); if (!/^5/.test(d) && !/^0+$/.test(d) && idCheckOk(d)) n++; }
+  // 01/12/2026 (the assistant, dev-fire): the same number twice is one person, not a list. Two links to one training
+  // (the worker link and the edit link of "vid-20261129") were refused: 20261129 padded passes the check digit and was counted twice
+  const s = String(t || '').replace(/(\d{3})[ .](\d{3})[ .](\d{3})(?![0-9])/g, '$1$2$3'), re = /(^|[^0-9])(\d{7,8}-?\d)(?![0-9])/g, seen = new Set(); let m;
+  while ((m = re.exec(s))) { const d = m[2].replace('-', '').padStart(9, '0'); if (!/^5/.test(d) && !/^0+$/.test(d) && idCheckOk(d)) seen.add(d); }
+  const n = seen.size;
   return n >= 2 || (n === 1 && IL_ID_WORD_RE.test(s));
 }
 export function hasPersonalNo(t) { return hasPassport(t) || hasIsraeliId(t); }
@@ -5418,7 +5425,7 @@ async function routineDbHandle(context) {
       return jsonResp({ ok: true, id: c.id, obj, bytes: r.bytes }, 200, {});
     }
     // talk_sign_link: read only, nothing is written. The workers' link is the permanent one the app shows with its QR
-    // (talk.js op link for PERM_KINDS), made only for a published, signed, complete annual / quality training.
+    // (talk.js op link for PERM_KINDS), made only for a published, signed, complete annual / quality training, or a published induction (01/12/2026).
     if (body.op === 'talk_sign_link') {
       const c = talkSignCheck(body);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
