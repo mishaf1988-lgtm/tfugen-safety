@@ -112,6 +112,16 @@ console.log('\n8. send an invite only on his yes to that question (26/10/2026)')
   const y = fastRoute({ text: 'בצע' }, null, prev), n = fastRoute({ text: 'לא' }, null, prev), q = fastRoute({ text: 'תוסיף גם את נחום' }, null, prev);
   check('"בצע" = send, "לא" = no, a correction = to the assistant', y && y.kind === 'cal_invite' && y.id === 'ab12cd34' && y.yes === true && n && n.kind === 'cal_invite' && n.yes === false && (!q || q.kind !== 'cal_invite'), { y, n, q });
 }
+console.log('\n8b. sign and publish a training only on his tap on that very question (01/12/2026, talk_publish_ask)');
+{
+  const about = 'wa_me | לחתום בשמך? | ref talkpub:ab12cd34 | 2026-12-01';
+  const y = fastRoute({ text: 'בצע', choice: 1 }, about, null), n = fastRoute({ text: 'לא', choice: 2 }, about, null);
+  check('a tap on the question: "בצע" = publish, "לא" = no', y && y.kind === 'talk_pub' && y.id === 'ab12cd34' && y.yes === true && n && n.kind === 'talk_pub' && n.yes === false, { y, n });
+  const bare = fastRoute({ text: 'בצע' }, null, { ref: 'talkpub:ab12cd34', text: 'משהו אחר' });
+  check('a bare "בצע" that only follows it (no tap on it): not a publish', !bare || bare.kind !== 'talk_pub', bare);
+  const other = fastRoute({ text: 'בצע', choice: 1 }, 'wa_me | x | ref calmove:ab12cd34 | 2026-12-01', null);
+  check('a tap on another question: not a publish', !other || other.kind !== 'talk_pub', other);
+}
 console.log('\n9. move an event only on his yes to that question (26/10/2026 retro)');
 {
   const prev = { ref: 'calmove:ab12cd34' };
