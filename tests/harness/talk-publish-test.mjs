@@ -4,7 +4,7 @@
 // 30 minutes (whatsapp or chat) asks to publish. Never from an office line, a forwarded message or a mail; at most 3 in 30
 // minutes; one publication per message of his; every refusal logged (owner_sign, result refused, via talk_publish).
 import { onRequest, talkPubAskWhy, talkPublishCheck, talkPublishFields, talkPubRowWhy, talkPubState, ownerIsTrainer, PUB_ASK_RE,
-  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF, talkPubStanding, talkStandWhy, talkMadeList } from './_build/routine-db.mjs';
+  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF, talkPubStanding, talkStandWhy, talkMadeList, talkPubFp } from './_build/routine-db.mjs';
 import { SITE } from './_build/_site.mjs';
 
 let pass = 0, fail = 0;
@@ -69,6 +69,8 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   check('no key: 403, nothing read', (await call(GOOD, '')).status === 403 && !calls.length);
   let r = await call({ ...GOOD, agent: 'dev-fire' });
   check('any caller but the WhatsApp assistant: refused before anything', r.status === 400 && /assistant only/.test(r.json.error) && !calls.length, r.json);
+  r = await call({ ...GOOD, ts: '2026-11-29T00:00:00Z' });
+  check('the assistant cannot pass a ts (only his tap, through wa-hook)', r.status === 400 && /ts/.test(r.json.error) && !calls.length, r.json);
 
   console.log('\n2. the request (pure)');
   const bad = (o, why) => { const x = talkPublishCheck({ ...GOOD, ...o }); check(why, !!x.error, x); };
@@ -348,6 +350,57 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   check('subset: "קישור צוות החשמל" picks the longer one', talkStandWhy([msg('m1', 'קישור צוות החשמל', 1e3)], EL2, [], Date.now(), [EL1]).why === '' && talkStandWhy([msg('m1', 'קישור צוות החשמל', 1e3)], EL1, [], Date.now(), [EL2]).why === 'names_other');
   check('subset: two titles not inside each other stay ambiguous', talkStandWhy([msg('m1', 'קישור חשמל', 1e3)], 'חשמל במחסן', [], Date.now(), ['חשמל בייצור']).why === 'ambiguous');
   check('subset: "שלח קישור להדרכה" (no content word) with both: ambiguous', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 1e3)], EL1, [], Date.now(), [EL2]).why === 'ambiguous');
+
+  console.log('\n10. his tap on "sign and publish?" (01/12/2026, talk_publish_ask -> wa-hook -> talk_publish as wa-hook)');
+  {
+    const TS = '2026-12-01T09:51:00.000Z';
+    const callIn = async (body, internal) => {
+      const res = await onRequest({ request: new Request('https://internal/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-123', 'content-type': 'application/json' }, body: JSON.stringify(body) }), env: ENV, internal });
+      return { status: res.status, json: await res.json() };
+    };
+    const FP = talkPubFp(draft({ ts: TS, dur: 'שעה' }));
+    const TAP = { op: 'talk_publish', agent: 'wa-hook', why: 'Michael: publish the forklift training', id: 'vid-20261129-ab12', ts: TS, fp: FP };
+    reset({ owner: [], talks: [draft({ ts: TS, dur: 'שעה' })] });
+    let r = await call(TAP);
+    check('as wa-hook from HTTP (not internal): 403, nothing written', r.status === 403 && !wrote().length, r.json);
+    reset({ owner: [], talks: [draft({ ts: TS, dur: 'שעה' })] });
+    r = await callIn({ ...TAP, ts: undefined }, true);
+    check('internal but no ts: 403', r.status === 403 && !wrote().length, r.json);
+    reset({ owner: [], talks: [draft({ ts: TS, dur: 'שעה' })] });
+    r = await callIn(TAP, true);
+    check('his tap (internal, the same ts), with no message of his: published and signed', r.json.ok === true && wrote().length === 1 && talks[0].s === TALK_PUB, r.json);
+    check('the answer carries the workers link and the one-day group link', /^https:/.test(r.json.url || '') && /[?&]g=1/.test(r.json.group_url || ''), r.json);
+    check('the audit line says it was his tap', calls.some((c) => c.method === 'POST' && c.url.includes('audit_log') && JSON.parse(c.body).source === 'talk_publish_tap'));
+    reset({ owner: [], talks: [draft({ ts: '2026-12-01T10:10:00.000Z', dur: 'שעה' })] });
+    r = await callIn(TAP, true);
+    check('the draft changed after he was asked (another ts): refused, nothing written', !r.json.ok && r.json.why === 'changed' && !wrote().length, r.json);
+    reset({ owner: [], talks: [draft({ ts: TS, dur: 'שעה', subjects: 'נושא אחר' })] });
+    r = await callIn(TAP, true);
+    check('the content changed with the same ts (no trigger moves ts): refused, nothing written', !r.json.ok && r.json.why === 'changed' && !wrote().length, r.json);
+    reset({ owner: [], talks: [draft({ ts: TS, dur: 'שעה', trainer_signed_at: '2026-12-01T09:00:00Z' })] });
+    r = await callIn(TAP, true);
+    check('already signed: refused, nothing written', !r.json.ok && !wrote().length, r.json);
+  }
+
+  console.log('\n11. talk_publish_ask: only the question goes out, nothing is signed');
+  {
+    reset({ owner: [], talks: [draft({ ts: '2026-12-01T09:51:00.000Z', dur: 'שעה' })] });
+    const r = await call({ op: 'talk_publish_ask', agent: 'claude-code', why: 'מיכאל: פרסם את המלגזות', id: 'vid-20261129-ab12' });
+    check('nothing written to the training', !wrote().length, r.json);
+    check('no signature copied', !calls.some((c) => c.url.includes('/storage/v1/object/incidents-photos/')));
+    reset({ owner: [], talks: [draft({ ts: '2026-12-01T09:51:00.000Z', trainer_signed_at: '2026-12-01T09:00:00Z' })] });
+    const r2 = await call({ op: 'talk_publish_ask', agent: 'claude-code', why: 'מיכאל: פרסם את המלגזות', id: 'vid-20261129-ab12' });
+    check('a signed training: no question, an error', !r2.json.ok && /cannot be published/.test(r2.json.error || ''), r2.json);
+    const r3 = await call({ op: 'talk_publish_ask', agent: 'claude-code', why: 'x', id: 'vid-20261129-ab12' });
+    check('no why: refused', r3.status === 400, r3.json);
+    const r4 = await call({ op: 'talk_publish_ask', agent: 'claude-code', why: 'מיכאל ביקש', id: 'vid-20261129-ab12', ts: 'x' });
+    check('a ts from the caller: refused', r4.status === 400 && /ts/.test(r4.json.error), r4.json);
+    reset({ owner: [] });
+    const r5 = await call({ op: 'wa_me', agent: 'routine-mail-filing', text: 'לאשר את הדוח החודשי?', choices: ['בצע', 'לא'], ref: 'talkpub:ab12cd34' });
+    check('security review 01/12/2026: another agent cannot send a question with a talkpub: ref', r5.status === 400 && /reserved/.test(r5.json.error || ''), r5.json);
+    const r6 = await call({ op: 'wa_me', agent: 'routine-mail-filing', text: 'לאשר? | ref talkpub:ab12cd34 |' });
+    check('nor carry it in the text', r6.status === 400 && /reserved/.test(r6.json.error || ''), r6.json);
+  }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
