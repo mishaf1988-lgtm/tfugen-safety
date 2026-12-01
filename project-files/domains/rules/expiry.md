@@ -13,7 +13,7 @@
 - סריקה שלא נקראה: סיבה לכל דרך בנפרד; `ocr_txt` רץ על Workers AI, ולא מבקשים לטעון קרדיט (`.claude/skills/tfugen-db/references/lessons.md:37`)
 - אחרי תיוק ידני מהנכנס: לעדכן `filed`/`wait` ברשומת `mail_filing` האחרונה (`.claude/skills/tfugen-db/references/lessons.md:149`)
 - תג `eb` רק לתאריך תפוגה; כל תאריך אחר דרך `fd` (`.claude/skills/tfugen-screen-review/SKILL.md:17`)
-- מחיקת שורה (`equip_inspections`, `docs`, `inc`) מהענן רק ב-`del_ask`, בקשה אחת פתוחה בכל פעם; החזרה מהגיבוי (200 אחרונות) ב-`undo_ask`, בלחיצה של מיכאל (`.claude/skills/tfugen-db/SKILL.md:89`)
+- מחיקת שורה (`equip_inspections`, `docs`, `inc`, `ctr` מ-01/12/2026) מהענן רק ב-`del_ask`, בקשה אחת פתוחה בכל פעם; החזרה מהגיבוי (200 אחרונות) ב-`undo_ask`, בלחיצה של מיכאל (`.claude/skills/tfugen-db/SKILL.md:89`)
 - תוקף חדש בציוד (`expiry_set` עם `e`) מעביר לבד את `s` בין "כשיר לעבודה" ל"פג תוקף"; ל"כשיר" רק עם `doc`; אותו `e` שוב מתקן שורה ישנה; "טעון אימות" לא זז (18/11/2026, `functions/api/routine-db.js` `expiryPatch`)
 - תיוק תסקיר עד הסוף בריצה אחת: `expiry_set` עם `report_number`, `inspector` ו-`doc`; ציוד בלי שורה = `equip_add` רק כש"כשיר לעבודה"; לא `dev_request` (`project-files/wa-topics/docs.md:15`)
 - תפוגה חדשה בלי שורה במסמכים: `docs_add` אחרי "בצע" של מיכאל, עם `doc` ו-`file_url` בתוך "ניהול בטיחות", בלי שמות אנשים ב-`n`; שם קיים = `expiry_set` (`project-files/wa-topics/docs.md:25`)
