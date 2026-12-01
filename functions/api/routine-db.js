@@ -1296,9 +1296,14 @@ export function taskDoneCheck(b) {
   if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return { error: 'bad id' };
   return { id };
 }
+// security review 01/12/2026: the old notes stay as they are (no cut, no cleaning); only the added part is cleaned.
+// TASK_DONE_MARK tells the accident close gate in the app (_incCloseTasks) that an agent, not a person, closed it.
+export const TASK_DONE_MARK = '[task_done]';
 export function taskDoneNotes(prev, b, today) {
-  const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>]/g, ' ').trim();
-  return (clean(prev).slice(0, 600) + ' | ' + b.agent + ' ' + today + ' ' + TASK_DONE + ': ' + clean(b.why).slice(0, 200)).replace(/^ \| /, '');
+  const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>\[\]]/g, ' ').trim();
+  const add = TASK_DONE_MARK + ' ' + b.agent + ' ' + today + ' ' + TASK_DONE + ': ' + clean(b.why).slice(0, 200);
+  const p = String(prev === null || prev === undefined ? '' : prev);
+  return p.trim() ? p + ' | ' + add : add;
 }
 export const EXPIRY_TABLES = {
   docs: { note: 'nt', extra: 's' },
@@ -5207,7 +5212,7 @@ async function routineDbHandle(context) {
       if (!tw || !tw.written) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
       const st = t0.status === null || t0.status === undefined ? 'status=is.null' : 'status=eq.' + encodeURIComponent(t0.status);
       const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st, {
-        method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ status: TASK_DONE, notes: taskDoneNotes(t0.notes, body, today) }), signal: tmo(SB_MS),
+        method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ status: TASK_DONE, closed_date: today, notes: taskDoneNotes(t0.notes, body, today) }), signal: tmo(SB_MS),
       });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
       const after = await w.json();

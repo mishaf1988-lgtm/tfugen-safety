@@ -2509,7 +2509,7 @@ const callIn = async (body) => {
     const A = { op: 'task_done', agent: 'routine-wa-assistant', why: 'Michael: close both (01/12/2026)', id: 'tsk-a1' };
     let x = await call(A);
     const t = rows.tasks[0];
-    check('task_done: an open task becomes done, the old notes kept and the reason appended', x.json.ok && x.json.changed === true && t.status === DONE && /^old \| routine-wa-assistant \d{4}-\d\d-\d\d /.test(t.notes) && /close both/.test(t.notes) && Object.keys(t).sort().join() === 'id,notes,status,title', x.json);
+    check('task_done: an open task becomes done, the old notes kept and the reason appended', x.json.ok && x.json.changed === true && t.status === DONE && /^old \| \[task_done\] routine-wa-assistant \d{4}-\d\d-\d\d /.test(t.notes) && /close both/.test(t.notes) && /^\d{4}-\d\d-\d\d$/.test(t.closed_date) && Object.keys(t).sort().join() === 'closed_date,id,notes,status,title', x.json);
     x = await call(A);
     check('task_done: a task already done = ok, changed false, nothing written', x.json.ok && x.json.changed === false && x.json.status === DONE, x.json);
     x = await call({ ...A, id: 'tsk-b2' });
@@ -2519,6 +2519,8 @@ const callIn = async (body) => {
     check('task_done: an extra field (status, assignee, title), no why, a bad id or agent = refused',
       (await call({ ...A, status: CANC })).status === 400 && (await call({ ...A, assignee: 'y' })).status === 400 && (await call({ ...A, why: '' })).status === 400
       && (await call({ ...A, id: 'a&b=c' })).status === 400 && (await call({ ...A, agent: 'Bad Agent' })).status === 400 && !!taskDoneCheck({ ...A, id: '' }).error);
+    const longOld = 'line one\nline two ' + 'x'.repeat(900);
+    check('task_done: long notes with line breaks Michael wrote are kept whole (security review 01/12/2026)', taskDoneNotes(longOld, { agent: 'x1', why: 'reason' }, '2026-12-01').startsWith(longOld + ' | [task_done] x1'));
     check('task_done: hidden direction characters and tags are cleaned from the reason', !/[‮<]/.test(taskDoneNotes('a', { agent: 'x1', why: 'b‮c<d' }, '2026-12-01')));
     rows.tasks.push({ id: 'tsk-c3', status: OPEN, title: 'y', notes: '' });
     state.task_done_day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) + ':' + TASK_DONE_MAX;
