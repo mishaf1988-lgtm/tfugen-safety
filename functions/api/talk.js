@@ -1548,17 +1548,31 @@ export async function file0801(env, talk, reads, nowMs) {
 // is signed alone on a phone, with no manager closing it. After every signature its form 08.01 is built here, filed
 // (the previous copy goes to the trash folder, as on a close) and mailed. form_at is not set: the training stays open.
 export const isDigital = (talk) => !!talk && TYPED_KINDS.indexOf(talk.kind) >= 0 && !!talk.video_url;
+// Security review 01/12/2026: the sign request already made its own calls out, so the cap is lower than a close's
+// (F0801_SERVER_MAX); a closed training is not filed again; and when a signature arrived while this form was being built,
+// this (older) form is not filed: the newer signature's own job files the fuller one, never the other way round.
+export const F0801_DIGITAL_MAX = 12;
+async function readsOf(env, id) {
+  const rr = await fetch(SB + '/rest/v1/toolbox_reads?talk_id=eq.' + id + '&select=id,emp_name,dept,id_no,sig_url,read_at&order=read_at.asc', { headers: sbH(env) });
+  if (!rr.ok) return null;
+  const reads = await rr.json();
+  return Array.isArray(reads) ? reads : null;
+}
 export async function fileDigital0801(env, talkId, nowMs) {
   const id = encodeURIComponent(String(talkId || ''));
-  const rr = await fetch(SB + '/rest/v1/toolbox_reads?talk_id=eq.' + id + '&select=id,emp_name,dept,id_no,sig_url,read_at&order=read_at.asc', { headers: sbH(env) });
-  if (!rr.ok) return { error: 'reads ' + rr.status };
-  const reads = await rr.json();
-  if (!Array.isArray(reads) || !reads.length) return { error: 'no signatures' };
-  if (reads.length > F0801_SERVER_MAX) return { error: F0801_BIG_MSG };
+  const reads = await readsOf(env, id);
+  if (!reads) return { error: 'reads' };
+  if (!reads.length) return { error: 'no signatures' };
+  if (reads.length > F0801_DIGITAL_MAX) return { error: F0801_BIG_MSG };
   const full = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&select=*', { headers: sbH(env) });
   const t = full.ok ? ((await full.json()) || [])[0] : null;
   if (!t || !isDigital(t) || t.s !== S_PUB) return { error: 'not a published digital training' };
-  return file0801(env, t, reads, nowMs);
+  if (isClosed(t)) return { error: 'closed' };
+  const sg = await sigsOf(env, t, reads);
+  const html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig);
+  const again = await readsOf(env, id);
+  if (again && again.length > reads.length) return { error: 'newer signature', skipped: true };
+  return fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs);
 }
 // File and mail a finished form 08.01 (built here, or in the manager's browser): a handful of calls out.
 export async function fileForm0801(env, talk, hb, n, miss, nowMs) {

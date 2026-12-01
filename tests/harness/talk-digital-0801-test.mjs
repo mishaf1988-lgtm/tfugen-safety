@@ -3,7 +3,7 @@
 // An annual / quality training with a video is signed alone on a phone, with no manager to close it: after each
 // signature the server builds the form, files it and mails it (talk.js fileDigital0801). Not for a training with no
 // video, not for a weekly talk, not for a closed one; routine-db talk_file0801 does the same on request.
-import { onRequest, makeTalkToken, isDigital, fileDigital0801, F0801_SERVER_MAX, F0801_BIG_MSG } from './_build/talk.mjs';
+import { onRequest, makeTalkToken, isDigital, fileDigital0801, F0801_DIGITAL_MAX, F0801_BIG_MSG } from './_build/talk.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -59,10 +59,19 @@ const post = async (id) => { const k = await makeTalkToken(ENV, id); const fd = 
   console.log('\n3. fileDigital0801 on request');
   w.reads = [];
   check('no signatures: an error, nothing filed', (await fileDigital0801(ENV, 'a1')).error === 'no signatures');
-  w.reads = Array.from({ length: F0801_SERVER_MAX + 1 }, (_, i) => ({ id: 'r' + i, emp_name: 'x', sig_url: null, read_at: '2026-12-01T08:00:00Z' }));
-  check('more than ' + F0801_SERVER_MAX + ' signers: the clear message, not a form with blank signatures', (await fileDigital0801(ENV, 'a1')).error === F0801_BIG_MSG);
+  w.reads = Array.from({ length: F0801_DIGITAL_MAX + 1 }, (_, i) => ({ id: 'r' + i, emp_name: 'x', sig_url: null, read_at: '2026-12-01T08:00:00Z' }));
+  check('more than ' + F0801_DIGITAL_MAX + ' signers: the clear message, not a form with blank signatures', (await fileDigital0801(ENV, 'a1')).error === F0801_BIG_MSG);
   w.reads = [{ id: 'r1', emp_name: 'x', sig_url: null, read_at: '2026-12-01T08:00:00Z' }];
   check('a draft: refused', /not a published digital training/.test((await fileDigital0801(ENV, 'd1')).error || ''));
+  check('a closed training: not filed again (security review 01/12/2026)', (await fileDigital0801(ENV, 'c1')).error === 'closed');
+  check('the cap is below the close\'s 20: the sign request made its own calls out', F0801_DIGITAL_MAX < 20);
+  { // a signature arrived while this form was built: this older form is not filed
+    const one = [{ id: 'r1', emp_name: 'x', sig_url: null, read_at: '2026-12-01T08:00:00Z' }], two = one.concat([{ id: 'r2', emp_name: 'y', sig_url: null, read_at: '2026-12-01T08:00:05Z' }]);
+    let calls = 0; const orig = globalThis.fetch;
+    globalThis.fetch = async (u, i) => { if (/select=id,emp_name,dept,id_no,sig_url,read_at/.test(String(u))) { calls++; return new Response(JSON.stringify(calls === 1 ? one : two), { status: 200 }); } return orig(u, i); };
+    const o = await fileDigital0801(ENV, 'a1'); globalThis.fetch = orig;
+    check('a newer signature came in: the older form is skipped, the newer job files the fuller one', o.skipped === true && o.error === 'newer signature', o);
+  }
   check('no video: refused', /not a published digital training/.test((await fileDigital0801(ENV, 'a2')).error || ''));
   w.graph = 0;
   let threw = null; try { await fileDigital0801(ENV, 'a1'); } catch (e) { threw = e; }
