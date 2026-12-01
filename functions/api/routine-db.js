@@ -1051,10 +1051,17 @@ export const PUB_ASK_RE = { test: (t) => pubAskIs(t) };
 const PUB_FILLER = ['\u05d4\u05d3\u05e8\u05db\u05d4', '\u05d4\u05d3\u05e8\u05db\u05ea', '\u05d4\u05d3\u05e8\u05db\u05d5\u05ea', '\u05e8\u05e2\u05e0\u05d5\u05df', '\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', '\u05e9\u05e0\u05ea\u05d9', '\u05e9\u05e0\u05ea\u05d9\u05ea', '\u05d0\u05d9\u05db\u05d5\u05ea', '\u05d8\u05d9\u05d5\u05d8\u05d4', '\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd', '\u05d0\u05ea\u05d4', '\u05d0\u05d5\u05ea\u05d4', '\u05d0\u05d5\u05ea\u05d5', '\u05d0\u05d5\u05ea\u05df', '\u05d0\u05d5\u05ea\u05dd', '\u05e2\u05db\u05e9\u05d9\u05d5', '\u05de\u05e2\u05db\u05e9\u05d9\u05d5', '\u05d1\u05d1\u05e7\u05e9\u05d4', '\u05d1\u05e9\u05de\u05d9', '\u05ea\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d5\u05dd', '\u05dc\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d9\u05de\u05d4', '\u05de\u05d3\u05e8\u05d9\u05da', '\u05db\u05de\u05d3\u05e8\u05d9\u05da', '\u05e9\u05dc\u05d4', '\u05e9\u05dc\u05d5', '\u05e9\u05dc\u05da', '\u05e9\u05dc\u05e0\u05d5', '\u05d6\u05d0\u05ea', '\u05d4\u05d6\u05d0\u05ea', '\u05d4\u05d6\u05d5', '\u05d4\u05d6\u05d4', '\u05d9\u05d5\u05dd', '\u05d4\u05d9\u05d5\u05dd', '\u05d9\u05d0\u05dc\u05dc\u05d4', '\u05ea\u05d5\u05d3\u05d4', '\u05db\u05d1\u05e8', '\u05d0\u05d7\u05d9', '\u05e1\u05d1\u05d1\u05d4', '\u05d1\u05e9\u05d1\u05d9\u05dc\u05d9', '\u05e9\u05d4\u05db\u05e0\u05ea', '\u05e9\u05d4\u05db\u05e0\u05d5', '\u05e9\u05d1\u05e0\u05d9\u05ea', '\u05e9\u05d9\u05e6\u05e8\u05ea', '\u05e9\u05e9\u05dc\u05d7\u05ea', '\u05d2\u05dd', '\u05d0\u05d5\u05e7\u05d9\u05d9', '\u05d0\u05d5\u05e7\u05d9', '\u05d8\u05d5\u05d1', '\u05de\u05e2\u05d5\u05dc\u05d4'];
 // Pure: the content words of a text (Hebrew of 3+ letters with and without one prefix letter; latin letters and digits of
 // any length, so "5S" counts), fillers and publish words left out.
+// The LAST word may be a filler cut short (dev-20261201075040-wpzn, 01/12/2026: his reply button "\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d3\u05e8\u05db\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5"
+// was cut from "...\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea" and refused names_other): 4+ letters, as written (no prefix letter taken off), that are a filler missing one or two last letters
+// are left out too (security review: "\u05dc\u05e2\u05d5\u05d1\u05d3" would have become a cut "\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd").
+// Only the last word, since a label is cut only at its end; a word inside the text still counts as written.
+const pubCut = (x) => x.length >= 4 && /^[\u05d0-\u05ea]+$/.test(x) && PUB_FILLER.some((f) => f.length > x.length && f.length - x.length <= 2 && f.indexOf(x) === 0);
 export function pubContent(t) {
-  return pubWords(t).filter((w) => /[a-z0-9]/.test(w) || w.length >= 3)
+  const all = pubWords(t);
+  return all.filter((w) => /[a-z0-9]/.test(w) || w.length >= 3)
     .map((w) => (/^[\u05d4\u05d5\u05dc\u05d1\u05de\u05e9][\u05d0-\u05ea]{3,}$/.test(w) ? [w, w.slice(1)] : [w]))
-    .filter((v) => !v.some((x) => PUB_FILLER.indexOf(x) >= 0 || PUB_WORD_RE.test(x)));
+    .filter((v) => !v.some((x) => PUB_FILLER.indexOf(x) >= 0 || PUB_WORD_RE.test(x)))
+    .filter((v) => !(v[0] === all[all.length - 1] && pubCut(v[0])));
 }
 // Pure: { ask, why } as signAskWhy, for publishing. rows = his owner_in / owner_react rows of the window (any order);
 // title = the training asked for; used = ask ids that published already; others = the titles of the OTHER drafts waiting
