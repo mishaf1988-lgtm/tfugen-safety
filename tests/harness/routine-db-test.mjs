@@ -578,7 +578,7 @@ const callIn = async (body) => {
     // 15/11/2026: ctr_revoke, link_v + 1 on one contractor talk (security review: close a leaked new-worker link); ctr-link-test.mjs
     // 13/11/2026: invoice_set, an update of the given fields of one ledger row (Michael: "do it: an invoice ledger"); invoice-ledger-test.mjs
     // 29/11/2026: talk_publish, one annual / quality draft to published with Michael's trainer signature, only on his own ask
-    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs)', dels.length === 1 && patches.length === 12 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
+    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status)', dels.length === 1 && patches.length === 13 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
   }
 
   console.log('\n4b. agent_report: append-only run log');
@@ -2498,6 +2498,33 @@ const callIn = async (body) => {
     check('equip_add: no doc, a future d, e before d or past 6 years, a bad report number, a file outside the drive, a lower-case code, or an extra field (s, id) = refused',
       [{ doc: '' }, { d: ['2026-10-25'] }, { file_url: FILE_URL_PREFIX + 'Documents/other/x.pdf' }, { file_url: equipFilePrefix() + 'a/../../x.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e/%2E%2E/x.pdf' }, { file_url: equipFilePrefix() + 'a/%zz.pdf' }, { file_url: equipFilePrefix() + 'a/%0a.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e%20/x.pdf' }, { file_url: equipFilePrefix() + 'a/x%E2%80%AE.pdf' }, { file_url: equipFilePrefix() + 'a./x.pdf' }, { file_url: equipFilePrefix() + 'a/x.docx' }, { d: '2026-11-01' }, { e: '2026-10-01' }, { e: '2033-01-01' }, { report_number: '186003' }, { file_url: 'https://evil.example/x.pdf' }, { code: 'chain' }, { n: 'x' }].every((o) => !!equipAddRow({ ...A, ...o }, T, 'abcdef123456').error)
       && !equipAddRow(A, T, 'abcdef123456').error && (await call({ ...A, s: 'x' })).status === 400 && (await call({ ...A, id: 'mine' })).status === 400 && rows.equip_inspections.length === 2);
+    rows = {};
+  }
+
+  console.log('\n4f3e. task_done: the assistant closes a task Michael said is done (01/12/2026, "סגור את שתיהן")');
+  {
+    const { taskDoneCheck, taskDoneNotes, TASK_DONE_MAX } = await import('./_build/routine-db.mjs');
+    const OPEN = 'פתוח', DONE = 'הושלם', CANC = 'בוטל';
+    rows = { tasks: [{ id: 'tsk-a1', status: OPEN, title: 'form 16', notes: 'old' }, { id: 'tsk-b2', status: CANC, title: 'x', notes: '' }] };
+    const A = { op: 'task_done', agent: 'routine-wa-assistant', why: 'Michael: close both (01/12/2026)', id: 'tsk-a1' };
+    let x = await call(A);
+    const t = rows.tasks[0];
+    check('task_done: an open task becomes done, the old notes kept and the reason appended', x.json.ok && x.json.changed === true && t.status === DONE && /^old \| routine-wa-assistant \d{4}-\d\d-\d\d /.test(t.notes) && /close both/.test(t.notes) && Object.keys(t).sort().join() === 'id,notes,status,title', x.json);
+    x = await call(A);
+    check('task_done: a task already done = ok, changed false, nothing written', x.json.ok && x.json.changed === false && x.json.status === DONE, x.json);
+    x = await call({ ...A, id: 'tsk-b2' });
+    check('task_done: a cancelled task stays cancelled (never turned into done)', x.json.ok && x.json.changed === false && rows.tasks[1].status === CANC, x.json);
+    x = await call({ ...A, id: 'tsk-none' });
+    check('task_done: an unknown id = not found', x.json.ok === false && x.json.error === 'task not found', x.json);
+    check('task_done: an extra field (status, assignee, title), no why, a bad id or agent = refused',
+      (await call({ ...A, status: CANC })).status === 400 && (await call({ ...A, assignee: 'y' })).status === 400 && (await call({ ...A, why: '' })).status === 400
+      && (await call({ ...A, id: 'a&b=c' })).status === 400 && (await call({ ...A, agent: 'Bad Agent' })).status === 400 && !!taskDoneCheck({ ...A, id: '' }).error);
+    check('task_done: hidden direction characters and tags are cleaned from the reason', !/[‮<]/.test(taskDoneNotes('a', { agent: 'x1', why: 'b‮c<d' }, '2026-12-01')));
+    rows.tasks.push({ id: 'tsk-c3', status: OPEN, title: 'y', notes: '' });
+    state.task_done_day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) + ':' + TASK_DONE_MAX;
+    x = await call({ ...A, id: 'tsk-c3' });
+    check('task_done: at most ' + TASK_DONE_MAX + ' a day for all agents', x.json.ok === false && /max/.test(x.json.error) && rows.tasks[2].status === OPEN, x.json);
+    delete state.task_done_day;
     rows = {};
   }
 

@@ -1283,6 +1283,23 @@ export function taskAddCheck(b, today) {
   const notes = (clean(b.notes).slice(0, 300) + ' | ' + b.agent + ' ' + today + ': ' + clean(b.why).slice(0, 200)).replace(/^ \| /, '');
   return { row: { title, due, assignee: null, status: TASK_OPEN, priority: TASK_NORMAL, source_table: String(b.source_table), source_id: sid, notes } };
 }
+// task_done (01/12/2026, Michael to the assistant: "\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05e9\u05ea\u05d9\u05d4\u05df", two tasks from the monthly compliance report): the assistant had no
+// tool to close a row of tasks. One row by id, only open -> done (never reopen, never cancel, no other field), the status read
+// in the same PATCH filter so a row Michael changed in the app meanwhile is not overwritten, the reason appended to notes,
+// at most TASK_DONE_MAX a day for all agents. Only on Michael's own word (wa-topics/ops.md), like task_add.
+export const TASK_DONE_MAX = 10, TASK_DONE_KEY = 'task_done_day', TASK_DONE = '\u05d4\u05d5\u05e9\u05dc\u05dd', TASK_CLOSED = ['\u05d4\u05d5\u05e9\u05dc\u05dd', '\u05d1\u05d5\u05d8\u05dc'];
+export function taskDoneCheck(b) {
+  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  if (String(b.why || '').trim().length < 5) return { error: 'why required' };
+  const id = String(b.id === undefined || b.id === null ? '' : b.id);
+  if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return { error: 'bad id' };
+  return { id };
+}
+export function taskDoneNotes(prev, b, today) {
+  const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>]/g, ' ').trim();
+  return (clean(prev).slice(0, 600) + ' | ' + b.agent + ' ' + today + ' ' + TASK_DONE + ': ' + clean(b.why).slice(0, 200)).replace(/^ \| /, '');
+}
 export const EXPIRY_TABLES = {
   docs: { note: 'nt', extra: 's' },
   equip_inspections: { note: 'notes', extra: 'd' },
@@ -5173,6 +5190,29 @@ async function routineDbHandle(context) {
         body: JSON.stringify([Object.assign({ id, ts: new Date().toISOString() }, r)]), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       return jsonResp({ ok: true, added: true, id }, 200, {});
+    }
+    if (body.op === 'task_done') {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const c = taskDoneCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const g = await fetch(url + '/rest/v1/tasks?select=id,status,title,notes&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
+      const cur = g.ok ? await g.json() : null;
+      if (!Array.isArray(cur)) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
+      if (cur.length !== 1) return jsonResp({ ok: false, error: 'task not found' }, 200, {});
+      const t0 = cur[0];
+      if (TASK_CLOSED.indexOf(t0.status) >= 0) return jsonResp({ ok: true, changed: false, status: t0.status, title: t0.title }, 200, {});
+      let capped = false;
+      const tw = await stateCas(url, h, TASK_DONE_KEY, (v) => { const n = hazProbeCount(v, today); if (n >= TASK_DONE_MAX) { capped = true; return { write: false }; } return { value: today + ':' + (n + 1) }; }, () => tmo(SB_MS)).catch(() => null);
+      if (capped) return jsonResp({ ok: false, error: 'max ' + TASK_DONE_MAX + ' closed tasks a day' }, 200, {});
+      if (!tw || !tw.written) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
+      const st = t0.status === null || t0.status === undefined ? 'status=is.null' : 'status=eq.' + encodeURIComponent(t0.status);
+      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st, {
+        method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ status: TASK_DONE, notes: taskDoneNotes(t0.notes, body, today) }), signal: tmo(SB_MS),
+      });
+      if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
+      const after = await w.json();
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
+      return jsonResp({ ok: true, changed: true, id: c.id, title: t0.title, status: TASK_DONE }, 200, {});
     }
     if (body.op === 'expiry_set') {
       const t = EXPIRY_TABLES[body.table];
