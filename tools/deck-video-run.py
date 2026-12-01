@@ -28,15 +28,17 @@ DAY = '2026-11-20'   # the file name date: the day Michael asked for the videos
 MAX = 8 * 1024 * 1024
 # 30/11/2026: electric and forklift first (their wide copies are in use), and boiler, confined and induction joined so
 # their wide copies are built too (height stays out: its composition was written by hand, kind "ladder").
-QUEUE = ['electric', 'forklift', 'nh3', 'hotwork', 'hazmat', 'emergency', 'machines', 'manual', 'ppe-noise',
+QUEUE = ['forklift-safety', 'electric', 'forklift', 'nh3', 'hotwork', 'hazmat', 'emergency', 'machines', 'manual', 'ppe-noise',
          'contractors', 'managers', 'trustees', 'cleaning', 'coldrooms', 'hotoil', 'environment', 'lab', 'yard',
          'boiler', 'confined', 'induction', 'electric-safety']
 WIDE_PER_RUN = 3   # wide copies of older videos a run (each is a render of 5-15 minutes)
 # The file name after "סרטון הדרכה - ": the cover title up to ':' unless named here.
 # 01/12/2026 (Michael: the electrician's video "is built on questions, not as a safety training"): electric-safety is the
 # same topics as electric, written as teaching, plus the plant's risks; its file carries the day it was made.
-DAYS = {'electric-safety': '2026-12-01'}
-NAMES = {'electric-safety': 'בטיחות בחשמל וסיכוני המפעל', 'nh3': 'אמוניה', 'hotwork': 'עבודה באש', 'forklift': 'מלגזה', 'machines': 'מכונה עובדת, לא מכניסים יד',
+# forklift-safety (01/12/2026, Michael: the forklift drivers' video "in the same form", mostly safety and not what happens in the plant):
+# the same facts as forklift, written as teaching, the plant's cases only as a few examples.
+DAYS = {'electric-safety': '2026-12-01', 'forklift-safety': '2026-12-01'}
+NAMES = {'electric-safety': 'בטיחות בחשמל וסיכוני המפעל', 'forklift-safety': 'נהיגה בטוחה במלגזה, הכללים והחוק', 'nh3': 'אמוניה', 'hotwork': 'עבודה באש', 'forklift': 'מלגזה', 'machines': 'מכונה עובדת, לא מכניסים יד',
          'boiler': 'מפעילי דודי קיטור', 'induction': 'קליטת עובד חדש'}
 
 
