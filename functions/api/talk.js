@@ -1529,7 +1529,7 @@ export async function form0801Upload(env, request) {
   if (!/^<!doctype html>/i.test(head) || head.indexOf('<title>08.01</title>') < 0) return jsonResp({ error: 'not a form 08.01' }, 400, cors);
   const [tr, rr] = await Promise.all([
     fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(id) + '&select=*', { headers: sbH(env) }),
-    fetch(SB + '/rest/v1/toolbox_reads?talk_id=eq.' + encodeURIComponent(id) + '&select=id', { headers: sbH(env) }),
+    fetch(SB + '/rest/v1/toolbox_reads?talk_id=eq.' + encodeURIComponent(id) + '&select=id,emp_name&order=read_at.asc', { headers: sbH(env) }),
   ]);
   const t = tr.ok ? ((await tr.json()) || [])[0] : null;
   if (!t) return jsonResp({ error: 'not found' }, 404, cors);
@@ -1537,7 +1537,7 @@ export async function form0801Upload(env, request) {
   if (!Array.isArray(reads)) return jsonResp({ error: 'reads' }, 502, cors);
   if (!reads.length) return jsonResp({ error: 'no signatures yet' }, 409, cors);
   try {
-    const out = await fileForm0801(env, t, hb, reads.length, miss);
+    const out = await fileForm0801(env, t, hb, reads.length, miss, undefined, reads.map((x) => x.emp_name));
     const at = new Date().toISOString();
     const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(t.id), { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: at }) }).catch(() => null);
     return jsonResp(Object.assign({ ok: true, form_at: p && p.ok ? at : null }, out), 200, cors);
@@ -1555,7 +1555,7 @@ async function sigsOf(env, talk, reads) {
 export async function file0801(env, talk, reads, nowMs) {
   const s = await sigsOf(env, talk, reads);
   const html = form0801Html(talk, reads, (x) => s.sigs[x.id], s.trSig);
-  return fileForm0801(env, talk, new TextEncoder().encode(html), reads.length, s.miss, nowMs);
+  return fileForm0801(env, talk, new TextEncoder().encode(html), reads.length, s.miss, nowMs, reads.map((x) => x.emp_name));
 }
 // A digital training (01/12/2026, Michael after signing the electricians' video training: "I did not get a mail with the
 // form, and it was not filed"; in the questionnaire: "both filing and mail"): an annual / quality training with a video
@@ -1586,15 +1586,23 @@ export async function fileDigital0801(env, talkId, nowMs) {
   const html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig);
   const again = await readsOf(env, id);
   if (again && again.length > reads.length) return { error: 'newer signature', skipped: true };
-  return fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs);
+  return fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name));
 }
 // File and mail a finished form 08.01 (built here, or in the manager's browser): a handful of calls out.
-export async function fileForm0801(env, talk, hb, n, miss, nowMs) {
+// The file name of a filed form 08.01: <DD-MM-YYYY> - <title> - 08.01. A new worker's field training (01/12/2026, Michael in
+// the questionnaire: "do it: the worker's name in the file name") adds who signed: one or two names, or the first and how many more.
+export function f0801Base(talk, day, names) {
+  const head = (talk.d || day).split('-').reverse().join('-') + ' - ' + fileSafe(talk.title || '08.01');
+  const nm = talk.kind === KIND_FIELD && Array.isArray(names) ? names.map((x) => fileSafe(x)).filter(Boolean) : [];
+  const who = !nm.length ? '' : nm.length <= 2 ? nm.join(' \u05d5') : nm[0] + ' \u05d5\u05e2\u05d5\u05d3 ' + (nm.length - 1);
+  return (head + (who ? ' - ' + who : '')).substring(0, 150) + ' - 08.01';
+}
+export async function fileForm0801(env, talk, hb, n, miss, nowMs, names) {
   const out = { pdf: false, url: null, name: null, mailed: false, n, miss: miss || 0 };
   const od = await accessToken(env);
   const now = new Date(nowMs || Date.now());
   const day = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
-  const base = (talk.d || day).split('-').reverse().join('-') + ' - ' + fileSafe(talk.title || '08.01') + ' - 08.01';
+  const base = f0801Base(talk, day, names);
   let bytes = hb, name = base + '.html', type = 'text/html';
   try {
     await putFile(od.token, F0801_SRC, base + '.html', hb, 'text/html; charset=utf-8');
