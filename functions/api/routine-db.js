@@ -1472,6 +1472,51 @@ export function incAddRow(b, today, rand, known) {
     dept, dept_group: known[dept], reported: b.reported === true, src: short(b.src === undefined ? 'Claude (' + b.agent + '), ' + ddmm(today) : b.src, 200) };
   return { row };
 }
+// inc_reported and task_close (01/12/2026, dev request of the assistant: the Ministry of Labour receipt of the 20/10/2026
+// accident was found and already filed in the worker's folder, and the assistant had no op to mark the inc row reported
+// or to close the task that waited for the receipt). inc_reported: reported only goes false -> true, and the receipt
+// (a file under the accidents folder, checked on the drive) is linked to the row in item_links. Pure: { row } or { error }.
+export function incReportedCheck(b) {
+  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id', 'file_url', 'title'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  if (['why', 'id', 'file_url', 'title'].some((k) => b[k] !== undefined && typeof b[k] !== 'string')) return { error: 'fields are text' };
+  if (short(b.why, 300).length < 5) return { error: 'why required (where the receipt came from)' };
+  const id = String(b.id || '');
+  if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return { error: 'bad id' };
+  const file = String(b.file_url || '');
+  if (!file.startsWith(incFilePrefix()) || file.length > 600 || /[\t\r\n\f\v"'<>\x00-\x1f]/.test(file) || /\/\.\.?\//.test(file) || linkPathBad(file)) return { error: 'file_url: the receipt file under ' + incFilePrefix() };
+  const l = linkRow({ agent: b.agent, table: 'inc', id, rel: 'report', ref: file, title: b.title });
+  if (l.error) return { error: l.error };
+  return { id, file, link: l.row };
+}
+// task_close: an open task goes to done, with the day it was done (not in the future) and the reason appended to its notes,
+// at most TASK_CLOSE_MAX a day for all agents. A cancelled task is not reopened as done. Pure: { patch } or { error }.
+export function incReceiptInFolder(file, folder) {
+  const f = String(folder || '').replace(/\/+$/, '');
+  return f.length > 0 && f.startsWith(incFilePrefix()) && String(file || '').startsWith(f + '/');
+}
+export const TASK_DONE = '\u05d4\u05d5\u05e9\u05dc\u05dd', TASK_CANCELLED = '\u05d1\u05d5\u05d8\u05dc', TASK_CLOSE_MAX = 10, TASK_CLOSE_KEY = 'task_close_day';
+export function taskCloseCheck(b, today) {
+  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id', 'closed_date'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  if (['why', 'id', 'closed_date'].some((k) => b[k] !== undefined && typeof b[k] !== 'string')) return { error: 'fields are text' };
+  const why = String(b.why || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (why.length < 5) return { error: 'why required (what shows the task is done)' };
+  const id = String(b.id || '');
+  if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return { error: 'bad id' };
+  const cd = b.closed_date === undefined ? today : b.closed_date;
+  if (!isDay(cd) || cd > today || cd < '2026-01-01') return { error: 'closed_date: YYYY-MM-DD, this year or last, not in the future' };
+  return { id, cd, why: why.slice(0, 200) };
+}
+export function taskClosePatch(row, c, agent, today, now) {
+  if (!row) return { error: 'task not found' };
+  if (row.status === TASK_DONE) return { patch: null };
+  if (row.status === TASK_CANCELLED) return { error: 'the task was cancelled: Michael decides in the app' };
+  // security review 01/12/2026: only a task opened from a row or a decision (TASK_SOURCES), not one Michael wrote by hand
+  if (!Object.prototype.hasOwnProperty.call(TASK_SOURCES, String(row.source_table || ''))) return { error: 'only a task opened from a row (docs, equipment, accident) or a committee decision; Michael closes the others in the app' };
+  const notes = (String(row.notes || '') + ' | ' + agent + ' ' + today + ': ' + c.why).replace(/^ \| /, '');
+  return { patch: { status: TASK_DONE, closed_date: c.cd, ts: now, notes } };
+}
 // inc_similar (15/11/2026, Michael in the questionnaire in the "work on the assistant" chat: "do it: similar cases in a new
 // accident"; DECISIONS 15/11/2026): the past accidents most like a new one, by shared words in the description and the place
 // (Hebrew finals and a plural ending folded, a leading letter ve/ha/be/le/me/she/ke also tried), plus one for the same
@@ -3329,7 +3374,7 @@ export const LINK_RELS = ['mail', 'quote', 'report', 'order', 'supplier', 'file'
 export function linkRow(b) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   const table = String(b.table || '');
-  if (table !== 'equip_inspections' && table !== 'docs') return { error: 'table: equip_inspections or docs' };
+  if (table !== 'equip_inspections' && table !== 'docs' && table !== 'inc') return { error: 'table: equip_inspections, docs or inc' };
   const id = String(b.id === undefined || b.id === null ? '' : b.id);
   if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return { error: 'bad id' };
   if (LINK_RELS.indexOf(String(b.rel || '')) < 0) return { error: 'rel: ' + LINK_RELS.join(' | ') };
@@ -5295,6 +5340,55 @@ async function routineDbHandle(context) {
       if (!q) return jsonResp({ ok: false, error: 'id: no such accident' }, 200, {});
       if (String(q.d || '').length < 10) return jsonResp({ ok: false, error: 'd: what happened (10+ characters), or id of an accident' }, 400, {});
       return jsonResp({ ok: true, similar: incSimilar(q, rows) }, 200, {});
+    }
+    if (body.op === 'inc_reported') {
+      const c = incReportedCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const g = await fetch(url + '/rest/v1/inc?select=id,reported,file_url&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
+      if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
+      const rows = await g.json();
+      if (!Array.isArray(rows) || rows.length !== 1) return jsonResp({ ok: false, error: 'no such accident' }, 200, {});
+      // security review 01/12/2026: the receipt sits in this accident's own worker folder, not another worker's
+      if (!incReceiptInFolder(c.file, rows[0].file_url)) return jsonResp({ ok: false, error: 'file_url: the receipt must be in this accident\'s worker folder (inc.file_url); a row without a folder: Michael sets it in the app' }, 200, {});
+      // the receipt is really there (a link alone proves nothing)
+      const at = await accessToken(env);
+      const rel = decodeURIComponent(c.file.slice((SITE.odFileUrl + 'Documents/').length));
+      const fr = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + rel.split('/').filter(Boolean).map(encodeURIComponent).join('/') + '?select=id,file', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) });
+      if (!fr.ok || !(await fr.json()).file) return jsonResp({ ok: false, error: 'file_url: no such file (' + fr.status + ')' }, 200, {});
+      let changed = false;
+      if (rows[0].reported !== true) {
+        const w = await fetch(url + '/rest/v1/inc?id=eq.' + encodeURIComponent(c.id), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ reported: true }), signal: tmo(SB_MS) });
+        if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
+        const after = await w.json();
+        if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
+        changed = true;
+      }
+      const lw = await fetch(url + '/rest/v1/item_links?on_conflict=item_table,item_id,rel,ref', { method: 'POST', headers: { ...h, Prefer: 'resolution=ignore-duplicates,return=representation' }, body: JSON.stringify([c.link]), signal: tmo(SB_MS) });
+      if (!lw.ok) return jsonResp({ ok: false, changed, error: 'link write ' + lw.status + ' (reported is ' + (changed ? 'now' : 'already') + ' true; send again for the link)' }, 200, {});
+      const got = await lw.json().catch(() => []);
+      return jsonResp({ ok: true, changed, linked: Array.isArray(got) && got.length === 1 }, 200, {});
+    }
+    if (body.op === 'task_close') {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const c = taskCloseCheck(body, today);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const g = await fetch(url + '/rest/v1/tasks?select=id,title,status,notes,closed_date,source_table&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
+      if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
+      const rows = await g.json();
+      if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
+      const p = taskClosePatch(rows.length === 1 ? rows[0] : null, c, body.agent, today, new Date().toISOString());
+      if (p.error) return jsonResp({ ok: false, error: p.error }, 200, {});
+      if (!p.patch) return jsonResp({ ok: true, changed: false, row: rows[0] }, 200, {});
+      let capped = false;
+      const tw = await stateCas(url, h, TASK_CLOSE_KEY, (cur) => { const n = hazProbeCount(cur, today); if (n >= TASK_CLOSE_MAX) { capped = true; return { write: false }; } return { value: today + ':' + (n + 1) }; }, () => tmo(SB_MS)).catch(() => null);
+      if (capped) return jsonResp({ ok: false, error: 'max ' + TASK_CLOSE_MAX + ' closed tasks a day: Michael closes the rest in the app' }, 200, {});
+      if (!tw || !tw.written) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
+      // only if nobody changed the status since the read (Michael cancelling it in the app)
+      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&status=' + (rows[0].status == null ? 'is.null' : 'eq.' + encodeURIComponent(rows[0].status)), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(p.patch), signal: tmo(SB_MS) });
+      if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
+      const after = await w.json();
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'not written: the task changed since the read, read it again' }, 200, {});
+      return jsonResp({ ok: true, changed: true, before: { status: rows[0].status, closed_date: rows[0].closed_date }, after: { status: after[0].status, closed_date: after[0].closed_date, title: after[0].title } }, 200, {});
     }
     if (body.op === 'thz_add') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'src', 'ref', 'action', 'descr', 'dept', 'loc', 'sev', 'resp', 'due', 'opened', 'notes'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
