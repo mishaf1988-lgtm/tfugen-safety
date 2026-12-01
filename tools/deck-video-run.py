@@ -30,10 +30,13 @@ MAX = 8 * 1024 * 1024
 # their wide copies are built too (height stays out: its composition was written by hand, kind "ladder").
 QUEUE = ['electric', 'forklift', 'nh3', 'hotwork', 'hazmat', 'emergency', 'machines', 'manual', 'ppe-noise',
          'contractors', 'managers', 'trustees', 'cleaning', 'coldrooms', 'hotoil', 'environment', 'lab', 'yard',
-         'boiler', 'confined', 'induction']
+         'boiler', 'confined', 'induction', 'electric-safety']
 WIDE_PER_RUN = 3   # wide copies of older videos a run (each is a render of 5-15 minutes)
 # The file name after "סרטון הדרכה - ": the cover title up to ':' unless named here.
-NAMES = {'nh3': 'אמוניה', 'hotwork': 'עבודה באש', 'forklift': 'מלגזה', 'machines': 'מכונה עובדת, לא מכניסים יד',
+# 01/12/2026 (Michael: the electrician's video "is built on questions, not as a safety training"): electric-safety is the
+# same topics as electric, written as teaching, plus the plant's risks; its file carries the day it was made.
+DAYS = {'electric-safety': '2026-12-01'}
+NAMES = {'electric-safety': 'בטיחות בחשמל וסיכוני המפעל', 'nh3': 'אמוניה', 'hotwork': 'עבודה באש', 'forklift': 'מלגזה', 'machines': 'מכונה עובדת, לא מכניסים יד',
          'boiler': 'מפעילי דודי קיטור', 'induction': 'קליטת עובד חדש'}
 
 
@@ -68,7 +71,7 @@ def listing():
 def fname(topic, scenes):
     n = NAMES.get(topic) or scenes[0][2].split(':')[0].strip()
     n = re.sub(r'[<>:"|?*\\/\x00-\x1f]', '', n).strip()  # 24/11/2026: a '?' in the machines cover title made the folder refuse the name ('bad name')
-    return '%s - סרטון הדרכה - %s.mp4' % (DAY, n)
+    return '%s - סרטון הדרכה - %s.mp4' % (DAYS.get(topic, DAY), n)
 
 
 def setup():

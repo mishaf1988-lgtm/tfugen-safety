@@ -287,6 +287,15 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   for (const t of ['1. פרסם', '2) פרסם', '\u200f3. פרסם']) check('pair: "' + t + '" is an ask', talkPubAskWhy([msg('a', t, 1e3)], TITLE, [], Date.now(), []).why === '');
   for (const t of ['10.30 פרסם', '123. פרסם', '1.5 פרסם']) check('pair: "' + t + '" is not an ask', talkPubAskWhy([msg('a', t, 1e3)], TITLE, [], Date.now(), []).why === 'no_ask');
   check('pure: a number inside the text still counts ("קישור 3 חשמלייה" vs a title without 3)', talkStandWhy([msg('m1', 'קישור 3 חשמלייה', 1e3)], ELEC, [], Date.now(), []).why === 'names_other');
+  // dev-20261201075040-wpzn (01/12/2026 09:47): his button "קישור הדרכת בטיחות" came cut to "קישור הדרכת בטיחו" and was refused names_other
+  check('button cut "קישור הדרכת בטיחו", one draft: goes out', talkStandWhy([msg('m1', 'קישור הדרכת בטיחו', 1e3)], ELEC, [], Date.now(), []).why === '');
+  check('button cut "קישור הדרכת בטיחו", two drafts: ambiguous, not sent', talkStandWhy([msg('m1', 'קישור הדרכת בטיחו', 1e3)], ELEC, [], Date.now(), [TITLE]).why === 'ambiguous');
+  check('a cut filler inside the text still counts ("קישור בטיחו חשמלייה")', talkStandWhy([msg('m1', 'קישור בטיחו חשמלייה', 1e3)], ELEC, [], Date.now(), []).why === 'names_other');
+  check('a cut word that is not a filler still counts ("קישור הדרכת מלגז" vs electricity)', talkStandWhy([msg('m1', 'קישור הדרכת מלגז', 1e3)], ELEC, [], Date.now(), []).why === 'names_other');
+  check('3 letters are not a cut filler ("קישור הדרכת בטי")', talkStandWhy([msg('m1', 'קישור הדרכת בטי', 1e3)], ELEC, [], Date.now(), []).why === 'names_other');
+  check('security review: "פרסם הדרכה לעובד" is not a cut filler, still refused', talkPubAskWhy([msg('a', 'פרסם הדרכה לעובד', 1e3)], 'עבודה בגובה', [], Date.now(), []).why === 'names_other');
+  check('pair: "קישור הדרכת רענו" (רענון cut) = "קישור הדרכת"', talkStandWhy([msg('m1', 'קישור הדרכת רענו', 1e3)], ELEC, [], Date.now(), []).why === '');
+  check('pure: "פרסם בטיחו" = "פרסם"', talkPubAskWhy([msg('a', 'פרסם בטיחו', 1e3)], TITLE, [], Date.now(), []).why === '');
   check('"שלח קישור להדרכה" with one draft waiting: goes out', await ok1('שלח קישור להדרכה', ''));
   for (const t of ['אני אפרסם בעצמי את ההדרכה', 'תראה לי קודם את ההדרכה', 'רק טיוטה של ההדרכה', 'אבדוק את ההדרכה ואחזור אליך', 'תחזיק את ההדרכה', 'תמחק את ההדרכה', 'תוריד את ההדרכה', 'הדרכה אחר כך', 'הדרכה מחר', 'נדבר על ההדרכה', 'training later'])
     check('hold "' + t + '": refused', await ok1(t, 'hold') || await ok1(t, 'not_training') || await ok1(t, 'cancel'));
@@ -330,6 +339,15 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   check('pure: an office reaction after his request ends it', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 60e3), { id: 'r', ts: ago(1e3), event_type: 'owner_react', channel: 'office', emoji: '👍' }], 'x', [], Date.now(), []).why === 'later_message');
   check('pure: forwarded "True" is forwarded', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 60e3, { forwarded: 'True' })], 'x', [], Date.now(), []).why === 'forwarded');
   check('pure: a channel other than whatsapp or chat is refused', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 60e3, { channel: 'Office' })], 'x', [], Date.now(), []).why === 'office');
+
+  // dev-20261201075202-gcsi (01/12/2026): "X" is wholly inside "X - team"; his ask for X picks X, never the other way
+  const EL1 = 'בטיחות בחשמל וסיכוני המפעל', EL2 = 'בטיחות בחשמל וסיכוני המפעל - צוות החשמל';
+  for (const t of ['קישור חשמל ומפעל', 'שלח קישור להדרכה בטיחות בחשמל וסיכוני המפעל', 'שלח קישור להדרכת החשמל'])
+    check('subset: "' + t + '" picks the shorter title', talkStandWhy([msg('m1', t, 1e3)], EL1, [], Date.now(), [EL2]).why === '');
+  check('subset: the same ask on the longer one is still ambiguous', talkStandWhy([msg('m1', 'קישור חשמל ומפעל', 1e3)], EL2, [], Date.now(), [EL1]).why === 'ambiguous');
+  check('subset: "קישור צוות החשמל" picks the longer one', talkStandWhy([msg('m1', 'קישור צוות החשמל', 1e3)], EL2, [], Date.now(), [EL1]).why === '' && talkStandWhy([msg('m1', 'קישור צוות החשמל', 1e3)], EL1, [], Date.now(), [EL2]).why === 'names_other');
+  check('subset: two titles not inside each other stay ambiguous', talkStandWhy([msg('m1', 'קישור חשמל', 1e3)], 'חשמל במחסן', [], Date.now(), ['חשמל בייצור']).why === 'ambiguous');
+  check('subset: "שלח קישור להדרכה" (no content word) with both: ambiguous', talkStandWhy([msg('m1', 'שלח קישור להדרכה', 1e3)], EL1, [], Date.now(), [EL2]).why === 'ambiguous');
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

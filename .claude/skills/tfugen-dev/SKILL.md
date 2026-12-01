@@ -185,3 +185,6 @@ fetch('/api/claude', {
 
 ## שורה חדשה ארוכה ב-`index.html` (28/11/2026, `code-size-ratchet-test.py`)
 תוספת למחרוזת בתוך שורה קיימת (למשל משפט לפרומפט של AI בתווי `\uXXXX`) יכולה להעביר שורה מעל 500 תווים, והמגבלה סופרת כמה שורות כאלה יש (תקרה 380). לפני דחיפה: `python3 tests/harness/code-size-ratchet-test.py`. עבר את התקרה: לפצל את המחרוזת לשורות עם `'+` בסוף ובתחילת השורה הבאה, בנקודת `\uXXXX` שלמה (PR 3200 נכשל ב-CI על זה).
+
+## בדיקת היצוא חוסמת push בגלל PIL (01/12/2026, `export-platform-test.py`)
+`push-gate` נכשל עם `cannot import name '_imaging' from 'PIL'` ואחריו `FileNotFoundError .../CLAUDE.md`: ספריית התמונות של המערכת בקונטיינר שבורה, לא הקוד. `python3 -m pip install -q --ignore-installed pillow` (דווקא `python3 -m pip`: `pip` לבד מתקין לגרסת python אחרת), ואז שוב הבדיקה.

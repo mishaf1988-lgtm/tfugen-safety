@@ -213,7 +213,7 @@
 //   cal_invite_ask  (26/10/2026) {the cal_invite fields but approved, and who = the names}: asks Michael "send the
 //              invite?" with buttons; only his tap runs cal_invite (wa-hook, fastCalInvite). CAL_INVITE_ASK_KEY.
 //   del_ask  (28/10/2026) {table, id, why}: asks Michael "delete this row?" with buttons; only his tap on that
-//              message deletes it (wa-hook, fastDel), after the full row is kept in undo_log. DEL_TABLES only.
+//              message deletes it (wa-hook, fastDel), after the full row is kept in undo_log. DEL_TABLES only. ctr from 01/12/2026.
 //   tour_close_ask  (26/10/2026) {id, note}: asks Michael "close tour finding <n>?" with buttons; only his "do it" on
 //              that message closes it (wa-hook, fastTourClose). TOUR_CLOSE_KEY holds the one open request.
 //   draft_trash  (26/10/2026, Michael in the questionnaire: "to the recycle bin, automatic") {id, subject, to}:
@@ -1053,10 +1053,17 @@ export const PUB_ASK_RE = { test: (t) => pubAskIs(t) };
 const PUB_FILLER = ['\u05d4\u05d3\u05e8\u05db\u05d4', '\u05d4\u05d3\u05e8\u05db\u05ea', '\u05d4\u05d3\u05e8\u05db\u05d5\u05ea', '\u05e8\u05e2\u05e0\u05d5\u05df', '\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', '\u05e9\u05e0\u05ea\u05d9', '\u05e9\u05e0\u05ea\u05d9\u05ea', '\u05d0\u05d9\u05db\u05d5\u05ea', '\u05d8\u05d9\u05d5\u05d8\u05d4', '\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd', '\u05d0\u05ea\u05d4', '\u05d0\u05d5\u05ea\u05d4', '\u05d0\u05d5\u05ea\u05d5', '\u05d0\u05d5\u05ea\u05df', '\u05d0\u05d5\u05ea\u05dd', '\u05e2\u05db\u05e9\u05d9\u05d5', '\u05de\u05e2\u05db\u05e9\u05d9\u05d5', '\u05d1\u05d1\u05e7\u05e9\u05d4', '\u05d1\u05e9\u05de\u05d9', '\u05ea\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d5\u05dd', '\u05dc\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d9\u05de\u05d4', '\u05de\u05d3\u05e8\u05d9\u05da', '\u05db\u05de\u05d3\u05e8\u05d9\u05da', '\u05e9\u05dc\u05d4', '\u05e9\u05dc\u05d5', '\u05e9\u05dc\u05da', '\u05e9\u05dc\u05e0\u05d5', '\u05d6\u05d0\u05ea', '\u05d4\u05d6\u05d0\u05ea', '\u05d4\u05d6\u05d5', '\u05d4\u05d6\u05d4', '\u05d9\u05d5\u05dd', '\u05d4\u05d9\u05d5\u05dd', '\u05d9\u05d0\u05dc\u05dc\u05d4', '\u05ea\u05d5\u05d3\u05d4', '\u05db\u05d1\u05e8', '\u05d0\u05d7\u05d9', '\u05e1\u05d1\u05d1\u05d4', '\u05d1\u05e9\u05d1\u05d9\u05dc\u05d9', '\u05e9\u05d4\u05db\u05e0\u05ea', '\u05e9\u05d4\u05db\u05e0\u05d5', '\u05e9\u05d1\u05e0\u05d9\u05ea', '\u05e9\u05d9\u05e6\u05e8\u05ea', '\u05e9\u05e9\u05dc\u05d7\u05ea', '\u05d2\u05dd', '\u05d0\u05d5\u05e7\u05d9\u05d9', '\u05d0\u05d5\u05e7\u05d9', '\u05d8\u05d5\u05d1', '\u05de\u05e2\u05d5\u05dc\u05d4'];
 // Pure: the content words of a text (Hebrew of 3+ letters with and without one prefix letter; latin letters and digits of
 // any length, so "5S" counts), fillers and publish words left out.
+// The LAST word may be a filler cut short (dev-20261201075040-wpzn, 01/12/2026: his reply button "\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d3\u05e8\u05db\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5"
+// was cut from "...\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea" and refused names_other): 4+ letters, as written (no prefix letter taken off), that are a filler missing one or two last letters
+// are left out too (security review: "\u05dc\u05e2\u05d5\u05d1\u05d3" would have become a cut "\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd").
+// Only the last word, since a label is cut only at its end; a word inside the text still counts as written.
+const pubCut = (x) => x.length >= 4 && /^[\u05d0-\u05ea]+$/.test(x) && PUB_FILLER.some((f) => f.length > x.length && f.length - x.length <= 2 && f.indexOf(x) === 0);
 export function pubContent(t) {
-  return pubWords(t).filter((w) => /[a-z0-9]/.test(w) || w.length >= 3)
+  const all = pubWords(t);
+  return all.filter((w) => /[a-z0-9]/.test(w) || w.length >= 3)
     .map((w) => (/^[\u05d4\u05d5\u05dc\u05d1\u05de\u05e9][\u05d0-\u05ea]{3,}$/.test(w) ? [w, w.slice(1)] : [w]))
-    .filter((v) => !v.some((x) => PUB_FILLER.indexOf(x) >= 0 || PUB_WORD_RE.test(x)));
+    .filter((v) => !v.some((x) => PUB_FILLER.indexOf(x) >= 0 || PUB_WORD_RE.test(x)))
+    .filter((v) => !(v[0] === all[all.length - 1] && pubCut(v[0])));
 }
 // Pure: { ask, why } as signAskWhy, for publishing. rows = his owner_in / owner_react rows of the window (any order);
 // title = the training asked for; used = ask ids that published already; others = the titles of the OTHER drafts waiting
@@ -1216,10 +1223,18 @@ export function talkStandWhy(rows, title, used, nowMs, others) {
   const words = pubContent(joined).filter((v) => !skip(v));
   const hayOf = (x) => [...new Set([].concat(...pubContent(x)))];
   const hit = (h) => words.filter((v) => v.some((x) => h.some((y) => y === x || (x.length >= 4 && y.length > x.length && y.indexOf(x) === 0)))).length;
-  const mine = hit(hayOf(title)), oth = (Array.isArray(others) ? others : []).map((x) => hit(hayOf(x)));
+  const myHay = hayOf(title), mine = hit(myHay);
   if (words.length && mine < words.length) return no('names_other');
-  if (!words.length && oth.length) return no('ambiguous');
-  if (words.length && oth.some((n) => n >= words.length)) return no('ambiguous');
+  if (!words.length && (Array.isArray(others) ? others : []).length) return no('ambiguous');
+  // dev-20261201075202-gcsi (01/12/2026): "X" and "X - team" both fit his words; the one whose whole title is inside the
+  // other wins, when no word of his is one of the other's extra words (asking for "X - team" names "team" and is refused
+  // names_other on "X", so it still needs its own word)
+  const myWords = pubContent(title);
+  const others2 = (Array.isArray(others) ? others : []).map((x) => ({ h: hayOf(x), g: pubContent(x) }));
+  const inside = (o) => myWords.length > 0 && myWords.every((v) => v.some((x) => o.h.indexOf(x) >= 0));
+  const extras = (o) => [].concat(...o.g.filter((v) => !v.some((x) => myHay.indexOf(x) >= 0)));
+  const beats = (o) => { const e = extras(o); return inside(o) && e.length > 0 && hit(e) === 0; };
+  if (words.length && others2.some((o) => hit(o.h) >= words.length && !beats(o))) return no('ambiguous');
   return { ask: r, why: '' };
 }
 // Pure: the fields written on publish, as the app writes them (svTbt for an annual / quality training), or { error, missing }.
@@ -1284,6 +1299,28 @@ export function taskAddCheck(b, today) {
   const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>]/g, ' ').trim();
   const notes = (clean(b.notes).slice(0, 300) + ' | ' + b.agent + ' ' + today + ': ' + clean(b.why).slice(0, 200)).replace(/^ \| /, '');
   return { row: { title, due, assignee: null, status: TASK_OPEN, priority: TASK_NORMAL, source_table: String(b.source_table), source_id: sid, notes } };
+}
+// task_done (01/12/2026, Michael to the assistant: "\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05e9\u05ea\u05d9\u05d4\u05df", two tasks from the monthly compliance report): the assistant had no
+// tool to close a row of tasks. One row by id, only open -> done (never reopen, never cancel, no other field), the status read
+// in the same PATCH filter so a row Michael changed in the app meanwhile is not overwritten, the reason appended to notes,
+// at most TASK_DONE_MAX a day for all agents. Only on Michael's own word (wa-topics/ops.md), like task_add.
+export const TASK_DONE_MAX = 10, TASK_DONE_KEY = 'task_done_day', TASK_DONE = '\u05d4\u05d5\u05e9\u05dc\u05dd', TASK_CLOSED = ['\u05d4\u05d5\u05e9\u05dc\u05dd', '\u05d1\u05d5\u05d8\u05dc'];
+export function taskDoneCheck(b) {
+  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  if (String(b.why || '').trim().length < 5) return { error: 'why required' };
+  const id = String(b.id === undefined || b.id === null ? '' : b.id);
+  if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return { error: 'bad id' };
+  return { id };
+}
+// security review 01/12/2026: the old notes stay as they are (no cut, no cleaning); only the added part is cleaned.
+// TASK_DONE_MARK tells the accident close gate in the app (_incCloseTasks) that an agent, not a person, closed it.
+export const TASK_DONE_MARK = '[task_done]';
+export function taskDoneNotes(prev, b, today) {
+  const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>\[\]]/g, ' ').trim();
+  const add = TASK_DONE_MARK + ' ' + b.agent + ' ' + today + ' ' + TASK_DONE + ': ' + clean(b.why).slice(0, 200);
+  const p = String(prev === null || prev === undefined ? '' : prev);
+  return p.trim() ? p + ' | ' + add : add;
 }
 export const EXPIRY_TABLES = {
   docs: { note: 'nt', extra: 's' },
@@ -1928,8 +1965,11 @@ export function idCheckOk(d) { let s = 0; for (let i = 0; i < 9; i++) { const x 
 export const IL_ID_WORD_RE = /\u05ea[\s"'\u05f3\u05f4.]{1,3}\u05d6|\u05d6\u05d4\u05d5\u05ea|\bID\b/;
 export function hasIsraeliId(t) {
   // security review 02/11/2026: "039 337 423" / "039.337.423" are joined, and an 8-digit ID (leading zero dropped) is padded
-  const s = String(t || '').replace(/(\d{3})[ .](\d{3})[ .](\d{3})(?![0-9])/g, '$1$2$3'), re = /(^|[^0-9])(\d{7,8}-?\d)(?![0-9])/g; let m, n = 0;
-  while ((m = re.exec(s))) { const d = m[2].replace('-', '').padStart(9, '0'); if (!/^5/.test(d) && !/^0+$/.test(d) && idCheckOk(d)) n++; }
+  // 01/12/2026 (the assistant, dev-fire): the same number twice is one person, not a list. Two links to one training
+  // (the worker link and the edit link of "vid-20261129") were refused: 20261129 padded passes the check digit and was counted twice
+  const s = String(t || '').replace(/(\d{3})[ .](\d{3})[ .](\d{3})(?![0-9])/g, '$1$2$3'), re = /(^|[^0-9])(\d{7,8}-?\d)(?![0-9])/g, seen = new Set(); let m;
+  while ((m = re.exec(s))) { const d = m[2].replace('-', '').padStart(9, '0'); if (!/^5/.test(d) && !/^0+$/.test(d) && idCheckOk(d)) seen.add(d); }
+  const n = seen.size;
   return n >= 2 || (n === 1 && IL_ID_WORD_RE.test(s));
 }
 export function hasPersonalNo(t) { return hasPassport(t) || hasIsraeliId(t); }
@@ -3262,7 +3302,9 @@ export function tourCloseAskText(row, note) {
 // tap on that very message deletes it (wa-hook fastDel), after the whole row goes to UNDO_KEY. No op deletes without
 // the tap, and ncr / ncr_ai / trustee_reports are never in the list.
 export const DEL_ASK_KEY = 'del_ask', DEL_ASK_MS = 24 * 3600e3, UNDO_KEY = 'undo_log', UNDO_MAX = 200;
-export const DEL_TABLES = { inc: 'id,dt,dept,d,s', equip_inspections: 'id,code,n,s,e', docs: 'id,n,c,s,e' };
+// 01/12/2026 (dev-fire, the assistant asked: a contractor test row from the link trial of 16/11 could not be offered for
+// deletion): ctr joins the list; the ask shows the name and the kind only (no phone, no contact).
+export const DEL_TABLES = { inc: 'id,dt,dept,d,s', equip_inspections: 'id,code,n,s,e', docs: 'id,n,c,s,e', ctr: 'id,n,ty,s,e' };
 export const DEL_ID = /^[A-Za-z0-9_.-]{1,80}$/;
 export function delRefOf(about, prev) {
   const a = String(about || '');
@@ -3271,10 +3313,10 @@ export function delRefOf(about, prev) {
   return r ? r[1] : null;
 }
 export function delAskText(table, row, why) {
-  const t = { inc: '\u05d0\u05d9\u05e8\u05d5\u05e2', equip_inspections: '\u05e6\u05d9\u05d5\u05d3', docs: '\u05de\u05e1\u05de\u05da' }[table] || table;
+  const t = { inc: '\u05d0\u05d9\u05e8\u05d5\u05e2', equip_inspections: '\u05e6\u05d9\u05d5\u05d3', docs: '\u05de\u05e1\u05de\u05da', ctr: '\u05e7\u05d1\u05dc\u05df' }[table] || table;
   const fd = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).substring(8, 10) + '/' + String(v).substring(5, 7) + '/' + String(v).substring(0, 4) : '');
   const one = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
-  const what = table === 'inc' ? [fd(row.dt), one(row.dept, 40), one(row.d, 100)] : table === 'equip_inspections' ? [one(row.code, 40), one(row.n, 100)] : [one(row.n, 100), one(row.c, 40)];
+  const what = table === 'inc' ? [fd(row.dt), one(row.dept, 40), one(row.d, 100)] : table === 'equip_inspections' ? [one(row.code, 40), one(row.n, 100)] : table === 'ctr' ? [one(row.n, 100), one(row.ty, 40)] : [one(row.n, 100), one(row.c, 40)];
   // 28/10/2026: a forklift code (FL-FN637226) reads as a passport number and wa_me refused the whole ask; such a part is left out
   return '\u05de\u05d7\u05d9\u05e7\u05d4 \u05de\u05d4\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4, ' + t + ': ' + what.filter((x) => x && !hasPersonalNo(x)).join(', ') + (row.s ? ' (\u05de\u05e6\u05d1: ' + one(row.s, 30) + ')' : '') + '.\n\u05dc\u05de\u05d4: ' + String(why).slice(0, 200) + '\n\u05d4\u05e9\u05d5\u05e8\u05d4 \u05d4\u05de\u05dc\u05d0\u05d4 \u05e0\u05e9\u05de\u05e8\u05ea \u05d1\u05d2\u05d9\u05d1\u05d5\u05d9 \u05dc\u05e4\u05e0\u05d9 \u05d4\u05de\u05d7\u05d9\u05e7\u05d4.';
 }
@@ -5184,6 +5226,29 @@ async function routineDbHandle(context) {
         body: JSON.stringify([Object.assign({ id, ts: new Date().toISOString() }, r)]), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       return jsonResp({ ok: true, added: true, id }, 200, {});
+    }
+    if (body.op === 'task_done') {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const c = taskDoneCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const g = await fetch(url + '/rest/v1/tasks?select=id,status,title,notes&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
+      const cur = g.ok ? await g.json() : null;
+      if (!Array.isArray(cur)) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
+      if (cur.length !== 1) return jsonResp({ ok: false, error: 'task not found' }, 200, {});
+      const t0 = cur[0];
+      if (TASK_CLOSED.indexOf(t0.status) >= 0) return jsonResp({ ok: true, changed: false, status: t0.status, title: t0.title }, 200, {});
+      let capped = false;
+      const tw = await stateCas(url, h, TASK_DONE_KEY, (v) => { const n = hazProbeCount(v, today); if (n >= TASK_DONE_MAX) { capped = true; return { write: false }; } return { value: today + ':' + (n + 1) }; }, () => tmo(SB_MS)).catch(() => null);
+      if (capped) return jsonResp({ ok: false, error: 'max ' + TASK_DONE_MAX + ' closed tasks a day' }, 200, {});
+      if (!tw || !tw.written) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
+      const st = t0.status === null || t0.status === undefined ? 'status=is.null' : 'status=eq.' + encodeURIComponent(t0.status);
+      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st, {
+        method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ status: TASK_DONE, closed_date: today, notes: taskDoneNotes(t0.notes, body, today) }), signal: tmo(SB_MS),
+      });
+      if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
+      const after = await w.json();
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
+      return jsonResp({ ok: true, changed: true, id: c.id, title: t0.title, status: TASK_DONE }, 200, {});
     }
     if (body.op === 'expiry_set') {
       const t = EXPIRY_TABLES[body.table];

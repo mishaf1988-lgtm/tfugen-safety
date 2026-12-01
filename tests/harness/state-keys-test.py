@@ -34,7 +34,7 @@ STATE_PRIVATE = [
     # the morning cron's own marks
     'cal_sent', 'dev_warned', 'ocr_auto', 'deck_check',
     # once-a-day counters and probes of routine-db
-    'fire_probe_day', 'hazard_probe_day', 'invoice_set_day', 'task_add_day', 'relay_fire_at', 'skip_moved',
+    'fire_probe_day', 'hazard_probe_day', 'invoice_set_day', 'task_add_day', 'task_done_day', 'relay_fire_at', 'skip_moved',
     'work_claims',
     # the hazard workbooks (hazard-file.js): signatures, cTags, run results per file
     'hazard_xlsm_at', 'hazard_xlsm_ctag', 'hazard_xlsm_dismissed', 'hazard_xlsm_dropped', 'hazard_xlsm_err', 'hazard_xlsm_err_at',

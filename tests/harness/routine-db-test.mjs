@@ -578,7 +578,7 @@ const callIn = async (body) => {
     // 15/11/2026: ctr_revoke, link_v + 1 on one contractor talk (security review: close a leaked new-worker link); ctr-link-test.mjs
     // 13/11/2026: invoice_set, an update of the given fields of one ledger row (Michael: "do it: an invoice ledger"); invoice-ledger-test.mjs
     // 29/11/2026: talk_publish, one annual / quality draft to published with Michael's trainer signature, only on his own ask
-    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs)', dels.length === 1 && patches.length === 12 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
+    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status)', dels.length === 1 && patches.length === 13 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
   }
 
   console.log('\n4b. agent_report: append-only run log');
@@ -2147,7 +2147,7 @@ const callIn = async (body) => {
     const bad = async (b) => (await call(Object.assign({ op: 'del_ask', agent: 'routine-wa-assistant', table: 'inc', id: 'acc26-28', why: '\u05e2\u05d5\u05d1\u05d3 \u05e9\u05e2\u05d6\u05d1' }, b))).status === 400;
     check('ncr, ncr_ai, trustee_reports or any table not on the list, a bad id, a short why, an extra field, a missing row: refused',
       await bad({ table: 'ncr' }) && await bad({ table: 'ncr_ai' }) && await bad({ table: 'trustee_reports' }) && await bad({ table: 'emp' }) && await bad({ id: "a'b" }) && await bad({ why: 'x' }) && await bad({ s: 'x' }) && await bad({ id: 'nope' })
-      && Object.keys(DEL_TABLES).join() === 'inc,equip_inspections,docs');
+      && Object.keys(DEL_TABLES).join() === 'inc,equip_inspections,docs,ctr');
     check('delRefOf: the reply line or the last message, only del:<8>', delRefOf('x | ref del:ab12cd34 | y', null) === 'ab12cd34' && delRefOf('', { ref: 'del:ab12cd34' }) === 'ab12cd34' && delRefOf('', { ref: 'calmove:ab12cd34' }) === null && delRefOf('x | ref dev 1 |', { ref: 'del:ab12cd34' }) === null);
     const f = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'x', ref: 'del:ab12cd34', askInternal: true });
     check('wa_me from a caller cannot carry ref del: (askInternal is stripped)', f.status === 400 && /reserved/.test(f.json.error), f.json);
@@ -2160,6 +2160,11 @@ const callIn = async (body) => {
     const fl = await call({ op: 'del_ask', agent: 'main-chat', table: 'equip_inspections', id: 'm281026-fl637226', why: '\u05de\u05dc\u05d2\u05d6\u05d4 \u05e9\u05e0\u05de\u05db\u05e8\u05d4' });
     const flt = delAskText('equip_inspections', rows.equip_inspections[0], 'x');
     check('28/10/2026, updated 15/11/2026: the code FL-FN637226 is no longer read as a passport (hasPassport skips after a dash), so it stays in the ask with the name, and the ask goes out', fl.json.error === 'whatsapp not configured' && /FL-FN637226/.test(flt) && /172-571/.test(flt), { fl: fl.json, flt });
+    rows.ctr = [{ id: 'ctr26-test', n: '\u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05dc\u05d1 2', ty: '\u05d7\u05e9\u05de\u05dc', s: '\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc', e: '' }];
+    const cq = await call({ op: 'del_ask', agent: 'routine-wa-assistant', table: 'ctr', id: 'ctr26-test', why: '\u05e9\u05d5\u05e8\u05ea \u05e0\u05d9\u05e1\u05d5\u05d9 \u05de\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df' });
+    const ct = delAskText('ctr', Object.assign({ ph: '050-1234567', c: 'x' }, rows.ctr[0]), 'x');
+    check('01/12/2026: a contractor row (ctr) can be asked; the ask names the contractor and the kind, never the phone', cq.json.error === 'whatsapp not configured' && /^\u05de\u05d7\u05d9\u05e7\u05d4 \u05de\u05d4\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4, \u05e7\u05d1\u05dc\u05df: \u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05dc\u05d1 2, \u05d7\u05e9\u05de\u05dc/.test(ct) && !/1234567/.test(ct) && DEL_TABLES.ctr.indexOf('ph') < 0, { cq: cq.json, ct });
+    delete rows.ctr;
     delete rows.inc; delete rows.equip_inspections; delete state[DEL_ASK_KEY];
   }
 
@@ -2498,6 +2503,35 @@ const callIn = async (body) => {
     check('equip_add: no doc, a future d, e before d or past 6 years, a bad report number, a file outside the drive, a lower-case code, or an extra field (s, id) = refused',
       [{ doc: '' }, { d: ['2026-10-25'] }, { file_url: FILE_URL_PREFIX + 'Documents/other/x.pdf' }, { file_url: equipFilePrefix() + 'a/../../x.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e/%2E%2E/x.pdf' }, { file_url: equipFilePrefix() + 'a/%zz.pdf' }, { file_url: equipFilePrefix() + 'a/%0a.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e%20/x.pdf' }, { file_url: equipFilePrefix() + 'a/x%E2%80%AE.pdf' }, { file_url: equipFilePrefix() + 'a./x.pdf' }, { file_url: equipFilePrefix() + 'a/x.docx' }, { d: '2026-11-01' }, { e: '2026-10-01' }, { e: '2033-01-01' }, { report_number: '186003' }, { file_url: 'https://evil.example/x.pdf' }, { code: 'chain' }, { n: 'x' }].every((o) => !!equipAddRow({ ...A, ...o }, T, 'abcdef123456').error)
       && !equipAddRow(A, T, 'abcdef123456').error && (await call({ ...A, s: 'x' })).status === 400 && (await call({ ...A, id: 'mine' })).status === 400 && rows.equip_inspections.length === 2);
+    rows = {};
+  }
+
+  console.log('\n4f3e. task_done: the assistant closes a task Michael said is done (01/12/2026, "סגור את שתיהן")');
+  {
+    const { taskDoneCheck, taskDoneNotes, TASK_DONE_MAX } = await import('./_build/routine-db.mjs');
+    const OPEN = 'פתוח', DONE = 'הושלם', CANC = 'בוטל';
+    rows = { tasks: [{ id: 'tsk-a1', status: OPEN, title: 'form 16', notes: 'old' }, { id: 'tsk-b2', status: CANC, title: 'x', notes: '' }] };
+    const A = { op: 'task_done', agent: 'routine-wa-assistant', why: 'Michael: close both (01/12/2026)', id: 'tsk-a1' };
+    let x = await call(A);
+    const t = rows.tasks[0];
+    check('task_done: an open task becomes done, the old notes kept and the reason appended', x.json.ok && x.json.changed === true && t.status === DONE && /^old \| \[task_done\] routine-wa-assistant \d{4}-\d\d-\d\d /.test(t.notes) && /close both/.test(t.notes) && /^\d{4}-\d\d-\d\d$/.test(t.closed_date) && Object.keys(t).sort().join() === 'closed_date,id,notes,status,title', x.json);
+    x = await call(A);
+    check('task_done: a task already done = ok, changed false, nothing written', x.json.ok && x.json.changed === false && x.json.status === DONE, x.json);
+    x = await call({ ...A, id: 'tsk-b2' });
+    check('task_done: a cancelled task stays cancelled (never turned into done)', x.json.ok && x.json.changed === false && rows.tasks[1].status === CANC, x.json);
+    x = await call({ ...A, id: 'tsk-none' });
+    check('task_done: an unknown id = not found', x.json.ok === false && x.json.error === 'task not found', x.json);
+    check('task_done: an extra field (status, assignee, title), no why, a bad id or agent = refused',
+      (await call({ ...A, status: CANC })).status === 400 && (await call({ ...A, assignee: 'y' })).status === 400 && (await call({ ...A, why: '' })).status === 400
+      && (await call({ ...A, id: 'a&b=c' })).status === 400 && (await call({ ...A, agent: 'Bad Agent' })).status === 400 && !!taskDoneCheck({ ...A, id: '' }).error);
+    const longOld = 'line one\nline two ' + 'x'.repeat(900);
+    check('task_done: long notes with line breaks Michael wrote are kept whole (security review 01/12/2026)', taskDoneNotes(longOld, { agent: 'x1', why: 'reason' }, '2026-12-01').startsWith(longOld + ' | [task_done] x1'));
+    check('task_done: hidden direction characters and tags are cleaned from the reason', !/[‮<]/.test(taskDoneNotes('a', { agent: 'x1', why: 'b‮c<d' }, '2026-12-01')));
+    rows.tasks.push({ id: 'tsk-c3', status: OPEN, title: 'y', notes: '' });
+    state.task_done_day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) + ':' + TASK_DONE_MAX;
+    x = await call({ ...A, id: 'tsk-c3' });
+    check('task_done: at most ' + TASK_DONE_MAX + ' a day for all agents', x.json.ok === false && /max/.test(x.json.error) && rows.tasks[2].status === OPEN, x.json);
+    delete state.task_done_day;
     rows = {};
   }
 
