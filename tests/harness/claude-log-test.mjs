@@ -86,7 +86,8 @@ const NOW = '2026-11-01T23:10:00.000Z';
   // helpers that mail or write in Microsoft 365 themselves (found 27/11/2026 by reading each import of routine-db):
   // _sign.js signRun (signed PDF), talk.js refileInduction (mail to Michael and HR), _ctrok.js ctrExtend (mail),
   // _formprobe.js formProbe (putFile), _ocr.js ocrOne (txt file), works.js (mail through the sendMailTo it is handed)
-  const WRITE_HELPERS = /\b(signRun|refileInduction|ctrExtend|formProbe|ocrOne)\(/;
+  // 01/12/2026: talk.js fileDigital0801 (form 08.01 filed in OneDrive and mailed)
+  const WRITE_HELPERS = /\b(signRun|refileInduction|ctrExtend|formProbe|ocrOne|fileDigital0801)\(/;
   const missing = [], flagged = {};
   heads.forEach((hd, i) => {
     let end = i + 1 < heads.length ? heads[i + 1].at : rdb.length;
