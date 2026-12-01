@@ -696,7 +696,7 @@ export async function fastTalkPub(env, r) {
   if (!r.yes) return TALK_PUB_NO;
   const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST',
     headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op: 'talk_publish', agent: 'wa-hook', id: st.id, ts: st.ts, why: String(st.why || 'publish').slice(0, 200) }) }), internal: true });
+    body: JSON.stringify({ op: 'talk_publish', agent: 'wa-hook', id: st.id, ts: st.ts, fp: st.fp, why: String(st.why || 'publish').slice(0, 200) }) }), internal: true });
   const j = await res.json().catch(() => ({}));
   if (!j.ok) return '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd: ' + String(j.why || j.error || res.status).slice(0, 120);
   return String(j.text || '') + (j.group_url ? '\n' + TALK_PUB_GROUP + j.group_url : '');

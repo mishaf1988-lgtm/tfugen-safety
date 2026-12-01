@@ -1121,9 +1121,9 @@ export function ownerIsTrainer(trainer, owner) {
 }
 // Pure: the request. { id } or { title } (exactly one), dur? and subjects? only to fill what the draft lacks.
 export function talkPublishCheck(b) {
-  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id', 'title', 'dur', 'subjects', 'ts'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id', 'title', 'dur', 'subjects', 'ts', 'fp'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   if (b.agent !== 'routine-wa-assistant' && b.agent !== 'wa-hook') return { error: 'talk_publish: the WhatsApp assistant only (or his tap, talk_publish_ask)' };
-  if (b.ts !== undefined && b.agent !== 'wa-hook') return { error: 'field not allowed: ts' };
+  if ((b.ts !== undefined || b.fp !== undefined) && b.agent !== 'wa-hook') return { error: 'field not allowed: ts / fp' };
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
   const hasId = b.id !== undefined && b.id !== null && b.id !== '', hasT = b.title !== undefined && b.title !== null && b.title !== '';
   if (hasId === hasT) return { error: 'give id or title (exactly one)' };
@@ -1138,7 +1138,7 @@ export function talkPublishCheck(b) {
     subjects = String(b.subjects).replace(/\r/g, '').split('\n').map((l) => kbText(l, 2, 80)).filter(Boolean).slice(0, 10).join('\n');
     if (!subjects || /[<>]/.test(subjects)) return { error: 'bad subjects' };
   }
-  return { id, title, dur, subjects, agent: b.agent, ts: b.ts === undefined ? null : String(b.ts) };
+  return { id, title, dur, subjects, agent: b.agent, ts: b.ts === undefined ? null : String(b.ts), fp: b.fp === undefined ? null : String(b.fp) };
 }
 // Pure: why this row may not be published by the assistant ('' = it may).
 export function talkPubRowWhy(row) {
@@ -2564,6 +2564,11 @@ export const CAL_SERVER_ONLY = ['cal_move', 'cal_invite'];
 // WhatsApp"): any agent asks, Michael gets the question with buttons, and only his tap on that very message makes the server
 // publish and sign (wa-hook fastTalkPub -> talk_publish as agent wa-hook, context.internal). The draft must not change meanwhile.
 export const TALK_PUB_ASK_KEY = 'talk_pub_ask', TALK_PUB_ASK_MS = 2 * 3600e3;
+// Pure: what Michael is shown and signs, as one string; any change between his question and his tap refuses the publish
+// (security review 01/12/2026: toolbox_talks has no trigger that moves ts on every write, so ts alone is not enough).
+export function talkPubFp(r) {
+  return JSON.stringify(['title', 'kind', 'dept', 'subjects', 'dur', 'trainer', 'trainer_qual', 'video_url', 'quiz', 'eff_desc', 'eff_ok', 'ts'].map((k) => (r && r[k] !== undefined ? r[k] : null)));
+}
 export function talkPubRefOf(about, prev) {
   const a = String(about || '');
   if (a) { const m = /\| ref talkpub:([a-z0-9]{8}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
@@ -5606,9 +5611,9 @@ async function routineDbHandle(context) {
       const or = await fetch(url + '/rest/v1/notifications_log?select=id,ts,event_type,channel,text:payload->>text,forwarded:payload->>forwarded,media_id:payload->>media_id,emoji:payload->>emoji,wa_ts:payload->>wa_ts&event_type=in.(owner_in,owner_react)&channel=in.(whatsapp,chat,office)&ts=gte.' + encodeURIComponent(new Date(nowMs - TALK_PUB_MS).toISOString()) + '&order=ts.desc&limit=20', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
       const rows = or && or.ok ? await or.json().catch(() => []) : [];
       const tap = c.agent === 'wa-hook';
-      if (tap && (context.internal !== true || !c.id || !c.ts)) return jsonResp({ ok: false, error: 'talk_publish as wa-hook runs only on Michael\'s tap (talk_publish_ask)' }, 403, {});
+      if (tap && (context.internal !== true || !c.id || !c.ts || !c.fp)) return jsonResp({ ok: false, error: 'talk_publish as wa-hook runs only on Michael\'s tap (talk_publish_ask)' }, 403, {});
       if (!tap && (!Array.isArray(rows) || !rows.some((r) => r && r.event_type === 'owner_in' && r.channel !== 'office'))) return refused('no_ask', 'talk_publish: no message of Michael in the last 30 minutes. Ask him which training he wants (do not ask him to write "publish")');
-      const sel = 'select=id,title,s,kind,created_by,trainer,trainer_qual,dur,subjects,eff_desc,eff_ok,trainer_signed_at,trainer_sig_url,closed_at,link_v,video_url,ts';
+      const sel = 'select=id,title,s,kind,created_by,trainer,trainer_qual,dur,subjects,eff_desc,eff_ok,trainer_signed_at,trainer_sig_url,closed_at,link_v,video_url,ts,dept,quiz';
       const tr = await fetch(url + '/rest/v1/toolbox_talks?' + sel + '&' + (c.id ? 'id=eq.' + encodeURIComponent(c.id) : 'title=eq.' + encodeURIComponent(c.title)) + '&limit=3', { headers: h, signal: tmo(SB_MS) });
       if (!tr.ok) return jsonResp({ ok: false, error: 'read ' + tr.status }, 200, {});
       const found = await tr.json();
@@ -5625,7 +5630,7 @@ async function routineDbHandle(context) {
       const sr0 = await stateRead([TALK_PUB_KEY]).catch(() => []);
       const used = talkPubState(((sr0 || [])[0] || {}).value, nowMs, null).list.map((x) => x.ask);
       const mr = await stateRead([TALK_MADE_KEY]).catch(() => []);
-      if (tap && row.ts !== c.ts) return refused('changed', 'talk_publish: the draft changed after Michael was asked; ask him again');
+      if (tap && (row.ts !== c.ts || talkPubFp(row) !== c.fp)) return refused('changed', 'talk_publish: the draft changed after Michael was asked; ask him again');
       const standing = tap || talkPubStanding(row, url, talkMadeList(((mr || [])[0] || {}).value, nowMs));
       const w = tap ? { ask: { id: 'tap:' + row.id + ':' + c.ts } } : standing ? talkStandWhy(rows, row.title, used, nowMs, others) : talkPubAskWhy(rows, row.title, used, nowMs, others);
       if (!w.ask && standing) return refused(w.why || 'no_ask', 'talk_publish: his LAST message of 30 minutes must ask for this training or its link (a training word, a word of its title, no hold or cancel word). Refused: ' + (w.why || 'no_ask') + '. Ask him plainly which training he wants; never ask him to write "publish"');
@@ -6696,7 +6701,7 @@ async function routineDbHandle(context) {
       const why = String(body.why || '').replace(/\s+/g, ' ').trim(), id = talkIdFix(body.id);
       if (why.length < 5 || why.length > 300) return jsonResp({ ok: false, error: 'why: his ask, 5-300 characters' }, 400, {});
       if (!/^[A-Za-z0-9_-]{1,60}$/.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
-      const tr = await fetch(url + '/rest/v1/toolbox_talks?select=id,title,s,kind,created_by,trainer,trainer_qual,dur,subjects,eff_desc,eff_ok,trainer_signed_at,trainer_sig_url,closed_at,link_v,video_url,ts&id=eq.' + encodeURIComponent(id), { headers: h, signal: tmo(SB_MS) });
+      const tr = await fetch(url + '/rest/v1/toolbox_talks?select=id,title,s,kind,created_by,trainer,trainer_qual,dur,subjects,eff_desc,eff_ok,trainer_signed_at,trainer_sig_url,closed_at,link_v,video_url,ts,dept,quiz&id=eq.' + encodeURIComponent(id), { headers: h, signal: tmo(SB_MS) });
       const row = tr.ok ? ((await tr.json().catch(() => []))[0] || null) : null;
       if (!row) return jsonResp({ ok: false, error: 'no such training' }, 200, {});
       const rw = talkPubRowWhy(row);
@@ -6706,7 +6711,7 @@ async function routineDbHandle(context) {
       const pf = talkPublishFields(row, pv.ok ? await pv.json().catch(() => []) : [], { dur: null, subjects: null }, SITE.owner, today, new Date(nowMs).toISOString());
       if (pf.error) return jsonResp({ ok: false, error: 'talk_publish_ask: ' + pf.error + ' (Michael publishes it from the sign link instead)' }, 200, {});
       const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
-      askPending = { key: TALK_PUB_ASK_KEY, value: JSON.stringify({ k, id: row.id, ts: row.ts, why, at: new Date(nowMs).toISOString() }) }; // written after the question went out
+      askPending = { key: TALK_PUB_ASK_KEY, value: JSON.stringify({ k, id: row.id, ts: row.ts, fp: talkPubFp(row), why, at: new Date(nowMs).toISOString() }) }; // written after the question went out
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: talkPubAskText(row, pf.fields), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'talkpub:' + k };
     }
     if (body.op === 'cal_move_ask') {
@@ -6797,8 +6802,8 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:): drop it' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|talkpub):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:): drop it' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|talkpub):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub: reserved for the *_ask ops; use another ref' }, 400, {});
       if (mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {
