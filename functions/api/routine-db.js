@@ -261,7 +261,7 @@ import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
-import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801 } from './talk.js';
+import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { ctrExtend } from '../_ctrok.js';
 import { CTR_STATE, statePatch } from '../_ctr.js';
@@ -867,7 +867,7 @@ const kbText = (v, min, max) => { const t = String(v === undefined || v === null
 export function talkVideoDraftCheck(b) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
-  for (const k of Object.keys(b)) if (['op', 'agent', 'why', 'title', 'video', 'quiz', 'subjects'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  for (const k of Object.keys(b)) if (['op', 'agent', 'why', 'title', 'video', 'quiz', 'subjects', 'field'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   const title = kbText(b.title, 3, 120);
   if (!title) return { error: 'bad title (3-120 keyboard characters, no ID-like digits)' };
   const video = String(b.video || '');
@@ -884,7 +884,11 @@ export function talkVideoDraftCheck(b) {
     subjects = String(b.subjects).replace(/\r/g, '').split('\n').map((l) => kbText(l, 2, 80)).filter(Boolean).slice(0, 10).join('\n');
     if (!subjects) return { error: 'bad subjects' };
   }
-  return { title, video, quiz, subjects };
+  // 01/12/2026 (Michael: a training for one new worker who starts in a field): field = one of FIELD_LIST makes kind
+  // 'field', filed under that field's folder; absent = the annual training as before.
+  let field = null;
+  if (b.field !== undefined && b.field !== null) { field = String(b.field).trim(); if (FIELD_LIST.indexOf(field) < 0) return { error: 'field: one of ' + FIELD_LIST.join(', ') }; }
+  return { title, video, quiz, subjects, field };
 }
 // The wide copy of a training video (30/11/2026, Michael in the questionnaire: "do it: a lying version for the computer, a
 // standing one for the phone"; DECISIONS 30/11/2026). The decks folder holds "<name> (wide).mp4" beside "<name>.mp4"; the
@@ -1023,7 +1027,7 @@ export function talkFieldApply(row, b, today) {
 // publish (index.html svTbt / tbtPublish, talk.js signTrainer): s, trainer, trainer_qual, dur, subjects, eff_*, trainer_sig_url,
 // trainer_signed_at, eff_by. The admin's "reset trainer signature" button in the app undoes the signature as before.
 export const TALK_PUB = '\u05e4\u05d5\u05e8\u05e1\u05de\u05d4';
-export const TALK_PUB_KEY = 'talk_publish', TALK_PUB_MS = 30 * 60e3, TALK_PUB_MAX = 3, TALK_PUB_KINDS = ['annual', 'quality'];
+export const TALK_PUB_KEY = 'talk_publish', TALK_PUB_MS = 30 * 60e3, TALK_PUB_MAX = 3, TALK_PUB_KINDS = ['annual', 'quality', 'field'];
 export const TALK_PUB_SIG_MAX = 2 * 1024 * 1024;
 // the app's default effectiveness line (index.html _TBT_EFF_DEF)
 export const TALK_EFF_DEF = '\u05e0\u05e9\u05d0\u05dc\u05d5 \u05e9\u05d0\u05dc\u05d5\u05ea \u05e2\u05dc \u05e0\u05d5\u05e9\u05d0\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d1\u05e1\u05d9\u05d5\u05dd \u05d4\u05d4\u05d3\u05e8\u05db\u05d4, \u05d5\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e2\u05e0\u05d5 \u05e0\u05db\u05d5\u05df.';
@@ -1171,7 +1175,7 @@ export function talkMadeList(raw, nowMs) {
 }
 // Pure: the server made this draft for the assistant and nobody changed it since (true), else false.
 export function talkPubStanding(row, supaUrl, made) {
-  if (!row || row.created_by !== 'routine' || row.kind !== 'annual' || typeof row.video_url !== 'string' || !supaUrl) return false;
+  if (!row || row.created_by !== 'routine' || (row.kind !== 'annual' && row.kind !== 'field') || typeof row.video_url !== 'string' || !supaUrl) return false;
   if (row.video_url !== supaUrl + '/storage/v1/object/public/incidents-photos/' + (/talkvid-\d{13}-annual\.mp4$/.exec(row.video_url) || [''])[0] || row.video_url.indexOf('talkvid-') < 0) return false;
   const ts = typeof row.ts === 'string' ? row.ts : '', rt = Date.parse(ts);
   if (!Number.isFinite(rt) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(ts)) return false;
@@ -5490,7 +5494,7 @@ async function routineDbHandle(context) {
       const c = talkVideoDraftCheck(body);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       // One draft per title: a second call (a retry) returns the first, nothing new is written.
-      const ex = await fetch(url + '/rest/v1/toolbox_talks?select=id,s,video_url&created_by=eq.routine&kind=eq.annual&title=eq.' + encodeURIComponent(c.title), { headers: h, signal: tmo(SB_MS) });
+      const ex = await fetch(url + '/rest/v1/toolbox_talks?select=id,s,video_url&created_by=eq.routine&kind=eq.' + (c.field ? 'field' : 'annual') + (c.field ? '&dept=eq.' + encodeURIComponent(c.field) : '') + '&title=eq.' + encodeURIComponent(c.title), { headers: h, signal: tmo(SB_MS) });
       if (!ex.ok) return jsonResp({ ok: false, error: 'read ' + ex.status }, 200, {});
       const exRows = await ex.json();
       if (Array.isArray(exRows) && exRows.length) return jsonResp({ ok: true, exists: true, id: exRows[0].id, s: exRows[0].s }, 200, {});
@@ -5515,7 +5519,7 @@ async function routineDbHandle(context) {
       const hd = await hdOne(talkHdName(c.video)), wide_hd = await hdOne(talkHdName(talkWideName(c.video)));
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const id = 'vid-' + today.replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6);
-      const row = { id, d: today, title: c.title, kind: 'annual', s: TALK_DRAFT, video_url: url + '/storage/v1/object/public/incidents-photos/' + obj, quiz: c.quiz, subjects: c.subjects, created_by: 'routine', ts: new Date().toISOString() };
+      const row = { id, d: today, title: c.title, kind: c.field ? 'field' : 'annual', ...(c.field ? { dept: c.field } : {}), s: TALK_DRAFT, video_url: url + '/storage/v1/object/public/incidents-photos/' + obj, quiz: c.quiz, subjects: c.subjects, created_by: 'routine', ts: new Date().toISOString() };
       const w = await fetch(url + '/rest/v1/toolbox_talks', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(row), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300), video_url: row.video_url }, 200, {});
       // standing consent (29/11/2026): the server's own record that it made this draft, read by talk_publish (talkPubStanding)
@@ -5597,7 +5601,7 @@ async function routineDbHandle(context) {
       const rw = talkPubRowWhy(row);
       if (rw) return refused(rw, 'talk_publish: this training cannot be published by the assistant (' + rw + '): only an annual / quality draft that is not signed or closed');
       // the other drafts waiting (any creator): his ask must fit this one better than each of them (security review 29/11/2026)
-      const cr = await fetch(url + '/rest/v1/toolbox_talks?select=id,title&s=eq.' + encodeURIComponent(TALK_DRAFT) + '&kind=in.(annual,quality)&trainer_signed_at=is.null&closed_at=is.null&limit=100', { headers: h, signal: tmo(SB_MS) });
+      const cr = await fetch(url + '/rest/v1/toolbox_talks?select=id,title&s=eq.' + encodeURIComponent(TALK_DRAFT) + '&kind=in.(annual,quality,field)&trainer_signed_at=is.null&closed_at=is.null&limit=100', { headers: h, signal: tmo(SB_MS) });
       const cand = cr.ok ? await cr.json().catch(() => null) : null;
       if (!Array.isArray(cand)) return jsonResp({ ok: false, error: 'read drafts ' + cr.status }, 200, {});
       const others = cand.filter((x) => x && x.id !== row.id).map((x) => String(x.title || ''));

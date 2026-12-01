@@ -612,9 +612,15 @@ export const KIND_IND = 'induction';
 // in the questionnaire: "\u05d1\u05e6\u05e2: \u05d4\u05db\u05dc \u05d1\u05d4\u05e7\u05dc\u05d3\u05d4", "\u05d1\u05e6\u05e2: \u05dc\u05e4\u05d9 \u05d4\u05ea\u05d5\u05db\u05e0\u05d9\u05ea"). Typed: no list, the worker types name and ID
 // and picks a department. Permanent link like the induction, until the manager closes it (revoke).
 export const KIND_ANN = 'annual', KIND_QA = 'quality';
-export const TYPED_KINDS = [KIND_ANN, KIND_QA];
+// A training for one new worker who starts in a field (01/12/2026, Michael: "a training for a specific worker ... a new
+// worker in a certain field who starts"; in the questionnaire: "11_trainings/new worker training in a field/<field>/<year>").
+// Signed like an annual one (named trainer, ticked kinds, form 08.01), but its form is filed in the field's own folder, not
+// with the annual training that everyone signs. The field is kept in dept (no new column).
+export const KIND_FIELD = 'field';
+export const FIELD_LIST = ['\u05d9\u05d9\u05e6\u05d5\u05e8', '\u05d0\u05e8\u05d9\u05d6\u05d4', '\u05d7\u05e9\u05de\u05dc', '\u05d0\u05d7\u05d6\u05e7\u05d4'];
+export const TYPED_KINDS = [KIND_ANN, KIND_QA, KIND_FIELD];
 // The contractor's instructions talk (15/11/2026, functions/_ctr.js): permanent like the induction, never a factory training.
-export const PERM_KINDS = [KIND_IND, KIND_ANN, KIND_QA, KIND_CTR];
+export const PERM_KINDS = [KIND_IND, KIND_ANN, KIND_QA, KIND_CTR, KIND_FIELD];
 export { KIND_CTR };
 // Closed for signatures (14/10/2026, Michael: "\u05e1\u05d2\u05d9\u05e8\u05d4 \u05d0\u05de\u05d9\u05ea\u05d9\u05ea"): an annual / quality training whose closed_at is set.
 // The worker's page, the signature and the reading aloud all stop; the manager can reopen it.
@@ -1397,6 +1403,14 @@ export const F0801_SUB = { annual: '\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05e0\
 // A form filed again after a reopen (05/11/2026): the one filed before moves here, as od_trash does.
 export const F0801_TRASH = F0801_ROOT.replace(/\/[^/]+$/, '') + '/\u05dc\u05de\u05d7\u05d9\u05e7\u05d4';
 export const F0801_WEEKLY = '\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05e9\u05d1\u05d5\u05e2\u05d9\u05d5\u05ea';
+export const F0801_FIELD = '\u05d4\u05d3\u05e8\u05db\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d1\u05ea\u05d7\u05d5\u05dd';
+// The folder of a filed form 08.01: <kind's folder>/<year>; a new worker's field training: <its folder>/<field>/<year>.
+export function f0801Folder(talk, day) {
+  const year = String((talk && talk.d) || day).slice(0, 4);
+  if (talk && talk.kind === KIND_FIELD) return F0801_ROOT + '/' + F0801_FIELD + '/' + // security review 01/12/2026: only a field from the list names a folder ('..' or free text would not)
+    (FIELD_LIST.indexOf(talk.dept) >= 0 ? talk.dept : '\u05db\u05dc\u05dc\u05d9') + '/' + year;
+  return F0801_ROOT + '/' + (F0801_SUB[talk && talk.kind] || F0801_WEEKLY) + '/' + year;
+}
 export const F0801_SRC = SITE.odRoot + '/\u05d8\u05e4\u05e1\u05d9 \u05d4\u05d3\u05e8\u05db\u05d4 - \u05de\u05e7\u05d5\u05e8';
 export const F0801_ROWS = 20;
 export function topicsOf(body) {
@@ -1589,7 +1603,7 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs) {
     if (pdf) { bytes = pdf; name = base + '.pdf'; type = 'application/pdf'; out.pdf = true; }
   } catch (e) { /* the HTML is filed instead */ }
   out.name = name;
-  const folder = F0801_ROOT + '/' + (F0801_SUB[talk.kind] || F0801_WEEKLY) + '/' + String(talk.d || day).slice(0, 4);
+  const folder = f0801Folder(talk, day);
   // Filed again after a reopen (05/11/2026, DECISIONS "\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05e0\u05e4\u05ea\u05d7\u05d4 \u05de\u05d7\u05d3\u05e9"): the new form, with everyone who signed,
   // takes the name, and the one filed before goes to the to-delete folder. If that move fails, both stay (rename):
   // a form is never overwritten. Calls out only when a form of that name is there (the free plan's budget).

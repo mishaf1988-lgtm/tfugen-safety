@@ -53,7 +53,8 @@ const png = new Uint8Array(1024); png.set([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0
 const sign = async (k, extra) => { const fd = new FormData(); for (const [a, b] of Object.entries(Object.assign({ k, l: 'he', emp: 'e1', oname: 'דני חדש', oid: '3333333', idep: 'אריזה', ok: '1', sig: 'data:image/png;base64,' + Buffer.from(png).toString('base64') }, extra || {}))) fd.append(a, b); const r = await onRequest({ request: new Request(URL0, { method: 'POST', body: fd, headers: { 'user-agent': 'iPhone Mobile' } }), env: ENV }); return { st: r.status, h: await r.text() }; };
 
 console.log('\n1. kinds and the permanent link');
-check('annual and quality are typed, permanent-link kinds', TYPED_KINDS.join() === 'annual,quality' && PERM_KINDS.indexOf(KIND_ANN) >= 0 && PERM_KINDS.indexOf(KIND_QA) >= 0);
+// 01/12/2026: and 'field', a new worker's training in a field (talk-field-folder-test.mjs)
+check('annual, quality and field are typed, permanent-link kinds', TYPED_KINDS.join() === 'annual,quality,field' && PERM_KINDS.indexOf(KIND_ANN) >= 0 && PERM_KINDS.indexOf(KIND_QA) >= 0);
 check('permOk: an annual talk with the same version only; a weekly talk never by a permanent token', permOk({ perm: true, v: 0 }, T.ann) && !permOk({ perm: true, v: 1 }, T.ann) && permOk({ perm: true, v: 2 }, T.qa) && !permOk({ perm: true, v: 0 }, T.wk));
 let r = await link({ op: 'link', id: 'q0' }, 'good');
 check('no link before the trainer signed (and the kinds ticked): 409 incomplete', r.st === 409 && r.j.error === 'incomplete', r);

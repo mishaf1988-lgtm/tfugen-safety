@@ -182,7 +182,8 @@ const o_t = (x) => String(x || '').trim();
   });
   check('a "הדרכות" tile in the modules sheet', r.tile);
   check('the trainings card lives on its own page, no longer on "שיחות בטיחות"', r.page && r.notOnToolbox, r);
-  check('the kind select: weekly, induction, annual, quality', r.opts.join() === ',induction,annual,quality', r.opts);
+  // 01/12/2026: and "a new worker in a field" (talk-field-folder-test.mjs, tbt-field-test.js)
+  check('the kind select: weekly, induction, annual, quality, field', r.opts.join() === ',induction,annual,quality,field', r.opts);
   check('duration and copy address only for annual / quality', r.durHidden && r.durShown);
   check('annual: the "before publishing" box shows, with the effectiveness text prefilled', r.typedShown && /נשאלו שאלות/.test(r.effDefault), r.effDefault);
   check('publish refused while kinds, effectiveness and the trainer signature are missing, and says what', !r.refused.saved && /לפני פרסום חסר/.test(r.refused.msg) && /סוגי ההדרכה/.test(r.refused.msg) && /חתימת המדריך/.test(r.refused.msg), r.refused);
