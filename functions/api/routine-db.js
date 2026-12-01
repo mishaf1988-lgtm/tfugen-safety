@@ -789,7 +789,7 @@ export const COLUMNS = {
   trustee_winners: ['id', 'm', 'u', 'pts'],
   // talk_field reads this week's draft: no trainer signature, no links, no translations.
   // (talk_sign_link, 29/11/2026, is the one op that returns a workers' link: the same permanent link the app gives a
-  // manager, only for a published, signed, complete annual / quality training.)
+  // manager, only for a published, signed, complete annual / quality training, or a published new-worker induction (01/12/2026).)
   toolbox_talks: ['id', 'd', 's', 'kind', 'dept', 'created_by', 'title', 'body'],
   // 23/10/2026 (Michael in the questionnaire: "do it: how many signed the talk"): counts only, per talk and department;
   // no name, ID number, phone, signature or employee number.
@@ -819,7 +819,7 @@ const TALK_HEADING = /^##\s+(.+?)\s*$/;
 // talk_sign_link (29/11/2026, Michael on WhatsApp: "do it: sign link"). Pure: what the assistant sends Michael for one
 // training: the link that opens its editor in the app on the trainer fields (index.html #sign-tbt-<id>; saving there offers
 // to publish), what is still missing before it can be published (the same list as the app's _tbtTypedMissing), and
-// whether the workers' link can be made (published, annual / quality, nothing missing, not closed). { error } or the info.
+// whether the workers' link can be made (published, annual / quality, nothing missing, not closed; or a published induction). { error } or the info.
 export const TALK_SIGN_ID = /^[A-Za-z0-9_-]{3,60}$/;
 // Pure (29/11/2026, fault-alert dev-20261129191501-4133): the assistant copied the id out of the sign link
 // (#sign-tbt-<id>) and sent "tbt-vid-...", so talk_publish answered not_found and talk_sign_link "no such training".
@@ -5420,7 +5420,7 @@ async function routineDbHandle(context) {
       return jsonResp({ ok: true, id: c.id, obj, bytes: r.bytes }, 200, {});
     }
     // talk_sign_link: read only, nothing is written. The workers' link is the permanent one the app shows with its QR
-    // (talk.js op link for PERM_KINDS), made only for a published, signed, complete annual / quality training.
+    // (talk.js op link for PERM_KINDS), made only for a published, signed, complete annual / quality training, or a published induction (01/12/2026).
     if (body.op === 'talk_sign_link') {
       const c = talkSignCheck(body);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
