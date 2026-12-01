@@ -20,6 +20,8 @@
 //              deck, 28/10/2026). Trustees without phone or notes. COLUMNS.
 //   state_get  read server_state keys of STATE_READ.
 //   ind_refile  (24/11/2026, Michael) {id, force?}: the signed induction mail again with a fresh correction link, to Michael and HR only (talk.js refileInduction)
+//   talk_file0801 (01/12/2026, Michael: "I want the mail with the training now") {agent, why, id}: form 08.01 of a published
+//               digital training (video) built, filed and mailed now, as after each signature (talk.js fileDigital0801)
 //   gemini_ask  (23/11/2026, Michael: "build, and start with procedures and regulations only") {agent, task: summarize|translate|second_check, kind, text (or question+answer), to?, source?}:
 //              Gemini reads, summarises or translates instead of Claude (functions/_geminiask.js). Phase 1: kinds procedure, regulation, standard, training;
 //              the others only when env.GEMINI_PHASE2 = '1'. Refused whole, nothing sent: a mail, a phone, a nine-digit number, a medical word, an employee's full name.
@@ -259,7 +261,7 @@ import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
-import { ttsWav, speechText, refileInduction, makePermToken, talkUrl, TYPED_KINDS } from './talk.js';
+import { ttsWav, speechText, refileInduction, makePermToken, talkUrl, TYPED_KINDS, fileDigital0801 } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { ctrExtend } from '../_ctrok.js';
 import { CTR_STATE, statePatch } from '../_ctr.js';
@@ -4184,6 +4186,15 @@ async function routineDbHandle(context) {
       if (!/^[a-z0-9]{6,20}$/.test(rid)) return jsonResp({ ok: false, error: 'id: a toolbox_reads id' }, 400, {});
       const x = await refileInduction(env, rid, body.force === true);
       return jsonResp({ ok: x.status === 200, ...x.body }, 200, {});
+    }
+    if (body.op === 'talk_file0801') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      if (String(body.why || '').trim().length < 5) return jsonResp({ ok: false, error: 'why required' }, 400, {});
+      const id = talkIdFix(body.id);
+      if (!TALK_SIGN_ID.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
+      const out = await fileDigital0801(env, id);
+      return jsonResp({ ok: !out.error, ...out }, 200, {});
     }
     if (body.op === 'gemini_ask') {
       const c = geminiAskCheck(body, env.GEMINI_PHASE2 === '1');
