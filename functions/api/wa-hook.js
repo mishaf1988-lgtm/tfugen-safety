@@ -19,6 +19,7 @@ import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../
 import { ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
 import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
+import { TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf } from './routine-db.js';
 import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, tourRefOf, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
 
@@ -517,6 +518,9 @@ export function fastRoute(m, about, prev) {
   // 02/11/2026: an answer to "restore this row?" (routine-db undo_ask): the same rule as a delete, a tap on that very question
   const uid = undoRefOf(about, prev);
   if (uid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'undo', id: uid, yes }; }
+  // 01/12/2026: an answer to "sign and publish this training?" (routine-db talk_publish_ask): a tap on that very question only
+  const tpid = talkPubRefOf(about, prev);
+  if (tpid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'talk_pub', id: tpid, yes }; }
   // 26/10/2026: an answer to "close tour finding <n>?" (routine-db tour_close_ask); only a yes / no, else the assistant
   const tid = tourRefOf(about, prev);
   if (tid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'tour_close', id: tid, yes }; }
@@ -682,6 +686,20 @@ async function fastCalMove(env, r) {
     body: JSON.stringify(Object.assign({}, st.mv, { op: 'cal_move', agent: 'wa-hook', why: String(st.mv.why || 'move').slice(0, 200), approved: '\u05d1\u05e6\u05e2 (\u05db\u05e4\u05ea\u05d5\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4)' })) }), internal: true });
   const j = await res.json().catch(() => ({}));
   return j.ok ? calMovedText(j) : null;
+}
+export const TALK_PUB_NO = '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd. \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e0\u05e9\u05d0\u05e8\u05d4 \u05d8\u05d9\u05d5\u05d8\u05d4.', TALK_PUB_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05dc\u05d7\u05ea\u05d5\u05dd \u05d5\u05dc\u05e4\u05e8\u05e1\u05dd \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05d1\u05e7\u05e9 \u05e9\u05d5\u05d1.', TALK_PUB_GROUP = '\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e6\u05d4 (\u05d9\u05d5\u05dd \u05d0\u05d7\u05d3, \u05db\u05d5\u05dc\u05dd \u05e2\u05dc \u05de\u05db\u05e9\u05d9\u05e8 \u05d0\u05d7\u05d3): ';
+export async function fastTalkPub(env, r) {
+  const rows = await sbJson(env, 'server_state?key=eq.' + TALK_PUB_ASK_KEY + '&select=value');
+  let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
+  if (!st || st.k !== r.id || Date.now() - Date.parse(st.at) > TALK_PUB_ASK_MS) return TALK_PUB_GONE;
+  await sbJson(env, 'server_state?key=eq.' + TALK_PUB_ASK_KEY, { method: 'DELETE' });
+  if (!r.yes) return TALK_PUB_NO;
+  const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST',
+    headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ op: 'talk_publish', agent: 'wa-hook', id: st.id, ts: st.ts, fp: st.fp, why: String(st.why || 'publish').slice(0, 200) }) }), internal: true });
+  const j = await res.json().catch(() => ({}));
+  if (!j.ok) return '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd: ' + String(j.why || j.error || res.status).slice(0, 120);
+  return String(j.text || '') + (j.group_url ? '\n' + TALK_PUB_GROUP + j.group_url : '');
 }
 async function fastHazard(env, r) {
   const t = HAZARD_NOTE_TABLE[r.src];
@@ -1050,6 +1068,7 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'tour_close') { ans = await fastTourClose(env, fr0); ref = 'tourclose-done'; }
     else if (fr0.kind === 'cal_invite') { ans = await fastCalInvite(env, fr0); ref = 'calinvite-done'; }
     else if (fr0.kind === 'cal_move') { ans = await fastCalMove(env, fr0); ref = 'calmove-done'; }
+    else if (fr0.kind === 'talk_pub') { ans = await fastTalkPub(env, fr0); ref = 'talkpub-done'; }
     else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason') {
       const draft = async (b) => { const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST', headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) }); return res.json().catch(() => ({})); };
       const o = fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : await fastCtrReason(env, fr0, Date.now(), { draft });
