@@ -1637,7 +1637,7 @@ export async function digital0801MailStep(env, nowMs) {
   const now = nowMs || Date.now();
   const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
   const r = await fetch(SB + '/rest/v1/server_state?select=key,value,updated_at&key=like.' + F0801_MAIL_KEY + '*&updated_at=lt.' + iso(now - F0801_MAIL_QUIET_MS)
-    + '&updated_at=gt.' + iso(now - F0801_MAIL_WINDOW_MS) + '&order=updated_at.asc&limit=20', { headers: sbH(env) });
+    + '&updated_at=gt.' + iso(now - F0801_MAIL_WINDOW_MS) + '&value=not.like.' + encodeURIComponent('*"sent"*') + '&order=updated_at.asc&limit=20', { headers: sbH(env) });
   if (!r.ok) return { error: 'read ' + r.status };
   const pick = f0801MailPick(await r.json());
   if (!pick) return null;
@@ -1653,7 +1653,7 @@ export async function digital0801MailStep(env, nowMs) {
   try {
     const od = await accessToken(env);
     const seg = (q.folder + '/' + q.name).split('/').filter(Boolean).map(encodeURIComponent).join('/');
-    const f = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + seg + ':/content', { headers: { Authorization: 'Bearer ' + od.token } });
+    const f = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + seg + ':/content', { headers: { Authorization: 'Bearer ' + od.token }, signal: AbortSignal.timeout(20000) });
     if (!f.ok) throw new Error('onedrive ' + f.status);
     const bytes = new Uint8Array(await f.arrayBuffer());
     await mail0801(od, talk, out, bytes, /\.pdf$/i.test(q.name) ? 'application/pdf' : 'text/html', q.name);
@@ -1726,6 +1726,8 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names, opts) {
   }
   out.url = filed.webUrl || null;
   out.folder = folder;
+  // The name OneDrive gave (a 'rename' after a failed move to the to-delete folder): the deferred mail downloads this one.
+  if (filed.name) out.name = filed.name;
   // A digital training's signature: the mail waits for the five-minute watch (fileDigital0801, one mail per training).
   if (opts && opts.defer) { out.deferred = true; return out; }
   await mail0801(od, talk, out, bytes, type, name);

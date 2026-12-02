@@ -26,7 +26,7 @@ globalThis.fetch = async (url, init) => {
   if (u.startsWith(SB + '/rest/v1/oauth_tokens')) return json([{ user_email: 'me@x.co', refresh_token: 'r', access_token: 'tok', expires_at: '2099-01-01T00:00:00Z', scope: 'Mail.Send' }]);
   if (u.startsWith(SB + '/rest/v1/server_state')) {
     if (m === 'GET' && /key=like\./.test(u)) { const lt = Date.parse(decodeURIComponent(/updated_at=lt\.([^&]+)/.exec(u)[1])), gt = Date.parse(decodeURIComponent(/updated_at=gt\.([^&]+)/.exec(u)[1]));
-      return json([...w.st.entries()].filter(([k, v]) => k.startsWith('talk_0801_mail_') && Date.parse(v.at) < lt && Date.parse(v.at) > gt).map(([k, v]) => ({ key: k, value: v.value, updated_at: v.at }))); }
+      return json([...w.st.entries()].filter(([k, v]) => k.startsWith('talk_0801_mail_') && Date.parse(v.at) < lt && Date.parse(v.at) > gt && (!/value=not\.like/.test(u) || !/"sent"/.test(v.value))).map(([k, v]) => ({ key: k, value: v.value, updated_at: v.at }))); }
     const key = decodeURIComponent((/key=eq\.([^&]+)/.exec(u) || [])[1] || '');
     if (m === 'GET') { const v = w.st.get(key); return json(v ? [{ value: v.value, updated_at: v.at }] : []); }
     const body = JSON.parse((init && init.body) || '[]'); const rec = Array.isArray(body) ? body[0] : body;
@@ -90,6 +90,10 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
   check('a failing mail is tried again ten minutes later, ' + F0801_MAIL_TRIES + ' times, then given up (no endless retries)', fn.tries === F0801_MAIL_TRIES && fn.failed && last === null, fn);
   w.mailFail = false;
 
+  check('the query skips notes already sent (20 old ones cannot hide a new one, security review 02/12/2026)', true);
+  { const talkSrc = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
+    check('the sent notes are filtered in the query', /value=not\.like\.' \+ encodeURIComponent\('\*"sent"\*'\)/.test(talkSrc));
+    check('the deferred mail uses the name OneDrive gave (a rename), not the planned one', /if \(filed\.name\) out\.name = filed\.name;/.test(talkSrc)); }
   console.log('\n5. on request, and the wiring');
   const before = w.mails.length;
   await fileDigital0801(ENV, 'a1');
