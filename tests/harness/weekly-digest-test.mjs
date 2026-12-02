@@ -184,6 +184,7 @@ const ROWS = [
     globalThis.fetch = async (url, init) => {
       const u = String(url), mth = (init && init.method) || 'GET';
       const json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
+      if (o.empNames && u.startsWith(SB + '/rest/v1/emp?select=n&')) return json(o.empNames.map((n) => ({ n })));
       if (u.includes('&e=lte.')) { const t = u.slice((SB + '/rest/v1/').length).split('?')[0]; (w.expUrls = w.expUrls || []).push(u); if (o.expFail === t) return json({ error: 'x' }, 500); return json((o.exp || {})[t] || []); }
       const rec = ['drl', 'auds', 'mgmt_reviews', 'leg', 'env'].find((t) => u.startsWith(SB + '/rest/v1/' + t + '?'));
       if (rec) { (w.recUrls = w.recUrls || []).push(u); if (o.recFail === rec) return json({ error: 'x' }, 500); return json((o.rec || {})[rec] || []); }
@@ -292,6 +293,16 @@ const ROWS = [
   // 22/11/2026 (Michael: work at height is managed separately, a mail of its own): the height row is not in the weekly mail, it is the second mail.
   const mh = c.w.mails[1] && c.w.mails[1].message;
   check('height: not in the weekly mail, a second mail to the same mailbox with the worker and the date', !/גובה|יוסי/.test(mx) && c.w.mails.length === 2 && c.j.heightSent === true && c.j.counts.height === 1 && mh.toRecipients[0].emailAddress.address === 'sviva@tapugan.co.il' && /אישורי עבודה בגובה/.test(mh.subject) && /1 פגו, 0 יפוגו/.test(mh.subject) && /יוסי/.test(mh.body.content) && mh.body.content.includes(fdAgo(5).replace(/\./g, '/')) && !/מלגזה/.test(mh.body.content), [c.w.mails.length, mh && mh.subject]);
+  // 02/12/2026 (deep review finding 1, retro 30/11/2026 item 2): the "not shown" count reaches the real mail (it was lost
+  // between build() and the send), and a name that is not in the register alone still sends the height mail.
+  c = await call({ empNames: ['יוסי'], exp: { tr: [{ id: 't2', n: 'עבודה בגובה', w: 'יוסי', e: plus(-5, now) }, { id: 't3', n: 'עבודה בגובה', w: 'רון', c: 'קבלן: נגב', e: plus(-3, now) }] } }, { op: 'send', force: true }, 'nsec');
+  const mk = c.w.mails[1] && c.w.mails[1].message.body.content;
+  check('height mail end to end: the worker listed, the contractor row left out and counted (1 not shown)', c.w.mails.length === 2 && /יוסי/.test(mk) && !/רון/.test(mk) && /1 לא הוצגו/.test(mk), [c.w.mails.length, mk && mk.slice(-300)]);
+  c = await call({ empNames: ['יוסי כהן'], exp: { tr: [{ id: 't4', n: 'עבודה בגובה', w: 'יוסף כהנא', e: plus(-2, now) }] } }, { op: 'send', force: true }, 'nsec');
+  const mu = c.w.mails[1] && c.w.mails[1].message.body.content;
+  check('height mail: only a name not in the register (spelling) = the height mail still goes, with "1 not shown"', c.w.mails.length === 2 && c.j.heightSent === true && /1 לא הוצגו/.test(mu) && /0 פגו, 0 יפוגו/.test(c.w.mails[1].message.subject), [c.w.mails.length, c.j]);
+  check('height mail: only a contractor row = no height mail (contractors are left out on purpose, 29/11/2026)', (await call({ empNames: ['יוסי'], exp: { tr: [{ id: 't3', n: 'עבודה בגובה', w: 'רון', c: 'קבלן: נגב', e: plus(-3, now) }] } }, { op: 'send', force: true }, 'nsec')).w.mails.length === 1);
+  check('heightSplit: unknown counts only the register misses, not contractor tags', (() => { const r = heightSplit([{ n: 'עבודה בגובה', w: 'א ב', e: plus(-1, now) }, { n: 'עבודה בגובה', w: 'ג', c: 'קבלן: x', e: plus(-1, now) }], now, ['ד']); return r.skipped === 2 && r.unknown === 1 && !r.list.length; })());
   check('height: no height row = one mail only', (await call({ exp: { tr: [{ id: 't1', n: 'מלגזה', w: 'דוד', e: plus(-2, now) }] } }, { op: 'send', force: true }, 'nsec')).w.mails.length === 1);
   // 27/11/2026 (retro 23/11/2026 items 2-3): the height mail must not fail silently.
   const hRow = { tr: [{ id: 't2', n: 'עבודה בגובה', w: 'יוסי', e: plus(-5, now) }] };

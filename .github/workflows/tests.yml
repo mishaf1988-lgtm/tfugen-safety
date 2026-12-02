@@ -131,8 +131,10 @@ jobs:
       # The same playwright as the cloud sessions: a newer Chromium reads inline styles differently and
       # backlog-visual-test saw 0 menu separators. 21/11/2026: the cloud sessions moved to 1.63.0 (1.56.1 until then),
       # and its Chromium measures text a little wider: a Russian placeholder fitted here and was cut there.
-      - run: npm i -g playwright@1.63.0 acorn
-      - run: pip install requests pillow python-docx openpyxl  # pillow: tools/make-logo.py (17/10/2026); docx, openpyxl: doc-review-test.py (24/10/2026)
+      # 02/12/2026 (#3283, shard 0): npm i stopped on ECONNRESET and no test ran; the re-run was green. A network drop in an
+      # install is not a test failure: three tries, 15 s apart (tests/harness/flaky.md, an infra row).
+      - run: for i in 1 2 3; do npm i -g playwright@1.63.0 acorn && exit 0; echo "npm i failed, try $i of 3"; sleep 15; done; exit 1
+      - run: for i in 1 2 3; do pip install requests pillow python-docx openpyxl && exit 0; echo "pip failed, try $i of 3"; sleep 15; done; exit 1  # pillow: tools/make-logo.py (17/10/2026); docx, openpyxl: doc-review-test.py (24/10/2026)
       # 27/10/2026: the install sat until the 30-minute job limit twice in one day (#2097, #2099). The Azure apt mirror
       # was slow (87 kB/s, 25.9 MB in 4:57), and a stalled connection waits forever. apt now drops a connection that
       # sends nothing for 30 s and retries it; a slow one keeps going. A shell timeout is no good: apt-get outlives it

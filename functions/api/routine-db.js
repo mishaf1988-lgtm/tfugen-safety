@@ -1249,8 +1249,11 @@ export function talkPublishFields(row, prev, c, owner, today, nowIso) {
   const mine = (Array.isArray(prev) ? prev : []).filter((x) => x && x.kind !== 'contractor' && x.trainer && x.trainer_qual && ownerIsTrainer(x.trainer, owner));
   const last = mine[0] || null;
   const lastDur = mine.find((x) => TALK_PUB_KINDS.indexOf(x.kind) >= 0 && x.dur) || null;
-  const trainer = row.trainer && ownerIsTrainer(row.trainer, owner) && row.trainer_qual ? row.trainer : last ? last.trainer : null;
-  const trainer_qual = trainer === row.trainer ? row.trainer_qual : last ? last.trainer_qual : null;
+  // one whole pair: the draft's name and qualification together, or both from his last talk (a draft with his name and no
+  // qualification would otherwise keep its empty qualification and be refused, deep review 02/12/2026)
+  const fromDraft = !!(row.trainer && ownerIsTrainer(row.trainer, owner) && row.trainer_qual);
+  const trainer = fromDraft ? row.trainer : last ? last.trainer : null;
+  const trainer_qual = fromDraft ? row.trainer_qual : last ? last.trainer_qual : null;
   // a draft naming someone else as the trainer is not signed with Michael's signature
   if (row.trainer && !ownerIsTrainer(row.trainer, owner)) return { error: 'the draft names another trainer', missing: [] };
   const dur = c.dur || row.dur || (lastDur ? lastDur.dur : null);

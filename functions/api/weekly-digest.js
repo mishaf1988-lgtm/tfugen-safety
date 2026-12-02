@@ -89,7 +89,9 @@ export function heightSplit(rows, today, empNames) {
     .filter((x) => x.days <= EXP_DAYS);
   const keep = all.filter((x) => !CTR_TAG.test(String(x.c || '')) && empKnown(x.w, empNames));
   const list = keep.map((x) => ({ w: x.w, e: x.e, days: x.days })).sort((a, b) => a.days - b.days || a.w.localeCompare(b.w));
-  return { list, skipped: all.length - keep.length };
+  // unknown: rows left out only because the name is not in the register (no contractor tag), a likely spelling difference.
+  const unknown = all.filter((x) => !CTR_TAG.test(String(x.c || '')) && !empKnown(x.w, empNames)).length;
+  return { list, skipped: all.length - keep.length, unknown };
 }
 export function heightOf(rows, today, empNames) { return heightSplit(rows, today, empNames).list; }
 export function heightSubject(list, today) {
@@ -650,7 +652,7 @@ export async function expiries(env, today) {
     if (r.ok) { const j = await r.json(); empNames = Array.isArray(j) && j.length ? j.map((x) => x.n) : null; }
   } catch (e) { empNames = null; }
   const hs = heightSplit(trList ? trList[3] : [], today, empNames);
-  return { expiring, expFail: failed, never: neverOf(sets), eqiFail: eqf, height: hs.list, heightSkipped: hs.skipped, heightFail: !trList };
+  return { expiring, expFail: failed, never: neverOf(sets), eqiFail: eqf, height: hs.list, heightSkipped: hs.skipped, heightUnknown: hs.unknown, heightFail: !trList };
 }
 
 // BACKLOG 12.9 (09/10/2026): an item that expired over NO_TASK_DAYS ago and has no open task
@@ -1010,7 +1012,7 @@ async function build(env) {
   const d = digestOf(buildRegister(hazards, reports, tasks).rows, today);
   const meta = { plan: pl, meeting: meetingDate(today, v('deck_meeting_date')), deckAt: v('deck_at'), watchOpen, emptyRegs: empty, expiring: exp.expiring, expFail: exp.expFail, never: exp.never, eqiFail: exp.eqiFail, heightFail: !!exp.heightFail, talk: tk ? talkLine(tk.talks, tk.reads, tk.emps, today) : null, deptTalks: tk ? deptTalkLines(tk.dtalks, tk.reads, tk.emps, today) : null, openTyped: tk ? openTypedLines(tk.talks, today) : null, odNew: odScanFiles(v('od_scan'), Date.now()), upload: uploadLine(ul, Date.now()), nevo: nevoLine(v('nevo_versions'), Date.now()), agents: agentsLine(v('agent_log'), Date.now()), mf: mailFilingLine(v('mail_filing'), Date.now()), vd: validityLine(v('validity_run'), Date.now()), asst: assistantLine(aq, Date.now()), xg: xlsxGapsLine(v('xlsx_gaps'), Date.now()), locks: guessLocksLine(v('guess_locks'), Date.now()), pendAct: pendingActionsLine(hazards, reports), pwAge: passwordAgeLines(st, env, Date.now()), stateFail: stFail };
   let last = null; try { last = JSON.parse(v(STATE_KEY) || 'null'); } catch (e) { last = null; }
-  return { today, d, meta, last, html: digestHtml(d, today, meta), subject: digestSubject(d, today), height: exp.height || [] };
+  return { today, d, meta, last, html: digestHtml(d, today, meta), subject: digestSubject(d, today), height: exp.height || [], heightSkipped: exp.heightSkipped || 0, heightUnknown: exp.heightUnknown || 0 };
 }
 
 export async function onRequest(context) {
@@ -1030,14 +1032,18 @@ export async function onRequest(context) {
   try {
     const b = await build(env);
     const counts = { open: b.d.open, overdue: b.d.overdueCount, soon: b.d.soon.length, noDue: b.d.noDue.length, trustee: b.d.trustee.length, emptyRegs: b.meta.emptyRegs.length, never: (b.meta.never || []).length, expiring: b.meta.expiring.length, expired: b.meta.expiring.filter((x) => x.days < 0).length, height: b.height.length };
-    if (op !== 'send') return jsonResp({ ok: true, today: b.today, counts, digest: b.d, meta: b.meta, subject: b.subject, html: b.html, last: b.last, height: b.height, heightSkipped: b.heightSkipped, heightHtml: b.height.length ? heightHtml(b.height, b.today, b.heightSkipped) : '' }, 200, cors);
+    // 02/12/2026 (deep review, finding 1; retro 30/11/2026 item 2): a height row left out only because its name is
+    // not in the employee register (a spelling difference) still sends the height mail, with the "not shown" line,
+    // even when nothing else is listed; contractor-tagged rows alone do not.
+    const heightDue = b.height.length > 0 || b.heightUnknown > 0;
+    if (op !== 'send') return jsonResp({ ok: true, today: b.today, counts, digest: b.d, meta: b.meta, subject: b.subject, html: b.html, last: b.last, height: b.height, heightSkipped: b.heightSkipped, heightHtml: heightDue ? heightHtml(b.height, b.today, b.heightSkipped) : '' }, 200, cors);
     const lastAt = b.last && b.last.ok && b.last.at ? Date.parse(b.last.at) : 0;
     // 27/11/2026 (retro 23/11/2026 item 3): the weekly mail went but the height mail did not (send failed, or tr
     // not read). Within REPEAT_MS the next slot sends only the height mail, keeping the original at so the
     // weekly mail is not sent again.
     const lst = b.last || {};
     const sendHeight = (token, to) => sendMail(token, to, heightSubject(b.height, b.today), heightHtml(b.height, b.today, b.heightSkipped));
-    if (lastAt && Date.now() - lastAt < REPEAT_MS && body.force !== true && (lst.heightError || lst.heightFail) && b.height.length) {
+    if (lastAt && Date.now() - lastAt < REPEAT_MS && body.force !== true && (lst.heightError || lst.heightFail) && heightDue) {
       const hrec = Object.assign({}, lst);
       let hs = false;
       try {
@@ -1068,7 +1074,7 @@ export async function onRequest(context) {
     // 22/11/2026: the second mail, the height approvals, only when there is one to show. Its failure is
     // recorded in the same state row (heightError) and does not turn the weekly mail into a failure.
     let heightSent = false;
-    if (b.height.length) {
+    if (heightDue) {
       try { await sendHeight(token, to); heightSent = true; rec.height = b.height.length; }
       catch (e) { rec.heightError = String((e && e.message) || e).substring(0, 200); }
     }
