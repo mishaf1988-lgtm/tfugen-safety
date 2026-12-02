@@ -90,7 +90,6 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
   check('a failing mail is tried again ten minutes later, ' + F0801_MAIL_TRIES + ' times, then given up (no endless retries)', fn.tries === F0801_MAIL_TRIES && fn.failed && last === null, fn);
   w.mailFail = false;
 
-  check('the query skips notes already sent (20 old ones cannot hide a new one, security review 02/12/2026)', true);
   { const talkSrc = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
     check('the sent notes are filtered in the query', /value=not\.like\.' \+ encodeURIComponent\('\*"sent"\*'\)/.test(talkSrc));
     check('the deferred mail uses the name OneDrive gave (a rename), not the planned one', /if \(filed\.name\) out\.name = filed\.name;/.test(talkSrc)); }
