@@ -123,7 +123,7 @@ const post = async (id) => { const k = await makeTalkToken(ENV, id); const fd = 
     globalThis.fetch = save;
   }
   { const src2 = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
-    check('after a signature the result reaches the alert, not swallowed', /fileDigital0801\(env, talk\.id\)\.catch\(\(\) => null\)\.then\(\(res\) => digital0801Alert\(env, talk, res\)\)/.test(src2)); }
+    check('after a signature the result reaches the alert, not swallowed', /fileDigital0801\(env, talk\.id, undefined, \{ defer: true \}\)\.catch\(\(\) => null\)\.then\(\(res\) => digital0801Alert\(env, talk, res\)\)/.test(src2)); }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

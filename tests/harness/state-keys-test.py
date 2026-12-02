@@ -57,7 +57,7 @@ STATE_PRIVATE = [
     # results of scheduled server jobs, shown in the app or in the weekly mail (the app reads them through its own endpoints)
     'skip_seen', 'sync_watch', 'mail_inbox_at', 'mail_inbox_done',
     'mail_inbox_since', 'registry_probe', 'vitre_sync', 'weekly_digest',
-    'push_gone', 'push_last', 'push_ok_at', 'induction_equip_alert', 'talk_0801_alert_*',
+    'push_gone', 'push_last', 'push_ok_at', 'induction_equip_alert', 'talk_0801_alert_*', 'talk_0801_mail_*',
     # works.js: the permit mails and reminders
     'works_ask_last', 'works_mail_last', 'works_open_last', 'works_remind_last', 'works_sub',
 ]
@@ -67,6 +67,9 @@ STATE_PRIVATE = [
 DYNAMIC = {
     # equipAlert(env, text, ref, nowMs, opts): the induction's hour, or the digital form 08.01's day per training (02/12/2026)
     ('functions/api/talk.js', 'KEY'): ['induction_equip_alert', 'talk_0801_alert_*'],
+    # the deferred mail of a digital form 08.01, one note per training (talk.js f0801Queue / digital0801MailStep, 02/12/2026)
+    ('functions/api/talk.js', 'f0801MailKey(talk.id)'): ['talk_0801_mail_*'],
+    ('functions/api/talk.js', 'key'): ['talk_0801_mail_*'],
     # runLeased(env, name): the lock and the "run again" mark of every leased job
     ('functions/_onedrive.js', 'lk'): ['*_lock'],
     ('functions/_onedrive.js', 'dk'): ['*_dirty'],

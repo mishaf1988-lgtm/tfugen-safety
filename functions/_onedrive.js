@@ -225,7 +225,7 @@ export async function putFile(token, folder, name, bytes, type, conflict) {
     e.status = r.status;
     throw e;
   }
-  return { webUrl: j.webUrl || null, size: j.size || null };
+  return { webUrl: j.webUrl || null, size: j.size || null, name: j.name || null };
 }
 
 // Move ONE file to the to-delete folder (05/11/2026, DECISIONS "\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05e0\u05e4\u05ea\u05d7\u05d4 \u05de\u05d7\u05d3\u05e9"): `dir` is that folder's path,
