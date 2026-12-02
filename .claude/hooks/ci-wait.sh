@@ -52,7 +52,7 @@ while :; do
       echo "ci-wait: כשלון $n מתוך 3 על $br. אדום בלי שינוי בקוד = בדיקה לא יציבה: לרשום ב-tests/harness/flaky.md, לא להריץ שוב עד ירוק."
       exit 1
     fi
-    grep -qx "$sha" "$ff" 2>/dev/null && echo "ci-wait: ${sha:0:7} נכשל ועבר בלי שינוי: בדיקה לא יציבה. לרשום אותה ב-tests/harness/flaky.md לפני המיזוג."
+    grep -qx "$sha" "$ff" 2>/dev/null && echo "ci-wait: ${sha:0:7} נכשל ועבר בלי שינוי: בדיקה לא יציבה. לרשום אותה ב-tests/harness/flaky.md לפני המיזוג (כשל התקנה או רשת, לא בדיקה: שורה \"תשתית: <השלב>\")."
     rm -f "$ff"
     exit 0
   fi
