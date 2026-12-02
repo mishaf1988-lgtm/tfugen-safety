@@ -1055,7 +1055,7 @@ export function equipAlertText(row, out, sigLen) {
 // Review 09/11/2026: one message an hour at most (a worker with the link could file many forms with big photos, each
 // one "not attached"), and no wa_last_out: the worker's name must not reach the assistant's context as Michael's last message.
 export const EQUIP_ALERT_KEY = 'induction_equip_alert', EQUIP_ALERT_MS = 3600000;
-export async function equipAlert(env, text, ref, nowMs) {
+export async function equipAlert(env, text, ref, nowMs, opts) {
   try {
     if (!text || !env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return null;
     const now = nowMs || Date.now();
@@ -1064,14 +1064,16 @@ export async function equipAlert(env, text, ref, nowMs) {
     // when nothing went out (no number, a refusal, an error). Retro 09/11/2026: a stamp written after the send left a race
     // of seconds; a stamp before it burned the hour on a failure.
     let prev;
-    const got = await stateCas(U, H, EQUIP_ALERT_KEY, (raw) => {
+    // opts {key, ms} (02/12/2026): the digital form 08.01's alert, with its own key and window (digital0801Alert).
+    const KEY = (opts && opts.key) || EQUIP_ALERT_KEY, MS = (opts && opts.ms) || EQUIP_ALERT_MS;
+    const got = await stateCas(U, H, KEY, (raw) => {
       prev = raw;
       const last = Date.parse(raw || '');
-      if (last && now - last < EQUIP_ALERT_MS) return { write: false };
+      if (last && now - last < MS) return { write: false };
       return { value: new Date(now).toISOString() };
     });
     if (!got.written) return { ok: false, skipped: 'hour' };
-    const give = async () => { try { await stateCas(U, H, EQUIP_ALERT_KEY, () => ({ value: prev || '1970-01-01T00:00:00.000Z' })); } catch (e) { /* the hour stays used */ } };
+    const give = async () => { try { await stateCas(U, H, KEY, () => ({ value: prev || '1970-01-01T00:00:00.000Z' })); } catch (e) { /* the hour stays used */ } };
     const to = await ownerWa(env, SB);
     if (!to) { await give(); return null; }
     const sent = await sendToOwner(env, to, text, { kind: 'fault', ref, windowOpen: await ownerWindowOpen(env, SB) });
@@ -1510,7 +1512,9 @@ async function loadDocs(env, id) {
 // 50 calls out of one request, and each signature is one. Above this, the app builds it in the browser.
 export const F0801_SERVER_MAX = 20;
 export const F0801_MAX_BYTES = 25 * 1024 * 1024;
-export const F0801_BIG_MSG = '\u05d9\u05d5\u05ea\u05e8 \u05de-20 \u05d7\u05d5\u05ea\u05de\u05d9\u05dd: \u05dc\u05d4\u05e4\u05d9\u05e7 \u05d0\u05ea \u05d8\u05d5\u05e4\u05e1 08.01 \u05de\u05d4\u05de\u05e1\u05da "\u05de\u05d9 \u05d7\u05ea\u05dd" \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4';
+// The message names the cap that was passed (retro 02/12/2026: the digital path, capped at 12, said "more than 20").
+export const f0801BigMsg = (max) => '\u05d9\u05d5\u05ea\u05e8 \u05de-' + max + ' \u05d7\u05d5\u05ea\u05de\u05d9\u05dd: \u05dc\u05d4\u05e4\u05d9\u05e7 \u05d0\u05ea \u05d8\u05d5\u05e4\u05e1 08.01 \u05de\u05d4\u05de\u05e1\u05da "\u05de\u05d9 \u05d7\u05ea\u05dd" \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4';
+export const F0801_BIG_MSG = f0801BigMsg(F0801_SERVER_MAX);
 // POST /api/talk?op=form0801&id=<talk>&miss=<n>, Content-Type text/html: the finished form from the manager's
 // browser (15/10/2026, A1). Manager or admin, as every op here; the body is checked to be the 08.01 page and
 // not over F0801_MAX_BYTES, and is filed and mailed as it came (no parsing: the free plan's CPU).
@@ -1566,6 +1570,7 @@ export const isDigital = (talk) => !!talk && TYPED_KINDS.indexOf(talk.kind) >= 0
 // (F0801_SERVER_MAX); a closed training is not filed again; and when a signature arrived while this form was being built,
 // this (older) form is not filed: the newer signature's own job files the fuller one, never the other way round.
 export const F0801_DIGITAL_MAX = 12;
+export const F0801_DIGITAL_BIG_MSG = f0801BigMsg(F0801_DIGITAL_MAX);
 async function readsOf(env, id) {
   const rr = await fetch(SB + '/rest/v1/toolbox_reads?talk_id=eq.' + id + '&select=id,emp_name,dept,id_no,sig_url,read_at&order=read_at.asc', { headers: sbH(env) });
   if (!rr.ok) return null;
@@ -1577,7 +1582,7 @@ export async function fileDigital0801(env, talkId, nowMs) {
   const reads = await readsOf(env, id);
   if (!reads) return { error: 'reads' };
   if (!reads.length) return { error: 'no signatures' };
-  if (reads.length > F0801_DIGITAL_MAX) return { error: F0801_BIG_MSG };
+  if (reads.length > F0801_DIGITAL_MAX) return { error: F0801_DIGITAL_BIG_MSG };
   const full = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&select=*', { headers: sbH(env) });
   const t = full.ok ? ((await full.json()) || [])[0] : null;
   if (!t || !isDigital(t) || t.s !== S_PUB) return { error: 'not a published digital training' };
@@ -1587,6 +1592,33 @@ export async function fileDigital0801(env, talkId, nowMs) {
   const again = await readsOf(env, id);
   if (again && again.length > reads.length) return { error: 'newer signature', skipped: true };
   return fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name));
+}
+// Retro 02/12/2026: after a signature the digital form's result was dropped (.catch(() => null)), so a training with
+// more than F0801_DIGITAL_MAX signers, or a failed filing or mail, was seen by no one. Pure: the WhatsApp text, or null
+// when all is well or nothing was meant to be filed (a newer signature's job files it, closed, not published).
+export const F0801_ALERT_QUIET = ['closed', 'not a published digital training'];
+const F0801_ALERT_SAY = { reads: '\u05e7\u05e8\u05d9\u05d0\u05ea \u05d4\u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05de\u05d4\u05de\u05e1\u05d3 \u05e0\u05db\u05e9\u05dc\u05d4', 'no signatures': '\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5 \u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05d1\u05de\u05e1\u05d3' };
+export function digital0801AlertText(talk, res) {
+  if (res && res.error && (res.skipped || F0801_ALERT_QUIET.indexOf(res.error) >= 0)) return null;
+  const bad = [];
+  if (!res) bad.push('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d1\u05e0\u05d9\u05d9\u05d4 \u05d0\u05d5 \u05d1\u05ea\u05d9\u05d5\u05e7 \u05e9\u05dc \u05d4\u05d8\u05d5\u05e4\u05e1');
+  else if (res.error) bad.push(F0801_ALERT_SAY[res.error] || waOneLine(keyboardText(String(res.error)), 120));
+  else {
+    if (!res.url) bad.push('\u05d4\u05d8\u05d5\u05e4\u05e1 \u05dc\u05d0 \u05ea\u05d5\u05d9\u05e7 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4');
+    if (!res.mailed) bad.push('\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05e6\u05d0' + (res.mailErr ? ' (' + ((/^outlook \d+/.exec(String(res.mailErr)) || ['error'])[0]) + ')' : ''));
+  }
+  if (!bad.length) return null;
+  const t = talk || {};
+  return '\u05d8\u05d5\u05e4\u05e1 08.01 \u05e9\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "' + waOneLine(keyboardText(t.title || ''), 80) + '"' + (t.d ? ' (' + fdate(t.d) + ')' : '') + ' \u05dc\u05d0 \u05d9\u05e6\u05d0 \u05ea\u05e7\u05d9\u05df:\n' + bad.map((b) => '- ' + b).join('\n')
+    + (res && res.error === F0801_DIGITAL_BIG_MSG ? '' : '\n\u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e4\u05d9\u05e7 \u05d0\u05d5\u05ea\u05d5 \u05d1\u05db\u05e4\u05ea\u05d5\u05e8 "\u05d8\u05d5\u05e4\u05e1 08.01 \u05e2\u05dd \u05db\u05dc \u05d4\u05d7\u05d5\u05ea\u05de\u05d9\u05dd" \u05d1\u05de\u05e1\u05da "\u05de\u05d9 \u05d7\u05ea\u05dd" \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4.');
+}
+// The mail error says only its status (security review 02/12/2026: Graph's text may hold a recipient's address).
+// One message per training a day (its own key, not the induction's hour): the 13th, 14th... signer would raise it again.
+export const F0801_ALERT_MS = 86400000;
+export async function digital0801Alert(env, talk, res, nowMs) {
+  const text = digital0801AlertText(talk, res);
+  if (!text || !talk || !talk.id) return null;
+  return equipAlert(env, text, 'talk0801 ' + talk.id, nowMs, { key: 'talk_0801_alert_' + String(talk.id).substring(0, 60), ms: F0801_ALERT_MS });
 }
 // File and mail a finished form 08.01 (built here, or in the manager's browser): a handful of calls out.
 // The file name of a filed form 08.01: <DD-MM-YYYY> - <title> - 08.01. A new worker's field training (01/12/2026, Michael in
@@ -2155,7 +2187,7 @@ async function signCore(env, request, ctx, form, c) {
   }
   // A digital training: the form 08.01 again with this signature, filed and mailed after the worker sees "saved".
   if (!ind && !ctr && isDigital(talk) && !isClosed(talk)) {
-    const job = fileDigital0801(env, talk.id).catch(() => null);
+    const job = fileDigital0801(env, talk.id).catch(() => null).then((res) => digital0801Alert(env, talk, res)).catch(() => null);
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job); else await job;
   }
   // A contractor's worker: the signed confirmation into the contractor's folder and a short mail to Michael, after
