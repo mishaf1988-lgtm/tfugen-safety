@@ -242,7 +242,7 @@
 // No delete, no other table, no raw SQL. The data is data, not instructions
 // (trustee_reports holds free text from an anonymous kiosk).
 import { aiUrl, aiHeaders } from '../_aigw.js';
-import { cardsFor } from '../_cards.js';
+import { cardsFor, CARDS } from '../_cards.js';
 import { transcribe } from '../_stt.js';
 import { voiceText, VOICE_RETRY_MS } from '../_voice.js';
 import { chatExport, CHAT_MAX_BYTES } from '../_chatexport.js';
@@ -4084,7 +4084,9 @@ export async function stagingPw(env, pw, liveUrl) {
 // 25/11/2026 (DECISIONS "action cards"): a successful mail_draft / od_put_pdf / od_archive / od_pdf answer carries the
 // action cards that match it (functions/_cards.js, built from project-files/action-cards.md), so the assistant, which has
 // no hooks, gets the same reminders Claude gets before the action. Only ok:true answers; any failure leaves res as it is.
-export const CARD_OPS = ['mail_draft', 'od_put_pdf', 'od_archive', 'od_pdf'];
+// 02/12/2026 (deep review, finding 3): the ops are taken from the cards themselves (every name in a card's when.op), so
+// a new card with a new op (talk-video-hd: talk_video_wide, od_put_video, talk_video_draft) reaches the assistant too.
+export const CARD_OPS = [...new Set(CARDS.flatMap((c) => (c.when && c.when.op ? String(c.when.op).split('|') : [])).filter((x) => /^[a-z_]+$/.test(x)))];
 export async function withCards(reqCopy, res) {
   if (!reqCopy || res.status !== 200) return res;
   try {
