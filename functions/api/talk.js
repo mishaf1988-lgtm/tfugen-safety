@@ -1611,11 +1611,9 @@ export const F0801_MAIL_WINDOW_MS = 3 * 86400000;
 export const F0801_MAIL_TRIES = 3;
 export const f0801MailKey = (id) => F0801_MAIL_KEY + String(id || '').replace(/[^A-Za-z0-9_-]/g, '').substring(0, 60);
 async function f0801Queue(env, talk, out) {
-  const r = await fetch(SB + '/rest/v1/server_state?on_conflict=key', {
-    method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
-    body: JSON.stringify([{ key: f0801MailKey(talk.id), value: JSON.stringify({ id: talk.id, folder: out.folder, name: out.name, n: out.n, miss: out.miss || 0, url: out.url || null }), updated_at: new Date().toISOString() }]),
-  });
-  if (!r.ok) throw new Error('queue ' + r.status);
+  const value = JSON.stringify({ id: talk.id, folder: out.folder, name: out.name, n: out.n, miss: out.miss || 0, url: out.url || null });
+  const w = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), f0801MailKey(talk.id), () => ({ value }));
+  if (!w.written) throw new Error('queue ' + (w.status || 'conflict'));
 }
 // Pure: which queued note to mail now. rows = server_state rows (key, value, updated_at) already older than the quiet
 // time; a note already sent, or broken, is passed over. The oldest first, one per tick (the watch's budget of calls).
