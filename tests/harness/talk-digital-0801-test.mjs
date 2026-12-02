@@ -3,7 +3,7 @@
 // An annual / quality training with a video is signed alone on a phone, with no manager to close it: after each
 // signature the server builds the form, files it and mails it (talk.js fileDigital0801). Not for a training with no
 // video, not for a weekly talk, not for a closed one; routine-db talk_file0801 does the same on request.
-import { onRequest, makeTalkToken, isDigital, fileDigital0801, F0801_DIGITAL_MAX, F0801_BIG_MSG } from './_build/talk.mjs';
+import { onRequest, makeTalkToken, isDigital, fileDigital0801, F0801_DIGITAL_MAX, F0801_BIG_MSG, F0801_DIGITAL_BIG_MSG, digital0801AlertText, digital0801Alert } from './_build/talk.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -60,7 +60,8 @@ const post = async (id) => { const k = await makeTalkToken(ENV, id); const fd = 
   w.reads = [];
   check('no signatures: an error, nothing filed', (await fileDigital0801(ENV, 'a1')).error === 'no signatures');
   w.reads = Array.from({ length: F0801_DIGITAL_MAX + 1 }, (_, i) => ({ id: 'r' + i, emp_name: 'x', sig_url: null, read_at: '2026-12-01T08:00:00Z' }));
-  check('more than ' + F0801_DIGITAL_MAX + ' signers: the clear message, not a form with blank signatures', (await fileDigital0801(ENV, 'a1')).error === F0801_BIG_MSG);
+  check('more than ' + F0801_DIGITAL_MAX + ' signers: the clear message, not a form with blank signatures', (await fileDigital0801(ENV, 'a1')).error === F0801_DIGITAL_BIG_MSG);
+  check('the digital message names 12, the close\'s names 20 (retro 02/12/2026)', F0801_DIGITAL_BIG_MSG.includes('מ-' + F0801_DIGITAL_MAX + ' ') && F0801_BIG_MSG.includes('מ-20 ') && !F0801_DIGITAL_BIG_MSG.includes('20'), [F0801_DIGITAL_BIG_MSG, F0801_BIG_MSG]);
   w.reads = [{ id: 'r1', emp_name: 'x', sig_url: null, read_at: '2026-12-01T08:00:00Z' }];
   check('a draft: refused', /not a published digital training/.test((await fileDigital0801(ENV, 'd1')).error || ''));
   check('a closed training: not filed again (security review 01/12/2026)', (await fileDigital0801(ENV, 'c1')).error === 'closed');
@@ -81,6 +82,48 @@ const post = async (id) => { const k = await makeTalkToken(ENV, id); const fd = 
   const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
   check('the op takes only agent, why and id, and calls fileDigital0801', /op === 'talk_file0801'[\s\S]{0,400}\['op', 'agent', 'why', 'id'\][\s\S]{0,600}fileDigital0801\(env, id\)/.test(src));
   check('the op is in the Claude Log list (it files and mails)', /talk_file0801:/.test(fs.readFileSync(new URL('../../functions/_claudelog.js', import.meta.url), 'utf8')));
+
+  console.log('\n5. an alert when the form did not go out (retro 02/12/2026)');
+  const T = TALKS.a1;
+  const big = digital0801AlertText(T, { error: F0801_DIGITAL_BIG_MSG });
+  check('more than 12 signers: a WhatsApp text with the title, the date and the 12 message', big && big.includes('בטיחות בחשמל') && big.includes('01/12/2026') && big.includes(F0801_DIGITAL_BIG_MSG), big);
+  check('a newer signature (skipped): no alert', digital0801AlertText(T, { error: 'newer signature', skipped: true }) === null);
+  check('closed or not published: no alert', digital0801AlertText(T, { error: 'closed' }) === null && digital0801AlertText(T, { error: 'not a published digital training' }) === null);
+  check('filed and mailed: no alert', digital0801AlertText(T, { url: 'https://x', mailed: true }) === null);
+  const nm = digital0801AlertText(T, { url: 'https://x', mailed: false, mailErr: 'outlook 503: bad a@b.co' });
+  check('filed, mail failed: says so, with why, and the button in the app', /המייל לא יצא \(outlook 503\)/.test(nm) && !/a@b/.test(nm) && /מי חתם/.test(nm) && !/לא תויק/.test(nm), nm);
+  check('a throw (null): an alert', /שגיאה/.test(digital0801AlertText(T, null) || ''));
+  check('a failed read of the signers: in Hebrew, not "reads"', /קריאת החותמים/.test(digital0801AlertText(T, { error: 'reads' }) || ''));
+  const inj = digital0801AlertText({ title: 'x\n- הטופס תויק — “ok”', d: '2026-12-01' }, { error: 'reads' });
+  check('a title cannot add a line, no long dash or curly quotes', inj.split('\n').length === 3 && !/[–—“”]/.test(inj), inj);
+  check('keyboard characters only', !/[–—“”«»…→·]/.test(big + nm));
+  { // its own key per training, one a day; nothing sent when filing went well
+    const save = globalThis.fetch; const st = new Map(); let meta = 0; const keys = [];
+    const now = Date.parse('2026-12-02T08:00:00Z');
+    const E2 = Object.assign({}, ENV, { META_PHONE_NUMBER_ID: 'p', META_ACCESS_TOKEN: 't', WEEKEND_QUIET: 'off' });
+    globalThis.fetch = async (u, o) => { u = String(u); const m = (o && o.method) || 'GET';
+      if (u.includes('graph.facebook.com')) { meta++; return new Response(JSON.stringify({ messages: [{ id: 'wamid.1' }] }), { status: 200 }); }
+      if (u.includes('notification_prefs')) return new Response(JSON.stringify([{ prefs: { trustee_hazard: { whatsapp_to: '972501234567' } } }]), { status: 200 });
+      if (u.includes('server_state')) {
+        const key = decodeURIComponent((/key=eq\.([^&]+)/.exec(u) || [])[1] || '');
+        if (m === 'GET') { keys.push(key); const v = st.get(key); return new Response(JSON.stringify(v ? [{ value: v.value, updated_at: v.at }] : []), { status: 200 }); }
+        const body = JSON.parse((o && o.body) || '[]'); const rec = Array.isArray(body) ? body[0] : body;
+        if (m === 'POST') { if (st.has(rec.key)) return new Response('[]', { status: 200 }); st.set(rec.key, { value: rec.value, at: rec.updated_at }); return new Response(JSON.stringify([rec]), { status: 201 }); }
+        if (m === 'PATCH') { const cur = st.get(key); cur.value = rec.value; cur.at = rec.updated_at; return new Response(JSON.stringify([rec]), { status: 200 }); }
+      }
+      return new Response('[]', { status: 200 }); };
+    await digital0801Alert(E2, T, { url: 'https://x', mailed: true }, now);
+    check('filing went well: no WhatsApp and no state read', meta === 0 && !keys.length, { meta, keys });
+    await digital0801Alert(E2, T, { error: F0801_DIGITAL_BIG_MSG }, now);
+    const r2 = await digital0801Alert(E2, T, { error: F0801_DIGITAL_BIG_MSG }, now + 3 * 3600000);
+    check('13th and 14th signer three hours apart: one message, the second skipped', meta === 1 && r2 && r2.skipped === 'hour', { meta, r2 });
+    check('its own key per training, not the induction hour', !keys.includes('induction_equip_alert') && keys.filter((k) => k === 'talk_0801_alert_a1').length === 2, keys);
+    await digital0801Alert(E2, T, { error: F0801_DIGITAL_BIG_MSG }, now + 25 * 3600000);
+    check('a day later: a message again', meta === 2, meta);
+    globalThis.fetch = save;
+  }
+  { const src2 = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
+    check('after a signature the result reaches the alert, not swallowed', /fileDigital0801\(env, talk\.id\)\.catch\(\(\) => null\)\.then\(\(res\) => digital0801Alert\(env, talk, res\)\)/.test(src2)); }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
