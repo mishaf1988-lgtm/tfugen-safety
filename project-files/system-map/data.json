@@ -968,7 +968,8 @@
    "key": "office",
    "family": "תקשורת ומשרד",
    "ops": [
-    "learn"
+    "learn",
+    "state_get"
    ],
    "m365": false,
    "reports": false
