@@ -127,6 +127,12 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   check('the fields the app writes: published, eff_req, eff_d = d, eff_by = trainer, default effectiveness line',
     f.fields.s === TALK_PUB && f.fields.eff_req === true && f.fields.eff_d === '2026-11-29' && f.fields.d === '2026-11-29' && f.fields.eff_by === OWNER && f.fields.eff_desc === TALK_EFF_DEF && f.fields.eff_ok === true && f.fields.trainer_signed_at === '2026-11-29T10:00:00.000Z');
   check('no talk of his: missing trainer', /trainer/.test(talkPublishFields(draft(), [PREV[0]], {}, OWNER, 'd', 'n').error || ''));
+  // deep review 02/12/2026: a draft that already names Michael but has no qualification takes the pair from his last talk
+  const nq = talkPublishFields(draft({ trainer: OWNER, trainer_qual: null }), PREV, {}, OWNER, 'd', 'n');
+  check('draft with his name but no qualification: name and qualification from his last talk',
+    nq.fields && nq.fields.trainer === OWNER && nq.fields.trainer_qual === '\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', nq);
+  const own = talkPublishFields(draft({ trainer: OWNER, trainer_qual: 'x1' }), PREV, {}, OWNER, 'd', 'n');
+  check('draft with his name and a qualification: both kept from the draft', own.fields && own.fields.trainer === OWNER && own.fields.trainer_qual === 'x1', own);
   check('no subjects anywhere: missing', /subjects/.test(talkPublishFields(draft({ subjects: null }), PREV, {}, OWNER, 'd', 'n').error || ''));
   check('subjects from the request fill a draft that has none', talkPublishFields(draft({ subjects: null }), PREV, { subjects: 'מלגזה' }, OWNER, 'd', 'n').fields.subjects === 'מלגזה');
   check('a draft naming another trainer: refused (his signature never under another name)', /another trainer/.test(talkPublishFields(draft({ trainer: 'מדריך חיצוני', trainer_qual: 'x' }), PREV, {}, OWNER, 'd', 'n').error || ''));
