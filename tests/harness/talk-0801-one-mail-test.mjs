@@ -1,0 +1,104 @@
+// One mail per digital training, not one per signer (02/12/2026, Michael on WhatsApp after the forklift training:
+// two workers signed one after the other on one phone, and two mails "form 08.01" came at 12:41 and 12:42).
+// After a signature the form is filed at once and a note is left in server_state; the five-minute watch
+// (wa-morning -> talk.js digital0801MailStep) mails it once nobody signed for F0801_MAIL_QUIET_MS.
+import { onRequest, makeTalkToken, fileDigital0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
+import fs from 'fs';
+let pass = 0, fail = 0;
+const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
+const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
+const URL0 = 'https://tapugan-safety.pages.dev/api/talk';
+const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', TRUSTEE_NOTIFY_SECRET: 'nsec', GEMINI_API_KEY: 'g' };
+const VID = SB + '/storage/v1/object/public/incidents-photos/talkvid-1.mp4';
+const T = { id: 'a1', d: '2026-12-01', title: 'נהיגה בטוחה במלגזה', body: 'x', s: 'פורסמה', trainer: 'מיכאל', trainer_qual: 'ממונה', trainer_signed_at: '2026-12-01T07:00:00Z', dur: '30', subjects: 'מלגזה', kind: 'annual', video_url: VID };
+const w = { talk: T, reads: [], st: new Map(), puts: [], mails: [], gets: [], mailFail: false };
+const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
+globalThis.fetch = async (url, init) => {
+  const u = String(url), m = (init && init.method) || 'GET';
+  if (u.startsWith(SB + '/rest/v1/toolbox_talks')) return json(w.talk ? [w.talk] : []);
+  if (u.startsWith(SB + '/rest/v1/emp')) return m === 'PATCH' ? new Response(null, { status: 204 }) : json([{ id: 'e1', n: 'אחמד כהן', dep: 'ייצור', eid: '7777777' }]);
+  if (u.startsWith(SB + '/rest/v1/toolbox_reads')) {
+    if (m === 'POST') { w.reads.push({ id: 'r' + w.reads.length, emp_name: 'עובד ' + w.reads.length, sig_url: null, read_at: new Date().toISOString() }); return new Response(null, { status: 201 }); }
+    if (/select=id,emp_name/.test(u)) return json(w.reads);
+    return json([]);
+  }
+  if (u.startsWith(SB + '/storage/v1/object/')) return json({ Key: 'x' });
+  if (u.startsWith(SB + '/rest/v1/oauth_tokens')) return json([{ user_email: 'me@x.co', refresh_token: 'r', access_token: 'tok', expires_at: '2099-01-01T00:00:00Z', scope: 'Mail.Send' }]);
+  if (u.startsWith(SB + '/rest/v1/server_state')) {
+    if (m === 'GET' && /key=like\./.test(u)) { const lt = Date.parse(decodeURIComponent(/updated_at=lt\.([^&]+)/.exec(u)[1])), gt = Date.parse(decodeURIComponent(/updated_at=gt\.([^&]+)/.exec(u)[1]));
+      return json([...w.st.entries()].filter(([k, v]) => k.startsWith('talk_0801_mail_') && Date.parse(v.at) < lt && Date.parse(v.at) > gt).map(([k, v]) => ({ key: k, value: v.value, updated_at: v.at }))); }
+    const key = decodeURIComponent((/key=eq\.([^&]+)/.exec(u) || [])[1] || '');
+    if (m === 'GET') { const v = w.st.get(key); return json(v ? [{ value: v.value, updated_at: v.at }] : []); }
+    const body = JSON.parse((init && init.body) || '[]'); const rec = Array.isArray(body) ? body[0] : body;
+    if (m === 'POST') { if (/ignore-duplicates/.test(JSON.stringify(init.headers)) && w.st.has(rec.key)) return json([]); w.st.set(rec.key, { value: rec.value, at: rec.updated_at }); return json([rec], 201); }
+    if (m === 'PATCH') { const cur = w.st.get(key); if (!cur) return json([]); cur.value = rec.value; cur.at = rec.updated_at; return json([rec]); }
+  }
+  if (u.includes('graph.microsoft.com')) {
+    if (/\/sendMail$/.test(u)) { if (w.mailFail) return json({ error: { message: 'down' } }, 503); w.mails.push(JSON.parse(init.body)); return new Response(null, { status: 202 }); }
+    if (m === 'PUT') { w.puts.push(decodeURIComponent(u)); return json({ webUrl: 'https://od/f', size: 10 }); }
+    if (m === 'POST' && /\/content$/.test(u)) return json({ error: 'pdf' }, 500);
+    if (m === 'GET' && /:\/content/.test(u)) { w.gets.push(decodeURIComponent(u)); return new Response(new Uint8Array([1, 2, 3]), { status: 200 }); }
+    return json({ error: 'no' }, 404);
+  }
+  if (u.includes('graph.facebook.com') || u.includes('notification_prefs')) return json([]);
+  return json({ error: 'unexpected ' + u }, 599);
+};
+const png = new Uint8Array(1024); png.set([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], 0);
+const SIG = 'data:image/png;base64,' + Buffer.from(png).toString('base64');
+const post = async () => { const k = await makeTalkToken(ENV, 'a1'); const fd = new FormData(); for (const [a, b] of Object.entries({ k, l: 'he', emp: 'e1', oname: 'דני חדש', oid: '3333333', idep: 'אריזה', ok: '1', sig: SIG })) fd.append(a, b); return onRequest({ request: new Request(URL0, { method: 'POST', body: fd, headers: { 'user-agent': 'Mozilla/5.0 (iPhone) Mobile' } }), env: ENV }); };
+const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() - ms).toISOString(); };
+
+(async () => {
+  console.log('\n1. pure parts');
+  check('a sent note is passed over, the next one is picked', f0801MailPick([{ key: 'k1', value: JSON.stringify({ id: 'a', folder: 'f', name: 'n', sent: 'x' }) }, { key: 'k2', value: JSON.stringify({ id: 'b', folder: 'f', name: 'n' }) }]).key === 'k2');
+  check('a broken note: nothing', f0801MailPick([{ key: 'k', value: '{x' }]) === null && f0801MailPick(null) === null);
+  const now = Date.parse('2026-12-02T11:00:00Z');
+  check('no newer signer: no wait', !f0801MailWait({ n: 2 }, [{ read_at: '2026-12-02T10:59:00Z' }, {}], now));
+  check('a newer signer two minutes ago: wait', f0801MailWait({ n: 1 }, [{ read_at: '2026-12-02T10:40:00Z' }, { read_at: '2026-12-02T10:58:00Z' }], now));
+  check('a newer signer long ago (its filing failed): no wait, the filed form goes out', !f0801MailWait({ n: 1 }, [{ read_at: '2026-12-02T09:00:00Z' }, { read_at: '2026-12-02T09:01:00Z' }], now));
+  check('the key keeps only safe characters', f0801MailKey('vid-20261201-pt8t') === 'talk_0801_mail_vid-20261201-pt8t' && f0801MailKey('a,b(c)') === 'talk_0801_mail_abc');
+  check('quiet time is ten minutes', F0801_MAIL_QUIET_MS === 600000);
+  check('deferred mail is not an alert after a signature', digital0801AlertText(T, { url: 'https://x', mailed: false, deferred: true }) === null);
+
+  console.log('\n2. two workers one after the other on one phone (the forklift training, 02/12/2026)');
+  const r1 = await post(); const r2 = await post();
+  check('both signatures saved', r1.status === 200 && r2.status === 200, [r1.status, r2.status]);
+  check('the form is filed after each signature (same folder)', w.puts.filter((p) => /08\.01\.(pdf|html)/.test(p) && /הדרכה שנתית/.test(p)).length >= 2, w.puts);
+  check('no mail at signing', w.mails.length === 0, w.mails.length);
+  const note = JSON.parse(w.st.get('talk_0801_mail_a1').value);
+  check('one note for the training, with both signers', note.n === 2 && note.id === 'a1' && /08\.01\./.test(note.name), note);
+  check('inside the quiet time: the watch mails nothing', (await digital0801MailStep(ENV)) === null && w.mails.length === 0);
+  age(F0801_MAIL_QUIET_MS + 60000);
+  const g0 = w.gets.length; const s1 = await digital0801MailStep(ENV);
+  check('ten quiet minutes later: one mail, "signed: 2", with the filed file attached', s1 && s1.mailed && w.mails.length === 1 && /: 2</.test(w.mails[0].message.body.content) && w.mails[0].message.attachments.length === 1 && w.gets.length === g0 + 1 && /08\.01\.html:\/content$/.test(w.gets[g0]), [s1, w.mails.length, w.gets.length, w.mails[0] && w.mails[0].message.body.content.slice(0, 300)]);
+  check('the mail goes to the connected account', w.mails[0].message.toRecipients[0].emailAddress.address === 'me@x.co');
+  check('the next tick: no second mail', (await digital0801MailStep(ENV)) === null && w.mails.length === 1);
+
+  console.log('\n3. a later signer gets one more mail, with everyone');
+  await post(); age(F0801_MAIL_QUIET_MS + 60000);
+  await digital0801MailStep(ENV);
+  check('third signer: one more mail, "signed: 3"', w.mails.length === 2 && /: 3</.test(w.mails[1].message.body.content));
+
+  console.log('\n4. closed in the app, or mail failing');
+  await post(); age(F0801_MAIL_QUIET_MS + 60000);
+  w.talk = Object.assign({}, T, { closed_at: '2026-12-02T10:00:00Z' });
+  const sc = await digital0801MailStep(ENV);
+  check('closed in the app (the close mailed its own): no mail, the note is done', sc && sc.skip === 'closed' && w.mails.length === 2 && JSON.parse(w.st.get('talk_0801_mail_a1').value).sent);
+  w.talk = T; await post(); age(F0801_MAIL_QUIET_MS + 60000); w.mailFail = true;
+  let last; for (let i = 0; i < F0801_MAIL_TRIES + 1; i++) { last = await digital0801MailStep(ENV); age(F0801_MAIL_QUIET_MS + 60000); }
+  const fn = JSON.parse(w.st.get('talk_0801_mail_a1').value);
+  check('a failing mail is tried again ten minutes later, ' + F0801_MAIL_TRIES + ' times, then given up (no endless retries)', fn.tries === F0801_MAIL_TRIES && fn.failed && last === null, fn);
+  w.mailFail = false;
+
+  console.log('\n5. on request, and the wiring');
+  const before = w.mails.length;
+  await fileDigital0801(ENV, 'a1');
+  check('routine-db talk_file0801 (no defer) still mails at once', w.mails.length === before + 1);
+  const talk = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
+  const wm = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');
+  check('after a signature: filed with defer, the result still reaches the alert', /fileDigital0801\(env, talk\.id, undefined, \{ defer: true \}\)\.catch\(\(\) => null\)\.then\(\(res\) => digital0801Alert\(env, talk, res\)\)/.test(talk));
+  check('the five-minute watch runs the mail step', /export async function watch[\s\S]{0,2500}digital0801MailStep\(env, now\.getTime\(\)\)/.test(wm));
+
+  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  process.exit(fail ? 1 : 0);
+})();

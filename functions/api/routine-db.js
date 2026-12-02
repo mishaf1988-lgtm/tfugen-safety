@@ -21,7 +21,7 @@
 //   state_get  read server_state keys of STATE_READ.
 //   ind_refile  (24/11/2026, Michael) {id, force?}: the signed induction mail again with a fresh correction link, to Michael and HR only (talk.js refileInduction)
 //   talk_file0801 (01/12/2026, Michael: "I want the mail with the training now") {agent, why, id}: form 08.01 of a published
-//               digital training (video) built, filed and mailed now, as after each signature (talk.js fileDigital0801)
+//               digital training (video) built, filed and mailed now (after a signature the mail waits ten quiet minutes: talk.js digital0801MailStep)
 //   gemini_ask  (23/11/2026, Michael: "build, and start with procedures and regulations only") {agent, task: summarize|translate|second_check, kind, text (or question+answer), to?, source?}:
 //              Gemini reads, summarises or translates instead of Claude (functions/_geminiask.js). Phase 1: kinds procedure, regulation, standard, training;
 //              the others only when env.GEMINI_PHASE2 = '1'. Refused whole, nothing sent: a mail, a phone, a nine-digit number, a medical word, an employee's full name.

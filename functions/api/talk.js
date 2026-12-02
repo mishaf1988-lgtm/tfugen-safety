@@ -1577,7 +1577,7 @@ async function readsOf(env, id) {
   const reads = await rr.json();
   return Array.isArray(reads) ? reads : null;
 }
-export async function fileDigital0801(env, talkId, nowMs) {
+export async function fileDigital0801(env, talkId, nowMs, opts) {
   const id = encodeURIComponent(String(talkId || ''));
   const reads = await readsOf(env, id);
   if (!reads) return { error: 'reads' };
@@ -1591,7 +1591,78 @@ export async function fileDigital0801(env, talkId, nowMs) {
   const html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig);
   const again = await readsOf(env, id);
   if (again && again.length > reads.length) return { error: 'newer signature', skipped: true };
-  return fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name));
+  const defer = !!(opts && opts.defer);
+  const out = await fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name), { defer });
+  if (defer && out.name) {
+    try { await f0801Queue(env, t, out); } catch (e) { out.queueErr = String((e && e.message) || e).substring(0, 120); }
+  }
+  return out;
+}
+// One mail per training, not one per signer (02/12/2026, Michael on WhatsApp after the forklift training: two workers
+// signed one after the other on one phone, and two mails "form 08.01" came at 12:41 and 12:42: "there is no way it
+// should arrive twice"). After a signature the form is still built and filed at once (the same file, with everyone so
+// far), but the mail waits: the filing leaves a note in server_state (one key per training), and the five-minute watch
+// (wa-morning, digital0801MailStep) mails the filed form once nobody signed for F0801_MAIL_QUIET_MS. Both the group
+// link and the personal link. A later signer (another shift) files again and gets one more mail, with everyone.
+// routine-db talk_file0801 (on request) still mails at once.
+export const F0801_MAIL_KEY = 'talk_0801_mail_';
+export const F0801_MAIL_QUIET_MS = 10 * 60000;
+export const F0801_MAIL_WINDOW_MS = 3 * 86400000;
+export const F0801_MAIL_TRIES = 3;
+export const f0801MailKey = (id) => F0801_MAIL_KEY + String(id || '').replace(/[^A-Za-z0-9_-]/g, '').substring(0, 60);
+async function f0801Queue(env, talk, out) {
+  const r = await fetch(SB + '/rest/v1/server_state?on_conflict=key', {
+    method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
+    body: JSON.stringify([{ key: f0801MailKey(talk.id), value: JSON.stringify({ id: talk.id, folder: out.folder, name: out.name, n: out.n, miss: out.miss || 0, url: out.url || null }), updated_at: new Date().toISOString() }]),
+  });
+  if (!r.ok) throw new Error('queue ' + r.status);
+}
+// Pure: which queued note to mail now. rows = server_state rows (key, value, updated_at) already older than the quiet
+// time; a note already sent, or broken, is passed over. The oldest first, one per tick (the watch's budget of calls).
+export function f0801MailPick(rows) {
+  for (const x of Array.isArray(rows) ? rows : []) {
+    let v = null; try { v = JSON.parse(x.value || 'null'); } catch (e) { v = null; }
+    if (v && !v.sent && v.id && v.folder && v.name) return { key: x.key, raw: x.value, q: v };
+  }
+  return null;
+}
+// Wait while a signature newer than the filed note came in during the quiet time (its own filing is on the way).
+export function f0801MailWait(q, reads, nowMs) {
+  if (!Array.isArray(reads) || reads.length <= (q.n || 0)) return false;
+  const last = reads.reduce((m, x) => Math.max(m, Date.parse(x.read_at) || 0), 0);
+  return nowMs - last < F0801_MAIL_QUIET_MS;
+}
+export async function digital0801MailStep(env, nowMs) {
+  SB = sbFrom(env);
+  const now = nowMs || Date.now();
+  const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
+  const r = await fetch(SB + '/rest/v1/server_state?select=key,value,updated_at&key=like.' + F0801_MAIL_KEY + '*&updated_at=lt.' + iso(now - F0801_MAIL_QUIET_MS)
+    + '&updated_at=gt.' + iso(now - F0801_MAIL_WINDOW_MS) + '&order=updated_at.asc&limit=20', { headers: sbH(env) });
+  if (!r.ok) return { error: 'read ' + r.status };
+  const pick = f0801MailPick(await r.json());
+  if (!pick) return null;
+  const { key, raw, q } = pick;
+  // Written only if the note is still the one read: a signature filed in between keeps its own (fuller) note.
+  const mark = (extra) => stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), key, (cur) => cur === raw ? { value: JSON.stringify(Object.assign({}, q, extra)) } : { write: false });
+  const talk = await getTalk(env, q.id);
+  // Closed in the app: the close mailed its own form.
+  if (!talk || isClosed(talk)) { await mark({ sent: new Date(now).toISOString(), skip: 'closed' }); return { id: q.id, skip: 'closed' }; }
+  const reads = await readsOf(env, encodeURIComponent(q.id));
+  if (f0801MailWait(q, reads, now)) return { id: q.id, wait: true };
+  const out = { url: q.url, n: q.n, miss: q.miss, mailed: false };
+  try {
+    const od = await accessToken(env);
+    const seg = (q.folder + '/' + q.name).split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    const f = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + seg + ':/content', { headers: { Authorization: 'Bearer ' + od.token } });
+    if (!f.ok) throw new Error('onedrive ' + f.status);
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    await mail0801(od, talk, out, bytes, /\.pdf$/i.test(q.name) ? 'application/pdf' : 'text/html', q.name);
+  } catch (e) { out.mailErr = String((e && e.message) || e).substring(0, 160); }
+  if (out.mailed) { await mark({ sent: new Date(now).toISOString() }); return { id: q.id, mailed: true, n: q.n }; }
+  const tries = (q.tries || 0) + 1;
+  await mark(tries >= F0801_MAIL_TRIES ? { tries, sent: new Date(now).toISOString(), failed: true } : { tries });
+  if (tries >= F0801_MAIL_TRIES) await digital0801Alert(env, talk, out).catch(() => null);
+  return { id: q.id, mailed: false, tries, error: out.mailErr || 'no recipient' };
 }
 // Retro 02/12/2026: after a signature the digital form's result was dropped (.catch(() => null)), so a training with
 // more than F0801_DIGITAL_MAX signers, or a failed filing or mail, was seen by no one. Pure: the WhatsApp text, or null
@@ -1605,7 +1676,7 @@ export function digital0801AlertText(talk, res) {
   else if (res.error) bad.push(F0801_ALERT_SAY[res.error] || waOneLine(keyboardText(String(res.error)), 120));
   else {
     if (!res.url) bad.push('\u05d4\u05d8\u05d5\u05e4\u05e1 \u05dc\u05d0 \u05ea\u05d5\u05d9\u05e7 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4');
-    if (!res.mailed) bad.push('\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05e6\u05d0' + (res.mailErr ? ' (' + ((/^outlook \d+/.exec(String(res.mailErr)) || ['error'])[0]) + ')' : ''));
+    if (!res.mailed && !res.deferred) bad.push('\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05e6\u05d0' + (res.mailErr ? ' (' + ((/^outlook \d+/.exec(String(res.mailErr)) || ['error'])[0]) + ')' : ''));
   }
   if (!bad.length) return null;
   const t = talk || {};
@@ -1629,7 +1700,7 @@ export function f0801Base(talk, day, names) {
   const who = !nm.length ? '' : nm.length <= 2 ? nm.join(' \u05d5') : nm[0] + ' \u05d5\u05e2\u05d5\u05d3 ' + (nm.length - 1);
   return (head + (who ? ' - ' + who : '')).substring(0, 150) + ' - 08.01';
 }
-export async function fileForm0801(env, talk, hb, n, miss, nowMs, names) {
+export async function fileForm0801(env, talk, hb, n, miss, nowMs, names, opts) {
   const out = { pdf: false, url: null, name: null, mailed: false, n, miss: miss || 0 };
   const od = await accessToken(env);
   const now = new Date(nowMs || Date.now());
@@ -1654,6 +1725,15 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names) {
     catch (e2) { out.prevErr = String((e2 && e2.message) || e2).substring(0, 160); filed = await putFile(od.token, folder, name, bytes, type, 'rename'); }
   }
   out.url = filed.webUrl || null;
+  out.folder = folder;
+  // A digital training's signature: the mail waits for the five-minute watch (fileDigital0801, one mail per training).
+  if (opts && opts.defer) { out.deferred = true; return out; }
+  await mail0801(od, talk, out, bytes, type, name);
+  return out;
+}
+// The mail of a filed form 08.01 (out: url, n, miss; sets mailed / mailErr).
+async function mail0801(od, talk, out, bytes, type, name) {
+  const n = out.n;
   // To the connected account, and to the address on the training (the quality department).
   const cc = String(talk.mail_cc || '').split(/[,;\s]+/).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).slice(0, 5);
   const to = [od.email].concat(cc).filter((v, i, a) => v && a.indexOf(v) === i);
@@ -1664,7 +1744,6 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names) {
     const att = bytes.length <= MAIL_ATTACH_MAX ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name, contentType: type, contentBytes: b64(bytes) }] : [];
     try { await sendMailTo(od.token, to, [], '\u05d8\u05d5\u05e4\u05e1 08.01: ' + String(talk.title || '').substring(0, 80), mail, att); out.mailed = true; } catch (e) { out.mailErr = String((e && e.message) || e).substring(0, 160); }
   }
-  return out;
 }
 
 async function getTalk(env, id) {
@@ -2187,7 +2266,7 @@ async function signCore(env, request, ctx, form, c) {
   }
   // A digital training: the form 08.01 again with this signature, filed and mailed after the worker sees "saved".
   if (!ind && !ctr && isDigital(talk) && !isClosed(talk)) {
-    const job = fileDigital0801(env, talk.id).catch(() => null).then((res) => digital0801Alert(env, talk, res)).catch(() => null);
+    const job = fileDigital0801(env, talk.id, undefined, { defer: true }).catch(() => null).then((res) => digital0801Alert(env, talk, res)).catch(() => null);
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job); else await job;
   }
   // A contractor's worker: the signed confirmation into the contractor's folder and a short mail to Michael, after
