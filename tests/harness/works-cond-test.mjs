@@ -15,7 +15,7 @@ const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
 const ENV = { ROUTINE_KEY: 'k-123', SUPABASE_SERVICE_ROLE_KEY: 'srv', TRUSTEE_NOTIFY_SECRET: 'sec-xyz', META_PHONE_NUMBER_ID: 'pid', META_ACCESS_TOKEN: 'mtok', OWNER_WA: '972500000000' };
 const FRI = '2026-12-04';
 const SAFETY = 'עבודות חמות: \nעבודה על גגות: \nביום העבודה: נציג המפעל באתר: נחום; הנייד של נציג המפעל: 0500000000\n[לבדיקה] עבודות חמות: לא סומן אף אמצעי בטיחות; עבודה על גגות: לא סומן אף אמצעי בטיחות\n[חסר לאישור] עבודות חמות: חסר צופה אש';
-const ROW = () => ({ id: 'wk-2026-12-04-1', num: 'WK-0412-1', s: S_PEND, sup: 'נחום', ph: '', con: 'עובדי המפעל', wkr: '', area: 'גג', dep: 'ייצור טוגנים', ds: FRI, de: FRI, ts: '', te: '', types: null,
+const ROW = () => ({ id: 'wk-2026-12-04-1', num: 'WK-0412-1', s: S_PEND, sup: 'נחום', ph: '', con: 'עובדי המפעל', wkr: '', area: 'גג', dep: 'ייצור טוגנים', ds: FRI, de: FRI, ts: '08:00', te: '14:00', types: null,
   ver: '2026-12-03 14:12:02.931106+00', safety: SAFETY, desc: 'ריתוך צינור בגג' });
 const HOT = CATS.find((c) => c.k === 'hot'), ROF = CATS.find((c) => c.k === 'rof');
 const iHot = (t) => HOT.items.indexOf(t), iRof = (t) => ROF.items.indexOf(t);

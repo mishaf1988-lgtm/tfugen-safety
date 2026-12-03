@@ -232,8 +232,16 @@ export function parseSafety(safety) {
 export const lockOpen = (st) => { const l = st.chk.loto; return !!(l && l.lby && !(l.rby && l.rat)); };
 // What the work still lacks before Michael can approve it (gate), what is red (gas out of range, when the thresholds
 // are on), what is a yellow note (no attachment for height / confined / lifting; lock-out not filled). Pure.
-export function assess(st, cats) {
+// w (optional, {wkr, ts, te}): the contradictions of the form itself (03/12/2026, WK-0412-1 went out with "no work alone"
+// ticked and one worker, and with no hours): they block the approval too. Without w, as before.
+export const workerCount = (wkr) => new Set(String(wkr || '').split(/[,;\n]/).map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean)).size;
+export function assess(st, cats, w) {
   const gate = [], red = [], notes = [];
+  if (w) {
+    const loneIdx = BLK.rof.items.indexOf('\u05d0\u05d9\u05df \u05e2\u05d1\u05d5\u05d3\u05d4 \u05dc\u05d1\u05d3');
+    if (st.chk.rof && (st.chk.rof.items || []).indexOf(loneIdx) >= 0 && workerCount(w.wkr) < 2) gate.push('\u05e1\u05d5\u05de\u05df "\u05d7\u05dc \u05d0\u05d9\u05e1\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05ea \u05d9\u05d7\u05d9\u05d3" \u05d0\u05d1\u05dc \u05e8\u05e9\u05d5\u05dd \u05e4\u05d7\u05d5\u05ea \u05de\u05e9\u05e0\u05d9 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd');
+    if (!w.ts || !w.te) gate.push('\u05d7\u05e1\u05e8\u05d5\u05ea \u05e9\u05e2\u05d5\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4 (\u05d4\u05ea\u05d7\u05dc\u05d4 \u05d5\u05e1\u05d9\u05d5\u05dd)');
+  }
   if (cats.indexOf('hot') >= 0 && !(st.chk.hot && st.chk.hot.fw)) gate.push('\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d7\u05de\u05d5\u05ea: \u05d7\u05e1\u05e8 \u05e6\u05d5\u05e4\u05d4 \u05d0\u05e9');
   if (cats.indexOf('cnf') >= 0) {
     const g = st.chk.cnf || {}, miss = GAS_KEYS.filter((k) => !g[k]);
@@ -257,6 +265,8 @@ export function rowToWork(r, friday) {
   const st = parseSafety(r.safety);
   const d = String(r.desc || ''), at = d.lastIndexOf(NOTE_MARK);
   const isEmp = r.con === EMP_LABEL;
+  const pend = r.s === S_PEND ? assess(st, CATS.filter((c) => st.chk[c.k]).map((c) => c.k), r).gate : [];  // a row saved before a gate existed is checked again now
+  pend.forEach((g) => { if (st.gate.indexOf(g) < 0) st.gate.push(g); });
   return { n: nOf(r.id, friday), num: r.num && !/^WK-/.test(r.num) ? r.num : '', ds: r.ds || friday, de: r.de || friday, ts: r.ts || '', te: r.te || '',
     who: isEmp ? 'emp' : 'ctr', con: isEmp ? '' : (r.con || ''), sup: r.sup || '', ph: r.ph || '', wkr: r.wkr || '', dep: r.dep || '', area: r.area || '',
     desc: at >= 0 ? d.slice(0, at) : d, note: at >= 0 ? d.slice(at + NOTE_MARK.length) : '',
@@ -638,7 +648,7 @@ async function submitList(env, form, tok, friday, nowMs) {
     if (!ctr && w.who === 'ctr') w.st.flags.push('\u05dc\u05d0 \u05e0\u05d1\u05d3\u05e7 \u05de\u05d5\u05dc \u05de\u05e8\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd (\u05ea\u05e7\u05dc\u05d4 \u05d1\u05e7\u05e8\u05d9\u05d0\u05d4)');
     w.st.blocks.push('week'); w.st.chk.week = Object.assign({ items: [] }, parsed.week);
     w.st.files = w.prev ? parseSafety(w.prev.safety).files : 0;
-    const a = assess(w.st, w.cats);
+    const a = assess(w.st, w.cats, w);
     w.st.flags = w.st.flags.concat(a.red); w.st.gate = a.gate; w.st.notes = a.notes;
   });
   // New works are inserted (a number taken meanwhile = 409, "try again"); an open work is updated only while it is
@@ -700,7 +710,7 @@ async function listFiles(env, friday, n) {
 // Re-assess a saved row after its attachments changed (only the notes move) and write safety back while it is open.
 async function rewriteSafety(env, row, friday, st) {
   const w = rowToWork(row, friday);
-  st.notes = assess(st, w.cats).notes;
+  st.notes = assess(st, w.cats, w).notes;
   const r = await fetch(SB + '/rest/v1/ptw?id=eq.' + encodeURIComponent(row.id) + '&s=neq.' + encodeURIComponent(S_CLOSED), { method: 'PATCH',
     headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ safety: buildSafety(st) }) });
   if (!r.ok) throw new Error('patch ' + r.status);
@@ -1262,7 +1272,7 @@ export function condBuild(w, a) {
   if (lines.length) st.cond = lines;
   const none = (k) => BLK[k].t + ': \u05dc\u05d0 \u05e1\u05d5\u05de\u05df \u05d0\u05e3 \u05d0\u05de\u05e6\u05e2\u05d9 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea';
   st.flags = (st.flags || []).filter((f) => !w.cats.some((k) => f === none(k) && st.chk[k] && ((st.chk[k].items || []).length || st.chk[k].other)));
-  const as = assess(st, w.cats);
+  const as = assess(st, w.cats, w);
   st.gate = as.gate; st.notes = as.notes;
   return { st };
 }
