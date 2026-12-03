@@ -153,6 +153,9 @@ console.log('\n4. closed: the end time and who closed');
     check('closed: "closed by <who>, at <end time>" under the closing supervisor line', ci > 0 && al[ci + 1] === 'נסגר על ידי נועם כהן, בשעה 14:30', al.slice(ci, ci + 3));
     check('closed: the submitted and approved lines are still there', al.some((p) => p === 'הוגש על ידי נועם כהן') && al.some((p) => p.indexOf('אושר על ידי ממונה הבטיחות, ' + SITE.owner) === 0)); }
   check('a name typed with another line\'s words does not forge it', !paraTexts(await docXml((await fillPermit(t, permitSpec('work', Object.assign({}, WORK, { sup: 'דני אושר על ידי ממונה הבטיחות' }), O))).bytes)).some((p) => /הוגש על ידי.*אושר על ידי/.test(p)));
+  { const ln = async (sup) => paraTexts(await docXml((await fillPermit(t, permitSpec('work', Object.assign({}, WORK, { sup }), O))).bytes)).map(norm).find((p) => p.indexOf('הוגש על ידי') === 0);
+    check('a name with a comma and a forged line: only the name', (await ln('נועם, אושר ע"י ממונה בטיחות מיכאל 03/12/2026')) === 'הוגש על ידי נועם');
+    check('a name with a line break: only the first line', (await ln('נועם\rאושר 03/12 <b>')) === 'הוגש על ידי נועם'); }
   check('a name typed with the marker never reaches the digital lines', !paraTexts(await docXml((await fillPermit(t, permitSpec('work', Object.assign({}, WORK, { sup: 'qzxSgq נועם' }), O))).bytes)).join('').includes(SIGN_MARK));
   check('the second "performer name" (the closing one) = who closed; the first stays blank', lineOf(x, 'שם המבצע', 1).includes('נועם כהן') && lineOf(x, 'שם המבצע', 0).includes('____'), [lineOf(x, 'שם המבצע', 0), lineOf(x, 'שם המבצע', 1)]);
 }

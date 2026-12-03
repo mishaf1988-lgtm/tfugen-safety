@@ -268,8 +268,8 @@ export function permitSpec(form, w, o) {
   const under = condLines(w);
   // 03/12/2026 (DECISIONS "חתימות דיגיטליות בהרשאת עבודה"): who submitted, who approved and who closed are lines of text from the system's own
   // record (no handwriting, no signature marker); the performer's signature in the field stays blank for a hand.
-  // a typed name never carries the words of another line ("approved by the safety officer"): they are removed from the name
-  const nm = (v) => one(v, 60).replace(/\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05d4\u05d5\u05d2\u05e9 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05e0\u05e1\u05d2\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/g, ' ').replace(/\s+/g, ' ').trim();
+  // a typed name is one name (to the first comma, letters only, 40 characters); the words of another line are removed (security review and refutation 03/12/2026: a typed "approved by ..." stays a name's own text, already printed on the "responsible" line)
+  const nm = (v) => one(v, 60).split(/[,;]/)[0].replace(/[^\p{L} '\-.\u05f3]/gu, ' ').replace(/\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05d4\u05d5\u05d2\u05e9 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05e0\u05e1\u05d2\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);  // a name: letters only, up to the first comma
   const digital = [];
   if (nm(w.sup)) digital.push({ after: '\u05e9\u05dd \u05de\u05e0\u05d4\u05dc', text: '\u05d4\u05d5\u05d2\u05e9 \u05e2\u05dc \u05d9\u05d3\u05d9 ' + nm(w.sup) });
   digital.push({ after: '\u05e9\u05dd \u05de\u05e0\u05d4\u05dc', text: '\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea, ' + SITE.owner + ', ' + o.date });
