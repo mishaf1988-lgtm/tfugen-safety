@@ -45,7 +45,10 @@ RULES = [
     # 15/11/2026 (Michael: "\u05de\u05d0\u05e9\u05e8" on the upgrade ideas): an example in server code named a factory
     # department and went red in CI on export-platform-test.py (#2804) after minutes of waiting. About 6 seconds here.
     (lambda f: f.startswith("functions/") or f.startswith("tools/platform/") or f == "tools/export-platform.mjs", "tests/harness/export-platform-test.py", "15/11/2026: \u05e9\u05dd \u05e9\u05dc \u05d4\u05de\u05e4\u05e2\u05dc \u05d1\u05e7\u05d5\u05d3 (\u05d4\u05d9\u05d9\u05e6\u05d5\u05d0)"),
-    (lambda f: f in ("DECISIONS.md", "project-files/domains/decisions-map.tsv"), "tests/harness/domains-test.py", "07/11/2026: \u05d4\u05d7\u05dc\u05d8\u05d4 \u05d7\u05d3\u05e9\u05d4 \u05d1\u05dc\u05d9 \u05e9\u05d5\u05e8\u05d4 \u05d1\u05de\u05e4\u05ea \u05d4\u05d4\u05d7\u05dc\u05d8\u05d5\u05ea"),
+    # 03/12/2026 (#3297): a wa-topics/ file changed and functions/_domains.js (its hash) was not rebuilt; red in CI.
+    (lambda f: f in ("DECISIONS.md", "project-files/domains/decisions-map.tsv", "project-files/domains/index.json",
+                     "project-files/routine-wa-core.md", "project-files/routine-wa-assistant.md")
+     or (f.startswith("project-files/wa-topics/") and f.endswith(".md")), "tests/harness/domains-test.py", "07/11/2026: \u05d4\u05d7\u05dc\u05d8\u05d4 \u05d7\u05d3\u05e9\u05d4 \u05d1\u05dc\u05d9 \u05e9\u05d5\u05e8\u05d4 \u05d1\u05de\u05e4\u05ea \u05d4\u05d4\u05d7\u05dc\u05d8\u05d5\u05ea"),
 ]
 
 
