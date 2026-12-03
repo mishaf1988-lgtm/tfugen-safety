@@ -108,7 +108,7 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
     const a2 = /at: (\S+)/.exec(fireText({ id: 'w2', ts: 1761736186, type: 'text', text: 'x' }, '', null, '', '', '', '', Date.parse('2026-10-29T11:09:47.422Z')))[1];
     check('two messages of the same Meta second get different at (the log time, ms)', a1 === '2026-10-29T11:09:43.793Z' && a2 === '2026-10-29T11:09:47.422Z', [a1, a2]);
     const src = (await import('node:fs')).readFileSync(new URL('../../functions/api/wa-hook.js', import.meta.url), 'utf8');
-    check('the hook passes its log time to fireText', /fireText\(m, [^)]*joinedLine\(joins\) : '', tLog\)/.test(src));
+    check('the hook passes its log time to fireText', /fireText\(m, [^)]*joinedLine\(joins\) : '', tLog[,)]/.test(src));
   }
 
   console.log('\n2. the webhook');
