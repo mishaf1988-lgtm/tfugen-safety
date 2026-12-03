@@ -739,17 +739,34 @@ export function calInviteManyText(done, failed) {
 }
 export const CAL_MOVE_NO = '\u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6. \u05d4\u05d0\u05d9\u05e8\u05d5\u05e2 \u05e0\u05e9\u05d0\u05e8 \u05d1\u05e9\u05e2\u05d4 \u05e9\u05dc\u05d5.', CAL_MOVE_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05dc\u05d4\u05d6\u05d6\u05d4 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1.';
 export function calMovedText(j) { return '\u05d4\u05d0\u05d9\u05e8\u05d5\u05e2 \u05d9\u05d6\u05d5\u05d6 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-3 \u05d3\u05e7\u05d5\u05ea, \u05dc-' + j.start.slice(8, 10) + '/' + j.start.slice(5, 7) + '/' + j.start.slice(0, 4) + ' ' + j.start.slice(11) + '-' + j.end.slice(11) + '.'; }
+// several moves (03/12/2026): how many moved, and which did not (subject and its new day), so he knows what to ask again
+export function calMovedManyText(done, failed) {
+  const dmy = (x) => String(x).slice(8, 10) + '/' + String(x).slice(5, 7) + '/' + String(x).slice(0, 4);
+  const miss = failed.map((m) => String(m.subject || '').slice(0, 60) + ' (' + dmy(m.start) + ')').join(', ');
+  if (!done.length) return '\u05d0\u05e3 \u05d0\u05d9\u05e8\u05d5\u05e2 \u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6: ' + miss + '. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1.';
+  return done.length + ' \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05d9\u05d5\u05d6\u05d6\u05d5 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-3 \u05d3\u05e7\u05d5\u05ea.'
+    + (failed.length ? '\n\u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6\u05d5: ' + miss + '. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1 \u05e2\u05dc\u05d9\u05d4\u05dd.' : '');
+}
 async function fastCalMove(env, r) {
   const rows = await sbJson(env, 'server_state?key=eq.' + CAL_MOVE_ASK_KEY + '&select=value');
   let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
   if (!st || st.k !== r.id || Date.now() - Date.parse(st.at) > CAL_MOVE_ASK_MS) return CAL_MOVE_GONE;
   await sbJson(env, 'server_state?key=eq.' + CAL_MOVE_ASK_KEY, { method: 'DELETE' });
   if (!r.yes) return CAL_MOVE_NO;
-  const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST',
-    headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' },
-    body: JSON.stringify(Object.assign({}, st.mv, { op: 'cal_move', agent: 'wa-hook', why: String(st.mv.why || 'move').slice(0, 200), approved: '\u05d1\u05e6\u05e2 (\u05db\u05e4\u05ea\u05d5\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4)' })) }), internal: true });
-  const j = await res.json().catch(() => ({}));
-  return j.ok ? calMovedText(j) : null;
+  const list = Array.isArray(st.mvs) ? st.mvs : st.mv ? [st.mv] : [];
+  const done = [], failed = [];
+  for (const mv of list) {
+    let j = {};
+    try {
+      const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST',
+        headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({}, mv, { op: 'cal_move', agent: 'wa-hook', why: String(mv.why || 'move').slice(0, 200), approved: '\u05d1\u05e6\u05e2 (\u05db\u05e4\u05ea\u05d5\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4)' })) }), internal: true });
+      j = await res.json().catch(() => ({}));
+    } catch (e) { j = {}; }
+    (j.ok ? done : failed).push(j.ok ? j : mv);
+  }
+  if (!Array.isArray(st.mvs)) return done.length ? calMovedText(done[0]) : null;
+  return calMovedManyText(done, failed);
 }
 export const TALK_PUB_NO = '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd. \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e0\u05e9\u05d0\u05e8\u05d4 \u05d8\u05d9\u05d5\u05d8\u05d4.', TALK_PUB_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05dc\u05d7\u05ea\u05d5\u05dd \u05d5\u05dc\u05e4\u05e8\u05e1\u05dd \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05d1\u05e7\u05e9 \u05e9\u05d5\u05d1.', TALK_PUB_GROUP = '\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e6\u05d4 (\u05d9\u05d5\u05dd \u05d0\u05d7\u05d3, \u05db\u05d5\u05dc\u05dd \u05e2\u05dc \u05de\u05db\u05e9\u05d9\u05e8 \u05d0\u05d7\u05d3): ';
 export async function fastTalkPub(env, r) {
