@@ -416,6 +416,14 @@ const callIn = async (body) => {
     const t = (d) => odMoveCheck({ agent: 'routine-mail-filing', why: 'filing a mail', from: 'x.csv', to_dir: d, name: 'x.csv' });
     return OD_AUTO_DIRS.every((d) => !!t(OD_AUTO + '/' + d).error) && !!t(OD_AUTO).error && !!t(OD_OCR_DIR).error && !t('22_x/09_y').error;
   })());
+  check('od_move: a zip that flow 2 saved goes from the inbox to a folder as .zip only; never renamed to another type, never by from_dir (03/12/2026)', (() => {
+    const Z = { agent: 'routine-wa-assistant', why: 'AutoCAD package from the mail', from: '2026-12-01 0902 - 260355.zip', to_dir: '00_\u05de\u05e4\u05d5\u05ea/AutoCAD', name: '260355 - 01.12.2026.zip' };
+    const ok = odMoveCheck(Z), bad = (o) => !!odMoveCheck({ ...Z, ...o }).error;
+    return !ok.error && ok.from === OD_ROOT + OD_INBOX + '/' + Z.from && ok.toDir === OD_ROOT + Z.to_dir && ok.skip === false
+      && bad({ name: '260355.pdf' }) && bad({ from: 'a.pdf', name: 'a.zip' }) && bad({ name: '260355.zip.exe' }) && bad({ to_dir: OD_INBOX })
+      && bad({ to_dir: OD_AUTO + '/' + OD_AUTO_DIRS[0] }) && bad({ from_dir: '00_x', from: 'a.zip', name: 'a.zip' }) && bad({ from: 'x.exe', name: 'x.exe' })
+      && bad({ name: 'x\u202efdp.zip' }) && bad({ name: 'a\u200b.zip' }) && bad({ name: '.zip' }) && bad({ to_dir: OD_AUTO + ' ' }) && bad({ to_dir: '\u200f' + OD_AUTO }) && bad({ to_dir: 'ARCHIVE ' });
+  })());
   check('od_move from_dir (17/11/2026): a file misfiled inside the safety folder moves to its folder, never from or into the inbox, a flow, old versions or ARCHIVE, and keeps its type', (() => {
     const S = '07_\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4/', from_dir = S + '\u05d3\u05d9\u05d2\u05d5\u05de\u05d9\u05dd/\u05d3\u05d9\u05d2\u05d5\u05dd \u05d0\u05e8\u05d5\u05d1\u05d5\u05ea/2026', to_dir = S + '\u05e9\u05e4\u05db\u05d9\u05dd/\u05d0\u05e0\u05dc\u05d9\u05d6\u05d5\u05ea \u05e0\u05d5\u05e1\u05e4\u05d5\u05ea';
     const B = { agent: 'main-chat', why: 'wastewater certificate in the stack folder', from_dir, from: 'COASO1.pdf', to_dir, name: '2026-07 \u05e0\u05d5\u05e1\u05e4\u05ea COASO1.pdf' };
