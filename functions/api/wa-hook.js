@@ -20,7 +20,7 @@ import { ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATU
 import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf } from './routine-db.js';
-import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, tourRefOf, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
+import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, tourRefOf, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
 
 export const FAIL_TEXT = '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05e2\u05d5\u05d6\u05e8. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.';
@@ -97,7 +97,7 @@ import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, CTR_TEST_CHOICE } fro
 export function mediaName(n) {
   return String(n || '').replace(/[\x00-\x1f\x7f-\x9f\xad\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}"'`<>\\]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 }
-export function fireText(m, about, prev, snapshot, learned, recent, joined, atMs) {
+export function fireText(m, about, prev, snapshot, learned, recent, joined, atMs, devAns) {
   const lines = ['[\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05de\u05de\u05d9\u05db\u05d0\u05dc, \u05e0\u05d1\u05d3\u05e7 \u05d1\u05e9\u05e8\u05ea: \u05d7\u05ea\u05d9\u05de\u05ea Meta \u05d5\u05d4\u05de\u05e1\u05e4\u05e8 \u05e9\u05dc\u05d5]',
     'at: ' + (atMs ? new Date(atMs).toISOString() : m.ts ? new Date(m.ts * 1000).toISOString() : new Date().toISOString()), 'wamid: ' + m.id];
   // 26/10/2026 (load test: a mail of 11:21 UTC was written "14:21", +3, the day after the clocks went back): the
@@ -128,8 +128,68 @@ export function fireText(m, about, prev, snapshot, learned, recent, joined, atMs
   // 21/10/2026: the assistant's notebook, what it wrote down from Michael's words in earlier runs.
   if (learned) lines.push(learnedLabel(learned));
   if (joined) lines.push('joined (Michael\'s own messages sent together with this one a moment before it, part of the same request; answer once for all of them): ' + joined);
+  if (devAns) lines.push(devAns);
   lines.push('text: ' + m.text);
   return lines.join('\n');
+}
+
+// 03/12/2026 (Michael in the questionnaire: "do it: a backup in the server"): his answer to a question from development (a
+// wa_me with ref "dev <id>", routine-dev-fire.md 6) goes to development from here, not only through the assistant. Which
+// messages count: a tap or a reply on that message (reply_to carries "| ref dev <id> |"; aboutLine writes the ref itself and
+// replaces "|" in the title, so a title cannot fake it), or, with no reply_to, a tap or typed text while the last message to
+// him is that question, typed text only within DEV_ANSWER_TYPED_MS. Not a voice message (an answer stays a tap or typed
+// text, _voice.js), not a forwarded one (someone else's words), not a reaction. Pure, tested (dev-answer-test.mjs).
+export const DEV_ANSWER_TYPED_MS = 30 * 60000, DEV_ANSWER_TAP_MS = 24 * 3600e3;
+export function devAnswerRef(m, about, prev, nowMs) {
+  if (!m || m.forwarded || isVoice(m) || m.type === 'reaction' || !devOneLine(m.text, 300).replace(/[\u200b-\u200f\u2060\ufeff]/g, '').trim()) return null;
+  const a = /\| ref dev (dev-\d{14}-[a-z0-9]{4}) \|/.exec(String(about || ''));
+  if (a) return a[1];
+  if (about) return null;
+  const p = DEV_REF.exec(String((prev && prev.ref) || ''));
+  if (!p) return null;
+  const age = nowMs - (Date.parse(prev.at) || 0);
+  // refute run 03/12/2026: a tap whose message is not in the log, days after the dev question, is not taken as its answer
+  return age >= 0 && age < (m.choice ? DEV_ANSWER_TAP_MS : DEV_ANSWER_TYPED_MS) ? p[1] : null;
+}
+const devOneLine = (v, n) => String(v || '').replace(/[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+const DEV_HOW = { tap: '\u05dc\u05d7\u05d9\u05e6\u05d4 \u05e2\u05dc \u05db\u05e4\u05ea\u05d5\u05e8', reply: '\u05ea\u05e9\u05d5\u05d1\u05d4 \u05dc\u05d4\u05d5\u05d3\u05e2\u05d4', typed: '\u05d4\u05d5\u05d3\u05e2\u05d4 \u05d0\u05d7\u05e8\u05d9 \u05d4\u05e9\u05d0\u05dc\u05d4' };
+// The request: "Michael answered <id>: "<his exact answer>" (<how>, HH:MM Israel). the question: ... the request: ..." in one line. Pure.
+export function devAnswerText(id, orig, m, question, how, nowMs) {
+  const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(nowMs));
+  return (DEV_ANSWER_HEAD + id + ': "' + devOneLine(m && m.text, 300).replace(/"/g, "'") + '" (' + (DEV_HOW[how] || DEV_HOW.typed) + ', ' + hm + ' \u05e9\u05e2\u05d5\u05df \u05d9\u05e9\u05e8\u05d0\u05dc). '
+    + '\u05d4\u05e9\u05d0\u05dc\u05d4 \u05e9\u05e2\u05dc\u05d9\u05d4 \u05e2\u05e0\u05d4: ' + devOneLine(question, 400) + '. '
+    + '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05d4\u05de\u05e7\u05d5\u05e8\u05d9\u05ea: ' + devOneLine(orig && orig.text, 600)).slice(0, 1500);
+}
+// The line the assistant gets with his message: what the server already did with it. Pure.
+export function devAnswerLine(r) {
+  if (!r || !r.of) return '';
+  const head = 'dev_answer (server): this message answers development request ' + r.of + '; ';
+  if (r.pending) return head + 'the server is handing it to development right now (not finished when this run started); do not send dev_request for it (one of yours on the same answer would be merged into it); tell Michael in one short line that his answer went to development (no ids).';
+  if (r.skipped) return head + 'that request is no longer open, so the server did not hand it on: handle the message as usual.';
+  if (r.error || !r.id) return head + 'the server could not hand it on (' + String(r.error || 'no id').slice(0, 40) + '): send dev_request "' + DEV_ANSWER_HEAD + r.of + ': <the question in short> - <his answer>" yourself, as before.';
+  return head + 'the server already handed it to development as ' + r.id + (r.created ? (r.fired ? ' and a development run was started now' : ' (not fired: the evening safety net takes it)') : ' (that request was already open)')
+    + '; do not send dev_request for it; tell Michael in one short line that his answer went to development and it continues (no ids).';
+}
+// Reads the request, opens the answer request and fires development (devRequestOpen: the same as dev_request does).
+async function devAnswerForward(env, m, about, prev) {
+  const of = devAnswerRef(m, about, prev, Date.now());
+  if (!of || !env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  let out;
+  try {
+    const rows = await sbJson(env, 'server_state?key=eq.' + DEV_INBOX_KEY + '&select=value');
+    let list = []; try { const v = rows && rows[0] && rows[0].value; list = typeof v === 'string' ? JSON.parse(v) : (v || []); } catch (e) { list = []; }
+    const orig = Array.isArray(list) ? list.find((x) => x && x.id === of && x.status === 'open') : null;
+    if (!orig) out = { of, skipped: 'not open' };
+    else {
+      const how = /\| ref dev /.test(String(about || '')) ? (m.choice ? 'tap' : 'reply') : (m.choice ? 'tap' : 'typed');
+      const question = about ? String(about).split(' | ')[1] : prev && prev.text;
+      const k = env.SUPABASE_SERVICE_ROLE_KEY;
+      const r = await devRequestOpen(env, sbFrom(env), { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, DEV_ANSWER_AGENT, devAnswerText(of, orig, m, question, how, Date.now()), new Date().toISOString());
+      out = r ? Object.assign({ of }, r) : { of, error: 'write' };
+    }
+  } catch (e) { out = { of, error: 'read' }; }
+  await logMark(env, 'dev_answer', { wamid: m.id, of, id: out.id || null, created: !!out.created, fired: !!out.fired, skipped: out.skipped || null, error: out.error || null });
+  return out;
 }
 
 async function sbJson(env, path, init) {
@@ -883,6 +943,7 @@ async function handle(env, raw) {
   // his number. The saved BSUID is read only when a message needs it (one with no number, or his with a BSUID to learn).
   let savedUid = '';
   if (owner && msgs.some((m) => m.uid)) savedUid = await ownerUidRead(env, owner);
+  const devWait = [];
   for (const m of msgs) {
     const who = ownerMatch(m, owner, savedUid);
     if (!who) { if (owner && !m.from) { seen.no_phone = (seen.no_phone || 0) + 1; if (!savedUid) await noPhoneAlert(env); } continue; }
@@ -926,6 +987,8 @@ async function handle(env, raw) {
     const fr0 = wa && !isVoice(m) ? fastRoute(m, about, prev) : null;
     if (fr0) await logMark(env, 'fast_try', { wamid: m.id });
     if (fr0 && await runFast(env, owner, m, fr0, seen, false)) continue;
+    // 03/12/2026: an answer to a development question goes to development now, beside the snapshot reads (devAnswerForward)
+    const devP = devAnswerForward(env, m, about, prev).catch(() => null);
     // the earlier messages sent together with this one (JOIN_MS): this run takes them, alongside the ack and the snapshot
     const joinP = (async () => {
       const js = joinCandidates(await joinRows(env, new Date(tLog - 2 * JOIN_MS).toISOString(), 'owner_in,fast_try,fire_join'), m.id, tLog);
@@ -965,10 +1028,14 @@ async function handle(env, raw) {
         taken = (await joinRows(env, myIso, 'fire_join')).some((x) => x.payload && Array.isArray(x.payload.joins) && x.payload.joins.indexOf(m.id) >= 0);
         if (!taken) await new Promise((res) => setTimeout(res, 700));
       }
-      if (taken) { seen.joined_into_newer = true; await note(env, seen); continue; }
+      if (taken) { seen.joined_into_newer = true; devWait.push(devP); await note(env, seen); continue; }
     }
+    // the forward runs beside the reads above; its answer is waited for only up to SNAP_MS more (a slow fire of development
+    // must not hold the assistant), and either way it is awaited before this message is done (the end of the loop)
+    const devAns = await Promise.race([devP, late()]);
+    if (devAns) seen.dev_answer = devAns.error || devAns.skipped || (devAns.fired ? 'fired' : devAns.created ? 'opened' : 'same');
     await note(env, Object.assign({ stage: 'firing' }, seen));
-    const text = fireText(m, about, prev, snap, learned, recent, joins.length ? joinedLine(joins) : '', tLog);
+    const text = fireText(m, about, prev, snap, learned, recent, joins.length ? joinedLine(joins) : '', tLog, devAnswerLine(devAns || (devAnswerRef(m, about, prev, Date.now()) ? { of: devAnswerRef(m, about, prev, Date.now()), pending: true } : null)));
     const af0 = await assistantFireNow(env);
     // 12/11/2026 (ideas-lab 30): a short read-only question to the fast Routine (Sonnet); its fire failing = Opus as before
     const ff = fastModel(m, about, joins.length) ? fastFire(env, af0) : null;
@@ -991,7 +1058,10 @@ async function handle(env, raw) {
     // list_events on the session: num_turns, model time, tool time). wa_hook_last kept only the last one.
     await logMark(env, 'fire_done', { wamid: m.id, status: seen.fire_status, to: seen.fire_to, fire_ms: seen.fire_ms, pre_fire_ms: seen.pre_fire_ms || null, session: seen.fire_session || null });
     if (!(fr && fr.ok) && wa) await sendFailText(env, owner, joins);
+    devWait.push(devP);
   }
+  // the forwards are awaited once, after all the messages of this webhook (security review 03/12/2026: not one by one)
+  if (devWait.length) await Promise.all(devWait);
   await note(env, seen);
 }
 

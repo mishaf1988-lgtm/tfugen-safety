@@ -485,6 +485,14 @@ export function languageGate(e) {
 // the open ones at start (session-start.py), and the postman passes new ones on. dev_done closes one.
 export const DEV_INBOX_KEY = 'dev_inbox', DEV_INBOX_MAX = 50;
 export const SERVER_REQUESTERS = ['golden-auto', 'fault-alert'];
+// 03/12/2026 (Michael in the questionnaire: "do it: a backup in the server"; the dev question of PR 3297 at 15:25): his answer
+// to a question from development (a wa_me with ref "dev <id>") is handed to development by wa-hook itself under this agent,
+// not only by the assistant (routine-wa-core.md 2). Reserved like SERVER_REQUESTERS, but its close is not quiet: he hears it.
+// The server's request and the assistant's own on the same answer are one (devInboxAdd, DEV_ANSWER_DUP_MS).
+export const DEV_ANSWER_AGENT = 'dev-answer', DEV_ANSWER_DUP_MS = 10 * 60000;
+export const DEV_ANSWER_HEAD = '\u05de\u05d9\u05db\u05d0\u05dc \u05e2\u05e0\u05d4 \u05e2\u05dc ';
+const DEV_ANSWER_RE = /^\u05de\u05d9\u05db\u05d0\u05dc \u05e2\u05e0\u05d4 \u05e2\u05dc (dev-\d{14}-[a-z0-9]{4})\b/;
+export const devAnswerOf = (text) => { const m = DEV_ANSWER_RE.exec(String(text || '')); return m ? m[1] : null; };
 export function devInboxAdd(raw, b, nowIso) {
   const agent = String(b.agent || ''), text = String(b.text || '').replace(/\r\n/g, '\n').trim();
   if (!/^[a-z0-9-]{2,40}$/.test(agent)) return { error: 'bad agent name' };
@@ -496,6 +504,23 @@ export function devInboxAdd(raw, b, nowIso) {
   // full inbox of open ones refuses instead of silently dropping the oldest.
   const same = list.find((x) => x && x.status === 'open' && x.agent === agent && x.text === text);
   if (same) return { list, id: same.id };
+  // 03/12/2026: one answer of Michael's handed on twice, once by the server (dev-answer) and once by the assistant, is one
+  // request: only across the two sources, open, within DEV_ANSWER_DUP_MS. Two answers of his from one source stay two.
+  // Security review 03/12/2026: only an agent's request merges into the server's (never the server's into an agent's, so an
+  // agent cannot pre-empt his words), and only when it quotes the same answer (a second, different answer stays its own).
+  const ans = agent === DEV_ANSWER_AGENT ? null : devAnswerOf(text);
+  if (ans) {
+    const t0 = Date.parse(nowIso), norm = (v) => String(v || '').replace(/\s+/g, ' ').trim();
+    const twin = list.find((x) => {
+      if (!x || x.status !== 'open' || x.agent !== DEV_ANSWER_AGENT || devAnswerOf(x.text) !== ans || Math.abs(t0 - Date.parse(x.at)) >= DEV_ANSWER_DUP_MS) return false;
+      // refute run 03/12/2026: "contains" merged "1" into any text with a 1 in its id, and "\u05db\u05df" into "\u05de\u05e1\u05d5\u05db\u05df". Now the
+      // agent must quote his answer exactly, in quotes, after "<id>:" (with or without the button's "1. ").
+      const q = /^[^"]*"([^"]*)"/.exec(String(x.text || '')), full = norm(q && q[1]), said = full.replace(/^\d{1,2}\.\s*/, '');
+      const rest = norm(text.slice(text.indexOf(ans) + ans.length));
+      return said.length > 0 && (rest.indexOf('"' + said + '"') >= 0 || rest.indexOf('"' + full + '"') >= 0);
+    });
+    if (twin) return { list, id: twin.id };
+  }
   if (list.length >= DEV_INBOX_MAX && !list.some((x) => x && x.status !== 'open')) return { error: 'inbox full' };
   const id = 'dev-' + nowIso.replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
   list.push({ id, at: nowIso, agent, text, status: 'open' });
@@ -4416,7 +4441,7 @@ async function routineDbHandle(context) {
       // Times written as UTC ("10:43 UTC", ISO with Z) become Israel time here, as in the messages to Michael.
       // security review 11/11/2026 (lesson 286): the server's own requesters are not a name an agent may send; a request under
       // golden-auto would silence the next golden run and be closed with no note (routine-dev-fire.md step 3g)
-      if (body.op === 'dev_request' && SERVER_REQUESTERS.indexOf(String(body.agent || '')) >= 0) return jsonResp({ ok: false, error: 'agent ' + body.agent + ': reserved for the server; use your own agent name' }, 400, {});
+      if (body.op === 'dev_request' && (SERVER_REQUESTERS.indexOf(String(body.agent || '')) >= 0 || String(body.agent || '') === DEV_ANSWER_AGENT)) return jsonResp({ ok: false, error: 'agent ' + body.agent + ': reserved for the server; use your own agent name' }, 400, {});
       if (body.op === 'dev_request') body.text = ilTimes(body.text);
       // 28/10/2026: the note goes to Michael as is; 27/10 13:40 it said scans stop without API credit (they run on ocr_txt).
       if (body.op === 'dev_done' && asksApiCredit(body.note)) return jsonResp({ ok: false, error: 'note: API credit is not loaded (Michael decided no); a scan is read with ocr_txt. Drop that line' }, 400, {});
