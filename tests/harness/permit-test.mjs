@@ -7,7 +7,7 @@
 import { readFileSync } from 'fs';
 import { readZip, entryText } from './_build/_xlsxpatch.mjs';
 import { PDFDocument, StandardFonts } from './_build/_pdflib.mjs';
-import { fillPermit, permitSpec, permitBase, safeName, blanksOf, norm, signSpot, mergePdfs, pdfAttachment, BOX, SIGN_MARK, HEADS, TEMPLATES, FILED_DIR, FALLBACK_SPOT, EMP_SIG_X, unmark, SIG_DROP } from './_build/_permit.mjs';
+import { fillPermit, permitSpec, permitBase, safeName, blanksOf, norm, signSpot, mergePdfs, pdfAttachment, BOX, SIGN_MARK, HEADS, TEMPLATES, FILED_DIR, FALLBACK_SPOT, EMP_SIG_X, unmark, SIG_DROP, PERMIT_ONLY_RELEVANT } from './_build/_permit.mjs';
 import { findTextSpot } from './_build/_pdftext.mjs';
 import { SITE } from './_build/_site.mjs';
 
@@ -140,6 +140,28 @@ console.log('\n3. the maintenance workers\' forms: the approval line at the bott
   check('a new line right after "the form was prepared by the safety officer": approved by, name, date, the marker', at > 0 && all[at + 1] === 'אושר על ידי ממונה הבטיחות, ' + SITE.owner + ', 05/11/2026 ' + SIGN_MARK, all[at + 1]);
   check('confined space: 2 boxes; roofs item 5 = two boxes (by licence, by the regulations)', rs.report.ticked === 4, rs.report);
   check('the template is not changed by filling (a new copy)', (await docXml(ts)).indexOf(SIGN_MARK) < 0);
+}
+
+console.log('\n3b. only the relevant sections of the safety permit (03/12/2026, switch on after Michael approved the sample)');
+{
+  const OR = Object.assign({}, O, { onlyRelevant: true });
+  for (const [form, who] of [['emp-safety', 'emp'], ['ctr-safety', 'ctr']]) {
+    const t = fx(form), W = Object.assign({}, WORK, { who, cats: ['hot', 'rof'], st: { okn: '', chk: { hot: { items: [0], fw: 'משה' }, rof: { items: [1] } } } });
+    const off = await docXml((await fillPermit(t, permitSpec('safety', W, O))).bytes);
+    const r = await fillPermit(t, permitSpec('safety', W, OR));
+    const x = await docXml(r.bytes), all = paraTexts(x).map(norm);
+    const heads = (a) => Object.values(HEADS).filter((h) => a.some((p) => p.indexOf(h) === 0 || p.indexOf('X ' + h) === 0));
+    check(form + ': off by default, all 8 sections stay', heads(paraTexts(off).map(norm)).length === 8, heads(paraTexts(off).map(norm)));
+    check(form + ': on: only the work\'s two sections remain', heads(all).length === 2 && heads(all).includes(HEADS.hot) && heads(all).includes(HEADS.rof), heads(all));
+    check(form + ': nothing of the dropped sections (no orphan measures line of the lifting, chemicals, confined space)', !/ניהול סיכונים מול כל הגורמים|תחום ושילוט|מינוי אחראי|רתמת בטיחות|ניתוק מקורות גזים|תיאום ואישור חשמלאי/.test(all.join('|')), all.length);
+    check(form + ': well-formed, the general section and the approvals stay', !wellFormed(x) && all.some((p) => p.indexOf('כללי') === 0) && all.some((p) => p.indexOf('אישורים וחתימות') === 0), wellFormed(x));
+    check(form + ': nothing missing, the ticked count is the same as with all sections', !r.report.missing.length && r.report.ticked === (await fillPermit(t, permitSpec('safety', W, O))).report.ticked, r.report);
+    check(form + ': the signature marker survives (one)', (x.split(SIGN_MARK).length - 1) === (ctrOrEmp(who) ));
+  }
+  function ctrOrEmp(w) { return w === 'ctr' ? 1 : 1; }
+  const all8 = Object.keys(HEADS);
+  check('a work of all kinds drops nothing', permitSpec('safety', Object.assign({}, WORK, { cats: all8 }), { ...O, onlyRelevant: true }).drop.length === 0);
+  check('the switch is on (Michael approved the sample PDF 03/12/2026)', PERMIT_ONLY_RELEVANT === true);
 }
 
 console.log('\n4. closed: the end time and who closed');

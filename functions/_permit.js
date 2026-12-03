@@ -38,6 +38,9 @@ export const TEMPLATES = {
 export const FILED_DIR = PERMIT_TOP + '/02_\u05d4\u05e8\u05e9\u05d0\u05d5\u05ea \u05d7\u05ea\u05d5\u05de\u05d5\u05ea';
 export const PERMIT_MAX = 8 * 1024 * 1024;   // a template or a rendered PDF read whole into the Worker
 export const ATTACH_MAX = 3 * 1024 * 1024;   // Graph sendMail takes about 4MB a request; above this the mail carries a link
+// 03/12/2026 (Michael, after WK-0412-1: "only the relevant sections"): the safety permit without the sections of kinds the
+// work does not have. On since 03/12/2026: Michael approved the sample PDF (it changes the look of the factory's form).
+export const PERMIT_ONLY_RELEVANT = true;
 export const SIGN_MARK = 'qzxSgq';  // no word in Hebrew or English has it ("eSign" collided with "design")
 export const SIG_W = 90;
 // The live PDF of 05/11/2026: the full stamp (signature, name stamp, date) overlapped the lines above and below the
@@ -192,6 +195,13 @@ export async function fillPermit(bytes, spec) {
       P.fills.push([b, sec.other]); report.filled++;
     }
   }
+  // spec.drop: heads of sections left out whole (the head and its lines up to the next section). No section break
+  // lives inside a paragraph of these forms; one that did is kept, never cut.
+  for (const head of (spec.drop || [])) {
+    const hi = paras.findIndex((P) => starts(P, head));
+    if (hi < 0) { report.missing.push(head); continue; }
+    for (let i = hi; i < paras.length && (i === hi || !bound(paras[i])); i++) if (paras[i].px.indexOf('<w:sectPr') < 0) paras[i].drop = true;
+  }
   // The work permit's list of kinds ("\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4:, \u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d7\u05e9\u05de\u05dc,: ..."): "X " before each kind of the work, in the line
   // where it appears (the live PDF of 05/11/2026 showed the work permit with none marked). Right to left within a
   // paragraph, so an insertion never moves the next one.
@@ -213,7 +223,7 @@ export async function fillPermit(bytes, spec) {
   }
   let out = xml;
   for (let i = paras.length - 1; i >= 0; i--) {
-    const P = paras[i], nx = unpara(P);
+    const P = paras[i], nx = P.drop ? '' : unpara(P);
     if (nx !== P.px) out = out.slice(0, P.s) + nx + out.slice(P.s + P.px.length);
   }
   doc.text = out;
@@ -285,6 +295,7 @@ export function permitSpec(form, w, o) {
     return sec;
   });
   const spec = { fill, sections };
+  if (o.onlyRelevant) spec.drop = Object.keys(HEADS).filter((k) => (w.cats || []).indexOf(k) < 0).map((k) => HEADS[k]);
   if (under.length) spec.under = { at: DESC_AT, lines: under };
   // The maintenance workers' form has no line for the safety officer (Michael 05/11/2026: "a line at the bottom").
   if (!ctr) spec.append = { after: '\u05d4\u05d8\u05d5\u05e4\u05e1 \u05d4\u05d5\u05db\u05df \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', text: '\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea, ' + SITE.owner + ', ' + o.date, marker: true };
@@ -395,7 +406,7 @@ export async function buildPermit(env, sbUrl, token, job) {
   const okd = w.st && /^\d{2}\/\d{2}\/\d{4}$/.test(String(w.st.okd || '')) ? w.st.okd : '';
   const date = closed && okd ? okd : ilDate(job.nowMs);
   const [workT, safeT] = await Promise.all(tpl.map((p) => readTemplate(gh, p)));
-  const o = { num: job.num, date, closed };
+  const o = { num: job.num, date, closed, onlyRelevant: PERMIT_ONLY_RELEVANT };
   const fw = await fillPermit(workT, permitSpec('work', w, o));
   const fs = await fillPermit(safeT, permitSpec('safety', w, o));
   const ymd = /^\d{4}-\d{2}-\d{2}$/.test(String(w.ds || '')) ? w.ds : job.friday;
