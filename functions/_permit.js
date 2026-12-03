@@ -207,9 +207,9 @@ export async function fillPermit(bytes, spec) {
     const P = find(spec.under.at, 0);
     if (P) { spec.under.lines.forEach((t) => { P.append += lineAfter(P, t); report.filled++; }); } else report.missing.push(spec.under.at);
   }
-  if (spec.append) {
-    const P = find(spec.append.after, 0);
-    if (P) { P.append += lineAfter(P, spec.append.text, spec.append.marker); report.filled++; } else report.missing.push(spec.append.after);
+  for (const a of [].concat(spec.append || [], spec.appends || [])) {  // appends: several lines, in order, after their paragraphs
+    const P = find(a.after, 0);
+    if (P) { P.append += lineAfter(P, a.text, a.marker); report.filled++; } else report.missing.push(a.after);
   }
   let out = xml;
   for (let i = paras.length - 1; i >= 0; i--) {
@@ -266,7 +266,13 @@ export function permitSpec(form, w, o) {
   // 03/12/2026 (DECISIONS "\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d4\u05e8\u05e9\u05d0\u05d4"): Michael's conditions (works.js COND_MARK) and the fire watch, as lines under
   // the description in both forms, marked as his.
   const under = condLines(w);
-  if (form === 'work') return Object.assign({ fill, markWords: (w.cats || []).filter((k) => HEADS[k]).map((k) => HEADS[k]) }, under.length ? { under: { at: DESC_AT, lines: under } } : {});
+  // 03/12/2026 (DECISIONS "חתימות דיגיטליות בהרשאת עבודה"): who submitted, who approved and who closed are lines of text from the system's own
+  // record (no handwriting, no signature marker); the performer's signature in the field stays blank for a hand.
+  const digital = [];
+  if (one(w.sup, 60)) digital.push({ after: '\u05e9\u05dd \u05de\u05e0\u05d4\u05dc', text: '\u05d4\u05d5\u05d2\u05e9 \u05e2\u05dc \u05d9\u05d3\u05d9 ' + one(w.sup, 60) });
+  digital.push({ after: '\u05e9\u05dd \u05de\u05e0\u05d4\u05dc', text: '\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea, ' + SITE.owner + ', ' + o.date });
+  if (o.closed && chk.close && one(chk.close.by, 60)) digital.push({ after: '\u05e9\u05dd \u05de\u05e4\u05e7\u05d7/ \u05e0\u05e6\u05d9\u05d2 \u05de\u05e4\u05e2\u05dc', text: '\u05e0\u05e1\u05d2\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 ' + one(chk.close.by, 60) + (chk.close.end ? ', \u05d1\u05e9\u05e2\u05d4 ' + one(chk.close.end, 5) : '') });
+  if (form === 'work') return Object.assign({ fill, appends: digital, markWords: (w.cats || []).filter((k) => HEADS[k]).map((k) => HEADS[k]) }, under.length ? { under: { at: DESC_AT, lines: under } } : {});
   if (chk.elc) fill.push({ at: "\u05de\u05e1' \u05de\u05e0\u05d5\u05e2/\u05de\u05db\u05d5\u05e0\u05d4 \u05e9\u05e0\u05d5\u05ea\u05e7", vals: [one(chk.elc.mot, 80), one(chk.elc.ele, 80)] });
   if (ctr) fill.push({ at: '\u05e9\u05dd \u05de\u05de\u05d5\u05e0\u05d4', vals: [SITE.owner, o.date, { hidden: true }] });
   const sections = (w.cats || []).filter((k) => HEADS[k]).map((k) => {
