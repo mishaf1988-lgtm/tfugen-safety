@@ -203,9 +203,13 @@ export async function fillPermit(bytes, spec) {
     marks.get(P).push(P.text.indexOf(word));
   }
   for (const [P, at] of marks) at.sort((a, b) => b - a).forEach((i) => { if (setChar(P, i, 'X ' + P.text[i])) report.ticked++; });
+  if (spec.under) {
+    const P = find(spec.under.at, 0);
+    if (P) { spec.under.lines.forEach((t) => { P.append += lineAfter(P, t); report.filled++; }); } else report.missing.push(spec.under.at);
+  }
   if (spec.append) {
     const P = find(spec.append.after, 0);
-    if (P) { P.append = lineAfter(P, spec.append.text, spec.append.marker); report.filled++; } else report.missing.push(spec.append.after);
+    if (P) { P.append += lineAfter(P, spec.append.text, spec.append.marker); report.filled++; } else report.missing.push(spec.append.after);
   }
   let out = xml;
   for (let i = paras.length - 1; i >= 0; i--) {
@@ -230,6 +234,15 @@ export const unmark = (s) => {
 // them would join the marker back (security review 06/11/2026).
 const INVIS = /[\p{Cf}\u034f\ufe00-\ufe0f]/gu;
 const one = (s, max) => unmark(norm(String(s || '').replace(INVIS, '').replace(/[\r\n]+/g, ', '))).slice(0, max);
+const DESC_AT = '\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4';
+export const COND_HEAD = '\u05ea\u05e0\u05d0\u05d9\u05dd \u05e9\u05e7\u05d1\u05e2 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea';
+export function condLines(w) {
+  const st = (w && w.st) || {}, c = Array.isArray(st.cond) ? st.cond : [], fw = st.chk && st.chk.hot && st.chk.hot.fw;
+  const out = [];
+  if (c.length) { out.push(COND_HEAD + ':'); c.forEach((x, i) => out.push((i + 1) + '. ' + one(x, 200))); }
+  if (fw) out.push('\u05e6\u05d5\u05e4\u05d4 \u05d4\u05d0\u05e9: ' + one(fw, 60));
+  return out;
+}
 // w: a work as works.js rowToWork gives it (who, con, sup, ph, wkr, area, dep, ds, de, ts, te, desc, cats, st);
 // o: { num, date (DD/MM/YYYY, the approval), closed }. form: 'work' | 'safety'.
 export function permitSpec(form, w, o) {
@@ -250,7 +263,10 @@ export function permitSpec(form, w, o) {
     fill.push({ at: '\u05d0\u05e0\u05d9 \u05de\u05d0\u05e9\u05e8 \u05d1\u05d6\u05d4 \u05db\u05d9 \u05e1\u05d9\u05d9\u05de\u05ea\u05d9', vals: [chk.close.end] });
     fill.push({ at: '\u05e9\u05dd \u05d4\u05de\u05d1\u05e6\u05e2', nth: 1, vals: [one(chk.close.by, 60)] });
   }
-  if (form === 'work') return { fill, markWords: (w.cats || []).filter((k) => HEADS[k]).map((k) => HEADS[k]) };
+  // 03/12/2026 (DECISIONS "\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d4\u05e8\u05e9\u05d0\u05d4"): Michael's conditions (works.js COND_MARK) and the fire watch, as lines under
+  // the description in both forms, marked as his.
+  const under = condLines(w);
+  if (form === 'work') return Object.assign({ fill, markWords: (w.cats || []).filter((k) => HEADS[k]).map((k) => HEADS[k]) }, under.length ? { under: { at: DESC_AT, lines: under } } : {});
   if (chk.elc) fill.push({ at: "\u05de\u05e1' \u05de\u05e0\u05d5\u05e2/\u05de\u05db\u05d5\u05e0\u05d4 \u05e9\u05e0\u05d5\u05ea\u05e7", vals: [one(chk.elc.mot, 80), one(chk.elc.ele, 80)] });
   if (ctr) fill.push({ at: '\u05e9\u05dd \u05de\u05de\u05d5\u05e0\u05d4', vals: [SITE.owner, o.date, { hidden: true }] });
   const sections = (w.cats || []).filter((k) => HEADS[k]).map((k) => {
@@ -261,6 +277,7 @@ export function permitSpec(form, w, o) {
     return sec;
   });
   const spec = { fill, sections };
+  if (under.length) spec.under = { at: DESC_AT, lines: under };
   // The maintenance workers' form has no line for the safety officer (Michael 05/11/2026: "a line at the bottom").
   if (!ctr) spec.append = { after: '\u05d4\u05d8\u05d5\u05e4\u05e1 \u05d4\u05d5\u05db\u05df \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', text: '\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea, ' + SITE.owner + ', ' + o.date, marker: true };
   return spec;

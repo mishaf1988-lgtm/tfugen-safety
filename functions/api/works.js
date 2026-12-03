@@ -98,7 +98,7 @@ export const WEEK = { k: 'week', t: '\u05d1\u05d9\u05d5\u05dd \u05d4\u05e2\u05d1
 // Closing, from the link, after the work: what the form's last box says.
 export const CLOSE = { k: 'close', t: '\u05e1\u05d2\u05d9\u05e8\u05d4', items: ['\u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d4\u05e1\u05ea\u05d9\u05d9\u05de\u05d4, \u05d4\u05de\u05e7\u05d5\u05dd \u05e0\u05e7\u05d9 \u05d5\u05d1\u05d8\u05d5\u05d7'], fields: [['end', '\u05e9\u05e2\u05ea \u05d4\u05e1\u05d9\u05d5\u05dd', 'h'], ['c30', '\u05d1\u05d3\u05d9\u05e7\u05d4 30 \u05d3\u05e7\u05d5\u05ea \u05d0\u05d7\u05e8\u05d9 \u05d4\u05e1\u05d9\u05d5\u05dd (\u05e9\u05e2\u05d4)', 'h'], ['by', '\u05de\u05d9 \u05e1\u05d2\u05e8', 't']] };
 export const BLOCKS = CATS.concat([LOTO, WEEK, CLOSE]);
-const BLK = Object.fromEntries(BLOCKS.map((c) => [c.k, c]));
+export const BLK = Object.fromEntries(BLOCKS.map((c) => [c.k, c]));
 export const OTHER_L = '\u05d0\u05d7\u05e8';
 // The gas thresholds (proposal, 05/11/2026). OFF until Michael approves the numbers (STATUS): until then the values are
 // recorded and required, but nothing is red because of them.
@@ -196,19 +196,21 @@ export function buildSafety(st) {
   if (st.notes && st.notes.length) lines.push(NOTE_LINE + st.notes.map(noSemi).join('; '));
   if (st.permit) lines.push(PERMIT_MARK + st.permit);
   if (st.permitc) lines.push(PERMIT_C_MARK + st.permitc);
+  if (st.cond && st.cond.length) lines.unshift(COND_MARK + st.cond.map(noSemi).join('; '));
   if (st.rej) lines.unshift(REJ_MARK + st.rej);
   if (st.okd) lines.unshift(OKD_MARK + st.okd);
   if (st.okn) lines.unshift(OKN_MARK + st.okn);
   return lines.join('\n');
 }
 export function parseSafety(safety) {
-  const st = { blocks: [], chk: {}, files: 0, flags: [], gate: [], notes: [], rej: '', okn: '', okd: '', permit: '', permitc: '' };
+  const st = { blocks: [], chk: {}, files: 0, flags: [], gate: [], notes: [], rej: '', okn: '', okd: '', permit: '', permitc: '', cond: [] };
   const list = (s) => s.split('; ').map((p) => p.trim()).filter(Boolean);
   String(safety || '').split('\n').forEach((line) => {
     if (line.indexOf(PERMIT_MARK) === 0) { st.permit = line.slice(PERMIT_MARK.length); return; }
     if (line.indexOf(PERMIT_C_MARK) === 0) { st.permitc = line.slice(PERMIT_C_MARK.length); return; }
     if (line.indexOf(REJ_MARK) === 0) { st.rej = line.slice(REJ_MARK.length); return; }
     if (line.indexOf(OKN_MARK) === 0) { st.okn = line.slice(OKN_MARK.length); return; }
+    if (line.indexOf(COND_MARK) === 0) { st.cond = list(line.slice(COND_MARK.length)); return; }
     if (line.indexOf(OKD_MARK) === 0) { st.okd = line.slice(OKD_MARK.length).trim(); return; }
     if (line.indexOf(CHECK_MARK) === 0) { st.flags = list(line.slice(CHECK_MARK.length)); return; }
     if (line.indexOf(GATE_MARK) === 0) { st.gate = list(line.slice(GATE_MARK.length)); return; }
@@ -540,6 +542,8 @@ function afterHtml(w, tok) {
     h += '<label class="ck"><input type="checkbox" name="done" value="1" form="' + cid + '"> ' + esc(CLOSE.items[0]) + '</label>';
     h += '<div class="two"><div><label>\u05e9\u05e2\u05ea \u05d4\u05e1\u05d9\u05d5\u05dd *</label><input type="time" name="end" form="' + cid + '"></div>'
       + (hot ? '<div><label>\u05d1\u05d3\u05d9\u05e7\u05d4 30 \u05d3\u05e7\u05d5\u05ea \u05d0\u05d7\u05e8\u05d9 \u05d4\u05e1\u05d9\u05d5\u05dd *</label><input type="time" name="c30" form="' + cid + '"></div>' : '') + '</div>';
+    if (w.st.cond && w.st.cond.length) h += '<p class="red"><b>' + esc(COND_TITLE) + ':</b></p><ol>' + w.st.cond.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>'
+      + '<label class="ck"><input type="checkbox" name="cond" value="1" form="' + cid + '"> \u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05e9\u05e7\u05d1\u05e2 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1\u05d5\u05e6\u05e2\u05d5</label>';
     h += '<label>\u05de\u05d9 \u05e1\u05d5\u05d2\u05e8 *</label><input type="text" name="by" maxlength="' + LIM.field + '" form="' + cid + '">';
     if (lo && lo.lby && !(lo.rby && lo.rat)) h += '<p class="red">\u05d4\u05e0\u05e2\u05d9\u05dc\u05d4 \u05e9\u05dc ' + esc(lo.lby) + ' \u05e2\u05d5\u05d3 \u05e4\u05ea\u05d5\u05d7\u05d4. \u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05e1\u05d2\u05d5\u05e8 \u05dc\u05e4\u05e0\u05d9 \u05e9\u05d7\u05e8\u05d5\u05e8:</p>'
       + '<div class="two"><div><label>\u05de\u05d9 \u05e9\u05d7\u05e8\u05e8 \u05d0\u05ea \u05d4\u05e0\u05e2\u05d9\u05dc\u05d4</label><input type="text" name="rby" maxlength="' + LIM.field + '" form="' + cid + '"></div>'
@@ -582,7 +586,7 @@ async function sbGet(env, path) {
   if (!r.ok) throw new Error('read ' + r.status);
   return r.json();
 }
-const WEEK_COLS = 'id,num,con,sup,ph,wkr,area,dep,ds,de,ts,te,types,safety,desc,s';
+export const WEEK_COLS = 'id,num,con,sup,ph,wkr,area,dep,ds,de,ts,te,types,safety,desc,s';
 const weekRows = (env, friday) => sbGet(env, 'ptw?id=like.' + encodeURIComponent('wk-' + friday + '-*') + '&select=' + WEEK_COLS + '&order=id.asc&limit=100');
 const ctrRowsOf = (env) => sbGet(env, 'ctr?select=n,e,s,tr,ins&limit=500');
 // Can the list itself still be changed: until the Friday (Israel); attachments and closing until the token runs out.
@@ -744,6 +748,7 @@ export function closeCheck(st, cats, c) {
   if (!c.done) return '\u05e6\u05e8\u05d9\u05da \u05dc\u05e1\u05de\u05df \u05e9\u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d4\u05e1\u05ea\u05d9\u05d9\u05de\u05d4 \u05d5\u05d4\u05de\u05e7\u05d5\u05dd \u05e0\u05e7\u05d9 \u05d5\u05d1\u05d8\u05d5\u05d7.';
   if (!TIME_RE.test(c.end)) return '\u05d7\u05e1\u05e8\u05d4 \u05e9\u05e2\u05ea \u05d4\u05e1\u05d9\u05d5\u05dd.';
   if (cats.indexOf('hot') >= 0 && !TIME_RE.test(c.c30)) return '\u05d1\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d7\u05de\u05d4 \u05e6\u05e8\u05d9\u05da \u05d0\u05ea \u05e9\u05e2\u05ea \u05d4\u05d1\u05d3\u05d9\u05e7\u05d4 30 \u05d3\u05e7\u05d5\u05ea \u05d0\u05d7\u05e8\u05d9 \u05d4\u05e1\u05d9\u05d5\u05dd.';
+  if (st.cond && st.cond.length && !c.cond) return '\u05e6\u05e8\u05d9\u05da \u05dc\u05d0\u05e9\u05e8 \u05e9\u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05e9\u05e7\u05d1\u05e2 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1\u05d5\u05e6\u05e2\u05d5.';
   if (!c.by) return '\u05d7\u05e1\u05e8 \u05de\u05d9 \u05e1\u05d5\u05d2\u05e8.';
   const l = st.chk.loto;
   if (l && l.lby && !((l.rby || c.rby) && (l.rat || c.rat))) return '\u05d4\u05e0\u05e2\u05d9\u05dc\u05d4 \u05e9\u05dc ' + l.lby + ' \u05e2\u05d5\u05d3 \u05e4\u05ea\u05d5\u05d7\u05d4. \u05e6\u05e8\u05d9\u05da \u05dc\u05e8\u05e9\u05d5\u05dd \u05de\u05d9 \u05e9\u05d7\u05e8\u05e8 \u05d5\u05de\u05ea\u05d9.';
@@ -754,7 +759,7 @@ async function submitClose(env, form, tok, friday, nowMs, bg) {
   const back = backLink(tok), n = Number(form.get('n'));
   if (!(n >= 1 && n <= MAX_N)) return page('\u05e6\u05e8\u05d9\u05da \u05dc\u05ea\u05e7\u05df', '<p>\u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4.</p>' + back, 'err', 400);
   const g = (k) => clean(form.get(k), LIM.field);
-  const c = { done: String(form.get('done') || '') === '1', end: g('end'), c30: g('c30'), by: g('by'), rby: g('rby'), rat: g('rat') };
+  const c = { done: String(form.get('done') || '') === '1', cond: String(form.get('cond') || '') === '1', end: g('end'), c30: g('c30'), by: g('by'), rby: g('rby'), rat: g('rat') };
   if (Object.values(c).some((v) => typeof v === 'string' && v.length > LIM.field)) return page('\u05e6\u05e8\u05d9\u05da \u05dc\u05ea\u05e7\u05df', '<p>\u05d4\u05d8\u05e7\u05e1\u05d8 \u05d0\u05e8\u05d5\u05da \u05de\u05d3\u05d9.</p>' + back, 'err', 400);
   const row = await oneRow(env, friday, n);
   if (!row || row.s === S_CANCEL) return page('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0', '<p>\u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4.</p>' + back, 'err', 404);
@@ -1026,7 +1031,7 @@ export const DECIDE_SUBJECT = (ok, w, friday) => (ok ? '\u05d0\u05d5\u05e9\u05e8
 export function decisionHtml(ok, w, friday, note, url) {
   const p = (x, st) => '<p style="margin:0 0 10px' + (st || '') + '">' + x + '</p>';
   return '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#1f2937">'
-    + p('\u05e9\u05dc\u05d5\u05dd,')
+    + p('\u05e9\u05dc\u05d5\u05dd,') + (ok ? condBlock(w.st) : '')
     + p((ok ? '\u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d0\u05d5\u05e9\u05e8\u05d4: ' : '\u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d7\u05d6\u05e8\u05d4 \u05d0\u05dc\u05d9\u05db\u05dd \u05dc\u05ea\u05d9\u05e7\u05d5\u05df: ') + '<b>' + esc(lineOf(w)) + '</b>, \u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday) + '.')
     + (note ? p('<b>\u05d4\u05e2\u05e8\u05d5\u05ea \u05d4\u05de\u05de\u05d5\u05e0\u05d4: </b>' + esc(note), ok ? '' : ';color:#b91c1c') : '')
     + p(ok ? '\u05d1\u05e1\u05d9\u05d5\u05dd \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d4\u05d0\u05d7\u05e8\u05d0\u05d9 \u05e1\u05d5\u05d2\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d9\u05ea\u05e8 \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8.'
@@ -1058,7 +1063,7 @@ export const PERMIT_SUBJECT = (w, friday, closed) => (closed ? '\u05d4\u05e8\u05
 export function permitHtml(w, friday, closed, name, webUrl, attached) {
   const p = (x, st) => '<p style="margin:0 0 10px' + (st || '') + '">' + x + '</p>';
   return '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#1f2937">'
-    + p('\u05e9\u05dc\u05d5\u05dd,')
+    + p('\u05e9\u05dc\u05d5\u05dd,') + condBlock(w.st)
     + p((closed ? '\u05de\u05e6\u05d5\u05e8\u05e4\u05ea \u05d4\u05d4\u05e8\u05e9\u05d0\u05d4 \u05d4\u05e1\u05d2\u05d5\u05e8\u05d4 (\u05e9\u05e2\u05ea \u05d4\u05e1\u05d9\u05d5\u05dd \u05d5\u05de\u05d9 \u05e1\u05d2\u05e8) \u05e9\u05dc \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4: ' : '\u05de\u05e6\u05d5\u05e8\u05e4\u05d5\u05ea \u05d4\u05e8\u05e9\u05d0\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d5\u05d4\u05e8\u05e9\u05d0\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea, \u05d7\u05ea\u05d5\u05de\u05d5\u05ea, \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4: ') + '<b>' + esc(lineOf(w)) + '</b>, \u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday) + '.')
     + (closed ? '' : p('\u05d4\u05d4\u05e8\u05e9\u05d0\u05d4 \u05e0\u05de\u05e6\u05d0\u05ea \u05d1\u05d0\u05ea\u05e8 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d6\u05de\u05df \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4. \u05d1\u05e1\u05d9\u05d5\u05dd, \u05d4\u05d0\u05d7\u05e8\u05d0\u05d9 \u05e1\u05d5\u05d2\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d9\u05ea\u05e8 \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea.'))
     + (attached ? p('\u05d4\u05e7\u05d5\u05d1\u05e5: ' + esc(name) + ' (\u05de\u05ea\u05d5\u05d9\u05e7 \u05d2\u05dd \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05d4\u05e8\u05e9\u05d0\u05d5\u05ea \u05d4\u05d7\u05ea\u05d5\u05de\u05d5\u05ea).', ';color:#374151')
@@ -1131,6 +1136,174 @@ export async function worksPermit(env, id, closed, deps) {
   SB = sbFrom(env);
   // The routine-db op: Michael's mailbox only, marked as a trial (security review 05/11/2026: mail to a person waits for him).
   return permitRun(env, id, !!closed, Date.now(), deps, true);
+}
+
+// ---- Michael's conditions on a work, filled by the WhatsApp assistant (03/12/2026, DECISIONS "\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d4\u05e8\u05e9\u05d0\u05d4") ----
+// Maintenance sent a work with measures or the fire watch missing. Michael tells the assistant (text or voice) what to
+// add; the assistant asks with routine-db works_cond_ask, which checks that every value is in Michael's own recent
+// messages (condSaid) and that a person's name is a worker (fwMatch), and shows him the permit as it will go out. Only his
+// tap on that very message approves, signs and sends it (wa-hook fastWorksCond -> worksCondApprove): one write, guarded by
+// the row's version (condFp), through the same decideCore as the mail link and the app. The conditions are a line
+// COND_MARK in ptw.safety; the mail to maintenance shows them first (condBlock), the PDF under the description
+// (_permit.js), and closing the permit in the link needs the supervisor to confirm they were done (closeCheck).
+export const COND_MARK = '[\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4] ';
+export const COND_TITLE = '\u05ea\u05e0\u05d0\u05d9\u05dd \u05e9\u05e7\u05d1\u05e2 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea';
+export const COND_MAX = 8, COND_LEN = 200, FW_LEN = 60;
+const NIKUD = /[\u0591-\u05c7]/g, INVIS = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+export const condNorm = (s) => String(s || '').replace(INVIS, '').replace(NIKUD, '').replace(/["'\u05f3\u05f4\u201c\u201d\u2018\u2019.,;:()\[\]\-_/\\!?*]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+// Refutation 03/12/2026 (run, not read): a negation up to three words before the phrase, also with a prefix letter
+// ("\u05e9\u05d0\u05e1\u05d5\u05e8", "\u05d5\u05e9\u05dc\u05d0"), "\u05dc\u05d4\u05d9\u05de\u05e0\u05e2 \u05de...", a phrase he asked as a question, and a "no" right after it ("...? \u05de\u05de\u05e9 \u05dc\u05d0",
+// "..., \u05d0\u05e0\u05d9 \u05dc\u05d0 \u05de\u05e1\u05db\u05d9\u05dd") are the opposite of what he said.
+const COND_NEG = ['\u05dc\u05d0', '\u05d0\u05dc', '\u05d0\u05d9\u05df', '\u05d1\u05dc\u05d9', '\u05dc\u05dc\u05d0', '\u05d0\u05e1\u05d5\u05e8', '\u05d0\u05e1\u05d5\u05e8\u05d4', '\u05d0\u05e1\u05d5\u05e8\u05d9\u05dd', '\u05de\u05d1\u05dc\u05d9', '\u05dc\u05d4\u05d9\u05de\u05e0\u05e2', '\u05d4\u05d9\u05de\u05e0\u05e2', '\u05d4\u05d9\u05de\u05e0\u05e2\u05d5', '\u05ea\u05d9\u05de\u05e0\u05e2', '\u05e0\u05de\u05e0\u05e2', '\u05dc\u05de\u05e0\u05d5\u05e2', '\u05d1\u05de\u05e7\u05d5\u05dd', '\u05d7\u05d5\u05e5'];
+const PFX = /^[\u05d5\u05d1\u05dc\u05d4\u05de\u05e9\u05db]{1,2}(?=[\u05d0-\u05ea]{2})/;
+const isNeg = (x) => COND_NEG.indexOf(x) >= 0 || COND_NEG.indexOf(x.replace(PFX, '')) >= 0;
+const AFTER_NO = ['\u05dc\u05d0', '\u05de\u05de\u05e9', '\u05d1\u05e9\u05d5\u05dd', '\u05d0\u05d5\u05e4\u05df', '\u05d0\u05e0\u05d9', '\u05de\u05e1\u05db\u05d9\u05dd', '\u05de\u05e1\u05db\u05d9\u05de\u05d4', '\u05d7\u05e1', '\u05d5\u05d7\u05dc\u05d9\u05dc\u05d4', '\u05dc\u05e2\u05d5\u05dc\u05dd', '\u05d1\u05d8\u05d5\u05d7', '\u05db\u05df', '\u05de\u05de\u05e9'];
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// The message in clauses, each with the mark that ends it.
+const clauses = (t) => {
+  const raw = String(t || '').replace(INVIS, ''), out = [];
+  const re = /([^.?!\n;,:]*)([.?!\n;,:]*)/g;
+  let m;
+  while ((m = re.exec(raw)) && m[0]) out.push({ n: condNorm(m[1]), end: m[2] });
+  return out.filter((c) => c.n || c.end);
+};
+// A phrase Michael said: the whole phrase, as words, in one of his messages, with a prefix letter or two (\u05d5, \u05d4, \u05d1, \u05dc, \u05de,
+// \u05e9, \u05db) allowed before it ("\u05d5\u05dc\u05e9\u05d9\u05dd \u05de\u05d8\u05e3" holds "\u05dc\u05e9\u05d9\u05dd \u05de\u05d8\u05e3"); not negated, not a question, not followed by a "no".
+// pfx: which prefix letters may come before it (a name takes only \u05d5).
+export function condSaid(texts, phrase, pfx) {
+  const p = condNorm(phrase);
+  if (!p) return false;
+  const re = new RegExp('(^| )[' + (pfx || '\u05d5\u05d1\u05dc\u05d4\u05de\u05e9\u05db') + ']{0,2}' + reEsc(p) + '(?= |$)', 'g');
+  return (texts || []).some((t) => {
+    const cs = clauses(t);
+    return cs.some((c, i) => {
+      if (/\?/.test(c.end)) return false;
+      const nx = cs[i + 1], prev = cs[i - 1];
+      if (nx && nx.n && nx.n.split(' ').every((x) => AFTER_NO.indexOf(x) >= 0) && nx.n.split(' ').some((x) => x === '\u05dc\u05d0')) return false;
+      if (prev && prev.n && prev.n.split(' ').length <= 2 && prev.n.split(' ').every(isNeg)) return false;
+      for (const m of c.n.matchAll(re)) {
+        const before = c.n.slice(0, m.index).trim().split(' ').filter(Boolean).slice(-3);
+        if (!before.some(isNeg)) return true;
+      }
+      return false;
+    });
+  });
+}
+// A measure of the form (CATS items): two words of it in a row as he said them ("\u05d7\u05d5\u05de\u05e8\u05d9\u05dd \u05d3\u05dc\u05d9\u05e7\u05d9\u05dd", "\u05e7\u05d5 \u05d7\u05d9\u05d9\u05dd"), or one of the
+// few words that name one measure alone ("\u05de\u05d8\u05e3", "\u05e8\u05ea\u05de\u05d4"); each by condSaid, so "\u05d1\u05dc\u05d9 \u05de\u05d8\u05e3" is not a measure (refutation
+// 03/12/2026: one word of any kind matched "\u05d1\u05d0\u05ea\u05e8", "\u05d7\u05d9\u05d9\u05dd", "\u05d0\u05d9\u05e9\u05d9").
+const ITEM_WORDS = ['\u05de\u05d8\u05e3', '\u05de\u05d8\u05e4\u05d9\u05dd', '\u05e8\u05ea\u05de\u05d4', '\u05e8\u05ea\u05de\u05ea', '\u05e7\u05e1\u05d3\u05d4', '\u05e4\u05d9\u05d2\u05d5\u05dd', '\u05e9\u05d9\u05dc\u05d5\u05d8', '\u05d2\u05d9\u05d3\u05d5\u05e8', '\u05d1\u05d6\u05d5\u05d2\u05d5\u05ea', '\u05d3\u05dc\u05d9\u05e7\u05d9\u05dd', '\u05e1\u05d5\u05dc\u05de\u05d5\u05ea', '\u05d1\u05d9\u05d6\u05d5\u05d3', '\u05e7\u05e1\u05d3\u05d5\u05ea'];
+export function itemSaid(texts, label) {
+  const w = condNorm(label).split(' ');
+  const keys = [];
+  for (let i = 0; i + 1 < w.length; i++) keys.push(w[i] + ' ' + w[i + 1]);
+  w.forEach((x) => { if (ITEM_WORDS.indexOf(x) >= 0) keys.push(x); });
+  if (w.length === 1) keys.push(w[0]);
+  return keys.some((k) => condSaid(texts, k));
+}
+// The fire watch as Michael said it: the name, with only \u05d5 before it, in a message that speaks of the fire watch
+// (refutation 03/12/2026: "\u05d1\u05e6\u05d3 \u05d4\u05de\u05d6\u05e8\u05d7\u05d9 \u05e9\u05dc \u05d4\u05d2\u05d2" gave the worker "\u05de\u05d6\u05e8\u05d7\u05d9").
+export function fwSaid(texts, name) {
+  return (texts || []).filter((t) => /(^| )[\u05d5]?(\u05e6\u05d5\u05e4\u05d4|\u05e6\u05d5\u05e4\u05ea|\u05e6\u05d5\u05e4\u05d9|\u05e9\u05d5\u05de\u05e8 \u05d0\u05e9|\u05e9\u05de\u05d9\u05e8\u05ea \u05d0\u05e9)/.test(condNorm(t))).some((t) => condSaid([t], name, '\u05d5'));
+}
+// The fire watch (a person): the workers of emp first; one match there (an exact one wins) is the name, more than one is
+// "many" whatever maintenance typed. Only when no worker matches, the work's own workers (a contractor's) typed by
+// maintenance count, and only when they look like a name (security review 03/12/2026). Every word of the name given is a
+// word of the match. { name } | { error: 'not_found' | 'many', near: [names] }.
+export const nameLike = (x) => !!x && x.length <= 40 && !/\d/.test(x) && x.split(/\s+/).length <= 4;
+function poolMatch(q, pool) {
+  const qw = q.split(' ');
+  const exact = pool.filter((n) => condNorm(n) === q);
+  if (exact.length === 1) return { name: exact[0] };
+  const hit = pool.filter((n) => { const nw = condNorm(n).split(' '); return qw.every((x) => nw.indexOf(x) >= 0); });
+  if (hit.length === 1) return { name: hit[0] };
+  if (hit.length > 1) return { error: 'many', near: hit.slice(0, 6) };
+  return null;
+}
+export function fwMatch(name, empNames, wkr) {
+  const q = condNorm(name);
+  if (!q || q.length < 2) return { error: 'not_found', near: [] };
+  const emp = Array.from(new Set((empNames || []).map((x) => String(x || '').trim()).filter(Boolean)));
+  const own = Array.from(new Set(String(wkr || '').split(/[,;\n]/).map((x) => x.trim()).filter(nameLike)));
+  const r = poolMatch(q, emp) || poolMatch(q, own);
+  if (r) return r;
+  const qw = q.split(' ');
+  const near = emp.concat(own).filter((n) => condNorm(n).split(' ').some((x) => qw.indexOf(x) >= 0 || (x.length >= 3 && qw.some((y) => y.length >= 3 && (x.indexOf(y) === 0 || y.indexOf(x) === 0))))).slice(0, 6);
+  return { error: 'not_found', near };
+}
+// What the ask may change and what Michael's tap signs: the row as it was when he was asked.
+export function condFp(r) {
+  return JSON.stringify(['id', 'ver', 's', 'safety', 'desc', 'sup', 'wkr', 'con', 'area', 'dep', 'ds', 'de', 'ts', 'te'].map((k) => (r && r[k] !== undefined ? r[k] : null)));
+}
+// Pure: the work with Michael's additions. a = { items: { kind: [index of CATS item] }, fw, cond: [lines] }.
+// { st } (the new state: gate and notes again, "no measure" flags gone where a measure is now ticked) | { error }.
+export function condBuild(w, a) {
+  const items = a.items && typeof a.items === 'object' && !Array.isArray(a.items) ? a.items : {};
+  for (const k of Object.keys(items)) {
+    if (w.cats.indexOf(k) < 0) return { error: 'items: ' + k + ' is not a kind of this work (' + w.cats.join(', ') + ')' };
+    const l = items[k];
+    if (!Array.isArray(l) || !l.length || l.some((i) => !Number.isInteger(i) || i < 0 || i >= BLK[k].items.length)) return { error: 'items.' + k + ': indexes 0-' + (BLK[k].items.length - 1) };
+  }
+  const fw = a.fw === undefined || a.fw === null ? '' : clean(a.fw, FW_LEN + 1);
+  if (fw && (w.cats.indexOf('hot') < 0 || fw.length > FW_LEN)) return { error: 'fw: only on hot work, up to ' + FW_LEN + ' characters' };
+  const cond = a.cond === undefined ? [] : a.cond;
+  if (!Array.isArray(cond) || cond.length > COND_MAX) return { error: 'cond: a list of up to ' + COND_MAX + ' lines' };
+  const lines = cond.map((x) => noSemi(clean(x, COND_LEN + 1).replace(/[\r\n]+/g, ' ')));
+  if (lines.some((x) => x.length < 3 || x.length > COND_LEN)) return { error: 'cond: each line 3-' + COND_LEN + ' characters' };
+  if (!Object.keys(items).length && !fw && !lines.length) return { error: 'nothing to add' };
+  const st = JSON.parse(JSON.stringify(w.st));
+  for (const k of Object.keys(items)) {
+    const x = st.chk[k] || { items: [] };
+    x.items = Array.from(new Set((x.items || []).concat(items[k]))).sort((p, q) => p - q);
+    st.chk[k] = x;
+    if (st.blocks.indexOf(k) < 0) st.blocks.push(k);
+  }
+  if (fw) { st.chk.hot = st.chk.hot || { items: [] }; st.chk.hot.fw = fw; }
+  if (lines.length) st.cond = lines;
+  const none = (k) => BLK[k].t + ': \u05dc\u05d0 \u05e1\u05d5\u05de\u05df \u05d0\u05e3 \u05d0\u05de\u05e6\u05e2\u05d9 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea';
+  st.flags = (st.flags || []).filter((f) => !w.cats.some((k) => f === none(k) && st.chk[k] && ((st.chk[k].items || []).length || st.chk[k].other)));
+  const as = assess(st, w.cats);
+  st.gate = as.gate; st.notes = as.notes;
+  return { st };
+}
+// Pure: the question Michael taps, the permit as it will go out. k opens the text (two questions never look the same).
+export function condAskText(w, friday, st, k, added) {
+  const lines = ['[' + k + '] \u05dc\u05d0\u05e9\u05e8 \u05d0\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05e2\u05dd \u05d4\u05ea\u05d5\u05e1\u05e4\u05d5\u05ea \u05e9\u05dc\u05da?', lineOf(w) + ', \u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday) + (w.ts ? ' ' + w.ts + (w.te ? '-' + w.te : '') : '')];
+  if (w.sup) lines.push('\u05d0\u05d7\u05e8\u05d0\u05d9: ' + w.sup);
+  w.cats.forEach((k) => { if (st.chk[k]) lines.push(blockLine(BLK[k], st.chk[k])); });
+  if (st.cond && st.cond.length) { lines.push(COND_TITLE + ':'); st.cond.forEach((x, i) => lines.push((i + 1) + '. ' + x)); }
+  if (added) lines.push('\u05d4\u05d5\u05e1\u05e4\u05ea: ' + added);
+  if (st.flags && st.flags.length) lines.push('\u05dc\u05d1\u05d3\u05d9\u05e7\u05d4: ' + st.flags.join('; '));
+  if (st.notes && st.notes.length) lines.push('\u05d4\u05e2\u05e8\u05d4: ' + st.notes.join('; '));
+  lines.push('\u05d1"\u05d1\u05e6\u05e2" \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05de\u05d0\u05d5\u05e9\u05e8\u05ea, \u05d4\u05d4\u05e8\u05e9\u05d0\u05d4 \u05e0\u05d7\u05ea\u05de\u05ea \u05d1\u05e9\u05de\u05da \u05d5\u05e0\u05e9\u05dc\u05d7\u05ea \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e2\u05dd \u05d4\u05ea\u05e0\u05d0\u05d9\u05dd. \u05d4\u05d0\u05d7\u05e8\u05d0\u05d9 \u05d9\u05d0\u05e9\u05e8 \u05d1\u05e1\u05d2\u05d9\u05e8\u05d4 \u05e9\u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05d1\u05d5\u05e6\u05e2\u05d5.');
+  return lines.join('\n');
+}
+// The conditions block of a mail to maintenance: first, highlighted.
+export function condBlock(st) {
+  const c = (st && st.cond) || [], fw = st && st.chk && st.chk.hot && st.chk.hot.fw;
+  if (!c.length) return '';
+  return '<div style="border:2px solid #b91c1c;background:#fef2f2;border-radius:8px;padding:10px 12px;margin:0 0 12px">'
+    + '<p style="margin:0 0 6px;font-weight:700;color:#b91c1c">' + esc(COND_TITLE) + ' (\u05d7\u05d5\u05d1\u05d4 \u05d1\u05e2\u05d1\u05d5\u05d3\u05d4):</p>'
+    + '<ol style="margin:0 0 6px;padding-right:22px">' + c.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>'
+    + (fw ? '<p style="margin:0 0 6px"><b>\u05e6\u05d5\u05e4\u05d4 \u05d4\u05d0\u05e9:</b> ' + esc(fw) + '</p>' : '')
+    + '<p style="margin:0;font-size:13px;color:#374151">\u05d1\u05e1\u05d2\u05d9\u05e8\u05ea \u05d4\u05d4\u05d9\u05ea\u05e8 \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d0\u05d7\u05e8\u05d0\u05d9 \u05de\u05d0\u05e9\u05e8 \u05e9\u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05d1\u05d5\u05e6\u05e2\u05d5.</p></div>';
+}
+// Michael's tap (wa-hook fastWorksCond): the ask as kept, the row unchanged since, then the one decision.
+export async function worksCondApprove(env, a, nowMs) {
+  SB = sbFrom(env);
+  const m = WK_ID_RE.exec(String((a && a.id) || ''));
+  if (!m) return { err: 'id' };
+  const rows = await sbGet(env, 'ptw?id=eq.' + encodeURIComponent(a.id) + '&select=' + WEEK_COLS + ',ver');
+  const row = rows && rows[0];
+  if (!row) return { err: 'missing' };
+  if (condFp(row) !== a.fp) return { err: 'changed' };
+  const w = rowToWork(row, m[1]);
+  const b = condBuild(w, a);
+  if (b.error) return { err: 'bad', why: b.error };
+  if (b.st.gate.length) return { err: 'gate', why: b.st.gate.join('; ') };
+  const row2 = Object.assign({}, row, { safety: buildSafety(b.st) });
+  const d = { id: a.id, row: row2, w: rowToWork(row2, m[1]), friday: m[1] };
+  return decideCore(env, d, 'approve', '', nowMs, null);
 }
 
 // ---- the 5-minute clock (wa-morning.js watch) ----

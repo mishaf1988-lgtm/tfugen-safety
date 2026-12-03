@@ -206,6 +206,10 @@
 //              (power-automate-mail.md, flow 6) PATCHes only start and end of that event. approved = Michael's
 //              own words with "בצע" (the attendees get an update, a message to a person). Logged in cal_moved.
 //              26/10/2026 retro: only the server runs it (wa-hook, on Michael's tap); the assistant asks with cal_move_ask.
+//   works_cond_ask (03/12/2026) {agent, why, id wk-..., items {kind: [index]}, fw, cond [lines]}: Michael's own measures,
+//              fire watch and conditions on a work waiting for approval; every value must be in his messages of the last
+//              3 hours, the fire watch a worker. Asks him with the permit as it will go out; only his tap approves (wa-hook
+//              fastWorksCond -> works.js worksCondApprove). DECISIONS 03/12/2026.
 //   cal_move_ask  (26/10/2026) {the cal_move fields but approved, was = the old start, who = the names}: asks
 //              Michael "move it?" with buttons; only his tap runs cal_move (wa-hook, fastCalMove). CAL_MOVE_ASK_KEY.
 //   cal_invite  (26/10/2026) {subject, start, end, to, cc, location, body, approved}: a new meeting in Michael's
@@ -249,7 +253,7 @@ import { chatExport, CHAT_MAX_BYTES } from '../_chatexport.js';
 import { jsonResp, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS, tmo, SITE, SB_LIVE } from '../_shared.js';
 import { extractApp, rewriteApp, buildOf, appSrc, PARTS } from '../_appjs.js';
 import { accessToken, putFile, sendMailTo } from '../_onedrive.js';
-import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow } from './works.js';
+import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow, WEEK_COLS as WORKS_COLS, S_PEND as WORKS_S_PEND, rowToWork as worksRowToWork, condBuild as worksCondBuild, condSaid as worksCondSaid, itemSaid as worksItemSaid, fwSaid as worksFwSaid, fwMatch as worksFwMatch, condFp as worksCondFp, condAskText as worksCondAskText, BLK as WORKS_BLK } from './works.js';
 import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
 import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
@@ -2621,6 +2625,14 @@ export function calMoveRuns(b, nowMs) {
 // WhatsApp"): any agent asks, Michael gets the question with buttons, and only his tap on that very message makes the server
 // publish and sign (wa-hook fastTalkPub -> talk_publish as agent wa-hook, context.internal). The draft must not change meanwhile.
 export const TALK_PUB_ASK_KEY = 'talk_pub_ask', TALK_PUB_ASK_MS = 2 * 3600e3;
+// works_cond_ask (03/12/2026): Michael's conditions on a work; his words of the last 3 hours count, his tap within 12.
+export const WORKS_COND_ASK_KEY = 'works_cond_ask', WORKS_COND_ASK_MS = 12 * 3600e3, WORKS_COND_SAID_MS = 3 * 3600e3;
+export function worksCondRefOf(about, prev) {
+  const a = String(about || '');
+  if (a) { const m = /\| ref workscond:([a-z0-9]{8}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
+  const r = /^workscond:([a-z0-9]{8})$/.exec(String((prev && prev.ref) || ''));
+  return r ? r[1] : null;
+}
 // Pure: what Michael is shown and signs, as one string; any change between his question and his tap refuses the publish
 // (security review 01/12/2026: toolbox_talks has no trigger that moves ts on every write, so ts alone is not enough).
 export function talkPubFp(r) {
@@ -6792,6 +6804,50 @@ async function routineDbHandle(context) {
       askPending = { key: TALK_PUB_ASK_KEY, value: JSON.stringify({ k, id: row.id, ts: row.ts, fp: talkPubFp(row), why, at: new Date(nowMs).toISOString() }) }; // written after the question went out
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: talkPubAskText(row, pf.fields, k), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'talkpub:' + k };
     }
+    // works_cond_ask (03/12/2026, Michael: "when maintenance did not fill it, the assistant fills it and sends the approved
+    // permit with my notes"; DECISIONS "\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d4\u05e8\u05e9\u05d0\u05d4"): measures, the fire watch and conditions that Michael himself
+    // said, on a work waiting for approval. Every value must be in one of his own messages of the last WORKS_COND_SAID_MS
+    // (whatsapp / chat, not forwarded); the fire watch must be one worker (emp, or the work's own workers). Michael gets
+    // the permit as it will go out with do-it / no; only his tap on that message approves (wa-hook fastWorksCond).
+    if (body.op === 'works_cond_ask') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'items', 'fw', 'cond', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const id = String(body.id || '');
+      if (!WORKS_ID_RE.test(id)) return jsonResp({ ok: false, error: 'id: a weekly work like wk-2026-12-04-1' }, 400, {});
+      const fri = WORKS_ID_RE.exec(id)[1], nowMs = Date.now();
+      if (new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) > fri) return jsonResp({ ok: false, error: 'the Friday of this work has passed' }, 200, {});
+      const pr = await fetch(url + '/rest/v1/ptw?id=eq.' + encodeURIComponent(id) + '&select=' + WORKS_COLS + ',ver', { headers: h, signal: tmo(SB_MS) });
+      const row = pr.ok ? ((await pr.json().catch(() => []))[0] || null) : null;
+      if (!row) return jsonResp({ ok: false, error: 'no such work' }, 200, {});
+      if (row.s !== WORKS_S_PEND) return jsonResp({ ok: false, error: 'the work is not waiting for approval (s=' + row.s + ')' }, 200, {});
+      const w = worksRowToWork(row, fri), cb = worksCondBuild(w, body);
+      if (cb.error) return jsonResp({ ok: false, error: cb.error }, 400, {});
+      const or = await fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(nowMs - WORKS_COND_SAID_MS).toISOString()) + '&order=ts.desc&limit=40', { headers: h, signal: tmo(SB_MS) });
+      if (!or.ok) return jsonResp({ ok: false, error: 'could not read his messages (' + or.status + ')' }, 200, {});
+      const said = (await or.json().catch(() => [])).filter((r) => r && !r.forwarded && !r.media_id && r.text).map((r) => String(r.text)); // a file he sent (its name) is not his words (security review)
+      // (c) of the decision: nothing that is not in his own words
+      const unsaid = [];
+      for (const k of Object.keys(body.items || {})) for (const i of body.items[k]) { const lb = WORKS_BLK[k].items[i]; if (!worksItemSaid(said, lb)) unsaid.push(lb); }
+      if (body.fw && !worksFwSaid(said, body.fw)) unsaid.push(String(body.fw) + ' (the fire watch, in a message of his about the fire watch)');
+      for (const c of (cb.st.cond || [])) if (!worksCondSaid(said, c)) unsaid.push(c);
+      if (unsaid.length) return jsonResp({ ok: false, error: 'not in Michael\'s own messages of the last 3 hours (only what he said goes in; write each condition in his words): ' + unsaid.join(' | ') }, 200, {});
+      // (a) of the decision: a person is a worker; else he is shown the name to fix, before any button
+      let fwName = '';
+      if (body.fw) {
+        const er = await fetch(url + '/rest/v1/emp?select=n&limit=2000', { headers: h, signal: tmo(SB_MS) });
+        if (!er.ok) return jsonResp({ ok: false, error: 'could not read the workers (' + er.status + ')' }, 200, {});
+        const fm = worksFwMatch(body.fw, (await er.json().catch(() => [])).map((r) => r && r.n), row.wkr);
+        if (fm.error) return jsonResp({ ok: false, error: 'fw: ' + (fm.error === 'many' ? 'more than one worker matches' : 'no worker by this name') + ' (' + String(body.fw).slice(0, 60) + '). Ask Michael which one' + (fm.near.length ? ', near: ' + fm.near.join(', ') : '') + ', and ask again with the full name' }, 200, {});
+        fwName = fm.name;
+      }
+      const a = { id, items: body.items || {}, fw: fwName || undefined, cond: cb.st.cond && cb.st.cond.length ? cb.st.cond : undefined };
+      const fin = worksCondBuild(w, a);
+      if (fin.error) return jsonResp({ ok: false, error: fin.error }, 400, {});
+      if (fin.st.gate.length) return jsonResp({ ok: false, error: 'still missing for approval: ' + fin.st.gate.join('; ') + '. Ask Michael for it' }, 200, {});
+      const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+      askPending = { key: WORKS_COND_ASK_KEY, value: JSON.stringify(Object.assign({ k, fp: worksCondFp(row), at: new Date(nowMs).toISOString() }, a)) }; // written after the question went out
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: worksCondAskText(w, fri, fin.st, k), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'workscond:' + k };
+    }
     if (body.op === 'cal_move_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'was', 'who', 'moves', 'answers'].concat(CAL_MOVE_FIELDS).indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const rs = calMoveRuns(body, Date.now());
@@ -6883,8 +6939,8 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|talkpub):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:): drop it' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|talkpub):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|talkpub|workscond):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|talkpub|workscond):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
       if (mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {

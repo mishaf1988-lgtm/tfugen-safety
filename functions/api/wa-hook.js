@@ -19,7 +19,8 @@ import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../
 import { ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
 import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
-import { TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf } from './routine-db.js';
+import { TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
+import { worksCondApprove } from './works.js';
 import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, tourRefOf, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
 
@@ -581,6 +582,9 @@ export function fastRoute(m, about, prev) {
   // 01/12/2026: an answer to "sign and publish this training?" (routine-db talk_publish_ask): a tap on that very question only
   const tpid = talkPubRefOf(about, prev);
   if (tpid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'talk_pub', id: tpid, yes }; }
+  // 03/12/2026: an answer to "approve the work with your additions?" (routine-db works_cond_ask): a tap on that very question only
+  const wcid = worksCondRefOf(about, prev);
+  if (wcid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'works_cond', id: wcid, yes }; }
   // 26/10/2026: an answer to "close tour finding <n>?" (routine-db tour_close_ask); only a yes / no, else the assistant
   const tid = tourRefOf(about, prev);
   if (tid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'tour_close', id: tid, yes }; }
@@ -777,6 +781,29 @@ export async function fastTalkPub(env, r) {
   const j = await res.json().catch(() => ({}));
   if (!j.ok) return '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd: ' + String(j.why || j.error || res.status).slice(0, 120);
   return String(j.text || '') + (j.group_url ? '\n' + TALK_PUB_GROUP + j.group_url : '');
+}
+// 03/12/2026 (works_cond_ask): Michael's tap on "approve the work with your additions?" approves, signs and sends it
+// (works.js worksCondApprove: the row must be as it was when he was asked). Any other answer, or a stale question, does nothing.
+export const WORKS_COND_NO = '\u05dc\u05d0 \u05d0\u05d5\u05e9\u05e8. \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05de\u05de\u05ea\u05d9\u05e0\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05db\u05de\u05d5 \u05e7\u05d5\u05d3\u05dd.', WORKS_COND_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05dc\u05d0\u05e9\u05e8 \u05d0\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1.';
+export function worksCondDoneText(res) {
+  if (res.err === 'changed') return '\u05dc\u05d0 \u05d0\u05d5\u05e9\u05e8: \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e2\u05d3\u05db\u05e0\u05d5 \u05d0\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d0\u05d7\u05e8\u05d9 \u05d4\u05e9\u05d0\u05dc\u05d4. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1 \u05d5\u05d4\u05d5\u05d0 \u05d9\u05e6\u05d9\u05d2 \u05d0\u05ea \u05d4\u05d2\u05e8\u05e1\u05d4 \u05d4\u05d7\u05d3\u05e9\u05d4.';
+  if (res.err === 'friday') return '\u05dc\u05d0 \u05d0\u05d5\u05e9\u05e8: \u05d9\u05d5\u05dd \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05db\u05d1\u05e8 \u05e2\u05d1\u05e8.';
+  if (res.err === 'state' || res.err === 'gone') return '\u05dc\u05d0 \u05d0\u05d5\u05e9\u05e8: \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05de\u05de\u05ea\u05d9\u05e0\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8.';
+  if (res.err === 'gate') return '\u05dc\u05d0 \u05d0\u05d5\u05e9\u05e8: \u05e2\u05d3\u05d9\u05d9\u05df \u05d7\u05e1\u05e8 ' + String(res.why || '').slice(0, 160);
+  if (res.err) return '\u05dc\u05d0 \u05d0\u05d5\u05e9\u05e8 (' + String(res.why || res.err).slice(0, 120) + ').';
+  const to = res.mailed && res.mailed.to ? res.mailed.to.join(', ') : '';
+  return '\u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dd \u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05e9\u05dc\u05da.' + (to ? '\n\u05de\u05d9\u05d9\u05dc \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4: ' + to + (res.mailed.trial ? ' (\u05e0\u05d9\u05e1\u05d9\u05d5\u05df, \u05e8\u05e7 \u05d0\u05dc\u05d9\u05da)' : '') : '\n\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05dc\u05d0 \u05d9\u05e6\u05d0, \u05e0\u05e8\u05e9\u05dd \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4.')
+    + (res.permit === 'done' ? '\n\u05d4\u05d4\u05e8\u05e9\u05d0\u05d4 \u05d4\u05d7\u05ea\u05d5\u05de\u05d4 \u05ea\u05d5\u05d9\u05e7\u05d4 \u05d5\u05e0\u05e9\u05dc\u05d7\u05d4.' : res.permit === 'failed' ? '\n\u05d4\u05d4\u05e8\u05e9\u05d0\u05d4 \u05d4\u05d7\u05ea\u05d5\u05de\u05d4 \u05dc\u05d0 \u05e0\u05d5\u05e6\u05e8\u05d4. \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e0\u05e9\u05de\u05e8, \u05d5\u05d4\u05ea\u05e7\u05dc\u05d4 \u05e0\u05e8\u05e9\u05de\u05d4.' : '\n\u05d4\u05d4\u05e8\u05e9\u05d0\u05d4 \u05d4\u05d7\u05ea\u05d5\u05de\u05d4 \u05d1\u05d3\u05e8\u05da.');
+}
+export async function fastWorksCond(env, r) {
+  const rows = await sbJson(env, 'server_state?key=eq.' + WORKS_COND_ASK_KEY + '&select=value');
+  let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
+  if (!st || st.k !== r.id || Date.now() - Date.parse(st.at) > WORKS_COND_ASK_MS) return WORKS_COND_GONE;
+  await sbJson(env, 'server_state?key=eq.' + WORKS_COND_ASK_KEY, { method: 'DELETE' });
+  if (!r.yes) return WORKS_COND_NO;
+  let res;
+  try { res = await worksCondApprove(env, st, Date.now()); } catch (e) { res = { err: 'error', why: String((e && e.message) || e).slice(0, 120) }; }
+  return worksCondDoneText(res);
 }
 async function fastHazard(env, r) {
   const t = HAZARD_NOTE_TABLE[r.src];
@@ -1156,6 +1183,7 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'cal_invite') { ans = await fastCalInvite(env, fr0); ref = 'calinvite-done'; }
     else if (fr0.kind === 'cal_move') { ans = await fastCalMove(env, fr0); ref = 'calmove-done'; }
     else if (fr0.kind === 'talk_pub') { ans = await fastTalkPub(env, fr0); ref = 'talkpub-done'; }
+    else if (fr0.kind === 'works_cond') { ans = await fastWorksCond(env, fr0); ref = 'workscond-done'; }
     else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason') {
       const draft = async (b) => { const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST', headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) }); return res.json().catch(() => ({})); };
       const o = fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : await fastCtrReason(env, fr0, Date.now(), { draft });
