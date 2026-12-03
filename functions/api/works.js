@@ -1151,14 +1151,16 @@ export const COND_TITLE = '\u05ea\u05e0\u05d0\u05d9\u05dd \u05e9\u05e7\u05d1\u05
 export const COND_MAX = 8, COND_LEN = 200, FW_LEN = 60;
 const NIKUD = /[\u0591-\u05c7]/g;
 export const condNorm = (s) => String(s || '').replace(NIKUD, '').replace(/["'\u05f3\u05f4\u201c\u201d\u2018\u2019.,;:()\[\]\-_/\\!?*]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+const COND_NEG = ['\u05dc\u05d0', '\u05d0\u05dc', '\u05d0\u05d9\u05df', '\u05d1\u05dc\u05d9', '\u05dc\u05dc\u05d0', '\u05d0\u05e1\u05d5\u05e8', '\u05d5\u05dc\u05d0', '\u05e9\u05dc\u05d0', '\u05de\u05d1\u05dc\u05d9'];
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // A phrase Michael said: the whole phrase, as words, in one of his messages; a prefix letter or two (\u05d5, \u05d4, \u05d1, \u05dc, \u05de, \u05e9, \u05db)
 // before it is allowed ("\u05d5\u05dc\u05e9\u05d9\u05dd \u05de\u05d8\u05e3" holds "\u05dc\u05e9\u05d9\u05dd \u05de\u05d8\u05e3").
 export function condSaid(texts, phrase) {
   const p = condNorm(phrase);
   if (!p) return false;
-  const re = new RegExp('(^| )[\u05d5\u05d1\u05dc\u05d4\u05de\u05e9\u05db]{0,2}' + reEsc(p) + '( |$)');
-  return (texts || []).some((t) => re.test(condNorm(t)));
+  const re = new RegExp('(^| )[\u05d5\u05d1\u05dc\u05d4\u05de\u05e9\u05db]{0,2}' + reEsc(p) + '(?= |$)', 'g');
+  // a negation right before it is the opposite of what he said ("\u05dc\u05d0 \u05dc\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4\u05e7\u05d9\u05d8\u05d5\u05e8" never holds "\u05dc\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4\u05e7\u05d9\u05d8\u05d5\u05e8")
+  return (texts || []).some((t) => { const n = condNorm(t); for (const m of n.matchAll(re)) { const before = n.slice(0, m.index).trim().split(' ').pop(); if (COND_NEG.indexOf(before) < 0) return true; } return false; });
 }
 // A measure of the form (CATS items): one of its own words in his messages, the generic words not counted
 // ("\u05de\u05d8\u05e3" for "\u05de\u05d8\u05e3 \u05db\u05d9\u05d1\u05d5\u05d9 \u05d1\u05d0\u05ea\u05e8", "\u05e7\u05d5 \u05d7\u05d9\u05d9\u05dd" for "\u05e7\u05d5 \u05d7\u05d9\u05d9\u05dd \u05ea\u05e7\u05d9\u05df").

@@ -23,6 +23,7 @@ const MICHAEL = ['תוסיף להרשאה של הריתוך בגג: מטף כי�
 
 console.log('1. only his words');
 check('a phrase he said, with a prefix letter', condSaid(MICHAEL, 'לנתק את הקיטור בקו לפני הריתוך') && condSaid(['ולנתק את הקיטור בקו'], 'לנתק את הקיטור בקו'));
+check('a negation before it is not his ask ("לא לנתק")', !condSaid(['לא לנתק את הקיטור בקו'], 'לנתק את הקיטור בקו') && !condSaid(['בלי לנתק את הקיטור'], 'לנתק את הקיטור') && condSaid(['לא לעבוד לבד, לנתק את הקיטור'], 'לנתק את הקיטור'));
 check('a phrase he did not say', !condSaid(MICHAEL, 'לנתק את החשמל'));
 check('a part of a word is not the phrase', !condSaid(['מטפים'], 'מטף'));
 check('measure "מטף כיבוי באתר" from "מטף כיבוי"', itemSaid(MICHAEL, HOT.items[iHot('מטף כיבוי באתר')]));
