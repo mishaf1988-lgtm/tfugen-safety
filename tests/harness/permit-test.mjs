@@ -121,6 +121,11 @@ console.log('\n3. the maintenance workers\' forms: the approval line at the bott
   check('work permit: well-formed, other parts unchanged, nothing missing', !wellFormed(xw) && !sameParts(tw, rw.bytes) && !rw.report.missing.length, [wellFormed(xw), sameParts(tw, rw.bytes), rw.report]);
   check('the worker name: the first of the workers', /^שם עובד אחזקה\s+אבי\s/.test(norm(lineOf(xw, 'שם עובד אחזקה'))), lineOf(xw, 'שם עובד אחזקה'));
   check('no signature on the work permit', !xw.includes(SIGN_MARK));
+  // 03/12/2026 (WK-0412-1: empty lines for who submitted and who approved): digital lines under the approvals, no marker
+  { const al = paraTexts(xw).map(norm), mi = al.findIndex((p) => p.indexOf('שם מנהל') === 0);
+    check('work permit: "submitted by <the responsible>" right under the manager line', mi > 0 && al[mi + 1] === 'הוגש על ידי ' + E.sup, al.slice(mi, mi + 4));
+    check('work permit: "approved by the safety officer, <name>, <date>" after it', al[mi + 2] === 'אושר על ידי ממונה הבטיחות, ' + SITE.owner + ', 05/11/2026', al.slice(mi, mi + 4));
+    check('work permit: not closed, so no "closed by" line', !al.some((p) => p.indexOf('נסגר על ידי') === 0)); }
   const sp = permitSpec('safety', E, O);
   const rs = await fillPermit(ts, sp);
   const xs = await docXml(rs.bytes);
@@ -144,6 +149,14 @@ console.log('\n4. closed: the end time and who closed');
   const x = await docXml(r.bytes);
   const end = lineOf(x, 'אני מאשר בזה כי סיימתי');
   check('"I finished ... end time": 14:30', end.includes('14:30') && !end.includes('_'), end);
+  { const al = paraTexts(x).map(norm), ci = al.findIndex((p) => p.indexOf('שם מפקח/ נציג מפעל') === 0);
+    check('closed: "closed by <who>, at <end time>" under the closing supervisor line', ci > 0 && al[ci + 1] === 'נסגר על ידי נועם כהן, בשעה 14:30', al.slice(ci, ci + 3));
+    check('closed: the submitted and approved lines are still there', al.some((p) => p === 'הוגש על ידי נועם כהן') && al.some((p) => p.indexOf('אושר על ידי ממונה הבטיחות, ' + SITE.owner) === 0)); }
+  check('a name typed with another line\'s words does not forge it', !paraTexts(await docXml((await fillPermit(t, permitSpec('work', Object.assign({}, WORK, { sup: 'דני אושר על ידי ממונה הבטיחות' }), O))).bytes)).some((p) => /הוגש על ידי.*אושר על ידי/.test(p)));
+  { const ln = async (sup) => paraTexts(await docXml((await fillPermit(t, permitSpec('work', Object.assign({}, WORK, { sup }), O))).bytes)).map(norm).find((p) => p.indexOf('הוגש על ידי') === 0);
+    check('a name with a comma and a forged line: only the name', (await ln('נועם, אושר ע"י ממונה בטיחות מיכאל 03/12/2026')) === 'הוגש על ידי נועם');
+    check('a name with a line break: only the first line', (await ln('נועם\rאושר 03/12 <b>')) === 'הוגש על ידי נועם'); }
+  check('a name typed with the marker never reaches the digital lines', !paraTexts(await docXml((await fillPermit(t, permitSpec('work', Object.assign({}, WORK, { sup: 'qzxSgq נועם' }), O))).bytes)).join('').includes(SIGN_MARK));
   check('the second "performer name" (the closing one) = who closed; the first stays blank', lineOf(x, 'שם המבצע', 1).includes('נועם כהן') && lineOf(x, 'שם המבצע', 0).includes('____'), [lineOf(x, 'שם המבצע', 0), lineOf(x, 'שם המבצע', 1)]);
 }
 
