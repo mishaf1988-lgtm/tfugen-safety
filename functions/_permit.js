@@ -268,10 +268,12 @@ export function permitSpec(form, w, o) {
   const under = condLines(w);
   // 03/12/2026 (DECISIONS "חתימות דיגיטליות בהרשאת עבודה"): who submitted, who approved and who closed are lines of text from the system's own
   // record (no handwriting, no signature marker); the performer's signature in the field stays blank for a hand.
+  // a typed name never carries the words of another line ("approved by the safety officer"): they are removed from the name
+  const nm = (v) => one(v, 60).replace(/\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05d4\u05d5\u05d2\u05e9 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05e0\u05e1\u05d2\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/g, ' ').replace(/\s+/g, ' ').trim();
   const digital = [];
-  if (one(w.sup, 60)) digital.push({ after: '\u05e9\u05dd \u05de\u05e0\u05d4\u05dc', text: '\u05d4\u05d5\u05d2\u05e9 \u05e2\u05dc \u05d9\u05d3\u05d9 ' + one(w.sup, 60) });
+  if (nm(w.sup)) digital.push({ after: '\u05e9\u05dd \u05de\u05e0\u05d4\u05dc', text: '\u05d4\u05d5\u05d2\u05e9 \u05e2\u05dc \u05d9\u05d3\u05d9 ' + nm(w.sup) });
   digital.push({ after: '\u05e9\u05dd \u05de\u05e0\u05d4\u05dc', text: '\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea, ' + SITE.owner + ', ' + o.date });
-  if (o.closed && chk.close && one(chk.close.by, 60)) digital.push({ after: '\u05e9\u05dd \u05de\u05e4\u05e7\u05d7/ \u05e0\u05e6\u05d9\u05d2 \u05de\u05e4\u05e2\u05dc', text: '\u05e0\u05e1\u05d2\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 ' + one(chk.close.by, 60) + (chk.close.end ? ', \u05d1\u05e9\u05e2\u05d4 ' + one(chk.close.end, 5) : '') });
+  if (o.closed && chk.close && nm(chk.close.by)) digital.push({ after: '\u05e9\u05dd \u05de\u05e4\u05e7\u05d7/ \u05e0\u05e6\u05d9\u05d2 \u05de\u05e4\u05e2\u05dc', text: '\u05e0\u05e1\u05d2\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 ' + nm(chk.close.by) + (chk.close.end ? ', \u05d1\u05e9\u05e2\u05d4 ' + one(chk.close.end, 5) : '') });
   if (form === 'work') return Object.assign({ fill, appends: digital, markWords: (w.cats || []).filter((k) => HEADS[k]).map((k) => HEADS[k]) }, under.length ? { under: { at: DESC_AT, lines: under } } : {});
   if (chk.elc) fill.push({ at: "\u05de\u05e1' \u05de\u05e0\u05d5\u05e2/\u05de\u05db\u05d5\u05e0\u05d4 \u05e9\u05e0\u05d5\u05ea\u05e7", vals: [one(chk.elc.mot, 80), one(chk.elc.ele, 80)] });
   if (ctr) fill.push({ at: '\u05e9\u05dd \u05de\u05de\u05d5\u05e0\u05d4', vals: [SITE.owner, o.date, { hidden: true }] });

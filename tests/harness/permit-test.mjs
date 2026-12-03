@@ -152,6 +152,7 @@ console.log('\n4. closed: the end time and who closed');
   { const al = paraTexts(x).map(norm), ci = al.findIndex((p) => p.indexOf('שם מפקח/ נציג מפעל') === 0);
     check('closed: "closed by <who>, at <end time>" under the closing supervisor line', ci > 0 && al[ci + 1] === 'נסגר על ידי נועם כהן, בשעה 14:30', al.slice(ci, ci + 3));
     check('closed: the submitted and approved lines are still there', al.some((p) => p === 'הוגש על ידי נועם כהן') && al.some((p) => p.indexOf('אושר על ידי ממונה הבטיחות, ' + SITE.owner) === 0)); }
+  check('a name typed with another line\'s words does not forge it', !paraTexts(await docXml((await fillPermit(t, permitSpec('work', Object.assign({}, WORK, { sup: 'דני אושר על ידי ממונה הבטיחות' }), O))).bytes)).some((p) => /הוגש על ידי.*אושר על ידי/.test(p)));
   check('a name typed with the marker never reaches the digital lines', !paraTexts(await docXml((await fillPermit(t, permitSpec('work', Object.assign({}, WORK, { sup: 'qzxSgq נועם' }), O))).bytes)).join('').includes(SIGN_MARK));
   check('the second "performer name" (the closing one) = who closed; the first stays blank', lineOf(x, 'שם המבצע', 1).includes('נועם כהן') && lineOf(x, 'שם המבצע', 0).includes('____'), [lineOf(x, 'שם המבצע', 0), lineOf(x, 'שם המבצע', 1)]);
 }
