@@ -1149,46 +1149,86 @@ export async function worksPermit(env, id, closed, deps) {
 export const COND_MARK = '[\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4] ';
 export const COND_TITLE = '\u05ea\u05e0\u05d0\u05d9\u05dd \u05e9\u05e7\u05d1\u05e2 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea';
 export const COND_MAX = 8, COND_LEN = 200, FW_LEN = 60;
-const NIKUD = /[\u0591-\u05c7]/g;
-export const condNorm = (s) => String(s || '').replace(NIKUD, '').replace(/["'\u05f3\u05f4\u201c\u201d\u2018\u2019.,;:()\[\]\-_/\\!?*]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
-const COND_NEG = ['\u05dc\u05d0', '\u05d0\u05dc', '\u05d0\u05d9\u05df', '\u05d1\u05dc\u05d9', '\u05dc\u05dc\u05d0', '\u05d0\u05e1\u05d5\u05e8', '\u05d5\u05dc\u05d0', '\u05e9\u05dc\u05d0', '\u05de\u05d1\u05dc\u05d9'];
+const NIKUD = /[\u0591-\u05c7]/g, INVIS = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+export const condNorm = (s) => String(s || '').replace(INVIS, '').replace(NIKUD, '').replace(/["'\u05f3\u05f4\u201c\u201d\u2018\u2019.,;:()\[\]\-_/\\!?*]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+// Refutation 03/12/2026 (run, not read): a negation up to three words before the phrase, also with a prefix letter
+// ("\u05e9\u05d0\u05e1\u05d5\u05e8", "\u05d5\u05e9\u05dc\u05d0"), "\u05dc\u05d4\u05d9\u05de\u05e0\u05e2 \u05de...", a phrase he asked as a question, and a "no" right after it ("...? \u05de\u05de\u05e9 \u05dc\u05d0",
+// "..., \u05d0\u05e0\u05d9 \u05dc\u05d0 \u05de\u05e1\u05db\u05d9\u05dd") are the opposite of what he said.
+const COND_NEG = ['\u05dc\u05d0', '\u05d0\u05dc', '\u05d0\u05d9\u05df', '\u05d1\u05dc\u05d9', '\u05dc\u05dc\u05d0', '\u05d0\u05e1\u05d5\u05e8', '\u05d0\u05e1\u05d5\u05e8\u05d4', '\u05d0\u05e1\u05d5\u05e8\u05d9\u05dd', '\u05de\u05d1\u05dc\u05d9', '\u05dc\u05d4\u05d9\u05de\u05e0\u05e2', '\u05d4\u05d9\u05de\u05e0\u05e2', '\u05d4\u05d9\u05de\u05e0\u05e2\u05d5', '\u05ea\u05d9\u05de\u05e0\u05e2', '\u05e0\u05de\u05e0\u05e2', '\u05dc\u05de\u05e0\u05d5\u05e2', '\u05d1\u05de\u05e7\u05d5\u05dd', '\u05d7\u05d5\u05e5'];
+const PFX = /^[\u05d5\u05d1\u05dc\u05d4\u05de\u05e9\u05db]{1,2}(?=[\u05d0-\u05ea]{2})/;
+const isNeg = (x) => COND_NEG.indexOf(x) >= 0 || COND_NEG.indexOf(x.replace(PFX, '')) >= 0;
+const AFTER_NO = ['\u05dc\u05d0', '\u05de\u05de\u05e9', '\u05d1\u05e9\u05d5\u05dd', '\u05d0\u05d5\u05e4\u05df', '\u05d0\u05e0\u05d9', '\u05de\u05e1\u05db\u05d9\u05dd', '\u05de\u05e1\u05db\u05d9\u05de\u05d4', '\u05d7\u05e1', '\u05d5\u05d7\u05dc\u05d9\u05dc\u05d4', '\u05dc\u05e2\u05d5\u05dc\u05dd', '\u05d1\u05d8\u05d5\u05d7', '\u05db\u05df', '\u05de\u05de\u05e9'];
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// A phrase Michael said: the whole phrase, as words, in one of his messages; a prefix letter or two (\u05d5, \u05d4, \u05d1, \u05dc, \u05de, \u05e9, \u05db)
-// before it is allowed ("\u05d5\u05dc\u05e9\u05d9\u05dd \u05de\u05d8\u05e3" holds "\u05dc\u05e9\u05d9\u05dd \u05de\u05d8\u05e3").
-export function condSaid(texts, phrase) {
+// The message in clauses, each with the mark that ends it.
+const clauses = (t) => {
+  const raw = String(t || '').replace(INVIS, ''), out = [];
+  const re = /([^.?!\n;,:]*)([.?!\n;,:]*)/g;
+  let m;
+  while ((m = re.exec(raw)) && m[0]) out.push({ n: condNorm(m[1]), end: m[2] });
+  return out.filter((c) => c.n || c.end);
+};
+// A phrase Michael said: the whole phrase, as words, in one of his messages, with a prefix letter or two (\u05d5, \u05d4, \u05d1, \u05dc, \u05de,
+// \u05e9, \u05db) allowed before it ("\u05d5\u05dc\u05e9\u05d9\u05dd \u05de\u05d8\u05e3" holds "\u05dc\u05e9\u05d9\u05dd \u05de\u05d8\u05e3"); not negated, not a question, not followed by a "no".
+// pfx: which prefix letters may come before it (a name takes only \u05d5).
+export function condSaid(texts, phrase, pfx) {
   const p = condNorm(phrase);
   if (!p) return false;
-  const re = new RegExp('(^| )[\u05d5\u05d1\u05dc\u05d4\u05de\u05e9\u05db]{0,2}' + reEsc(p) + '(?= |$)', 'g');
-  // a negation right before it is the opposite of what he said ("\u05dc\u05d0 \u05dc\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4\u05e7\u05d9\u05d8\u05d5\u05e8" never holds "\u05dc\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4\u05e7\u05d9\u05d8\u05d5\u05e8")
-  return (texts || []).some((t) => { const n = condNorm(t); for (const m of n.matchAll(re)) { const before = n.slice(0, m.index).trim().split(' ').pop(); if (COND_NEG.indexOf(before) < 0) return true; } return false; });
+  const re = new RegExp('(^| )[' + (pfx || '\u05d5\u05d1\u05dc\u05d4\u05de\u05e9\u05db') + ']{0,2}' + reEsc(p) + '(?= |$)', 'g');
+  return (texts || []).some((t) => {
+    const cs = clauses(t);
+    return cs.some((c, i) => {
+      if (/\?/.test(c.end)) return false;
+      const nx = cs[i + 1], prev = cs[i - 1];
+      if (nx && nx.n && nx.n.split(' ').every((x) => AFTER_NO.indexOf(x) >= 0) && nx.n.split(' ').some((x) => x === '\u05dc\u05d0')) return false;
+      if (prev && prev.n && prev.n.split(' ').length <= 2 && prev.n.split(' ').every(isNeg)) return false;
+      for (const m of c.n.matchAll(re)) {
+        const before = c.n.slice(0, m.index).trim().split(' ').filter(Boolean).slice(-3);
+        if (!before.some(isNeg)) return true;
+      }
+      return false;
+    });
+  });
 }
-// A measure of the form (CATS items): one of its own words in his messages, the generic words not counted
-// ("\u05de\u05d8\u05e3" for "\u05de\u05d8\u05e3 \u05db\u05d9\u05d1\u05d5\u05d9 \u05d1\u05d0\u05ea\u05e8", "\u05e7\u05d5 \u05d7\u05d9\u05d9\u05dd" for "\u05e7\u05d5 \u05d7\u05d9\u05d9\u05dd \u05ea\u05e7\u05d9\u05df").
-const GENERIC = ['\u05e2\u05d1\u05d5\u05d3\u05d4', '\u05e2\u05d1\u05d5\u05d3\u05ea', '\u05d1\u05d3\u05d9\u05e7\u05d4', '\u05d1\u05d3\u05d9\u05e7\u05ea', '\u05e6\u05d9\u05d5\u05d3', '\u05d0\u05d6\u05d5\u05e8', '\u05d4\u05d0\u05d6\u05d5\u05e8', '\u05dc\u05e4\u05e0\u05d9', '\u05d0\u05d7\u05e8\u05d9', '\u05ea\u05d7\u05d9\u05dc\u05ea', '\u05d4\u05e1\u05d9\u05d5\u05dd', '\u05e1\u05d9\u05d5\u05dd', '\u05ea\u05e7\u05d9\u05df', '\u05ea\u05e7\u05d9\u05e0\u05d9\u05dd', '\u05d1\u05ea\u05d5\u05e7\u05e3', '\u05dc\u05db\u05dc', '\u05e2\u05d5\u05d1\u05d3', '\u05e2\u05d5\u05d1\u05d3\u05d9', '\u05d0\u05d9\u05e9\u05d5\u05e8', '\u05d3\u05e7\u05d5\u05ea', '\u05d4\u05e2\u05d1\u05d5\u05d3\u05d4', '\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea', '\u05d4\u05e2\u05e8\u05db\u05ea', '\u05e1\u05d9\u05db\u05d5\u05e0\u05d9\u05dd', '\u05dc\u05e4\u05d9'];
-const stem = (x) => x.replace(/^[\u05d5\u05d1\u05dc\u05d4\u05de\u05e9\u05db]{1,2}(?=[\u05d0-\u05ea]{3})/, '');
+// A measure of the form (CATS items): two words of it in a row as he said them ("\u05d7\u05d5\u05de\u05e8\u05d9\u05dd \u05d3\u05dc\u05d9\u05e7\u05d9\u05dd", "\u05e7\u05d5 \u05d7\u05d9\u05d9\u05dd"), or one of the
+// few words that name one measure alone ("\u05de\u05d8\u05e3", "\u05e8\u05ea\u05de\u05d4"); each by condSaid, so "\u05d1\u05dc\u05d9 \u05de\u05d8\u05e3" is not a measure (refutation
+// 03/12/2026: one word of any kind matched "\u05d1\u05d0\u05ea\u05e8", "\u05d7\u05d9\u05d9\u05dd", "\u05d0\u05d9\u05e9\u05d9").
+const ITEM_WORDS = ['\u05de\u05d8\u05e3', '\u05de\u05d8\u05e4\u05d9\u05dd', '\u05e8\u05ea\u05de\u05d4', '\u05e8\u05ea\u05de\u05ea', '\u05e7\u05e1\u05d3\u05d4', '\u05e4\u05d9\u05d2\u05d5\u05dd', '\u05e9\u05d9\u05dc\u05d5\u05d8', '\u05d2\u05d9\u05d3\u05d5\u05e8', '\u05d1\u05d6\u05d5\u05d2\u05d5\u05ea', '\u05d3\u05dc\u05d9\u05e7\u05d9\u05dd', '\u05e1\u05d5\u05dc\u05de\u05d5\u05ea', '\u05d1\u05d9\u05d6\u05d5\u05d3', '\u05e7\u05e1\u05d3\u05d5\u05ea'];
 export function itemSaid(texts, label) {
-  const words = condNorm(label).split(' ').filter((x) => x.length >= 3 && GENERIC.indexOf(x) < 0);
-  if (!words.length) return condSaid(texts, label);
-  const said = new Set([].concat(...(texts || []).map((t) => condNorm(t).split(' '))).map(stem));
-  return words.some((x) => said.has(stem(x)) || said.has(x));
+  const w = condNorm(label).split(' ');
+  const keys = [];
+  for (let i = 0; i + 1 < w.length; i++) keys.push(w[i] + ' ' + w[i + 1]);
+  w.forEach((x) => { if (ITEM_WORDS.indexOf(x) >= 0) keys.push(x); });
+  if (w.length === 1) keys.push(w[0]);
+  return keys.some((k) => condSaid(texts, k));
 }
-// The fire watch (a person): one worker of emp, or one of the work's own workers (a contractor's). Every word of the name
-// given is a word of the match; an exact match wins. { name } | { error: 'not_found' | 'many', near: [names] }.
-// A worker's name typed by maintenance (wkr) counts only when it looks like a name: up to 4 words, no digits, up to 40
-// characters (security review 03/12/2026: "\u05d3\u05d5\u05d3 <free text>" in wkr would have gone into the signed permit as the fire watch).
+// The fire watch as Michael said it: the name, with only \u05d5 before it, in a message that speaks of the fire watch
+// (refutation 03/12/2026: "\u05d1\u05e6\u05d3 \u05d4\u05de\u05d6\u05e8\u05d7\u05d9 \u05e9\u05dc \u05d4\u05d2\u05d2" gave the worker "\u05de\u05d6\u05e8\u05d7\u05d9").
+export function fwSaid(texts, name) {
+  return (texts || []).filter((t) => /(^| )[\u05d5]?(\u05e6\u05d5\u05e4\u05d4|\u05e6\u05d5\u05e4\u05ea|\u05e6\u05d5\u05e4\u05d9|\u05e9\u05d5\u05de\u05e8 \u05d0\u05e9|\u05e9\u05de\u05d9\u05e8\u05ea \u05d0\u05e9)/.test(condNorm(t))).some((t) => condSaid([t], name, '\u05d5'));
+}
+// The fire watch (a person): the workers of emp first; one match there (an exact one wins) is the name, more than one is
+// "many" whatever maintenance typed. Only when no worker matches, the work's own workers (a contractor's) typed by
+// maintenance count, and only when they look like a name (security review 03/12/2026). Every word of the name given is a
+// word of the match. { name } | { error: 'not_found' | 'many', near: [names] }.
 export const nameLike = (x) => !!x && x.length <= 40 && !/\d/.test(x) && x.split(/\s+/).length <= 4;
-export function fwMatch(name, empNames, wkr) {
-  const q = condNorm(name);
-  if (!q || q.length < 2) return { error: 'not_found', near: [] };
-  const pool = Array.from(new Set((empNames || []).map((x) => String(x || '').trim()).filter(Boolean)
-    .concat(String(wkr || '').split(/[,;\n]/).map((x) => x.trim()).filter(nameLike))));
+function poolMatch(q, pool) {
   const qw = q.split(' ');
   const exact = pool.filter((n) => condNorm(n) === q);
   if (exact.length === 1) return { name: exact[0] };
   const hit = pool.filter((n) => { const nw = condNorm(n).split(' '); return qw.every((x) => nw.indexOf(x) >= 0); });
   if (hit.length === 1) return { name: hit[0] };
   if (hit.length > 1) return { error: 'many', near: hit.slice(0, 6) };
-  const near = pool.filter((n) => condNorm(n).split(' ').some((x) => qw.indexOf(x) >= 0 || (x.length >= 3 && qw.some((y) => y.length >= 3 && (x.indexOf(y) === 0 || y.indexOf(x) === 0))))).slice(0, 6);
+  return null;
+}
+export function fwMatch(name, empNames, wkr) {
+  const q = condNorm(name);
+  if (!q || q.length < 2) return { error: 'not_found', near: [] };
+  const emp = Array.from(new Set((empNames || []).map((x) => String(x || '').trim()).filter(Boolean)));
+  const own = Array.from(new Set(String(wkr || '').split(/[,;\n]/).map((x) => x.trim()).filter(nameLike)));
+  const r = poolMatch(q, emp) || poolMatch(q, own);
+  if (r) return r;
+  const qw = q.split(' ');
+  const near = emp.concat(own).filter((n) => condNorm(n).split(' ').some((x) => qw.indexOf(x) >= 0 || (x.length >= 3 && qw.some((y) => y.length >= 3 && (x.indexOf(y) === 0 || y.indexOf(x) === 0))))).slice(0, 6);
   return { error: 'not_found', near };
 }
 // What the ask may change and what Michael's tap signs: the row as it was when he was asked.

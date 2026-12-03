@@ -4,7 +4,7 @@
 // shown the name; (3) only his tap approves (works_cond_ask writes nothing to ptw; worksCondApprove refuses a changed row);
 // the conditions open the mail to maintenance, sit under the description in the PDF, and closing needs "done".
 // Mocked network, nothing leaves.
-import { condSaid, itemSaid, fwMatch, condBuild, condFp, condAskText, condBlock, worksCondApprove, parseSafety, buildSafety, rowToWork, closeCheck,
+import { condSaid, itemSaid, fwSaid, fwMatch, condBuild, condFp, condAskText, condBlock, worksCondApprove, parseSafety, buildSafety, rowToWork, closeCheck,
   decisionHtml, permitHtml, COND_MARK, COND_TITLE, S_PEND, S_OK, CATS, mailDeps } from './_build/works.mjs';
 import { onRequest as routineDb, WORKS_COND_ASK_KEY, worksCondRefOf } from './_build/routine-db.mjs';
 import { permitSpec, condLines } from './_build/_permit.mjs';
@@ -31,12 +31,28 @@ check('measure "קו חיים תקין" from "קו חיים"', itemSaid(MICHAEL,
 check('measure he did not name ("עבודה בזוגות")', !itemSaid(MICHAEL, HOT.items[iHot('עבודה בזוגות')]));
 check('a generic word alone is not a measure ("בדיקת")', !itemSaid(['בדיקת עבודה'], HOT.items[iHot('בדיקת האזור בסיום העבודה')]));
 
+// the refutation of 03/12/2026, each case it proved by running (all were true before the fix)
+const NOT = [
+  ['לא צריך לנתק את הקיטור בקו', 'לנתק את הקיטור בקו'], ['אין צורך לנתק את הקיטור', 'לנתק את הקיטור'], ['להימנע מלנתק את הקיטור', 'לנתק את הקיטור'],
+  ['לנתק את הקיטור? ממש לא', 'לנתק את הקיטור'], ['תזכור שאסור לנתק את הקיטור', 'לנתק את הקיטור'], ['אסור לכם לעבוד בלי קו חיים', 'לעבוד בלי קו חיים'],
+  ['נחום אמר לנתק את הקיטור, אני לא מסכים', 'לנתק את הקיטור'], ['צריך לנתק את הקיטור?', 'לנתק את הקיטור'], ['לא​ לנתק את הקיטור', 'לנתק את הקיטור'],
+  ['אסור בשום אופן לבצע ריתוך בלי אישור', 'לבצע ריתוך בלי אישור'], ['לא, לנתק את הקיטור', 'לנתק את הקיטור'],
+];
+NOT.forEach(([said, c]) => check('refutation: "' + said + '" does not hold "' + c + '"', !condSaid([said], c)));
+const NOT_ITEM = [['אין צורך במטף', 'מטף כיבוי באתר'], ['בלי מטף', 'מטף כיבוי באתר'], ['אני באתר', 'מטף כיבוי באתר'], ['תביא ציוד לריתוך', 'הציוד תקין'],
+  ['עניין של חיים ומוות', 'קו חיים תקין'], ['נחום לבד היום', 'אין עבודה לבד'], ['קשה בחום הזה', 'היתר עבודה בחום'], ['זה עניין אישי', 'ציוד מגן אישי']];
+NOT_ITEM.forEach(([said, l]) => check('refutation: "' + said + '" is not the measure "' + l + '"', !itemSaid([said], l)));
+check('refutation: "בצד המזרחי של הגג" is not a fire watch "מזרחי"', !fwSaid(['הריתוך בצד המזרחי של הגג, בלי מטף ובלי שום דבר'], 'מזרחי'));
+check('a fire watch he named', fwSaid(MICHAEL, 'יוסי כהן') && fwSaid(['שומר אש: אבי מזרחי'], 'אבי מזרחי'));
+check('measures he did name still count', itemSaid(['להרחיק חומרים דליקים ולשים מטף'], HOT.items[iHot('הרחקת חומרים דליקים')]) && itemSaid(['עם רתמה'], 'רתמת בטיחות') || itemSaid(['עם רתמת בטיחות'], 'רתמת בטיחות'));
+
 console.log('\n2. the fire watch is a worker');
 const EMP = ['יוסי כהן', 'יוסי לוי', 'אבי מזרחי'];
 check('full name: the worker', fwMatch('יוסי כהן', EMP, '').name === 'יוסי כהן');
 check('first name of two workers: many, both shown', fwMatch('יוסי', EMP, '').error === 'many' && fwMatch('יוסי', EMP, '').near.length === 2);
 check('unknown: not found, the near names shown', fwMatch('יוסי כהנא', EMP, '').error === 'not_found' && fwMatch('יוסי כהנא', EMP, '').near.indexOf('יוסי כהן') >= 0, fwMatch('יוסי כהנא', EMP, ''));
 check('free text in the workers field is not a name (security review)', fwMatch('דוד', EMP, 'דוד ומי שירצה לעבוד בלי צופה בכלל').error === 'not_found');
+check('refutation: maintenance typing a first name does not settle two workers', fwMatch('יוסי', EMP, 'יוסי').error === 'many' && fwMatch('יוסי', EMP, 'מוחמד, יוסי').error === 'many');
 check('a contractor\'s worker of this work counts', fwMatch('מוחמד', EMP, 'מוחמד עלי, סאמר').name === 'מוחמד עלי');
 
 console.log('\n3. the work with his additions');

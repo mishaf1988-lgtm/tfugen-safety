@@ -253,7 +253,7 @@ import { chatExport, CHAT_MAX_BYTES } from '../_chatexport.js';
 import { jsonResp, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS, tmo, SITE, SB_LIVE } from '../_shared.js';
 import { extractApp, rewriteApp, buildOf, appSrc, PARTS } from '../_appjs.js';
 import { accessToken, putFile, sendMailTo } from '../_onedrive.js';
-import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow, WEEK_COLS as WORKS_COLS, S_PEND as WORKS_S_PEND, rowToWork as worksRowToWork, condBuild as worksCondBuild, condSaid as worksCondSaid, itemSaid as worksItemSaid, fwMatch as worksFwMatch, condFp as worksCondFp, condAskText as worksCondAskText, BLK as WORKS_BLK } from './works.js';
+import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow, WEEK_COLS as WORKS_COLS, S_PEND as WORKS_S_PEND, rowToWork as worksRowToWork, condBuild as worksCondBuild, condSaid as worksCondSaid, itemSaid as worksItemSaid, fwSaid as worksFwSaid, fwMatch as worksFwMatch, condFp as worksCondFp, condAskText as worksCondAskText, BLK as WORKS_BLK } from './works.js';
 import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
 import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
@@ -6766,7 +6766,7 @@ async function routineDbHandle(context) {
       // (c) of the decision: nothing that is not in his own words
       const unsaid = [];
       for (const k of Object.keys(body.items || {})) for (const i of body.items[k]) { const lb = WORKS_BLK[k].items[i]; if (!worksItemSaid(said, lb)) unsaid.push(lb); }
-      if (body.fw && !worksCondSaid(said, body.fw)) unsaid.push(String(body.fw));
+      if (body.fw && !worksFwSaid(said, body.fw)) unsaid.push(String(body.fw) + ' (the fire watch, in a message of his about the fire watch)');
       for (const c of (cb.st.cond || [])) if (!worksCondSaid(said, c)) unsaid.push(c);
       if (unsaid.length) return jsonResp({ ok: false, error: 'not in Michael\'s own messages of the last 3 hours (only what he said goes in; write each condition in his words): ' + unsaid.join(' | ') }, 200, {});
       // (a) of the decision: a person is a worker; else he is shown the name to fix, before any button
