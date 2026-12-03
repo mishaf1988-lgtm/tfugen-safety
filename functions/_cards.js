@@ -22,7 +22,7 @@ export const CARDS = [
   "id": "form-index",
   "when": {
    "op": "od_put_pdf|od_archive|od_pdf",
-   "file": "\\d{2}\\.\\d{2}"
+   "file": "(?<!\\d)(?<!\\d\\.)\\d{2}\\.\\d{2}(?!\\.?\\d)"
   },
   "text": "\u05d8\u05d5\u05e4\u05e1 \u05de\u05d1\u05d5\u05e7\u05e8 \u05e0\u05e9\u05de\u05e8 \u05d0\u05d5 \u05d4\u05d5\u05d7\u05dc\u05e3: \u05e9\u05d5\u05e8\u05d4 \u05d1-`project-files/iso-forms-index.md` \u05d1\u05d0\u05d5\u05ea\u05d4 \u05de\u05e9\u05d9\u05de\u05d4 (\u05de\u05e1\u05e4\u05e8, \u05e9\u05dd, \u05d0\u05d9\u05e4\u05d4 \u05db\u05dc \u05e7\u05d5\u05d1\u05e5: \u05e0\u05e7\u05d9, PDF, \u05e1\u05e7\u05d9\u05e8\u05d4, \u05d2\u05e8\u05e1\u05d4 \u05e7\u05d5\u05d3\u05de\u05ea).",
   "src": "DECISIONS 25/11/2026, `domains/iso.md` 8"
@@ -31,7 +31,7 @@ export const CARDS = [
   "id": "form-build",
   "when": {
    "op": "od_put_pdf",
-   "file": "\\d{2}\\.\\d{2}"
+   "file": "(?<!\\d)(?<!\\d\\.)\\d{2}\\.\\d{2}(?!\\.?\\d)"
   },
   "text": "\u05d8\u05d5\u05e4\u05e1 \u05de\u05d1\u05d5\u05e7\u05e8: \u05de\u05ea\u05d7\u05d9\u05dc\u05d9\u05dd \u05de\u05d4-Word \u05d4\u05de\u05e7\u05d5\u05e8\u05d9 (`form-fill.py`), Word \u05d5\u05d2\u05dd PDF \u05d1\u05d0\u05d5\u05ea\u05d5 \u05e9\u05dd, PDF \u05e8\u05e7 \u05d1-`od_pdf`, \u05d5\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d5\u05d9\u05d6\u05d5\u05d0\u05dc\u05d9\u05ea \u05e9\u05dc \u05d4-PDF \u05dc\u05e4\u05e0\u05d9 \u05e9\u05dc\u05d9\u05d7\u05d4. \u05e9\u05d9\u05e0\u05d5\u05d9 \u05d1\u05d8\u05d5\u05e4\u05e1 \u05e7\u05d9\u05d9\u05dd = \u05d2\u05dd \u05e7\u05d5\u05d1\u05e5 \u05e1\u05e7\u05d9\u05e8\u05d4 \u05e2\u05dd \u05de\u05e2\u05e7\u05d1 \u05e9\u05d9\u05e0\u05d5\u05d9\u05d9\u05dd.",
   "src": "`domains/iso.md` 2-6, DECISIONS 24/10/2026"
