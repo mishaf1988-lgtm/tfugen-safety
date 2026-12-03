@@ -1674,6 +1674,7 @@ export function digital0801AlertText(talk, res) {
   else if (res.error) bad.push(F0801_ALERT_SAY[res.error] || waOneLine(keyboardText(String(res.error)), 120));
   else {
     if (!res.url) bad.push('\u05d4\u05d8\u05d5\u05e4\u05e1 \u05dc\u05d0 \u05ea\u05d5\u05d9\u05e7 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4');
+    if (res.queueErr) bad.push('\u05e4\u05ea\u05e7 \u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05ea\u05d5\u05e8 \u05dc\u05d0 \u05e0\u05db\u05ea\u05d1, \u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05d9\u05e9\u05dc\u05d7');
     if (!res.mailed && !res.deferred) bad.push('\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05e6\u05d0' + (res.mailErr ? ' (' + ((/^outlook \d+/.exec(String(res.mailErr)) || ['error'])[0]) + ')' : ''));
   }
   if (!bad.length) return null;
