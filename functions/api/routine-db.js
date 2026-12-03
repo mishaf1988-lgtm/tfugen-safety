@@ -2562,6 +2562,35 @@ export function calInviteAskText(c, b) {
 // wa-hook (context.internal), never from an HTTP call.
 export const CAL_MOVE_ASK_KEY = 'cal_move_ask', CAL_MOVE_ASK_MS = 24 * 3600e3, CAL_MOVE_FIELDS = ['id', 'subject', 'start', 'end'];
 export const CAL_SERVER_ONLY = ['cal_move', 'cal_invite'];
+// moves (03/12/2026, dev-20261203135118-8x3v: Michael asked to move 5 course days at once, and one pending key held one
+// question, so each new ask overwrote the last): cal_move_ask may carry moves, a list of 2-12 {id, subject, start, end, was}.
+// One question shows them all, and his one tap moves each (wa-hook fastCalMove) and answers how many moved and which failed.
+// Pure: returns {runs} (each with the CAL_MOVE_FIELDS and was if given) or {error}. No moves = the one move from the body.
+export const CAL_MOVE_MAX = 12;
+export function calMoveRuns(b, nowMs) {
+  const one = (x) => { const r = {}; for (const f of CAL_MOVE_FIELDS.concat(['was'])) if (x[f] !== undefined) r[f] = x[f]; return r; };
+  const check = (r) => {
+    const c = calMoveCheck(Object.assign({}, r, { approved: '\u05d1\u05e6\u05e2', agent: b.agent, why: b.why }), nowMs);
+    if (c.error) return c;
+    if (r.was !== undefined && !CAL_T.test(String(r.was))) return { error: 'was: the current start, YYYY-MM-DDTHH:MM, Israel time' };
+    return c;
+  };
+  if (b.moves === undefined) { const r = one(b), c = check(r); return c.error ? { error: c.error } : { runs: [r], checks: [c] }; }
+  for (const f of CAL_MOVE_FIELDS.concat(['was'])) if (b[f] !== undefined) return { error: 'moves: put ' + f + ' inside each move, not next to moves' };
+  const m = b.moves;
+  if (!Array.isArray(m) || m.length < 2 || m.length > CAL_MOVE_MAX) return { error: 'moves: a list of 2-' + CAL_MOVE_MAX + ' moves {id, subject, start, end, was} (one move = the fields alone)' };
+  const runs = [], checks = [];
+  for (let i = 0; i < m.length; i++) {
+    const x = m[i];
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return { error: 'moves[' + i + ']: an object' };
+    for (const k of Object.keys(x)) if (CAL_MOVE_FIELDS.concat(['was']).indexOf(k) < 0) return { error: 'moves[' + i + ']: field not allowed: ' + k };
+    const r = one(x), c = check(r);
+    if (c.error) return { error: 'moves[' + i + ']: ' + c.error };
+    runs.push(r); checks.push(c);
+  }
+  if (new Set(runs.map((r) => String(r.id).trim())).size !== runs.length) return { error: 'moves: the same event twice' };
+  return { runs, checks };
+}
 // talk_publish_ask (01/12/2026, Michael: "when I ask you for the form, I authorize you to sign in my name"; the security review
 // found that the server cannot tell Claude Code from the scheduled agents, and in the questionnaire: "do it: one tap of mine on
 // WhatsApp"): any agent asks, Michael gets the question with buttons, and only his tap on that very message makes the server
@@ -2588,6 +2617,14 @@ export function calMoveRefOf(about, prev) {
   if (a) { const m = /\| ref calmove:([a-z0-9]{8}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
   const r = /^calmove:([a-z0-9]{8})$/.exec(String((prev && prev.ref) || ''));
   return r ? r[1] : null;
+}
+// several moves: one numbered line each (subject, now, to), then who gets an update and what "do it" does
+export function calMoveManyAskText(cs, runs, b) {
+  const dmy = (x) => x.slice(8, 10) + '/' + x.slice(5, 7) + '/' + x.slice(0, 4);
+  const who = String(b.who || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  return '\u05dc\u05d4\u05d6\u05d9\u05d6 \u05d1\u05d9\u05d5\u05de\u05df ' + cs.length + ' \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd?'
+    + cs.map((c, i) => { const was = String(runs[i].was || ''); return '\n' + (i + 1) + '. ' + c.subject.slice(0, 80) + (CAL_T.test(was) ? ': \u05e2\u05db\u05e9\u05d9\u05d5 ' + dmy(was) + ' ' + was.slice(11) + ', \u05dc\u05e9\u05e2\u05d4 ' : ': \u05dc\u05e9\u05e2\u05d4 ') + dmy(c.start) + ' ' + c.start.slice(11) + '-' + c.end.slice(11); }).join('')
+    + (who ? '\n\u05d9\u05e7\u05d1\u05dc\u05d5 \u05e2\u05d3\u05db\u05d5\u05df: ' + who + '\n\u05d1"\u05d1\u05e6\u05e2" \u05db\u05dc \u05d4\u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05d6\u05d6\u05d9\u05dd, \u05d5\u05d4\u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd \u05de\u05e7\u05d1\u05dc\u05d9\u05dd \u05e2\u05d3\u05db\u05d5\u05df.' : '\n\u05d1"\u05d1\u05e6\u05e2" \u05db\u05dc \u05d4\u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05d6\u05d6\u05d9\u05dd.');
 }
 export function calMoveAskText(c, b) {
   const dmy = (x) => x.slice(8, 10) + '/' + x.slice(5, 7) + '/' + x.slice(0, 4);
@@ -6722,16 +6759,15 @@ async function routineDbHandle(context) {
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: talkPubAskText(row, pf.fields, k), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'talkpub:' + k };
     }
     if (body.op === 'cal_move_ask') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'was', 'who', 'answers'].concat(CAL_MOVE_FIELDS).indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
-      const c = calMoveCheck(Object.assign({}, body, { approved: '\u05d1\u05e6\u05e2' }), Date.now());
-      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
-      if (body.was !== undefined && !CAL_T.test(String(body.was))) return jsonResp({ ok: false, error: 'was: the current start, YYYY-MM-DDTHH:MM, Israel time' }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'was', 'who', 'moves', 'answers'].concat(CAL_MOVE_FIELDS).indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const rs = calMoveRuns(body, Date.now());
+      if (rs.error) return jsonResp({ ok: false, error: rs.error }, 400, {});
       if (hasInternalId(body.who) || hasPersonalNo(body.who)) return jsonResp({ ok: false, error: 'who: names only' }, 400, {});
-      const k = Math.random().toString(36).slice(2, 10).padEnd(8, '0'), mv = {};
-      for (const f of CAL_MOVE_FIELDS) mv[f] = body[f];
-      mv.why = body.why;
-      askPending = { key: CAL_MOVE_ASK_KEY, value: JSON.stringify({ k, mv, at: new Date().toISOString() }) }; // written after the question went out (retro 27/10/2026 (c))
-      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: calMoveAskText(c, body), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'calmove:' + k };
+      const k = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+      const mvs = rs.runs.map((r) => { const mv = {}; for (const f of CAL_MOVE_FIELDS) mv[f] = r[f]; mv.why = body.why; return mv; });
+      // one move keeps the old shape {mv}; several = {mvs}, and fastCalMove runs each (03/12/2026)
+      askPending = { key: CAL_MOVE_ASK_KEY, value: JSON.stringify(Object.assign({ k, at: new Date().toISOString() }, mvs.length === 1 ? { mv: mvs[0] } : { mvs })) }; // written after the question went out (retro 27/10/2026 (c))
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: mvs.length === 1 ? calMoveAskText(rs.checks[0], body) : calMoveManyAskText(rs.checks, rs.runs, body), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'calmove:' + k };
     }
     if (body.op === 'cal_invite_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'who', 'answers'].concat(CAL_INVITE_FIELDS).indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
