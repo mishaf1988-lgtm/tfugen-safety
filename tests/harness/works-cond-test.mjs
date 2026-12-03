@@ -36,6 +36,7 @@ const EMP = ['יוסי כהן', 'יוסי לוי', 'אבי מזרחי'];
 check('full name: the worker', fwMatch('יוסי כהן', EMP, '').name === 'יוסי כהן');
 check('first name of two workers: many, both shown', fwMatch('יוסי', EMP, '').error === 'many' && fwMatch('יוסי', EMP, '').near.length === 2);
 check('unknown: not found, the near names shown', fwMatch('יוסי כהנא', EMP, '').error === 'not_found' && fwMatch('יוסי כהנא', EMP, '').near.indexOf('יוסי כהן') >= 0, fwMatch('יוסי כהנא', EMP, ''));
+check('free text in the workers field is not a name (security review)', fwMatch('דוד', EMP, 'דוד ומי שירצה לעבוד בלי צופה בכלל').error === 'not_found');
 check('a contractor\'s worker of this work counts', fwMatch('מוחמד', EMP, 'מוחמד עלי, סאמר').name === 'מוחמד עלי');
 
 console.log('\n3. the work with his additions');
@@ -52,6 +53,7 @@ check('round trip: conditions, measures and the fire watch', back.cond.length ==
 check('a kind not of this work: refused', !!condBuild(w, { items: { cnf: [0] } }).error);
 check('an index out of range: refused', !!condBuild(w, { items: { hot: [99] } }).error);
 check('nothing to add: refused', !!condBuild(w, {}).error);
+check('a ; in a condition is a comma already in what he is shown', condBuild(w, { cond: ['מטף; ושמיכה'] }).st.cond[0] === 'מטף, ושמיכה');
 check('9 conditions: refused', !!condBuild(w, { cond: Array(9).fill('תנאי ארוך מספיק') }).error);
 check('the fire watch on a work with no hot work: refused', !!condBuild(Object.assign({}, w, { cats: ['rof'] }), { fw: 'יוסי כהן' }).error);
 const txt = condAskText(w, FRI, b.st, 'abcd1234');
@@ -132,6 +134,9 @@ const ptwWrites = () => calls.filter((c) => c.url.includes('/rest/v1/ptw') && c.
   reset(); ptw = [far()]; owner = [{ ts: ago(60e3), text: MICHAEL[0], forwarded: 'true' }];
   r = await call(Object.assign({}, ASK, { id: 'wk-' + FAR + '-1' }));
   check('a forwarded message is not his words', !r.json.ok && !wa.length, r.json);
+  reset(); ptw = [far()]; owner = [{ ts: ago(60e3), text: MICHAEL[0], media_id: 'm1' }];
+  r = await call(Object.assign({}, ASK, { id: 'wk-' + FAR + '-1' }));
+  check('a file he sent (its name or caption) is not his words', !r.json.ok && !wa.length, r.json);
   reset(); ptw = [far()];
   r = await call(Object.assign({}, ASK, { id: 'wk-' + FAR + '-1', fw: undefined, items: { rof: A.items.rof } }));
   check('without the fire watch the gate stays: refused, he is asked for it', !r.json.ok && /צופה/.test(r.json.error || ''), r.json);

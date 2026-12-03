@@ -6760,9 +6760,9 @@ async function routineDbHandle(context) {
       if (row.s !== WORKS_S_PEND) return jsonResp({ ok: false, error: 'the work is not waiting for approval (s=' + row.s + ')' }, 200, {});
       const w = worksRowToWork(row, fri), cb = worksCondBuild(w, body);
       if (cb.error) return jsonResp({ ok: false, error: cb.error }, 400, {});
-      const or = await fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,forwarded:payload->>forwarded&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(nowMs - WORKS_COND_SAID_MS).toISOString()) + '&order=ts.desc&limit=40', { headers: h, signal: tmo(SB_MS) });
+      const or = await fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(nowMs - WORKS_COND_SAID_MS).toISOString()) + '&order=ts.desc&limit=40', { headers: h, signal: tmo(SB_MS) });
       if (!or.ok) return jsonResp({ ok: false, error: 'could not read his messages (' + or.status + ')' }, 200, {});
-      const said = (await or.json().catch(() => [])).filter((r) => r && !r.forwarded && r.text).map((r) => String(r.text));
+      const said = (await or.json().catch(() => [])).filter((r) => r && !r.forwarded && !r.media_id && r.text).map((r) => String(r.text)); // a file he sent (its name) is not his words (security review)
       // (c) of the decision: nothing that is not in his own words
       const unsaid = [];
       for (const k of Object.keys(body.items || {})) for (const i of body.items[k]) { const lb = WORKS_BLK[k].items[i]; if (!worksItemSaid(said, lb)) unsaid.push(lb); }

@@ -1174,11 +1174,14 @@ export function itemSaid(texts, label) {
 }
 // The fire watch (a person): one worker of emp, or one of the work's own workers (a contractor's). Every word of the name
 // given is a word of the match; an exact match wins. { name } | { error: 'not_found' | 'many', near: [names] }.
+// A worker's name typed by maintenance (wkr) counts only when it looks like a name: up to 4 words, no digits, up to 40
+// characters (security review 03/12/2026: "\u05d3\u05d5\u05d3 <free text>" in wkr would have gone into the signed permit as the fire watch).
+export const nameLike = (x) => !!x && x.length <= 40 && !/\d/.test(x) && x.split(/\s+/).length <= 4;
 export function fwMatch(name, empNames, wkr) {
   const q = condNorm(name);
   if (!q || q.length < 2) return { error: 'not_found', near: [] };
   const pool = Array.from(new Set((empNames || []).map((x) => String(x || '').trim()).filter(Boolean)
-    .concat(String(wkr || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean))));
+    .concat(String(wkr || '').split(/[,;\n]/).map((x) => x.trim()).filter(nameLike))));
   const qw = q.split(' ');
   const exact = pool.filter((n) => condNorm(n) === q);
   if (exact.length === 1) return { name: exact[0] };
@@ -1205,7 +1208,7 @@ export function condBuild(w, a) {
   if (fw && (w.cats.indexOf('hot') < 0 || fw.length > FW_LEN)) return { error: 'fw: only on hot work, up to ' + FW_LEN + ' characters' };
   const cond = a.cond === undefined ? [] : a.cond;
   if (!Array.isArray(cond) || cond.length > COND_MAX) return { error: 'cond: a list of up to ' + COND_MAX + ' lines' };
-  const lines = cond.map((x) => clean(x, COND_LEN + 1).replace(/[\r\n]+/g, ' '));
+  const lines = cond.map((x) => noSemi(clean(x, COND_LEN + 1).replace(/[\r\n]+/g, ' ')));
   if (lines.some((x) => x.length < 3 || x.length > COND_LEN)) return { error: 'cond: each line 3-' + COND_LEN + ' characters' };
   if (!Object.keys(items).length && !fw && !lines.length) return { error: 'nothing to add' };
   const st = JSON.parse(JSON.stringify(w.st));
