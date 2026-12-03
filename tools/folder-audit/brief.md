@@ -1,0 +1,13 @@
+You are auditing filed documents of a food factory's safety folder (Tapugan, Sderot, Israel) for correct filing. READ-ONLY, local files only. Do NOT run any network command, od-get.sh, od-fetch.py, routine-db.sh or curl (another process holds a shared one-off token; touching it breaks other work). Work dir: /tmp/claude-0/-home-user-tfugen-safety/0c5be27e-943b-54d5-8d1e-26c6c079fab1/scratchpad/audit . Today is 03/12/2026.
+
+Input file (named in your task) = list of {path, md5, text (first 2 pages text layer, may be empty; whole text for docx), png (page-1 render at 110dpi for scans, or '')}. Raw files under cache/<path>. The full listing of the top folder (including files not downloaded, e.g. archive, _גרסאות קודמות) is in t_<top folder>.json. App database rows for this folder are in db_<code>.json if present (fields: n name, e or next date = expiry the app shows, s status, file path).
+
+For EACH file decide whether it is filed correctly. Criteria (from the owner, all of them):
+1. Content matches the name and folder: subject, equipment (code, serial number, license number, vendor), document type, person.
+2. Every date and number in the name (leading YYYY-MM-DD = inspection/issue date, "תוקף עד DD.MM.YYYY", report numbers, license numbers) matches the document. Read them yourself. If a PNG is too small, render larger: pdftoppm -f 1 -l 1 -r 200 -png cache/<path> zoom_<code>_<n> and Read it (crop with PIL if needed); look at page 2 if needed.
+3. Placement: validity ended before 03/12/2026 = must be in "פג תוקף"; the current valid document = "בתוקף"; superseded drafts/copies = "_גרסאות קודמות"; a "למחיקה" folder inside a working folder is a leftover; a document filed under the wrong equipment item is a finding.
+4. Duplicates: same md5, or the same document filed twice (also the same document filed under two different equipment items).
+5. App database: if a db row points at this file or this equipment, does its expiry match the document? Report mismatches.
+Be precise and honest: if you cannot read a value, write "לא קריא" and mark "לא ודאי"; never guess. Do not copy ID numbers, phone numbers or medical details into the output.
+
+Output: write findings_<code>.json as a list, one entry per file: {"path","verdict":"תקין"|"ממצא"|"לא ודאי","what_doc_says":"<short Hebrew: type, item, date DD/MM/YYYY, validity, vendor/inspector>","problem":"<Hebrew, empty if תקין>","fix":"<proposed action in Hebrew, empty if none>"}. Extra entries with path "(פער)" for proven gaps (for example a valid-equipment folder with no current document). Hebrew text, dates DD/MM/YYYY, never use the long dash character. Then reply with only counts per verdict and one line per ממצא/לא ודאי/פער.
