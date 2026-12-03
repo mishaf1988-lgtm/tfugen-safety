@@ -6,7 +6,7 @@
 // permits not closed. Mocked network, nothing leaves.
 import { onRequest, makeWorksToken, readWorksToken, fridayOf, CATS, S_PEND, S_CANCEL, S_REJ, S_CLOSED, EMP_LABEL, CHECK_MARK, GATE_MARK, NOTE_LINE, REJ_MARK, kindsIn, ctrKey, ctrIssue,
   parseSafety, buildSafety, OKD_MARK, assess, GAS_LIMITS, worksTick, worksTryMail, worksApproveMail, worksMailNow, permitRun, TRY_PREFIX, mailHtml, mailList, MAIL_SUBJECT, submitText, remindText, openText, MAX_ROWS, DEPTS, fileType, closeCheck, mailDeps, makeOkToken, readOkToken, OK_PREFIX, S_OK, APPROVE_SUBJECT, OKN_MARK, DECIDE_SUBJECT,
-  PERMIT_MARK, PERMIT_ERR, PERMIT_TO, PERMIT_SUBJECT, permitHtml, worksPermit, makeSendToken, readSendToken, SEND_PREFIX, askText, ASK_SUBJECT, subNoteSend, waTold, subDue, clashFlags, placeKey } from './_build/works.mjs';
+  PERMIT_MARK, PERMIT_ERR, PERMIT_TO, PERMIT_SUBJECT, permitHtml, worksPermit, makeSendToken, readSendToken, SEND_PREFIX, askText, ASK_SUBJECT, subNoteSend, waTold, subDue, clashFlags, placeKey, rowToWork } from './_build/works.mjs';
 import { readFileSync } from 'fs';
 import { readZip, entryText } from './_build/_xlsxpatch.mjs';
 import { PDFDocument, PDFName, StandardFonts } from './_build/_pdflib.mjs';
@@ -118,7 +118,7 @@ const tok = await makeWorksToken(ENV, FRI, NOW);
 const waText = (b) => (b && (b.text ? b.text.body : (b.interactive ? b.interactive.body.text : JSON.stringify(b.template || b)))) || '';
 const work = (i, o) => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k + '_' + i, x]) : [[k + '_' + i, v]]));
 const W1 = { rid: '', desc: 'חדר אנרגיה: החלפת מד ספיקה 6 אינץ\' עם במת הרמה; החלפת מלכודת קיטור, ריתוך', area: 'חדר אנרגיה', dep: '', who: 'ctr', con: 'ט.ס פרויקטים', sup: 'נחום', ph: '050-1234567', wkr: 'יוסי, דני', ts: '07:00', te: '13:00', cat: ['hgt', 'hot'] };
-const W2 = { rid: '', desc: 'מחלקת קילוף: ניקוי מיכל לחץ קיטור', area: 'קילוף', who: 'ctr', con: 'נגב אקולוגיה', sup: 'שלומי', cat: ['cnf'] };
+const W2 = { rid: '', desc: 'מחלקת קילוף: ניקוי מיכל לחץ קיטור', area: 'קילוף', who: 'ctr', con: 'נגב אקולוגיה', sup: 'שלומי', ts: '06:00', te: '10:00', cat: ['cnf'] };
 const W3 = { rid: '', desc: 'החלפת נורה במשרד', who: 'emp', sup: 'אלינה' };
 // chk: {kind: [measure indexes]}, fld: {kind: {field: value}}
 const fieldsOf = (i, w, chk, fld) => {
@@ -283,6 +283,21 @@ GAS_LIMITS.on = false;
 check('with the thresholds off: an O2 of 15 is recorded, not red', assess({ chk: { cnf: Object.assign({}, GAS, { o2: '15' }) }, files: 1 }, ['cnf']).red.length === 0);
 GAS_LIMITS.on = true;
 check('with the thresholds on: O2 15 / LEL 12 / CO 30 are red, 20.9 / 0 / 2 are not', assess({ chk: { cnf: Object.assign({}, GAS, { o2: '15', lel: '12', co: '30' }) }, files: 1 }, ['cnf']).red.length === 3 && assess({ chk: { cnf: GAS }, files: 1 }, ['cnf']).red.length === 0);
+// 03/12/2026 (WK-0412-1: "no work alone" ticked with one worker, and no hours): a contradiction blocks the approval.
+{
+  const LONE = { chk: { rof: { items: [0, 2] } }, files: 1 }, NOLONE = { chk: { rof: { items: [0, 1] } }, files: 1 };
+  const hasGate = (r, re) => r.gate.some((g) => re.test(g));
+  check('no work alone ticked + one worker: blocked', hasGate(assess(LONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '12:00' }), /יחיד/));
+  check('no work alone ticked + no worker listed: blocked', assess(LONE, ['rof'], { wkr: '', ts: '08:00', te: '12:00' }).gate.length === 1);
+  check('no work alone ticked + two workers (comma, newline): not blocked', assess(LONE, ['rof'], { wkr: 'נחום, דני', ts: '08:00', te: '12:00' }).gate.length === 0 && assess(LONE, ['rof'], { wkr: 'נחום\nדני', ts: '08:00', te: '12:00' }).gate.length === 0);
+  check('one worker without the tick: not blocked', assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '12:00' }).gate.length === 0);
+  check('the same name twice is one worker', assess(LONE, ['rof'], { wkr: 'נחום, נחום', ts: '08:00', te: '12:00' }).gate.length === 1);
+  check('no hours: blocked (start or end missing)', assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '', te: '' }).gate.length === 1 && assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '' }).gate.length === 1);
+  check('both contradictions are two lines', assess(LONE, ['rof'], { wkr: 'נחום', ts: '', te: '' }).gate.length === 2);
+  check('without the work (old callers): nothing new', assess(LONE, ['rof']).gate.length === 0);
+  const oldRow = { id: 'wk-2026-12-04-1', num: 'WK-0412-1', s: S_PEND, con: EMP_LABEL, sup: 'נחום', wkr: 'נחום', ts: '', te: '', safety: buildSafety({ blocks: ['rof'], chk: { rof: { items: [2] } }, files: 0, flags: [], gate: [], notes: [], rej: '' }), desc: 'x' };
+  check('a pending row saved before the gate existed is blocked when read', rowToWork(oldRow, '2026-12-04').st.gate.length === 2 && rowToWork(Object.assign({}, oldRow, { s: S_CLOSED }), '2026-12-04').st.gate.length === 0);
+}
 check('a change within 15 minutes: no second WhatsApp', db.wa.length === 1, db.wa.length);
 db.ptw['wk-2026-11-06-1'].s = 'פתוח';
 r = await post([['k', tok]].concat(fieldsOf(0, Object.assign({}, W1, { rid: '1', desc: 'שונה אחרי אישור' }), {}), fieldsOf(5, W3, {})));
