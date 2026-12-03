@@ -2,7 +2,7 @@
 // A number 1-4 that answers a hazard alert, and "what is urgent" / "expiries", are answered by wa-hook
 // itself by rules; everything else, and anything unclear, still goes to the assistant.
 import { talkPubAskText } from './_build/routine-db.mjs';
-import { failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, rateNote, calInviteManyText } from './_build/wa-hook.mjs';
+import { failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
 import { HAZARD_OPTIONS, hazardAsk, assistantFire, pickFire, accountOf, fireUrlOf, fastModel, fastFire, ASSISTANT_FAST_TRIGGER } from './_build/_wa.mjs';
 import { rateAgain } from './_build/chat.mjs';
 
@@ -138,6 +138,10 @@ console.log('\n9. move an event only on his yes to that question (26/10/2026 ret
     check('several invites: how many were sent and which day failed, DD/MM/YYYY (24/11/2026)', t.indexOf('2 ') === 0 && t.indexOf('7 ') > 0 && t.indexOf('12/01/2027') > 0, t);
     check('several invites: none created = no text (the generic failure path)', calInviteManyText([], ['2027-01-12T08:00']) === null);
     check('several draft meetings: says no attendees', calInviteManyText([{ draft: true }], []).indexOf('\u05d1\u05dc\u05d9 \u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd') > 0); }
+  { const m = { subject: 'course', start: '2027-01-14T08:00' };
+    const t = calMovedManyText([{ ok: true }, { ok: true }, { ok: true }, { ok: true }], [m]);
+    check('several moves: how many moved and which did not, with its day DD/MM/YYYY (03/12/2026)', t.indexOf('4 ') === 0 && t.indexOf('course (14/01/2027)') > 0, t);
+    check('several moves: none moved = says so with the days, not silence', calMovedManyText([], [m, m]).indexOf('14/01/2027') > 0 && calMovedManyText([{}, {}], []).indexOf('\n') < 0); }
   check('"בצע" after an invite question is an invite, not a move', fastRoute({ text: 'בצע' }, null, { ref: 'calinvite:ab12cd34' }).kind === 'cal_invite');
 }
 

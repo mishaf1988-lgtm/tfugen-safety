@@ -31,7 +31,7 @@
 - תיקון טיוטה שכבר נוצרה = `mail_draft` חדשה עם `replaces`, כי אי אפשר לערוך טיוטה קיימת (`project-files/wa-topics/docs.md:15`)
 - מגבלה, מספר או שעה של המערכת כותבים רק מתוך תשובת השרת; לא ידוע = "השרת סירב: <error>" (`project-files/wa-topics/docs.md:15`)
 - זימון לפגישה: ברירת המחדל "טיוטת זימון" בלי מוזמנים (`cal_invite_ask` עם `draft:true`); שליחה ישירה רק כשמיכאל ביקש; אחרי 5 דקות לבדוק ביומן (`project-files/wa-topics/calsign.md:9`)
-- הזזת אירוע: רק אירוע שמיכאל ארגן, דרך `cal_move_ask`; אירוע של אחר = טיוטת תשובה למארגן (`project-files/wa-topics/calsign.md:8`)
+- הזזת אירוע: רק אירוע שמיכאל ארגן, דרך `cal_move_ask` (כמה אירועים: `moves` בשאלה אחת, 03/12/2026); אירוע של אחר = טיוטת תשובה למארגן (`project-files/wa-topics/calsign.md:8`)
 - שעה ממייל נכתבת כמו במקור עם UTC ("10:07 UTC"), השרת ממיר; אף פעם לא +2/+3 בראש (`project-files/wa-topics/promises.md:11`)
 - ספק עם כמה כתובות: לחפש גם לפי שם איש הקשר מההערה, לא רק שם הספק (`project-files/agent-log.md:51`)
 - מעקב הצעות: שלבים sent, quote, order, planned רק קדימה; `planned` רק תאריך שסוכם בכתב (`project-files/routine-quotes.md:24`)
