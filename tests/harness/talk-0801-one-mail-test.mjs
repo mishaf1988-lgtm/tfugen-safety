@@ -59,6 +59,7 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
   check('the key keeps only safe characters', f0801MailKey('vid-20261201-pt8t') === 'talk_0801_mail_vid-20261201-pt8t' && f0801MailKey('a,b(c)') === 'talk_0801_mail_abc');
   check('quiet time is ten minutes', F0801_MAIL_QUIET_MS === 600000);
   check('deferred mail is not an alert after a signature', digital0801AlertText(T, { url: 'https://x', mailed: false, deferred: true }) === null);
+  check('queue note write failed (deferred): alert (retro 03/12/2026)', !!digital0801AlertText(T, { url: 'https://x', mailed: false, deferred: true, queueErr: 'sb 500' }));
 
   console.log('\n2. two workers one after the other on one phone (the forklift training, 02/12/2026)');
   const r1 = await post(); const r2 = await post();
