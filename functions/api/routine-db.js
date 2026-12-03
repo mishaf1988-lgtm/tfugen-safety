@@ -2566,7 +2566,7 @@ export const CAL_SERVER_ONLY = ['cal_move', 'cal_invite'];
 // question, so each new ask overwrote the last): cal_move_ask may carry moves, a list of 2-12 {id, subject, start, end, was}.
 // One question shows them all, and his one tap moves each (wa-hook fastCalMove) and answers how many moved and which failed.
 // Pure: returns {runs} (each with the CAL_MOVE_FIELDS and was if given) or {error}. No moves = the one move from the body.
-export const CAL_MOVE_MAX = 12;
+export const CAL_MOVE_MAX = 12, CAL_MOVE_ASK_TEXT_MAX = 1000;
 export function calMoveRuns(b, nowMs) {
   const one = (x) => { const r = {}; for (const f of CAL_MOVE_FIELDS.concat(['was'])) if (x[f] !== undefined) r[f] = x[f]; return r; };
   const check = (r) => {
@@ -6763,11 +6763,15 @@ async function routineDbHandle(context) {
       const rs = calMoveRuns(body, Date.now());
       if (rs.error) return jsonResp({ ok: false, error: rs.error }, 400, {});
       if (hasInternalId(body.who) || hasPersonalNo(body.who)) return jsonResp({ ok: false, error: 'who: names only' }, 400, {});
+      // security review 03/12/2026: a closed 24-hour window sends the template cut at 1000 characters, and buttons go above
+      // 1024, so a long list could hide moves his one tap still runs: the whole question must fit, or it is refused
+      const askText = rs.runs.length === 1 ? calMoveAskText(rs.checks[0], body) : calMoveManyAskText(rs.checks, rs.runs, body);
+      if (askText.length > CAL_MOVE_ASK_TEXT_MAX) return jsonResp({ ok: false, error: 'the question is ' + askText.length + ' characters, over ' + CAL_MOVE_ASK_TEXT_MAX + ': fewer moves per question, a shorter subject or who' }, 400, {});
       const k = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
       const mvs = rs.runs.map((r) => { const mv = {}; for (const f of CAL_MOVE_FIELDS) mv[f] = r[f]; mv.why = body.why; return mv; });
       // one move keeps the old shape {mv}; several = {mvs}, and fastCalMove runs each (03/12/2026)
       askPending = { key: CAL_MOVE_ASK_KEY, value: JSON.stringify(Object.assign({ k, at: new Date().toISOString() }, mvs.length === 1 ? { mv: mvs[0] } : { mvs })) }; // written after the question went out (retro 27/10/2026 (c))
-      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: mvs.length === 1 ? calMoveAskText(rs.checks[0], body) : calMoveManyAskText(rs.checks, rs.runs, body), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'calmove:' + k };
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: askText, choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'calmove:' + k };
     }
     if (body.op === 'cal_invite_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'who', 'answers'].concat(CAL_INVITE_FIELDS).indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
