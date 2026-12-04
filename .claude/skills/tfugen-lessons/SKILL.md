@@ -87,12 +87,6 @@ description: Use for every task in the tfugen-safety repo, alongside tfugen-lean
 נאכף: `fresh-main.py`; handoff אחד: `handoff-root-test.py`; פריט לשיחה: `claim.sh`; שאלה שהוכרעה: `live-check.py`.
 חזר: 15 (01/12: שני op לאותו צורך משתי שיחות; לפני op: `claim.sh --files`. 28/11: שאלון על קרדיט Anthropic אחרי 400 ביומן השער, למרות DECISIONS 22/10; מיכאל: "פעם 5". לפני: 17/11, 27/10). לפני קוד מ-handoff: `get_session` על כותבת ה-handoff, פעילה = `send_message`; תפיסה במספר ה-BACKLOG; `list_migrations` לפני "קיים".
 
-**344. כלי ההעברות ב-OneDrive שלח שדה מיותר, ו-14 פעולות נכשלו (04/12/2026, PR 3316).**
-מה קרה: בסבב התיוק 3 הרצתי את `tools/folder-audit/runops.py`, שהעביר ל-`routine-db` גם את השדה `folder` מרשימת הפעולות. השרת דחה 14 העברות ב-`field not allowed`. זה בדיוק לקח (2) מסבב 2 (03/12), שנכתב רק ב-`folder-audit.md` וב-`tfugen-db`, בזמן ש-`runops2.py` כבר היה מתוקן.
-הכלל: לקח על כלי מתוקן בכלי עצמו, באותו PR, לא רק בטקסט. כלי בשני עותקים: לתקן את שניהם או למחוק את הישן.
-נאכף: `runops.py` מסנן מ-04/12/2026 את `n`, `folder` ו-`src` לפני השליחה (כמו `runops2.py`).
-חזר: 1 (03/12/2026, סבב 2, אותה שגיאה).
-
 ## לפני טענה או ממצא
 
 **170. "200" מ-Meta סומן כ"הגיע" (27/10/2026, #2046).**
