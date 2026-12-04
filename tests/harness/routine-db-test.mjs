@@ -889,11 +889,11 @@ const callIn = async (body) => {
           check('the parts of one document share one budget (DOC_TOTAL_MAX), not 20MB each', /let budget = DOC_TOTAL_MAX/.test(readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8')));
           check('entryText with a cap stops a bomb that claims a small size, and still reads a small entry', capped && small === 'abc');
         }
-        const partsOf = async (f) => { const o = {}; for (const e of readZip(new Uint8Array(readFileSync(new URL('../../f/' + f, import.meta.url))))) if (/^word\/(document|header\d*|footer\d*)\.xml$/.test(e.name)) o[e.name] = await entryText(e); return o; };
+        const partsOf = async (f) => { const o = {}; for (const e of readZip(new Uint8Array(readFileSync(new URL('../fixtures/procedures/' + f, import.meta.url))))) if (/^word\/(document|header\d*|footer\d*)\.xml$/.test(e.name)) o[e.name] = await entryText(e); return o; };
         const real = ['\u05e0\u05d5\u05d4\u05dc 08 - \u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05e1\u05de\u05db\u05d4 \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea - 19.04.2026.docx', '\u05e0\u05d5\u05d4\u05dc 35 - \u05e9\u05d9\u05e0\u05d5\u05d9\u05d9\u05dd - 12.03.2025.docx'];
         let realOk = true;
         for (const f of real) if (docMarksError(docMarks(await partsOf(f), f))) realOk = false;
-        check('docMarks: the factory\'s own procedures (f/) pass: logo, and no form number asked of a procedure', realOk);
+        check('docMarks: the factory\'s own procedures (tests/fixtures/procedures) pass: logo, and no form number asked of a procedure', realOk);
         const p8 = await partsOf(real[0]);
         const noLogo = Object.fromEntries(Object.entries(p8).map(([k, v]) => [k, v.replace(/<a:blip\b/g, '<a:x').replace(/<v:imagedata\b/g, '<v:x')]));
         check('docMarks: the same file with the logo removed is refused, and the message names the logo', /logo/.test(docMarksError(docMarks(noLogo, real[0])) || ''));
