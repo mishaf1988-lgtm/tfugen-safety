@@ -230,6 +230,16 @@ def voice_from_video(p, work, name):
     return '' if not r.returncode else 'split ' + (r.stderr.strip().splitlines() or ['failed'])[-1][:120]
 
 
+def report_line(done, stop, skipped, cap=300):
+    """Pure: the agent_report line. The reason first (04/12/2026: the line was cut at 300 after five long file names,
+    the "skipped" part never reached the log, and the failure could not be read), then what was saved, cut to fit."""
+    head = ''.join(x for x in (('נעצר: ' + stop + '. ') if stop else '', ('skipped: ' + ', '.join(skipped) + '. ') if skipped else ''))
+    head = head[:cap - 60]
+    saved = 'נשמרו %d: ' % len(done) + ', '.join(done) if done else 'נשמרו: אין'
+    line = head + saved
+    return line if len(line) <= cap else line[:cap - 3] + '...'
+
+
 def main():
     dry = '--dry' in sys.argv
     only = next((a.split('=', 1)[1].split(',') for a in sys.argv[1:] if a.startswith('--only=')), None)
@@ -306,9 +316,8 @@ def main():
             err = save_hd(out, wide_name(name))
             if err: skipped.append(t + ' wide HD: ' + err)
             else: done.append(hd_name(wide_name(name))); print('saved: ' + hd_name(wide_name(name)))
-    line = ('סרטונים שנשמרו בתיקיית המצגות: ' + (', '.join(done) or 'אין')) + ('. נעצר: ' + stop if stop else '')
-    if skipped: line += '. skipped: ' + ', '.join(skipped)
-    rdb({'op': 'agent_report', 'agent': 'deck-video', 'ok': (not stop or 'per day' in stop) and not skipped, 'line': line[:300], 'learned': 'אין'})
+    line = report_line(done, stop, skipped)
+    rdb({'op': 'agent_report', 'agent': 'deck-video', 'ok': (not stop or 'per day' in stop) and not skipped, 'line': line, 'learned': 'אין'})
     print(line)
 
 

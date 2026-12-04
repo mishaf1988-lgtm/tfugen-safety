@@ -66,6 +66,7 @@ li:before{content:"";position:absolute;right:0;top:.42em;width:.46em;height:.46e
 .warn{margin-top:26px;background:#d62828;font-size:48px;font-weight:700;padding:22px 34px;border-radius:18px;text-align:center}
 .anim{display:block;width:800px;height:auto}
 .photo{display:block;width:800px;height:540px;object-fit:cover;border-radius:18px;margin-bottom:6px} .credit{font-size:22px;color:#cfd8e3}
+.pw .photo{height:470px} .pw2 .photo{height:400px}
 .by{position:absolute;right:110px;left:110px;bottom:34px;font-size:22px;color:#cfd8e3;text-align:center}
 .num{position:absolute;left:110px;top:26px;font-size:26px;color:#cfd8e3}
 .bar{position:absolute;left:110px;right:110px;bottom:18px;height:8px;background:rgba(255,255,255,.2);border-radius:4px} .fill{margin-left:auto;height:100%;background:#ffc300;border-radius:4px}'''
@@ -152,7 +153,11 @@ def build(scenes, work, wide=False):
                 # beside a photo or a drawing the text column is about 900px wide; alone, short lines go in two columns
                 cls = wide_cls(lines, chars, bool(media))
                 ul = '<ul%s>%s</ul>' % (' class="%s"' % cls if cls else '', items)
-                body.append('<div class="row"><div class="txt">%s</div><div class="media">%s</div></div>' % (ul, media) if media else ul)
+                # a photo with a warning below the row, or a title over 40 characters (two lines at 74px): a shorter photo
+                # (04/12/2026: hazmat s15 34px, managers s17 and trustees s11 14px into the captions strip); a warning
+                # over 58 characters is two lines at 48px: shorter again (lab s2, s7, s21: 26px with the first one)
+                row = 'row' if kind != 'photo' else ('row pw2' if warn and len(warn) > 58 else ('row pw' if warn or len(title) > 40 else 'row'))
+                body.append('<div class="%s"><div class="txt">%s</div><div class="media">%s</div></div>' % (row, ul, media) if media else ul)
             else:
                 body.append(media)
                 chars += 500 if media else 0

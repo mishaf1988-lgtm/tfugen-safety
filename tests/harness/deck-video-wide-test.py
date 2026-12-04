@@ -126,5 +126,13 @@ check("upload_hd: three pieces in order, the last the rest, op od_put_video", _u
 _sent.clear(); run.sh = lambda args, **kw: (lambda r: (setattr(r, "stdout", json.dumps({"ok": False, "error": "no upload waits"})), setattr(r, "stderr", ""), r)[2])(_R())
 check("upload_hd: the first error stops it", run.upload_hd(_f, "a (HD).mp4").get("error") == "no upload waits")
 run.sh = _old; os.remove(_f)
+print("8. the report line and a photo with a warning (04/12/2026, the deck-video fault: hazmat wide skipped, reason cut off)")
+_long = ["2026-11-20 - סרטון הדרכה - תנועה בטוחה בחצר (רחב) (HD).mp4"] * 5
+_l = run.report_line(_long, "", ["hazmat wide: does not fit: s15: warn bottom 928 > 894"])
+check("the skip reason is first and whole, the line at most 300", _l.startswith("skipped: hazmat wide: does not fit: s15") and len(_l) <= 300, _l)
+check("nothing saved, a stop: the stop and 'none'", run.report_line([], "nh3: tts", []) == "נעצר: nh3: tts. נשמרו: אין")
+check("saved only: the count and the names", run.report_line(["a.mp4", "b.mp4"], "", []) == "נשמרו 2: a.mp4, b.mp4")
+_dv = open(TOOL, encoding="utf-8").read()
+check("wide: a photo scene with a warning or a two-line title gets the shorter photo (.pw)", ".pw .photo{height:470px}" in _dv and ".pw2 .photo{height:400px}" in _dv and "'row pw2' if warn and len(warn) > 58" in _dv and "'row pw' if warn or len(title) > 40" in _dv)
 print("%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
