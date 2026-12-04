@@ -67,6 +67,16 @@ export const AGENT_NAMES = { 'routine-coach': '\u05d4\u05de\u05d0\u05de\u05df \u
   'routine-inspector': '\u05d4\u05de\u05e4\u05e7\u05d7 \u05d4\u05de\u05d3\u05d5\u05de\u05d4', 'routine-inventor': '\u05d7\u05d5\u05e7\u05e8 \u05d4\u05d4\u05de\u05e6\u05d0\u05d5\u05ea', 'routine-mail-filing': '\u05ea\u05d9\u05d5\u05e7 \u05de\u05d4\u05de\u05d9\u05d9\u05dc', 'routine-nevo-versions': '\u05de\u05e2\u05e7\u05d1 \u05e0\u05d1\u05d5',
   'routine-od-scan': '\u05e1\u05e8\u05d9\u05e7\u05ea \u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', 'routine-preferences': '\u05de\u05d5\u05d3\u05dc \u05d4\u05d4\u05e2\u05d3\u05e4\u05d5\u05ea', 'routine-quality': '\u05d1\u05d5\u05d3\u05e7 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea', 'routine-quotes': '\u05de\u05e2\u05e7\u05d1 \u05d4\u05e6\u05e2\u05d5\u05ea \u05de\u05d7\u05d9\u05e8', 'routine-radar-learn': '\u05d4\u05e8\u05d3\u05d0\u05e8',
   'routine-researcher': '\u05d7\u05d5\u05e7\u05e8 \u05d4\u05e2\u05d5\u05d6\u05e8', 'routine-talk-field': '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea', 'routine-validity': '\u05d1\u05d5\u05d3\u05e7 \u05d4\u05ea\u05d5\u05e7\u05e3', 'routine-wa-assistant': '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4', 'dev': '\u05e4\u05d9\u05ea\u05d5\u05d7',
+  'retro': '\u05d4\u05e8\u05d8\u05e8\u05d5 \u05d4\u05d9\u05d5\u05de\u05d9',
+  'deep-review': '\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e7\u05d5\u05d3 \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea',
+  'staging-e2e': '\u05d1\u05d3\u05d9\u05e7\u05ea \u05d4\u05e0\u05d9\u05e1\u05d5\u05d9 \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea',
+  'mail-triage': '\u05e1\u05e8\u05d9\u05e7\u05ea \u05d4\u05de\u05d9\u05d9\u05dc\u05d9\u05dd',
+  'supplier-followup': '\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05e9\u05e0\u05ea\u05e7\u05e2\u05d5 \u05d0\u05e6\u05dc \u05e1\u05e4\u05e7',
+  'talk-publish': '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea \u05e4\u05e8\u05e1\u05d5\u05dd \u05d4\u05d4\u05d3\u05e8\u05db\u05d4',
+  'cowork-check': '\u05d4\u05d1\u05d5\u05d3\u05e7 \u05dc\u05ea\u05d5\u05e8 \u05d4\u05de\u05e9\u05d9\u05de\u05d5\u05ea',
+  'additions-log': '\u05d9\u05d5\u05de\u05df \u05d4\u05ea\u05d5\u05e1\u05e4\u05d5\u05ea',
+  'map-lights': '\u05e0\u05d5\u05e8\u05d5\u05ea \u05d4\u05de\u05e4\u05d4',
+  'savings-assistant': '\u05e2\u05d5\u05d6\u05e8 \u05d4\u05d7\u05d9\u05e1\u05db\u05d5\u05df',
   'induction': '\u05e7\u05dc\u05d9\u05d8\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9' };
 export const agentName = (a) => AGENT_NAMES[a] || String(a || '').replace(/^routine-/, '');
 
@@ -162,13 +172,14 @@ export function overdueSummary(hazards, tasks, today) {
   return { h: h.length, t: t.length, oldest };
 }
 export const overdueLine = (o) => o && (o.h || o.t) ? '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: ' + o.h + ' \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, ' + o.t + ' \u05de\u05e9\u05d9\u05de\u05d5\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.' : '';
-export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue) {
+export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent) {
   contra = urgent ? [] : (contra || []);
   const contraLine = contra.length ? '\u05e9\u05d5\u05e8\u05d4 \u05e1\u05d5\u05ea\u05e8\u05ea \u05d1\u05de\u05e1\u05d3 (\u05d4\u05de\u05e6\u05d1 \u05ea\u05e7\u05d9\u05df \u05d5\u05d4\u05d4\u05e2\u05e8\u05d4 \u05d0\u05d5\u05de\u05e8\u05ea \u05e9\u05e0\u05e4\u05e1\u05dc): ' + contra.slice(0, 3).map((n) => clip(n, 40)).join('; ') + (contra.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (contra.length - 3) : '') + '. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d5\u05dc\u05ea\u05e7\u05df.' : '';
   waiting = waiting || []; disq = disq || [];
   const waitLine = waiting.length ? '\u05de\u05d7\u05db\u05d4 \u05dc\u05ea\u05e1\u05e7\u05d9\u05e8: ' + waiting.slice(0, 3).map((x) => clip(x.n, 40) + ' (\u05e0\u05d1\u05d3\u05e7 ' + dmy(String(x.d).slice(0, 10)) + ')').join('; ') + (waiting.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (waiting.length - 3) : '') + '.' : '';
   const disqLine = disq.length ? '\u05e4\u05e1\u05d5\u05dc, \u05de\u05d7\u05db\u05d4 \u05dc\u05d4\u05d7\u05dc\u05e4\u05d4: ' + disq.slice(0, 3).map((x) => clip(x.n, 40)).join('; ') + (disq.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (disq.length - 3) : '') + '.' : '';
   if (urgent) { notes = []; weather = null; devDone = null; learnOpen = null; }
+  const quietLine = urgent ? '' : silentLine(silent);
   const wx = weatherLine(weather, today);
   failed = failed.map(agentName);
   // A worker's note goes out as written, so an internal id is cut out here (21/10/2026, hasInternalId).
@@ -192,6 +203,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
     if (disqLine) parts.push(disqLine);
     if (contraLine) parts.push(contraLine);
     if (failed.length) parts.push('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc: ' + failed.slice(0, 5).join(', ') + '.');
+    if (quietLine) parts.push(quietLine);
     if (wx && parts.length === 1) parts.push('\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.');
     const body = parts.length ? parts.join(SEP) : '\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.';
     return dev ? body.slice(0, MAX_CHARS - dev.length - SEP.length) + SEP + dev : body.slice(0, MAX_CHARS);
@@ -211,6 +223,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
     notes.forEach((x) => lines.push('- ' + agentName(x.agent) + ': ' + clip(x.text, 160)));
   }
   if (failed.length) lines.push('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc \u05d1-24 \u05d4\u05e9\u05e2\u05d5\u05ea \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d5\u05ea: ' + failed.slice(0, 5).join(', ') + '.');
+  if (quietLine) lines.push(quietLine);
   if (urgent && !lines.length) return '\u05d0\u05d9\u05df \u05e2\u05db\u05e9\u05d9\u05d5 \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05d3\u05d7\u05d5\u05e3.';
   if (urgent) return ['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3:'].concat(lines).join('\n').slice(0, MAX_CHARS);
   if (!lines.length) return '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1, \u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.' + (dev ? '\n' + dev : '');
@@ -252,6 +265,36 @@ async function promiseCas(env, change) {
 }
 const promiseList = (raw) => { let l = []; try { l = JSON.parse(raw || '[]'); } catch (e) { l = []; } return Array.isArray(l) ? l : []; };
 
+// 04/12/2026 (Michael, the n8n pages "failures go unnoticed", questionnaire: "do it: an alert for an agent that goes quiet"):
+// an agent that did not report for longer than its schedule allows is named in the morning update, like one that failed.
+// SILENT_DAYS = the longest quiet time (days) of each scheduled agent that writes agent_report, about two missed runs:
+// Sunday-Thursday agents 4.5 (covers the weekend), weekly 10, monthly 36. The key is the agent name without "routine-".
+// SILENT_ON_DEMAND = agents the server fires only for a request (no schedule): never "quiet" just because nobody asked.
+// An agent switched off on purpose is removed from the table (the sync test checks the table against the system map).
+export const SILENT_DAYS = { 'mail-filing': 4.5, 'researcher': 4.5, 'retro': 4.5, 'mail-triage': 4.5, 'quality': 4.5, 'additions-log': 4.5, 'map-lights': 4.5, 'validity': 10, 'quotes': 10, 'deep-review': 10, 'radar-learn': 10, 'inventor': 10, 'talk-field': 10, 'supplier-followup': 10, 'talk-publish': 10, 'cowork-check': 10, 'staging-e2e': 10, 'coach': 10, 'savings-assistant': 10, 'compliance': 36, 'coa': 36, 'od-scan': 36, 'nevo-versions': 36, 'factory-trends': 36, 'inspector': 36, 'preferences': 36 };
+export const SILENT_ON_DEMAND = ['dev-fire', 'worker-now', 'wa-assistant', 'wa-core'];
+const agentKey = (a) => String(a || '').replace(/^routine-/, '');
+// Pure: log = agent_log rows {agent, at}; returns [{agent, since}] oldest first. An agent with no row at all counts only when
+// the log itself reaches back further than its allowed quiet time (the log is capped, so a short log proves nothing).
+export function silentAgents(log, now) {
+  const rows = (Array.isArray(log) ? log : []).filter((x) => x && x.agent && Number.isFinite(Date.parse(x.at)));
+  const last = {};
+  rows.forEach((x) => { const k = agentKey(x.agent), t = Date.parse(x.at); if (!(k in last) || t > last[k]) last[k] = t; });
+  const oldest = rows.length ? Math.min.apply(null, rows.map((x) => Date.parse(x.at))) : null;
+  const out = [];
+  Object.keys(SILENT_DAYS).forEach((k) => {
+    const limit = SILENT_DAYS[k] * 86400000;
+    const t = k in last ? last[k] : oldest;
+    if (t !== null && now.getTime() - t > limit) out.push({ agent: k, since: new Date(t).toISOString() });
+  });
+  return out.sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
+}
+// "Agents that went quiet: name (since DD/MM/YYYY), ...". At most 3 names; empty list = no line.
+export function silentLine(list) {
+  if (!Array.isArray(list) || !list.length) return '';
+  const part = list.slice(0, 3).map((x) => agentName(x.agent) + ' (\u05de\u05d0\u05d6 ' + dmy(ilDay(new Date(x.since))) + ')').join(', ');
+  return (list.length > 1 ? '\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05e9\u05e9\u05d5\u05ea\u05e7\u05d9\u05dd: ' : '\u05e1\u05d5\u05db\u05df \u05e9\u05e9\u05d5\u05ea\u05e7: ') + part + (list.length > 3 ? ' \u05d5\u05e2\u05d5\u05d3 ' + (list.length - 3) : '') + '.';
+}
 export async function gather(env, now) {
   const today = ilDay(now);
   const week = ilDay(new Date(now.getTime() + 7 * 86400000));
@@ -288,7 +331,9 @@ export async function gather(env, now) {
       sb(env, 'tasks?select=due&status=in.(' + ['\u05e4\u05ea\u05d5\u05d7', '\u05d1\u05d4\u05ea\u05e7\u05d3\u05de\u05d5\u05ea'].map(encodeURIComponent).join(',') + ')&due=lt.' + today + '&limit=500')]);
     overdue = overdueSummary(hz, tk, today);
   } catch (e) { overdue = null; }
-  return { today, items, waiting, disq, contra, failed, notes, weather, devDone, learnOpen, overdue };
+  let silent = [];
+  try { silent = silentAgents(log, now); } catch (e) { silent = []; }
+  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue };
 }
 // Pure: requests in dev_inbox closed (done_at) on the Israel day before today. A Sunday counts Saturday only.
 export function devClosedYesterday(list, today) {
@@ -829,7 +874,7 @@ export async function run(env, now, body) {
   const open = await ownerWindowOpen(env, sbFrom(env), now.getTime());
   // 06/11/2026 (weekend quiet, _wa.js weekendHold): what was kept on Friday and Saturday comes with this update
   const wk = await weekendStep(env);
-  const brief = buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue);
+  const brief = buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent);
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total };
