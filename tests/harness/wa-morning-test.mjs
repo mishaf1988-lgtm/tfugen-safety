@@ -1,6 +1,6 @@
 // The morning update on WhatsApp from the server (20/10/2026): pg_cron calls /api/wa-morning twice,
 // only the call on 07:xx in Israel on Sunday-Thursday sends, once a day, to Michael's number only.
-import { listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY } from './_build/wa-morning.mjs';
+import { silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY } from './_build/wa-morning.mjs';
 import { OD_ROOT } from './_build/routine-db.mjs';
 import fs from 'fs';
 import { stateMock } from './lib/state-mock.mjs';
@@ -341,6 +341,7 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     { agent: 'routine-quotes', ok: true, at: '2020-01-01T00:00:00Z', for_michael: 'ישן' }]));
   let j = await call({ dry: true });
   check('dry: the text, nothing sent', j.dry && !metas.length && /מלגזה, מחסן/.test(j.text) && /\u05d1\u05d5\u05d3\u05e7 \u05d4\u05ea\u05d5\u05e7\u05e3/.test(j.text) && !/old/.test(j.text) && !/\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4/.test(j.text) && /\u05d8\u05d9\u05d5\u05d8\u05d4 \u05de\u05d5\u05db\u05e0\u05d4/.test(j.text) && !/\u05d9\u05e9\u05df/.test(j.text), j);
+  check('dry: the quiet agents (the log reaches back to 2020) are in the text', /\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05e9\u05e9\u05d5\u05ea\u05e7\u05d9\u05dd: /.test(j.text), j.text);
   j = await call({ force: true });
   check('force: sent to Michael only, the day marked, logged', j.sent && metas.length === 1 && metas[0].to === OWNER && metas[0].type === 'template' && j.via === 'template' && state[LAST_KEY] === ilDay(new Date()) && logs.some((l) => l.event_type === 'assistant' && l.payload.kind === 'morning' && l.payload.wamid === 'wamid.M'), { j, state, logs });
   let n = metas.length;
@@ -589,6 +590,40 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('overdue: the line is in the full update and in the compact one', buildBrief([], [], '2026-11-27', false, [], null, null, null, false, [], [], [], o).includes(line) && buildBrief([], [], '2026-11-27', true, [], null, null, null, false, [], [], [], o).includes(line), line);
     check('overdue: not in the urgent answer', !buildBrief([], [], '2026-11-27', false, [], null, null, null, true, [], [], [], o).includes(line));
     check('overdue: only keyboard characters (no long dash)', !/[\u2014\u2013]/.test(line));
+  }
+  { // 04/12/2026: an agent that did not report for longer than its schedule allows is named in the update (once a day: the update itself is sent once)
+    const now = new Date('2026-12-06T05:00:00Z'), D = (n) => new Date(now.getTime() - n * 86400000).toISOString();
+    const base = Object.keys(SILENT_DAYS).map((k) => ({ agent: 'routine-' + k, ok: true, at: D(1) }));
+    check('silent: everyone reported yesterday = nobody quiet', silentAgents(base, now).length === 0);
+    const quiet = base.filter((x) => x.agent !== 'routine-quality').concat([{ agent: 'routine-quality', ok: true, at: D(6) }]);
+    let q = silentAgents(quiet, now);
+    check('silent: a Sunday-Thursday agent quiet 6 days is named, with its last report', q.length === 1 && q[0].agent === 'quality' && q[0].since === D(6), q);
+    check('silent: the same agent quiet 4 days (a weekend and a missed run) is not named yet', silentAgents(base.filter((x) => x.agent !== 'routine-quality').concat([{ agent: 'routine-quality', ok: true, at: D(4) }]), now).length === 0);
+    const weekly = base.filter((x) => x.agent !== 'routine-quotes').concat([{ agent: 'routine-quotes', ok: true, at: D(9) }]);
+    check('silent: a weekly agent quiet 9 days is fine, 11 is quiet', silentAgents(weekly, now).length === 0 && silentAgents(weekly.filter((x) => x.agent !== 'routine-quotes').concat([{ agent: 'routine-quotes', ok: true, at: D(11) }]), now).length === 1);
+    const mon = base.filter((x) => x.agent !== 'routine-compliance').concat([{ agent: 'routine-compliance', ok: true, at: D(40) }]);
+    check('silent: a monthly agent quiet 40 days is named', silentAgents(mon, now).map((x) => x.agent).join() === 'compliance');
+    check('silent: a failed last report is the failed list job, not quiet (reported 1 day ago)', silentAgents(base.map((x) => (x.agent === 'routine-quality' ? Object.assign({}, x, { ok: false }) : x)), now).length === 0);
+    check('silent: the name with and without "routine-" is the same agent', silentAgents(base.filter((x) => x.agent !== 'routine-quality').concat([{ agent: 'quality', ok: true, at: D(1) }]), now).length === 0);
+    check('silent: no row at all and a short log = unknown, not quiet', silentAgents([{ agent: 'routine-quality', ok: true, at: D(1) }], now).length === 0);
+    const long = silentAgents([{ agent: 'routine-quality', ok: true, at: D(1) }, { agent: 'routine-old', ok: true, at: D(50) }], now);
+    check('silent: no row at all but the log reaches back 50 days = quiet since the log start', long.length === Object.keys(SILENT_DAYS).length - 1 && long[0].since === D(50), long.length);
+    check('silent: on-demand agents (worker-now, dev-fire) are never quiet', SILENT_ON_DEMAND.every((k) => !(k in SILENT_DAYS)) && !silentAgents(base, now).some((x) => SILENT_ON_DEMAND.includes(x.agent)));
+    check('silent: bad input does not throw', silentAgents(null, now).length === 0 && silentAgents([null, { agent: 'x', at: 'bad' }], now).length === 0);
+    const line = silentLine([{ agent: 'quality', since: D(6) }, { agent: 'routine-quotes', since: D(11) }, { agent: 'routine-coa', since: D(12) }, { agent: 'routine-inspector', since: D(13) }]);
+    check('silent: the line names 3 agents with DD/MM/YYYY and counts the rest', /^\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05e9\u05e9\u05d5\u05ea\u05e7\u05d9\u05dd: /.test(line) && (line.match(/\d{2}\/\d{2}\/\d{4}/g) || []).length === 3 && /\u05d5\u05e2\u05d5\u05d3 1\.$/.test(line), line);
+    check('silent: one agent = singular, nothing = no line', /^\u05e1\u05d5\u05db\u05df \u05e9\u05e9\u05d5\u05ea\u05e7: /.test(silentLine([{ agent: 'quality', since: D(6) }])) && silentLine([]) === '');
+    check('silent: only keyboard characters (no long dash)', !/[\u2014\u2013]/.test(line));
+    const sl = [{ agent: 'quality', since: D(6) }], one = silentLine(sl);
+    check('silent: the line is in the full update and in the compact one, after the failed line', buildBrief([], ['routine-coa'], '2026-12-06', false, [], null, null, null, false, [], [], [], null, sl).split('\n').join('|').includes(one) && buildBrief([], [], '2026-12-06', true, [], null, null, null, false, [], [], [], null, sl).includes(one));
+    check('silent: not in the urgent answer', !buildBrief([], [], '2026-12-06', false, [], null, null, null, true, [], [], [], null, sl).includes(one));
+    check('silent: without it the update is as before', !buildBrief([], [], '2026-12-06', false, [], null, null, null, false, [], [], [], null, []).includes('\u05e9\u05e9\u05d5\u05ea\u05e7'));
+    // sync with the system map: every scheduled agent that writes agent_report is in the table (or is on demand, or off on purpose)
+    const nodes = JSON.parse(fs.readFileSync(new URL('../../project-files/system-map/data.json', import.meta.url), 'utf8')).nodes;
+    const missing = nodes.filter((n) => n.zone !== 'assistant' && n.reports === true && n.key && !/\*\*\u05db\u05d1\u05d5\u05d9/.test(n.name) && !(n.key in SILENT_DAYS) && !SILENT_ON_DEMAND.includes(n.key)).map((n) => n.key);
+    check('silent: every reporting agent in the system map is in SILENT_DAYS or SILENT_ON_DEMAND', missing.length === 0, missing);
+    const extra = Object.keys(SILENT_DAYS).filter((k) => !nodes.some((n) => n.key === k));
+    check('silent: nothing in SILENT_DAYS is missing from the system map', extra.length === 0, extra);
   }
   console.log('\nwa-morning-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
