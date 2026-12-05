@@ -125,6 +125,16 @@ _u = run.upload_hd(_f, "a (HD).mp4")
 check("upload_hd: three pieces in order, the last the rest, op od_put_video", _u.get("done") and [s[:2] for s in _sent] == [(0, run.HD_CHUNK), (run.HD_CHUNK, run.HD_CHUNK), (2 * run.HD_CHUNK, 5)] and all(s[2] == _n and s[3] == "a (HD).mp4" and s[4] == "od_put_video" for s in _sent), _sent)
 _sent.clear(); run.sh = lambda args, **kw: (lambda r: (setattr(r, "stdout", json.dumps({"ok": False, "error": "no upload waits"})), setattr(r, "stderr", ""), r)[2])(_R())
 check("upload_hd: the first error stops it", run.upload_hd(_f, "a (HD).mp4").get("error") == "no upload waits")
+_sent.clear(); _bad = [2]; _ts = []
+def _sh2(args, **kw):
+    if _bad[0]: _bad[0] -= 1; r = _R(); r.stdout = "error code: 1102"; r.stderr = ""; return r
+    return _sh(args, **kw)
+run.sh = _sh2; _osl = run.time.sleep; run.time.sleep = _ts.append
+_u = run.upload_hd(_f, "a (HD).mp4")
+check("upload_hd: a piece the server never answered (1102, not JSON) is sent again, twice at most (05/12/2026)", _u.get("done") and [s[0] for s in _sent] == [0, run.HD_CHUNK, 2 * run.HD_CHUNK] and _ts == [15, 15], (_sent, _ts))
+_sent.clear(); _bad[0] = 3; _ts.clear()
+check("upload_hd: a third answer that is not JSON stops it with the server's text", run.upload_hd(_f, "a (HD).mp4").get("error") == "error code: 1102" and _ts == [15, 15] and not _sent, _ts)
+run.time.sleep = _osl
 run.sh = _old; os.remove(_f)
 print("8. the report line and a photo with a warning (04/12/2026, the deck-video fault: hazmat wide skipped, reason cut off)")
 _long = ["2026-11-20 - סרטון הדרכה - תנועה בטוחה בחצר (רחב) (HD).mp4"] * 5

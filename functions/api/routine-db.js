@@ -971,8 +971,10 @@ export function odVidCheck(b) {
   if (!Number.isInteger(size) || size < 1 || size > TALK_VID_MAX) return { error: 'size 1-' + TALK_VID_MAX };
   if (!Number.isInteger(offset) || offset < 0 || offset >= size || offset % OD_VID_CHUNK) return { error: 'bad offset: a multiple of ' + OD_VID_CHUNK + ' under size' };
   if (String(b.b64 || '').length > Math.ceil(OD_VID_CHUNK / 3) * 4 + 4) return { error: 'piece over ' + OD_VID_CHUNK };
+  // a plain loop into one buffer (05/12/2026: Uint8Array.from with a callback per character, over 6.5 million characters,
+  // was the heaviest part of the request, and Cloudflare stopped one piece with "error code: 1102", resource limit)
   let bytes;
-  try { bytes = Uint8Array.from(atob(String(b.b64 || '')), (ch) => ch.charCodeAt(0)); } catch (e) { return { error: 'bad b64' }; }
+  try { const bin = atob(String(b.b64 || '')); bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); } catch (e) { return { error: 'bad b64' }; }
   if (bytes.length !== Math.min(OD_VID_CHUNK, size - offset)) return { error: 'piece size ' + bytes.length + ', expected ' + Math.min(OD_VID_CHUNK, size - offset) };
   if (offset === 0 && String.fromCharCode(...bytes.slice(4, 8)) !== 'ftyp') return { error: 'not an mp4 file' };
   return { name, size, offset, bytes };

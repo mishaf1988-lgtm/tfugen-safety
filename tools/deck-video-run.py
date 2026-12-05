@@ -142,7 +142,7 @@ def upload_hd(path, name):
     """od_put_video piece by piece (the server keeps the upload session); {ok, done} or the first error."""
     data = open(path, 'rb').read()
     os.makedirs(W, exist_ok=True)
-    off, r = 0, {'ok': False, 'error': 'empty'}
+    off, r, tries = 0, {'ok': False, 'error': 'empty'}, 0
     while off < len(data):
         body = {'op': 'od_put_video', 'agent': 'deck-video', 'why': 'עותק HD לדף העובדים, מיכאל: האיכות לא טובה, 30/11/2026',
                 'name': name, 'size': len(data), 'offset': off, 'b64': base64.b64encode(data[off:off + HD_CHUNK]).decode()}
@@ -151,7 +151,14 @@ def upload_hd(path, name):
                 '-H', 'x-routine-key: ' + os.environ.get('ROUTINE_KEY', ''), '-H', 'content-type: application/json', '--data', '@' + f])
         os.remove(f)
         try: r = json.loads(x.stdout)
-        except Exception: return {'ok': False, 'error': (x.stdout or x.stderr)[:200]}
+        except Exception:
+            # not JSON = the server never answered this piece (05/12/2026: "error code: 1102", Cloudflare stopped the
+            # Worker on its resource limit, and machines HD was skipped): the session still waits for this offset, so
+            # the same piece is sent again, at most twice, 15 seconds apart
+            tries += 1
+            if tries <= 2: time.sleep(15); continue
+            return {'ok': False, 'error': (x.stdout or x.stderr)[:200]}
+        tries = 0
         if not r.get('ok'): return r
         off = r.get('next') if not r.get('done') else len(data)
     return r
