@@ -2413,6 +2413,16 @@ export function quotaMode(util, resetsAt, nowMs) {
   const mode = u >= 0.85 || u > elapsed + 0.15 ? 'save' : 'normal';
   return { at: new Date(nowMs).toISOString(), util: Math.round(u * 100) / 100, elapsed, resets: new Date(r * 1000).toISOString(), mode, dry: new Date(nowMs).toISOString().slice(0, 10) < QUOTA_DRY_UNTIL };
 }
+// 05/12/2026 (the inspector, dev-20261205062421-t3nf): a save measured on Thursday stayed save after the weekly reset
+// on Saturday 07:00 until the next morning measurement, and an agent that is not urgent would skip a window already over.
+// state_get passes the row through quotaLive: resets in the past = mode normal, with was "save" and reset true.
+export function quotaLive(raw, nowMs) {
+  let v = raw; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { return raw; } }
+  if (!v || typeof v !== 'object' || v.mode !== 'save') return raw;
+  const r = Date.parse(v.resets || '');
+  if (!(r > 0) || r > nowMs) return raw;
+  return JSON.stringify({ ...v, mode: 'normal', was: 'save', reset: true });
+}
 // 29/10/2026 (Michael: "all the usage from the other account to here", "one click"): one key. A Routine reads it first
 // and stops with one line while `until` (Israel date, the day it comes back at 00:00) is in the future.
 export const PAUSE_KEY = 'agents_pause', PAUSE_MAX_DAYS = 21;
@@ -4417,7 +4427,9 @@ async function routineDbHandle(context) {
     if (body.op === 'state_get') {
       const keys = (Array.isArray(body.keys) ? body.keys : [body.key]).filter((x) => STATE_READ.indexOf(x) >= 0);
       if (!keys.length) return jsonResp({ ok: false, error: 'key not allowed' }, 400, {});
-      return jsonResp({ ok: true, rows: await stateRead(keys) }, 200, {});
+      const rows = await stateRead(keys), nowQ = Date.now();
+      if (Array.isArray(rows)) for (const x of rows) if (x && x.key === QUOTA_KEY) x.value = quotaLive(x.value, nowQ);
+      return jsonResp({ ok: true, rows }, 200, {});
     }
     if (body.op === 'state_set') {
       if (STATE_WRITE.indexOf(body.key) < 0) return jsonResp({ ok: false, error: 'key not allowed' }, 400, {});
