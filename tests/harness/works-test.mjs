@@ -290,7 +290,8 @@ check('with the thresholds on: O2 15 / LEL 12 / CO 30 are red, 20.9 / 0 / 2 are 
   check('no work alone ticked + one worker: blocked', hasGate(assess(LONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '12:00' }), /יחיד/));
   check('no work alone ticked + no worker listed: blocked', assess(LONE, ['rof'], { wkr: '', ts: '08:00', te: '12:00' }).gate.length === 1);
   check('no work alone ticked + two workers (comma, newline): not blocked', assess(LONE, ['rof'], { wkr: 'נחום, דני', ts: '08:00', te: '12:00' }).gate.length === 0 && assess(LONE, ['rof'], { wkr: 'נחום\nדני', ts: '08:00', te: '12:00' }).gate.length === 0);
-  check('two workers joined by vav or ampersand: not blocked (retro 06/12/2026)', ['נחום ודני', 'נחום ו דני', 'נחום & דני'].every((n) => assess(LONE, ['rof'], { wkr: n, ts: '08:00', te: '12:00' }).gate.length === 0) && workerCount('נחום') === 1);
+  check('two workers joined by vav or ampersand: not blocked (retro 06/12/2026)', ['נחום ו דני', 'נחום & דני'].every((n) => assess(LONE, ['rof'], { wkr: n, ts: '08:00', te: '12:00' }).gate.length === 0) && workerCount('נחום') === 1);
+  check('a single name that starts with vav stays one worker, so the gate still blocks (challenger 06/12/2026)', ['אבי ויקטור כהן', 'אבי ורד', 'אבי בן ויקטור'].every((n) => workerCount(n) === 1));
   check('one worker without the tick: not blocked', assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '12:00' }).gate.length === 0);
   check('the same name twice is one worker', assess(LONE, ['rof'], { wkr: 'נחום, נחום', ts: '08:00', te: '12:00' }).gate.length === 1);
   check('no hours: blocked (start or end missing)', assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '', te: '' }).gate.length === 1 && assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '' }).gate.length === 1);
