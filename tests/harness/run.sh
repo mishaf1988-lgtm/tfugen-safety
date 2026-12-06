@@ -70,6 +70,7 @@ for f in trustee-log ms-auth trustee-notify mail-inbox close-hazard hazard-file 
 done
 # _site.js (17/10/2026): the factory's names and addresses, imported by _shared and the root modules
 cp ../../functions/_aigw.js _build/_aigw.mjs; sed -i -e "s#'\.\./_aigw\.js'#'./_aigw.mjs'#" -e "s#'\./_aigw\.js'#'./_aigw.mjs'#" _build/*.mjs  # AI Gateway helper (27/11/2026): every copy imports it
+cp ../../functions/_today.js _build/_today.mjs; sed -i -e "s#'\.\./_today\.js'#'./_today.mjs'#" -e "s#'\./_today\.js'#'./_today.mjs'#" _build/*.mjs; sed -i "s#'./_wa.js'#'./_wa.mjs'#" _build/_today.mjs  # the today tab's lines (06/12/2026)
 cp ../../functions/_site.js _build/_site.mjs; cp ../../functions/_site.js _build/_site.js  # also for tests that copy _shared.js into _build themselves
 # /chat (24/10/2026): the page itself, at the root of functions/
 sed "s#'./api/talk.js'#'./talk.mjs'#" ../../functions/chat.js > _build/chat-page.mjs

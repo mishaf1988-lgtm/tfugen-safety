@@ -1921,6 +1921,21 @@ const callIn = async (body) => {
       check('item_card on a supplier: "before" with the last events and the next step says to open with "בפעם הקודמת:"; not a supplier = no "before" (the trial is suppliers only)', rv.json.ok && Array.isArray(rv.json.before) && rv.json.before.length === 3 && rv.json.before[0].kind === 'promise' && /בפעם הקודמת/.test(rv.json.next)
         && rn.json.ok && rn.json.before === undefined && !/בפעם/.test(rn.json.next), { v: rv.json.before, n: rn.json.before });
     }
+    { // 06/12/2026 (the today tab of /chat): waiting_add / waiting_done, one shared row server_state.waiting; only the record changes
+      const keepW = { ...state }; state.waiting = '[]';
+      const ttl = '\u05d4\u05d0\u05dd \u05dc\u05ea\u05d9\u05d9\u05e7 \u05d0\u05ea \u05d8\u05e4\u05e1\u05d9 \u05d4\u05e7\u05dc\u05d9\u05d8\u05d4';
+      let w1, w2, wd, wb, wk, wr; try {
+        w1 = await call({ op: 'waiting_add', agent: 'mail-filing', kind: 'decision', title: ttl, ref: 'hr-1' });
+        w2 = await call({ op: 'waiting_add', agent: 'mail-filing', kind: 'decision', title: ttl, ref: 'hr-1' });
+        wb = await call({ op: 'waiting_add', agent: 'mail-filing', kind: 'delete-all', title: ttl });
+        wk = await call({ op: 'waiting_add', agent: 'mail-filing', kind: 'approval', title: ttl + ' 2' });
+        wd = await call({ op: 'waiting_done', id: w1.json.id, agent: 'mail-filing', note: 'ok' });
+        wr = JSON.parse(state.waiting);
+      } finally { state = keepW; }
+      check('waiting_add: a line with an id; the same ref again = the same line (dup), nothing doubled', w1.json.ok && /^w-/.test(w1.json.id) && w2.json.ok && w2.json.dup === true && w2.json.id === w1.json.id && wr.length === 2, { w1: w1.json, w2: w2.json, n: wr.length });
+      check('waiting_add: a bad kind is refused with 400', wb.status === 400 && wb.json.ok === false, wb.json);
+      check('waiting_done: the agent closes its line (an approval line too), the record keeps who and when', wd.json.ok && wr[0].state === 'done' && wr[0].by === 'mail-filing' && !!wr[0].done_at && wk.json.ok, { wd: wd.json, wr });
+    }
     { // 27/10/2026 (Michael: "I asked not to write the quote validity"): refused in wa_me and in a draft
       const V1 = '\u05e0\u05d2\u05d1 \u05d0\u05e7\u05d5\u05dc\u05d5\u05d2\u05d9\u05d4 (\u05d4\u05e6\u05e2\u05d4 \u05de\u05e2\u05d5\u05d3\u05db\u05e0\u05ea, \u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 29/10/2026): 23,500 \u05e9"\u05d7', V2 = '\u05d0\u05d1\u05e7\u05e9 \u05d4\u05d7\u05dc\u05d8\u05d4 \u05e2\u05d3 \u05d7\u05de\u05d9\u05e9\u05d9, \u05db\u05d9 \u05d6\u05d4 \u05de\u05d5\u05e2\u05d3 \u05d4\u05ea\u05d5\u05e7\u05e3 \u05e9\u05dc \u05d4\u05d4\u05e6\u05e2\u05d4.', OK = '\u05e0\u05d2\u05d1 \u05d0\u05e7\u05d5\u05dc\u05d5\u05d2\u05d9\u05d4: 23,500 \u05e9"\u05d7, \u05d5\u05e2\u05d5\u05d3 190 \u05e9"\u05d7 \u05dc\u05d8\u05d5\u05df \u05d1\u05d5\u05e6\u05d4.';
       check('quote validity: "the quote is valid until", "by Thursday, the validity date" are caught; a certificate valid until and a plain quote line are not', mentionsQuoteValidity(V1) && mentionsQuoteValidity(V2) && !mentionsQuoteValidity(OK) && !mentionsQuoteValidity('\u05ea\u05e2\u05d5\u05d3\u05ea \u05d4\u05db\u05d9\u05d5\u05dc \u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 04/2027.'));

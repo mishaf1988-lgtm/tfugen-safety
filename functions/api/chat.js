@@ -15,6 +15,9 @@ import { OD_ROOT, CHAT_DIR, UP_MAX, upKind } from './routine-db.js';
 import { ttsUpstream, sayParts, speechText } from './talk.js';
 import { vapidKeys, pushSubOk, pushSave, sendPush, pushPayload } from '../_push.js';
 import { domainLine } from '../_domains.js';
+import { WAITING_KEY, todayBuild, waitingClose } from '../_today.js';
+import { PROMISE_KEY, promiseDone } from '../_wa.js';
+import { stateCas } from '../_cas.js';
 
 export const CHAT_MAX = 2000, CHAT_ROWS = 100;
 const FIRE_MS = 20000;
@@ -146,6 +149,16 @@ export async function onRequest(context) {
     const st = await sendPush(env, sb, pushPayload('\u05d4\u05ea\u05e8\u05d0\u05d5\u05ea \u05e4\u05d5\u05e2\u05dc\u05d5\u05ea. \u05db\u05da \u05ea\u05d2\u05d9\u05e2 \u05ea\u05e9\u05d5\u05d1\u05d4 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8, \u05d2\u05dd \u05db\u05e9\u05d4\u05e6\u0027\u05d0\u05d8 \u05e1\u05d2\u05d5\u05e8.'), keys);
     return jsonResp({ ok: st === 201 || st === 200, test: st }, 200, cors);
   }
+  // ?today=1 (06/12/2026): the "today" tab, three areas in one read: what waits for Michael, the agents of the last 24 hours, what is next.
+  if (request.method === 'GET' && u.searchParams.get('today') === '1') {
+    const since = new Date(Date.now() - 24 * 3600000).toISOString();
+    const [st, ag] = await Promise.all([
+      fetch(url + '/rest/v1/server_state?key=in.(' + WAITING_KEY + ',' + PROMISE_KEY + ')&select=key,value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null),
+      fetch(url + '/rest/v1/notifications_log?select=payload&event_type=eq.agent_report&ts=gt.' + encodeURIComponent(since) + '&order=ts.desc&limit=400', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null)]);
+    if (!st || !ag) return jsonResp({ ok: false, error: 'read failed' }, 200, cors);
+    const val = (k) => { const r = st.find((x) => x && x.key === k); return r ? r.value : '[]'; };
+    return jsonResp(Object.assign({ ok: true, now: new Date().toISOString() }, todayBuild(val(WAITING_KEY), val(PROMISE_KEY), ag.map((x) => x && x.payload).filter(Boolean), Date.now())), 200, cors);
+  }
   if (request.method === 'GET') {
     const r = await fetch(url + '/rest/v1/notifications_log?select=id,ts,event_type,channel,text:payload->>text,via:payload->>via,kind:payload->>kind,file:payload->>file,name:payload->>name,choices:payload->choices&event_type=in.(owner_in,assistant,wa_out)'
       + '&channel=in.(whatsapp,whatsapp_error,office,chat)&order=ts.desc&limit=' + CHAT_ROWS, { headers: h, signal: tmo(SB_TIMEOUT_MS) }).catch(() => null);
@@ -155,6 +168,26 @@ export async function onRequest(context) {
     return jsonResp({ ok: true, rows }, 200, cors);
   }
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
+  // ?act=1 {id, state}: a tap on a line of the "today" tab. It only RECORDS: the line (or the open promise) is closed, nothing is sent, deleted
+  // or written anywhere else; an approval-kind line is refused (the chat opens instead). Logged as event today_act (not a chat line), so there is a trail.
+  if (u.searchParams.get('act') === '1') {
+    let ab = {}; try { ab = await request.json(); } catch (e) { ab = {}; }
+    const id = String(ab.id || ''), state = ab.state === 'dismissed' ? 'dismissed' : 'done', now = new Date().toISOString();
+    if (!/^[wp]-[0-9a-z-]{6,40}$/.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, cors);
+    let r = null, cas;
+    try { cas = await stateCas(url, h, id[0] === 'p' ? PROMISE_KEY : WAITING_KEY, (raw) => {
+      r = id[0] === 'p' ? promiseDone(raw, { id }, state === 'done' ? '\u05e1\u05d5\u05de\u05df \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4' : '\u05dc\u05d0 \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9', now)
+        : waitingClose(raw, id, state, now, 'michael');
+      return (r.error || (r.closed !== undefined && (!r.closed || (Array.isArray(r.closed) && !r.closed.length)))) ? { write: false } : { value: JSON.stringify(r.list) };
+    }, () => tmo(SB_TIMEOUT_MS)); } catch (e) { return jsonResp({ ok: false, error: 'read failed' }, 200, cors); }
+    if (r && r.error) return jsonResp({ ok: false, error: r.error }, r.error === 'chat only' ? 403 : 400, cors);
+    if (r && (r.closed === null || (Array.isArray(r.closed) && !r.closed.length))) return jsonResp({ ok: true, already: true }, 200, cors);
+    if (!cas.written) return jsonResp({ ok: false, error: cas.conflict ? 'write conflict, try again' : 'write ' + cas.status }, 200, cors);
+    await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_TIMEOUT_MS),
+      body: JSON.stringify([{ id: 'ac' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: now, event_type: 'today_act', channel: 'chat',
+        payload: { title: 'today ' + state + ' ' + id, text: 'today ' + state + ' ' + id } }]) }).catch(() => null);
+    return jsonResp({ ok: true }, 200, cors);
+  }
   if (u.searchParams.get('up') === '1') {
     const buf = new Uint8Array(await request.arrayBuffer().catch(() => new ArrayBuffer(0)));
     const k = upKind(buf);
