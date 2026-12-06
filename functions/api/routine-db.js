@@ -1448,7 +1448,7 @@ export function equipFolderMatch(eq, folders) {
   for (const f of (Array.isArray(folders) ? folders : [])) {
     if (!f || !f.name) continue;
     const fn = norm(f.name), tk = tokens(f.name);
-    const hits = rows.filter((x) => x.keys.some((k) => fn.indexOf(k) >= 0) || tk.some((t) => x.hay.indexOf(t) >= 0));
+    const hits = rows.filter((x) => x.keys.some((k) => fn.indexOf(k) >= 0) || tk.some((t) => x.keys.some((k) => k === t || (t.length >= 5 && (k.endsWith(t) || k.startsWith(t))))));
     const path = (f.cat ? f.cat + '/' : '') + f.name;
     if (!hits.length) { out.push({ path, tokens: tk.slice(0, 4) }); continue; }
     for (const x of hits) { if (!hint.has(x.r.id)) hint.set(x.r.id, []); hint.get(x.r.id).push(path); }
