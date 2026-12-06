@@ -455,6 +455,10 @@ check('a manager gets this week\'s link', ap.st === 200 && ap.j.friday === FRI &
 check('...which opens the page', (await open(ap.j.url)).st === 200);
 check('a viewer is refused (403)', (await app({ op: 'link' }, 'viewer')).st === 403);
 check('no sign-in: 401', (await app({ op: 'link' })).st === 401);
+{ const NOW0 = NOW; NOW = Date.parse('2026-11-07T08:00:00Z');  // Saturday: this week's link already points to the next Friday
+  const nx = await app({ op: 'link' }, 'good'), ls = await app({ op: 'link', week: 'last' }, 'good');
+  check('week last (06/12/2026): the Friday that passed, on Saturday too; the plain link is the next Friday', ls.st === 200 && ls.j.friday === '2026-11-06' && nx.j.friday === '2026-11-13', [ls.j, nx.j]);
+  NOW = NOW0; }
 
 console.log('\n11. the clock: Wednesday mail, Thursday reminder, Sunday "not closed"');
 const deps = { accessToken: async () => ({ token: 'gt' }), sendMailTo: async (t, to, cc, subj, html) => { db.mails.push({ to, cc, subj, html }); return true; } };
@@ -494,6 +498,10 @@ db.ptw = { 'wk-2026-11-06-1': { id: 'wk-2026-11-06-1', desc: 'ריתוך בחד�
   'wk-2026-11-06-2': { id: 'wk-2026-11-06-2', desc: 'נסגר', s: S_CLOSED, safety: '' }, 'wk-2026-11-06-3': { id: 'wk-2026-11-06-3', desc: 'לא אושר', s: S_PEND, safety: '' } };
 const so = await worksTick(ENV, SUN8, deps);
 check('Sunday 08:00: one WhatsApp on the approved permit not closed (not the closed, not the pending), lock named, even with the mail off', so && so.open === 1 && db.wa.length === 1 && /שעוד לא נסגרו: 1/.test(waText(db.wa[0])) && /נעילה עוד פתוחה/.test(waText(db.wa[0])), [so, db.wa.map(waText)]);
+{ // 06/12/2026 (Michael: the Sunday link opened the app, where nothing closes): the signed link of that Friday, valid on Sunday
+  const u = (/https:[^\s"]+\/api\/works\?k=[^\s"\\]+/.exec(waText(db.wa[0])) || [''])[0], k = decodeURIComponent(u.split('k=')[1] || '');
+  const t = await readWorksToken(ENV, k, SUN8.getTime() + 6 * 86400000);
+  check('Sunday: the message carries the signed link of last Friday (not the app screen), still open 6 days later', !!u && t.id === '2026-11-06' && !/#ptw/.test(waText(db.wa[0])), [u, t]); }
 await worksTick(ENV, new Date(SUN8.getTime() + 5 * 60000), deps);
 check('...once', db.wa.length === 1);
 resetDb(); db.state.works_mail_on = 'true'; db.state.works_mail_to = JSON.stringify({ to: ['coord@tapugan.co.il'], cc: [] }); db.state.works_mail_last = FRI;

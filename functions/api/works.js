@@ -15,7 +15,7 @@
 //   POST op=file      one attachment (PDF / JPG / PNG by its bytes, never by its name) to a saved work, until it is closed.
 //   POST op=close     the supervisor closes an approved permit: "finished, place clean and safe", end time, the
 //                     30-minute check of hot work; refused while a lock is still open.
-//   POST (json)       a signed-in manager / admin: {op:'link'} this week's link; {op:'files', id} a work's attachments
+//   POST (json)       a signed-in manager / admin: {op:'link'} this week's link ({week:'last'}: the Friday that passed); {op:'files', id} a work's attachments
 //                     as links that open for an hour.
 //
 // The token: works-link:v1, id = the Friday (YYYY-MM-DD), WORKS_TTL_DAYS. The token is the only gate of the page,
@@ -410,11 +410,14 @@ export function submitText(friday, works, again) {
 }
 export const remindText = (friday) => '\u05e2\u05d3 \u05e2\u05db\u05e9\u05d9\u05d5 \u05dc\u05d0 \u05d4\u05ea\u05e7\u05d1\u05dc\u05d4 \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05dc\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday)
   + ' \u05de\u05d4\u05d0\u05d7\u05d6\u05e7\u05d4. \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc\u05d9\u05d4\u05dd \u05d1\u05d9\u05d5\u05dd \u05e8\u05d1\u05d9\u05e2\u05d9. \u05db\u05d3\u05d0\u05d9 \u05dc\u05d4\u05d6\u05db\u05d9\u05e8 \u05dc\u05d4\u05dd, \u05d0\u05d5 \u05dc\u05d4\u05e2\u05ea\u05d9\u05e7 \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05de\u05d7\u05d3\u05e9 \u05d1\u05de\u05e1\u05da \u05d4\u05d9\u05ea\u05e8\u05d9 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4: ' + SITE.appUrl + '/#ptw';
-export function openText(friday, rows) {
+// url (06/12/2026, Michael: the Sunday link opened the app, where nothing closes): the signed link of that Friday's week,
+// made on Sunday, so it opens WORKS_TTL_DAYS from Sunday; no token (no secret) = the app screen as before.
+export function openText(friday, rows, url) {
   const lines = ['\u05d4\u05d9\u05ea\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05de\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday) + ' \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e1\u05d2\u05e8\u05d5: ' + rows.length + '.'];
   rows.slice(0, 5).forEach((r) => { const w = rowToWork(r, friday); lines.push('- ' + kb(w.desc).slice(0, 60) + (lockOpen(w.st) ? ' (\u05e0\u05e2\u05d9\u05dc\u05d4 \u05e2\u05d5\u05d3 \u05e4\u05ea\u05d5\u05d7\u05d4)' : '')); });
   if (rows.length > 5) lines.push('\u05d5\u05e2\u05d5\u05d3 ' + (rows.length - 5) + '.');
-  lines.push('\u05d4\u05d0\u05d7\u05e8\u05d0\u05d9 \u05e1\u05d5\u05d2\u05e8 \u05de\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 ("\u05e1\u05d2\u05d9\u05e8\u05ea \u05d4\u05d4\u05d9\u05ea\u05e8"). \u05d4\u05de\u05e1\u05da: ' + SITE.appUrl + '/#ptw');
+  if (url) lines.push('\u05e1\u05d2\u05d9\u05e8\u05ea \u05d4\u05d4\u05d9\u05ea\u05e8\u05d9\u05dd (\u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05d0\u05d7\u05e8\u05d0\u05d9): ' + url);
+  else lines.push('\u05d4\u05d0\u05d7\u05e8\u05d0\u05d9 \u05e1\u05d5\u05d2\u05e8 \u05de\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 ("\u05e1\u05d2\u05d9\u05e8\u05ea \u05d4\u05d4\u05d9\u05ea\u05e8"). \u05d4\u05de\u05e1\u05da: ' + SITE.appUrl + '/#ptw');
   return lines.join('\n').slice(0, 900);
 }
 
@@ -822,7 +825,8 @@ async function appOp(env, request, nowMs, bg) {
   if (!who.ok) return jsonResp({ error: who.error }, who.status || 401, cors);
   let b = {}; try { b = await request.json(); } catch (e) { b = {}; }
   if (b && b.op === 'link') {
-    const friday = fridayOf(new Date(nowMs));
+    // week:'last' (06/12/2026): the Friday that passed, to close its permits; the list itself stays locked (listOpen).
+    const friday = addDays(fridayOf(new Date(nowMs)), b.week === 'last' ? -7 : 0);
     const tok = await makeWorksToken(env, friday, nowMs);
     if (!tok) return jsonResp({ error: 'not configured' }, 500, cors);
     return jsonResp({ url: worksUrl(tok), friday, days: WORKS_TTL_DAYS }, 200, cors);
@@ -1474,7 +1478,8 @@ export async function worksTick(env, now, deps) {
     if (st.works_open_last === last) return null;
     const open = await sbGet(env, 'ptw?id=like.' + encodeURIComponent('wk-' + last + '-*') + '&s=not.in.(' + NOT_APPROVED.map(encodeURIComponent).join(',') + ')&select=' + WEEK_COLS + '&order=id.asc&limit=100');
     if (!open.length) { await stateSet(env, 'works_open_last', last); return { open: 0 }; }
-    const wa = await waOwner(env, openText(last, open), 'works open ' + last, now.getTime());
+    const lt = await makeWorksToken(env, last, now.getTime());
+    const wa = await waOwner(env, openText(last, open, lt ? worksUrl(lt) : ''), 'works open ' + last, now.getTime());
     if (wa.ok) await stateSet(env, 'works_open_last', last);
     return { open: open.length, sent: waTold(wa), held: !!wa.held, error: wa.error || null };
   }
