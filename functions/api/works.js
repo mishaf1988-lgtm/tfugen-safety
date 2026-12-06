@@ -234,7 +234,7 @@ export const lockOpen = (st) => { const l = st.chk.loto; return !!(l && l.lby &&
 // are on), what is a yellow note (no attachment for height / confined / lifting; lock-out not filled). Pure.
 // w (optional, {wkr, ts, te}): the contradictions of the form itself (03/12/2026, WK-0412-1 went out with "no work alone"
 // ticked and one worker, and with no hours): they block the approval too. Without w, as before.
-export const workerCount = (wkr) => new Set(String(wkr || '').split(/[,;\n]/).map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean)).size;
+export const workerCount = (wkr) => new Set(String(wkr || '').split(/[,;&\/\n]|\s\u05d5\s/).map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean)).size;
 export function assess(st, cats, w) {
   const gate = [], red = [], notes = [];
   if (w) {
