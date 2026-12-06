@@ -262,6 +262,7 @@ import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
 import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, TTS_MODELS, aiTts } from '../_ocr.js';
 import { stateCas } from '../_cas.js';
+import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow } from '../_claudelog.js';
 import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
@@ -5177,6 +5178,19 @@ async function routineDbHandle(context) {
         } catch (x) { wa = 'failed'; }
       }
       return jsonResp(Object.assign({ ok: true, id: r.id || (r.closed && r.closed.map((x) => x.id).join(',')), open: r.list.filter((x) => x.status === 'open').length, wa, check_at: r.check_at || null }, r.similar ? { similar: r.similar, hint: r.hint } : {}), 200, {});
+    }
+    // waiting_add / waiting_done (06/12/2026, the "today" tab of /chat): what waits for Michael, one shared row. An agent adds a
+    // line (kind decision | approval | idea | chrome | other) and closes it when it is settled. Only the record changes.
+    if (body.op === 'waiting_add' || body.op === 'waiting_done') {
+      const now = new Date().toISOString();
+      let r;
+      const cas = await stateCas(url, h, WAITING_KEY, (raw) => {
+        r = body.op === 'waiting_add' ? waitingAdd(raw, body, now) : waitingClose(raw, body.id, body.state === 'dismissed' ? 'dismissed' : 'done', now, String(body.agent || 'agent'), body.note);
+        return (r.error || r.dup || (body.op === 'waiting_done' && !r.closed)) ? { write: false } : { value: JSON.stringify(r.list) };
+      }, () => tmo(SB_MS));
+      if (r.error) return jsonResp({ ok: false, error: r.error }, 400, {});
+      if (!r.dup && !(body.op === 'waiting_done' && !r.closed) && !cas.written) return jsonResp({ ok: false, error: cas.conflict ? 'write conflict, try again' : 'write ' + cas.status }, 200, {});
+      return jsonResp({ ok: true, id: r.id || (r.closed && r.closed.id) || null, dup: !!r.dup, already: r.already || undefined, open: r.list.filter((x) => x && x.state === 'open').length }, 200, {});
     }
     if (body.op === 'learn' || body.op === 'learn_done') {
       const now = new Date().toISOString();

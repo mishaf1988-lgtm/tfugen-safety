@@ -21,6 +21,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   await p.route('https://app.test/chat', (r) => r.fulfill({ contentType: 'text/html', body: html }));
   await p.addInitScript(() => localStorage.setItem('chat_sess', JSON.stringify({ a: 't', r: 'r', x: Date.now() + 3600e3 })));
   await p.goto('https://app.test/chat');
+  await p.click('#tc'); // since 06/12/2026 the page opens on the today tab
   await p.waitForSelector('.ch button[data-c]');
   const st = () => p.$$eval('.ch button[data-c]', (bs) => bs.map((x) => x.disabled));
   check('loaded: the newest answer\'s buttons are open', (await st()).every((x) => !x), await st());

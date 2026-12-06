@@ -30,6 +30,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     navigator.share = (d) => { window.__shared.push(d.files && d.files[0] && d.files[0].name); return Promise.resolve(); };
   });
   await p.goto('https://app.test/chat');
+  await p.click('#tc'); // since 06/12/2026 the page opens on the today tab
   await p.waitForSelector('a.doc');
   const pages0 = ctx.pages().length;
   const docs = await p.$$('a.doc');
@@ -39,7 +40,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   const [np] = await Promise.all([ctx.waitForEvent('page', { timeout: 3000 }).catch(() => null), docs[1].click()]);
   check('.pdf tap: still opens as a link', !!np && (await p.evaluate(() => window.__shared)).length === 1);
   // OneDrive answers: the line becomes the file's own OneDrive link (the Office app opens it)
-  odOk = true; await p.reload(); await p.waitForSelector('a.doc'); await p.waitForTimeout(300);
+  odOk = true; await p.reload(); await p.click('#tc'); await p.waitForSelector('a.doc'); await p.waitForTimeout(300);
   const hrefs = await p.$$eval('a.doc', (as) => as.map((a) => a.href));
   check('OneDrive answered: every file line is its OneDrive link', hrefs.every((h) => /sharepoint\.com\/.*mobileredirect=true/.test(h)), hrefs);
   await b.close();
