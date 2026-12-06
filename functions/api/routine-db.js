@@ -191,6 +191,8 @@
 //              mail and saves its attachments into the inbox folder. Neither the cloud, the
 //              server (no Mail.Read) nor Cowork can get an attachment's bytes; the flow can.
 //              A new file each time (time + random), never replacing one. MAIL_REQ_ID.
+//   equip_folders  (06/12/2026) {agent}: the item folders under the equipment reports folder matched to equip_inspections in
+//              one read-only call (routine-validity.md 1a, 8a): folders with no row, and the folder of each row without a file.
 //   mail_got  (02/11/2026) {agent, since}: which files reached the inbox folder since a mail_request's "at"
 //              (names, sizes, times; OneDrive itself, not the search index). mailGotCheck / mailGotList.
 //   filing_prep  (24/11/2026) {agent, offset?}: up to 10 inbox files (top level, oldest first, from offset) with the start of
@@ -1423,6 +1425,35 @@ export function equipDups(eq) {
   for (const [k, l] of by((r) => (String(r.report_number || '').trim() ? [String(r.report_number).trim()] : []))) if (diffE(l)) add('report', k, l);
   for (const [k, l] of by((r) => (/\.(pdf|docx?|xlsx?|jpe?g|png)$/i.test(String(r.file_url || '').trim()) ? [String(r.file_url).trim()] : []))) if (diffE(l)) add('file', k, l);
   return groups;
+}
+// equip_folders (06/12/2026, dev-20261206044516-s3n7: routine-validity left section 1a, the scan of the equipment reports folder,
+// unfinished on 21/11, 28/11 and 05/12; since section 8 joined it on 15/11 the run ends before it reaches the folder, where it
+// read every item folder with a call of its own, about 71). One read-only call: the category folders under EQUIP_FILE_DIR
+// and the item folders in each, matched to equip_inspections (every s, out of tracking included: a folder of an item taken
+// out has a row). Pure. A folder matches a row when a key of the row (code, serial_number, license_number, report_number,
+// a number of 5 digits or more in n; 4 characters or more, letters and digits only) is inside the folder name, or a token of
+// the folder name (3 digits or more, letters and digits only) is inside the row's keys. no_row = item folders with no row
+// (routine-validity.md 1a asks Michael about them); hint = for a row with a date and no file, the folders that match it, so
+// section 8a reads one folder instead of searching.
+export const EQUIP_FOLDERS_CATS = 40, EQUIP_FOLDERS_MAX = 300;
+export function equipFolderMatch(eq, folders) {
+  const norm = (x) => String(x === undefined || x === null ? '' : x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const rows = (Array.isArray(eq) ? eq : []).filter((r) => r && r.id != null).map((r) => {
+    const keys = [r.code, r.serial_number, r.license_number, r.report_number].map(norm)
+      .concat((String(r.n || '').match(/(?<!\d)\d{5,}(?!\d)/g) || [])).filter((k) => k.length >= 4);
+    return { r, keys, hay: keys.join('|') };
+  });
+  const tokens = (name) => String(name || '').split(/[\s_()]+/).map(norm).filter((t) => (t.match(/\d/g) || []).length >= 3);
+  const out = [], hint = new Map();
+  for (const f of (Array.isArray(folders) ? folders : [])) {
+    if (!f || !f.name) continue;
+    const fn = norm(f.name), tk = tokens(f.name);
+    const hits = rows.filter((x) => x.keys.some((k) => fn.indexOf(k) >= 0) || tk.some((t) => x.hay.indexOf(t) >= 0));
+    const path = (f.cat ? f.cat + '/' : '') + f.name;
+    if (!hits.length) { out.push({ path, tokens: tk.slice(0, 4) }); continue; }
+    for (const x of hits) { if (!hint.has(x.r.id)) hint.set(x.r.id, []); hint.get(x.r.id).push(path); }
+  }
+  return { no_row: out.slice(0, EQUIP_FOLDERS_MAX), no_row_n: out.length, hint };
 }
 export function taskOpenDup(existing, row) {
   return (existing || []).find((x) => x && ['\u05d4\u05d5\u05e9\u05dc\u05dd', '\u05d1\u05d5\u05d8\u05dc'].indexOf(x.status) < 0 && (!TASK_BY_TITLE[row.source_table] || String(x.title || '').trim() === row.title)) || null;
@@ -5224,6 +5255,33 @@ async function routineDbHandle(context) {
       const now = new Date(), day = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const r = await formProbe(env, { dow: -1, hour: -1, day }, null, true).catch((e) => ({ ran: false, error: String((e && e.message) || e).slice(0, 120) }));
       return jsonResp(Object.assign({ ok: !!r.ran }, r), 200, {});
+    }
+    // equip_folders (06/12/2026): routine-validity.md 1a and 8a in one read-only call (equipFolderMatch above)
+    if (body.op === 'equip_folders') {
+      for (const k of Object.keys(body)) if (['op', 'agent'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const eq = await fetch(url + '/rest/v1/equip_inspections?select=id,code,n,d,e,s,file_url,report_number,serial_number,license_number&limit=5000', { headers: h, signal: tmo(SB_MS) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (!Array.isArray(eq)) return jsonResp({ ok: false, error: 'read failed: equip_inspections' }, 200, {});
+      const at = await accessToken(env);
+      const G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
+      const enc = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      const kids = async (rel) => {
+        const r = await fetch(G + enc(OD_ROOT + EQUIP_FILE_DIR + rel) + ':/children?$select=name,folder&$top=200', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) }).catch(() => null);
+        if (!r || !r.ok) throw new Error('onedrive ' + (r ? r.status : 'timeout') + (rel ? ' in ' + rel : ''));
+        return ((await r.json()).value || []).filter((x) => x && x.folder).map((x) => String(x.name));
+      };
+      let cats;
+      try { cats = await kids(''); } catch (e) { return jsonResp({ ok: false, error: String(e.message || e) }, 200, {}); }
+      const folders = [], failed = [];
+      for (const c of cats.slice(0, EQUIP_FOLDERS_CATS)) {
+        try { (await kids(c)).forEach((name) => folders.push({ cat: c, name })); } catch (e) { failed.push(c); }
+      }
+      const m = equipFolderMatch(eq, folders);
+      const gaps = dataGaps(eq, [], new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' })).equip
+        .map((x) => Object.assign({}, x, { folders: (m.hint.get(x.id) || []).slice(0, 3) }));
+      // a category not read is said, never folded into "no folder without a row"
+      return jsonResp({ ok: true, categories: cats.length, folders_n: folders.length, rows: eq.length, no_row: m.no_row, no_row_n: m.no_row_n,
+        no_file: gaps.slice(0, 60), no_file_n: gaps.length, failed, cats_cut: Math.max(0, cats.length - EQUIP_FOLDERS_CATS) }, 200, {});
     }
     if (body.op === 'data_gaps') {
       for (const k of Object.keys(body)) if (['op', 'agent'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
