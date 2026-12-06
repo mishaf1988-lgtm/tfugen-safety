@@ -4,7 +4,7 @@
 // (by their bytes), closing from the phone (never with a lock open), the Friday's plant representative.
 // The 5-minute clock: Wednesday 18:00 the mail (only when works_mail_on), Thursday 12:00 the reminder, Sunday 08:00
 // permits not closed. Mocked network, nothing leaves.
-import { onRequest, makeWorksToken, readWorksToken, fridayOf, CATS, S_PEND, S_CANCEL, S_REJ, S_CLOSED, EMP_LABEL, CHECK_MARK, GATE_MARK, NOTE_LINE, REJ_MARK, kindsIn, ctrKey, ctrIssue,
+import { workerCount, onRequest, makeWorksToken, readWorksToken, fridayOf, CATS, S_PEND, S_CANCEL, S_REJ, S_CLOSED, EMP_LABEL, CHECK_MARK, GATE_MARK, NOTE_LINE, REJ_MARK, kindsIn, ctrKey, ctrIssue,
   parseSafety, buildSafety, OKD_MARK, assess, GAS_LIMITS, worksTick, worksTryMail, worksApproveMail, worksMailNow, permitRun, TRY_PREFIX, mailHtml, mailList, MAIL_SUBJECT, submitText, remindText, openText, MAX_ROWS, DEPTS, fileType, closeCheck, mailDeps, makeOkToken, readOkToken, OK_PREFIX, S_OK, APPROVE_SUBJECT, OKN_MARK, DECIDE_SUBJECT,
   PERMIT_MARK, PERMIT_ERR, PERMIT_TO, PERMIT_SUBJECT, permitHtml, worksPermit, makeSendToken, readSendToken, SEND_PREFIX, askText, ASK_SUBJECT, subNoteSend, waTold, subDue, clashFlags, placeKey, rowToWork } from './_build/works.mjs';
 import { readFileSync } from 'fs';
@@ -290,6 +290,8 @@ check('with the thresholds on: O2 15 / LEL 12 / CO 30 are red, 20.9 / 0 / 2 are 
   check('no work alone ticked + one worker: blocked', hasGate(assess(LONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '12:00' }), /יחיד/));
   check('no work alone ticked + no worker listed: blocked', assess(LONE, ['rof'], { wkr: '', ts: '08:00', te: '12:00' }).gate.length === 1);
   check('no work alone ticked + two workers (comma, newline): not blocked', assess(LONE, ['rof'], { wkr: 'נחום, דני', ts: '08:00', te: '12:00' }).gate.length === 0 && assess(LONE, ['rof'], { wkr: 'נחום\nדני', ts: '08:00', te: '12:00' }).gate.length === 0);
+  check('two workers joined by vav or ampersand: not blocked (retro 06/12/2026)', ['נחום ו דני', 'נחום & דני'].every((n) => assess(LONE, ['rof'], { wkr: n, ts: '08:00', te: '12:00' }).gate.length === 0) && workerCount('נחום') === 1);
+  check('a single name that starts with vav stays one worker, so the gate still blocks (challenger 06/12/2026)', ['אבי ויקטור כהן', 'אבי ורד', 'אבי בן ויקטור'].every((n) => workerCount(n) === 1));
   check('one worker without the tick: not blocked', assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '12:00' }).gate.length === 0);
   check('the same name twice is one worker', assess(LONE, ['rof'], { wkr: 'נחום, נחום', ts: '08:00', te: '12:00' }).gate.length === 1);
   check('no hours: blocked (start or end missing)', assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '', te: '' }).gate.length === 1 && assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '' }).gate.length === 1);
