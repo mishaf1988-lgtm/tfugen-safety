@@ -180,6 +180,7 @@
 //              goes to Michael, and a note that speaks to the assistant (DEV_NOTE_INTERNAL) is refused.
 //              check_in_min (30-2880, PROMISE_CHECK_MIN) + check?: the server wakes the assistant then to check (wa-morning promiseCheck);
 //              promise with the same ref (or text) and a new check_in_min sets the next check.
+//              06/12/2026: check_on (YYYY-MM-DD, tomorrow to 60 days on) instead of check_in_min = a check that morning (promiseCheckOn).
 //   learn / learn_done  (21/10/2026) {agent, kind: correction|preference|fact|source, text, source?, replaces?} a line in the
 //              assistant's notebook (server_state.assistant_learned); {id, where} marks it folded into the rules
 //              or the knowledge. learnAdd / learnDone.

@@ -196,6 +196,15 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('check: not due before its time, due after, daytime only (07-21 Israel)', !promiseCheckDue(L, NM + 29 * 60e3, 11) && (promiseCheckDue(L, NM + 31 * 60e3, 11) || {}).id === a.id && !promiseCheckDue(L, NM + 31 * 60e3, 22) && !promiseCheckDue(L, NM + 31 * 60e3, 6));
     const again = promiseAdd(L, { agent: 'routine-wa-assistant', text: 'the merged PDF', check_in_min: 60 }, '2026-10-21T09:00:00.000Z');
     check('check: the same promise again sets the next check, no second promise', again.list.length === 1 && again.list[0].check_at === '2026-10-21T10:00:00.000Z' && again.id === a.id);
+    { // 06/12/2026: check_on = a check on a far date (the gas piping approval on 28/12/2026), past check_in_min's 2 days
+      const T = '2026-12-06T07:21:00.000Z';
+      const o = promiseAdd('[]', { agent: 'routine-wa-assistant', text: 'gas piping approval', check_on: '2026-12-28', check: 'mail and docs: a new approval?' }, T);
+      check('check_on: the check fires that morning at 06:00 UTC, not the default day', !o.error && o.list[0].check_at === '2026-12-28T06:00:00.000Z' && o.list[0].check === 'mail and docs: a new approval?', o);
+      check('check_on: today, a past day, a bad date or over 60 days refused', ['2026-12-06', '2026-12-01', '2026-02-30', '28/12/2026', '2027-02-10'].every((d) => !!promiseAdd('[]', { agent: 'a-b', text: 'abcdef', check_on: d }, T).error));
+      check('check_on: no endless delay, 60 days from the promise in all', !!promiseAdd(JSON.stringify(o.list), { agent: 'routine-wa-assistant', text: 'gas piping approval', check_on: '2027-02-10' }, '2027-01-20T08:00:00.000Z').error);
+      const { promiseDue } = await import('./_build/_wa.mjs');
+      check('check_on: no day-old reminder before its date, due on the morning', promiseDue(JSON.stringify(o.list), Date.parse('2026-12-10T09:00:00.000Z'), 11).length === 0 && (promiseCheckDue(JSON.stringify(o.list), Date.parse('2026-12-28T06:05:00.000Z'), 8) || {}).id === o.id);
+    }
     const maxed = JSON.parse(L); maxed[0].checks = PROMISE_CHECKS_MAX;
     check('check: after ' + PROMISE_CHECKS_MAX + ' checks no more (tell Michael instead)', !!promiseAdd(JSON.stringify(maxed), { agent: 'routine-wa-assistant', text: 'the merged PDF', check_in_min: 30 }, N).error);
     const ft = promiseCheckFireText(Object.assign({}, a.list[0], { checks: 1 }), N);
