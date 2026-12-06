@@ -4,7 +4,7 @@
 // (by their bytes), closing from the phone (never with a lock open), the Friday's plant representative.
 // The 5-minute clock: Wednesday 18:00 the mail (only when works_mail_on), Thursday 12:00 the reminder, Sunday 08:00
 // permits not closed. Mocked network, nothing leaves.
-import { onRequest, makeWorksToken, readWorksToken, fridayOf, CATS, S_PEND, S_CANCEL, S_REJ, S_CLOSED, EMP_LABEL, CHECK_MARK, GATE_MARK, NOTE_LINE, REJ_MARK, kindsIn, ctrKey, ctrIssue,
+import { workerCount, onRequest, makeWorksToken, readWorksToken, fridayOf, CATS, S_PEND, S_CANCEL, S_REJ, S_CLOSED, EMP_LABEL, CHECK_MARK, GATE_MARK, NOTE_LINE, REJ_MARK, kindsIn, ctrKey, ctrIssue,
   parseSafety, buildSafety, OKD_MARK, assess, GAS_LIMITS, worksTick, worksTryMail, worksApproveMail, worksMailNow, permitRun, TRY_PREFIX, mailHtml, mailList, MAIL_SUBJECT, submitText, remindText, openText, MAX_ROWS, DEPTS, fileType, closeCheck, mailDeps, makeOkToken, readOkToken, OK_PREFIX, S_OK, APPROVE_SUBJECT, OKN_MARK, DECIDE_SUBJECT,
   PERMIT_MARK, PERMIT_ERR, PERMIT_TO, PERMIT_SUBJECT, permitHtml, worksPermit, makeSendToken, readSendToken, SEND_PREFIX, askText, ASK_SUBJECT, subNoteSend, waTold, subDue, clashFlags, placeKey, rowToWork } from './_build/works.mjs';
 import { readFileSync } from 'fs';
@@ -290,6 +290,8 @@ check('with the thresholds on: O2 15 / LEL 12 / CO 30 are red, 20.9 / 0 / 2 are 
   check('no work alone ticked + one worker: blocked', hasGate(assess(LONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '12:00' }), /יחיד/));
   check('no work alone ticked + no worker listed: blocked', assess(LONE, ['rof'], { wkr: '', ts: '08:00', te: '12:00' }).gate.length === 1);
   check('no work alone ticked + two workers (comma, newline): not blocked', assess(LONE, ['rof'], { wkr: 'נחום, דני', ts: '08:00', te: '12:00' }).gate.length === 0 && assess(LONE, ['rof'], { wkr: 'נחום\nדני', ts: '08:00', te: '12:00' }).gate.length === 0);
+  check('two workers joined by vav or ampersand: not blocked (retro 06/12/2026)', ['נחום ו דני', 'נחום & דני'].every((n) => assess(LONE, ['rof'], { wkr: n, ts: '08:00', te: '12:00' }).gate.length === 0) && workerCount('נחום') === 1);
+  check('a single name that starts with vav stays one worker, so the gate still blocks (challenger 06/12/2026)', ['אבי ויקטור כהן', 'אבי ורד', 'אבי בן ויקטור'].every((n) => workerCount(n) === 1));
   check('one worker without the tick: not blocked', assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '12:00' }).gate.length === 0);
   check('the same name twice is one worker', assess(LONE, ['rof'], { wkr: 'נחום, נחום', ts: '08:00', te: '12:00' }).gate.length === 1);
   check('no hours: blocked (start or end missing)', assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '', te: '' }).gate.length === 1 && assess(NOLONE, ['rof'], { wkr: 'נחום', ts: '08:00', te: '' }).gate.length === 1);
@@ -456,6 +458,10 @@ check('a manager gets this week\'s link', ap.st === 200 && ap.j.friday === FRI &
 check('...which opens the page', (await open(ap.j.url)).st === 200);
 check('a viewer is refused (403)', (await app({ op: 'link' }, 'viewer')).st === 403);
 check('no sign-in: 401', (await app({ op: 'link' })).st === 401);
+{ const NOW0 = NOW; NOW = Date.parse('2026-11-07T08:00:00Z');  // Saturday: this week's link already points to the next Friday
+  const nx = await app({ op: 'link' }, 'good'), ls = await app({ op: 'link', week: 'last' }, 'good');
+  check('week last (06/12/2026): the Friday that passed, on Saturday too; the plain link is the next Friday', ls.st === 200 && ls.j.friday === '2026-11-06' && nx.j.friday === '2026-11-13', [ls.j, nx.j]);
+  NOW = NOW0; }
 
 console.log('\n11. the clock: Wednesday mail, Thursday reminder, Sunday "not closed"');
 const deps = { accessToken: async () => ({ token: 'gt' }), sendMailTo: async (t, to, cc, subj, html) => { db.mails.push({ to, cc, subj, html }); return true; } };
@@ -495,6 +501,10 @@ db.ptw = { 'wk-2026-11-06-1': { id: 'wk-2026-11-06-1', desc: 'ריתוך בחד�
   'wk-2026-11-06-2': { id: 'wk-2026-11-06-2', desc: 'נסגר', s: S_CLOSED, safety: '' }, 'wk-2026-11-06-3': { id: 'wk-2026-11-06-3', desc: 'לא אושר', s: S_PEND, safety: '' } };
 const so = await worksTick(ENV, SUN8, deps);
 check('Sunday 08:00: one WhatsApp on the approved permit not closed (not the closed, not the pending), lock named, even with the mail off', so && so.open === 1 && db.wa.length === 1 && /שעוד לא נסגרו: 1/.test(waText(db.wa[0])) && /נעילה עוד פתוחה/.test(waText(db.wa[0])), [so, db.wa.map(waText)]);
+{ // 06/12/2026 (Michael: the Sunday link opened the app, where nothing closes): the signed link of that Friday, valid on Sunday
+  const u = (/https:[^\s"]+\/api\/works\?k=[^\s"\\]+/.exec(waText(db.wa[0])) || [''])[0], k = decodeURIComponent(u.split('k=')[1] || '');
+  const t = await readWorksToken(ENV, k, SUN8.getTime() + 5 * 86400000), t2 = await readWorksToken(ENV, k, SUN8.getTime() + 7 * 86400000);
+  check('Sunday: the message carries the signed link of last Friday (not the app screen), open through Friday, closed the Sunday after (counted from that Friday)', !!u && t.id === '2026-11-06' && t2.error === 'expired' && !/#ptw/.test(waText(db.wa[0])), [u, t, t2]); }
 await worksTick(ENV, new Date(SUN8.getTime() + 5 * 60000), deps);
 check('...once', db.wa.length === 1);
 resetDb(); db.state.works_mail_on = 'true'; db.state.works_mail_to = JSON.stringify({ to: ['coord@tapugan.co.il'], cc: [] }); db.state.works_mail_last = FRI;

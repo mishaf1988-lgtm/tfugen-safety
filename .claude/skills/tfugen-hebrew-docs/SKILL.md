@@ -63,6 +63,7 @@ description: Use when building or filling a Hebrew Word, PDF or PowerPoint file 
 1. ה-PDF הסופי ב-`tools/pdf-visual-check.py`, וגם מבט בעין על כל עמוד (לקח 323; לעוזר `project-files/wa-topics/docs.md` 0ב2א).
 2. מסמך שזז בו משהו נבדק גם על יותר מעמוד אחד (לקח 323).
 3. אחרי "נשמר": לקרוא את הקובץ שנשמר ולכתוב מה שונה (`claimGate`, `savedFresh`, `expiry.md` 4).
+4. **דוגמה לאישור לפני שינוי טופס חי** (06/12/2026, ההרשאה החדשה): גוף חדש בטבלאות על ה-Word של המפעל, הכותרת המקורית מוחלפת בטבלה (לוגו `rId1` כ-`wp:inline`, שם, מספר, `PAGE`/`NUMPAGES`) והתחתית נשמרת: `tools/permit-sample.py`. חתימה בתא משלה עם סמן לבן אחד, נמצא ב-`pdftotext -bbox`; פסקה ריקה צריכה `rFonts` Arial ב-`pPr` אחרת `font` נכשל. בריצה של "פיתוח מיידי" `od_put_pdf` נחסם במסווג: הדוגמה נשלחה ב-`SendUserFile` (תצוגת LibreOffice) ולא ב-`wa_file`.
 
 ## מה לא נמצא ב-repo
 - כלל ל-Excel עברי (כיוון גיליון RTL, כותרות) מעבר ל-`xlsx_add_rows.py` / `xlsx_update_row.py` ו"לא openpyxl" (`project-files/assistant/accidents.md`): לא נמצא ב-repo, להשלים.
