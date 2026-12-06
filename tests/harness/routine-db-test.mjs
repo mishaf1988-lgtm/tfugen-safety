@@ -1185,6 +1185,9 @@ const callIn = async (body) => {
       && x.json.no_file.find((r) => r.id === 'r2').folders[0] === 'A/FN637226' && x.json.no_file.find((r) => r.id === 'r3').folders.length === 0, { j: x.json, gets });
     graph = async (u) => (/\/B:\/children/.test(decodeURIComponent(u)) ? new Response('{}', { status: 500 }) : new Response(JSON.stringify({ value: [{ name: 'A', folder: {} }, { name: 'B', folder: {} }] }), { status: 200 }));
     const y = await call({ op: 'equip_folders', agent: 'routine-validity' });
+    graph = async (u) => new Response(JSON.stringify({ value: [{ name: 'A', folder: {} }], '@odata.nextLink': 'https://graph.microsoft.com/next' }), { status: 200 });
+    const pp = await call({ op: 'equip_folders', agent: 'routine-validity' });
+    check('equip_folders op: a folder list with a next page is named in partial (security review 06/12/2026)', pp.json.ok && pp.json.partial.indexOf('A') >= 0 && pp.json.partial.indexOf('/') >= 0, pp.json);
     check('equip_folders op: a category that failed to read is named in failed, not counted as "no folder without a row"', y.json.ok && y.json.failed.join() === 'B', y.json);
     graph = async () => new Response('{}', { status: 500 });
     const z = await call({ op: 'equip_folders', agent: 'routine-validity' });

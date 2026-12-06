@@ -5265,10 +5265,14 @@ async function routineDbHandle(context) {
       const at = await accessToken(env);
       const G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
       const enc = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      const partial = [];
       const kids = async (rel) => {
         const r = await fetch(G + enc(OD_ROOT + EQUIP_FILE_DIR + rel) + ':/children?$select=name,folder&$top=200', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) }).catch(() => null);
         if (!r || !r.ok) throw new Error('onedrive ' + (r ? r.status : 'timeout') + (rel ? ' in ' + rel : ''));
-        return ((await r.json()).value || []).filter((x) => x && x.folder).map((x) => String(x.name));
+        const j = await r.json();
+        // security review 06/12/2026: more than one page is said (partial), never dropped quietly
+        if (j['@odata.nextLink']) partial.push(rel || '/');
+        return (j.value || []).filter((x) => x && x.folder).map((x) => String(x.name));
       };
       let cats;
       try { cats = await kids(''); } catch (e) { return jsonResp({ ok: false, error: String(e.message || e) }, 200, {}); }
@@ -5281,7 +5285,7 @@ async function routineDbHandle(context) {
         .map((x) => Object.assign({}, x, { folders: (m.hint.get(x.id) || []).slice(0, 3) }));
       // a category not read is said, never folded into "no folder without a row"
       return jsonResp({ ok: true, categories: cats.length, folders_n: folders.length, rows: eq.length, no_row: m.no_row, no_row_n: m.no_row_n,
-        no_file: gaps.slice(0, 60), no_file_n: gaps.length, failed, cats_cut: Math.max(0, cats.length - EQUIP_FOLDERS_CATS) }, 200, {});
+        no_file: gaps.slice(0, 60), no_file_n: gaps.length, failed, partial, cats_cut: Math.max(0, cats.length - EQUIP_FOLDERS_CATS) }, 200, {});
     }
     if (body.op === 'data_gaps') {
       for (const k of Object.keys(body)) if (['op', 'agent'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
