@@ -341,7 +341,12 @@ export function permitSpec(form, w, o) {
 // link user typed goes through one() (one line, no format characters, no signature marker, capped) or nm().
 const tm = (v) => (/^\d{1,2}:\d{2}$/.test(String(v || '').trim()) ? String(v).trim() : '');
 const dmyOk = (v) => (/^\d{2}\/\d{2}\/\d{4}$/.test(String(v || '')) ? String(v) : '');
-export function permitData(w, o, kinds, loto) {
+// Half a marker in a value (security review 06/12/2026): "...qzx" in one cell and "Sgq..." in the next could join in
+// the rendered PDF's text, two markers = the signature off its cell. Every fragment of the marker leaves every value.
+const FRAG = /q\s*z\s*x|s\s*g\s*q|q\s*g\s*s|x\s*z\s*q/gi;
+const unfrag = (v) => (typeof v === 'string' ? v.replace(FRAG, '').trim() : Array.isArray(v) ? v.map(unfrag) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unfrag(x)])) : v);
+export function permitData(w, o, kinds, loto) { return unfrag(permitData0(w, o, kinds, loto)); }
+function permitData0(w, o, kinds, loto) {
   const st = (w && w.st) || {}, chk = st.chk || {}, cats = (w && w.cats) || [];
   const fieldsOf = (spec, x) => (spec.fields || []).map((f) => [String(f[1]).replace(/\s*\([^)]*\)\s*$/, ''), f[2] === 'h' ? tm(x[f[0]]) : one(x[f[0]], 80)]);
   const ks = (kinds || []).map((K) => {

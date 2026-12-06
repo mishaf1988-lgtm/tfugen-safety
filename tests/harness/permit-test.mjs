@@ -265,6 +265,8 @@ console.log('\n7. the new form (06/12/2026, Michael approved the sample, "one fo
   check('data: the typed fields of a kind (fire watch, motor, electrician)', JSON.stringify(dO.kinds[0].fields).indexOf('יוסי') >= 0 && JSON.stringify(dO.kinds[2].fields).indexOf('M-12') >= 0, dO.kinds[2].fields);
   check('data: open has no closing; closed: the closing day from the row, a bad time out, who closed', dO.close === null && dC.close.date === '06/11/2026' && dC.close.end === '14:30' && dC.close.c30 === '' && dC.close.by === 'נועם כהן', dC.close);
   check('data: no closing day on the row = the day the PDF is made', permitData(WORK, oC, CATS, LOTO).close.date === '07/11/2026');
+  { const h = permitData(Object.assign({}, WORK, { area: 'a qzx', dep: 'Sgq b', wkr: 'x Z q g s' }), oO, CATS, LOTO);
+    check('data: half a marker in two cells (qzx | Sgq) is removed from both', h.area === 'a' && h.dep === 'b' && !/q\s*g\s*s|x\s*z\s*q/i.test(h.wkr), [h.area, h.dep, h.wkr]); }
   check('data: the marker typed in the workers is gone', JSON.stringify(dO).indexOf('qzxSgq') < 0, dO.wkr);
   for (const [name, base] of [['maintenance base', fx('emp-work')], ['contractors base', fx('ctr-work')]]) {
     for (const [st, d, closed] of [['open', dO, false], ['closed', dC, true]]) {
