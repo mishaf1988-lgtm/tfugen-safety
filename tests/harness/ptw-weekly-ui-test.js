@@ -69,6 +69,9 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     document.getElementById('ptw-wk-link').click();
     await new Promise((res) => setTimeout(res, 300));
     out.copied = window.__copied; out.linkReq = window.__linkReq;
+    document.getElementById('ptw-wk-last').click();
+    await new Promise((res) => setTimeout(res, 300));
+    out.lastCopied = window.__copied; out.lastReq = window.__linkReq;
     return out;
   });
   check('a work from the link is listed first, before older permits', /WK-0611-1/.test(r.first), r.first);
@@ -86,6 +89,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('the permit view of a work from the link has the attachments button', r.filesBtn);
   check('the signed permit: its file name on the list (the closed version when there is one), not the folders', r.permitShown);
   check('"link to maintenance" asks /api/works for op link with the session, and copies the link with the Friday', r.linkReq && r.linkReq.u === '/api/works' && JSON.parse(r.linkReq.body).op === 'link' && /^Bearer /.test(r.linkReq.auth) && /06\/11\/2026/.test(r.copied || '') && /api\/works\?k=abc/.test(r.copied || ''), [r.linkReq, r.copied]);
+  check('"link for last Friday" (06/12/2026) asks op link with week last and copies a closing text', r.lastReq && JSON.parse(r.lastReq.body).week === 'last' && /^סגירת היתרים של יום שישי 06\/11\/2026/.test(r.lastCopied || '') && /api\/works\?k=abc/.test(r.lastCopied || ''), [r.lastReq, r.lastCopied]);
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
