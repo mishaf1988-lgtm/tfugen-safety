@@ -201,6 +201,7 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
       const o = promiseAdd('[]', { agent: 'routine-wa-assistant', text: 'gas piping approval', check_on: '2026-12-28', check: 'mail and docs: a new approval?' }, T);
       check('check_on: the check fires that morning at 06:00 UTC, not the default day', !o.error && o.list[0].check_at === '2026-12-28T06:00:00.000Z' && o.list[0].check === 'mail and docs: a new approval?', o);
       check('check_on: today, a past day, a bad date or over 60 days refused', ['2026-12-06', '2026-12-01', '2026-02-30', '28/12/2026', '2027-02-10'].every((d) => !!promiseAdd('[]', { agent: 'a-b', text: 'abcdef', check_on: d }, T).error));
+      check('check_on: no endless delay, 60 days from the promise in all', !!promiseAdd(JSON.stringify(o.list), { agent: 'routine-wa-assistant', text: 'gas piping approval', check_on: '2027-02-10' }, '2027-01-20T08:00:00.000Z').error);
       const { promiseDue } = await import('./_build/_wa.mjs');
       check('check_on: no day-old reminder before its date, due on the morning', promiseDue(JSON.stringify(o.list), Date.parse('2026-12-10T09:00:00.000Z'), 11).length === 0 && (promiseCheckDue(JSON.stringify(o.list), Date.parse('2026-12-28T06:05:00.000Z'), 8) || {}).id === o.id);
     }

@@ -237,6 +237,8 @@ export function promiseCheckSet(p, b, nowIso) {
   if (b.check_on != null && b.check_on !== '') {
     const o = promiseCheckOn(b.check_on, nowIso);
     if (o.error) return o;
+    // the security review of #3329: a check_on again and again would hold back the day-old reminder for good; 60 days from the promise in all
+    if (p.at && Date.parse(o.at) - Date.parse(p.at) > PROMISE_ON_MAX_D * 864e5) return { error: 'check_on: at most ' + PROMISE_ON_MAX_D + ' days from the promise: tell Michael where it stands' };
     if ((p.checks || 0) >= PROMISE_CHECKS_MAX) return { error: 'this promise was checked ' + PROMISE_CHECKS_MAX + ' times: tell Michael where it stands (promise_done or wa_me)' };
     p.check_at = o.at;
     const c0 = ptext(b.check, 200);
