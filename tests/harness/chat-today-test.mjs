@@ -90,6 +90,17 @@ check('POST ?act=1 on an approval line: 403 chat only, still open', r.s === 403 
 r = await call('/api/chat?act=1', 'POST', ADM, { id: 'p-20261205020000-ab12', state: 'done' });
 const p1 = JSON.parse(store.promises.value).find((x) => x.id === 'p-20261205020000-ab12');
 check('POST ?act=1 on a promise: closed, with a note, no WhatsApp call', r.j.ok && p1.status === 'done' && !!p1.note, { r, p1 });
+// pairs (the id filter of ?act=1): three real ids pass the filter (an unknown one then gets 'no line'), three others are refused as 'bad id' and write nothing
+{
+  const before = JSON.stringify(store);
+  globalThis.fetch = async (u, init) => { const url = String(u), json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
+    if (url.startsWith(SB + '/auth/v1/user')) return json({ id: 'u1', email: 'admin@tfugen.local' });
+    if (url.startsWith(SB + '/rest/v1/app_users')) return json([{ role: 'admin', active: true }]);
+    return json([], 200); };
+  for (const id of ['w-20261206101153-e33v', 'p-20261122044648-sf75', 'w-1abc2d9']) { const x = await call('/api/chat?act=1', 'POST', ADM, { id, state: 'done' }); check('id filter, must pass: ' + id, !(x.j && x.j.error === 'bad id'), x); }
+  for (const id of ['x-123456789', 'w-12', 'w-../../etc/passwd']) { const x = await call('/api/chat?act=1', 'POST', ADM, { id, state: 'done' }); check('id filter, must be refused: ' + id, x.s === 400 && x.j.error === 'bad id', x); }
+  check('the refused ids wrote nothing', JSON.stringify(store) === before);
+}
 globalThis.fetch = realFetch;
 
 // ---- the page, in a real Chromium
