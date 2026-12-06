@@ -411,7 +411,7 @@ export function submitText(friday, works, again) {
 export const remindText = (friday) => '\u05e2\u05d3 \u05e2\u05db\u05e9\u05d9\u05d5 \u05dc\u05d0 \u05d4\u05ea\u05e7\u05d1\u05dc\u05d4 \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05dc\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday)
   + ' \u05de\u05d4\u05d0\u05d7\u05d6\u05e7\u05d4. \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc\u05d9\u05d4\u05dd \u05d1\u05d9\u05d5\u05dd \u05e8\u05d1\u05d9\u05e2\u05d9. \u05db\u05d3\u05d0\u05d9 \u05dc\u05d4\u05d6\u05db\u05d9\u05e8 \u05dc\u05d4\u05dd, \u05d0\u05d5 \u05dc\u05d4\u05e2\u05ea\u05d9\u05e7 \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05de\u05d7\u05d3\u05e9 \u05d1\u05de\u05e1\u05da \u05d4\u05d9\u05ea\u05e8\u05d9 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4: ' + SITE.appUrl + '/#ptw';
 // url (06/12/2026, Michael: the Sunday link opened the app, where nothing closes): the signed link of that Friday's week,
-// made on Sunday, so it opens WORKS_TTL_DAYS from Sunday; no token (no secret) = the app screen as before.
+// WORKS_TTL_DAYS counted from that Friday (covers Sunday to the next Friday); no token (no secret) = the app screen as before.
 export function openText(friday, rows, url) {
   const lines = ['\u05d4\u05d9\u05ea\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05de\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday) + ' \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e1\u05d2\u05e8\u05d5: ' + rows.length + '.'];
   rows.slice(0, 5).forEach((r) => { const w = rowToWork(r, friday); lines.push('- ' + kb(w.desc).slice(0, 60) + (lockOpen(w.st) ? ' (\u05e0\u05e2\u05d9\u05dc\u05d4 \u05e2\u05d5\u05d3 \u05e4\u05ea\u05d5\u05d7\u05d4)' : '')); });
@@ -1478,7 +1478,8 @@ export async function worksTick(env, now, deps) {
     if (st.works_open_last === last) return null;
     const open = await sbGet(env, 'ptw?id=like.' + encodeURIComponent('wk-' + last + '-*') + '&s=not.in.(' + NOT_APPROVED.map(encodeURIComponent).join(',') + ')&select=' + WEEK_COLS + '&order=id.asc&limit=100');
     if (!open.length) { await stateSet(env, 'works_open_last', last); return { open: 0 }; }
-    const lt = await makeWorksToken(env, last, now.getTime());
+    // counted from that Friday, not from now (security review 06/12/2026): open to the Saturday after, as long as the week's own link
+    const lt = await makeWorksToken(env, last, Date.parse(last + 'T00:00:00Z'));
     const wa = await waOwner(env, openText(last, open, lt ? worksUrl(lt) : ''), 'works open ' + last, now.getTime());
     if (wa.ok) await stateSet(env, 'works_open_last', last);
     return { open: open.length, sent: waTold(wa), held: !!wa.held, error: wa.error || null };
