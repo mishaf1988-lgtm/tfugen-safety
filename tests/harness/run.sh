@@ -45,7 +45,7 @@ sed "s#'../_shared.js'#'./_shared.mjs'#" ../../functions/api/wa-send.js > _build
 sed "s#'../_shared.js'#'./_shared.mjs'#" ../../functions/api/wa-status.js > _build/wa-status.mjs
 sed "s#'../_shared.js'#'./_shared.mjs'#" ../../functions/api/claude.js > _build/claude.mjs
 # trustee-log (27/09): its own helper modules, imported as ../_xlsx.js and ../_onedrive.js
-for m in _domains _claudelog _xlsx _onedrive _closelink _indedit _xlsxpatch _ai _meeting _pptx _deckpatch _watchdog _faults _appjs _logo _wa _cas _sign _signcaption _pdflib _pdftext _ocr _push _stt _voice _permit _ctr _ctrform _ctrok _formprobe _geminiask _cards _chatexport; do cp ../../functions/$m.js _build/$m.mjs; done
+for m in _domains _claudelog _xlsx _onedrive _closelink _indedit _xlsxpatch _ai _meeting _pptx _deckpatch _watchdog _faults _appjs _logo _wa _cas _sign _signcaption _pdflib _pdftext _ocr _push _stt _voice _permit _permitform _ctr _ctrform _ctrok _formprobe _geminiask _cards _chatexport; do cp ../../functions/$m.js _build/$m.mjs; done
 # _formprobe (16/11/2026): the weekly check of form 146.03 through Microsoft's PDF
 sed -i -e "s#'./_shared.js'#'./_shared.mjs'#" -e "s#'./_closelink.js'#'./_closelink.mjs'#" -e "s#'./_logo.js'#'./_logo.mjs'#" _build/_indedit.mjs
 sed -i -e "s#'./_shared.js'#'./_shared.mjs'#" -e "s#'./_pdflib.js'#'./_pdflib.mjs'#" -e "s#'./_pdftext.js'#'./_pdftext.mjs'#" -e "s#'./_ctrform.js'#'./_ctrform.mjs'#" -e "s#'./_onedrive.js'#'./_onedrive.mjs'#" -e "s#'./_wa.js'#'./_wa.mjs'#" -e "s#'./api/ctr-link.js'#'./ctr-link.mjs'#" -e "s#'./api/talk.js'#'./talk.mjs'#" _build/_formprobe.mjs
@@ -58,9 +58,9 @@ sed -i -e "s#'./_shared.js'#'./_shared.mjs'#" -e "s#'./_wa.js'#'./_wa.mjs'#" -e 
 sed -i -e "s#'./_shared.js'#'./_shared.mjs'#" -e "s#'./_pdflib.js'#'./_pdflib.mjs'#" -e "s#'./_signcaption.js'#'./_signcaption.mjs'#" _build/_sign.mjs
 sed -i "s#'./_pdflib.js'#'./_pdflib.mjs'#" _build/_pdftext.mjs
 # _permit (05/11/2026): the signed permit of an approved work (works.js)
-sed -i -e "s#'./_xlsxpatch.js'#'./_xlsxpatch.mjs'#" -e "s#'./_pdflib.js'#'./_pdflib.mjs'#" -e "s#'./_sign.js'#'./_sign.mjs'#" -e "s#'./_pdftext.js'#'./_pdftext.mjs'#" -e "s#'./_shared.js'#'./_shared.mjs'#" _build/_permit.mjs
+sed -i -e "s#'./_xlsxpatch.js'#'./_xlsxpatch.mjs'#" -e "s#'./_pdflib.js'#'./_pdflib.mjs'#" -e "s#'./_sign.js'#'./_sign.mjs'#" -e "s#'./_pdftext.js'#'./_pdftext.mjs'#" -e "s#'./_shared.js'#'./_shared.mjs'#" -e "s#'./_permitform.js'#'./_permitform.mjs'#" _build/_permit.mjs
 sed -i "s#'./api/hazard-file.js'#'./hazard-file.mjs'#" _build/_meeting.mjs
-sed -i "s#'./_xlsxpatch.js'#'./_xlsxpatch.mjs'#" _build/_pptx.mjs _build/_deckpatch.mjs _build/_ctrform.mjs
+sed -i "s#'./_xlsxpatch.js'#'./_xlsxpatch.mjs'#" _build/_pptx.mjs _build/_deckpatch.mjs _build/_ctrform.mjs _build/_permitform.mjs
 sed -i "s#'./_meeting.js'#'./_meeting.mjs'#" _build/_deckpatch.mjs
 sed -i -e "s#'./_onedrive.js'#'./_onedrive.mjs'#" -e "s#'./_faults.js'#'./_faults.mjs'#" -e "s#'./_wa.js'#'./_wa.mjs'#" _build/_watchdog.mjs
 # _faults (31/10/2026): the fault alert the watchdog sends
