@@ -778,7 +778,7 @@
    "reports": true
   },
   {
-   "id": "trig_01RtPxZTDX7ygSHHS8YF9Fe5",
+   "id": "trig_01GKzphiULpHAvK1X9FtRy7C",
    "zone": "routines",
    "name": "מעקב הצעות מחיר",
    "what": "",
@@ -976,7 +976,7 @@
    "reports": false
   },
   {
-   "id": "trig_01RnPAGtnro2SvFKFTGeegXk",
+   "id": "trig_01G1wMxr1xY9kdnngpNtkWCE",
    "zone": "routines",
    "name": "תפוגות שנתקעו אצל ספק",
    "what": "",
