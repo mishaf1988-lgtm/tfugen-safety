@@ -24,6 +24,7 @@ import { stampPdf, SIGN_BUCKET, SIGN_OBJ, ilDate } from './_sign.js';
 import { findTextSpot, countText } from './_pdftext.js';
 import { GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS as FILE_MS, SB_TIMEOUT_MS as SB_MS, tmo } from './_shared.js';
 import { SITE } from './_site.js';
+import { buildForm } from './_permitform.js';
 
 // The safety folder (routine-db.js OD_ROOT; not imported: routine-db imports works.js, which imports this file).
 export const OD_SAFETY = '\u05e9\u05d5\u05dc\u05d7\u05df \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4/\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/';
@@ -283,6 +284,7 @@ export function closedBanner(w, o, nm) {
 }
 // w: a work as works.js rowToWork gives it (who, con, sup, ph, wkr, area, dep, ds, de, ts, te, desc, cats, st);
 // o: { num, date (DD/MM/YYYY, the approval), closed }. form: 'work' | 'safety'.
+export const nm = (v) => one(v, 60).split(/[,;]/)[0].replace(/[^\p{L} '\-.\u05f3]/gu, ' ').replace(/\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05d4\u05d5\u05d2\u05e9 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05e0\u05e1\u05d2\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);  // a name: letters only, up to the first comma
 export function permitSpec(form, w, o) {
   const ctr = w.who === 'ctr';
   const okn = w.st && w.st.okn;
@@ -307,7 +309,7 @@ export function permitSpec(form, w, o) {
   // 03/12/2026 (DECISIONS "חתימות דיגיטליות בהרשאת עבודה"): who submitted, who approved and who closed are lines of text from the system's own
   // record (no handwriting, no signature marker); the performer's signature in the field stays blank for a hand.
   // a typed name is one name (to the first comma, letters only, 40 characters); the words of another line are removed (security review and refutation 03/12/2026: a typed "approved by ..." stays a name's own text, already printed on the "responsible" line)
-  const nm = (v) => one(v, 60).split(/[,;]/)[0].replace(/[^\p{L} '\-.\u05f3]/gu, ' ').replace(/\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05d4\u05d5\u05d2\u05e9 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05e0\u05e1\u05d2\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9|\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);  // a name: letters only, up to the first comma
+  // nm: module level (permitData uses it too)
   const digital = [];
   if (nm(w.sup)) digital.push({ after: '\u05e9\u05dd \u05de\u05e0\u05d4\u05dc', text: '\u05d4\u05d5\u05d2\u05e9 \u05e2\u05dc \u05d9\u05d3\u05d9 ' + nm(w.sup) });
   digital.push({ after: '\u05e9\u05dd \u05de\u05e0\u05d4\u05dc', text: '\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea, ' + SITE.owner + ', ' + o.date });
@@ -333,6 +335,50 @@ export function permitSpec(form, w, o) {
   if (!ctr) spec.append = { after: '\u05d4\u05d8\u05d5\u05e4\u05e1 \u05d4\u05d5\u05db\u05df \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', text: '\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea, ' + SITE.owner + ', ' + o.date, marker: true };
   return spec;
 }
+
+// The data of the new form (06/12/2026, _permitform.js), pure. kinds: works.js CATS ({k, t, items, fields}); loto:
+// works.js LOTO. o: { num, date (the approval, DD/MM/YYYY), closed, cdate (the day the PDF is made) }. Every value a
+// link user typed goes through one() (one line, no format characters, no signature marker, capped) or nm().
+const tm = (v) => (/^\d{1,2}:\d{2}$/.test(String(v || '').trim()) ? String(v).trim() : '');
+const dmyOk = (v) => (/^\d{2}\/\d{2}\/\d{4}$/.test(String(v || '')) ? String(v) : '');
+// Half a marker in a value (security review 06/12/2026): "...qzx" in one cell and "Sgq..." in the next could join in
+// the rendered PDF's text, two markers = the signature off its cell. Every fragment of the marker leaves every value.
+const FRAG = /q\s*z\s*x|s\s*g\s*q|q\s*g\s*s|x\s*z\s*q/gi;
+const unfrag = (v) => (typeof v === 'string' ? v.replace(FRAG, '').trim() : Array.isArray(v) ? v.map(unfrag) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unfrag(x)])) : v);
+export function permitData(w, o, kinds, loto) { return unfrag(permitData0(w, o, kinds, loto)); }
+function permitData0(w, o, kinds, loto) {
+  const st = (w && w.st) || {}, chk = st.chk || {}, cats = (w && w.cats) || [];
+  const fieldsOf = (spec, x) => (spec.fields || []).map((f) => [String(f[1]).replace(/\s*\([^)]*\)\s*$/, ''), f[2] === 'h' ? tm(x[f[0]]) : one(x[f[0]], 80)]);
+  const ks = (kinds || []).map((K) => {
+    const x = chk[K.k] || {}, on = cats.indexOf(K.k) >= 0;
+    const ticked = (Array.isArray(x.items) ? x.items : []).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < (K.items || []).length);
+    return { k: K.k, t: K.t, on, items: (K.items || []).slice(), ticked, other: on ? one(x.other, 120) : '', fields: on ? fieldsOf(K, x).filter((f) => f[1] || K.k === 'hot') : [] };
+  });
+  const c = chk.close || {};
+  const lx = chk.loto;
+  const lotoOn = loto && lx && cats.some((k) => k === 'elc' || k === 'eng');
+  return {
+    num: one(o.num, 20), ctr: w.who === 'ctr', con: one(w.con, 80), wkr: one(w.wkr, 300), sup: nm(w.sup), ph: one(w.ph, 20),
+    area: one(w.area, 80), dep: one(w.dep, 80), ds: dmy(w.ds), de: dmy(w.de), ts: tm(w.ts), te: tm(w.te), desc: one(w.desc, 600),
+    okn: st.okn ? one(st.okn, 200) : '', rep: chk.week ? one(chk.week.rep, 60) : '', rph: chk.week ? one(chk.week.rph, 20) : '',
+    kinds: ks, hot: cats.indexOf('hot') >= 0, fw: chk.hot ? one(chk.hot.fw, 60) : '',
+    loto: lotoOn ? fieldsOf(loto, lx).concat((loto.items || []).map((t, i) => [t, (lx.items || []).map(Number).indexOf(i) >= 0 ? 'X' : ''])) : null,
+    cond: (Array.isArray(st.cond) ? st.cond : []).map((x) => one(x, 200)).filter(Boolean).slice(0, 8),
+    owner: SITE.owner, okd: dmyOk(o.date),
+    close: o.closed ? { date: dmyOk(st.cld) || dmyOk(o.cdate), end: tm(c.end), c30: tm(c.c30), by: nm(c.by) } : null,
+  };
+}
+// The signature on the new form: one marker (in the signature cell, at its bottom) = the signature centred on it,
+// its bottom on the marker's line. None or more than one (one typed in a field) = not found, the last page's corner.
+export async function formSpot(pdf) {
+  const doc = await PDFDocument.load(pdf);
+  const m = countText(doc, SIGN_MARK) === 1 ? findTextSpot(doc, SIGN_MARK) : null;
+  if (!m) return { page: doc.getPageCount(), found: false };
+  const cx = m.x + SIGN_MARK.length * (m.size || 8) * 0.275;
+  return { page: m.page, x: Math.round(cx - SIG_W / 2), right: Math.round(cx + SIG_W / 2), y: Math.round(m.y), w: SIG_W, found: true };
+}
+// The new form's base: the maintenance workers' work permit (its header has the logo, its footer the certificates).
+export const FORM_BASE = TEMPLATES.emp[0];
 
 // A name OneDrive and Windows accept: no path or reserved characters, no direction marks, one space, no dot at the end.
 export function safeName(s, max) {
@@ -430,32 +476,30 @@ export async function mergePdfs(list) {
 // name, webUrl, bytes, docx: [names], spot: 'marker' | 'fixed', missing } or throws.
 export async function buildPermit(env, sbUrl, token, job) {
   const w = job.w, closed = !!job.closed;
-  const tpl = TEMPLATES[w.who];
-  if (!tpl) throw new Error('unknown who');
+  if (!TEMPLATES[w.who]) throw new Error('unknown who');
+  if (!Array.isArray(job.kinds) || !job.kinds.length) throw new Error('no kinds');
   const gh = { Authorization: 'Bearer ' + token };
   // The closed version keeps the day Michael approved (06/11/2026, handoff gap (b)): the line "approved on" and
   // the signature are his approval, not the closing. Older rows without it: today, as before.
   const okd = w.st && /^\d{2}\/\d{2}\/\d{4}$/.test(String(w.st.okd || '')) ? w.st.okd : '';
   const date = closed && okd ? okd : ilDate(job.nowMs);
-  const [workT, safeT] = await Promise.all(tpl.map((p) => readTemplate(gh, p)));
-  const o = { num: job.num, date, closed, cdate: ilDate(job.nowMs), onlyRelevant: PERMIT_ONLY_RELEVANT };
-  const fw = await fillPermit(workT, permitSpec('work', w, o));
-  const fs = await fillPermit(safeT, permitSpec('safety', w, o));
+  // 06/12/2026 (Michael approved the new form, "one for both"): one Word file of the new form for contractors and
+  // maintenance workers alike, on the factory's own base file (_permitform.js).
+  const base = await readTemplate(gh, FORM_BASE);
+  const D = permitData(w, { num: job.num, date, closed, cdate: ilDate(job.nowMs) }, job.kinds, job.loto);
+  const f = await buildForm(base, D, closed, SIGN_MARK);
   const ymd = /^\d{4}-\d{2}-\d{2}$/.test(String(w.ds || '')) ? w.ds : job.friday;
   const dir = await monthDir(gh, ymd.slice(0, 7));
-  const base = permitBase(Object.assign({}, w, { ds: ymd }), job.num, closed);
+  const name = permitBase(Object.assign({}, w, { ds: ymd }), job.num, closed);
   const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  // in parallel: the whole job has to fit in the time Cloudflare gives after the answer (waitUntil, about 30 seconds)
-  const [uw, us] = await Promise.all([upload(gh, dir, base + ' - \u05d4\u05e8\u05e9\u05d0\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4.docx', fw.bytes, DOCX),
-    upload(gh, dir, base + ' - \u05d4\u05e8\u05e9\u05d0\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea.docx', fs.bytes, DOCX)]);
-  const [pw, ps] = await Promise.all([toPdf(gh, uw.id), toPdf(gh, us.id)]);
-  const merged = await mergePdfs([pw, ps]);
-  const spot = await signSpot(merged.bytes, merged.counts[0], w.who === 'ctr');
+  const ud = await upload(gh, dir, name + '.docx', f.bytes, DOCX);
+  const pdf = await toPdf(gh, ud.id);
+  const spot = await formSpot(pdf);
   const sig = await signature(env, sbUrl);
-  const signed = await stampPdf(merged.bytes, sig, date, spot.found || w.who === 'ctr' ? { page: spot.page, x: spot.x, right: spot.right, y: spot.y, w: spot.w, bare: true, maxH: SIG_MAX_H } : { page: spot.page });
-  const up = await upload(gh, dir, base + '.pdf', signed, 'application/pdf');
-  return { ok: true, path: dir.slice(OD_SAFETY.length) + '/' + up.name, name: up.name, webUrl: up.webUrl, bytes: signed, docx: [uw.name, us.name],
-    spot: spot.found ? 'marker' : 'fixed', missing: fw.report.missing.concat(fs.report.missing) };
+  const signed = await stampPdf(pdf, sig, date, spot.found ? { page: spot.page, x: spot.x, right: spot.right, y: spot.y, w: spot.w, bare: true, maxH: SIG_MAX_H } : { page: spot.page });
+  const up = await upload(gh, dir, name + '.pdf', signed, 'application/pdf');
+  return { ok: true, path: dir.slice(OD_SAFETY.length) + '/' + up.name, name: up.name, webUrl: up.webUrl, bytes: signed, docx: [ud.name],
+    spot: spot.found ? 'marker' : 'fixed', missing: [] };
 }
 // Graph fileAttachment of a PDF.
 export function pdfAttachment(name, bytes) {

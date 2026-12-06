@@ -10,6 +10,9 @@ import { PDFDocument, StandardFonts } from './_build/_pdflib.mjs';
 import { fillPermit, permitSpec, permitBase, safeName, blanksOf, norm, signSpot, mergePdfs, pdfAttachment, BOX, SIGN_MARK, HEADS, TEMPLATES, FILED_DIR, FALLBACK_SPOT, EMP_SIG_X, unmark, SIG_DROP, PERMIT_ONLY_RELEVANT, closedBanner } from './_build/_permit.mjs';
 import { findTextSpot } from './_build/_pdftext.mjs';
 import { SITE } from './_build/_site.mjs';
+import { permitData, formSpot, FORM_BASE } from './_build/_permit.mjs';
+import { buildForm, FORM_NO, OPEN_TITLE, CLOSED_TITLE2 } from './_build/_permitform.mjs';
+import { CATS, LOTO } from './_build/works.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 500) : '')); } };
@@ -248,6 +251,55 @@ async function pdfWith(pages, mark) {
   const sp = permitSpec('safety', { who: 'ctr', con: 'qzxSgq', sup: 'a', ph: '', wkr: 'q g s x z q', area: 'x', dep: '', ds: '2026-11-06', de: '2026-11-06', ts: '', te: '', desc: 'qzx sgq', cats: [], st: { chk: {}, blocks: [] } }, { num: '1', date: '06/11/2026' });
   const typed = JSON.stringify(sp);
   ok(!/q\s*g\s*s\s*x\s*z\s*q/i.test(typed) && (typed.match(/qzxSgq/g) || []).length <= 1, 'a work typed with the marker: the values carry none of it (only the officer line, if any)'); }
+
+console.log('\n7. the new form (06/12/2026, Michael approved the sample, "one for both": _permitform.js)');
+{
+  const W2 = JSON.parse(JSON.stringify(WORK));
+  W2.st.cld = '06/11/2026';
+  W2.st.cond = ['להציב מטף נוסף'];
+  W2.st.chk.close.c30 = '15:0x';            // not a time: left out
+  W2.wkr = 'qzxSgq אבי';          // a typed marker: removed
+  const oO = { num: 'WK-0611-1', date: '05/11/2026', closed: false, cdate: '07/11/2026' }, oC = Object.assign({}, oO, { closed: true });
+  const dO = permitData(W2, oO, CATS, LOTO), dC = permitData(W2, oC, CATS, LOTO);
+  check('data: the eight kinds, the work\'s three on, the ticked measures kept', dO.kinds.length === 8 && dO.kinds.filter((k) => k.on).map((k) => k.k).join() === 'hot,hgt,elc' && dO.kinds[0].ticked.join() === '0,1,2,6', dO.kinds.map((k) => k.k + (k.on ? '+' : '')));
+  check('data: the typed fields of a kind (fire watch, motor, electrician)', JSON.stringify(dO.kinds[0].fields).indexOf('יוסי') >= 0 && JSON.stringify(dO.kinds[2].fields).indexOf('M-12') >= 0, dO.kinds[2].fields);
+  check('data: open has no closing; closed: the closing day from the row, a bad time out, who closed', dO.close === null && dC.close.date === '06/11/2026' && dC.close.end === '14:30' && dC.close.c30 === '' && dC.close.by === 'נועם כהן', dC.close);
+  check('data: no closing day on the row = the day the PDF is made', permitData(WORK, oC, CATS, LOTO).close.date === '07/11/2026');
+  { const h = permitData(Object.assign({}, WORK, { area: 'a qzx', dep: 'Sgq b', wkr: 'x Z q g s' }), oO, CATS, LOTO);
+    check('data: half a marker in two cells (qzx | Sgq) is removed from both', h.area === 'a' && h.dep === 'b' && !/q\s*g\s*s|x\s*z\s*q/i.test(h.wkr), [h.area, h.dep, h.wkr]); }
+  check('data: the marker typed in the workers is gone', JSON.stringify(dO).indexOf('qzxSgq') < 0, dO.wkr);
+  for (const [name, base] of [['maintenance base', fx('emp-work')], ['contractors base', fx('ctr-work')]]) {
+    for (const [st, d, closed] of [['open', dO, false], ['closed', dC, true]]) {
+      const f = await buildForm(base, d, closed, SIGN_MARK);
+      const z = readZip(f.bytes);
+      const x = await docXml(f.bytes);
+      const sect = (/<w:sectPr\b[\s\S]*?<\/w:sectPr>/.exec(x) || [''])[0];
+      const hid = (/<w:headerReference\b[^>]*w:type="default"[^>]*r:id="([^"]+)"/.exec(sect) || [])[1];
+      const rels = await entryText(z.find((e) => e.name === 'word/_rels/document.xml.rels'));
+      const hname = (new RegExp('Id="' + hid + '"[^>]*Target="([^"]+)"').exec(rels) || new RegExp('Target="([^"]+)"[^>]*Id="' + hid + '"').exec(rels) || [])[1];
+      const hx = await entryText(z.find((e) => e.name === 'word/' + hname));
+      const T = paraTexts(x).join('|');
+      check(name + ', ' + st + ': well-formed body and header', !wellFormed(x) && !wellFormed(hx), [wellFormed(x), wellFormed(hx)]);
+      check(name + ', ' + st + ': header: the logo, form ' + FORM_NO + ', page X of Y', /<a:blip r:embed="rId\d+"/.test(hx) && hx.indexOf(FORM_NO) >= 0 && hx.indexOf(' PAGE ') >= 0 && hx.indexOf(' NUMPAGES ') >= 0);
+      check(name + ', ' + st + ': only the default header (no first or even page one)', !/w:type="(first|even)"/.test(sect));
+      check(name + ', ' + st + ': one signature marker', (x.match(/qzxSgq/g) || []).length === 1);
+      check(name + ', ' + st + ': the status on top', T.indexOf(closed ? CLOSED_TITLE2 : OPEN_TITLE) >= 0 && T.indexOf(closed ? OPEN_TITLE : CLOSED_TITLE2) < 0);
+      check(name + ', ' + st + ': the values (number, description escaped, conditions, owner)', T.indexOf('WK-0611-1') >= 0 && T.indexOf('<קו>') >= 0 && x.indexOf('&lt;קו&gt;') >= 0 && T.indexOf('להציב מטף נוסף') >= 0 && T.indexOf(SITE.owner) >= 0);
+      check(name + ', ' + st + ': no right-justified bidi paragraph, Arial', !/w:jc w:val="(right|left)"/.test(x) && x.indexOf('w:ascii="Arial"') >= 0);
+      check(name + ', ' + st + ': keyboard characters only in the text', !/[\u2013\u2014\u05be\u00ab\u00bb\u201c\u201d\u2018\u2019\u2192\u00b7\u2026]/.test(T + paraTexts(hx).join('')));
+      if (closed) check(name + ': closed: the closing day, end time and who closed are printed', T.indexOf('06/11/2026') >= 0 && T.indexOf('14:30') >= 0 && T.indexOf('נועם כהן') >= 0);
+    }
+  }
+  check('the base of the new form is the maintenance workers\' work permit', FORM_BASE === TEMPLATES.emp[0]);
+  // the signature spot: one marker = centred on it; two (one typed) = not found
+  const pdf = await PDFDocument.create(); const font = await pdf.embedFont(StandardFonts.Helvetica);
+  pdf.addPage([595, 842]).drawText(SIGN_MARK, { x: 100, y: 200, size: 8, font });
+  const one = await formSpot(await pdf.save());
+  check('formSpot: one marker = found, the signature centred on it, its bottom on the line', one.found && one.page === 1 && one.right - one.x === 90 && Math.abs((one.x + one.right) / 2 - 113) <= 2 && one.y === 200, one);
+  pdf.addPage([595, 842]).drawText(SIGN_MARK, { x: 300, y: 300, size: 8, font });
+  const two = await formSpot(await pdf.save());
+  check('formSpot: two markers (one typed in a field) = not found, the last page', !two.found && two.page === 2, two);
+}
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

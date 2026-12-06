@@ -639,10 +639,10 @@ console.log('\n15. the signed permit (stage B, 05/11/2026): approve -> filled, r
   const fx = (n) => new Uint8Array(readFileSync(new URL('../fixtures/permit/' + n + '.docx', import.meta.url)));
   const TPL = { 'הרשאת עבודה - תבנית לקבלנים': fx('ctr-work'), 'הרשאת בטיחות - תבנית לקבלנים': fx('ctr-safety'), 'הרשאת עבודה - תבנית לעובדי אחזקה': fx('emp-work'), 'הרשאת בטיחות - תבנית לעובדי אחזקה': fx('emp-safety') };
   const SIG = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAECAIAAADAusJtAAAAFklEQVR4nGP4z8DwnwEJMMEZVBMBAD3wA/0HPNdUAAAAAElFTkSuQmCC', 'base64'));
-  // Microsoft's rendering, mocked: the work permit 1 page, the safety permit 2 with the marker on its page 2
+  // Microsoft's rendering, mocked: the one form of 06/12/2026 (_permitform.js), 2 pages, the marker in the signature cell on page 2
   const render = async (name) => {
     const d = await PDFDocument.create(); const f = await d.embedFont(StandardFonts.Helvetica);
-    const n = /הרשאת בטיחות/.test(name) ? 2 : 1;
+    const n = 2;
     for (let i = 1; i <= n; i++) { const pg = d.addPage([595, 842]); pg.drawText('p' + i, { x: 40, y: 800, size: 10, font: f }); if (n === 2 && i === 2) pg.drawText(SIGN_MARK, { x: 300, y: 340, size: 8, font: f }); }
     return d.save();
   };
@@ -686,12 +686,12 @@ console.log('\n15. the signed permit (stage B, 05/11/2026): approve -> filled, r
   check('approved; the page says the signed permit was filed and mailed', r.st === 200 && db.ptw[ID].s === S_OK && r.h.includes('ההרשאה החתומה תויקה ונשלחה במייל'), r.h.slice(-400));
   const base0 = MONTH + '/2026-11-06 - הרשאה WK-0611-1 - החלפת מלכודת קיטור, ריתוך';
   check('the month folder was made (conflictBehavior=fail) under the filing folder', g.mk.length === 1 && g.mk[0].name === '2026-11' && g.mk[0]['@microsoft.graph.conflictBehavior'] === 'fail', g.mk);
-  check('filed: the two Word files and the PDF, by name, never replacing', g.puts.join('|') === [base0 + ' - הרשאת עבודה.docx', base0 + ' - הרשאת בטיחות.docx', base0 + '.pdf'].join('|'), g.puts);
-  const sx = await entryText(readZip(g.files[base0 + ' - הרשאת בטיחות.docx']).find((e) => e.name === 'word/document.xml'));
-  check('the contractors\' safety template, filled: number, the safety officer, the marker', sx.includes('WK-0611-1') && sx.includes(SITE.owner) && sx.includes('05/11/2026') && sx.includes(SIGN_MARK));
+  check('filed: one Word file of the new form and the PDF, by name, never replacing (06/12/2026)', g.puts.join('|') === [base0 + '.docx', base0 + '.pdf'].join('|'), g.puts);
+  const sx = await entryText(readZip(g.files[base0 + '.docx']).find((e) => e.name === 'word/document.xml'));
+  check('the new form, filled: number, the safety officer, the approval day, the marker', sx.includes('WK-0611-1') && sx.includes(SITE.owner) && sx.includes('05/11/2026') && sx.includes(SIGN_MARK));
   const pdf = await PDFDocument.load(g.files[base0 + '.pdf']);
   const xo = (i) => { const res = pdf.getPage(i).node.Resources(); const d = res && res.lookup(PDFName.of('XObject')); return d ? d.entries().length : 0; };
-  check('the PDF: work 1 page + safety 2, signed on the safety form\'s page 2 only, the signature alone (no stamp, no date: 05/11/2026 live PDF)', pdf.getPageCount() === 3 && xo(2) === 1 && xo(0) === 0 && xo(1) === 0, [pdf.getPageCount(), xo(0), xo(1), xo(2)]);
+  check('the PDF: the form\'s 2 pages, signed on the marker\'s page only, the signature alone (no stamp, no date: 05/11/2026 live PDF)', pdf.getPageCount() === 2 && xo(1) === 1 && xo(0) === 0, [pdf.getPageCount(), xo(0), xo(1)]);
   const st = parseSafety(db.ptw[ID].safety);
   check('the row: the filed path on its own line, the measures kept', st.permit === FILED_DIR + '/2026-11/2026-11-06 - הרשאה WK-0611-1 - החלפת מלכודת קיטור, ריתוך.pdf' && st.chk.hot.fw === 'יוסי' && db.ptw[ID].safety.split('\n').filter((x) => x.indexOf(PERMIT_MARK) === 0).length === 1, db.ptw[ID].safety);
   const pm = db.mails.filter((x) => x.att.length);
@@ -725,7 +725,7 @@ console.log('\n15. the signed permit (stage B, 05/11/2026): approve -> filled, r
   check('closed; the page as before', c.st === 200 && db.ptw[ID].s === S_CLOSED, c.st);
   const cpdf = g.puts.slice(nput).find((x) => /\.pdf$/.test(x)) || '';
   check('the closed version filed beside: " - סגורה"', cpdf === MONTH + '/2026-11-06 - הרשאה WK-0611-1 - החלפת מלכודת קיטור, ריתוך - סגורה.pdf', g.puts.slice(nput));
-  const cwn = g.puts.slice(nput).find((x) => /הרשאת עבודה\.docx$/.test(x));
+  const cwn = g.puts.slice(nput).find((x) => / - סגורה\.docx$/.test(x));
   const cw = cwn ? await entryText(readZip(g.files[cwn]).find((e) => e.name === 'word/document.xml')) : '';
   check('...with the end time and who closed', cw.includes('14:30') && cw.includes('נועם'));
   check('...to Michael only, not a trial, attached', db.mails.length === 1 && db.mails[0].to.join() === 'owner@tapugan.co.il' && !db.mails[0].cc.length && db.mails[0].subj.indexOf('הרשאה סגורה: ') === 0 && db.mails[0].att.length === 1, db.mails.map((x) => x.subj));
@@ -740,12 +740,12 @@ console.log('\n15. the signed permit (stage B, 05/11/2026): approve -> filled, r
   check('...and maintenance still got the decision mail', db.mails.length === 1 && db.mails[0].subj.indexOf('אושרה: ') >= 0, db.mails.map((x) => x.subj));
   g.noTemplate = false;
 
-  // the factory's workers: their own templates, the approval line at the bottom
+  // the factory's workers: the same new form (06/12/2026, "one for both"), the performer "maintenance workers", the marker
   const ID3 = 'wk-2026-11-06-3'; db.ptw[ID3] = row(ID3, { con: EMP_LABEL, num: 'WK-0611-3' }); delete db.state[PERMIT_ERR];
   r = await decide(ID3, 'approve');
-  const ex = Object.keys(g.files).find((x) => /WK-0611-3 .* - הרשאת בטיחות\.docx$/.test(x));
+  const ex = Object.keys(g.files).find((x) => /WK-0611-3 .*\.docx$/.test(x));
   const exx = ex ? await entryText(readZip(g.files[ex]).find((e) => e.name === 'word/document.xml')) : '';
-  check('maintenance workers: their templates, the line "approved by the safety officer" with the marker', !!ex && exx.includes('אושר על ידי ממונה הבטיחות, ' + SITE.owner) && exx.includes(SIGN_MARK) && !(PERMIT_ERR in db.state), [ex, db.state[PERMIT_ERR]]);
+  check('maintenance workers: the same form, performer = maintenance workers, the officer and the marker', !!ex && exx.includes('עובדי אחזקה של המפעל') && exx.includes(SITE.owner + ', ממונה הבטיחות') && exx.includes(SIGN_MARK) && !(PERMIT_ERR in db.state), [ex, db.state[PERMIT_ERR]]);
   check('a big PDF: the mail carries the link, not the file', permitHtml({ desc: 'x', cats: [] }, FRI, false, 'a.pdf', 'https://od/x', false).includes('href="https://od/x"') && !permitHtml({ desc: 'x', cats: [] }, FRI, false, 'a.pdf', 'https://od/x', true).includes('https://od/x'));
 
   // the app decides (06/11/2026, Michael: "approve and return from the app"): the same path as the mail link

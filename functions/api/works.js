@@ -1118,7 +1118,7 @@ export async function permitRun(env, id, closed, nowMs, deps, ownerOnly) {
   const w = rowToWork(row, friday);
   const od = await deps.accessToken(env);
   if (!od || !od.token || !od.email) return { ok: false, error: 'no connected mailbox' };
-  const b = await buildPermit(env, SB, od.token, { w, num: row.num, friday, closed, nowMs });
+  const b = await buildPermit(env, SB, od.token, { w, num: row.num, friday, closed, nowMs, kinds: CATS, loto: LOTO });
   const recorded = await markPermit(env, row, closed ? PERMIT_C_MARK : PERMIT_MARK, b.path).catch(() => false);
   let list = null;
   if (!closed && !ownerOnly) {
