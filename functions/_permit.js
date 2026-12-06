@@ -130,6 +130,13 @@ function unpara(P) {
   }
   return px + P.append;
 }
+const BAN_C = 'C00000';
+const BAN_BDR = ['top', 'left', 'bottom', 'right'].map((s) => '<w:' + s + ' w:val="single" w:sz="18" w:space="4" w:color="' + BAN_C + '"/>').join('');
+const banPara = (text, sz, bold) => '<w:p><w:pPr><w:pBdr>' + BAN_BDR + '</w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="FDECEA"/><w:bidi/><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr>'
+  + '<w:r><w:rPr>' + ARIAL + (bold ? '<w:b/><w:bCs/>' : '') + '<w:color w:val="' + BAN_C + '"/><w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/><w:rtl/></w:rPr><w:t xml:space="preserve">' + xesc(text) + '</w:t></w:r></w:p>';
+export function bannerXml(b) {
+  return banPara(b.title, 32, true) + (b.lines || []).map((l) => banPara(l, 22, true)).join('') + '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:p>';
+}
 // A new line after a paragraph, in its paragraph and run formatting (never its section break).
 function lineAfter(P, text, marker) {
   const ppr = ((/<w:pPr>[\s\S]*?<\/w:pPr>/.exec(P.px) || [''])[0]).replace(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/, '');
@@ -226,6 +233,11 @@ export async function fillPermit(bytes, spec) {
     const P = paras[i], nx = P.drop ? '' : unpara(P);
     if (nx !== P.px) out = out.slice(0, P.s) + nx + out.slice(P.s + P.px.length);
   }
+  // spec.banner: { title, lines } = a red box (paragraph borders, so Word draws one frame) at the top of the body.
+  if (spec.banner) {
+    const at = out.search(/<w:body>/);
+    if (at >= 0) { const k = at + '<w:body>'.length; out = out.slice(0, k) + bannerXml(spec.banner) + out.slice(k); report.filled++; } else report.missing.push('banner');
+  }
   doc.text = out;
   return { bytes: await writeZip(entries), report };
 }
@@ -252,6 +264,22 @@ export function condLines(w) {
   if (c.length) { out.push(COND_HEAD + ':'); c.forEach((x, i) => out.push((i + 1) + '. ' + one(x, 200))); }
   if (fw) out.push('\u05e6\u05d5\u05e4\u05d4 \u05d4\u05d0\u05e9: ' + one(fw, 60));
   return out;
+}
+export const CLOSED_TITLE = '\u05d4\u05d4\u05e8\u05e9\u05d0\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4';
+// The lines of the closed banner (pure). o.cdate: the day it was closed (DD/MM/YYYY).
+export function closedBanner(w, o, nm) {
+  const st = (w && w.st) || {}, c = (st.chk && st.chk.close) || {};
+  const tm = (v) => (/^\d{1,2}:\d{2}$/.test(String(v || '').trim()) ? String(v).trim() : '');
+  const day = /^\d{2}\/\d{2}\/\d{4}$/.test(String(st.cld || '')) ? st.cld : (/^\d{2}\/\d{2}\/\d{4}$/.test(String(o.cdate || '')) ? o.cdate : '');
+  const a = [], b = [];
+  if (day) a.push('\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e1\u05d2\u05d9\u05e8\u05d4: ' + day);
+  if (tm(c.end)) a.push('\u05e9\u05e2\u05ea \u05e1\u05d9\u05d5\u05dd \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4: ' + tm(c.end));
+  if (tm(c.c30)) b.push('\u05d1\u05d3\u05d9\u05e7\u05d4 30 \u05d3\u05e7\u05d5\u05ea \u05d0\u05d7\u05e8\u05d9 \u05d4\u05e1\u05d9\u05d5\u05dd: ' + tm(c.c30));
+  const by = nm(c.by);
+  if (by) b.push('\u05e0\u05e1\u05d2\u05e8\u05d4 \u05e2\u05dc \u05d9\u05d3\u05d9: ' + by);
+  const lines = [a.join(' | '), b.join(' | '), '\u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d4\u05e1\u05ea\u05d9\u05d9\u05de\u05d4, \u05d4\u05de\u05e7\u05d5\u05dd \u05e0\u05e7\u05d9 \u05d5\u05d1\u05d8\u05d5\u05d7' + (Array.isArray(st.cond) && st.cond.length ? ', \u05d5\u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05e9\u05dc \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1\u05d5\u05e6\u05e2\u05d5' : '')].filter(Boolean);
+  // the title alone: a permit number in brackets is turned around in a right-to-left line (seen in the render 06/12/2026)
+  return { title: CLOSED_TITLE, lines };
 }
 // w: a work as works.js rowToWork gives it (who, con, sup, ph, wkr, area, dep, ds, de, ts, te, desc, cats, st);
 // o: { num, date (DD/MM/YYYY, the approval), closed }. form: 'work' | 'safety'.
@@ -284,7 +312,10 @@ export function permitSpec(form, w, o) {
   if (nm(w.sup)) digital.push({ after: '\u05e9\u05dd \u05de\u05e0\u05d4\u05dc', text: '\u05d4\u05d5\u05d2\u05e9 \u05e2\u05dc \u05d9\u05d3\u05d9 ' + nm(w.sup) });
   digital.push({ after: '\u05e9\u05dd \u05de\u05e0\u05d4\u05dc', text: '\u05d0\u05d5\u05e9\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea, ' + SITE.owner + ', ' + o.date });
   if (o.closed && chk.close && nm(chk.close.by)) digital.push({ after: '\u05e9\u05dd \u05de\u05e4\u05e7\u05d7/ \u05e0\u05e6\u05d9\u05d2 \u05de\u05e4\u05e2\u05dc', text: '\u05e0\u05e1\u05d2\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 ' + nm(chk.close.by) + (chk.close.end ? ', \u05d1\u05e9\u05e2\u05d4 ' + one(chk.close.end, 5) : '') });
-  if (form === 'work') return Object.assign({ fill, appends: digital, markWords: (w.cats || []).filter((k) => HEADS[k]).map((k) => HEADS[k]) }, under.length ? { under: { at: DESC_AT, lines: under } } : {});
+  // 06/12/2026 (Michael on the closed WK-0412-1: "not clear where it says the permit was closed, a bit messy"): a red
+  // box at the top of both forms says it was closed, the day, the end time, the 30-minute check and who closed.
+  const banner = o.closed && chk.close ? closedBanner(w, o, nm) : null;
+  if (form === 'work') return Object.assign({ fill, appends: digital, markWords: (w.cats || []).filter((k) => HEADS[k]).map((k) => HEADS[k]) }, under.length ? { under: { at: DESC_AT, lines: under } } : {}, banner ? { banner } : {});
   if (chk.elc) fill.push({ at: "\u05de\u05e1' \u05de\u05e0\u05d5\u05e2/\u05de\u05db\u05d5\u05e0\u05d4 \u05e9\u05e0\u05d5\u05ea\u05e7", vals: [one(chk.elc.mot, 80), one(chk.elc.ele, 80)] });
   if (ctr) fill.push({ at: '\u05e9\u05dd \u05de\u05de\u05d5\u05e0\u05d4', vals: [SITE.owner, o.date, { hidden: true }] });
   const sections = (w.cats || []).filter((k) => HEADS[k]).map((k) => {
@@ -295,6 +326,7 @@ export function permitSpec(form, w, o) {
     return sec;
   });
   const spec = { fill, sections };
+  if (banner) spec.banner = banner;
   if (o.onlyRelevant) spec.drop = Object.keys(HEADS).filter((k) => (w.cats || []).indexOf(k) < 0).map((k) => HEADS[k]);
   if (under.length) spec.under = { at: DESC_AT, lines: under };
   // The maintenance workers' form has no line for the safety officer (Michael 05/11/2026: "a line at the bottom").
@@ -406,7 +438,7 @@ export async function buildPermit(env, sbUrl, token, job) {
   const okd = w.st && /^\d{2}\/\d{2}\/\d{4}$/.test(String(w.st.okd || '')) ? w.st.okd : '';
   const date = closed && okd ? okd : ilDate(job.nowMs);
   const [workT, safeT] = await Promise.all(tpl.map((p) => readTemplate(gh, p)));
-  const o = { num: job.num, date, closed, onlyRelevant: PERMIT_ONLY_RELEVANT };
+  const o = { num: job.num, date, closed, cdate: ilDate(job.nowMs), onlyRelevant: PERMIT_ONLY_RELEVANT };
   const fw = await fillPermit(workT, permitSpec('work', w, o));
   const fs = await fillPermit(safeT, permitSpec('safety', w, o));
   const ymd = /^\d{4}-\d{2}-\d{2}$/.test(String(w.ds || '')) ? w.ds : job.friday;

@@ -419,6 +419,7 @@ c = await close(1, { done: '1', end: '13:00', c30: '13:30', by: 'נחום', rby:
 w1 = db.ptw['wk-2026-11-06-1'];
 const cs = parseSafety(w1.safety);
 check('closed: status, end time, the release and the closing line', c.st === 200 && w1.s === S_CLOSED && w1.te === '13:00' && cs.chk.loto.rby === 'נחום' && cs.chk.loto.rat === '13:10' && cs.chk.close.end === '13:00' && cs.chk.close.c30 === '13:30' && cs.chk.close.items[0] === 0, [w1.s, w1.safety]);
+check('closed: the closing day is kept in the row ([נסגר ב-] DD/MM/YYYY) and read back', /^\d{2}\/\d{2}\/\d{4}$/.test(cs.cld) && w1.safety.indexOf('[נסגר ב-] ' + cs.cld) >= 0 && parseSafety(buildSafety(cs)).cld === cs.cld, w1.safety);
 check('closeCheck: a lock released in the row already lets it close', closeCheck({ chk: { loto: { lby: 'x', rby: 'y', rat: '10:00' } } }, ['elc'], { done: true, end: '11:00', by: 'z' }) === '');
 u = await upload(1, 'cert', pdf);
 check('no attachment to a closed permit', u.st === 409);
