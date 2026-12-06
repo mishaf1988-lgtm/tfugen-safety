@@ -39,7 +39,7 @@ description: Use for every task in the tfugen-safety repo, alongside tfugen-lean
 מה קרה: עריכה בפקודה שנחסמה לא נכנסה, וה-PR טען שכן.
 הכלל: hook חוסם את כל הפקודה: מריצים שוב את כולה ובודקים ב-`git diff --stat` ו-`git branch --show-current`.
 נאכף: `lessons-gate.py` (skill בשורה = קובץ skill שהשתנה); `push-gate.py` חוסם commit על main בלי branch באותה פקודה (18/10/2026).
-חזר: 4 (24/11/2026: `checkout -B`, עריכות ו-`push` בפקודה אחת נחסמו כולן. 17/11: push-gate חסם `commit && push`, ה-commit לא נכנס; commit ו-push בנפרד. 18/10: guard-sql חסם `checkout -B`, ה-commit נכנס ל-main. 21/10: push-gate בודק את ענף תיקיית העבודה, לא את ה-repo של ה-commit).
+חזר: 5 (06/12/2026, #3326: עריכת סקיל נבלעה, `lessons` אדום; `lessons-gate.py` מקומית לפני push. 24/11: `checkout -B`, עריכות ו-`push` נחסמו יחד. 17/11: `commit && push` נחסם; בנפרד. 18/10: `checkout -B` נחסם, ה-commit נכנס ל-main. 21/10: push-gate בודק את ענף תיקיית העבודה, לא את ה-repo של ה-commit).
 
 **2. נכשל ב-GitHub ועבר מקומית (01/10/2026, #1006).**
 מה קרה: `requests` חסר, playwright אחר.
