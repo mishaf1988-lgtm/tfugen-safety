@@ -131,7 +131,7 @@ export function promiseAdd(raw, b, nowIso) {
   if (who) e.who = who;
   if (ref) e.ref = ref;
   // 02/11/2026: 4 of 9 open promises had no check_at and never came back; one with no check_in_min is checked in 24 hours
-  const c = promiseCheckSet(e, (b.check_in_min == null || b.check_in_min === '') && Date.parse(nowIso) ? Object.assign({}, b, { check_in_min: PROMISE_DEFAULT_MIN }) : b, nowIso);
+  const c = promiseCheckSet(e, (b.check_in_min == null || b.check_in_min === '') && (b.check_on == null || b.check_on === '') && Date.parse(nowIso) ? Object.assign({}, b, { check_in_min: PROMISE_DEFAULT_MIN }) : b, nowIso);
   if (c.error) return c;
   list.push(e);
   while (list.length > PROMISE_MAX) { const i = list.findIndex((x) => x.status !== 'open'); list.splice(i >= 0 ? i : 0, 1); }
@@ -221,7 +221,28 @@ export function promiseNear(x, text, who) {
   return s.filter((w) => l.has(w)).length / s.length >= 0.6;
 }
 export const PROMISE_CHECK_HEAD = '[\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d7\u05d5\u05d6\u05e8\u05ea \u05e9\u05ea\u05d6\u05de\u05e0\u05ea, \u05e0\u05d1\u05d3\u05e7 \u05d1\u05e9\u05e8\u05ea]';
+// 06/12/2026 (the assistant's dev request: Michael said "do it" to a reminder on 28/12/2026 if the gas piping approval has
+// not come; check_in_min stops at 2 days): check_on = a date (YYYY-MM-DD), tomorrow up to PROMISE_ON_MAX_D days on; the
+// check fires that morning at 06:00 UTC (08:00 in Israel in winter, 09:00 in summer). A future check_at also holds back
+// the day-old reminder (promiseDue), so the promise waits quietly until then.
+export const PROMISE_ON_MAX_D = 60, PROMISE_ON_HOUR_UTC = 6;
+export function promiseCheckOn(d, nowIso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) return { error: 'check_on: YYYY-MM-DD' };
+  const t = Date.parse(d + 'T0' + PROMISE_ON_HOUR_UTC + ':00:00.000Z'), now = Date.parse(nowIso);
+  if (!(t > now) || new Date(t).toISOString().slice(0, 10) !== d || d <= String(nowIso).slice(0, 10)) return { error: 'check_on: from tomorrow on' };
+  if (t - now > PROMISE_ON_MAX_D * 864e5) return { error: 'check_on: at most ' + PROMISE_ON_MAX_D + ' days on' };
+  return { at: new Date(t).toISOString() };
+}
 export function promiseCheckSet(p, b, nowIso) {
+  if (b.check_on != null && b.check_on !== '') {
+    const o = promiseCheckOn(b.check_on, nowIso);
+    if (o.error) return o;
+    if ((p.checks || 0) >= PROMISE_CHECKS_MAX) return { error: 'this promise was checked ' + PROMISE_CHECKS_MAX + ' times: tell Michael where it stands (promise_done or wa_me)' };
+    p.check_at = o.at;
+    const c0 = ptext(b.check, 200);
+    if (c0) p.check = c0;
+    return {};
+  }
   if (b.check_in_min == null || b.check_in_min === '') return {};
   const m = Number(b.check_in_min);
   if (!(m >= PROMISE_CHECK_MIN && m <= PROMISE_CHECK_MAX_MIN)) return { error: 'check_in_min: ' + PROMISE_CHECK_MIN + '-' + PROMISE_CHECK_MAX_MIN };
