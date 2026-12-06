@@ -57,6 +57,9 @@ export const OKN_MARK = '[\u05d4\u05e2\u05e8\u05d5\u05ea \u05d4\u05de\u05de\u05d
 // The signed permit filed for the work, and its closed version (stage B): the path under the safety folder.
 // The day of the approval, DD/MM/YYYY (06/11/2026): the closed permit's signature line keeps it.
 export const OKD_MARK = '[\u05d0\u05d5\u05e9\u05e8 \u05d1-] ';
+// The day the permit was closed (06/12/2026, Michael on WK-0412-1: "not clear where it says the permit was closed"): the
+// closed permit's banner prints it; rows closed before have none and the banner takes the day the PDF is made.
+export const CLD_MARK = '[\u05e0\u05e1\u05d2\u05e8 \u05d1-] ';
 export const PERMIT_MARK = '[\u05d4\u05e8\u05e9\u05d0\u05d4] ', PERMIT_C_MARK = '[\u05d4\u05e8\u05e9\u05d0\u05d4 \u05e1\u05d2\u05d5\u05e8\u05d4] ';
 export const NOTE_MARK = '\n\u05d4\u05e2\u05e8\u05d5\u05ea: ';
 export const STATE_SUB = 'works_sub';           // {friday, at, n, none, notified_at, held_at}
@@ -198,12 +201,13 @@ export function buildSafety(st) {
   if (st.permitc) lines.push(PERMIT_C_MARK + st.permitc);
   if (st.cond && st.cond.length) lines.unshift(COND_MARK + st.cond.map(noSemi).join('; '));
   if (st.rej) lines.unshift(REJ_MARK + st.rej);
+  if (st.cld) lines.unshift(CLD_MARK + st.cld);
   if (st.okd) lines.unshift(OKD_MARK + st.okd);
   if (st.okn) lines.unshift(OKN_MARK + st.okn);
   return lines.join('\n');
 }
 export function parseSafety(safety) {
-  const st = { blocks: [], chk: {}, files: 0, flags: [], gate: [], notes: [], rej: '', okn: '', okd: '', permit: '', permitc: '', cond: [] };
+  const st = { blocks: [], chk: {}, files: 0, flags: [], gate: [], notes: [], rej: '', okn: '', okd: '', cld: '', permit: '', permitc: '', cond: [] };
   const list = (s) => s.split('; ').map((p) => p.trim()).filter(Boolean);
   String(safety || '').split('\n').forEach((line) => {
     if (line.indexOf(PERMIT_MARK) === 0) { st.permit = line.slice(PERMIT_MARK.length); return; }
@@ -212,6 +216,7 @@ export function parseSafety(safety) {
     if (line.indexOf(OKN_MARK) === 0) { st.okn = line.slice(OKN_MARK.length); return; }
     if (line.indexOf(COND_MARK) === 0) { st.cond = list(line.slice(COND_MARK.length)); return; }
     if (line.indexOf(OKD_MARK) === 0) { st.okd = line.slice(OKD_MARK.length).trim(); return; }
+    if (line.indexOf(CLD_MARK) === 0) { st.cld = line.slice(CLD_MARK.length).trim(); return; }
     if (line.indexOf(CHECK_MARK) === 0) { st.flags = list(line.slice(CHECK_MARK.length)); return; }
     if (line.indexOf(GATE_MARK) === 0) { st.gate = list(line.slice(GATE_MARK.length)); return; }
     if (line.indexOf(NOTE_LINE) === 0) { st.notes = list(line.slice(NOTE_LINE.length)); return; }
@@ -784,6 +789,7 @@ async function submitClose(env, form, tok, friday, nowMs, bg) {
   if (st.chk.loto && st.chk.loto.lby) { if (c.rby && !st.chk.loto.rby) st.chk.loto.rby = c.rby; if (c.rat && !st.chk.loto.rat) st.chk.loto.rat = c.rat; }
   st.blocks = st.blocks.filter((k) => k !== 'close').concat(['close']);
   st.chk.close = { items: [0], end: c.end, c30: c.c30 || '', by: c.by };
+  st.cld = ilDate(nowMs);
   const r = await fetch(SB + '/rest/v1/ptw?id=eq.' + encodeURIComponent(row.id) + '&s=not.in.(' + NOT_APPROVED.map(encodeURIComponent).join(',') + ')', { method: 'PATCH',
     headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' }), body: JSON.stringify({ s: S_CLOSED, te: c.end, safety: buildSafety(st) }) });
   if (!r.ok) return page('\u05dc\u05d0 \u05e0\u05e9\u05de\u05e8', '<p>\u05d4\u05e1\u05d2\u05d9\u05e8\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d4 \u05d1\u05d2\u05dc\u05dc \u05ea\u05e7\u05dc\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.</p>' + back, 'err', 503);

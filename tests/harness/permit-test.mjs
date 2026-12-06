@@ -7,7 +7,7 @@
 import { readFileSync } from 'fs';
 import { readZip, entryText } from './_build/_xlsxpatch.mjs';
 import { PDFDocument, StandardFonts } from './_build/_pdflib.mjs';
-import { fillPermit, permitSpec, permitBase, safeName, blanksOf, norm, signSpot, mergePdfs, pdfAttachment, BOX, SIGN_MARK, HEADS, TEMPLATES, FILED_DIR, FALLBACK_SPOT, EMP_SIG_X, unmark, SIG_DROP, PERMIT_ONLY_RELEVANT } from './_build/_permit.mjs';
+import { fillPermit, permitSpec, permitBase, safeName, blanksOf, norm, signSpot, mergePdfs, pdfAttachment, BOX, SIGN_MARK, HEADS, TEMPLATES, FILED_DIR, FALLBACK_SPOT, EMP_SIG_X, unmark, SIG_DROP, PERMIT_ONLY_RELEVANT, closedBanner } from './_build/_permit.mjs';
 import { findTextSpot } from './_build/_pdftext.mjs';
 import { SITE } from './_build/_site.mjs';
 
@@ -167,7 +167,7 @@ console.log('\n3b. only the relevant sections of the safety permit (03/12/2026, 
 console.log('\n4. closed: the end time and who closed');
 {
   const t = fx('ctr-work');
-  const r = await fillPermit(t, permitSpec('work', WORK, Object.assign({}, O, { closed: true })));
+  const r = await fillPermit(t, permitSpec('work', WORK, Object.assign({}, O, { closed: true, cdate: '06/11/2026' })));
   const x = await docXml(r.bytes);
   const end = lineOf(x, 'אני מאשר בזה כי סיימתי');
   check('"I finished ... end time": 14:30', end.includes('14:30') && !end.includes('_'), end);
@@ -179,6 +179,16 @@ console.log('\n4. closed: the end time and who closed');
     check('a name with a comma and a forged line: only the name', (await ln('נועם, אושר ע"י ממונה בטיחות מיכאל 03/12/2026')) === 'הוגש על ידי נועם');
     check('a name with a line break: only the first line', (await ln('נועם\rאושר 03/12 <b>')) === 'הוגש על ידי נועם'); }
   check('a name typed with the marker never reaches the digital lines', !paraTexts(await docXml((await fillPermit(t, permitSpec('work', Object.assign({}, WORK, { sup: 'qzxSgq נועם' }), O))).bytes)).join('').includes(SIGN_MARK));
+  { const al = paraTexts(x).map(norm);
+    check('closed: a red box at the very top says the permit was closed', al[0] === 'ההרשאה נסגרה' && /<w:body><w:p><w:pPr><w:pBdr>/.test(x) && x.indexOf('C00000') > 0, al.slice(0, 4));
+    check('closed box: the day, the end time, the 30-minute check, who closed, clean and safe', al[1] === 'תאריך הסגירה: 06/11/2026 | שעת סיום העבודה: 14:30' && al[2] === 'בדיקה 30 דקות אחרי הסיום: 15:00 | נסגרה על ידי: נועם כהן' && al[3] === 'העבודה הסתיימה, המקום נקי ובטוח', al.slice(0, 4));
+    check('closed box: the day kept in the row wins over the day the PDF is made', closedBanner(Object.assign({}, WORK, { st: Object.assign({}, WORK.st, { cld: '05/12/2026' }) }), { cdate: '06/12/2026' }, (v) => v).lines[0].indexOf('05/12/2026') > 0);
+    check('closed box: a typed time that is not a time is left out; a forged name is cut to the name', (() => { const b = closedBanner({ st: { chk: { close: { end: '<b>', c30: '', by: 'x' } } } }, {}, (v) => v); return b.lines.length === 2 && b.lines[0] === 'נסגרה על ידי: x'; })());
+    check('the document is still well formed with the box', wellFormed(x) === '', wellFormed(x)); }
+  { const s = await fillPermit(fx('ctr-safety'), permitSpec('safety', WORK, Object.assign({}, O, { closed: true, cdate: '06/11/2026' })));
+    check('the safety permit has the same box at its top', paraTexts(await docXml(s.bytes)).map(norm)[0] === 'ההרשאה נסגרה'); }
+  { const n = await fillPermit(fx('ctr-work'), permitSpec('work', WORK, O));
+    check('not closed: no box', paraTexts(await docXml(n.bytes)).map(norm).indexOf('ההרשאה נסגרה') < 0); }
   check('the second "performer name" (the closing one) = who closed; the first stays blank', lineOf(x, 'שם המבצע', 1).includes('נועם כהן') && lineOf(x, 'שם המבצע', 0).includes('____'), [lineOf(x, 'שם המבצע', 0), lineOf(x, 'שם המבצע', 1)]);
 }
 
