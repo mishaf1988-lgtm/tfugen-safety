@@ -70,7 +70,7 @@ def block(v):
     q = lambda x: "`" + x + "`"
     lines = [
         START,
-        "     - **מותר:** כל תיקייה בתוך " + q(v["root"]) + " חוץ מהרשימה למטה. `od_mkdir`: תיקייה חדשה בתוך תיקייה קיימת של עד " + str(v["mkdir_depth"]) + " רמות. `od_put_pdf`: " + ", ".join(v["put_types"]) + ", עד " + str(v["put_max_mb"]) + "MB. חשבונית: " + q(v["inv_top"] + "/YYYY-MM") + " (`od_move` יוצר את החודש).",
+        "     - **מותר:** כל תיקייה בתוך " + q(v["root"]) + " חוץ מהרשימה למטה. `od_mkdir`: תיקייה חדשה בתוך תיקייה קיימת של עד " + str(v["mkdir_depth"]) + " רמות, בשדות `parent` (נתיב התיקייה הקיימת, יחסי לתיקיית הבטיחות, למשל `11_הדרכות`) ו-`name` (שם התיקייה החדשה בלבד), לא `dir` ולא `path` (07/12/2026: `dir` נדחה ב-\"field not allowed\"). תיקייה שכבר קיימת: `created:false`, וממשיכים. `od_put_pdf`: " + ", ".join(v["put_types"]) + ", עד " + str(v["put_max_mb"]) + "MB. חשבונית: " + q(v["inv_top"] + "/YYYY-MM") + " (`od_move` יוצר את החודש).",
         "     - **אסור בראש הנתיב:** " + ", ".join(q(x) for x in [v["inbox"], v["auto"], v["ocr"]] + v["auto_dirs"]) + ". מהנכנס יוצאים רק ב-`od_move`, ואליו רק ל-" + q(v["inbox"] + "/" + v["skip"]) + ".",
         "     - **אסור בכל מקום בנתיב:** " + ", ".join(q(x) for x in v["no_dir"]) + " (להעברה לשם יש `od_archive` / `od_trash`).",
         "     - **`od_swap` (גרסה חדשה במקום ישנה):** רק לתיקיות " + ", ".join(q(x) for x in v["swap_tops"]) + ".",
