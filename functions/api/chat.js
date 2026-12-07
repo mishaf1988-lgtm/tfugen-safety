@@ -181,6 +181,7 @@ export async function onRequest(context) {
       return (r.error || (r.closed !== undefined && (!r.closed || (Array.isArray(r.closed) && !r.closed.length)))) ? { write: false } : { value: JSON.stringify(r.list) };
     }, () => tmo(SB_TIMEOUT_MS)); } catch (e) { return jsonResp({ ok: false, error: 'read failed' }, 200, cors); }
     if (r && r.error) return jsonResp({ ok: false, error: r.error }, r.error === 'chat only' ? 403 : 400, cors);
+    if (id[0] === 'p' && r && Array.isArray(r.closed) && !r.closed.length && !(r.list || []).some((x) => x && x.id === id)) return jsonResp({ ok: false, error: 'no promise with this id' }, 400, cors);
     if (r && (r.closed === null || (Array.isArray(r.closed) && !r.closed.length))) return jsonResp({ ok: true, already: true }, 200, cors);
     if (!cas.written) return jsonResp({ ok: false, error: cas.conflict ? 'write conflict, try again' : 'write ' + cas.status }, 200, cors);
     await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_TIMEOUT_MS),

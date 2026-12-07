@@ -87,6 +87,8 @@ check('POST ?act=1 again: already, nothing written twice', r.j.ok && r.j.already
 store.waiting = { value: apRaw, updated_at: '2026-12-06T07:00:00.000Z' };
 r = await call('/api/chat?act=1', 'POST', ADM, { id: ap.id, state: 'done' });
 check('POST ?act=1 on an approval line: 403 chat only, still open', r.s === 403 && JSON.parse(store.waiting.value)[0].state === 'open', r);
+r = await call('/api/chat?act=1', 'POST', ADM, { id: 'p-20990101000000-zz99', state: 'done' });
+check('POST ?act=1 on a promise that does not exist: 400, not already (retro 07/12/2026)', r.s === 400 && !(r.j && r.j.ok), r);
 r = await call('/api/chat?act=1', 'POST', ADM, { id: 'p-20261205020000-ab12', state: 'done' });
 const p1 = JSON.parse(store.promises.value).find((x) => x.id === 'p-20261205020000-ab12');
 check('POST ?act=1 on a promise: closed, with a note, no WhatsApp call', r.j.ok && p1.status === 'done' && !!p1.note, { r, p1 });

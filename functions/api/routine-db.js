@@ -1445,12 +1445,14 @@ export function equipFolderMatch(eq, folders) {
       .concat((String(r.n || '').match(/(?<!\d)\d{5,}(?!\d)/g) || [])).filter((k) => k.length >= 4);
     return { r, keys, hay: keys.join('|') };
   });
+  // retro 07/12/2026: same number after the leading letters and zeros only (SN-0012345 = 12345), never a prefix or suffix of a longer number (12345 vs 123456)
+  const core = (x) => String(x).replace(/^[^\d]+/, '').replace(/^0+/, '');
   const tokens = (name) => String(name || '').split(/[\s_()]+/).map(norm).filter((t) => (t.match(/\d/g) || []).length >= 3);
   const out = [], hint = new Map();
   for (const f of (Array.isArray(folders) ? folders : [])) {
     if (!f || !f.name) continue;
     const fn = norm(f.name), tk = tokens(f.name);
-    const hits = rows.filter((x) => x.keys.some((k) => fn.indexOf(k) >= 0) || tk.some((t) => x.keys.some((k) => k === t || (t.length >= 5 && (k.endsWith(t) || k.startsWith(t))))));
+    const hits = rows.filter((x) => x.keys.some((k) => fn.indexOf(k) >= 0) || tk.some((t) => x.keys.some((k) => k === t || (t.length >= 5 && core(k) && core(k) === core(t)))));
     const path = (f.cat ? f.cat + '/' : '') + f.name;
     if (!hits.length) { out.push({ path, tokens: tk.slice(0, 4) }); continue; }
     for (const x of hits) { if (!hint.has(x.r.id)) hint.set(x.r.id, []); hint.get(x.r.id).push(path); }
