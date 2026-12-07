@@ -1603,7 +1603,7 @@
   {
    "zone": "m365",
    "name": "זרימה: החלפות באתר iso",
-   "what": "קורא JSON, מעלה קובץ מ-OneDrive לאתר iso בלי דריסה ומעביר קובץ שם בלי דריסה (SharePoint REST, `power-automate-mail.md` זרימה 10)",
+   "what": "קורא JSON, יוצר `_גרסאות קודמות` כשחסרה (מ-07/12/2026, C92), מעלה קובץ מ-OneDrive לאתר iso בלי דריסה ומעביר קובץ שם בלי דריסה (SharePoint REST, `power-automate-mail.md` זרימה 10)",
    "when": "קובץ חדש ב-`_אוטומציה\\_החלפות iso`"
   },
   {
