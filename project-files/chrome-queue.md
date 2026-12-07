@@ -466,6 +466,8 @@
   ```
   לשמור. Claude מאמת אחר כך ב-`get_trigger` שהמשפט שם, ומריץ תרגיל אחד (`drill_ask`) שנענה במשרד בלי `wa_out`.
 
+- [ ] **C92. זרימה 10 יוצרת לבד את `_גרסאות קודמות` באתר iso (07/12/2026, `dev-20261207134735-p1rd`, מיכאל בוואטסאפ: "תבקש מהמפתח שייצר הכל לבד, הכל בידיים שלך"; אישור לשינוי הזה בזרימה בלבד).** שלב אחד: Power Automate, הזרימה "החלפות באתר iso", Edit. ב-`Condition` "יש הוספה", בענף True, **מעל** `Get file content using path`: Add an action, SharePoint "Send an HTTP request to SharePoint". Rename ל-`Create archive folder`. Site Address: `https://tapugancoil.sharepoint.com/sites/iso`. Method: `POST`. Uri (להדביק כמו שהוא): `_api/web/folders/add('@{outputs('Compose')?['add_dir']}/_גרסאות קודמות')`. Headers: `Accept` = `application/json;odata=nometadata`. Body ריק. Save, ו-Flow checker 0/0. לא להריץ ידנית ולא לגעת בשאר הזרימה. אחרי: Claude (העוזר) מריץ את החלפת התרשים הארגוני ב-`מסמכי מערכת` ובודק ב-`read_resource` שהחדש שם והישן ב-`_גרסאות קודמות`. הפירוט: `power-automate-mail.md` זרימה 10.
+
 ## בוצע
 - [x] **C74. זרימה 2 "קבצים ממייל לפי בקשה": לשמור גם zip** (03/11/2026, מיכאל בשאלון בצ'אט הראשי: "בצע: לתקן את הזרימה", כדי שחבילת AutoCAD מאוראל חזן (260355arc-_29.10.2026 - Standard.zip, 3.7MB, מייל מ-01/11/2026 22:43 UTC) תגיע ל-OneDrive ותומר ל-PDF; DECISIONS 03/11/2026 "שרטוטי AutoCAD"). רק זרימה 2, שרצה לפי בקשה; זרימה 1 (כל מייל נכנס) נשארת בלי zip. **בוצע 03/11/2026 08:58 (כרום: נמחק רק `not(endsWith(...,'.zip'))`, 10 שורות And ל-9, Flow checker 0/0, On); אומת מכאן: `mail_request` 07:21 UTC ו-`mail_got` הראה את ה-zip (3,708,813 בתים) ב-07:21:36 UTC.**
 ```
