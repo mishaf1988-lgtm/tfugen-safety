@@ -1175,6 +1175,8 @@ const callIn = async (body) => {
       check('equip_folders: a short number in a folder name (1234, year 2026) is no substring match inside a longer key (retro 06/12/2026)', m2.no_row_n === 2 && m2.hint.size === 0, m2);
       const m3 = equipFolderMatch([{ id: 'q3', code: 'TO-23919', n: 'x' }, { id: 'q4', serial_number: 'SN-0012345', n: 'x' }], [{ cat: 'A', name: '23919 crane' }, { cat: 'A', name: '12345 x' }]);
       const m4 = equipFolderMatch([{ id: 'q5', serial_number: '123456', n: 'x' }, { id: 'q6', serial_number: '9912345', n: 'x' }], [{ cat: 'A', name: '12345 x' }]);
+      const m5 = equipFolderMatch([{ id: 'q7', report_number: 'AB12345', n: 'x' }], [{ cat: 'A', name: 'PR12345 doc' }]);
+      check('equip_folders: a folder token with its own letter prefix does not match another prefix (security review 07/12/2026)', m5.no_row_n === 1 && m5.hint.size === 0, m5);
       check('equip_folders: a 5-digit folder number is no prefix or suffix of a longer serial (retro 07/12/2026)', m4.no_row_n === 1 && m4.hint.size === 0, m4);
       check('equip_folders: a real number inside a code or serial still matches its folder (challenger 06/12/2026)', m3.no_row_n === 0 && m3.hint.size === 2, m3); }
     check('equip_folders: a key shorter than 4 characters never matches (code AB inside any name)', !m.hint.has('r4'));
