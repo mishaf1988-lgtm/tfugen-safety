@@ -2,10 +2,10 @@
 // 01/10/2026). Only the caller with the secret or an admin runs it; the
 // newest 15 of the bucket land in _Backups/cron and older ones are pruned;
 // one complete backup per month in _Backups/monthly, 12 kept; the photos
-// copied a few per run within Cloudflare's 50-subrequest budget, never
+// copied a few per run within the subrequest budget (50 on the free plan, 150 by default on Workers Paid), never
 // pruned; a stale bucket or a refusing OneDrive is a failure in
 // server_state.backup_od, and the weekly mail names it.
-import { onRequest, missing, pruneList, monthlyPick, STATE_KEY, DAILY, MONTHLY, PHOTOS, DAILY_KEEP, MONTHLY_KEEP, TALKS, TALKS_KEEP, talksName, talksPrune, talksFile, SKIP, SKIP_DAYS, SKIP_MAX, skipOld, skipSeen, SEEN_KEY, CODE, CODE_KEEP, codeName, codeDue, codePrune } from './_build/backup-od.mjs';
+import { onRequest, missing, pruneList, monthlyPick, STATE_KEY, DAILY, MONTHLY, PHOTOS, DAILY_KEEP, MONTHLY_KEEP, PHOTO_MAX, TALKS, TALKS_KEEP, talksName, talksPrune, talksFile, SKIP, SKIP_DAYS, SKIP_MAX, skipOld, skipSeen, SEEN_KEY, CODE, CODE_KEEP, codeName, codeDue, codePrune } from './_build/backup-od.mjs';
 import { backupProblem, schemaProblem } from './_build/weekly-digest.mjs';
 import fs from 'fs';
 
@@ -13,7 +13,7 @@ let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
 const G = 'https://graph.microsoft.com/v1.0/me/drive';
-const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', ONEDRIVE_CLIENT_ID: 'cid', ONEDRIVE_CLIENT_SECRET: 'cs', TRUSTEE_NOTIFY_SECRET: 'nsec' };
+const ENV = { SUBREQ_LIMIT: '50', SUPABASE_SERVICE_ROLE_KEY: 'srv', ONEDRIVE_CLIENT_ID: 'cid', ONEDRIVE_CLIENT_SECRET: 'cs', TRUSTEE_NOTIFY_SECRET: 'nsec' };
 const DAY = 86400000;
 const pad = (n) => String(n).padStart(2, '0');
 const nameAt = (ms, partial) => { const d = new Date(ms); return 'tapugan-backup-' + d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + '_03-00-' + pad(d.getUTCSeconds()) + (partial ? '-partial' : '') + '.json'; };
@@ -184,6 +184,11 @@ const daily = (n, from) => Array.from({ length: n }, (_, i) => nameAt(at3((from 
   // A first-run day (20 backups, 16 old talk files): since the plan read (15/10/2026) no photo slot is
   // left; what is not copied waits for tomorrow and is counted. A normal day copies photos (below).
   check('still within the 50-subrequest budget, photos take what is left and the rest are counted', c.rec.subrequests <= 44 && c.rec.photos.copied + c.rec.photos.left === c.rec.photos.total, [c.rec.subrequests, c.rec.photos]);
+  // Workers Paid (07/12/2026): with no SUBREQ_LIMIT in the env the default budget is 150, so the same first-run day
+  // is no longer cut by the budget: only PHOTO_MAX limits the photos, and the run may use more than 44 subrequests.
+  { const keep = ENV.SUBREQ_LIMIT; delete ENV.SUBREQ_LIMIT;
+    const dflt = await call({ backups: BK, photos: PH, talks: TALK_ROWS, plan: [] }, 'nsec'); ENV.SUBREQ_LIMIT = keep;
+    check('default budget is 150 (Workers Paid): photos capped only by PHOTO_MAX, more than 44 subrequests allowed, under 150', dflt.rec.photos.copied === PHOTO_MAX && dflt.rec.subrequests > 44 && dflt.rec.subrequests <= 150, [dflt.rec.subrequests, dflt.rec.photos]); }
   {
     const D = 864e5;
     const sk = [{ name: 'a-old.pdf', created: new Date(Date.now() - 40 * D).toISOString() }, { name: 'b-new.pdf', created: new Date(Date.now() - 2 * D).toISOString() }];
