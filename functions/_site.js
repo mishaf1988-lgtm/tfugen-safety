@@ -38,6 +38,8 @@ export const SITE = {
   odFileUrl: 'https://tapugancoil-my.sharepoint.com/personal/sviva_tapugan_co_il/',
   isoDrive: 'b!nWRpuJjbX0u66-GvROYcn9iPAqXaM0xJs7a8orNzU8-5G07BHnKMQ59BFbbn0Mzl', // the SharePoint site "iso" (od_swap site:'iso', 31/10/2026)
   isoSwapRoot: 'iso ' + SHORT + ' \u05d5\u05e9\u05e8/\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/', // od_swap writes only under this folder there
+  // and the system documents folder there too (07/12/2026, approved in a voice reply: the old org chart pptx lies there); nothing else on the site
+  isoSwapRoots: ['iso ' + SHORT + ' \u05d5\u05e9\u05e8/\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/', 'iso ' + SHORT + ' \u05d5\u05e9\u05e8/\u05de\u05e1\u05de\u05db\u05d9 \u05de\u05e2\u05e8\u05db\u05ea/'],
   isoSiteUrl: 'https://tapugancoil.sharepoint.com/sites/iso', // the same site for flow 10 (Power Automate, 31/10/2026)
   isoLib: 'Shared Documents',                          // its document library = the root of isoDrive
   backupPrefix: 'tapugan-backup',                      // names of the files already in _Backups
