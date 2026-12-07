@@ -1,6 +1,6 @@
 // The morning update on WhatsApp from the server (20/10/2026): pg_cron calls /api/wa-morning twice,
 // only the call on 07:xx in Israel on Sunday-Thursday sends, once a day, to Michael's number only.
-import { silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY } from './_build/wa-morning.mjs';
+import { silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, watchPart, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY } from './_build/wa-morning.mjs';
 import { OD_ROOT } from './_build/routine-db.mjs';
 import fs from 'fs';
 import { stateMock } from './lib/state-mock.mjs';
@@ -46,6 +46,14 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
   { stagingCalls.length = 0;
     const w1 = await watch(ENV, new Date('2026-11-07T01:02:00Z')), w2 = await watch(ENV, new Date('2026-11-07T02:02:00Z'));
     check('the tick at a due time: one read with the public key, the result in staging; off-time: none', stagingCalls.length === 1 && /\/rest\/v1\/locations\?select=id&limit=1$/.test(stagingCalls[0].url) && /^sb_publishable_/.test(stagingCalls[0].key || '') && w1.staging && w1.staging.status === 200 && !w2.staging, [stagingCalls, w1.staging, w2.staging]);
+    stagingCalls.length = 0; }
+  console.log('\n0a. the watch in three parts (07/12/2026: one request ran past the 10ms CPU of the free plan, 1102)');
+  { stagingCalls.length = 0;
+    const due = new Date('2026-11-07T01:02:00Z');
+    const p1 = await watch(ENV, due, 1), p2 = await watch(ENV, due, 2), n12 = stagingCalls.length, p3 = await watch(ENV, due, 3);
+    check('parts 1 and 2 do not run the staging step, part 3 does once', n12 === 0 && stagingCalls.length === 1, { n12, n3: stagingCalls.length });
+    check('parts 2 and 3 skip the no-answer alert (it belongs to part 1)', p2.part === 2 && p3.part === 3 && p1.part === undefined, { p1, p2, p3 });
+    check('the part from the body: 1, 2, 3 (also as text); anything else = 0 (everything)', watchPart(1) === 1 && watchPart('3') === 3 && watchPart(0) === 0 && watchPart(4) === 0 && watchPart('x') === 0 && watchPart(undefined) === 0);
     stagingCalls.length = 0; }
   console.log('\n0b. the deck on the meeting morning (03/11/2026)');
   { // 04/11/2026 (retro): an exception of the deck check (OneDrive down) is a gap told to Michael, not silence on the one day it guards
@@ -544,7 +552,7 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('invMonthStep: the next tick sends nothing', s2 === null && metas.length === n, s2);
     check('invMonthStep: the read carries the month filter', invUrls.length > 0 && invUrls.every((u) => /received_at\.gte\.2026-09-30/.test(u)), invUrls);
     check('invMonthStep: a line in notifications_log with kind inv_month', logs.some((l) => l.event_type === 'inv_month' && l.payload.month === '2026-10'));
-    check('watch() runs the monthly step', /const im = await invMonthStep\(env, now\)/.test(fs.readFileSync('../../functions/api/wa-morning.js', 'utf8')));
+    check('watch() runs the monthly step (part 3, 07/12/2026)', /const im = await \(inPart\(part, 3\) \? invMonthStep\(env, now\)/.test(fs.readFileSync('../../functions/api/wa-morning.js', 'utf8')));
   }
   { // 14/11/2026 (Michael: "בצע" on idea 42): what is really used, once a month, and the ranked checks only he can do
     const { usageDue, usageCount, usageText, usageStep, USAGE_KEY, CHECKS_KEY, USAGE_MAX, USAGE_APP } = await import('./_build/wa-morning.mjs');
@@ -577,7 +585,7 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     const n = metas.length;
     check('usageStep: the next tick sends nothing', (await usageStep(ENV, new Date('2026-11-01T07:10:00Z'))) === null && metas.length === n);
     check('usageStep: a notifications_log line usage_month', logs.some((l) => l.event_type === 'usage_month' && l.payload.month === '2026-10'));
-    check('watch() runs the usage step', /const um = await usageStep\(env, now\)/.test(fs.readFileSync('../../functions/api/wa-morning.js', 'utf8')));
+    check('watch() runs the usage step (part 3, 07/12/2026)', /const um = await \(inPart\(part, 3\) \? usageStep\(env, now\)/.test(fs.readFileSync('../../functions/api/wa-morning.js', 'utf8')));
   }
   { // 20/11/2026 (stateCas on the promises): the assistant saves a promise between this cron's read and its write
     const K = 'promises';
