@@ -39,6 +39,7 @@ export const SITE = {
   isoDrive: '',                                        // optional: drive id of a SharePoint site for od_swap site:'iso' (empty = off)
   isoSwapRoot: '',                                     // optional: the only folder od_swap may write to on that site
   isoSwapRoots: [],                                    // optional: more such folders (empty = only isoSwapRoot)
+  isoFlowRoots: [],                                    // optional: the folders flow 10 accepts (empty = all of isoSwapRoots)
   isoSiteUrl: '',                                      // optional: that site's URL, for flow 10 (Power Automate) when the server has no site permission
   isoLib: 'Shared Documents',                          // optional: that site's document library
   backupPrefix: 'safety-backup',                       // names of the backup files

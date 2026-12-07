@@ -3348,6 +3348,11 @@ export const ISO_DRIVE = SITE.isoDrive;
 export const ISO_SWAP_ROOT = SITE.isoSwapRoot;
 // 07/12/2026: more roots on the same site (the system documents folder, Michael's "do it" on the old org chart); the first stays ISO_SWAP_ROOT
 export const ISO_SWAP_ROOTS = (SITE.isoSwapRoots && SITE.isoSwapRoots.length ? SITE.isoSwapRoots : [ISO_SWAP_ROOT]).filter((r) => r && r.endsWith('/')); // a root without '/' would also allow '<root> x/' (security review 07/12/2026)
+// flow 10 tests its own folder prefixes (power-automate-mail.md); a request outside them is skipped by the flow without a trace
+// (07/12/2026: the org chart under the system documents folder waited 10 minutes for nothing). Empty list = all roots.
+export const ISO_FLOW_ROOTS = (SITE.isoFlowRoots && SITE.isoFlowRoots.length ? SITE.isoFlowRoots : ISO_SWAP_ROOTS).filter((r) => r && r.endsWith('/'));
+export const ISO_FLOW_MISSING = 'flow 10 does not cover this folder yet: its two Conditions in Power Automate must allow it first (power-automate-mail.md, flow 10), then add it to SITE.isoFlowRoots';
+const underFlowRoot = (p) => ISO_FLOW_ROOTS.some((r) => (p + '/').startsWith(r) && p.length + 1 > r.length);
 const underIsoRoot = (p) => ISO_SWAP_ROOTS.some((r) => (p + '/').startsWith(r) && p.length + 1 > r.length);
 // pptx (07/12/2026): an org chart deck; same rules as pdf / docx, the flow copies any file
 const OD_SWAP_EXT = /\.(pdf|docx|pptx)$/i;
@@ -3384,6 +3389,7 @@ export function isoSwapRequest(c) {
   if (!ISO_SITE_URL) return { error: 'no iso site url' };
   // the flow puts these raw into a REST url: # and % would cut or re-decode it
   if (/[#%]/.test(c.dir + c.newName + c.old)) return { error: 'no # or % in iso names' };
+  if (!underFlowRoot(c.old)) return { error: ISO_FLOW_MISSING };
   return { kind: 'swap', add_src: '/' + c.newFull, add_dir: odq(isoRel(c.dir)), add_name: odq(c.newName),
     move_from: new URL(ISO_SITE_URL).origin + isoRel(c.old), move_to: new URL(ISO_SITE_URL).origin + isoRel(c.dir + '/' + OD_ARCHIVE_DIR + '/' + c.oldName) };
 }
@@ -3399,6 +3405,7 @@ export function isoUpCheck(b) {
   if (f[f.length - 2] !== OD_ARCHIVE_DIR || OD_NO_DIR.test(f.slice(0, -2).join('/'))) return { error: 'bad file' };
   if (!underIsoRoot(f.join('/'))) return { error: 'bad file' };
   if (/[#%]/.test(f.join('/'))) return { error: 'no # or % in iso names' };
+  if (!underFlowRoot(f.join('/'))) return { error: ISO_FLOW_MISSING };
   const o = new URL(ISO_SITE_URL).origin;
   return { kind: 'up', move_from: o + isoRel(f.join('/')), move_to: o + isoRel(f.slice(0, -2).concat(f[f.length - 1]).join('/')), name: f[f.length - 1] };
 }
