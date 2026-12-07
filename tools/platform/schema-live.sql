@@ -1,4 +1,4 @@
--- dumped 2026-12-01 (item_links_item_table_check edited by hand from migrations/2026-12-01_item_links_inc.sql, 01/12/2026, not re-dumped; before that: dumped 2026-11-24, no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24)
+-- dumped 2026-12-07 (private.wa_watch_tick edited by hand from migrations/2026-12-07_wa_watch_parts.sql, no table changed, not re-dumped; before that: dumped 2026-12-01, item_links_item_table_check edited by hand from migrations/2026-12-01_item_links_inc.sql, 01/12/2026, not re-dumped; before that: dumped 2026-11-24, no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24)
 create schema if not exists private;
 
 create extension if not exists "uuid-ossp" with schema extensions;
@@ -1019,15 +1019,17 @@ CREATE OR REPLACE FUNCTION private.wa_watch_tick()
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare s text;
+declare s text; p int;
 begin
   select decrypted_secret into s from vault.decrypted_secrets where name = 'trustee_notify_secret' limit 1;
-  perform net.http_post(
-    url := 'https://tapugan-safety.pages.dev/api/wa-morning',
-    body := '{"watch": true}'::jsonb,
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-notify-secret', coalesce(s, '')),
-    timeout_milliseconds := 30000
-  );
+  foreach p in array array[1, 2, 3] loop
+    perform net.http_post(
+      url := 'https://tapugan-safety.pages.dev/api/wa-morning',
+      body := jsonb_build_object('watch', true, 'part', p),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-notify-secret', coalesce(s, '')),
+      timeout_milliseconds := 30000
+    );
+  end loop;
 end
 $function$;
 

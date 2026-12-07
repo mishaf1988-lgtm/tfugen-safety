@@ -574,29 +574,43 @@ async function ocrAuto(env, now) {
   await stateSet(env, OCR_AUTO_KEY, JSON.stringify(st));
   return res ? { name: res.name, ok: res.ok, chars: res.chars || 0, skipped: !!res.skipped, error: res.error || null } : { idle: true }; // skipped (03/11/2026 review): a PDF with its own text is not a 0-char read
 }
-export async function watch(env, now) {
-  try {
-    await promiseCas(env, (cur) => eveningAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString()));
-  } catch (e) { /* no list tonight; the next tick tries again within the hour */ }
-  try {
-    await promiseCas(env, (cur) => isoWeekAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString()));
-  } catch (e) { /* the next tick tries again within the hour */ }
-  const oc = await ocrAuto(env, now).catch(() => null);
-  const pc = await promiseCheck(env, now).catch(() => null);
-  const pr = await promiseRemind(env, now).catch(() => null);
-  const dv = await devRemind(env, now).catch(() => null);
-  const dk = await deckWatch(env, now).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
-  const im = await invMonthStep(env, now).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
-  const um = await usageStep(env, now).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
+// 07/12/2026 (Michael: "there is a sync problem, check the mail"): from 06/12/2026 21:00 UTC every 5-minute watch died on the
+// 10ms CPU of Cloudflare's free plan (1102, measured in a live tail: exceededCpu at 11ms), and the sync mails said so. All the
+// steps in one request had grown past it. pg_cron now calls three parts (private.wa_watch_tick, migrations/2026-12-07_wa_watch_parts.sql),
+// each a request of its own with its own budget; part 0 (no part: the tests, an old cron) still runs everything.
+export const WATCH_PARTS = [1, 2, 3];
+export const watchPart = (x) => (WATCH_PARTS.indexOf(Number(x)) >= 0 ? Number(x) : 0);
+const inPart = (part, n) => !part || part === n;
+const skip = () => Promise.resolve(null);
+export async function watch(env, now, partIn) {
+  const part = watchPart(partIn);
+  // part 1: the promises (the list is read and parsed several times) and the "no answer" alert
+  if (inPart(part, 1)) {
+    try {
+      await promiseCas(env, (cur) => eveningAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString()));
+    } catch (e) { /* no list tonight; the next tick tries again within the hour */ }
+    try {
+      await promiseCas(env, (cur) => isoWeekAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString()));
+    } catch (e) { /* the next tick tries again within the hour */ }
+  }
+  // part 2: OCR of a new scan, stuck dev requests, the deck on the meeting day, the deferred mail of a digital form 08.01
+  const oc = await (inPart(part, 2) ? ocrAuto(env, now) : skip()).catch(() => null);
+  const pc = await (inPart(part, 1) ? promiseCheck(env, now) : skip()).catch(() => null);
+  const pr = await (inPart(part, 1) ? promiseRemind(env, now) : skip()).catch(() => null);
+  const dv = await (inPart(part, 2) ? devRemind(env, now) : skip()).catch(() => null);
+  const dk = await (inPart(part, 2) ? deckWatch(env, now) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // part 3: the monthly steps, the works link, the weekly form check, staging
+  const im = await (inPart(part, 3) ? invMonthStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
+  const um = await (inPart(part, 3) ? usageStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
   // 05/11/2026: the weekly works link (works.js): Wednesday 18:00 the mail (only when works_mail_on), Thursday 12:00 the reminder
-  const wk = await worksTick(env, now, { accessToken, sendMailTo }).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  const wk = await (inPart(part, 3) ? worksTick(env, now, { accessToken, sendMailTo }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   // 16/11/2026 (Michael: "בצע: בדיקה שבועית לטופס"): Sunday from 06:00, form 146.03 through Microsoft's PDF (_formprobe.js)
-  const fp = await formProbe(env, { dow: ilDow(now), hour: ilHour(now), day: ilDay(now) }).catch((e) => ({ ran: false, error: String(e.message || e).slice(0, 120) }));
+  const fp = await (inPart(part, 3) ? formProbe(env, { dow: ilDow(now), hour: ilHour(now), day: ilDay(now) }) : skip()).catch((e) => ({ ran: false, error: String(e.message || e).slice(0, 120) }));
   // 02/12/2026 (Michael: "there is no way the training mail should arrive twice"): form 08.01 of a digital training,
   // mailed once nobody signed for ten minutes (talk.js digital0801MailStep), not after every signer.
-  const tm = await digital0801MailStep(env, now.getTime()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
-  const st = stagingDue(now) ? await stagingPing().catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
-  const r = await watchReply(env, now);
+  const tm = await (inPart(part, 2) ? digital0801MailStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  const st = inPart(part, 3) && stagingDue(now) ? await stagingPing().catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
+  const r = inPart(part, 1) ? await watchReply(env, now) : { ok: true, part };
   return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {});
 }
 async function watchReply(env, now) {
@@ -865,7 +879,7 @@ export function weekendText(wk, compact, room) {
 // the window. A tap reaches the assistant as "1. ...", like a typed message.
 export const MORNING_CHOICES = ['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3', '\u05de\u05d4 \u05de\u05d7\u05db\u05d4 \u05dc\u05d9', '\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea'];
 export async function run(env, now, body) {
-  if (body.watch) return watch(env, now);
+  if (body.watch) return watch(env, now, body.part);
   if (body.calendar) return { ok: true, sent: false, cal: await calendarStep(env, now, false).catch((e) => ({ error: String(e.message || e).slice(0, 200) })) };
   if (!body.force && !body.dry && !dueNow(now)) return { ok: true, sent: false, reason: 'not 07:xx on a workday in Israel' };
   // Calendar first and on its own: a WhatsApp failure or "already sent today" does not stop it.
