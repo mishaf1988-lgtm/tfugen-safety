@@ -593,13 +593,13 @@ export async function watch(env, now, partIn) {
       await promiseCas(env, (cur) => isoWeekAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString()));
     } catch (e) { /* the next tick tries again within the hour */ }
   }
-  // part 2: OCR of a new scan, stuck dev requests, the deck on the meeting day, the deferred mail of a digital form 08.01
+  // each step below runs in one part only: 1 = promises and the no-answer alert; 2 = OCR of a new scan, stuck dev requests,
+  // the deck on the meeting day, the deferred mail of a digital form 08.01; 3 = the monthly steps, works, the form check, staging
   const oc = await (inPart(part, 2) ? ocrAuto(env, now) : skip()).catch(() => null);
   const pc = await (inPart(part, 1) ? promiseCheck(env, now) : skip()).catch(() => null);
   const pr = await (inPart(part, 1) ? promiseRemind(env, now) : skip()).catch(() => null);
   const dv = await (inPart(part, 2) ? devRemind(env, now) : skip()).catch(() => null);
   const dk = await (inPart(part, 2) ? deckWatch(env, now) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
-  // part 3: the monthly steps, the works link, the weekly form check, staging
   const im = await (inPart(part, 3) ? invMonthStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
   const um = await (inPart(part, 3) ? usageStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
   // 05/11/2026: the weekly works link (works.js): Wednesday 18:00 the mail (only when works_mail_on), Thursday 12:00 the reminder
