@@ -818,6 +818,6 @@
 
 **349. בקשה מתוזמנת אחת שאספה שלבים עד שעברה את 10ms המעבד של Cloudflare החינמי (07/12/2026, PR זה).**
 מה קרה: הבדיקה של כל 5 דקות (`wa-morning` עם `watch`) קיבלה שלב אחרי שלב. מ-06/12/2026 21:00 UTC כל קריאה נעצרה ב-1102, וסנכרון הקבצים והמצגת נתקע (מיכאל קיבל מיילי "בעיה בסנכרון"). נמצא ב-tail חי של Pages: `exceededCpu` ב-11ms, בעוד `trustee-log` באותה שנייה ענה 200.
-הכלל: שלב חדש בבקשה מתוזמנת שכבר עושה הרבה = חלק נפרד (`part`) או בקשה משלו, לא עוד שורה באותה בקשה. תקלה 1102 נבדקת קודם ב-tail (API `pages/projects/<p>/deployments/<id>/tails`) ובאנליטיקה (`pagesFunctionsInvocationsAdaptiveGroups` לפי `status`), ורק אחר כך בקוד.
+הכלל: שלב חדש בבקשה מתוזמנת שכבר עושה הרבה = חלק נפרד (`part`) או בקשה משלו, לא עוד שורה באותה בקשה. תקלה 1102 נבדקת קודם ב-tail (API `pages/projects/<p>/deployments/<id>/tails`) ובאנליטיקה (GraphQL של Cloudflare, הקבוצה pagesFunctionsInvocationsAdaptiveGroups לפי status), ורק אחר כך בקוד.
 נאכף: `wa-morning-test.mjs` 0a (החלקים מופרדים, `watchPart`); זמן מעבד עצמו: טקסט (אין דרך בקוד: node לא מודד את מגבלת Cloudflare).
 חזר: 0.
