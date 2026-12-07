@@ -42,7 +42,8 @@ export const SITE = {
   isoSwapRoots: ['iso ' + SHORT + ' \u05d5\u05e9\u05e8/\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/', 'iso ' + SHORT + ' \u05d5\u05e9\u05e8/\u05de\u05e1\u05de\u05db\u05d9 \u05de\u05e2\u05e8\u05db\u05ea/'],
   // 07/12/2026: the folders whose requests flow 10 really runs today (its two Conditions in Power Automate test the prefix);
   // a root missing here is refused by the server with a clear error instead of being skipped by the flow in silence
-  isoFlowRoots: ['iso ' + SHORT + ' \u05d5\u05e9\u05e8/\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/'],
+  // 07/12/2026 15:23 (Michael: "updated, apply"): both Conditions of flow 10 now also allow the system documents folder
+  isoFlowRoots: ['iso ' + SHORT + ' \u05d5\u05e9\u05e8/\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/', 'iso ' + SHORT + ' \u05d5\u05e9\u05e8/\u05de\u05e1\u05de\u05db\u05d9 \u05de\u05e2\u05e8\u05db\u05ea/'],
   isoSiteUrl: 'https://tapugancoil.sharepoint.com/sites/iso', // the same site for flow 10 (Power Automate, 31/10/2026)
   isoLib: 'Shared Documents',                          // its document library = the root of isoDrive
   backupPrefix: 'tapugan-backup',                      // names of the files already in _Backups

@@ -412,15 +412,19 @@ const callIn = async (body) => {
       && !!odSwapCheck({ ...P, old: SYS + 'org.xlsx', new: N.replace('pptx', 'xlsx') }).error
       && !!odSwapCheck({ ...P, old: SYS + OD_ARCHIVE_DIR + '/org.pptx' }).error
       && !odSwapCheck({ ...P, site: undefined, old: '2026/iso/org.pptx' }).error
-      && isoUpCheck({ agent: 'main-chat', why: 'put back by hand', file: SYS + OD_ARCHIVE_DIR + '/org.pptx' }).error === ISO_FLOW_MISSING;
+      && !isoUpCheck({ agent: 'main-chat', why: 'put back by hand', file: SYS + OD_ARCHIVE_DIR + '/org.pptx' }).error;
   })());
-  check('flow 10 runs only its own folders: a swap or iso_up under the system documents folder is refused with a clear error until the flow allows it, the safety folder still works (07/12/2026, the org chart waited 10 minutes for nothing)', (() => {
+  check('flow 10 runs both swap roots after Michael widened its two Conditions (07/12/2026 15:23): the system documents folder goes to the flow with its own add and old-versions paths, and any root not in the flow list still gets the clear error', (() => {
     const SYS = 'iso \u05ea\u05e4\u05d5\u05d2\u05df \u05d5\u05e9\u05e8/\u05de\u05e1\u05de\u05db\u05d9 \u05de\u05e2\u05e8\u05db\u05ea/';
     const N = '22_ISO \u05d5\u05de\u05d1\u05d3\u05e7\u05d9\u05dd/x/01.01_c.pptx';
     const sys = odSwapCheck({ agent: 'main-chat', why: 'new org chart', site: 'iso', old: SYS + 'org.pptx', new: N });
     const safe = odSwapCheck({ agent: 'main-chat', why: 'new org chart', site: 'iso', old: ISO_SWAP_ROOT + 'org.pptx', new: N });
-    return ISO_FLOW_ROOTS.length === 1 && ISO_FLOW_ROOTS[0] === ISO_SWAP_ROOT && ISO_FLOW_ROOTS.indexOf(SYS) < 0
-      && !sys.error && isoSwapRequest(sys).error === ISO_FLOW_MISSING
+    const r = isoSwapRequest(sys);
+    return ISO_FLOW_ROOTS.length === 2 && ISO_FLOW_ROOTS[0] === ISO_SWAP_ROOT && ISO_FLOW_ROOTS.indexOf(SYS) >= 0
+      && ISO_FLOW_ROOTS.every((x) => ISO_SWAP_ROOTS.indexOf(x) >= 0)
+      && !sys.error && !r.error && r.kind === 'swap' && r.add_dir === '/sites/iso/Shared Documents/' + SYS.slice(0, -1)
+      && r.move_to.endsWith('/sites/iso/Shared Documents/' + SYS + OD_ARCHIVE_DIR + '/org.pptx')
+      && ISO_FLOW_MISSING.indexOf('flow 10 does not cover') === 0
       && !safe.error && !isoSwapRequest(safe).error && isoSwapRequest(safe).kind === 'swap'
       && !isoUpCheck({ agent: 'main-chat', why: 'put back by hand', file: ISO_SWAP_ROOT + OD_ARCHIVE_DIR + '/org.pptx' }).error;
   })());
