@@ -400,6 +400,22 @@ const callIn = async (body) => {
       && !!odSwapCheck({ ...P, old: ISO_SWAP_ROOT + '../a.pdf' }).error
       && !!odSwapCheck({ ...P, site: 'hr' }).error && !!odSwapCheck({ ...P, site: true }).error;
   })());
+  check('od_swap pptx and the iso system documents folder: the old org chart pptx on the iso site is swapped for 01.01 from the ISO binder; pptx only for pptx; any other iso folder still refused (07/12/2026)', (() => {
+    const SYS = 'iso תפוגן ושר/מסמכי מערכת/';
+    const N = '22_ISO ומבדקים/00_x/05_y/01.01_10.08.26_תרשים ארגוני.pptx';
+    const P = { agent: 'routine-wa-assistant', why: 'new org chart 01.01', site: 'iso', old: SYS + 'מבנה ארגוני.pptx', new: N };
+    const ok = odSwapCheck(P), r = isoSwapRequest(ok), o = new URL(ISO_SITE_URL).origin;
+    const up = isoUpCheck({ agent: 'main-chat', why: 'put back by hand', file: SYS + OD_ARCHIVE_DIR + '/a.pptx' });
+    return !ok.error && ok.type === 'pptx' && ok.dir + '/' === SYS && r.move_to === o + '/sites/iso/Shared Documents/' + SYS + OD_ARCHIVE_DIR + '/מבנה ארגוני.pptx'
+      && up.kind === 'up' && up.move_to === o + '/sites/iso/Shared Documents/' + SYS + 'a.pptx'
+      && odSwapCheck({ ...P, new: N.replace('.pptx', '.pdf') }).error === 'type differs'
+      && !!odSwapCheck({ ...P, old: SYS + 'a.ppt' }).error && !!odSwapCheck({ ...P, old: SYS + 'a.pptm' }).error
+      && !!odSwapCheck({ ...P, old: 'iso תפוגן ושר/מסמכי מערכת x/a.pptx' }).error
+      && !!odSwapCheck({ ...P, old: 'iso תפוגן ושר/HR/a.pptx' }).error
+      && !!odSwapCheck({ ...P, old: SYS + '../HR/a.pptx' }).error
+      && !!odSwapCheck({ ...P, old: SYS + OD_ARCHIVE_DIR + '/a.pptx' }).error
+      && !!isoUpCheck({ agent: 'main-chat', why: 'put back by hand', file: 'iso תפוגן ושר/HR/' + OD_ARCHIVE_DIR + '/a.pptx' }).error;
+  })());
   check('flow 10 (iso swaps): the request file holds an add into the iso folder and a move into its old-versions folder, with absolute and server-relative urls; a quote is doubled (31/10/2026)', (() => {
     const N = '17_\u05d7\u05d9\u05e8\u05d5\u05dd/b.pdf';
     const c = odSwapCheck({ agent: 'main-chat', why: 'new emergency guideline', site: 'iso', old: ISO_SWAP_ROOT + "a'x.pdf", new: N });

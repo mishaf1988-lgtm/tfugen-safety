@@ -3346,6 +3346,9 @@ export const OD_SWAP_NEW_TOPS = ['17_\u05d7\u05d9\u05e8\u05d5\u05dd', '15_\u05ea
 // (a sign-in through /api/ms-auth with sites:true); until then Graph answers 403 and nothing changes.
 export const ISO_DRIVE = SITE.isoDrive;
 export const ISO_SWAP_ROOT = SITE.isoSwapRoot;
+// the folders on the iso site an old copy may lie under (07/12/2026: the system documents folder added for the org chart swap)
+export const ISO_SWAP_ROOTS = ((SITE.isoSwapRoots && SITE.isoSwapRoots.length) ? SITE.isoSwapRoots : [ISO_SWAP_ROOT]).filter(Boolean).map((r) => (r.endsWith('/') ? r : r + '/'));
+const inIsoRoot = (p) => ISO_SWAP_ROOTS.some((r) => (p + '/').startsWith(r));
 export function odSwapCheck(b) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   if (b.site !== undefined && b.site !== 'iso') return { error: 'bad site' };
@@ -3354,10 +3357,11 @@ export function odSwapCheck(b) {
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
   const bad = (x) => x === '.' || x === '..' || OD_BAD.test(x) || x.length > 200 || x.startsWith('.');
   const old = String(b.old || '').split('/').filter(Boolean), nw = String(b.new || '').split('/').filter(Boolean);
-  const ext = (n) => ((/\.(pdf|docx)$/i.exec(n) || [])[1] || '').toLowerCase();
+  // pptx (07/12/2026, approved: the org chart): a zip like docx, checked by the same PK signature
+  const ext = (n) => ((/\.(pdf|docx|pptx)$/i.exec(n) || [])[1] || '').toLowerCase();
   if (old.length < 2 || old.length > 10 || old.some(bad) || !ext(old[old.length - 1])) return { error: 'bad old' };
   if (OD_NO_DIR.test(old.join('/'))) return { error: 'bad old' };
-  if (iso ? !(old.join('/') + '/').startsWith(ISO_SWAP_ROOT) || old.length < 3 : OD_DESKTOP + old[0] + '/' === OD_ROOT) return { error: 'bad old' };
+  if (iso ? !inIsoRoot(old.join('/')) || old.length < 3 : OD_DESKTOP + old[0] + '/' === OD_ROOT) return { error: 'bad old' };
   if (nw.length < 2 || nw.length > 10 || nw.some(bad) || !ext(nw[nw.length - 1])) return { error: 'bad new' };
   if (OD_SWAP_NEW_TOPS.indexOf(nw[0]) < 0 || OD_TRIGGER_DIRS.indexOf(nw[0]) >= 0 || OD_NO_DIR.test(nw.join('/'))) return { error: 'bad new' };
   if (ext(old[old.length - 1]) !== ext(nw[nw.length - 1])) return { error: 'type differs' };
@@ -3390,9 +3394,9 @@ export function isoUpCheck(b) {
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
   const bad = (x) => x === '.' || x === '..' || OD_BAD.test(x) || x.length > 200 || x.startsWith('.');
   const f = String(b.file || '').split('/').filter(Boolean);
-  if (f.length < 4 || f.length > 10 || f.some(bad) || !/\.(pdf|docx)$/i.test(f[f.length - 1])) return { error: 'bad file' };
+  if (f.length < 4 || f.length > 10 || f.some(bad) || !/\.(pdf|docx|pptx)$/i.test(f[f.length - 1])) return { error: 'bad file' };
   if (f[f.length - 2] !== OD_ARCHIVE_DIR || OD_NO_DIR.test(f.slice(0, -2).join('/'))) return { error: 'bad file' };
-  if (!(f.join('/') + '/').startsWith(ISO_SWAP_ROOT)) return { error: 'bad file' };
+  if (!inIsoRoot(f.join('/'))) return { error: 'bad file' };
   if (/[#%]/.test(f.join('/'))) return { error: 'no # or % in iso names' };
   const o = new URL(ISO_SITE_URL).origin;
   return { kind: 'up', move_from: o + isoRel(f.join('/')), move_to: o + isoRel(f.slice(0, -2).concat(f[f.length - 1]).join('/')), name: f[f.length - 1] };
