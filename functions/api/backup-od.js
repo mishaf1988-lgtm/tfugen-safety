@@ -30,7 +30,8 @@
 //                     reads with GH_SKILLS_TOKEN (the one the weekly mail reads its queue with); without it only the public repo.
 // The result goes to server_state.backup_od; the weekly mail names a failure.
 //
-// Cloudflare's free plan allows 50 subrequests per invocation. The token and
+// Cloudflare's free plan allowed 50 subrequests per invocation; the account moved to Workers Paid on 07/12/2026
+// (10,000 allowed, measured: 120 in one call), so the default is SUB_DEFAULT (150; SUBREQ_LIMIT in the env overrides). The token and
 // the state write take up to RESERVE; the daily and monthly copies go first;
 // the photos take what is left, PHOTO_MAX per run at most, and the rest wait
 // for tomorrow (photos_left says how many).
@@ -90,6 +91,7 @@ export const PLAN_Q = 'train_plan?select=*&order=id.asc';
 const TALKS_RE = /^talks-(\d{2})-(\d{2})-(\d{4})\.json$/;
 // The worker runs once a day; a newest file older than this means it stopped.
 export const FRESH_MS = 36 * 3600 * 1000;
+const SUB_DEFAULT = 150; // per-invocation budget on Workers Paid (07/12/2026)
 const RESERVE = 6; // token read + refresh + token save (2) + state write + slack
 const SB_DEFAULT = SB_LIVE;
 const GRAPH = 'https://graph.microsoft.com/v1.0/me/drive';
@@ -133,7 +135,7 @@ async function run(env) {
   const sbUrl = env.SUPABASE_URL || SB_DEFAULT;
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
   const sbh = { apikey: key, Authorization: 'Bearer ' + key };
-  const limit = (parseInt(env.SUBREQ_LIMIT, 10) || 50) - RESERVE;
+  const limit = (parseInt(env.SUBREQ_LIMIT, 10) || SUB_DEFAULT) - RESERVE;
   let used = 0;
   const f = (url, init) => { if (used >= limit) throw new Error('subrequest budget exhausted'); used++; return fetch(url, init && init.signal ? init : { ...(init || {}), signal: tmo(FILE_MS) }); };
   const left = () => limit - used;
