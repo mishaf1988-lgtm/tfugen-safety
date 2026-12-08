@@ -254,7 +254,8 @@ console.log('\n6. the induction mail itself carries the link');
   const m = /href="([^"]*op=edit[^"]*)"/.exec(html);
   check('a link to correct, no password and the 14 days said in words', out.mailed && m && html.includes('בלי סיסמה') && html.includes('14'), html.slice(-700));
   const tok = m ? decodeURIComponent(m[1].replace(/&amp;/g, '&').split('e=')[1]) : '';
-  check('the link\'s token is the row\'s', (await readEditToken(ENV, tok)).id === 'r1', tok.slice(0, 30));
+  // read at the mail's own time (08/12/2026: read at the real clock it expired 14 days after the fixed 24/11 and the test went red)
+  check('the link\'s token is the row\'s', (await readEditToken(ENV, tok, Date.parse('2026-11-24T10:00:00Z'))).id === 'r1', tok.slice(0, 30));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
