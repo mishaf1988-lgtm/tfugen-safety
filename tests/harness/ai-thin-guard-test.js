@@ -41,6 +41,8 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       new Function(setup)();
       new Function(call)();
       await new Promise((res) => setTimeout(res, 450));
+      // 08/12/2026 (flaky.md): a slow CI machine did not answer within 450ms; wait for a toast or a filled field, up to 4s
+      for (let i = 0; i < 40 && !window._toasts.length && [].concat(new Function('return ' + read)()).every((v) => !v); i++) await new Promise((res) => setTimeout(res, 100));
       return { toasts: window._toasts.slice(), read: new Function('return ' + read)() };
     }, { setup, call, read });
   };
