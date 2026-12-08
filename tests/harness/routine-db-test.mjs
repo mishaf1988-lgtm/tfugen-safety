@@ -1538,6 +1538,29 @@ const callIn = async (body) => {
     graph = async () => new Response('{}', { status: 500 });
   }
 
+  console.log('\n4e1. mail_probe: one diagnostic mail to the connected account only (08/12/2026)');
+  {
+    let sent = [];
+    graph = async (url, opt = {}) => {
+      if (/\/me\/sendMail$/.test(url) && opt.method === 'POST') { sent.push(JSON.parse(opt.body)); return new Response(null, { status: 202, headers: { 'request-id': 'rq-1', 'client-request-id': 'cr-1' } }); }
+      return new Response('{}', { status: 400 });
+    };
+    for (const kind of ['plain', 'link', 'closelink', 'image']) {
+      sent = []; calls = [];
+      const x = await call({ op: 'mail_probe', agent: 'main-chat', why: 'hazard mails do not arrive', kind });
+      const m = sent[0] && sent[0].message, to = m ? m.toRecipients.map((r) => r.emailAddress.address) : [];
+      check('mail_probe ' + kind + ': one mail, only to the connected account, no copies, kept in Sent Items, ids answered',
+        x.json.ok === true && x.json.status === 202 && x.json.request_id === 'rq-1' && sent.length === 1 && to.length === 1 && to[0] === x.json.to && !(m.ccRecipients && m.ccRecipients.length) && !(m.bccRecipients && m.bccRecipients.length) && sent[0].saveToSentItems === true && m.subject.indexOf('probe ' + kind) > 0, x.json);
+      if (kind === 'image') check('mail_probe image: one inline JPEG with the cid the html shows', m && m.attachments && m.attachments.length === 1 && m.attachments[0].isInline === true && m.body.content.indexOf('cid:' + m.attachments[0].contentId) >= 0);
+      else check('mail_probe ' + kind + ': no attachment', m && !m.attachments);
+    }
+    sent = [];
+    let x = await call({ op: 'mail_probe', agent: 'main-chat', why: 'x', kind: 'plain', to: 'someone@else.com' });
+    check('mail_probe: a recipient field is refused, nothing sent', x.json.ok === false && /field not allowed: to/.test(x.json.error) && sent.length === 0, x.json);
+    x = await call({ op: 'mail_probe', agent: 'main-chat', why: 'x', kind: 'bulk' });
+    check('mail_probe: an unknown kind is refused, nothing sent', x.json.ok === false && /kind/.test(x.json.error) && sent.length === 0, x.json);
+  }
+
   console.log('\n4e2. od_mkdir: one new empty folder inside an existing one, never replacing (18/10/2026)');
   {
     const PAR = '07_env/water';
