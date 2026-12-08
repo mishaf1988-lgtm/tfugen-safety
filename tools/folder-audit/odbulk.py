@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Bulk raw download (read-only) of document files listed in tree JSON files into cache/, one rotating one-off token.
 import json, subprocess, sys, secrets, datetime as d, time, os, re
-REPO='/home/user/tfugen-safety'; CACHE=os.path.join(os.path.dirname(os.path.abspath(__file__)),'cache')
+REPO='/home/user/tfugen-safety'; CACHE=os.path.join(os.getcwd(),'cache')
 def db(o): subprocess.run(['bash',REPO+'/project-files/routine-db.sh',json.dumps(o,ensure_ascii=False)],capture_output=True,check=True)
 now=lambda m=0:(d.datetime.now(d.timezone.utc)+d.timedelta(minutes=m)).strftime('%Y-%m-%dT%H:%M:%SZ')
 T={'t':0,'tok':''}
@@ -9,7 +9,7 @@ def fresh():
     if time.time()-T['t']>420:
         T['tok']=secrets.token_hex(24); db({'op':'state_set','key':'od_raw_token','value':T['tok']}); db({'op':'state_set','key':'od_raw_exp','value':now(10)}); T['t']=time.time()
     return T['tok']
-EXT=re.compile(r'\.(pdf|docx?|xlsx?|jpe?g|png|txt|csv)$',re.I)
+EXT=re.compile(r'\.(pdf|docx?|xls[xm]?|pptx?|jpe?g|png|rtf|txt|csv)$',re.I)
 SKIP=('/Pic/','מקורות DWG','/Fonts/')
 MAXB=int(os.environ.get('MAXB',15_000_000))
 ok=fail=skip=0
