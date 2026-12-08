@@ -38,7 +38,7 @@
 | `trig_01PiJpBmASES4tDqwdePUsH2` (**כבוי 12/11/2026**, הוחלף בשורה למטה; להדליק חזרה רק אם החדש נכשל) | רטרו יומי בשיחה קבועה | א'-ה' 07:52 | `retro-prompt.md` | `session_01HFfaw8t1XPHx2ViqaKArZ1` |
 | `trig_01XGrqU6JWc73ER7WozWdjbh` (11/11/2026; **פעיל מ-12/11/2026**, אחרי שמיכאל חיבר את המאגר, C82) | רטרו יומי בשיחה חדשה | א'-ה' 07:52 | `retro-prompt.md` | שיחה חדשה בכל ריצה, סונט |
 | `trig_01WbNQpw5yDaBvtUZybwyb7m` | סקירת קוד עמוקה שבועית: Fable קורא את שינויי הקוד של השבוע ומעביר ממצאים מוכחים למפתח (11/11/2026, מיכאל: "אשר תוספת") | ד' 12:23 | `routine-deep-review.md` | שיחה חדשה בכל ריצה, Fable (`claude-fable-5-2`), בלי מאגר (קריאה בלבד) |
-| `trig_01Jj38ykdCPWpSAVshBX3LQo` | הרדאר מלמד את העוזר | ב' 08:37 | `routine-radar-learn.md` | `session_01HFfaw8t1XPHx2ViqaKArZ1` |
+| `trig_017JrbHQwkN1MbiFc45TmDcS` | הרדאר מלמד את העוזר | ב' 08:37 | `routine-radar-learn.md` | `session_01HFfawAMexCqyzFuQCAAYuE` |
 | `trig_01Xx4uqzZmT1J9xFW4ADZQf4` (מ-01/11/2026, C68; הישן `trig_01F6R3kkBFwxJMhrgVDJqvbF` מושהה) | חוקר ההמצאות | ו' 08:47 | `routine-inventor.md` | שיחה חדשה בכל ריצה, סונט |
 | `trig_013mrn2cFrC79hD8vnTpbHd9` | הדרכה שבועית מהשטח | א' 05:53 | `routine-talk-field.md` | משימת צ'אט מתוזמנת (Cowork), שיחה חדשה בכל ריצה, בלי מאגר (28/10/2026; המזהה הקודם `trig_01VcYN6AFgRJTbxpmf3MYXdN` כבוי) |
 | `trig_01SzAJJc2RDFcLoAeBEcWonK` | רדאר רגולציה שבועי | א' 08:17 | הפרומפט בטריגר עצמו (לא בקובץ) | שיחה חדשה בכל ריצה |
