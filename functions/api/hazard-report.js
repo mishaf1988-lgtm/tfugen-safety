@@ -124,8 +124,6 @@ export function parseRecipients(rows, extra) {
 // Pure: one department's report from the register rows.
 // photos (optional): Map register row -> {cid} (a picture in the mail) or
 // {link} (a link to it), 29/09/2026: the report carries the hazards' photos.
-// links (optional): Map register row -> the signed "mark as handled" URL
-// (close-hazard.js; upgrade review 13, 30/09/2026). Only in a real send.
 // 01/11/2026 (Michael: the production report did not reach Nahum): an investigation writes the responsible party as in
 // the investigation ("\u05de\u05e0\u05d4\u05dc \u05d0\u05d7\u05d6\u05e7\u05d4"), not the bare key. A part that contains a key counts as that key; the first key wins.
 export function respKey(x) { const t = String(x || '').trim(); return RESP_KEYS.find((k) => t === k) || RESP_KEYS.find((k) => t.indexOf(k) >= 0) || null; }
