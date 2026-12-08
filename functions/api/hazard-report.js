@@ -72,7 +72,7 @@ function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += 
 // 08/12/2026: the photo keeps its own format (format=origin), so the attachment type
 // and extension follow the bytes: a PNG declared as image/jpeg is a mismatched attachment.
 export function picAttachment(i, bytes, cid) {
-  const png = picInfo(bytes) && picInfo(bytes).ext === 'png';
+  const info = picInfo(bytes), png = !!info && info.ext === 'png';
   return { '@odata.type': '#microsoft.graph.fileAttachment', name: 'photo-' + (i + 1) + (png ? '.png' : '.jpg'), contentType: png ? 'image/png' : 'image/jpeg', contentBytes: b64(bytes), isInline: true, contentId: cid };
 }
 const emails = (t) => String(t || '').split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
