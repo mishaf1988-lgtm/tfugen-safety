@@ -3440,8 +3440,28 @@ export function isoUpCheck(b) {
 // Graph's simple PUT takes up to 250 MB.
 export const OD_PUT_MAX = 8 * 1024 * 1024;
 export const OD_PUT_TYPES = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', doc: 'application/msword', xls: 'application/vnd.ms-excel', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', jpg: 'image/jpeg', jpeg: 'image/jpeg', mp4: 'video/mp4', png: 'image/png' };
+// 08/12/2026 (Michael in the chat, "I allow you to write anywhere on this computer", then "a permanent option, not only that
+// folder"): dest 'desktop' puts ONE NEW file into an existing folder UNDER THE DESKTOP, outside the safety folder (which keeps
+// its own rules through the default dest). Never replaces a file (the handler checks the name and sends conflictBehavior fail),
+// never deletes, never into the safety folder, an old-versions / to-delete / ARCHIVE folder or a hidden one; a write line goes
+// to the Claude Log like every write (LOG_OPS od_put_pdf, with dest in the details). Pure.
+export function odDesktopPutCheck(b) {
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  if (String(b.why || '').trim().length < 5) return { error: 'why required' };
+  const parent = String(b.dir === undefined || b.dir === null ? '' : b.dir).split('/').filter(Boolean);
+  const name = String(b.name === undefined || b.name === null ? '' : b.name);
+  // security review 08/12/2026: a segment that ends with a dot or a space, or carries an invisible format character (U+200B-200F,
+  // 202A-202E, 2060-206F, FEFF), could name the safety folder or a flow folder in a spelling that the exact comparison below
+  // misses and that Graph / OneDrive may fold back to the real folder ("ניהול בטיחות." or "ARCHIVE."). Refused outright.
+  const bad = (x) => x === '.' || x === '..' || OD_BAD.test(x) || x.length > 120 || x !== x.trim() || x.startsWith('.') || /[. ]$/.test(x) || /[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/.test(x);
+  if (!parent.length || parent.length > OD_MKDIR_DEPTH + 1 || parent.some(bad)) return { error: 'bad dir' };
+  if (OD_DESKTOP + parent[0] + '/' === OD_ROOT || OD_NO_DIR.test(parent.join('/'))) return { error: 'bad dir' };
+  if (!name || name.indexOf('/') >= 0 || bad(name)) return { error: 'bad name' };
+  return { parent: OD_DESKTOP + parent.join('/'), name, desktop: true };
+}
 export function odPutPdfCheck(b) {
-  const c = odMkdirCheck({ agent: b.agent, why: b.why, parent: b.dir, name: b.name });
+  if (b.dest !== undefined && b.dest !== 'desktop') return { error: 'bad dest' };
+  const c = b.dest === 'desktop' ? odDesktopPutCheck(b) : odMkdirCheck({ agent: b.agent, why: b.why, parent: b.dir, name: b.name });
   if (c.error) return { error: c.error === 'bad parent' ? 'bad dir' : c.error };
   // 24/10/2026 (Michael: "documents in the folder must be Word for editing as before; PDF later for display"):
   // a Word or Excel file too, checked by its own signature (a .docx is a zip, PK\x03\x04).
@@ -3452,6 +3472,9 @@ export function odPutPdfCheck(b) {
   // checked by the ISO media signature ("ftyp" at byte 4), within the same OD_PUT_MAX.
   const ext = (/\.(pdf|docx|xlsx|pptx|doc|xls|jpg|jpeg|png|mp4)$/i.exec(c.name) || [])[1];
   if (!ext) return { error: 'bad name' };
+  // security review 08/12/2026: outside the safety folder only the kinds that carry no macro (a .doc / .xls OLE file can, and a file
+  // synced from OneDrive arrives without the Mark of the Web); the video stays a safety-folder kind.
+  if (c.desktop && !/^(pdf|docx|xlsx|pptx|jpe?g|png)$/i.test(ext)) return { error: 'bad name' };
   let bytes;
   try { bytes = Uint8Array.from(atob(String(b.b64 || '')), (ch) => ch.charCodeAt(0)); } catch (e) { return { error: 'bad b64' }; }
   if (!bytes.length || bytes.length > OD_PUT_MAX) return { error: 'size 1-' + OD_PUT_MAX };
@@ -3463,7 +3486,7 @@ export function odPutPdfCheck(b) {
   const png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A].every((v, i) => bytes[i] === v);
   const mp4 = String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp';
   if (e === 'mp4' ? !mp4 : e === 'jpg' || e === 'jpeg' ? !jpg : e === 'png' ? !png : e === 'pdf' ? head !== '%PDF-' : (e === 'doc' || e === 'xls') ? !ole : head.slice(0, 4) !== 'PK\x03\x04') return { error: 'not a ' + e };
-  return { dir: c.parent, name: c.name, bytes, type: OD_PUT_TYPES[ext.toLowerCase()] };
+  return { dir: c.parent, name: c.name, bytes, type: OD_PUT_TYPES[ext.toLowerCase()], desktop: !!c.desktop };
 }
 // od_pdf (01/11/2026, Michael: the assistant twice built form 08.01 from scratch and lost the factory logo, and once
 // gave only a PDF without the Word file): {path} = ONE .docx inside the safety folder, the folders od_put_pdf may write
@@ -6271,7 +6294,7 @@ async function routineDbHandle(context) {
       return jsonResp(Object.assign({ ok: true, file: OD_DRAFT + '/' + name, size: f.size || null, attachments: d.attach.length, linked }, trashed.length ? { replaced: trashed, note: 'the replaced drafts go to Deleted Items within about 5 minutes' } : {}, vs ? { vs_last_out: vs, vs_note: vs.same ? 'same text as the last WhatsApp message' : 'differs from the last WhatsApp message in ' + (vs.lines - vs.kept) + ' of ' + vs.lines + ' lines: say so to Michael, or fix the draft' } : {}), 200, {});
     }
     if (body.op === 'od_put_pdf') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'dir', 'name', 'b64'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'dir', 'name', 'b64', 'dest'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const c = odPutPdfCheck(body);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       const at = await accessToken(env);
@@ -6286,7 +6309,7 @@ async function routineDbHandle(context) {
       const up = await fetch(G + enc(c.dir + '/' + c.name) + ':/content?@microsoft.graph.conflictBehavior=fail', { method: 'PUT', headers: { ...gh, 'Content-Type': c.type }, body: c.bytes, signal: tmo(GRAPH_MS) });
       const uj = await up.json().catch(() => ({}));
       if (!up.ok) return jsonResp({ ok: false, error: 'put ' + up.status }, 200, {});
-      return jsonResp({ ok: true, path: c.dir.slice(OD_ROOT.length) + '/' + c.name, size: uj.size || null, webUrl: uj.webUrl || null }, 200, {});
+      return jsonResp({ ok: true, path: c.dir.slice((c.desktop ? OD_DESKTOP : OD_ROOT).length) + '/' + c.name, size: uj.size || null, webUrl: uj.webUrl || null }, 200, {});
     }
     // od_put_video (30/11/2026): an HD training video in pieces (odVidCheck); offset 0 opens a new upload session
     if (body.op === 'od_put_video') {
