@@ -103,7 +103,7 @@
 //   mail_forward (02/11/2026) {agent, why, message_id, subject, to, comment?}: a forward of the mail with every attachment
 //              (zip too) as a draft in Michael's Drafts, through flow 11 (createForward). Never sends.
 //   mail_draft  (20/10/2026) a draft in Michael's Outlook via the third Power Automate flow: {agent, why, to, subject, body,
-//              attach?: [up to 5 .pdf/.docx/.xlsx paths in the safety folder, each checked to exist]}. Never sent.
+//              attach?: [up to 5 .pdf/.docx/.xlsx (08/12/2026: and .jpg/.png) paths in the safety folder, each checked to exist]}. Never sent.
 //              item?: {table, id} (11/11/2026): the draft belongs to that row, the server writes the item link (autoLinkRow);
 //              the same field on wa_file, and expiry_set with doc links by itself.
 //   relay_fire  (20/10/2026) wake the postman now, without text (its own session), at most once in 2 minutes;
@@ -2030,7 +2030,7 @@ export function draftRequest(b) {
   // before it, which the signature opens with) is dropped so it does not appear twice.
   const kept = dropSignoff(text);
   const html = kept.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n').join('<br>');
-  const at = draftAttach(b.attach);
+  const at = draftAttach(b.attach, false, true);
   if (at.error) return { error: at.error };
   // The style too (20/10/2026): a reply in a thread (Graph createReply "comment") drops dir="rtl" and keeps styles.
   // 26/10/2026 (Michael: "when you write a draft you do not write in Arial"): the body in Arial 14px, as the signature.
@@ -3061,14 +3061,18 @@ export function isPiiKey(parts) {
 }
 // old (01/11/2026, dev-20261101174925-qnfu: the competent-person form is a Word 97 .doc, and wa_file refused it):
 // wa_file also takes .doc / .xls, which WhatsApp sends as documents. A mail draft keeps .pdf/.docx/.xlsx.
-export function draftAttach(list, old) {
+// img (08/12/2026, dev-20261208133621-p63v: a logo for printing on a course book went as a PDF): mail_draft also takes
+// .jpg/.jpeg/.png as they are. Flow 3 attaches any file by path (Get file content using path), so the type passes through.
+// Only mail_draft passes img: wa_file, pdf_read, doc_read, ocr_txt and saved keep their own types.
+export const DRAFT_IMG_RE = /\.(jpe?g|png)$/i;
+export function draftAttach(list, old, img) {
   if (list === undefined || list === null) return { attach: [] };
   if (!Array.isArray(list) || !list.length || list.length > DRAFT_ATTACH_MAX) return { error: 'attach: 1-' + DRAFT_ATTACH_MAX + ' paths' };
   const out = [];
   for (const raw of list) {
     const parts = String(raw || '').split('/').filter(Boolean);
     const bad = (x) => x === '.' || x === '..' || OD_BAD.test(x) || x.length > 200 || x.startsWith('.');
-    if (!parts.length || parts.length > OD_MKDIR_DEPTH + 1 || parts.some(bad) || !(old ? /\.(pdf|docx?|xlsx?)$/i : /\.(pdf|docx|xlsx)$/i).test(parts[parts.length - 1])) return { error: 'attach: bad path' };
+    if (!parts.length || parts.length > OD_MKDIR_DEPTH + 1 || parts.some(bad) || !((old ? /\.(pdf|docx?|xlsx?)$/i : /\.(pdf|docx|xlsx)$/i).test(parts[parts.length - 1]) || (img && DRAFT_IMG_RE.test(parts[parts.length - 1])))) return { error: 'attach: bad path' };
     if (OD_NO_DIR.test(parts.join('/')) || isAutoTop(parts[0])) return { error: 'attach: bad path' };
     if (isPiiKey(parts)) return { error: 'attach: the key of a hidden-names copy stays in the safety folder (07/11/2026)' };
     out.push({ rel: parts.join('/'), path: '/' + OD_ROOT + parts.join('/'), name: parts[parts.length - 1] });
