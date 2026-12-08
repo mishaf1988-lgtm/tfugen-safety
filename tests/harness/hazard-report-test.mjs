@@ -2,7 +2,7 @@
 // The recipients sheet below is the real layout of "נמענים" (read with
 // od-read on 28/09); the חומר גלם case is the one the macro itself showed in
 // "דוח לשליחה" that day: אל gelem, Igal, vitaly, shlomi; עותק sviva, tzachi.
-import { onRequest, parseRecipients, buildReport, respKey, sourceOf, respUnknown } from './_build/hazard-report.mjs';
+import { onRequest, parseRecipients, buildReport, respKey, sourceOf, respUnknown, picAttachment } from './_build/hazard-report.mjs';
 import { writeZip, sheetsDigest } from './_build/_xlsxpatch.mjs';
 
 let pass = 0, fail = 0;
@@ -302,6 +302,16 @@ const ROWS = [
     check('status: the same key again: nothing mailed, the last-status date not moved', c.j.ok && !c.w.mails.length && c.j.sent[0].again === true && !c.w.state.hazard_status_depts, c.j);
     c = await call({ email: 'admin@tfugen.local', stateRows: [row] }, { op: 'send', depts: ['חומר גלם'], key: 'bad key!' });
     check('a malformed key is ignored: mailed as before', c.j.ok && c.w.mails.length === 1, c.j.sent);
+  }
+
+  // 08/12/2026: an inline photo keeps its own type; a PNG is not declared as image/jpeg.
+  {
+    const png = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 144, 0, 0, 0, 200, 8, 6]);
+    const jpg = new Uint8Array([0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, 0, 200, 1, 144, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
+    const a = picAttachment(0, png, 'cid1'), b = picAttachment(1, jpg, 'cid2');
+    check('a PNG photo is attached as image/png with a .png name', a.contentType === 'image/png' && a.name === 'photo-1.png', a);
+    check('a JPEG photo is attached as image/jpeg with a .jpg name', b.contentType === 'image/jpeg' && b.name === 'photo-2.jpg', b);
+    check('the attachment stays inline with its content id', a.isInline === true && a.contentId === 'cid1' && b.contentId === 'cid2');
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
