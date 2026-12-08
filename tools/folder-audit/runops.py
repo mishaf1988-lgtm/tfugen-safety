@@ -2,7 +2,8 @@ import json,subprocess,sys
 REPO='/home/user/tfugen-safety'
 ops=json.load(open(sys.argv[1]))['ops']; res=[]
 for o in ops:
-    b={k:v for k,v in o.items() if k not in('n','folder','src')}  # only the op's own fields: routine-db refuses others (field not allowed, rounds 2 and 3); b['agent']='folder-audit'
+    b={k:v for k,v in o.items() if k not in('n','folder','src')}  # only the op's own fields: routine-db refuses others (field not allowed, rounds 2 and 3)
+    b['agent']='folder-audit'
     r=subprocess.run(['bash',REPO+'/project-files/routine-db.sh',json.dumps(b,ensure_ascii=False)],capture_output=True,text=True)
     out=(r.stdout or r.stderr).strip()[:300]
     ok='"ok":true' in out.replace(' ','')
