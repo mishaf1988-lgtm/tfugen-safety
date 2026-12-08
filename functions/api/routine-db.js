@@ -3338,14 +3338,6 @@ export function odPullCheck(b) {
   if (jd !== OD_TRASH_DIR && OD_NO_DIR.test(jd)) return { error: 'bad dir' };
   return { from: OD_DESKTOP + from.join('/'), to: OD_ROOT + jd, name: from[from.length - 1], dir: jd };
 }
-// od_swap (31/10/2026, Michael in the questionnaire: "do it: widen my permission to copy files outside the safety folder too"):
-// replaces ONE old PDF / Word file that lies on the desktop OUTSIDE the safety folder (e.g. an old copy of an emergency
-// guideline in the ISO binders) with a new file taken from INSIDE the safety folder: the new file is copied next to it
-// (never overwriting: the name must be free) and the old one is MOVED to a "_גרסאות קודמות" folder beside it, never deleted.
-// Same type for both (pdf or docx), and neither inside an old-versions / ARCHIVE / "למחיקה" folder or a flow folder.
-// {old: <path under the desktop>, new: <path under the safety folder>}. Pure.
-// the new file may come only from these top folders (security review 31/10/2026: not medical, hearing or employee folders, since the
-// target folder on the desktop may be shared); widening this list is a decision of Michael's
 // The shapes of mail_probe (08/12/2026). Pure: subject, HTML and attachments for one kind. The subject carries the
 // kind and the minute, so each probe is found in the inbox by its subject.
 export const MAIL_PROBE_KINDS = ['plain', 'link', 'closelink', 'image'];
@@ -3364,6 +3356,14 @@ export function mailProbe(kind, now) {
   const attachments = kind === 'image' ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name: 'probe.jpg', contentType: 'image/jpeg', contentBytes: PROBE_JPEG, isInline: true, contentId: cid }] : [];
   return { subject: SITE.name + ' probe ' + kind + ' ' + stamp, html, attachments };
 }
+// od_swap (31/10/2026, Michael in the questionnaire: "do it: widen my permission to copy files outside the safety folder too"):
+// replaces ONE old PDF / Word file that lies on the desktop OUTSIDE the safety folder (e.g. an old copy of an emergency
+// guideline in the ISO binders) with a new file taken from INSIDE the safety folder: the new file is copied next to it
+// (never overwriting: the name must be free) and the old one is MOVED to a "_גרסאות קודמות" folder beside it, never deleted.
+// Same type for both (pdf or docx), and neither inside an old-versions / ARCHIVE / "למחיקה" folder or a flow folder.
+// {old: <path under the desktop>, new: <path under the safety folder>}. Pure.
+// the new file may come only from these top folders (security review 31/10/2026: not medical, hearing or employee folders, since the
+// target folder on the desktop may be shared); widening this list is a decision of Michael's
 export const OD_SWAP_NEW_TOPS = ['17_\u05d7\u05d9\u05e8\u05d5\u05dd', '15_\u05ea\u05d9\u05e7 \u05e0\u05d9\u05d4\u05d5\u05dc \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d5\u05e0\u05d4\u05dc\u05d9\u05dd', '22_ISO \u05d5\u05de\u05d1\u05d3\u05e7\u05d9\u05dd'];
 // site 'iso' (31/10/2026, Michael in the questionnaire: "do it: widen the permission"): the old copy lies on the SharePoint
 // site "iso", a different drive, and only under ISO_SWAP_ROOT there. Needs the server token to hold Files.ReadWrite.All
@@ -6729,8 +6729,8 @@ async function routineDbHandle(context) {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'kind'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const p = mailProbe(body.kind, new Date());
       if (p.error) return jsonResp({ ok: false, error: p.error }, 400, {});
-      const at = await accessToken(env);
-      if (!at.email) return jsonResp({ ok: false, error: 'no connected account' }, 200, {});
+      const at = await accessToken(env).catch(() => ({}));
+      if (!at.email || !at.token) return jsonResp({ ok: false, error: 'no connected account' }, 200, {});
       const msg = Object.assign({ subject: p.subject, body: { contentType: 'HTML', content: p.html }, toRecipients: [{ emailAddress: { address: at.email } }] }, p.attachments.length ? { attachments: p.attachments } : {});
       const r = await fetch('https://graph.microsoft.com/v1.0/me/sendMail',{ method: 'POST', headers: { Authorization: 'Bearer ' + at.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg, saveToSentItems: true }), signal: tmo(GRAPH_MS) });
       const err = r.ok ? undefined : String(await r.text().catch(() => '')).substring(0, 300);
