@@ -3338,6 +3338,24 @@ export function odPullCheck(b) {
   if (jd !== OD_TRASH_DIR && OD_NO_DIR.test(jd)) return { error: 'bad dir' };
   return { from: OD_DESKTOP + from.join('/'), to: OD_ROOT + jd, name: from[from.length - 1], dir: jd };
 }
+// The shapes of mail_probe (08/12/2026). Pure: subject, HTML and attachments for one kind. The subject carries the
+// kind and the minute, so each probe is found in the inbox by its subject.
+export const MAIL_PROBE_KINDS = ['plain', 'link', 'closelink', 'image'];
+const PROBE_JPEG = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+export function mailProbe(kind, now) {
+  if (MAIL_PROBE_KINDS.indexOf(kind) < 0) return { error: 'kind: one of ' + MAIL_PROBE_KINDS.join(', ') };
+  const stamp = now.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  const base = SITE.appUrl, cid = 'probe@' + SITE.slug;
+  const parts = {
+    plain: '',
+    link: '<p><a href="' + base + '/">' + base + '/</a></p>',
+    closelink: '<p><a href="' + base + '/api/close-hazard?k=probe.0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">\u05e1\u05de\u05df \u05db\u05d8\u05d5\u05e4\u05dc</a></p>',
+    image: '<p><img src="cid:' + cid + '" width="1" height="1" alt=""></p>',
+  };
+  const html = '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif">\u05de\u05d9\u05d9\u05dc \u05d0\u05d1\u05d7\u05d5\u05df \u05de\u05d4\u05e9\u05e8\u05ea (' + kind + ', ' + stamp + '). \u05d0\u05e4\u05e9\u05e8 \u05dc\u05de\u05d7\u05d5\u05e7.' + parts[kind] + '</div>';
+  const attachments = kind === 'image' ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name: 'probe.jpg', contentType: 'image/jpeg', contentBytes: PROBE_JPEG, isInline: true, contentId: cid }] : [];
+  return { subject: SITE.name + ' probe ' + kind + ' ' + stamp, html, attachments };
+}
 // od_swap (31/10/2026, Michael in the questionnaire: "do it: widen my permission to copy files outside the safety folder too"):
 // replaces ONE old PDF / Word file that lies on the desktop OUTSIDE the safety folder (e.g. an old copy of an emergency
 // guideline in the ISO binders) with a new file taken from INSIDE the safety folder: the new file is copied next to it
@@ -6702,6 +6720,21 @@ async function routineDbHandle(context) {
       if (mv.status === 409) return jsonResp({ ok: false, error: 'name taken in ' + c.dir }, 200, {});
       if (!mv.ok) return jsonResp({ ok: false, error: 'move ' + mv.status }, 200, {});
       return jsonResp({ ok: true, path: c.dir + '/' + c.name }, 200, {});
+    }
+    // mail_probe (08/12/2026, Michael: "find a solution"; the hazard report mails were accepted and reached no one):
+    // one diagnostic mail to the connected account itself, never to anyone else, in a chosen shape, so the cause
+    // (any server mail, a link to the app, a close link with a token, an inline picture) can be told apart in the
+    // inbox. Kept in Sent Items, and answers the status and request ids that a message trace or support can look up.
+    if (body.op === 'mail_probe') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'kind'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const p = mailProbe(body.kind, new Date());
+      if (p.error) return jsonResp({ ok: false, error: p.error }, 400, {});
+      const at = await accessToken(env).catch(() => ({}));
+      if (!at.email || !at.token) return jsonResp({ ok: false, error: 'no connected account' }, 200, {});
+      const msg = Object.assign({ subject: p.subject, body: { contentType: 'HTML', content: p.html }, toRecipients: [{ emailAddress: { address: at.email } }] }, p.attachments.length ? { attachments: p.attachments } : {});
+      const r = await fetch('https://graph.microsoft.com/v1.0/me/sendMail',{ method: 'POST', headers: { Authorization: 'Bearer ' + at.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg, saveToSentItems: true }), signal: tmo(GRAPH_MS) });
+      const err = r.ok ? undefined : String(await r.text().catch(() => '')).substring(0, 300);
+      return jsonResp({ ok: r.ok, status: r.status, to: at.email, subject: p.subject, request_id: r.headers.get('request-id'), client_request_id: r.headers.get('client-request-id'), date: r.headers.get('date'), error: err }, 200, {});
     }
     if (body.op === 'od_swap') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'old', 'new', 'site'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
