@@ -36,7 +36,6 @@ const casState = async (env, key, change) => {
 
 const G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
 const APP_URL = SITE.appUrl;
-const CLOSE_TH = '\u05e1\u05d2\u05d9\u05e8\u05d4', CLOSE_LINK = '\u2705 \u05e1\u05de\u05df \u05db\u05d8\u05d5\u05e4\u05dc';
 const seg = (p) => String(p).split('/').filter(Boolean).map(encodeURIComponent).join('/');
 const S_DONE = '\u05e1\u05d2\u05d5\u05e8';
 // 16/10/2026 (BACKLOG 14.8): the app waits 30 s for an answer, and a send with
@@ -125,8 +124,6 @@ export function parseRecipients(rows, extra) {
 // Pure: one department's report from the register rows.
 // photos (optional): Map register row -> {cid} (a picture in the mail) or
 // {link} (a link to it), 29/09/2026: the report carries the hazards' photos.
-// links (optional): Map register row -> the signed "mark as handled" URL
-// (close-hazard.js; upgrade review 13, 30/09/2026). Only in a real send.
 // 01/11/2026 (Michael: the production report did not reach Nahum): an investigation writes the responsible party as in
 // the investigation ("\u05de\u05e0\u05d4\u05dc \u05d0\u05d7\u05d6\u05e7\u05d4"), not the bare key. A part that contains a key counts as that key; the first key wins.
 export function respKey(x) { const t = String(x || '').trim(); return RESP_KEYS.find((k) => t === k) || RESP_KEYS.find((k) => t.indexOf(k) >= 0) || null; }
@@ -161,7 +158,7 @@ export function sourceOf(r, src) {
 // /api/close-hazard made Microsoft drop the whole mail in silence (a probe with that link alone never arrived, the same
 // mail without it did), so the report and the status mail carry one plain link to the app instead.
 export const APP_LINK_P = '<p>\u05dc\u05e2\u05d3\u05db\u05d5\u05df \u05e1\u05d8\u05d8\u05d5\u05e1 \u05d5\u05e1\u05d2\u05d9\u05e8\u05ea \u05de\u05e4\u05d2\u05e2\u05d9\u05dd: <a href="' + APP_URL + '/">' + APP_URL + '/</a></p>';
-export function buildReport(dept, rows, rcpt, texts, today, photos, links) {
+export function buildReport(dept, rows, rcpt, texts, today, photos) {
   const mine = rows.filter((r) => r[3] === dept);
   const latest = mine.reduce((m, r) => Math.max(m, +r[2] || 0), 0);
   const open = mine.filter((r) => r[10] !== S_DONE).map((r) => {
@@ -170,7 +167,7 @@ export function buildReport(dept, rows, rcpt, texts, today, photos, links) {
     const overdue = !!today && !!dueY && dueY < today;
     const ph = photos && photos.get(r) ? photos.get(r) : null;
     // src: the register row it came from (not sent to the page), to find its photo.
-    return Object.defineProperty({ n: r[0], source: sourceOf(r, r._src), opened: fd(r[1]), loc: r[4] || '', descr: r[5] || '', sev: r[6] || '', resp: r[7] || '', action: r[8] || '', due: fd(r[9]), status: (r[10] || '') + (old ? OLD : ''), old, overdue, photo: ph, close: (links && links.get(r)) || null }, 'src', { value: r });
+    return Object.defineProperty({ n: r[0], source: sourceOf(r, r._src), opened: fd(r[1]), loc: r[4] || '', descr: r[5] || '', sev: r[6] || '', resp: r[7] || '', action: r[8] || '', due: fd(r[9]), status: (r[10] || '') + (old ? OLD : ''), old, overdue, photo: ph }, 'src', { value: r });
   });
   const seen = new Set(), to = [];
   const add = (list) => (list || []).forEach((x) => { const k = x.toLowerCase(); if (!seen.has(k)) { seen.add(k); to.push(x); } });
@@ -192,15 +189,13 @@ export function buildReport(dept, rows, rcpt, texts, today, photos, links) {
   const th = ['\u05de\u05e1"\u05d3', '\u05de\u05e7\u05d5\u05e8', '\u05ea\u05d0\u05e8\u05d9\u05da \u05e4\u05ea\u05d9\u05d7\u05d4', '\u05de\u05d9\u05e7\u05d5\u05dd', '\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d4\u05de\u05e4\u05d2\u05e2', '\u05d7\u05d5\u05de\u05e8\u05d4', '\u05de\u05d7\u05dc\u05e7\u05d4 \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea', '\u05e4\u05e2\u05d5\u05dc\u05d4 \u05e0\u05d3\u05e8\u05e9\u05ea', '\u05d9\u05e2\u05d3 \u05dc\u05d8\u05d9\u05e4\u05d5\u05dc', '\u05e1\u05d8\u05d8\u05d5\u05e1'];
   const cell = 'border:1px solid #ccc;padding:6px;vertical-align:top';
   const anyPhoto = open.some((r) => r.photo);
-  const anyClose = open.some((r) => r.close);
-  const closeTd = (r) => (!anyClose ? '' : '<td style="' + cell + '">' + (r.close ? '<a href="' + esc(r.close) + '" style="color:#15803d;font-weight:bold;white-space:nowrap">' + CLOSE_LINK + '</a>' : '') + '</td>');
   const photoTd = (r) => (!anyPhoto ? '' : '<td style="' + cell + '">' + (r.photo && r.photo.cid ? '<img src="cid:' + r.photo.cid + '" width="140" alt="" style="display:block;border:0">' : r.photo && r.photo.link ? '<a href="' + esc(r.photo.link) + '">' + PHOTO_LINK + '</a>' : '') + '</td>');
   const html = '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px">'
     + '<h2 style="margin:0 0 10px">' + esc(title) + '</h2>'
     + '<p>' + esc(texts.open || DEFAULT_OPEN).replace(/\n/g, '<br>') + '</p>'
     + (open.some((r) => r.old) ? '<p style="color:#8a6d00">\u05d4\u05e9\u05d5\u05e8\u05d5\u05ea \u05d4\u05de\u05e1\u05d5\u05de\u05e0\u05d5\u05ea \u05d1\u05e6\u05d1\u05e2 \u05d6\u05d4\u05d1 \u05d4\u05df \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9\u05dd \u05de\u05e1\u05d9\u05d5\u05e8\u05d9\u05dd \u05e7\u05d5\u05d3\u05de\u05d9\u05dd \u05e9\u05d8\u05e8\u05dd \u05e0\u05e1\u05d2\u05e8\u05d5.</p>' : '')
-    + '<table style="border-collapse:collapse;width:100%"><tr>' + th.concat(anyPhoto ? [PHOTO_TH] : [], anyClose ? [CLOSE_TH] : []).map((h) => '<th style="' + cell + ';background:#1f3864;color:#fff">' + esc(h) + '</th>').join('') + '</tr>'
-    + open.map((r) => '<tr style="background:' + (r.old ? '#fff2cc' : '#fff') + '">' + [r.n, r.source, r.opened, r.loc, r.descr, r.sev, r.resp, r.action, r.due, r.status].map((x, i) => '<td style="' + cell + (i === 5 && SEV_COLOR[x] ? ';background:' + SEV_COLOR[x] + ';color:#ffffff;font-weight:bold;text-align:center;white-space:nowrap' : i === 1 || i === 2 ? ';white-space:nowrap' : '') + '">' + (i === 5 && SEV_COLOR[x] ? '&#9679; ' : '') + esc(x).replace(/\n/g, '<br>') + (i === 8 && r.overdue ? '<br><b style="color:#b91c1c">\u05e2\u05d1\u05e8 \u05d4\u05d9\u05e2\u05d3</b>' : '') + '</td>').join('') + photoTd(r) + closeTd(r) + '</tr>').join('')
+    + '<table style="border-collapse:collapse;width:100%"><tr>' + th.concat(anyPhoto ? [PHOTO_TH] : []).map((h) => '<th style="' + cell + ';background:#1f3864;color:#fff">' + esc(h) + '</th>').join('') + '</tr>'
+    + open.map((r) => '<tr style="background:' + (r.old ? '#fff2cc' : '#fff') + '">' + [r.n, r.source, r.opened, r.loc, r.descr, r.sev, r.resp, r.action, r.due, r.status].map((x, i) => '<td style="' + cell + (i === 5 && SEV_COLOR[x] ? ';background:' + SEV_COLOR[x] + ';color:#ffffff;font-weight:bold;text-align:center;white-space:nowrap' : i === 1 || i === 2 ? ';white-space:nowrap' : '') + '">' + (i === 5 && SEV_COLOR[x] ? '&#9679; ' : '') + esc(x).replace(/\n/g, '<br>') + (i === 8 && r.overdue ? '<br><b style="color:#b91c1c">\u05e2\u05d1\u05e8 \u05d4\u05d9\u05e2\u05d3</b>' : '') + '</td>').join('') + photoTd(r) + '</tr>').join('')
     + '</table>' + APP_LINK_P + (texts.sign && !REGARDS.test(texts.sign) ? '<p>' + esc(texts.sign).replace(/\n/g, '<br>') + '</p>' : '') + SIGNATURE + '</div>';
   return { dept, title, to, cc, rows: open, count: open.length, old: open.filter((r) => r.old).length, overdue: open.filter((r) => r.overdue).length, html };
 }
@@ -209,13 +204,10 @@ export function buildReport(dept, rows, rcpt, texts, today, photos, links) {
 // status, and whether things were closed", to the same people as the
 // department report). His text for the day on top, then the department's
 // hazards closed since `since`, then the ones still open (past target marked).
-// links (optional): Map register row -> the signed "mark as handled" URL, as in
-// buildReport (14/10/2026, Michael: the status mail needs the close button too).
 // photos (optional): Map register row -> {cid} or {link}, as in buildReport
 // (14/10/2026, Michael: "does the update come with a picture too?").
-export function buildStatus(dept, rows, rcpt, note, since, today, links, photos) {
-  const rep = buildReport(dept, rows, rcpt, {}, today, photos || null, links);
-  const anyClose = rep.rows.some((r) => r.close);
+export function buildStatus(dept, rows, rcpt, note, since, today, photos) {
+  const rep = buildReport(dept, rows, rcpt, {}, today, photos || null);
   const anyPhoto = rep.rows.some((r) => r.photo);
   const day = (v) => String((v && typeof v === 'object' ? v.date : v) || '').substring(0, 10);
   const closed = rows.filter((r) => r[3] === dept && r[10] === S_DONE && day(r[11]) && (!since || day(r[11]) >= since));
@@ -230,8 +222,8 @@ export function buildStatus(dept, rows, rcpt, note, since, today, links, photos)
     + '<h3 style="margin:14px 0 6px;color:#15803d">&#9989; \u05e0\u05e1\u05d2\u05e8\u05d5' + esc(sinceTxt) + ' (' + closed.length + ')</h3>'
     + (closed.length ? '<table style="border-collapse:collapse;width:100%">' + th(['\u05de\u05e1"\u05d3', '\u05de\u05d9\u05e7\u05d5\u05dd', '\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d4\u05de\u05e4\u05d2\u05e2', '\u05e0\u05e1\u05d2\u05e8']) + closed.map((r) => '<tr>' + [r[0], r[4], r[5], fd(r[11])].map((x) => '<td style="' + cell + '">' + esc(x).replace(/\n/g, '<br>') + '</td>').join('') + '</tr>').join('') + '</table>' : '<p>\u05dc\u05d0 \u05e0\u05e1\u05d2\u05e8\u05d5 \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05d1\u05ea\u05e7\u05d5\u05e4\u05d4 \u05d4\u05d6\u05d5.</p>')
     + '<h3 style="margin:14px 0 6px">\u05e2\u05d3\u05d9\u05d9\u05df \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd (' + rep.count + ')</h3>'
-    + (rep.count ? '<table style="border-collapse:collapse;width:100%">' + th(['\u05de\u05e1"\u05d3', '\u05de\u05d9\u05e7\u05d5\u05dd', '\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d4\u05de\u05e4\u05d2\u05e2', '\u05de\u05d7\u05dc\u05e7\u05d4 \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea', '\u05d9\u05e2\u05d3 \u05dc\u05d8\u05d9\u05e4\u05d5\u05dc', '\u05e1\u05d8\u05d8\u05d5\u05e1'].concat(anyPhoto ? [PHOTO_TH] : [], anyClose ? [CLOSE_TH] : []))
-      + rep.rows.map((r) => '<tr style="background:' + (r.overdue ? '#fde8e8' : '#fff') + '">' + [r.n, r.loc, r.descr, r.resp, r.due, r.status].map((x, i) => '<td style="' + cell + (i === 4 ? ';white-space:nowrap' : '') + '">' + esc(x).replace(/\n/g, '<br>') + (i === 4 && r.overdue ? '<br><b style="color:#b91c1c">\u05e2\u05d1\u05e8 \u05d4\u05d9\u05e2\u05d3</b>' : '') + '</td>').join('') + (anyPhoto ? '<td style="' + cell + '">' + (r.photo && r.photo.cid ? '<img src="cid:' + r.photo.cid + '" width="140" alt="" style="display:block;border:0">' : r.photo && r.photo.link ? '<a href="' + esc(r.photo.link) + '">' + PHOTO_LINK + '</a>' : '') + '</td>' : '') + (anyClose ? '<td style="' + cell + '">' + (r.close ? '<a href="' + esc(r.close) + '" style="color:#15803d;font-weight:bold;white-space:nowrap">' + CLOSE_LINK + '</a>' : '') + '</td>' : '') + '</tr>').join('') + '</table>' : '<p>\u05d0\u05d9\u05df \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd.</p>')
+    + (rep.count ? '<table style="border-collapse:collapse;width:100%">' + th(['\u05de\u05e1"\u05d3', '\u05de\u05d9\u05e7\u05d5\u05dd', '\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d4\u05de\u05e4\u05d2\u05e2', '\u05de\u05d7\u05dc\u05e7\u05d4 \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea', '\u05d9\u05e2\u05d3 \u05dc\u05d8\u05d9\u05e4\u05d5\u05dc', '\u05e1\u05d8\u05d8\u05d5\u05e1'].concat(anyPhoto ? [PHOTO_TH] : []))
+      + rep.rows.map((r) => '<tr style="background:' + (r.overdue ? '#fde8e8' : '#fff') + '">' + [r.n, r.loc, r.descr, r.resp, r.due, r.status].map((x, i) => '<td style="' + cell + (i === 4 ? ';white-space:nowrap' : '') + '">' + esc(x).replace(/\n/g, '<br>') + (i === 4 && r.overdue ? '<br><b style="color:#b91c1c">\u05e2\u05d1\u05e8 \u05d4\u05d9\u05e2\u05d3</b>' : '') + '</td>').join('') + (anyPhoto ? '<td style="' + cell + '">' + (r.photo && r.photo.cid ? '<img src="cid:' + r.photo.cid + '" width="140" alt="" style="display:block;border:0">' : r.photo && r.photo.link ? '<a href="' + esc(r.photo.link) + '">' + PHOTO_LINK + '</a>' : '') + '</td>' : '') + '</tr>').join('') + '</table>' : '<p>\u05d0\u05d9\u05df \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd.</p>')
     + APP_LINK_P + SIGNATURE + '</div>';
   return { dept, title, to: rep.to, cc: rep.cc, open: rep.count, overdue: rep.overdue, closed: closed.length, html };
 }
@@ -355,10 +347,8 @@ export async function onRequest(context) {
           if (pics[u]) { const cid = 'st' + dept.length + '-' + i + '@' + SITE.slug; attachments.push(picAttachment(i, pics[u], cid)); photos.set(x.src, { cid }); }
           else if (links[u]) photos.set(x.src, { link: links[u] });
         });
-        // "Mark as handled" per open row, as in the report (close-hazard.js). No secret = no links.
-        const closeLinks = new Map();
         const since = sinceOf(dept);
-        const s = buildStatus(dept, data.rows, data.rcpt, note, since, today, closeLinks, photos);
+        const s = buildStatus(dept, data.rows, data.rcpt, note, since, today, photos);
         if (!s.open && !s.closed) { skipped.push({ dept, why: '\u05d0\u05d9\u05df \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05d5\u05dc\u05d0 \u05e0\u05e1\u05d2\u05e8 \u05d3\u05d1\u05e8' }); continue; }
         if (!test && !s.to.length) { skipped.push({ dept, why: '\u05d0\u05d9\u05df \u05e0\u05de\u05e2\u05df \u05d1\u05d2\u05d9\u05dc\u05d9\u05d5\u05df \u05e0\u05de\u05e2\u05e0\u05d9\u05dd' }); continue; }
         const to = test ? [me] : s.to, cc = test ? [] : s.cc;
@@ -403,10 +393,6 @@ export async function onRequest(context) {
     for (const rep0 of reports) {
       if (want.indexOf(rep0.dept) >= 0 && again(rep0.dept)) { sent.push(Object.assign({}, again(rep0.dept), { again: true })); continue; }
       let rep = rep0, attachments = [];
-      // "Mark as handled" per row (upgrade review 13): the register id without
-      // its kind, h:th-... for a tour hazard, t:<id> for a trustee finding;
-      // close-hazard.js tells them apart. No secret configured = no links.
-      const closeLinks = new Map();
       const photos = new Map();
       if (inSend.indexOf(rep0) >= 0 && rep0.rows.some((x) => x.src && data.urls.get(x.src))) {
         rep0.rows.forEach((x, i) => {
@@ -415,7 +401,7 @@ export async function onRequest(context) {
           else if (links[u]) photos.set(x.src, { link: links[u] });
         });
       }
-      if (photos.size || closeLinks.size) rep = buildReport(rep0.dept, data.rows, data.rcpt, data.texts, today, photos, closeLinks);
+      if (photos.size) rep = buildReport(rep0.dept, data.rows, data.rcpt, data.texts, today, photos);
       if (want.indexOf(rep.dept) < 0) continue;
       if (!rep.count) { skipped.push({ dept: rep.dept, why: '\u05d0\u05d9\u05df \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd' }); continue; }
       if (!test && !rep.to.length) { skipped.push({ dept: rep.dept, why: '\u05d0\u05d9\u05df \u05e0\u05de\u05e2\u05df \u05d1\u05d2\u05d9\u05dc\u05d9\u05d5\u05df \u05e0\u05de\u05e2\u05e0\u05d9\u05dd' }); continue; }
