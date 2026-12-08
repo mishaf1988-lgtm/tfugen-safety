@@ -1454,7 +1454,11 @@ export function equipFolderMatch(eq, folders) {
     if (!f || !f.name) continue;
     const fn = norm(f.name), tk = tokens(f.name);
     // retro 08/12/2026: the plain-substring branch needs the same digit boundary (1234 is not inside 12345)
-    const inside = (k) => { let i = fn.indexOf(k); while (i >= 0) { if (!/\d/.test(fn.charAt(i - 1) || '') && !/\d/.test(fn.charAt(i + k.length) || '')) return true; i = fn.indexOf(k, i + 1); } return false; };
+    // sep[i] = a separator (dash, dot, space) stood before char i of fn, so "2026-1234" keeps 1234 on its own
+    const sep = []; let gap = false, fnc = '';
+    for (const ch of String(f.name).toLowerCase()) { if (/[\p{L}\p{N}]/u.test(ch)) { sep.push(gap); gap = false; fnc += ch; } else gap = true; }
+    const dg = (i) => i >= 0 && i < fnc.length && /\d/.test(fnc.charAt(i));
+    const inside = (k) => { let i = fnc.indexOf(k); while (i >= 0) { if ((!dg(i - 1) || sep[i]) && (!dg(i + k.length) || sep[i + k.length])) return true; i = fnc.indexOf(k, i + 1); } return false; };
     const hits = rows.filter((x) => x.keys.some((k) => inside(k)) ||tk.some((t) => x.keys.some((k) => k === t || (t.length >= 5 && core(k) && core(k) === core(t) && (!pre(t) || pre(t) === pre(k))))));
     const path = (f.cat ? f.cat + '/' : '') + f.name;
     if (!hits.length) { out.push({ path, tokens: tk.slice(0, 4) }); continue; }
