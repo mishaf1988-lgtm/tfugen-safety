@@ -1453,7 +1453,9 @@ export function equipFolderMatch(eq, folders) {
   for (const f of (Array.isArray(folders) ? folders : [])) {
     if (!f || !f.name) continue;
     const fn = norm(f.name), tk = tokens(f.name);
-    const hits = rows.filter((x) => x.keys.some((k) => fn.indexOf(k) >= 0) || tk.some((t) => x.keys.some((k) => k === t || (t.length >= 5 && core(k) && core(k) === core(t) && (!pre(t) || pre(t) === pre(k))))));
+    // retro 08/12/2026: the plain-substring branch needs the same digit boundary (1234 is not inside 12345)
+    const inside = (k) => { let i = fn.indexOf(k); while (i >= 0) { if (!/\d/.test(fn.charAt(i - 1) || '') && !/\d/.test(fn.charAt(i + k.length) || '')) return true; i = fn.indexOf(k, i + 1); } return false; };
+    const hits = rows.filter((x) => x.keys.some((k) => inside(k)) ||tk.some((t) => x.keys.some((k) => k === t || (t.length >= 5 && core(k) && core(k) === core(t) && (!pre(t) || pre(t) === pre(k))))));
     const path = (f.cat ? f.cat + '/' : '') + f.name;
     if (!hits.length) { out.push({ path, tokens: tk.slice(0, 4) }); continue; }
     for (const x of hits) { if (!hint.has(x.r.id)) hint.set(x.r.id, []); hint.get(x.r.id).push(path); }
