@@ -3450,7 +3450,10 @@ export function odDesktopPutCheck(b) {
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
   const parent = String(b.dir === undefined || b.dir === null ? '' : b.dir).split('/').filter(Boolean);
   const name = String(b.name === undefined || b.name === null ? '' : b.name);
-  const bad = (x) => x === '.' || x === '..' || OD_BAD.test(x) || x.length > 120 || x !== x.trim() || x.startsWith('.');
+  // security review 08/12/2026: a segment that ends with a dot or a space, or carries an invisible format character (U+200B-200F,
+  // 202A-202E, 2060-206F, FEFF), could name the safety folder or a flow folder in a spelling that the exact comparison below
+  // misses and that Graph / OneDrive may fold back to the real folder ("ניהול בטיחות." or "ARCHIVE."). Refused outright.
+  const bad = (x) => x === '.' || x === '..' || OD_BAD.test(x) || x.length > 120 || x !== x.trim() || x.startsWith('.') || /[. ]$/.test(x) || /[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/.test(x);
   if (!parent.length || parent.length > OD_MKDIR_DEPTH + 1 || parent.some(bad)) return { error: 'bad dir' };
   if (OD_DESKTOP + parent[0] + '/' === OD_ROOT || OD_NO_DIR.test(parent.join('/'))) return { error: 'bad dir' };
   if (!name || name.indexOf('/') >= 0 || bad(name)) return { error: 'bad name' };
@@ -3469,6 +3472,9 @@ export function odPutPdfCheck(b) {
   // checked by the ISO media signature ("ftyp" at byte 4), within the same OD_PUT_MAX.
   const ext = (/\.(pdf|docx|xlsx|pptx|doc|xls|jpg|jpeg|png|mp4)$/i.exec(c.name) || [])[1];
   if (!ext) return { error: 'bad name' };
+  // security review 08/12/2026: outside the safety folder only the kinds that carry no macro (a .doc / .xls OLE file can, and a file
+  // synced from OneDrive arrives without the Mark of the Web); the video stays a safety-folder kind.
+  if (c.desktop && !/^(pdf|docx|xlsx|pptx|jpe?g|png)$/i.test(ext)) return { error: 'bad name' };
   let bytes;
   try { bytes = Uint8Array.from(atob(String(b.b64 || '')), (ch) => ch.charCodeAt(0)); } catch (e) { return { error: 'bad b64' }; }
   if (!bytes.length || bytes.length > OD_PUT_MAX) return { error: 'size 1-' + OD_PUT_MAX };

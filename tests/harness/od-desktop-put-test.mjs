@@ -17,6 +17,7 @@ const put = (o) => odPutPdfCheck({ ...A, name: 'a.pdf', b64: pdf, ...o });
 const ok = put({ dir: 'חיים בן חמו' });
 check('an ordinary desktop folder passes', !ok.error && ok.desktop === true && ok.dir === OD_DESKTOP + 'חיים בן חמו' && ok.name === 'a.pdf', ok);
 check('a sub folder passes', !put({ dir: 'חיים בן חמו/2026' }).error);
+check('pptx, jpg and png pass by their own signature', !put({ dir: 'x', name: 'a.pptx', b64: Buffer.from('PK\u0003\u0004zz', 'latin1').toString('base64') }).error && !put({ dir: 'x', name: 'a.jpg', b64: Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 1, 2]).toString('base64') }).error && !put({ dir: 'x', name: 'a.png', b64: Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0]).toString('base64') }).error);
 check('docx and xlsx pass by their own signature', !put({ dir: 'x', name: 'a.docx', b64: Buffer.from('PK\u0003\u0004zz', 'latin1').toString('base64') }).error && !put({ dir: 'x', name: 'a.xlsx', b64: Buffer.from('PK\u0003\u0004zz', 'latin1').toString('base64') }).error);
 check('the default dest is unchanged (a safety folder dir, no desktop flag)', (() => { const r = odPutPdfCheck({ agent: 'main-chat', why: 'default dest check', dir: '08_x', name: 'a.pdf', b64: pdf }); return !r.error && !r.desktop && r.dir === OD_ROOT + '08_x'; })());
 
@@ -29,11 +30,20 @@ const refused = {
   'a hidden folder': '.hidden',
   'a parent step': 'x/../ניהול בטיחות',
   'an empty dir': '',
+  'a trailing dot (a spelling of the safety folder)': 'ניהול בטיחות.',
+  'a trailing dot on a protected name': 'x/ARCHIVE.',
+  'a trailing space': 'x ',
+  'a zero-width space inside': 'ניהול\u200b בטיחות',
+  'a right-to-left mark': 'x\u200f',
+  'a bidi override': 'x\u202ey',
 };
 for (const [l, dir] of Object.entries(refused)) check('refused: ' + l, !!put({ dir }).error, put({ dir }));
 check('refused: a name with a slash', !!put({ dir: 'x', name: 'a/b.pdf' }).error);
 check('refused: a hidden file name', !!put({ dir: 'x', name: '.a.pdf' }).error);
 check('refused: a bad extension', !!put({ dir: 'x', name: 'a.exe' }).error);
+check('refused outside the safety folder: .doc, .xls (OLE, may carry a macro) and .mp4', ['a.doc', 'a.xls', 'a.mp4'].every((n) => !!put({ dir: 'x', name: n, b64: Buffer.from([0xD0, 0xCF, 0x11, 0xE0, 1, 2, 3, 4, 5, 6]).toString('base64') }).error));
+check('refused: a file name with an invisible character', !!put({ dir: 'x', name: 'a\u200b.pdf' }).error);
+check('the safety folder default dest still takes .doc / .xls', !odPutPdfCheck({ agent: 'main-chat', why: 'default dest keeps its kinds', dir: '08_x', name: 'a.doc', b64: Buffer.from([0xD0, 0xCF, 0x11, 0xE0, 1, 2, 3, 4, 5, 6]).toString('base64') }).error);
 check('refused: a pdf that is not a pdf', !!put({ dir: 'x', b64: Buffer.from('hello').toString('base64') }).error);
 check('refused: another dest', odPutPdfCheck({ ...A, dest: 'elsewhere', dir: 'x', name: 'a.pdf', b64: pdf }).error === 'bad dest');
 check('refused: no why', !!odDesktopPutCheck({ ...A, why: 'x', dir: 'x', name: 'a.pdf' }).error);
