@@ -21,7 +21,7 @@
 // a department already mailed under it is not mailed again (BACKLOG 14.8).
 import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, SB_TIMEOUT_MS as SB_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, SITE, SB_LIVE } from '../_shared.js';
 import { odConfigured, accessToken, tokenRow, hasMail, sendMailTo, stateSet, stateGet } from '../_onedrive.js';
-import { readSheetRows, sheetsDigest } from '../_xlsxpatch.js';
+import { readSheetRows, sheetsDigest, picInfo } from '../_xlsxpatch.js';
 import { makeCloseToken, closeUrl } from '../_closelink.js';
 import { FILES, REPORT_DEPTS, buildRegister, readAll, TASKS_Q, photoOf, signPhotos, fetchThumb, ilYear, folderFor } from './hazard-file.js';
 import { suggestAction } from '../_ai.js';
@@ -69,6 +69,12 @@ const PHOTO_TH = '\u05ea\u05de\u05d5\u05e0\u05d4', PHOTO_LINK = '\u05ea\u05de\u0
 // without "download pictures". The rest get a link.
 const MAIL_PICS = 20, MAIL_PIC_W = 400;
 function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+// 08/12/2026: the photo keeps its own format (format=origin), so the attachment type
+// and extension follow the bytes: a PNG declared as image/jpeg is a mismatched attachment.
+export function picAttachment(i, bytes, cid) {
+  const png = picInfo(bytes) && picInfo(bytes).ext === 'png';
+  return { '@odata.type': '#microsoft.graph.fileAttachment', name: 'photo-' + (i + 1) + (png ? '.png' : '.jpg'), contentType: png ? 'image/png' : 'image/jpeg', contentBytes: b64(bytes), isInline: true, contentId: cid };
+}
 const emails = (t) => String(t || '').split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // 06/10/2026 (Michael): severity as a traffic light in the mail.
@@ -343,7 +349,7 @@ export async function onRequest(context) {
         const photos = new Map(), attachments = [];
         openRows[dept].forEach((x, i) => {
           const u = x.src && data.urls.get(x.src); if (!u) return;
-          if (pics[u]) { const cid = 'st' + dept.length + '-' + i + '@' + SITE.slug; attachments.push({ '@odata.type': '#microsoft.graph.fileAttachment', name: 'photo-' + (i + 1) + '.jpg', contentType: 'image/jpeg', contentBytes: b64(pics[u]), isInline: true, contentId: cid }); photos.set(x.src, { cid }); }
+          if (pics[u]) { const cid = 'st' + dept.length + '-' + i + '@' + SITE.slug; attachments.push(picAttachment(i, pics[u], cid)); photos.set(x.src, { cid }); }
           else if (links[u]) photos.set(x.src, { link: links[u] });
         });
         // "Mark as handled" per open row, as in the report (close-hazard.js). No secret = no links.
@@ -404,7 +410,7 @@ export async function onRequest(context) {
       if (inSend.indexOf(rep0) >= 0 && rep0.rows.some((x) => x.src && data.urls.get(x.src))) {
         rep0.rows.forEach((x, i) => {
           const u = x.src && data.urls.get(x.src); if (!u) return;
-          if (pics[u]) { const cid = 'ph' + rep0.dept.length + '-' + i + '@' + SITE.slug; attachments.push({ '@odata.type': '#microsoft.graph.fileAttachment', name: 'photo-' + (i + 1) + '.jpg', contentType: 'image/jpeg', contentBytes: b64(pics[u]), isInline: true, contentId: cid }); photos.set(x.src, { cid }); }
+          if (pics[u]) { const cid = 'ph' + rep0.dept.length + '-' + i + '@' + SITE.slug; attachments.push(picAttachment(i, pics[u], cid)); photos.set(x.src, { cid }); }
           else if (links[u]) photos.set(x.src, { link: links[u] });
         });
       }
