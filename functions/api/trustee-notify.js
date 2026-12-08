@@ -563,19 +563,15 @@ async function sendEmail(env, to, row, task, src, B) {
   const photo = signed ? '<p><a href="' + esc(signed) + '">📷 \u05ea\u05de\u05d5\u05e0\u05ea \u05d4\u05de\u05de\u05e6\u05d0</a></p>' : '';
   // A [TS-<id>] reply tag belongs here if mail-inbox.js is ever switched on
   // (needs admin consent for Mail.Read, DECISIONS 2026-09-27).
-  // 27/09: a signed "mark as handled" link instead of reply-to-close. Opens a
-  // short form (close-hazard.js); GET writes nothing, so link scanners are harmless.
-  // Trustee findings only, and only when TRUSTEE_NOTIFY_SECRET is set.
-  // 08/12/2026 (Michael in the questionnaire: "do it: the same fix"): no close button any more. Microsoft dropped in
-  // silence every mail with a /api/close-hazard link (mail_probe 08/12/2026, DECISIONS, lesson 352); the finding is
-  // closed in the app, through the button below. close-hazard.js stays for links already sent.
-  const closeBtn = '';
+  // 08/12/2026 (Michael in the questionnaire: "do it: the same fix"): no "mark as handled" link in the mail. Microsoft
+  // dropped in silence every mail with a /api/close-hazard link (mail_probe 08/12/2026, DECISIONS, lesson 352); the
+  // finding is closed in the app, through the button below. close-hazard.js stays for links already sent.
   const subject = src.emoji + ' ' + src.subject + ' - ' + clean(row.u, 40) + ', ' + clean(task, 40);
   const html = '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;max-width:600px;margin:0 auto">'
     + '<div style="background:#cc1f1f;padding:16px;text-align:center;border-radius:8px 8px 0 0"><h1 style="color:#fff;margin:0;font-size:18px">' + src.emoji + ' ' + esc(src.title) + '</h1><p style="color:#ffcccc;margin:4px 0 0;font-size:12px">' + SITE.company + ' - \u05e0\u05d9\u05d4\u05d5\u05dc \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea</p></div>'
     + '<div style="background:#fff;padding:20px;border:1px solid #e5e7eb;font-size:14px;line-height:1.7">'
     + '<p><strong>' + esc(src.whoLabel) + ':</strong> ' + who + '</p><p><strong>' + esc(src.lineLabel) + ':</strong> ' + src.lineText(row, task) + '</p><p><strong>\u05ea\u05d0\u05e8\u05d9\u05da:</strong> ' + date + '</p><p><strong>\u05de\u05d9\u05e7\u05d5\u05dd:</strong> ' + loc + '</p><p><strong>\u05d4\u05de\u05de\u05e6\u05d0:</strong> ' + finding + '</p>' + photo
-    + '<p style="margin-top:16px">' + closeBtn + '<a href="' + APP_URL + '" style="background:#cc1f1f;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:bold">\u05dc\u05e0\u05d9\u05ea\u05d5\u05d1 \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4</a></p>'
+    + '<p style="margin-top:16px"><a href="' + APP_URL + '" style="background:#cc1f1f;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:bold">\u05dc\u05e0\u05d9\u05ea\u05d5\u05d1 \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4</a></p>'
     + '</div><div style="background:#f9fafb;padding:10px;text-align:center;font-size:11px;color:#9ca3af;border-radius:0 0 8px 8px">' + esc(src.footer) + '</div></div>';
   // 2026-09-27: through Outlook as the account connected in /api/ms-auth, when
   // it granted Mail.Send. That is the only way the mail reaches an address at
