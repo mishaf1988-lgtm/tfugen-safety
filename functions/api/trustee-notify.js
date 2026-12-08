@@ -32,7 +32,6 @@
 
 import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, sbFrom, SITE, SB_LIVE, secretOk } from '../_shared.js';
 import { odConfigured, tokenRow, hasMail, accessToken, sendMail, stateGet, stateSet, runLeased } from '../_onedrive.js';
-import { makeCloseToken, closeUrl } from '../_closelink.js';
 import { sendToOwner, ownerWindowOpen, hazardAsk, noteLastOut, HAZARD_OPTIONS } from '../_wa.js';
 
 let SUPABASE_URL = SB_LIVE; // set from env in onRequest (sbFrom)
@@ -567,10 +566,10 @@ async function sendEmail(env, to, row, task, src, B) {
   // 27/09: a signed "mark as handled" link instead of reply-to-close. Opens a
   // short form (close-hazard.js); GET writes nothing, so link scanners are harmless.
   // Trustee findings only, and only when TRUSTEE_NOTIFY_SECRET is set.
-  const closeTok = src.event === 'trustee_hazard' && row.id ? await makeCloseToken(env, row.id) : null;
-  const closeBtn = closeTok
-    ? '<a href="' + esc(closeUrl(APP_URL, closeTok)) + '" style="background:#15803d;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:bold;margin-left:8px;display:inline-block;margin-bottom:8px">\u2705 \u05e1\u05de\u05df \u05db\u05d8\u05d5\u05e4\u05dc</a> '
-    : '';
+  // 08/12/2026 (Michael in the questionnaire: "do it: the same fix"): no close button any more. Microsoft dropped in
+  // silence every mail with a /api/close-hazard link (mail_probe 08/12/2026, DECISIONS, lesson 352); the finding is
+  // closed in the app, through the button below. close-hazard.js stays for links already sent.
+  const closeBtn = '';
   const subject = src.emoji + ' ' + src.subject + ' - ' + clean(row.u, 40) + ', ' + clean(task, 40);
   const html = '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;max-width:600px;margin:0 auto">'
     + '<div style="background:#cc1f1f;padding:16px;text-align:center;border-radius:8px 8px 0 0"><h1 style="color:#fff;margin:0;font-size:18px">' + src.emoji + ' ' + esc(src.title) + '</h1><p style="color:#ffcccc;margin:4px 0 0;font-size:12px">' + SITE.company + ' - \u05e0\u05d9\u05d4\u05d5\u05dc \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea</p></div>'
