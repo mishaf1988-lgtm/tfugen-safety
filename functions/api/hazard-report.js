@@ -22,7 +22,6 @@
 import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, SB_TIMEOUT_MS as SB_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, SITE, SB_LIVE } from '../_shared.js';
 import { odConfigured, accessToken, tokenRow, hasMail, sendMailTo, stateSet, stateGet } from '../_onedrive.js';
 import { readSheetRows, sheetsDigest, picInfo } from '../_xlsxpatch.js';
-import { makeCloseToken, closeUrl } from '../_closelink.js';
 import { FILES, REPORT_DEPTS, buildRegister, readAll, TASKS_Q, photoOf, signPhotos, fetchThumb, ilYear, folderFor } from './hazard-file.js';
 import { suggestAction } from '../_ai.js';
 import { stateCas } from '../_cas.js';
@@ -158,6 +157,10 @@ export function sourceOf(r, src) {
   if (r[2] !== '' && r[2] != null) return '\u05e1\u05d9\u05d5\u05e8 ' + r[2];
   return SRC_LABEL[src] || (src ? String(src) : '');
 }
+// 08/12/2026 (Michael in the questionnaire: "do it: one link to the app"): the per-row "mark as handled" links to
+// /api/close-hazard made Microsoft drop the whole mail in silence (a probe with that link alone never arrived, the same
+// mail without it did), so the report and the status mail carry one plain link to the app instead.
+export const APP_LINK_P = '<p>\u05dc\u05e2\u05d3\u05db\u05d5\u05df \u05e1\u05d8\u05d8\u05d5\u05e1 \u05d5\u05e1\u05d2\u05d9\u05e8\u05ea \u05de\u05e4\u05d2\u05e2\u05d9\u05dd: <a href="' + APP_URL + '/">' + APP_URL + '/</a></p>';
 export function buildReport(dept, rows, rcpt, texts, today, photos, links) {
   const mine = rows.filter((r) => r[3] === dept);
   const latest = mine.reduce((m, r) => Math.max(m, +r[2] || 0), 0);
@@ -198,7 +201,7 @@ export function buildReport(dept, rows, rcpt, texts, today, photos, links) {
     + (open.some((r) => r.old) ? '<p style="color:#8a6d00">\u05d4\u05e9\u05d5\u05e8\u05d5\u05ea \u05d4\u05de\u05e1\u05d5\u05de\u05e0\u05d5\u05ea \u05d1\u05e6\u05d1\u05e2 \u05d6\u05d4\u05d1 \u05d4\u05df \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9\u05dd \u05de\u05e1\u05d9\u05d5\u05e8\u05d9\u05dd \u05e7\u05d5\u05d3\u05de\u05d9\u05dd \u05e9\u05d8\u05e8\u05dd \u05e0\u05e1\u05d2\u05e8\u05d5.</p>' : '')
     + '<table style="border-collapse:collapse;width:100%"><tr>' + th.concat(anyPhoto ? [PHOTO_TH] : [], anyClose ? [CLOSE_TH] : []).map((h) => '<th style="' + cell + ';background:#1f3864;color:#fff">' + esc(h) + '</th>').join('') + '</tr>'
     + open.map((r) => '<tr style="background:' + (r.old ? '#fff2cc' : '#fff') + '">' + [r.n, r.source, r.opened, r.loc, r.descr, r.sev, r.resp, r.action, r.due, r.status].map((x, i) => '<td style="' + cell + (i === 5 && SEV_COLOR[x] ? ';background:' + SEV_COLOR[x] + ';color:#ffffff;font-weight:bold;text-align:center;white-space:nowrap' : i === 1 || i === 2 ? ';white-space:nowrap' : '') + '">' + (i === 5 && SEV_COLOR[x] ? '&#9679; ' : '') + esc(x).replace(/\n/g, '<br>') + (i === 8 && r.overdue ? '<br><b style="color:#b91c1c">\u05e2\u05d1\u05e8 \u05d4\u05d9\u05e2\u05d3</b>' : '') + '</td>').join('') + photoTd(r) + closeTd(r) + '</tr>').join('')
-    + '</table>' + (texts.sign && !REGARDS.test(texts.sign) ? '<p>' + esc(texts.sign).replace(/\n/g, '<br>') + '</p>' : '') + SIGNATURE + '</div>';
+    + '</table>' + APP_LINK_P + (texts.sign && !REGARDS.test(texts.sign) ? '<p>' + esc(texts.sign).replace(/\n/g, '<br>') + '</p>' : '') + SIGNATURE + '</div>';
   return { dept, title, to, cc, rows: open, count: open.length, old: open.filter((r) => r.old).length, overdue: open.filter((r) => r.overdue).length, html };
 }
 
@@ -229,7 +232,7 @@ export function buildStatus(dept, rows, rcpt, note, since, today, links, photos)
     + '<h3 style="margin:14px 0 6px">\u05e2\u05d3\u05d9\u05d9\u05df \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd (' + rep.count + ')</h3>'
     + (rep.count ? '<table style="border-collapse:collapse;width:100%">' + th(['\u05de\u05e1"\u05d3', '\u05de\u05d9\u05e7\u05d5\u05dd', '\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d4\u05de\u05e4\u05d2\u05e2', '\u05de\u05d7\u05dc\u05e7\u05d4 \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea', '\u05d9\u05e2\u05d3 \u05dc\u05d8\u05d9\u05e4\u05d5\u05dc', '\u05e1\u05d8\u05d8\u05d5\u05e1'].concat(anyPhoto ? [PHOTO_TH] : [], anyClose ? [CLOSE_TH] : []))
       + rep.rows.map((r) => '<tr style="background:' + (r.overdue ? '#fde8e8' : '#fff') + '">' + [r.n, r.loc, r.descr, r.resp, r.due, r.status].map((x, i) => '<td style="' + cell + (i === 4 ? ';white-space:nowrap' : '') + '">' + esc(x).replace(/\n/g, '<br>') + (i === 4 && r.overdue ? '<br><b style="color:#b91c1c">\u05e2\u05d1\u05e8 \u05d4\u05d9\u05e2\u05d3</b>' : '') + '</td>').join('') + (anyPhoto ? '<td style="' + cell + '">' + (r.photo && r.photo.cid ? '<img src="cid:' + r.photo.cid + '" width="140" alt="" style="display:block;border:0">' : r.photo && r.photo.link ? '<a href="' + esc(r.photo.link) + '">' + PHOTO_LINK + '</a>' : '') + '</td>' : '') + (anyClose ? '<td style="' + cell + '">' + (r.close ? '<a href="' + esc(r.close) + '" style="color:#15803d;font-weight:bold;white-space:nowrap">' + CLOSE_LINK + '</a>' : '') + '</td>' : '') + '</tr>').join('') + '</table>' : '<p>\u05d0\u05d9\u05df \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd.</p>')
-    + SIGNATURE + '</div>';
+    + APP_LINK_P + SIGNATURE + '</div>';
   return { dept, title, to: rep.to, cc: rep.cc, open: rep.count, overdue: rep.overdue, closed: closed.length, html };
 }
 
@@ -354,7 +357,6 @@ export async function onRequest(context) {
         });
         // "Mark as handled" per open row, as in the report (close-hazard.js). No secret = no links.
         const closeLinks = new Map();
-        for (const x of openRows[dept]) { const rid = x.src && data.idOf.get(x.src); const tk = rid && await makeCloseToken(env, rid.substring(2)); if (tk) closeLinks.set(x.src, closeUrl(APP_URL, tk)); }
         const since = sinceOf(dept);
         const s = buildStatus(dept, data.rows, data.rcpt, note, since, today, closeLinks, photos);
         if (!s.open && !s.closed) { skipped.push({ dept, why: '\u05d0\u05d9\u05df \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05d5\u05dc\u05d0 \u05e0\u05e1\u05d2\u05e8 \u05d3\u05d1\u05e8' }); continue; }
@@ -405,7 +407,6 @@ export async function onRequest(context) {
       // its kind, h:th-... for a tour hazard, t:<id> for a trustee finding;
       // close-hazard.js tells them apart. No secret configured = no links.
       const closeLinks = new Map();
-      if (inSend.indexOf(rep0) >= 0) for (const x of rep0.rows) { const rid = x.src && data.idOf.get(x.src); const tk = rid && await makeCloseToken(env, rid.substring(2)); if (tk) closeLinks.set(x.src, closeUrl(APP_URL, tk)); }
       const photos = new Map();
       if (inSend.indexOf(rep0) >= 0 && rep0.rows.some((x) => x.src && data.urls.get(x.src))) {
         rep0.rows.forEach((x, i) => {
