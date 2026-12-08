@@ -991,6 +991,13 @@ const callIn = async (body) => {
       check('wa_file: a path out of the safety folder, a .exe, or too many: 400', (await call({ op: 'wa_file', agent: 'routine-wa-assistant', paths: ['../x.pdf'] })).status === 400
         && (await call({ op: 'wa_file', agent: 'routine-wa-assistant', paths: ['a/b.exe'] })).status === 400
         && (await call({ op: 'wa_file', agent: 'routine-wa-assistant', paths: ['a/1.pdf', 'a/2.pdf', 'a/3.pdf', 'a/4.pdf', 'a/5.pdf', 'a/6.pdf'] })).status === 400);
+      const { draftRequest } = await import('./_build/routine-db.mjs');
+      check('draftAttach img: mail_draft takes .jpg/.jpeg/.png as they are, the other ops do not (08/12/2026, dev-20261208133621-p63v)',
+        !draftAttach(['a/logo.png'], false, true).error && !draftAttach(['a/b.JPG', 'a/c.jpeg', 'a/d.pdf'], false, true).error
+        && !!draftAttach(['a/logo.png']).error && !!draftAttach(['a/logo.png'], true).error && !!draftAttach(['a/x.gif'], false, true).error
+        && !!draftAttach(['../logo.png'], false, true).error && !!draftAttach(['10_x/a (\u05de\u05e4\u05ea\u05d7).png'], false, true).error
+        && !draftRequest({ to: 'a@tapugan.co.il', subject: 's', body: 'b', attach: ['a/logo.png'] }).error
+        && JSON.parse(draftRequest({ to: 'a@tapugan.co.il', subject: 's', body: 'b', attach: ['a/logo.png'] }).file).attachments[0].name === 'logo.png');
       check('draftAttach: a mail draft refuses .doc/.xls, wa_file (old) takes them (01/11/2026)', !!draftAttach(['a/b.doc']).error && !!draftAttach(['a/b.xls']).error
         && !draftAttach(['a/b.doc'], true).error && !draftAttach(['a/b.xls'], true).error && !!draftAttach(['a/b.exe'], true).error && !!draftAttach(['../b.doc'], true).error);
       check('wa_file: an unknown field (a recipient) is refused', (await call({ op: 'wa_file', agent: 'routine-wa-assistant', paths: ['a/b.pdf'], to: '972500000000' })).status === 400);
