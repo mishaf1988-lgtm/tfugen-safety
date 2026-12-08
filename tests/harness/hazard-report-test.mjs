@@ -151,8 +151,9 @@ const ROWS = [
   {
     const hrefs = [...String(mail && mail.body.content).matchAll(/href="(https:\/\/tapugan-safety\.pages\.dev\/api\/close-hazard\?k=[^"]+)"/g)].map((x) => x[1]);
     const ids = hrefs.map((h) => decodeURIComponent(h.split('k=')[1]).split('.')[0]);
-    check('send: one "סמן כטופל" link per row, for the row\'s own id (th- for a tour hazard)', hrefs.length === c.j.sent[0].count && ids.every((x) => x) && new Set(ids).size === ids.length && ids.some((x) => /^th-|^h/.test(x)), { hrefs: hrefs.length, ids });
-    check('the link column has its header', String(mail && mail.body.content).includes('>סגירה<'));
+    // 08/12/2026 (Michael: "one link to the app"): the per-row close links made Microsoft drop the mail in silence.
+    check('send: no per-row close link (Microsoft dropped mails that had them, 08/12/2026)', hrefs.length === 0 && !String(mail && mail.body.content).includes('>סגירה<'), { hrefs: hrefs.length, ids });
+    check('send: one plain link to the app instead', (String(mail && mail.body.content).match(/href="https:\/\/tapugan-safety\.pages\.dev\/"/g) || []).length === 1);
   }
   {
     const r0 = buildReport('חומר גלם', ROWS, rc, texts);
@@ -245,7 +246,7 @@ const ROWS = [
   { // 14/10/2026 (Michael after the test mail: "missing a button to close the finding"): the report's link, per open row.
     const hrefs = [...String(smm && smm.body.content).matchAll(/href="(https:\/\/tapugan-safety\.pages\.dev\/api\/close-hazard\?k=[^"]+)"/g)].map((x) => x[1]);
     const ids = hrefs.map((h) => decodeURIComponent(h.split('k=')[1]).split('.')[0]);
-    check('status: one "סמן כטופל" link per open row, own id, with its header', hrefs.length === 2 && new Set(ids).size === 2 && ids.every((x) => x) && String(smm.body.content).includes('>סגירה<'), { hrefs: hrefs.length, ids });
+    check('status: no per-row close link, one plain link to the app (08/12/2026)', hrefs.length === 0 && !String(smm.body.content).includes('>סגירה<') && (String(smm.body.content).match(/href="https:\/\/tapugan-safety\.pages\.dev\/"/g) || []).length === 1, { hrefs: hrefs.length, ids });
   }
   check('status: not kept in Sent Items, logged for the next "since"', sm && sm.saveToSentItems === false && /חומר גלם/.test(c.w.state.hazard_status_last || ''), c.w.state);
   c = await call({ email: 'admin@tfugen.local', hz: HZS }, { op: 'statusSend', depts: ['חומר גלם'], test: true, note: 'x' });
