@@ -27,7 +27,7 @@ import { makeLinkToken, readLinkToken } from '../_closelink.js';
 import { accessToken, putFile, sendMailTo } from '../_onedrive.js';
 import { stateCas } from '../_cas.js';
 import { CATS, fileType, MAX_FILE, clean, page, dmy } from './works.js';
-import { makePermToken, talkUrl, sigBytes, idOf, graphPdf, PAD_JS, ctrName, textHash, BUCKET } from './talk.js';
+import { makePermToken, talkMailUrl, sigBytes, idOf, graphPdf, PAD_JS, ctrName, textHash, BUCKET } from './talk.js';
 import { KIND_CTR, CTR_PREFIX, CTR_STATE, CTR_INSTR, CTR_KIND_L, CTR_S_SENT, CTR_S_FILLED, CTR_WORKS, FRK_L, CTR_DOCS, CTR_DOC_L, requiredDocs, optionalDocs, CTR_OPT,
   missingDocs, CTR_S_APPROVED, CTR_HGT_JOB, jobEndMs, missingMsg, RID_RE, ctrLinkId, parseCtrLinkId, linkTtlDays, workerTtlDays, addDays, ctrFolder, safeName, stateList, stateAdd, statePatch,
   instrText, canSend, CTR_TITLE, CTR_COMMIT, CTR_OK, CTR_SIGN_MAX, DESC_MAX } from '../_ctr.js';
@@ -422,7 +422,7 @@ export async function workerLink(env, t, entry, nowMs) {
   let ttl = workerTtlDays(t.kind, de, from);
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(entry.until || ''))) ttl = Math.min(ttl, Math.max(1 / 24, (jobEndMs(entry.until) - from) / 86400000));
   const tok = await makePermToken(env, talk.id, talk.link_v || 0, from, ttl);
-  return tok ? talkUrl(tok) : null;
+  return tok ? talkMailUrl(tok) : null;
 }
 // waiting = sent and not approved yet (16/11/2026): the new-worker link comes after Michael's approval
 const doneHtml = (link, waiting) => '<p>\u05d4\u05d8\u05d5\u05e4\u05e1 \u05d4\u05ea\u05e7\u05d1\u05dc. \u05ea\u05d5\u05d3\u05d4.</p>'

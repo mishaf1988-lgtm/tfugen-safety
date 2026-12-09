@@ -5,13 +5,14 @@ import { goTarget, goUrl, GO_TARGETS } from './_build/_golink.mjs';
 import { editUrl } from './_build/_indedit.mjs';
 import { worksUrl, okUrl, sendUrl } from './_build/works.mjs';
 import { ctrUrl } from './_build/ctr-link.mjs';
+import { talkMailUrl } from './_build/talk.mjs';
 import { onRequest } from './_build/go-route.mjs';
 import { publicPath } from './_build/_middleware.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
 const T = 'mxfnekynhlt1.tbc12x.' + 'Ab_-'.repeat(11);
-for (const [name, u, kind] of [['editUrl', editUrl(T), 'edit'], ['worksUrl', worksUrl(T), 'works'], ['okUrl', okUrl(T), 'ok'], ['sendUrl', sendUrl(T), 'send'], ['ctrUrl', ctrUrl(T), 'ctr']]) {
+for (const [name, u, kind] of [['editUrl', editUrl(T), 'edit'], ['worksUrl', worksUrl(T), 'works'], ['okUrl', okUrl(T), 'ok'], ['sendUrl', sendUrl(T), 'send'], ['ctrUrl', ctrUrl(T), 'ctr'], ['talkMailUrl (missing-training mail, contractor worker link)', talkMailUrl(T), 'talk']]) {
   check(name + ': a /go link, no /api and no ?', u.indexOf('/go/' + kind + '/') > 0 && u.indexOf('/api/') < 0 && u.indexOf('?') < 0, u);
   check(name + ': the route sends it to the old handler with the same token', goTarget(kind, decodeURIComponent(u.split('/go/' + kind + '/')[1])) === GO_TARGETS[kind] + encodeURIComponent(T), u);
 }
@@ -23,6 +24,8 @@ const req = (m) => new Request('https://tapugan-safety.pages.dev/go/edit/' + T, 
 const r1 = await onRequest({ request: req('GET'), params: { kind: 'edit', tok: T } });
 check('GET: 302 to the handler on the same host', r1.status === 302 && r1.headers.get('Location') === 'https://tapugan-safety.pages.dev/api/talk?op=edit&e=' + encodeURIComponent(T), r1.headers.get('Location'));
 check('GET: not cached, no referrer', r1.headers.get('Cache-Control') === 'no-store' && r1.headers.get('Referrer-Policy') === 'no-referrer');
+const rq = await onRequest({ request: new Request('https://tapugan-safety.pages.dev/go/talk/' + T + '?g=1&t=1', { method: 'GET' }), params: { kind: 'talk', tok: T } });
+check('talk: the query of the /go link is not carried on (no g, no t)', rq.status === 302 && rq.headers.get('Location') === 'https://tapugan-safety.pages.dev/api/talk?k=' + encodeURIComponent(T), rq.headers.get('Location'));
 const r2 = await onRequest({ request: req('POST'), params: { kind: 'edit', tok: T } });
 check('POST refused', r2.status === 405);
 const r3 = await onRequest({ request: req('GET'), params: { kind: 'nope', tok: T } });
