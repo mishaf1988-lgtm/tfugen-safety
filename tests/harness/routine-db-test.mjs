@@ -8,6 +8,7 @@ import fs from 'fs';
 import { SITE } from './_build/_shared.mjs';
 import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_MAX, SECOND_GATE_MS, SECOND_GATE_KEY, secondCheckGate, languageGate, incAddRow, incReportedCheck, incReceiptInFolder, thzAddRow, THZ_SRC_FROM, THZ_TRAINING_RE, ilInstant, incFilePrefix, dataGaps, equipDups, equipFolderMatch, EQUIP_FOLDERS_CATS, GAP_INC_DAYS, delRefOf, delAskText, DEL_ASK_KEY, DEL_TABLES, ccittPng, calInviteRefOf, calInviteAskText, calInviteRuns, CAL_INVITE_DATES_MAX, CAL_INVITE_FIELDS, asksApiCredit, triageGate, mentionsQuoteValidity, cardQuery, cardLines, cardBefore, CARD_BEFORE_N, CARD_INV_N, linkRow, autoLinkRow, LINK_RELS, calMoveRefOf, calMoveAskText, calMoveRuns, calMoveManyAskText, CAL_MOVE_MAX, CAL_MOVE_ASK_TEXT_MAX, CAL_MOVE_ASK_KEY, CAL_SERVER_ONLY, CAL_INVITE_ASK_KEY, calInviteCheck, OD_CAL_INVITE, CAL_INVITED_KEY, devEta, TOUR_CLOSE_KEY, tourRefOf, OD_AUTO, OD_AUTO_DIRS, overlapReply, OVERLAP_MS, draftTrashCheck, draftTrashHits, draftDoneId, mailIdSame, OD_DRAFT_DONE, draftThreadGate, draftVsLastOut, draftSubj, draftMadeLine, draftsArr, scrubPii, agentEntry, agentArchive, leftWaits, quotaMode, quotaLive, agentsPause, PAUSE_KEY, PAUSE_MAX_DAYS, QUOTA_KEY, QUOTA_DRY_UNTIL, DRAFTS_TEXT_KEY, DRAFTS_TEXT_MAX, OD_DRAFT_TRASH, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY, draftSentGate, asksOwnerToDelete, asksOwnerToAttach, refusesWithoutFlow, staleRefuses, staleReply, STALE_GAP_MS, asksApprovalNoButtons, devInboxTold, DEV_REF, calMoveCheck, calLogAdd, factsApply, factsFind, FACTS_KEY, nameCheck, nameKnown, hasPassport, incSimilar, incWords, INC_SIM_N, OD_CAL_MOVE, CAL_MOVED_KEY, STATE_READ, odDedupeCheck, odDedupeVerdict, OD_TRIGGER_DIRS, sourceUrl, htmlText, skillPath, SKILL_BASE, onRequest, cleanQuery, keyOk, TABLES, COLUMNS, STATE_WRITE, STAMP_AT, LIVE_NOTE_MAX, stampAt, AGENT_LOG_MAX, AGENT_LOG_KEEP, trimLog, expiryPatch, clientErrors, EXPIRY_TABLES, FILE_URL_PREFIX, odMoveCheck, OD_INV_TOP, addYear, odMkdirCheck, OD_MKDIR_DEPTH, skipNameOk, OD_ROOT, OD_INBOX, OD_SKIP, OD_REQ, OD_DRAFT, MAIL_REQ_ID, draftAttach, odPutPdfCheck, odPdfCheck, OD_PUT_MAX, odArchiveCheck, archiveStampName, OD_ARCHIVE_DIR, equipAddRow, EQUIP_FIT, equipFilePrefix, docsAddRow, docsFilePrefix, DOC_STATES, odExpireCheck, OD_VALID_DIR, OD_EXPIRED_DIR, devInboxAdd, devInboxDone, DEV_INBOX_MAX, POSTMAN_TRIGGER, RELAY_FIRE_GAP_S, skipMovedAdd, SKIP_MOVED_DAYS, SKIP_MOVED_MAX, CLAIM_KEY, CLAIM_HOURS, claimApply, claimItem, claimSession, pdfReadCheck, PDF_READ_MAX, waPhoneBody, WA_PHONE_STEPS, ocrTxtCheck, ocrTxtName, taskAddCheck, TASK_ADD_MAX, taskOpenDup, TASK_SOURCES, ocrLines, OD_OCR_DIR, pdfJpegs, pdfDct, ocrOne, pdfCcitt, g4Gray, grayPng, OCR_MODELS, odTrashCheck, OD_LEAD_MARKS, OD_TRASH_EXTRA, OD_TRASH_DIR, OD_REPORTS_DIR, OD_ROOT_BACKUP, odPullCheck, odSwapCheck, OD_DESKTOP, ISO_DRIVE, ISO_SWAP_ROOT, ISO_SWAP_ROOTS, ISO_FLOW_ROOTS, ISO_FLOW_MISSING, isoSwapRequest, isoUpCheck, OD_ISO_SWAP, ISO_SITE_URL, mailGotCheck, mailGotList, MAIL_GOT_MAX } from './_build/routine-db.mjs';
 
+import { sameTopic, autoSupersedeHits, autoSupersedeStep, AUTO_SUP_MS } from './_build/routine-db.mjs';
 import { docReadCheck, docReadSensitive, docReadText, docReadPage, docReadGuard, docReadMed, DOC_READ_CUT, DOC_READ_CHARS, DOC_READ_OFFSET_MAX } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -2195,6 +2196,60 @@ const callIn = async (body) => {
     puts = [];
     const bx = await call(Object.assign({ op: 'draft_trash' }, t1, { id: ID2 }));
     check('draft_trash with another message id under the same subject: 400, nothing written', bx.status === 400 && /does not match/.test(bx.json.error) && puts.length === 0, bx.json);
+    // 09/12/2026 (Michael: "why was it not deleted by itself each time a new one was made?"): six drafts to Shlomi piled up.
+    // mail_draft now moves the earlier server drafts to the same recipients on the same topic by the id flow 3 reported.
+    {
+      const S1 = 'מחירי עבודות המט"ש בהדממה - השנה מול שנה שעברה', S2 = 'עלות עבודות המט"ש בהדממה - סך הכל', S3 = 'עלות עבודות המט"ש בהדממה';
+      check('sameTopic: the real subjects of 09/12/2026 (S3 after S1, S3 after S2) are one topic; S1 and S2 share 3 of 5 words, under 75%, so that pair is left to the alert', sameTopic(S2, S3) && sameTopic(S1, S3) && !sameTopic(S1, S2));
+      check('sameTopic: another topic to the same person is not (one shared word, or none)', !sameTopic(S3, 'חשבונית ספק לעבודות חשמל') && !sameTopic(S3, 'תעודת כיול') && !sameTopic('', '') && sameTopic('RE: offer', 'offer'));
+      check('sameTopic: two shared words are not one topic (security review: "quote for gloves" and "quote for glasses")', !sameTopic('הצעת מחיר לכפפות', 'הצעת מחיר למשקפיים'));
+      const nowA = Date.now(), ago = (h) => new Date(nowA - h * 3600e3).toISOString();
+      const madeA = [
+        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S3 }, ago(0), 'self.txt'),
+        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S2 }, ago(1), 'a.txt'),
+        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S1, reply_to: 'X' }, ago(1), 'reply.txt'),
+        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: 'תעודת כיול' }, ago(1), 'other.txt'),
+        draftMadeLine({ to: 'tzahi@x.co.il', subject: S2 }, ago(1), 'tzahi.txt'),
+        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S1 }, ago(7), 'old.txt'),
+        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S1 }, ago(2), 'gone.txt'),
+        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S1 }, ago(2)),
+      ];
+      const hA = autoSupersedeHits({ to: 'shlomi@tapugan.co.il', subject: S3 }, madeA, nowA, new Set(['gone.txt']), 'self.txt').map((m) => m.file);
+      check('autoSupersedeHits: same recipients, same topic, within ' + (AUTO_SUP_MS / 3600e3) + ' hours, a new mail with a request file; not itself, not a reply, not another topic or person, not older, not already moved', hA.length === 1 && hA[0] === 'a.txt', hA);
+      check('autoSupersedeHits: a reply request supersedes nothing (flow 8 matches the subject as Outlook shows it)', autoSupersedeHits({ to: 'shlomi@tapugan.co.il', subject: S3, reply_to: 'Y' }, madeA, nowA, null, 'self.txt').length === 0);
+      const mA = madeA[1], idsA = { 'a.txt': ID };
+      const cr = '2026-12-09T10:00:00Z';
+      check('autoSupersedeStep: still a draft = move by the reported id, with the subject the server stored (flow 8 compares it, security review)', JSON.stringify(autoSupersedeStep(mA, idsA, 200, { isDraft: true, subject: 'X', createdDateTime: cr, lastModifiedDateTime: '2026-12-09T10:00:20Z' })) === JSON.stringify({ act: 'move', id: ID, subject: S2 }));
+      check('autoSupersedeStep: a draft Michael edited after it was made = kept, not moved and no alert (security review)', autoSupersedeStep(mA, idsA, 200, { isDraft: true, createdDateTime: cr, lastModifiedDateTime: '2026-12-09T10:05:00Z' }).act === 'kept');
+      check('autoSupersedeStep: sent or deleted (404, or no longer a draft) = gone, nothing moved', autoSupersedeStep(mA, idsA, 404, null).act === 'gone' && autoSupersedeStep(mA, idsA, 200, { isDraft: false }).act === 'gone');
+      check('autoSupersedeStep: the server may not read mail (403) = move with the stored subject (flow 8 checks isDraft and subject)', autoSupersedeStep(mA, idsA, 403, null).act === 'move' && autoSupersedeStep(mA, idsA, 403, null).subject === S2);
+      check('autoSupersedeStep: no reported id, or another answer = left (an alert, never a guess)', autoSupersedeStep(mA, {}, 200, { isDraft: true }).act === 'left' && autoSupersedeStep(mA, idsA, 500, null).act === 'left' && autoSupersedeStep(mA, idsA, 0, null).act === 'left');
+      // end to end in mail_draft
+      const run = async (msgStatus) => {
+        puts = [];
+        const rep = {}; rep[OD_ROOT + OD_DRAFT_DONE + '/a.txt'] = JSON.stringify({ id: ID, subject: S2 });
+        graph = async (u, opt = {}) => {
+          const d = decodeURIComponent(u);
+          if (opt.method === 'PUT') { puts.push({ url: d, body: opt.body }); return new Response(JSON.stringify({ size: 10 }), { status: 201 }); }
+          if (/\/me\/messages\//.test(d)) return msgStatus === 200 ? new Response(JSON.stringify({ isDraft: true, subject: S2 }), { status: 200 }) : new Response('{}', { status: msgStatus });
+          if (/:\/children/.test(d)) return new Response(JSON.stringify({ value: [{ name: 'a.txt', createdDateTime: ago(3) }] }), { status: 200 });
+          const k = Object.keys(rep).find((x) => d.indexOf('/root:/' + x + ':/content') > 0);
+          return k ? new Response(rep[k], { status: 200 }) : new Response('{}', { status: 404 });
+        };
+        state[DRAFTS_MADE_KEY] = JSON.stringify([madeA[1]]); delete state[DRAFTS_TRASHED_KEY];
+        return call({ op: 'mail_draft', agent: 'dev', why: 'the total cost Michael asked for', to: 'shlomi@tapugan.co.il', subject: S3, body: 'היי שלומי,\nסך הכל' });
+      };
+      let xa = await run(200);
+      const tp = puts.filter((p) => p.url.indexOf(OD_DRAFT_TRASH) >= 0);
+      check('mail_draft with no replaces: the earlier draft on the topic goes to the trash folder by the id flow 3 reported, and is marked moved', xa.json.ok && tp.length === 1 && JSON.parse(tp[0].body).id === ID && JSON.parse(tp[0].body).subject === S2 && draftsArr(state[DRAFTS_TRASHED_KEY]).some((t) => t.made === 'a.txt') && !xa.json.auto_left, { j: xa.json, puts: puts.map((p) => p.url) });
+      xa = await run(404);
+      check('...the earlier draft was already sent (404): nothing written to the trash folder, marked so it is not tried again', xa.json.ok && !puts.some((p) => p.url.indexOf(OD_DRAFT_TRASH) >= 0) && draftsArr(state[DRAFTS_TRASHED_KEY]).some((t) => t.made === 'a.txt' && !t.file), xa.json);
+      xa = await run(500);
+      check('...the mailbox answered something else: nothing moved, auto_left 1 (a line in the morning update)', xa.json.ok && xa.json.auto_left === 1 && !puts.some((p) => p.url.indexOf(OD_DRAFT_TRASH) >= 0), xa.json);
+      state[DRAFTS_MADE_KEY] = JSON.stringify([madeA[1]]); delete state[DRAFTS_TRASHED_KEY]; puts = [];
+      xa = await call({ op: 'mail_draft', agent: 'dev', why: 'the total cost Michael asked for', to: 'shlomi@tapugan.co.il', subject: S3, body: 'x y', replaces: [] });
+      check('...replaces: [] is the same as none (the automatic replace still runs)', xa.json.ok, xa.json);
+    }
     delete state[DRAFTS_MADE_KEY]; delete state[DRAFTS_TRASHED_KEY]; delete state[DRAFTS_TEXT_KEY];
   }
 
