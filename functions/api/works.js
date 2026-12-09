@@ -36,6 +36,7 @@ import { ownerWa, sendToOwner, ownerWindowOpen, noteLastOut } from '../_wa.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { buildPermit, pdfAttachment, ATTACH_MAX } from '../_permit.js';
 import { ilDate } from '../_sign.js';
+import { goUrl } from '../_golink.js';
 // The mail functions the request path uses (the approval mail); a test replaces them.
 export const mailDeps = { accessToken, sendMailTo };
 
@@ -147,7 +148,8 @@ export async function readWorksToken(env, tok, nowMs) {
   if (t.error) return t;
   return /^\d{4}-\d{2}-\d{2}$/.test(t.id) ? t : { error: 'bad' };
 }
-export const worksUrl = (tok) => SITE.appUrl + '/api/works?k=' + encodeURIComponent(tok);
+// 09/12/2026: through /go (functions/go/[kind]/[tok].js): Microsoft drops a mail with a link to /api/...?...
+export const worksUrl = (tok) => goUrl(SITE.appUrl, 'works', tok);
 export const rowId = (friday, n) => 'wk-' + friday + '-' + n;
 // Approval from the mail (Michael 05/11/2026 in the questionnaire: "do it: a mail with approve buttons"): one signed
 // link per work, its own prefix, its row id only. Opening it (GET, which mail scanners also do) only shows the work;
@@ -156,7 +158,7 @@ export const rowId = (friday, n) => 'wk-' + friday + '-' + n;
 export const OK_PREFIX = 'works-ok:v1:', OK_TTL_DAYS = 8, S_OK = '\u05e4\u05ea\u05d5\u05d7';
 export function makeOkToken(env, id, nowMs) { return makeLinkToken(env, OK_PREFIX, id, OK_TTL_DAYS, nowMs); }
 export async function readOkToken(env, tok, nowMs) { const r = await readLinkToken(env, OK_PREFIX, tok, nowMs); return r.error || WK_ID_RE.test(r.id) ? r : { error: 'bad' }; }
-export const okUrl = (tok) => SITE.appUrl + '/api/works?a=' + encodeURIComponent(tok);
+export const okUrl = (tok) => goUrl(SITE.appUrl, 'ok', tok);
 export const nOf = (id, friday) => { const m = new RegExp('^wk-' + friday + '-(\\d{1,2})$').exec(String(id || '')); return m ? Number(m[1]) : 0; };
 export const WK_ID_RE = /^wk-(\d{4}-\d{2}-\d{2})-(\d{1,2})$/;
 
@@ -1363,7 +1365,7 @@ export const SEND_PREFIX = 'works-send:v1:', SEND_TTL_DAYS = 3;
 export const MODE_AUTO = 'auto';
 export function makeSendToken(env, friday, nowMs) { return makeLinkToken(env, SEND_PREFIX, friday, SEND_TTL_DAYS, nowMs); }
 export async function readSendToken(env, tok, nowMs) { const r = await readLinkToken(env, SEND_PREFIX, tok, nowMs); return r.error || /^\d{4}-\d{2}-\d{2}$/.test(r.id) ? r : { error: 'bad' }; }
-export const sendUrl = (tok) => SITE.appUrl + '/api/works?s=' + encodeURIComponent(tok);
+export const sendUrl = (tok) => goUrl(SITE.appUrl, 'send', tok);
 const names = (list) => list.to.concat(list.cc).map((x) => x.split('@')[0]).join(', ');
 export const askText = (friday, list, url) => '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: \u05d4\u05d2\u05d9\u05e2 \u05d4\u05d6\u05de\u05df \u05dc\u05e9\u05dc\u05d5\u05d7 \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05d0\u05ea \u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 (\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05dc\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday) + ') \u05d0\u05dc: ' + names(list) + '.\n\u05dc\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d5\u05e9\u05dc\u05d9\u05d7\u05d4 \u05d1\u05dc\u05d7\u05d9\u05e6\u05d4 \u05d0\u05d7\u05ea: ' + url;
 export const ASK_SUBJECT = (friday) => '\u05dc\u05d0\u05d9\u05e9\u05d5\u05e8\u05da: \u05e9\u05dc\u05d9\u05d7\u05ea \u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05dc\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday);

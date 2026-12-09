@@ -5,6 +5,9 @@
 // signs his own row (name, ID, finger) on the same phone; form 146.03 is filled with the rows and the signatures inside
 // its tables (functions/_ctrform.js) and each worker becomes a signature of the talk. A worker who joins later signs in
 // talk.js (kind 'contractor'), which no list of factory trainings shows. Mocked network, nothing leaves.
+import { goTarget } from './_build/_golink.mjs';
+// 09/12/2026: a contractor link is a /go link; the route sends the browser on to /api/ctr-link, opened here directly
+const viaGo = (u) => { const m = /^(https:\/\/[^/]+)\/go\/(\w+)\/(.+)$/.exec(String(u)); return m ? m[1] + goTarget(m[2], decodeURIComponent(m[3])) : u; };
 import fs from 'fs';
 import vm from 'vm';
 import { onRequest, ctrDeps, makeCtrToken, readCtrToken, ctrLinkCheck, ctrLinkCreate, ctrLinkText, checkCtrForm, checkWorkers, mailHtml, summaryHtml, formHtml,
@@ -283,7 +286,7 @@ let link, rid;
 {
   const r = await rdbRequest({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-123', 'content-type': 'application/json' }, body: JSON.stringify({ op: 'ctr_link', kind: 'perm', ins: true, company: 'קבלן <b>טוב</b>' }) }), env: ENV });
   const j = await r.json();
-  check('ctr_link: ok, a link, the text, instructions missing', j.ok === true && /\/api\/ctr-link\?k=/.test(j.url) && j.instructions_missing === true && j.text.indexOf(j.url) >= 0, j);
+  check('ctr_link: ok, a link, the text, instructions missing', j.ok === true && /\/go\/ctr\//.test(j.url) && j.instructions_missing === true && j.text.indexOf(j.url) >= 0, j);
   link = j.url; rid = j.id;
   const talk = db.talks['ctr-' + rid];
   check('a draft talk of kind contractor, with the company, no body yet', talk && talk.kind === KIND_CTR && talk.s === 'טיוטה' && talk.dept === 'קבלן <b>טוב</b>' && talk.body === null, talk);
@@ -308,10 +311,10 @@ let link, rid;
   const rdb = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
   check('ctr_instructions: Michael\'s text can be set and read; ctr_links can be read', /export const STATE_READ = \[[^\]]*'ctr_links', 'ctr_instructions'[^\]]*\];/.test(rdb) && /'agents_registry', 'ctr_instructions'\];/.test(rdb));
 
-  const notReady = await onRequest({ request: new Request(link), env: ENV });
+  const notReady = await onRequest({ request: new Request(viaGo(link)), env: ENV });
   check('instructions not in yet: the page says so (503), no form (the workers would sign on nothing)', notReady.status === 503 && (await notReady.text()).indexOf('name="wn"') < 0);
   db.state.ctr_instructions = { value: 'הוראות הבטיחות לקבלני חוץ: לבוש, היתרי עבודה, פינוי, דיווח על אירוע. <script>x</script>', updated_at: new Date().toISOString() };
-  const page = await onRequest({ request: new Request(link), env: ENV });
+  const page = await onRequest({ request: new Request(viaGo(link)), env: ENV });
   const html = await page.text();
   check('the page shows the instructions whole, escaped, before the workers sign', html.indexOf('לבוש, היתרי עבודה') > 0 && html.indexOf('&lt;script&gt;x') > 0 && html.indexOf('לבוש') < html.indexOf('id="wl"'));
   check('a row per worker: name, ID, signature; "add a worker"; the row is copied by the script (no link data in it)', ['name="wn"', 'name="wi"', 'name="ws"', '<canvas>'].every((x) => ROW_HTML.indexOf(x) >= 0) && html.indexOf('id="add"') > 0 && html.indexOf('id="wl"') > 0 && html.indexOf(JSON.stringify(ROW_HTML)) > 0);
@@ -328,7 +331,7 @@ let link, rid;
 }
 const post = async (fields, files) => {
   const fd = new FormData();
-  fd.append('k', new URL(link).searchParams.get('k'));
+  fd.append('k', decodeURIComponent(new URL(link).pathname.split('/').pop()));
   for (const [k, v] of Object.entries(fields)) for (const x of [].concat(v)) fd.append(k, x);
   for (const [k, list] of Object.entries(files || {})) for (const [name, u8] of list) fd.append(/^wf_\d+$/.test(k) ? k : 'f_' + k, new Blob([u8]), name);
   // as a browser sends it: the multipart body with its size stated
@@ -382,7 +385,7 @@ const good = { company: 'בונים בע"מ', cnum: '512345678', contact: 'דנ�
   const keepState = db.state[CTR_STATE];
   const cut = stateList(keepState.value).map((x) => (x.id === rid ? { ...x, files: undefined, at: new Date(Date.now() - CTR_STUCK_MS - 60000).toISOString() } : x));
   db.state[CTR_STATE] = { value: JSON.stringify(cut), updated_at: new Date().toISOString() };
-  const reOpenCut = await onRequest({ request: new Request(link), env: ENV });
+  const reOpenCut = await onRequest({ request: new Request(viaGo(link)), env: ENV });
   check('a send cut more than 10 minutes ago: the form opens again', reOpenCut.status === 200 && (await reOpenCut.text()).indexOf('id="wl"') > 0);
   const p0 = db.puts.length, mm0 = db.mails.length;
   const resend = await post(good, { ins: [['a.pdf', PDF()]], wf_0: [['b.pdf', PDF()]], wf_1: [['b2.pdf', PDF()]], plat: [['c.pdf', PDF()]], frkl: [['d.pdf', PDF()]] });
@@ -392,11 +395,11 @@ const good = { company: 'בונים בע"מ', cnum: '512345678', contact: 'דנ�
   db.state[CTR_STATE] = { value: JSON.stringify(fresh), updated_at: new Date().toISOString() };
   check('a send claimed a minute ago with no files yet (still running): "already sent", no second send', (await post(good, {})).status === 200 && db.mails.length === mm0 + 1);
   db.state[CTR_STATE] = keepState;
-  const reopen = await onRequest({ request: new Request(link), env: ENV });
+  const reopen = await onRequest({ request: new Request(viaGo(link)), env: ENV });
   const reT = await reopen.text();
   check('opening the link again before approval: "already sent", waiting, no new-worker link', reopen.status === 200 && !/\/api\/talk\?k=/.test(reT) && reT.indexOf('מחכה לאישור') > 0);
   db.state[CTR_STATE] = { value: JSON.stringify(stateList(keepState.value).map((x) => (x.id === rid ? { ...x, status: 'approved', until: addD(today, 30) } : x))), updated_at: new Date().toISOString() };
-  const reA = await (await onRequest({ request: new Request(link), env: ENV })).text();
+  const reA = await (await onRequest({ request: new Request(viaGo(link)), env: ENV })).text();
   check('after approval: the same link shows the new-worker link', /\/api\/talk\?k=/.test(reA), reA.slice(0, 200));
   const wk = new URL(/href="([^"]+\/api\/talk\?k=[^"]+)"/.exec(reA)[1].replace(/&amp;/g, '&'));
   const wtk = wk.searchParams.get('k');
@@ -407,7 +410,7 @@ const good = { company: 'בונים בע"מ', cnum: '512345678', contact: 'דנ�
   check('posts are counted per address (rate limit)', db.guess >= 4);
   db.guess = 1000;
   check('past the limit: 429', (await post(good, {})).status === 429);
-  const fdx = new FormData(); fdx.append('k', new URL(link).searchParams.get('k'));
+  const fdx = new FormData(); fdx.append('k', decodeURIComponent(new URL(link).pathname.split('/').pop()));
   const nolen = await onRequest({ request: new Request(ORIGIN + '/api/ctr-link', { method: 'POST', body: fdx }), env: ENV });
   check('a form without its size stated: refused before reading it (411)', nolen.status === 411);
   db.guess = 0;
