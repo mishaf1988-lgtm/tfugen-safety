@@ -352,6 +352,8 @@ export function agentArchive(e) {
   return a;
 }
 // One run report, cleaned: a short agent name and three short texts.
+// names only the server writes under (agent_report from a Routine is refused); sendfail-test.mjs checks SEND_FAIL_AGENT is in it
+export const RESERVED_AGENTS = ['server-mail'];
 export function agentEntry(b, nowIso) {
   const name = String(b.agent || '');
   if (!/^[a-z0-9-]{2,40}$/.test(name)) return null;
@@ -5403,6 +5405,9 @@ async function routineDbHandle(context) {
       return jsonResp(Object.assign({ ok: true, checked: { equip_inspections: eq.length, inc: inc.length } }, dataGaps(eq, inc, today)), 200, {});
     }
     if (body.op === 'agent_report') {
+      // 09/12/2026 (review of PR 3386, improvement 2): the server writes the lines of a mail that failed in silence under
+      // this name (_sendfail.js) and drops a same line within 20 hours; a Routine writing the same line would silence a real one.
+      if (RESERVED_AGENTS.indexOf(String(body.agent || '')) >= 0) return jsonResp({ ok: false, error: 'agent name reserved for the server' }, 400, {});
       let e = agentEntry(body, new Date().toISOString());
       if (!e) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
       e = languageGate(secondCheckGate(e));

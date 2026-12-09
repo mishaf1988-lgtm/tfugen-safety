@@ -37,7 +37,7 @@ globalThis.fetch = async (url, init) => {
     }
     const dirSeg = IND_ARRIVE_DIR.split('/').map(encodeURIComponent).join('/');
     if (u.includes(dirSeg + ':/children')) return w.dirStatus === 200 ? json({ value: w.markers.map((x) => ({ name: x.name, createdDateTime: x.at, file: {} })) }) : json({ error: 'nf' }, w.dirStatus);
-    if (u.includes(dirSeg + '/') && /:\/content/.test(u)) { const nm = decodeURIComponent(u.split(dirSeg + '/')[1].split(':/content')[0]); const x = w.markers.find((y) => y.name === nm); return x ? new Response(x.text, { status: 200 }) : json({}, 404); }
+    if (u.includes(dirSeg + '/') && /:\/content/.test(u)) { const nm = decodeURIComponent(u.split(dirSeg + '/')[1].split(':/content')[0]); const x = w.markers.find((y) => y.name === nm); return x && x.text !== null ? new Response(x.text, { status: 200 }) : json({}, 404); }
     if (/\/sendMail$/.test(u)) return new Response(null, { status: 202 });
     if (m === 'PUT') return json({ webUrl: 'https://od/filed', size: 10 });
     if (m === 'POST' && /\/content$/.test(u)) return json({ error: 'pdf' }, 500);
@@ -125,6 +125,31 @@ const reset = () => { w.st.clear(); w.mailStatus = 403; w.mailHits = []; w.dirSt
   await indArrivalStep(ENV, T0 + 11 * 60000, deps);
   globalThis.fetch = f0;
   check('a form queued during the check is not lost', list().map((x) => x.id).join() === 'new');
+
+  // deep review 09/12/2026: 8 forms signed 15 seconds apart (a group at the end of an induction), every mail arrived,
+  // one marker 5 seconds after each. The old code read only the 5 oldest markers since the oldest due form: two false alerts.
+  reset(); w.dirStatus = 200;
+  const grp = []; for (let i = 1; i <= 8; i++) { grp.push(ent('g' + i, T0 + i * 15000)); w.markers.push({ name: 'm' + i + '.txt', at: new Date(T0 + i * 15000 + 5000).toISOString(), text: SUBJ + 'g' + i }); }
+  put(grp);
+  let tot = { found: 0, missing: 0 };
+  for (const mi of [12, 17, 22]) { r = await indArrivalStep(ENV, T0 + mi * 60000, deps); if (r) { tot.found += r.found; tot.missing += r.missing; } }
+  check('8 forms in two minutes, all arrived: all 8 found, no alert, list empty', tot.found === 8 && tot.missing === 0 && !w.alerts.length && list().length === 0, tot);
+  // 6 forms in the same minute, one mail really lost: only that one is reported
+  reset(); w.dirStatus = 200;
+  const six = []; for (let i = 1; i <= 6; i++) { six.push(ent('s' + i, T0 + i * 5000)); if (i !== 6) w.markers.push({ name: 's' + i + '.txt', at: new Date(T0 + i * 5000 + 3000).toISOString(), text: SUBJ + 's' + i }); }
+  put(six);
+  tot = { found: 0, missing: 0 };
+  for (const mi of [11, 16]) { r = await indArrivalStep(ENV, T0 + mi * 60000, deps); if (r) { tot.found += r.found; tot.missing += r.missing; } }
+  check('6 forms in one minute, the 6th lost: 5 found, one alert for the 6th only', tot.found === 5 && tot.missing === 1 && w.alerts.length === 1 && w.alerts[0].text.includes('עובד s6') && !w.alerts[0].text.includes('עובד s5'), tot);
+  // a marker that could not be read: unknown, not missing
+  reset(); w.dirStatus = 200; w.markers = [{ name: 'gone.txt', at: new Date(T0 + 5000).toISOString(), text: null }]; put([ent('a', T0)]);
+  r = await indArrivalStep(ENV, T0 + 11 * 60000, deps);
+  check('a marker that did not open: unknown, no alert, kept', r.unknown === 1 && r.missing === 0 && !w.alerts.length && list().length === 1, r);
+  // a full page of markers, all inside the window: the one for this form may be beyond it, so unknown
+  reset(); w.dirStatus = 200; for (let i = 0; i < 100; i++) w.markers.push({ name: 'f' + i + '.txt', at: new Date(T0 + 1000 + i).toISOString(), text: 'other ' + i }); put([ent('a', T0)]);
+  r = await indArrivalStep(ENV, T0 + 11 * 60000, deps);
+  check('a full page inside the window and no match: unknown, no alert', r.unknown === 1 && r.missing === 0 && !w.alerts.length, r);
+  check('each marker file is read at most once per tick', w.graph.filter((g) => g.includes(':/content')).length <= 30, w.graph.filter((g) => g.includes(':/content')).length);
 
   console.log('\n4. wired');
   const wm = fs.readFileSync('../../functions/api/wa-morning.js', 'utf8');

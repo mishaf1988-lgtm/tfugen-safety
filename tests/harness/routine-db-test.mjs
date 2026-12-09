@@ -623,6 +623,10 @@ const callIn = async (body) => {
   state = {};
   r = await call({ op: 'agent_report', agent: 'routine-quotes', ok: true, line: 'אין שינוי', learned: 'אין' });
   check('first report: written, one entry with a server time', r.json.ok && JSON.parse(state.agent_log).length === 1 && /^\d{4}-\d\d-\d\dT/.test(JSON.parse(state.agent_log)[0].at), r.json);
+  // 09/12/2026: the name the server writes its silent-mail lines under is refused from a Routine (it would silence a real line)
+  const before = state.agent_log;
+  r = await call({ op: 'agent_report', agent: 'server-mail', ok: true, line: 'mail failed: talk-lock' });
+  check('agent_report under the server-only name server-mail: refused, the log is untouched', r.json.ok === false && /reserved/.test(r.json.error || '') && state.agent_log === before, r.json);
   await call({ op: 'agent_report', agent: 'retro', ok: false, line: 'push נדחה', learned: 'x'.repeat(500) });
   let lg = JSON.parse(state.agent_log);
   check('second report: appended, not replacing; ok false kept; text cut to 300', lg.length === 2 && lg[0].agent === 'routine-quotes' && lg[1].ok === false && lg[1].learned.length === 300, lg);
