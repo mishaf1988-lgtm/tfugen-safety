@@ -2,7 +2,7 @@
 // two workers signed one after the other on one phone, and two mails "form 08.01" came at 12:41 and 12:42).
 // After a signature the form is filed at once and a note is left in server_state; the five-minute watch
 // (wa-morning -> talk.js digital0801MailStep) mails it once nobody signed for F0801_MAIL_QUIET_MS.
-import { onRequest, makeTalkToken, fileDigital0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
+import { onRequest, makeTalkToken, fileDigital0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, f0801SettleValue, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -102,6 +102,24 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
   const wm = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');
   check('after a signature: filed with defer, the result still reaches the alert', /fileDigital0801\(env, talk\.id, undefined, \{ defer: true \}\)\.catch\(\(\) => null\)\.then\(\(res\) => digital0801Alert\(env, talk, res\)\)/.test(talk));
   check('the five-minute watch runs the mail step', /export async function watch[\s\S]{0,2500}digital0801MailStep\(env, now\.getTime\(\)\)/.test(wm));
+
+  console.log('\n6. a mail at once after a signature: the watch does not mail it again (deep review 09/12/2026)');
+  check('settle: a note of n or fewer signers is marked sent', JSON.parse(f0801SettleValue(JSON.stringify({ id: 'a', n: 2 }), 2, 'X')).sent === 'X' && !!f0801SettleValue(JSON.stringify({ id: 'a', n: 1 }), 2, 'X'));
+  check('settle: a newer signer\'s note (more than n), a sent note, no note: left alone', f0801SettleValue(JSON.stringify({ id: 'a', n: 3 }), 2, 'X') === null && f0801SettleValue(JSON.stringify({ id: 'a', n: 1, sent: 'Y' }), 2, 'X') === null && f0801SettleValue(undefined, 2, 'X') === null && f0801SettleValue('{x', 2, 'X') === null);
+  w.st.clear(); w.reads = []; w.mails = [];
+  await post();
+  check('signature: no mail, a note is waiting', w.mails.length === 0 && !JSON.parse(w.st.get('talk_0801_mail_a1').value).sent);
+  const rd = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
+  check('routine-db talk_file0801 calls fileDigital0801 (no defer)', /body\.op === 'talk_file0801'[\s\S]{0,800}await fileDigital0801\(env, id\);/.test(rd));
+  const now1 = await fileDigital0801(ENV, 'a1');
+  check('"send me the form now": one mail at once', now1.mailed && w.mails.length === 1, now1);
+  check('the note is marked sent by the mail at once', !!JSON.parse(w.st.get('talk_0801_mail_a1').value).sent);
+  age(F0801_MAIL_QUIET_MS + 60000);
+  check('ten quiet minutes later: the watch sends no second mail', (await digital0801MailStep(ENV)) === null && w.mails.length === 1, w.mails.length);
+  await post();
+  const nb = w.mails.length; age(F0801_MAIL_QUIET_MS + 60000);
+  const s6 = await digital0801MailStep(ENV);
+  check('a later signer after the mail at once: one more mail, with everyone', s6 && s6.mailed && s6.n === 2 && w.mails.length === nb + 1, s6);
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

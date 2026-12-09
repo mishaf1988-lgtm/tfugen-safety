@@ -1626,6 +1626,9 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   if (defer && out.name) {
     try { await f0801Queue(env, t, out); } catch (e) { out.queueErr = String((e && e.message) || e).substring(0, 120); }
   }
+  if (!defer && out.mailed) {
+    try { await f0801Settle(env, t.id, reads.length, nowMs); } catch (e) { out.settleErr = String((e && e.message) || e).substring(0, 120); }
+  }
   return out;
 }
 // One mail per training, not one per signer (02/12/2026, Michael on WhatsApp after the forklift training: two workers
@@ -1634,7 +1637,7 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
 // far), but the mail waits: the filing leaves a note in server_state (one key per training), and the five-minute watch
 // (wa-morning, digital0801MailStep) mails the filed form once nobody signed for F0801_MAIL_QUIET_MS. Both the group
 // link and the personal link. A later signer (another shift) files again and gets one more mail, with everyone.
-// routine-db talk_file0801 (on request) still mails at once.
+// routine-db talk_file0801 (on request) still mails at once, and marks the waiting note sent (f0801Settle).
 export const F0801_MAIL_KEY = 'talk_0801_mail_';
 export const F0801_MAIL_QUIET_MS = 10 * 60000;
 export const F0801_MAIL_WINDOW_MS = 3 * 86400000;
@@ -1644,6 +1647,21 @@ async function f0801Queue(env, talk, out) {
   const value = JSON.stringify({ id: talk.id, folder: out.folder, name: out.name, n: out.n, miss: out.miss || 0, url: out.url || null });
   const w = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), f0801MailKey(talk.id), () => ({ value }));
   if (!w.written) throw new Error('queue ' + (w.status || 'conflict'));
+}
+// Deep review 09/12/2026: a mail sent at once (routine-db talk_file0801) left the signature's note unsent, and ten quiet
+// minutes later the watch mailed the same form again. A mail at once with n signers settles a note of n or fewer
+// (it already went out with them); a note of a newer signer (more than n) stays and is mailed by the watch.
+export function f0801SettleValue(cur, n, atIso) {
+  let v = null; try { v = JSON.parse(cur || 'null'); } catch (e) { v = null; }
+  if (!v || v.sent || (v.n || 0) > n) return null;
+  return JSON.stringify(Object.assign({}, v, { sent: atIso, via: 'now' }));
+}
+async function f0801Settle(env, talkId, n, nowMs) {
+  const at = new Date(nowMs || Date.now()).toISOString();
+  return stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), f0801MailKey(talkId), (cur) => {
+    const value = f0801SettleValue(cur, n, at);
+    return value ? { value } : { write: false };
+  });
 }
 // Pure: which queued note to mail now. rows = server_state rows (key, value, updated_at) already older than the quiet
 // time; a note already sent, or broken, is passed over. The oldest first, one per tick (the watch's budget of calls).
