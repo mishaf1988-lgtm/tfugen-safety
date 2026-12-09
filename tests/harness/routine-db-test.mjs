@@ -2174,6 +2174,13 @@ const callIn = async (body) => {
       const Q1 = 'AAMkAGI2TG93AAAabc/defAAAAAAEPAAAiIsqMbYjsT5eT7KzowPTAAAQoAAA=', P2 = Q1.replace('/', '+'), two = [draftMadeLine({ to: 'tzahi@x.co.il', subject: 'offer' }, iso, 'f1.txt'), draftMadeLine({ to: 'tzahi@x.co.il', subject: 'offer' }, iso, 'f2.txt')];
       check('one id that fits two reported drafts (base64url against Graph form): refused', /two drafts/.test(draftTrashCheck(Object.assign({}, t1, { id: P2.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }), two, nowT, info({ 'f1.txt': Q1, 'f2.txt': P2 }, nowT - 1000)).error || ''));
       check('the id from the search (Graph form) against the id the flow reported (+ and /): allowed, exact, and the flow gets its own spelling', cp.exact === true && cp.id === PLAIN && JSON.parse(cp.file).id === PLAIN, cp); }
+    // 09/12/2026 (dev-20261209111055-p1ml): the search in Graph form (- for /, _ for +), the flow in base64url (- for +, _ for /):
+    // - and _ on both sides, swapped. The first fix did not read that pair; the refusal now names the reported ids.
+    check('mailIdSame: base64url against the Graph form (- and _ swapped) is one message; a byte changed is not', mailIdSame(GRAPH, URL64) && mailIdSame(URL64, GRAPH) && !mailIdSame(GRAPH, URL64.replace('def', 'deg')) && !mailIdSame(PLAIN, PLAIN.replace('+', '-')));
+    { const cu = draftTrashCheck(Object.assign({}, t1, { id: GRAPH }), madeId, nowT, info({ '20261106-aaaa.txt': URL64 }, nowT - 1000));
+      check('the search id (Graph form) against a base64url report: allowed, exact, the flow gets its own spelling', cu.exact === true && cu.id === URL64, cu);
+      const cr = draftTrashCheck(Object.assign({}, t1, { id: ID2 }), madeId, nowT, info({ '20261106-aaaa.txt': ID }, nowT - 1000));
+      check('a refusal for another message names the id the flow reported, with its time', /does not match/.test(cr.error || '') && cr.reported && cr.reported.length === 1 && cr.reported[0].id === ID && cr.reported[0].at === iso, cr); }
     check('made after the flow started reporting but no id reported: refused with "not reported yet"', /not reported the id/.test(draftTrashCheck(t1, madeId, nowT, info({}, nowT - 1000)).error || ''));
     check('backward compatible: flow not changed yet (no live mark), or a draft made before it: matched by recipients and subject, exact false',
       draftTrashCheck(t1, madeId, nowT, info({}, null)).exact === false && draftTrashCheck(t1, [draftMadeLine({ to: 'tzahi@x.co.il', subject: 'offer' }, earlier, 'old.txt')], nowT, info({}, nowT - 1000)).exact === false

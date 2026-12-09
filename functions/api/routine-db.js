@@ -2526,12 +2526,17 @@ export function mailIdSame(a, b) {
   const x = String(a || '').trim(), y = String(b || '').trim();
   if (!x || !y) return false;
   if (x === y) return true;
-  const strip = (v) => v.replace(/=+$/, '');
-  const url = (v) => strip(v).replace(/\+/g, '-').replace(/\//g, '_'); // plain -> base64url
-  const rest = (v) => strip(v).replace(/\//g, '-').replace(/\+/g, '_'); // plain -> Graph/REST
-  const raw = (v) => !/[-_]/.test(v); // has no url-safe characters: may be plain base64
-  if (strip(x) === strip(y)) return true;
-  return (raw(x) && (url(x) === strip(y) || rest(x) === strip(y))) || (raw(y) && (url(y) === strip(x) || rest(y) === strip(x)));
+  // 09/12/2026 (dev-20261209111055-p1ml): the first fix read only a plain id against a url-safe one; an id in base64url
+  // (- for +, _ for /) against the Graph form (- for /, _ for +) has - and _ on both sides and still did not match.
+  // Each side is read as every spelling it can be, back to plain base64; one shared reading = the same bytes.
+  const plains = (v) => {
+    const s = v.replace(/=+$/, '');
+    if (!/[-_]/.test(s)) return [s];
+    if (/[+\/]/.test(s)) return []; // both alphabets at once: not an id
+    return [s.replace(/-/g, '+').replace(/_/g, '/'), s.replace(/-/g, '/').replace(/_/g, '+')];
+  };
+  const px = plains(x);
+  return plains(y).some((v) => px.indexOf(v) >= 0);
 }
 export function draftTrashHits(b, made, nowMs) {
   const subject = String(b.subject || '').replace(/\s+/g, ' ').trim(), to = mailSet(b.to), since = nowMs - DRAFT_TRASH_DAYS * 864e5;
@@ -2557,7 +2562,10 @@ export function draftTrashCheck(b, made, nowMs, idInfo) {
   if (hit) return Object.assign(out, { id: ids[hit.file], file: JSON.stringify({ id: ids[hit.file], subject }), exact: true });
   // not the id of any draft the server made with these recipients and subject: allowed only for a draft whose id was never reported
   const unknown = hits.filter((m) => !(m.file && ids[m.file]) && !(live && Date.parse(m.at) >= live));
-  if (!unknown.length) return { error: hits.some((m) => m.file && ids[m.file]) ? 'id does not match the draft the server made (recipients and subject match, the id is another message): moving it would be Michael\'s own mail' : 'the flow has not reported the id of this draft yet (folder _\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05e9\u05e0\u05d5\u05e6\u05e8\u05d5): wait a minute and try again, or leave it' };
+  // 09/12/2026 (dev-20261209111055-p1ml): the refusal names the ids the flow reported for these drafts (with the time each was
+  // made), so the next try can send the one that matches the time in Drafts, and a mismatch can be told from the answer.
+  const reported = hits.filter((m) => m.file && ids[m.file]).slice(0, 8).map((m) => ({ at: m.at, subject: m.subject, id: ids[m.file] }));
+  if (!unknown.length) return { reported, error: hits.some((m) => m.file && ids[m.file]) ? 'id does not match the draft the server made (recipients and subject match, the id is another message): moving it would be Michael\'s own mail' : 'the flow has not reported the id of this draft yet (folder _\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05e9\u05e0\u05d5\u05e6\u05e8\u05d5): wait a minute and try again, or leave it' };
   return Object.assign(out, { exact: false });
 }
 // 27/10/2026 (the morning update said "load credit at console.anthropic.com" from the mail filing, after Michael
@@ -6187,7 +6195,7 @@ async function routineDbHandle(context) {
       const at = await accessToken(env);
       const made1 = val(DRAFTS_MADE_KEY);
       const c = draftTrashCheck(body, made1, Date.now(), await draftIds(at, draftTrashHits(body, made1, Date.now()).map((m) => m.file).filter(Boolean)));
-      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      if (c.error) return jsonResp(Object.assign({ ok: false, error: c.error }, c.reported && c.reported.length ? { reported: c.reported } : {}), 400, {});
       const name = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
       await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, name, c.file, 'text/plain');
       const line = { at: new Date().toISOString(), subject: c.subject, file: name, agent: body.agent, why: String(body.why).slice(0, 200) };
@@ -6273,7 +6281,7 @@ async function routineDbHandle(context) {
         for (const r of body.replaces) {
           const rb = Object.assign({}, r || {}, { agent: body.agent, why: 'replaced by: ' + String(body.subject || '') });
           const c = draftTrashCheck(rb, made0, Date.now(), await draftIds(at0, draftTrashHits(rb, made0, Date.now()).map((m) => m.file).filter(Boolean)));
-          if (c.error) return jsonResp({ ok: false, error: 'replaces: ' + c.error }, 400, {});
+          if (c.error) return jsonResp(Object.assign({ ok: false, error: 'replaces: ' + c.error }, c.reported && c.reported.length ? { reported: c.reported } : {}), 400, {});
           reps.push(c);
         }
       }
