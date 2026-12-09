@@ -49,6 +49,7 @@ for m in _domains _claudelog _xlsx _onedrive _closelink _golink _indedit _xlsxpa
 # _formprobe (16/11/2026): the weekly check of form 146.03 through Microsoft's PDF
 sed -i -e "s#'./_shared.js'#'./_shared.mjs'#" -e "s#'./_closelink.js'#'./_closelink.mjs'#" -e "s#'./_logo.js'#'./_logo.mjs'#" -e "s#'./_golink.js'#'./_golink.mjs'#" _build/_indedit.mjs
 sed -e "s#'../../_golink.js'#'./_golink.mjs'#" "../../functions/go/[kind]/[tok].js" > _build/go-route.mjs
+sed -e "s#'./_appjs.js'#'./_appjs.mjs'#" -e "s#'./_site.js'#'./_site.mjs'#" ../../functions/_middleware.js > _build/_middleware.mjs
 sed -i -e "s#'./_shared.js'#'./_shared.mjs'#" -e "s#'./_pdflib.js'#'./_pdflib.mjs'#" -e "s#'./_pdftext.js'#'./_pdftext.mjs'#" -e "s#'./_ctrform.js'#'./_ctrform.mjs'#" -e "s#'./_onedrive.js'#'./_onedrive.mjs'#" -e "s#'./_wa.js'#'./_wa.mjs'#" -e "s#'./api/ctr-link.js'#'./ctr-link.mjs'#" -e "s#'./api/talk.js'#'./talk.mjs'#" _build/_formprobe.mjs
 # _ctrok (16/11/2026): contractor link stage 2, approval on WhatsApp
 sed -i -e "s#'./_shared.js'#'./_shared.mjs'#" -e "s#'./_cas.js'#'./_cas.mjs'#" -e "s#'./_wa.js'#'./_wa.mjs'#" -e "s#'./_ctr.js'#'./_ctr.mjs'#" -e "s#'./api/ctr-link.js'#'./ctr-link.mjs'#" -e "s#'./_onedrive.js'#'./_onedrive.mjs'#" _build/_ctrok.mjs

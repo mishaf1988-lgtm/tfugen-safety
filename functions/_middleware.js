@@ -83,7 +83,8 @@ export const PUBLIC_PATHS = ['/', '/index.html', '/index', '/sw.js', '/app.js', 
   // 24/10/2026: Michael's chat with his assistant (functions/chat.js; it logs in itself)
   '/chat', '/chat-sw.js', '/chat-icon-180.png', '/chat-icon-192.png', '/chat-icon-512.png', '/chat-icon-maskable-512.png'];
 export function publicPath(path) {
-  return path.indexOf('/api/') === 0 || PUBLIC_PATHS.indexOf(path) >= 0;
+  // /go/<kind>/<token> (09/12/2026, functions/_golink.js): mail links that redirect to /api; same country rule as /api
+  return path.indexOf('/api/') === 0 || /^\/go\/[a-z]+\/[^/]+$/.test(path) || PUBLIC_PATHS.indexOf(path) >= 0;
 }
 function notFound() {
   return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...MUST_HAVE } });

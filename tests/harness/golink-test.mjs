@@ -6,6 +6,7 @@ import { editUrl } from './_build/_indedit.mjs';
 import { worksUrl, okUrl, sendUrl } from './_build/works.mjs';
 import { ctrUrl } from './_build/ctr-link.mjs';
 import { onRequest } from './_build/go-route.mjs';
+import { publicPath } from './_build/_middleware.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -26,5 +27,8 @@ const r2 = await onRequest({ request: req('POST'), params: { kind: 'edit', tok: 
 check('POST refused', r2.status === 405);
 const r3 = await onRequest({ request: req('GET'), params: { kind: 'nope', tok: T } });
 check('unknown kind: 404, no Location', r3.status === 404 && !r3.headers.get('Location'));
+// security review 09/12/2026: the site gate answered 404 to every path outside /api, so the route was never reached
+check('the site gate lets /go/<kind>/<token> through', publicPath('/go/edit/' + T) && publicPath('/go/works/' + T));
+check('...and nothing else under /go', !publicPath('/go/') && !publicPath('/go/edit') && !publicPath('/go/edit/a/b') && !publicPath('/gox/edit/a'));
 console.log('\ngolink-test: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
