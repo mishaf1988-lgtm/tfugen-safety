@@ -2483,6 +2483,8 @@ export function indBaseName(row) {
   return { day, base: day.split('-').reverse().join('-') + ' - ' + fileSafe(row.emp_name) + (idTail ? ' - ' + idTail : '') };
 }
 // The original signed form (PDF, or HTML when Microsoft made no PDF), read back from the induction folder; null if not there.
+// security review 09/12/2026: a short wait (4 reads at most before a rebuild) and no file far over what a mail can carry
+export const IND_ORIG_MS = 8000;
 export async function originalInduction(token, row) {
   const b = indBaseName(row);
   if (!b) return null;
@@ -2490,12 +2492,13 @@ export async function originalInduction(token, row) {
     const path = IND_ROOT + '/' + b.day.slice(0, 4) + '/' + b.base + ext;
     const seg = path.split('/').map(encodeURIComponent).join('/');
     try {
-      const r = await fetch(GRAPH_ROOT + seg + ':/content', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(PDF_MS_IND) });
+      const r = await fetch(GRAPH_ROOT + seg + ':/content', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(IND_ORIG_MS) });
       if (!r.ok) continue;
+      if (+(r.headers.get('content-length') || 0) > MAIL_ATTACH_MAX * 4) continue;
       const bytes = new Uint8Array(await r.arrayBuffer());
       if (bytes.length < 800) continue;
       if (ext === '.pdf' && !(bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46)) continue;
-      const u = await fetch(GRAPH_ROOT + seg + '?select=webUrl', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(PDF_MS_IND) }).then((x) => (x.ok ? x.json() : {})).catch(() => ({}));
+      const u = await fetch(GRAPH_ROOT + seg + '?select=webUrl', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(IND_ORIG_MS) }).then((x) => (x.ok ? x.json() : {})).catch(() => ({}));
       return { bytes, name: b.base + ext, url: u.webUrl || null };
     } catch (e) { /* the next shape, or a rebuild */ }
   }
@@ -2527,7 +2530,8 @@ export async function refileInduction(env, id, force) {
     let pre = null;
     try { const od = await accessToken(env); pre = od && od.token ? await originalInduction(od.token, row) : null; } catch (e) { pre = null; }
     const out = await fileInduction(env, t, row, sig, row.lang, undefined, [], kept.docs, dm ? +dm[1] : 0, kept.paths.length, pre);
-    const ok = !!(out.url && out.mailed);
+    // the original sent as is counts when mailed even if its link could not be read (security review 09/12/2026)
+    const ok = !!(out.mailed && (out.url || out.original));
     if (ok && kept.paths.length) await dropDocs(env, kept.paths);
     // no WhatsApp here: Michael pressed the button and sees the answer (retro 09/11/2026); a resend must not use up the hour.
     return { status: ok ? 200 : 502, body: { ok, url: out.url, mailed: out.mailed, docs: kept.docs.length, original: !!out.original, error: out.err } };
