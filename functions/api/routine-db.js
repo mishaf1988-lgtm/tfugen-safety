@@ -2512,8 +2512,14 @@ export function draftMadeLine(req, nowIso, file) {
   return Object.assign({ at: nowIso, to: mailSet(req.to), subject: String(req.subject || '').slice(0, 200), reply: !!req.reply_to }, file ? { file: String(file) } : {});
 }
 // The flow's report file: {"id": "<Graph message id>", ...}. Pure: the id, or '' for anything else.
+// 09/12/2026 (C93, Michael's run history: every run of flow 3 was green and wrote its file): the flow builds the file as
+// {"id":"@{draftId}","subject":"@{subject}"} by text, so a subject with a quote (\u05d4\u05de\u05d8"\u05e9, the Hebrew abbreviation mark typed as ")
+// is not JSON, and every such draft read as "flow 3 has not reported the id". When it does not parse, the id is taken only
+// from the very start of the file, where the flow writes it, before any subject text can come.
+export const DRAFT_DONE_HEAD = /^\{\s*"id"\s*:\s*"([A-Za-z0-9_=+\/-]{40,400})"\s*,/;
 export function draftDoneId(text) {
-  let j = null; try { j = JSON.parse(String(text || '').replace(/^\uFEFF/, '').trim()); } catch (e) { return ''; }
+  const t = String(text || '').replace(/^\uFEFF/, '').trim();
+  let j = null; try { j = JSON.parse(t); } catch (e) { const m = DRAFT_DONE_HEAD.exec(t); return m && MAIL_REQ_ID.test(m[1]) ? m[1] : ''; }
   const id = j && typeof j.id === 'string' ? j.id.trim() : '';
   return MAIL_REQ_ID.test(id) ? id : '';
 }
