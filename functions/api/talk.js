@@ -26,6 +26,7 @@
 // Not in MACHINE_PATHS: a person opens it, so the Israel-only rule applies.
 import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, ipBucket, sbFrom, SITE, SB_LIVE } from '../_shared.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
+import { goUrl } from '../_golink.js';
 import { hebrewName, hebrewText, heName, heText, plainQuotes } from '../_ai.js';
 import { accessToken, putFile, sendMailTo, trashFile } from '../_onedrive.js';
 import { LOGO_JPG } from '../_logo.js';
@@ -599,6 +600,8 @@ export function missMailHtml(talk, dept, list, url, noIdList) {
     + (url ? '<p>\u05d0\u05d9\u05da \u05d7\u05d5\u05ea\u05de\u05d9\u05dd: \u05e1\u05d5\u05e8\u05e7\u05d9\u05dd \u05d0\u05ea \u05d4-QR \u05e9\u05d1\u05db\u05e0\u05d9\u05e1\u05d4, \u05d0\u05d5 \u05e4\u05d5\u05ea\u05d7\u05d9\u05dd \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d1\u05d8\u05dc\u05e4\u05d5\u05df, \u05de\u05de\u05dc\u05d0\u05d9\u05dd \u05e9\u05dd, \u05ea"\u05d6 \u05d5\u05de\u05d7\u05dc\u05e7\u05d4 \u05d5\u05d7\u05d5\u05ea\u05de\u05d9\u05dd:<br><a href="' + esc(url) + '">' + esc(url) + '</a></p>' : '')
     + SITE.signature + '</div>';
 }
+// A link for a mail or a draft (09/12/2026): Microsoft drops mails holding /api/...?..., so the token goes in the path (/go/talk).
+export const talkMailUrl = (tok) => goUrl(APP_URL, 'talk', tok);
 export function talkUrl(tok, lang, g, tr) { return APP_URL + '/api/talk?k=' + encodeURIComponent(tok) + (lang && lang !== 'he' ? '&l=' + lang : '') + (g ? '&g=1' : '') + (tr ? '&t=1' : ''); }
 export function makeTalkToken(env, id, nowMs) { return makeLinkToken(env, PREFIX, id, TALK_TTL_DAYS, nowMs); }
 export function readTalkToken(env, tok, nowMs) { return readLinkToken(env, PREFIX, tok, nowMs); }
@@ -2343,7 +2346,7 @@ async function makeLink(env, request, ctx) {
     const test = b.test === true;
     if (test && !od.email) return jsonResp({ error: 'no connected account' }, 409, cors);
     const pt = await makePermToken(env, t.id, t.link_v || 0);
-    const url = pt ? talkUrl(pt) : null;
+    const url = pt ? talkMailUrl(pt) : null;
     const sent = [], skipped = [], failed = [];
     for (const p of plan) {
       if (!test && !p.to.length) { skipped.push({ dept: p.dept, why: 'no recipient' }); continue; }

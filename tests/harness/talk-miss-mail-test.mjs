@@ -88,7 +88,7 @@ w.mails = [];
 r = await post({ op: 'missMail', id: 'an1' }, 'good');
 const to = w.mails.map((x) => x.message.toRecipients.map((y) => y.emailAddress.address).join());
 check('send: to each department\'s managers, with the copy row; a department with no manager is skipped', r.st === 200 && r.j.sent.map((x) => x.dept).join() === 'ייצור טוגנים,מעבדות' && r.j.skipped.map((x) => x.dept).join() === 'חומר גלם' && to.join('|') === 'prod@tapugan.co.il|Moran@tapugan.co.il' && w.mails.every((x) => x.message.ccRecipients.map((y) => y.emailAddress.address).join() === 'sviva@tapugan.co.il'), { j: r.j, to });
-check('...not kept in Sent Items, the names and a working link in the body', w.mails.every((x) => x.saveToSentItems === false) && /אחמד[\s\S]*בוריס/.test(w.mails[0].message.body.content) && /\/api\/talk\?k=/.test(w.mails[0].message.body.content));
+check('...not kept in Sent Items, the names and a /go/talk link in the body (Microsoft drops /api?...)', w.mails.every((x) => x.saveToSentItems === false) && /אחמד[\s\S]*בוריס/.test(w.mails[0].message.body.content) && /\/go\/talk\/[^"?]+/.test(w.mails[0].message.body.content) && !/\/api\/talk\?k=/.test(w.mails[0].message.body.content));
 r = await post({ op: 'missMail', id: 'an1', depts: ['מעבדות'], preview: true }, 'good');
 check('depts: only the ones asked for', r.j.plan.map((p) => p.dept).join() === 'מעבדות', r.j.plan);
 w.mails = [];
