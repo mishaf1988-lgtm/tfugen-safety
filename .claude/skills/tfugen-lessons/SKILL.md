@@ -85,7 +85,7 @@ description: Use for every task in the tfugen-safety repo, alongside tfugen-lean
 מה קרה: PR אחרי 31 commits, עוגנים ישנים, "ממצא" סגור.
 הכלל: `fetch` + `reset` לפני עריכה; `grep` ב-STATUS לפני ממצא ובקוד לפני "פתוח"; משימה מ-handoff וכל שאלה למיכאל: `grep` ב-DECISIONS קודם.
 נאכף: `fresh-main.py`; handoff אחד: `handoff-root-test.py`; פריט לשיחה: `claim.sh`; שאלה שהוכרעה: `live-check.py`.
-חזר: 17 (09/12: dev-fire בנה #3396 במקביל ל-#3397 על אותן טיוטות, `--files` רק אחרי הקוד; `claim.sh --files` מיד כשיודעים את הקובץ. 07/12: `claim.sh dev-dev-<id>`, PR כפול. 01/12: שני op לאותו צורך משתי שיחות; לפני op: `claim.sh --files`. 28/11: שאלון שהוכרע ב-DECISIONS 22/10. לפני: 17/11, 27/10). לפני קוד מ-handoff: `get_session` על כותבת ה-handoff, פעילה = `send_message`; תפיסה במספר ה-BACKLOG; `list_migrations` לפני "קיים".
+חזר: 17 (09/12: #3396 כפול ל-#3397. 07/12: `claim.sh dev-dev-<id>`, PR כפול. 01/12: שני op לאותו צורך משתי שיחות; לפני op: `claim.sh --files`. 28/11: שאלון שהוכרע ב-DECISIONS 22/10. לפני: 17/11). לפני קוד מ-handoff: `get_session` על כותבת ה-handoff, פעילה = `send_message`; תפיסה במספר ה-BACKLOG; `list_migrations` לפני "קיים".
 
 ## לפני טענה או ממצא
 
