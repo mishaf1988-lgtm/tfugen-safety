@@ -2,6 +2,7 @@
 // is one line in Michael's morning update (agent_log for_michael), fixed words only, the same kind once in 20 hours,
 // and the five places call it on failure.
 import fs from 'node:fs';
+import { RESERVED_AGENTS } from './_build/routine-db.mjs';
 import { sendFailAdd, sendFailLine, SEND_FAIL_TEXT, SEND_FAIL_AGENT } from './_build/_sendfail.mjs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -9,6 +10,7 @@ const NOW = '2026-12-09T08:00:00.000Z';
 const KINDS = ['talk-lock', 'trustee-lock', 'code-change', 'close-hazard', 'close-reply'];
 check('a text for each of the five kinds', KINDS.every((k) => typeof SEND_FAIL_TEXT[k] === 'string' && SEND_FAIL_TEXT[k].length > 20));
 check('...keyboard characters only, no long dash, no Latin letters (Michael reads them)', KINDS.every((k) => !/[–—«»“”]/.test(SEND_FAIL_TEXT[k]) && !/[A-Za-z]/.test(SEND_FAIL_TEXT[k])));
+check('the agent name of the server lines is reserved against a Routine report (review of PR 3386)', RESERVED_AGENTS.includes(SEND_FAIL_AGENT), RESERVED_AGENTS);
 const a = sendFailAdd([], 'code-change', NOW);
 const e = a && a[a.length - 1];
 check('the line: agent server-mail, ok true (no fault for the developer), for_michael with the fixed text', e && e.agent === SEND_FAIL_AGENT && e.ok === true && e.for_michael === SEND_FAIL_TEXT['code-change'] && e.line === 'mail failed: code-change', e);
