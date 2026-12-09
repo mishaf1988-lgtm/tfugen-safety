@@ -61,7 +61,7 @@ console.log('\n1. the link and what changed (pure)');
   check('the token reads back to the row', (await readEditToken(ENV, t)).id === 'r1', await readEditToken(ENV, t));
   check('a token of another kind is refused', (await readEditToken(ENV, 'talk-link:v1:abc')).error, await readEditToken(ENV, 'talk-link:v1:abc'));
   check('expired after 14 days', (await readEditToken(ENV, t, Date.now() + 15 * 86400e3)).error === 'expired');
-  check('the URL opens op=edit on the same page as the induction', editUrl(t).startsWith('https://tapugan-safety.pages.dev/api/talk?op=edit&e='), editUrl(t));
+  check('the URL opens op=edit on the same page as the induction', editUrl(t).startsWith('https://tapugan-safety.pages.dev/go/edit/'), editUrl(t));
   const d = diffRow(ROW, { emp_name: ROW.emp_name, id_no: ROW.id_no, emp_no: '1234', dept: 'מעבדה', phone: '0521234567', job: 'מפעילת קו', agency: null });
   check('only the field that differs, with before and after', d.length === 1 && d[0].k === 'dept' && d[0].old === 'טוגנים' && d[0].new === 'מעבדה', d);
   check('null and empty text are the same (no false change)', diffRow({ agency: null }, { agency: '' }).length === 0);
@@ -124,7 +124,7 @@ console.log('\n3. a correction is saved, filed and mailed');
   check('the page says what changed and that the worker must sign the equipment again', src && src.txt.includes('מעבדה') && src.txt.includes('יש להחתים את העובד'), src && src.txt.slice(-400));
   const ml = w.mails[0] && w.mails[0].message, to = ml ? ml.toRecipients.map((x) => x.emailAddress.address) : [];
   check('one update mail, to Michael and HR only', w.mails.length === 1 && to.length === 2 && to.includes('sviva@tapugan.co.il') && to.includes(IND_HR), to);
-  check('the mail has the changes, the file link, and a fresh edit link', ml && ml.body.content.includes('מעבדה') && ml.body.content.includes('od.example') && ml.body.content.includes('op=edit') && ml.subject.includes('תיקון') && ml.attachments && ml.attachments[0], ml && ml.subject);
+  check('the mail has the changes, the file link, and a fresh edit link', ml && ml.body.content.includes('מעבדה') && ml.body.content.includes('od.example') && ml.body.content.includes('/go/edit/') && ml.subject.includes('תיקון') && ml.attachments && ml.attachments[0], ml && ml.subject);
   // security review 24/11/2026, finding 1: a resend of the signed form is built from what the worker signed
   const signed = asSigned({ ...ROW, ...p.b });
   check('asSigned undoes the correction: details and equipment as signed', signed.dept === 'טוגנים' && signed.phone === '0521234567' && signed.equip === null && signed.edits.length === 1, signed);
@@ -251,9 +251,9 @@ console.log('\n6. the induction mail itself carries the link');
   const sig = 'iVBORw0KGgo=';
   const out = await fileInduction(ENV, TALK, { ...ROW }, Buffer.from(sig, 'base64'), 'he', Date.parse('2026-11-24T09:00:00Z'), [], [], 0, 0);
   const html = (w.mails[0] && w.mails[0].message.body.content) || '';
-  const m = /href="([^"]*op=edit[^"]*)"/.exec(html);
+  const m = /href="([^"]*\/go\/edit\/[^"]*)"/.exec(html);
   check('a link to correct, no password and the 14 days said in words', out.mailed && m && html.includes('בלי סיסמה') && html.includes('14'), html.slice(-700));
-  const tok = m ? decodeURIComponent(m[1].replace(/&amp;/g, '&').split('e=')[1]) : '';
+  const tok = m ? decodeURIComponent(m[1].split('/go/edit/')[1]) : '';
   // read at the mail's own time (08/12/2026: read at the real clock it expired 14 days after the fixed 24/11 and the test went red)
   check('the link\'s token is the row\'s', (await readEditToken(ENV, tok, Date.parse('2026-11-24T10:00:00Z'))).id === 'r1', tok.slice(0, 30));
 }

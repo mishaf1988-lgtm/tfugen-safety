@@ -4,6 +4,7 @@
 // (by their bytes), closing from the phone (never with a lock open), the Friday's plant representative.
 // The 5-minute clock: Wednesday 18:00 the mail (only when works_mail_on), Thursday 12:00 the reminder, Sunday 08:00
 // permits not closed. Mocked network, nothing leaves.
+import { goTarget } from './_build/_golink.mjs';
 import { workerCount, onRequest, makeWorksToken, readWorksToken, fridayOf, CATS, S_PEND, S_CANCEL, S_REJ, S_CLOSED, EMP_LABEL, CHECK_MARK, GATE_MARK, NOTE_LINE, REJ_MARK, kindsIn, ctrKey, ctrIssue,
   parseSafety, buildSafety, OKD_MARK, assess, GAS_LIMITS, worksTick, worksTryMail, worksApproveMail, worksMailNow, permitRun, TRY_PREFIX, mailHtml, mailList, MAIL_SUBJECT, submitText, remindText, openText, MAX_ROWS, DEPTS, fileType, closeCheck, mailDeps, makeOkToken, readOkToken, OK_PREFIX, S_OK, APPROVE_SUBJECT, OKN_MARK, DECIDE_SUBJECT,
   PERMIT_MARK, PERMIT_ERR, PERMIT_TO, PERMIT_SUBJECT, permitHtml, worksPermit, makeSendToken, readSendToken, SEND_PREFIX, askText, ASK_SUBJECT, subNoteSend, waTold, subDue, clashFlags, placeKey, rowToWork } from './_build/works.mjs';
@@ -223,9 +224,9 @@ console.log('\n5h. a send kept for Sunday is not "told" (retro 08/11/2026)');
 
 console.log('\n5b. approval from the mail (Michael 05/11/2026: "a mail with approve buttons")');
 { const am = db.mails.filter((x) => x.subj === APPROVE_SUBJECT(FRI, false));
-  check('one approval mail, to the connected mailbox only, both works, a button each', am.length === 1 && am[0].to.join() === 'owner@tapugan.co.il' && !am[0].cc.length && (am[0].html.match(/\/api\/works\?a=/g) || []).length === 2 && am[0].html.includes('נגב אקולוגיה'), am.map((x) => x.subj));
+  check('one approval mail, to the connected mailbox only, both works, a button each', am.length === 1 && am[0].to.join() === 'owner@tapugan.co.il' && !am[0].cc.length && (am[0].html.match(/\/go\/ok\//g) || []).length === 2 && am[0].html.includes('נגב אקולוגיה'), am.map((x) => x.subj));
   check('the mail shows the red flag and the "missing before approval" line, right-to-left', /פג ב-01\/10\/2026/.test(am[0].html) && /חסרה בדיקת גזים/.test(am[0].html) && /^<div dir="rtl" style="direction:rtl;text-align:right;/.test(am[0].html));
-  const toks = [...am[0].html.matchAll(/\/api\/works\?a=([^"&]+)/g)].map((x) => decodeURIComponent(x[1]));
+  const toks = [...am[0].html.matchAll(/\/go\/ok\/([^"&]+)/g)].map((x) => decodeURIComponent(x[1]));
   check('each button is a token for its own row, with its own prefix', (await readOkToken(ENV, toks[0], NOW)).id === 'wk-2026-11-06-1' && (await readOkToken(ENV, toks[1], NOW)).id === 'wk-2026-11-06-2');
   check('the weekly-list token is refused as an approval token, and an approval token is no list link', (await readOkToken(ENV, tok, NOW)).error && (await readWorksToken(ENV, toks[0], NOW)).error);
   const forged = await makeLinkToken(ENV, OK_PREFIX, 'ctr26-1', 8, NOW);
@@ -243,7 +244,7 @@ console.log('\n5b. approval from the mail (Michael 05/11/2026: "a mail with appr
   r = await decide(toks[1], 'reject', 'חסרה בדיקת גזים, להשלים');
   check('a reject with a reason: rejected, the reason is first in safety for the link', r.st === 200 && db.ptw['wk-2026-11-06-2'].s === S_REJ && db.ptw['wk-2026-11-06-2'].safety.startsWith(REJ_MARK + 'חסרה בדיקת גזים, להשלים'), db.ptw['wk-2026-11-06-2'].s);
   { const m = db.mails.slice(nm0);
-    check('notes back to maintenance: one mail, a trial to Michael only while the weekly mail is off, the notes and the week link', m.length === 1 && m[0].to.join() === 'owner@tapugan.co.il' && m[0].subj.indexOf(TRY_PREFIX + 'לתיקון: ') === 0 && m[0].subj.includes('(יום שישי 06/11/2026)') && m[0].html.includes('חסרה בדיקת גזים, להשלים') && m[0].html.includes('/api/works?k=') && /^<div dir="rtl"/.test(m[0].html), m.map((x) => x.subj));
+    check('notes back to maintenance: one mail, a trial to Michael only while the weekly mail is off, the notes and the week link', m.length === 1 && m[0].to.join() === 'owner@tapugan.co.il' && m[0].subj.indexOf(TRY_PREFIX + 'לתיקון: ') === 0 && m[0].subj.includes('(יום שישי 06/11/2026)') && m[0].html.includes('חסרה בדיקת גזים, להשלים') && m[0].html.includes('/go/works/') && /^<div dir="rtl"/.test(m[0].html), m.map((x) => x.subj));
     check('...the page says where it went', r.h.includes('נשלח מייל ל: owner@tapugan.co.il')); }
   db.state.works_mail_on = 'true'; db.state.works_mail_to = JSON.stringify({ to: ['alina@tapugan.co.il'], cc: ['boss@tapugan.co.il'] });
   const np = db.patches.length;
@@ -454,8 +455,9 @@ NOW = Date.parse('2026-11-05T08:00:00Z'); resetDb();
 
 console.log('\n10. the copy-link op (app)');
 ap = await app({ op: 'link' }, 'good');
-check('a manager gets this week\'s link', ap.st === 200 && ap.j.friday === FRI && ap.j.url.startsWith(ORIGIN + '/api/works?k='), ap);
-check('...which opens the page', (await open(ap.j.url)).st === 200);
+check('a manager gets this week\'s link', ap.st === 200 && ap.j.friday === FRI && ap.j.url.startsWith(ORIGIN + '/go/works/'), ap);
+// 09/12/2026: the link is a /go link; the route sends the browser to the handler, opened here directly
+check('...which opens the page', (await open(ORIGIN + goTarget('works', decodeURIComponent(ap.j.url.split('/go/works/')[1])))).st === 200);
 check('a viewer is refused (403)', (await app({ op: 'link' }, 'viewer')).st === 403);
 check('no sign-in: 401', (await app({ op: 'link' })).st === 401);
 { const NOW0 = NOW; NOW = Date.parse('2026-11-07T08:00:00Z');  // Saturday: this week's link already points to the next Friday
@@ -477,8 +479,8 @@ db.state.works_mail_to = JSON.stringify({ to: ['coord@tapugan.co.il', 'maint1@ta
 db.state.works_mail_mode = 'auto';
 const t1 = await worksTick(ENV, WED18, deps);
 check('on: one mail, company addresses only, cc kept', t1.mail === true && db.mails.length === 1 && db.mails[0].to.length === 3 && db.mails[0].to.indexOf('evil@gmail.com') < 0 && db.mails[0].cc.join() === 'mgr@tapugan.co.il', [t1, db.mails[0] && db.mails[0].to]);
-check('the subject and the link for the coming Friday', db.mails[0].subj === MAIL_SUBJECT(FRI) && db.mails[0].subj.includes('06/11/2026') && db.mails[0].html.includes('/api/works?k='));
-const mtok = decodeURIComponent(/k=([^"&]+)/.exec(db.mails[0].html)[1]);
+check('the subject and the link for the coming Friday', db.mails[0].subj === MAIL_SUBJECT(FRI) && db.mails[0].subj.includes('06/11/2026') && db.mails[0].html.includes('/go/works/'));
+const mtok = decodeURIComponent(/\/go\/works\/([^"&]+)/.exec(db.mails[0].html)[1]);
 check('the mailed link is valid for that Friday', (await readWorksToken(ENV, mtok, WED18.getTime())).id === FRI);
 await worksTick(ENV, new Date(WED18.getTime() + 5 * 60000), deps);
 check('the next tick: no second mail', db.mails.length === 1);
@@ -502,7 +504,7 @@ db.ptw = { 'wk-2026-11-06-1': { id: 'wk-2026-11-06-1', desc: 'ריתוך בחד�
 const so = await worksTick(ENV, SUN8, deps);
 check('Sunday 08:00: one WhatsApp on the approved permit not closed (not the closed, not the pending), lock named, even with the mail off', so && so.open === 1 && db.wa.length === 1 && /שעוד לא נסגרו: 1/.test(waText(db.wa[0])) && /נעילה עוד פתוחה/.test(waText(db.wa[0])), [so, db.wa.map(waText)]);
 { // 06/12/2026 (Michael: the Sunday link opened the app, where nothing closes): the signed link of that Friday, valid on Sunday
-  const u = (/https:[^\s"]+\/api\/works\?k=[^\s"\\]+/.exec(waText(db.wa[0])) || [''])[0], k = decodeURIComponent(u.split('k=')[1] || '');
+  const u = (/https:[^\s"]+\/go\/works\/[^\s"\\]+/.exec(waText(db.wa[0])) || [''])[0], k = decodeURIComponent(u.split('/go/works/')[1] || '');
   const t = await readWorksToken(ENV, k, SUN8.getTime() + 5 * 86400000), t2 = await readWorksToken(ENV, k, SUN8.getTime() + 7 * 86400000);
   check('Sunday: the message carries the signed link of last Friday (not the app screen), open through Friday, closed the Sunday after (counted from that Friday)', !!u && t.id === '2026-11-06' && t2.error === 'expired' && !/#ptw/.test(waText(db.wa[0])), [u, t, t2]); }
 await worksTick(ENV, new Date(SUN8.getTime() + 5 * 60000), deps);
@@ -517,10 +519,10 @@ console.log('\n11b. reminder and approval (05/11/2026, Michael: "a reminder that
   const a = await worksTick(ENV, WED18, mailDeps);
   check('no works_mail_mode (the default): Wednesday 18:00 sends no mail to maintenance, one WhatsApp to Michael', a && a.ask === true && a.wa === true && !db.mails.length && db.wa.length === 1 && db.state.works_mail_last === undefined, [a, db.mails.length, db.wa.length]);
   const wt = waText(db.wa[0]);
-  check('...the WhatsApp names the Friday, the recipients, and a send link', /06\/11\/2026/.test(wt) && /alina, nahum, owner/.test(wt) && /\/api\/works\?s=/.test(wt), wt);
+  check('...the WhatsApp names the Friday, the recipients, and a send link', /06\/11\/2026/.test(wt) && /alina, nahum, owner/.test(wt) && /\/go\/send\//.test(wt), wt);
   await worksTick(ENV, new Date(WED18.getTime() + 5 * 60000), mailDeps);
   check('...once per Friday', db.wa.length === 1 && db.state.works_ask_last === FRI);
-  const stok = decodeURIComponent(/\?s=([A-Za-z0-9._%-]+)/.exec(wt)[1]);
+  const stok = decodeURIComponent(/\/go\/send\/([A-Za-z0-9._%-]+)/.exec(wt)[1]);
   check('the send token has its own prefix: not a works link, not an approval link', (await readSendToken(ENV, stok, NOW)).id === FRI && (await readWorksToken(ENV, stok, NOW)).error && (await readOkToken(ENV, stok, NOW)).error);
   const wtok = await makeWorksToken(ENV, FRI, NOW);
   const g = await open(URL0 + '?s=' + encodeURIComponent(stok));
@@ -536,7 +538,7 @@ console.log('\n11b. reminder and approval (05/11/2026, Michael: "a reminder that
   delete db.state.works_mail_last;
   const ok = await post([['op', 'send'], ['s', stok]], { noWeek: true });
   check('the weekly mail to maintenance is kept in Sent Items (05/11/2026, "for the record"); the ask to Michael is not', db.mails[0] && db.mails[0].save === true);
-  check('the POST (Michael approves): one mail to the list from the database, the link inside, the Friday stamped', ok.st === 200 && db.mails.length === 1 && db.mails[0].to.join() === 'alina@tapugan.co.il,nahum@tapugan.co.il' && db.mails[0].cc.join() === 'owner@tapugan.co.il' && db.mails[0].subj === MAIL_SUBJECT(FRI) && db.mails[0].html.includes('/api/works?k=') && db.state.works_mail_last === FRI, [ok.st, db.mails[0] && db.mails[0].to]);
+  check('the POST (Michael approves): one mail to the list from the database, the link inside, the Friday stamped', ok.st === 200 && db.mails.length === 1 && db.mails[0].to.join() === 'alina@tapugan.co.il,nahum@tapugan.co.il' && db.mails[0].cc.join() === 'owner@tapugan.co.il' && db.mails[0].subj === MAIL_SUBJECT(FRI) && db.mails[0].html.includes('/go/works/') && db.state.works_mail_last === FRI, [ok.st, db.mails[0] && db.mails[0].to]);
   const again = await post([['op', 'send'], ['s', stok]], { noWeek: true });
   check('a second click: "already sent", no second mail', again.st === 200 && db.mails.length === 1 && (await open(URL0 + '?s=' + encodeURIComponent(stok))).h.includes('כבר נשלח'));
   await worksTick(ENV, new Date(WED18.getTime() + 10 * 60000), mailDeps);
@@ -559,7 +561,7 @@ console.log('\n11b. reminder and approval (05/11/2026, Michael: "a reminder that
   resetDb(); db.state.works_mail_on = 'true'; db.state.works_mail_to = JSON.stringify({ to: ['alina@tapugan.co.il'], cc: [] });
   const noWa = Object.assign({}, ENV); delete noWa.META_ACCESS_TOKEN;
   const b = await worksTick(noWa, WED18, mailDeps);
-  check('WhatsApp not available: one mail to Michael\'s own mailbox only, with the send link; nothing to maintenance', b.ask && !b.wa && b.mailed && db.mails.length === 1 && db.mails[0].to.join() === 'owner@tapugan.co.il' && db.mails[0].subj === ASK_SUBJECT(FRI) && db.mails[0].html.includes('/api/works?s='), [b, db.mails[0] && db.mails[0].to]);
+  check('WhatsApp not available: one mail to Michael\'s own mailbox only, with the send link; nothing to maintenance', b.ask && !b.wa && b.mailed && db.mails.length === 1 && db.mails[0].to.join() === 'owner@tapugan.co.il' && db.mails[0].subj === ASK_SUBJECT(FRI) && db.mails[0].html.includes('/go/send/'), [b, db.mails[0] && db.mails[0].to]);
   check('...that mail to Michael himself is not kept in Sent Items', db.mails[0].save === false);
   // Thursday: no "nothing came" while the mail was not sent
   db.wa = []; db.mails = [];
@@ -605,7 +607,7 @@ console.log('\n13. the trial mail to Michael (05/11/2026)');
 { db.mails = []; const dm = { accessToken: async () => ({ token: 'gt', email: 'owner@tapugan.co.il' }), sendMailTo: deps.sendMailTo };
   db.state.works_mail_on = 'false';
   const r = await worksTryMail(ENV, THU12, dm);
-  check('the trial: one mail, to the connected account only, marked as a trial, the same link', r.ok && db.mails.length === 1 && db.mails[0].to.join() === 'owner@tapugan.co.il' && !db.mails[0].cc.length && db.mails[0].subj === TRY_PREFIX + MAIL_SUBJECT(FRI) && db.mails[0].html.includes('/api/works?k='), [r, db.mails[0]]);
+  check('the trial: one mail, to the connected account only, marked as a trial, the same link', r.ok && db.mails.length === 1 && db.mails[0].to.join() === 'owner@tapugan.co.il' && !db.mails[0].cc.length && db.mails[0].subj === TRY_PREFIX + MAIL_SUBJECT(FRI) && db.mails[0].html.includes('/go/works/'), [r, db.mails[0]]);
   check('...the weekly switch untouched (still off), no last-sent stamp', db.state.works_mail_on === 'false' && db.state.works_mail_last !== FRI, db.state);
   const r2 = await worksTryMail(ENV, THU12, { accessToken: async () => ({ token: 'gt' }), sendMailTo: deps.sendMailTo });
   check('no connected address: nothing sent', r2.ok === false && db.mails.length === 1, r2); }
@@ -616,7 +618,7 @@ console.log('\n13b. the weekly link now (05/11/2026)');
   check('mail off: nothing sent', off.ok === false && !db.mails.length, off);
   db.state.works_mail_on = 'true';
   const r = await worksMailNow(ENV, THU12, dm);
-  check('on: one mail to the list only (outside address dropped), no trial prefix, the link, the Friday stamped', r.ok && db.mails.length === 1 && db.mails[0].to.join() === 'alina@tapugan.co.il' && db.mails[0].subj === MAIL_SUBJECT(FRI) && db.mails[0].html.includes('/api/works?k=') && db.state.works_mail_last === FRI, [r, db.mails[0] && db.mails[0].subj]);
+  check('on: one mail to the list only (outside address dropped), no trial prefix, the link, the Friday stamped', r.ok && db.mails.length === 1 && db.mails[0].to.join() === 'alina@tapugan.co.il' && db.mails[0].subj === MAIL_SUBJECT(FRI) && db.mails[0].html.includes('/go/works/') && db.state.works_mail_last === FRI, [r, db.mails[0] && db.mails[0].subj]);
   const again = await worksMailNow(ENV, THU12, dm);
   check('a second time the same week: refused, nothing sent', again.ok === false && db.mails.length === 1, again);
   delete db.state.works_mail_on; delete db.state.works_mail_to; delete db.state.works_mail_last; }
@@ -625,7 +627,7 @@ console.log('\n14. the approval mail again, for works still pending (05/11/2026)
   db.ptw = {}; ['wk-' + FRI + '-1', 'wk-' + FRI + '-2', 'wk-' + FRI + '-3'].forEach((id, i) => { db.ptw[id] = { id, num: '', con: 'x', sup: 's', ph: '', wkr: '', area: 'a', dep: '', ds: FRI, de: FRI, ts: '', te: '', types: '', safety: '', desc: 'work ' + i, s: i === 2 ? S_OK : S_PEND }; });
   const pend = 2;
   const r = await worksApproveMail(ENV, THU12, dm);
-  check('one mail to Michael only, one approve button per pending work', r.ok && r.n === pend && pend > 0 && db.mails.length === 1 && db.mails[0].to.join() === 'owner@tapugan.co.il' && !db.mails[0].cc.length && db.mails[0].subj === APPROVE_SUBJECT(FRI, false) && (db.mails[0].html.match(/\/api\/works\?a=/g) || []).length === pend, [r, pend, db.mails[0] && db.mails[0].subj]);
+  check('one mail to Michael only, one approve button per pending work', r.ok && r.n === pend && pend > 0 && db.mails.length === 1 && db.mails[0].to.join() === 'owner@tapugan.co.il' && !db.mails[0].cc.length && db.mails[0].subj === APPROVE_SUBJECT(FRI, false) && (db.mails[0].html.match(/\/go\/ok\//g) || []).length === pend, [r, pend, db.mails[0] && db.mails[0].subj]);
   Object.values(db.ptw).forEach((x) => { if (x.s === S_PEND) x.s = S_OK; });
   const r2 = await worksApproveMail(ENV, THU12, dm);
   check('nothing pending: no mail', r2.ok && r2.n === 0 && db.mails.length === 1, r2); }

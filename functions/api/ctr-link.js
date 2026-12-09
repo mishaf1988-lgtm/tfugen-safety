@@ -33,6 +33,7 @@ import { KIND_CTR, CTR_PREFIX, CTR_STATE, CTR_INSTR, CTR_KIND_L, CTR_S_SENT, CTR
   instrText, canSend, CTR_TITLE, CTR_COMMIT, CTR_OK, CTR_SIGN_MAX, DESC_MAX } from '../_ctr.js';
 import { fillCtrForm, pickTemplate, FORM_DIR, FORM_MAX } from '../_ctrform.js';
 import { ctrAsk } from '../_ctrok.js';
+import { goUrl } from '../_golink.js';
 
 let SB = SB_LIVE; // set from env in onRequest (sbFrom)
 export const FETCH_MS = 15000;
@@ -91,7 +92,8 @@ export async function readCtrToken(env, tok, nowMs) {
   const p = parseCtrLinkId(r.id);
   return p ? Object.assign({ id: r.id }, p) : { error: 'bad' };
 }
-export const ctrUrl = (tok) => SITE.appUrl + '/api/ctr-link?k=' + encodeURIComponent(tok);
+// 09/12/2026: through /go (functions/go/[kind]/[tok].js): Microsoft drops a mail with a link to /api/...?...
+export const ctrUrl = (tok) => goUrl(SITE.appUrl, 'ctr', tok);
 
 // ---- routine-db op ctr_link ----
 // Pure. b = the op body; today = YYYY-MM-DD (Israel). {v: {kind, ins, ds, de, company}} or {error}.

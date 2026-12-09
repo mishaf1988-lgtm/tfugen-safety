@@ -144,7 +144,7 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   const e5 = ent('cabc1234');
   check('the request is open again with the reason and what was typed', e5.status === 'sent' && e5.rej === 'חסר רישיון חשמלאי' && e5.files === null && e5.at === null && e5.cnum === '515151515', e5);
   check('one draft to the contractor, with the reason and a working link', drafts.length === 1 && drafts[0].to === 'dani@example.com' && drafts[0].agent === 'ctr-link' && drafts[0].body.indexOf('חסר רישיון חשמלאי') >= 0, drafts);
-  const link = (/https:\/\/\S+ctr-link\?k=(\S+)/.exec(drafts[0].body) || [])[1];
+  const link = (/https:\/\/\S+\/go\/ctr\/(\S+)/.exec(drafts[0].body) || [])[1];
   const tok = link ? await readCtrToken(ENV, decodeURIComponent(link), NOW + 864e5) : { error: 'none' };
   check('the fresh link reads as the same request', tok.rid === 'cabc1234', tok);
   check('Michael is told the draft waits for him', /טיוטה/.test(r.text) && !BAD.test(r.text), r.text);
@@ -155,7 +155,7 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   check('a second reason finds nothing waiting', /כבר לא נמצאת/.test(r.text));
   reset(); put([filled({ email: 'not-an-email', status: CTR_S_REJ, rej_at: new Date(NOW).toISOString() })]);
   r = await fastCtrReason(ENV, { id: 'cabc1234', text: 'חסר ביטוח' }, NOW, { draft: async () => ({ ok: true }) });
-  check('no valid mail: the link is given to Michael to forward', /ctr-link\?k=/.test(r.text) && /אין מייל/.test(r.text), r.text);
+  check('no valid mail: the link is given to Michael to forward', /\/go\/ctr\//.test(r.text) && /אין מייל/.test(r.text), r.text);
   reset(); put([filled({ status: CTR_S_REJ, rej_at: new Date(NOW - 30 * 3600e3).toISOString() })]);
   check('a reason after a day is not taken', /כבר לא נמצאת/.test((await fastCtrReason(ENV, { id: 'cabc1234', text: 'חסר' }, NOW, {})).text));
 
@@ -165,7 +165,7 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   check('the reason question carries the test button', JSON.stringify(r.choices) === JSON.stringify([CTR_TEST_CHOICE]) && !BAD.test(r.text), r);
   const td = [];
   r = await fastCtrReason(ENV, { id: 'cabc1234', text: 'זו היתר הבדיקה. זה עדיין לא מה שהקבלן שלח. זה רק ניסיון. סיימנו עם הניסיונות.' }, NOW, { draft: async (b) => { td.push(b); return { ok: true }; } });
-  check('a test reason: closed, no draft, no register', td.length === 0 && ent('cabc1234').status === 'closed' && ent('cabc1234').closed === 'test' && db.ctr.length === 0 && r.ref === 'ctr-test' && !/ctr-link\?k=/.test(r.text), { r, e: ent('cabc1234') });
+  check('a test reason: closed, no draft, no register', td.length === 0 && ent('cabc1234').status === 'closed' && ent('cabc1234').closed === 'test' && db.ctr.length === 0 && r.ref === 'ctr-test' && !/\/go\/ctr\//.test(r.text), { r, e: ent('cabc1234') });
   check('the closed request takes no send', !canSend(ent('cabc1234'), NOW));
   reset(); put([filled({ status: CTR_S_REJ, rej_at: new Date(NOW).toISOString() })]);
   r = await fastCtrReason(ENV, { id: 'cabc1234', text: CTR_TEST_CHOICE, test: true }, NOW, { draft: async (b) => { td.push(b); return { ok: true }; } });
@@ -195,7 +195,7 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   reset(); put([filled({ status: CTR_S_OK, reg: 'ctr26-9', ins: true })]); db.ctr = [{ id: 'ctr26-9', n: 'אלקטרו', ty: 'קבוע: עבודות חשמל', e: addD(today, 20), s: 'פעיל' }];
   mo = await ctrMorning(WA, new Date(NOW));
   const renewMsg = db.meta.map((x) => JSON.stringify(x)).join(' ');
-  check('30 days before: a new link to forward, with insurance as before', mo.renew === 1 && db.talks.length === 1 && /ctr-link\?k=/.test(renewMsg) && JSON.parse(db.state[CTR_STATE].value)[0].ins === true, mo);
+  check('30 days before: a new link to forward, with insurance as before', mo.renew === 1 && db.talks.length === 1 && /\/go\/ctr\//.test(renewMsg) && JSON.parse(db.state[CTR_STATE].value)[0].ins === true, mo);
   check('it is marked for that date', JSON.parse(db.state[CTR_RENEW_KEY].value)['ctr26-9'] === addD(today, 20));
   mo = await ctrMorning(WA, new Date(NOW + 864e5));
   check('the next morning: no second link', mo.renew === 0 && db.talks.length === 1, mo);

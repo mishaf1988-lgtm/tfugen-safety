@@ -7,6 +7,7 @@
 // edit form. The handlers (code gate, save, filing) are in api/talk.js (op=edit), next to the induction they correct.
 import { makeLinkToken, readLinkToken } from './_closelink.js';
 import { SITE } from './_shared.js';
+import { goUrl } from './_golink.js';
 import { LOGO_JPG } from './_logo.js';
 
 export const EDIT_PREFIX = 'ind-edit:v1:';
@@ -15,7 +16,8 @@ export const EDIT_TTL_DAYS = 14;
 export const EDIT_MAX = 10;
 export const makeEditToken = (env, rowId, nowMs) => makeLinkToken(env, EDIT_PREFIX, rowId, EDIT_TTL_DAYS, nowMs);
 export const readEditToken = (env, tok, nowMs) => readLinkToken(env, EDIT_PREFIX, tok, nowMs);
-export const editUrl = (tok) => SITE.appUrl + '/api/talk?op=edit&e=' + encodeURIComponent(tok);
+// 09/12/2026: through /go (functions/go/[kind]/[tok].js): Microsoft drops a mail with a link to /api/...?...
+export const editUrl = (tok) => goUrl(SITE.appUrl, 'edit', tok);
 
 export const EDIT_LABELS = { emp_name: '\u05e9\u05dd', id_no: "\u05de\u05e1' \u05ea.\u05d6.", emp_no: '\u05de\u05e1\u05e4\u05e8 \u05e2\u05d5\u05d1\u05d3', dept: '\u05de\u05d7\u05dc\u05e7\u05d4', phone: '\u05d8\u05dc\u05e4\u05d5\u05df', job: '\u05ea\u05e4\u05e7\u05d9\u05d3', agency: '\u05d7\u05d1\u05e8\u05ea \u05db\u05d5\u05d7 \u05d0\u05d3\u05dd' };
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
