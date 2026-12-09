@@ -29,6 +29,10 @@ def strip(text):
     text = re.sub(r"https?://\S+", " ", text)
     text = re.sub(r"\S*[/\\]\S*", " ", text)          # paths
     text = re.sub(r"\S+\.(js|mjs|py|md|html|json|sql|yml)\b", " ", text)
+    # identifiers written without backticks (09/12/2026, false positive twice): hook-coverage,
+    # domain_load, hebrew-reply-test, isoFlowRoots. A real English sentence has none of these.
+    text = re.sub(r"\b[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)+\b", " ", text)
+    text = re.sub(r"\b[a-z]+[A-Z][A-Za-z0-9]*\b", " ", text)
     return text
 
 

@@ -67,6 +67,12 @@ LONG_HE = "בוצע ומוזג. " + "בטופס ביקורת פנים חדשה �
 r = run([user("x"), asst("Reading the handoff: next up is the small change, then the plans."), tool_use(), tool_result(), asst(LONG_HE)])
 check("a short English progress line is blocked even when a long Hebrew summary follows", r and r.get("decision") == "block", r)
 
+names = ("עדכנתי את hebrew-reply ואת domain_load וגם cost-meter ו-hook-coverage, והוספתי בדיקה ל-isoFlowRoots ול-lessons-gate "
+         "בלי לגעת ב-questionnaire-gate או ב-supervisor. ראו hebrew-reply-test, paste-guard, action-complete, live-note, second-brain, "
+         "cost-meter, domain_load, merge-gate, push-gate, rule7-gate, guard-sql, fresh-main.")
+r = run([user("x"), asst(names)])
+check("Hebrew with file and hook names without backticks passes (09/12/2026 false positive)", r is None, r)
+
 r = run([user("x"), asst(EN)], active=True)
 check("stop_hook_active: never blocks twice in a row", r is None, r)
 
