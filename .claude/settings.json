@@ -253,6 +253,15 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/claim-release-on-merge.py"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/cost-meter.py"
+          }
+        ]
       }
     ],
     "Stop": [
