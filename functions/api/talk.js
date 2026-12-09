@@ -31,6 +31,7 @@ import { accessToken, putFile, sendMailTo, trashFile } from '../_onedrive.js';
 import { LOGO_JPG } from '../_logo.js';
 import { ownerWa, sendToOwner, ownerWindowOpen, keyboardText, waOneLine } from '../_wa.js';
 import { stateCas } from '../_cas.js';
+import { indArriveQueue, indArrivalStep } from '../_indarrive.js';
 import { agentEntry, trimLog } from './routine-db.js';
 import { makeEditToken, readEditToken, editUrl, EDIT_MAX, diffRow, editEntry, asSigned, correctionHtml, updateMailHtml, editLinkHtml, editFormHtml } from '../_indedit.js';
 import { readRecipients } from './hazard-report.js';
@@ -1081,6 +1082,8 @@ export async function equipAlert(env, text, ref, nowMs, opts) {
     return sent;
   } catch (e) { return null; }
 }
+// 09/12/2026: did the induction mail reach Michael's inbox (functions/_indarrive.js); the alert goes through equipAlert (kind fault)
+export const inductionArrivalStep = (env, nowMs, deps) => indArrivalStep(env, nowMs, Object.assign({ alert: equipAlert }, deps || {}));
 export async function fileInduction(env, talk, row, sig, lang, nowMs, answers, docs, dropped, kept) {
   const out = { pdf: false, url: null, mailed: false, attached: false, err: null, name: null };
   const note = dropped > 0 ? dropped + ' \u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05d0 \u05e0\u05db\u05e0\u05e1\u05d5 \u05dc\u05d8\u05d5\u05e4\u05e1 (\u05d2\u05d3\u05d5\u05dc\u05d9\u05dd \u05de\u05d3\u05d9)' : null;
@@ -1123,11 +1126,14 @@ export async function fileInduction(env, talk, row, sig, lang, nowMs, answers, d
       + (out.url ? '<p>\u05ea\u05d5\u05d9\u05e7 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4: <a href="' + esc(out.url) + '">' + esc(name) + '</a></p>' : '')
       + (editTok ? editLinkHtml(editUrl(editTok)) : '')
       + '<p style="color:#666;font-size:12px">\u05e0\u05e9\u05dc\u05d7 \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05ea \u05de\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d9\u05ea \u05e0\u05d9\u05d4\u05d5\u05dc \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05e9\u05dc ' + SITE.company + '.</p>' + SITE.signature + '</div>';
-    await sendMailTo(od.token, to, [], '\u05d8\u05d5\u05e4\u05e1 \u05e7\u05dc\u05d9\u05d8\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d7\u05ea\u05d5\u05dd: ' + (row.emp_name || '') + ', ' + fdate(day), mail,
+    const subj = '\u05d8\u05d5\u05e4\u05e1 \u05e7\u05dc\u05d9\u05d8\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d7\u05ea\u05d5\u05dd: ' + (row.emp_name || '') + ', ' + fdate(day);
+    await sendMailTo(od.token, to, [], subj, mail,
       // A form with many photos can pass what a mail carries: then the link above only.
       bytes.length <= MAIL_ATTACH_MAX ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name, contentType: type, contentBytes: b64(bytes) }] : []);
     out.mailed = true;
     out.attached = bytes.length <= MAIL_ATTACH_MAX;
+    // 09/12/2026: a 202 from Graph is not a mail in the inbox; the watch checks that it arrived (indArrivalStep)
+    await indArriveQueue(env, { id: row.id, subject: subj, at: new Date(nowMs || Date.now()).toISOString(), name: row.emp_name || '', url: out.url }).catch(() => null);
   } catch (e) { out.err = String((e && e.message) || e).substring(0, 200); }
   // Step 3, shown next to the signature in "who signed": filed, mailed, or why not.
   const keptNote = kept > 0 && !(out.url && out.mailed) ? kept + ' ' + DOCS_KEPT_NOTE : null;

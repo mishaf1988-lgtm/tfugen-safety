@@ -113,7 +113,8 @@ const INLINE = [
   ['api/hazard-report.js', "const html = test ? '<div dir=\"rtl\"", 'await sendMailTo(token, to, cc, (test', false, 'test banner (to Michael), body = buildStatus (rendered above)'],
   ['api/hazard-report.js', "const html = test ? '<div dir=\"rtl\"", 'await sendMailTo(token, to, cc, subject', false, 'test banner (to Michael), body = buildReport (rendered above)'],
   ['api/talk.js', "const html = (test ? '<div dir=\"rtl\"", 'await sendMailTo(od.token, test ? [od.email]', false, 'test banner, body = missMailHtml (rendered above)'],
-  ['api/talk.js', "const mail = '<div dir=\"rtl\"", "await sendMailTo(od.token, to, [], '\\u05d8\\u05d5\\u05e4\\u05e1 \\u05e7\\u05dc\\u05d9\\u05d8\\u05ea", true, 'induction form: Michael + HR'],
+  // 09/12/2026: the subject is a const (subj) so the arrival check queues the exact subject sent (_indarrive.js)
+  ['api/talk.js', "const mail = '<div dir=\"rtl\"", "await sendMailTo(od.token, to, [], subj, mail,", true, 'induction form: Michael + HR'],
   ['api/talk.js', "const mail = '<div dir=\"rtl\"", "await sendMailTo(od.token, to, [], '\\u05d8\\u05d5\\u05e4\\u05e1 08.01", true, 'form 08.01: Michael + quality cc'],
   ['api/talk.js', "const html = '<div dir=\"rtl\"", "await d.sendMailTo(od.token, [od.email], [], '\\u05e7\\u05d1\\u05dc\\u05df '", false, 'a contractor worker signed: Michael only (15/11/2026)'],
   ['api/trustee-notify.js', "const html = '<div dir=\"rtl\"", 'await within(sendMail(token, to, subject, html)', false, 'trustee alert to Michael'],
