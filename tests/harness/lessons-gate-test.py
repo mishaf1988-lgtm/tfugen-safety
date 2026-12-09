@@ -232,5 +232,10 @@ ok, why = gate.check("docs", _b, ["DECISIONS.md"])
 check("a line added to an existing decision needs no card", ok, why)
 gate.file_diff = _fd2
 
+# 09/12/2026 (from Freehand): a PR that touches a guard, a gate or the hook list says so
+check('a guard file changed without the line: blocked', not gate.check('Guard: ncr', R, ['.claude/hooks/guard-sql.py'])[0])
+check('...settings.json too', not gate.check('cost meter', R, ['.claude/settings.json', '.claude/hooks/cost-meter.py'])[0])
+check('...with the line: ok', gate.check('Guard: ncr', R + 'הגנה שונתה: נוספה בדיקה, שום חסימה לא נחלשה\n', ['.claude/hooks/guard-sql.py'])[0])
+check('...a hook that is not a guard: no line needed', gate.check('Meter', R, ['.claude/hooks/cost-meter.py'])[0])
 print('%d passed, %d failed' % (passed, failed))
 sys.exit(1 if failed else 0)

@@ -220,6 +220,15 @@ def adds_decision(files):
     return bool(d and re.search(r"^\+##+ ", d, re.M))
 
 
+# 09/12/2026 (Michael, from Microsoft's Freehand: "do it: guards the repository cannot weaken"): Freehand reads its
+# hooks only from the person's own config, never from a repository. Ours live in the repository, so a PR that touches
+# a guard, a gate or the hook list says what changed and that nothing got weaker: 'הגנה שונתה: <what, and why it is
+# not weaker>'. Which hooks must stay in settings.json is checked by hook-coverage.py (REQUIRED).
+GUARD = re.compile(r"^\s*(guard-changed|\u05d4\u05d2\u05e0\u05d4 \u05e9\u05d5\u05e0\u05ea\u05d4)\s*:\s*(\S.{9,})$", re.I | re.M)
+GUARD_FILES = (".claude/settings.json", ".claude/hooks/guard-", ".claude/hooks/merge-gate.py", ".claude/hooks/push-gate.py",
+               ".claude/hooks/pr-gate.py", ".github/scripts/lessons-gate.py", ".github/scripts/hook-coverage.py", ".github/workflows/")
+
+
 def _walk(title, body, files):
     # 21/11/2026 (Michael in the questionnaire: "do it: all the requirements at once"): yields every missing line, in the
     # order check() used to return them, and at the end ('ok', why) when nothing is missing. check() gives the first one,
@@ -269,6 +278,10 @@ def _walk(title, body, files):
         yield ("this PR adds a decision to DECISIONS.md. Add its action card to project-files/action-cards.md (when, what to "
                        "remember, source; then python3 tools/action-cards.py --write), or a line '\u05db\u05e8\u05d8\u05d9\u05e1: \u05d0\u05d9\u05df (<why>)' "
                        "(Michael 25/11/2026, action cards).")
+    gf = [f for f in files if f.startswith(GUARD_FILES)]
+    if gf and not GUARD.search(body or ""):
+        yield ("this PR changes a guard, a gate or the hook list (%s). Add one line '\u05d4\u05d2\u05e0\u05d4 \u05e9\u05d5\u05e0\u05ea\u05d4: "
+                       "<what changed, and why no protection got weaker>' (Michael 09/12/2026, from Freehand)." % ", ".join(gf))
     ct = changed_tests(files)
     if ct:
         m = TEST_CHANGED.search(body or "")
