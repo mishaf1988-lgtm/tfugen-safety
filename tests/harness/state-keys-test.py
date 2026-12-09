@@ -75,6 +75,7 @@ DYNAMIC = {
     ('functions/api/talk.js', 'KEY'): ['induction_equip_alert', 'talk_0801_alert_*'],
     # the deferred mail of a digital form 08.01, one note per training (talk.js f0801Queue / digital0801MailStep, 02/12/2026)
     ('functions/api/talk.js', 'f0801MailKey(talk.id)'): ['talk_0801_mail_*'],
+    ('functions/api/talk.js', 'f0801MailKey(talkId)'): ['talk_0801_mail_*'],  # f0801Settle: a mail at once settles the waiting note (09/12/2026)
     ('functions/api/talk.js', 'key'): ['talk_0801_mail_*'],
     # runLeased(env, name): the lock and the "run again" mark of every leased job
     ('functions/_onedrive.js', 'lk'): ['*_lock'],
