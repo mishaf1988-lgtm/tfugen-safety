@@ -8,7 +8,7 @@
 // the action itself (the lock, the password, the closure) already happened.
 import { agentEntry, trimLog } from './api/routine-db.js';
 import { stateCas } from './_cas.js';
-import { sbFrom } from './_shared.js';
+import { sbFrom, tmo, SB_TIMEOUT_MS } from './_shared.js';
 
 export const SEND_FAIL_AGENT = 'server-mail', SEND_FAIL_GAP_MS = 20 * 3600e3;
 export const SEND_FAIL_TEXT = {
@@ -39,7 +39,7 @@ export async function sendFailLine(env, kind, nowIso) {
       const next = sendFailAdd(log, kind, nowIso || new Date().toISOString());
       if (!next) return null;
       return { value: JSON.stringify(next) };
-    });
+    }, () => tmo(SB_TIMEOUT_MS));  // a slow database must not hold the lock answer (security review 09/12/2026)
     return !!(r && r.written);
   } catch (e) { return false; }
 }
