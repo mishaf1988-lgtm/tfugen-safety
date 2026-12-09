@@ -1128,7 +1128,10 @@ export async function fileInduction(env, talk, row, sig, lang, nowMs, answers, d
     if (out.url) await mark({ doc_url: out.url, doc_err: note });
     }
     out.name = name;
-    const to = [od.email, IND_HR].filter((v, i, a) => v && a.indexOf(v) === i);
+    // 09/12/2026 (Michael: "send only to me, to check"): a test resend of the original goes to the connected account only
+    const ownerOnly = !!(pre && pre.ownerOnly && out.original);
+    const to = ownerOnly ? [od.email].filter(Boolean) : [od.email, IND_HR].filter((v, i, a) => v && a.indexOf(v) === i);
+    if (!to.length) throw new Error('no recipient');
     // 24/11/2026 (Michael): a link in the mail to add or correct (functions/_indedit.js); null without the link secret = no line
     const editTok = await makeEditToken(env, row.id, nowMs);
     const cell = (k, v) => '<tr><td style="padding:4px 10px;font-weight:bold">' + k + '</td><td style="padding:4px 10px">' + v + '</td></tr>';
@@ -1139,12 +1142,14 @@ export async function fileInduction(env, talk, row, sig, lang, nowMs, answers, d
       + (out.url ? '<p>\u05ea\u05d5\u05d9\u05e7 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4: <a href="' + esc(out.url) + '">' + esc(name) + '</a></p>' : '')
       + (editTok ? editLinkHtml(editUrl(editTok)) : '')
       + '<p style="color:#666;font-size:12px">\u05e0\u05e9\u05dc\u05d7 \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05ea \u05de\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d9\u05ea \u05e0\u05d9\u05d4\u05d5\u05dc \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05e9\u05dc ' + SITE.company + '.</p>' + SITE.signature + '</div>';
-    const subj = '\u05d8\u05d5\u05e4\u05e1 \u05e7\u05dc\u05d9\u05d8\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d7\u05ea\u05d5\u05dd: ' + (row.emp_name || '') + ', ' + fdate(day);
+    const subj = (ownerOnly ? '\u05d1\u05d3\u05d9\u05e7\u05d4 - ' : '') + '\u05d8\u05d5\u05e4\u05e1 \u05e7\u05dc\u05d9\u05d8\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d7\u05ea\u05d5\u05dd: ' + (row.emp_name || '') + ', ' + fdate(day);
     await sendMailTo(od.token, to, [], subj, mail,
       // A form with many photos can pass what a mail carries: then the link above only.
       bytes.length <= MAIL_ATTACH_MAX ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name, contentType: type, contentBytes: b64(bytes) }] : []);
     out.mailed = true;
     out.attached = bytes.length <= MAIL_ATTACH_MAX;
+    // a test to Michael: no arrival watch, and the row is not marked (below)
+    if (ownerOnly) return out;
     // 09/12/2026: a 202 from Graph is not a mail in the inbox; the watch checks that it arrived (indArrivalStep)
     await indArriveQueue(env, { id: row.id, subject: subj, at: new Date(nowMs || Date.now()).toISOString(), name: row.emp_name || '', url: out.url }).catch(() => null);
   } catch (e) { out.err = String((e && e.message) || e).substring(0, 200); }
@@ -2507,7 +2512,7 @@ export async function originalInduction(token, row) {
   }
   return null;
 }
-export async function refileInduction(env, id, force) {
+export async function refileInduction(env, id, force, ownerOnly) {
   SB = sbFrom(env);
     const rr = await fetch(SB + '/rest/v1/toolbox_reads?id=eq.' + encodeURIComponent(String(id || '')) + '&select=*', { headers: sbH(env) });
     const row0 = rr.ok ? ((await rr.json()) || [])[0] : null;
@@ -2520,7 +2525,7 @@ export async function refileInduction(env, id, force) {
     if (!t) return { status: 404, body: { error: 'not found' } };
     if (t.kind !== KIND_IND) return { status: 409, body: { error: 'not an induction' } };
     // A form already mailed is not sent again: a second click, or a stale screen, would mail HR twice.
-    if (row.mailed_at && !force) return { status: 409, body: { error: 'already sent', mailed_at: row.mailed_at } };
+    if (row.mailed_at && !force && !ownerOnly) return { status: 409, body: { error: 'already sent', mailed_at: row.mailed_at } };
     // At most one resend an hour (security review 24/11/2026, improvement; Michael: "build both"): every send mails the form with the ID and phone
     if (row0.mailed_at && Date.now() - Date.parse(row0.mailed_at) < 3600e3) return { status: 429, body: { error: 'sent less than an hour ago', mailed_at: row0.mailed_at } };
     const sig = row.sig_url ? await storageU8(env, row.sig_url) : null;
@@ -2532,6 +2537,12 @@ export async function refileInduction(env, id, force) {
     // 09/12/2026: the form filed at the signature, photos included, is what goes out again; rebuilt only when it is not there
     let pre = null;
     try { const od = await accessToken(env); pre = od && od.token ? await originalInduction(od.token, row) : null; } catch (e) { pre = null; }
+    // owner only: the original as filed, or nothing (no form is rebuilt or filed, the row and the photos stay as they are)
+    if (ownerOnly) {
+      if (!pre || !pre.bytes) return { status: 409, body: { error: 'no original form filed' } };
+      const o = await fileInduction(env, t, row, sig, row.lang, undefined, [], kept.docs, 0, 0, Object.assign({}, pre, { ownerOnly: true }));
+      return { status: o.mailed ? 200 : 502, body: { ok: !!o.mailed, mailed: o.mailed, owner_only: true, original: !!o.original, error: o.err } };
+    }
     const out = await fileInduction(env, t, row, sig, row.lang, undefined, [], kept.docs, dm ? +dm[1] : 0, kept.paths.length, pre);
     // the original sent as is counts when mailed even if its link could not be read (security review 09/12/2026)
     const ok = !!(out.mailed && (out.url || out.original));
