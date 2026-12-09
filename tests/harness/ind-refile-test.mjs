@@ -37,8 +37,8 @@ async function run(body, row) {
   const ml = r.w.mails[0] && r.w.mails[0].message, to = ml ? ml.toRecipients.map((x) => x.emailAddress.address) : [];
   check('a mailed row sent again with force: ok, one mail', r.j.ok === true && r.w.mails.length === 1, r.j);
   check('only the signed-in Michael and HR get it, nobody else', to.length === 2 && to.includes('sviva@tapugan.co.il') && to.includes('hr-tap@tapugan.co.il') && !(ml.ccRecipients || []).length, to);
-  const m = /href="([^"]*op=edit[^"]*)"/.exec(ml ? ml.body.content : '');
-  const tok = m ? decodeURIComponent(m[1].replace(/&amp;/g, '&').split('e=')[1]) : '';
+  const m = /href="([^"]*\/go\/edit\/[^"]*)"/.exec(ml ? ml.body.content : '');
+  const tok = m ? decodeURIComponent(m[1].split('/go/edit/')[1]) : '';
   check('the mail carries a fresh correction link of this row', (await readEditToken(ENV, tok)).id === 'r1abc2', tok.slice(0, 30));
   const filed = r.w.puts.find((x) => x.startsWith('שולחן העבודה/'));
   check('a forced resend of a form already filed gets its own file name (the signed PDF with the photos is not replaced)', filed && /שליחה חוזרת \d{2}-\d{2}\.pdf:\/content$/.test(filed), r.w.puts);
