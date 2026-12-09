@@ -2180,6 +2180,7 @@ const callIn = async (body) => {
     { const cu = draftTrashCheck(Object.assign({}, t1, { id: GRAPH }), madeId, nowT, info({ '20261106-aaaa.txt': URL64 }, nowT - 1000));
       check('the search id (Graph form) against a base64url report: allowed, exact, the flow gets its own spelling', cu.exact === true && cu.id === URL64, cu);
       const cr = draftTrashCheck(Object.assign({}, t1, { id: ID2 }), madeId, nowT, info({ '20261106-aaaa.txt': ID }, nowT - 1000));
+      check('the live mark could not be read and the draft has no reported id: refused, not the old match', /could not read/.test(draftTrashCheck(t1, madeId, nowT, { ids: {}, live: null, failed: true }).error || ''));
       check('a refusal for another message names the id the flow reported, with its time', /does not match/.test(cr.error || '') && cr.reported && cr.reported.length === 1 && cr.reported[0].id === ID && cr.reported[0].at === iso, cr); }
     check('made after the flow started reporting but no id reported: refused with "not reported yet"', /not reported the id/.test(draftTrashCheck(t1, madeId, nowT, info({}, nowT - 1000)).error || ''));
     check('backward compatible: flow not changed yet (no live mark), or a draft made before it: matched by recipients and subject, exact false',
