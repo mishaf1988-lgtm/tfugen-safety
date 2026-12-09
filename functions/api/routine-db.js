@@ -256,6 +256,7 @@ import { chatExport, CHAT_MAX_BYTES } from '../_chatexport.js';
 import { jsonResp, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS, tmo, SITE, SB_LIVE } from '../_shared.js';
 import { extractApp, rewriteApp, buildOf, appSrc, PARTS } from '../_appjs.js';
 import { accessToken, putFile, sendMailTo } from '../_onedrive.js';
+import { sendFailLine } from '../_sendfail.js';
 import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow, WEEK_COLS as WORKS_COLS, S_PEND as WORKS_S_PEND, rowToWork as worksRowToWork, condBuild as worksCondBuild, condSaid as worksCondSaid, itemSaid as worksItemSaid, fwSaid as worksFwSaid, fwMatch as worksFwMatch, condFp as worksCondFp, condAskText as worksCondAskText, BLK as WORKS_BLK } from './works.js';
 import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
 import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
@@ -2523,6 +2524,47 @@ export function draftDoneId(text) {
 export function draftTrashHits(b, made, nowMs) {
   const subject = String(b.subject || '').replace(/\s+/g, ' ').trim(), to = mailSet(b.to), since = nowMs - DRAFT_TRASH_DAYS * 864e5;
   return (Array.isArray(made) ? made : []).filter((m) => m && Date.parse(m.at) >= since && m.to === to && (m.reply || draftSubj(m.subject) === draftSubj(subject)));
+}
+// 09/12/2026 (Michael: "why was it not deleted by itself each time a new one was made?", then in the questionnaire: "do it:
+// automatic replace in the server + an alert on failure (recommended)"): six drafts to one recipient piled up because moving the
+// old one depended on the agent passing its exact id in replaces, and that failed (two spellings of one Graph id). Now mail_draft
+// itself finds the earlier drafts it made to the same recipients on the same topic in the last AUTO_SUP_MS, and moves each by
+// the id flow 3 reported for it (DECISIONS 06/11/2026: still the exact id). New mails only: a reply draft's subject in Outlook
+// is not the one the server stored, so flow 8 would not match it. Pure parts here; the handler reads ids and writes.
+export const AUTO_SUP_MS = 6 * 3600e3, AUTO_SUP_MAX = 5, AUTO_SUP_MIN_WORDS = 2, AUTO_SUP_SHARE = 0.6;
+const subjWords = (x) => new Set(draftSubj(x).replace(/["'`\u05f3\u05f4\u201c\u201d]/g, '').split(/[^0-9a-z\u05d0-\u05ea]+/).filter((w) => w.length >= 3));
+// Same topic: the same subject, or at least AUTO_SUP_MIN_WORDS words of 3+ letters shared and AUTO_SUP_SHARE of the shorter one.
+export function sameTopic(a, b) {
+  if (draftSubj(a) && draftSubj(a) === draftSubj(b)) return true;
+  const A = subjWords(a), B = subjWords(b);
+  if (!A.size || !B.size) return false;
+  let n = 0; A.forEach((w) => { if (B.has(w)) n++; });
+  return n >= AUTO_SUP_MIN_WORDS && n / Math.min(A.size, B.size) >= AUTO_SUP_SHARE;
+}
+// req = the new draft request; made = drafts_made (newest first); gone = request files already moved (drafts_trashed .made);
+// self = the new request's own file (the same draft again the same day overwrites it). New mails only, newest first.
+export function autoSupersedeHits(req, made, nowMs, gone, self) {
+  const to = mailSet(req && req.to);
+  if (!to || (req && req.reply_to)) return [];
+  const g = gone instanceof Set ? gone : new Set(gone || []);
+  return (Array.isArray(made) ? made : []).filter((m) => {
+    if (!m || !m.file || m.reply || m.to !== to || m.file === self || g.has(m.file)) return false;
+    const age = nowMs - Date.parse(m.at || '');
+    return age >= 0 && age <= AUTO_SUP_MS && sameTopic(m.subject, req.subject);
+  }).slice(0, AUTO_SUP_MAX);
+}
+// One earlier draft: 'move' {id, subject} when flow 3 reported its id and it is still a draft; 'gone' when it is no longer
+// there or no longer a draft (Michael sent or deleted it: nothing to do, and flow 8 would fail on it); 'left' when it cannot be
+// moved (no id reported, or the mailbox answered something else than 200/404/403). 403 = the server may not read mail: flow 8
+// still checks isDraft and the subject before it moves anything.
+export function autoSupersedeStep(m, ids, status, j) {
+  const id = ids && m && m.file ? ids[m.file] : '';
+  if (!id) return { act: 'left', why: 'no id' };
+  if (status === 404) return { act: 'gone' };
+  if (status === 200 && j && j.isDraft !== true) return { act: 'gone' };
+  if (status === 200 && j && j.isDraft === true) return { act: 'move', id, subject: String(j.subject || m.subject || '') };
+  if (status === 403) return { act: 'move', id, subject: String(m.subject || '') };
+  return { act: 'left', why: 'status ' + status };
 }
 export function draftTrashCheck(b, made, nowMs, idInfo) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
@@ -6297,17 +6339,41 @@ async function routineDbHandle(context) {
         if (lv && lv.text) vs = draftVsLastOut(body.body, lv.text, lv.at, Date.now());
       } catch (e) { /* only a hint for the assistant */ }
       const trashed = [];
+      // 09/12/2026: the earlier drafts to the same recipients on the same topic, when the agent named none (autoSupersedeHits)
+      let autoLeft = 0;
+      if (!reps.length) {
+        try {
+          const ar = await stateRead([DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY]).catch(() => []);
+          const av = (k) => draftsArr(((ar || []).find((x) => x && x.key === k) || {}).value);
+          const gone = new Set(av(DRAFTS_TRASHED_KEY).map((x) => x && x.made).filter(Boolean));
+          const hits = autoSupersedeHits(rq, av(DRAFTS_MADE_KEY), Date.now(), gone, name);
+          const ai = hits.length ? await draftIds(at, hits.map((m) => m.file)) : { ids: {} };
+          for (const m of hits) {
+            const idm = (ai.ids || {})[m.file];
+            let st = 0, sj = null;
+            if (idm) {
+              const mr = await fetch('https://graph.microsoft.com/v1.0/me/messages/' + encodeURIComponent(idm) + '?$select=isDraft,subject', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) }).catch(() => null);
+              st = mr ? mr.status : 0; sj = mr && mr.ok ? await mr.json().catch(() => null) : null;
+            }
+            const step = autoSupersedeStep(m, ai.ids, st, sj);
+            if (step.act === 'left') { autoLeft++; continue; }
+            if (step.act === 'gone') { trashed.push({ subject: m.subject, made: m.file, gone: true }); continue; }
+            reps.push({ id: step.id, subject: step.subject, file: JSON.stringify({ id: step.id, subject: step.subject }), made: m.file, auto: true });
+          }
+        } catch (e) { autoLeft++; }
+      }
       for (const c of reps) {
         const tn = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
-        try { await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, tn, c.file, 'text/plain'); trashed.push({ subject: c.subject, file: tn }); } catch (e) { trashed.push({ subject: c.subject, error: 'write' }); }
+        try { await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, tn, c.file, 'text/plain'); trashed.push(Object.assign({ subject: c.subject, file: tn }, c.made ? { made: c.made, auto: true } : {})); } catch (e) { trashed.push({ subject: c.subject, error: 'write' }); if (c.auto) autoLeft++; }
       }
       if (trashed.length) {
         const now = new Date().toISOString();
-        const add = trashed.filter((x) => x.file).map((x) => ({ at: now, subject: x.subject, file: x.file, agent: body.agent, why: 'replaced by ' + String(body.subject || '').slice(0, 120) }));
+        const add = trashed.filter((x) => x.file || x.gone).map((x) => Object.assign({ at: now, subject: x.subject, agent: body.agent, why: (x.gone ? 'no longer a draft, ' : '') + 'replaced by ' + String(body.subject || '').slice(0, 120) }, x.file ? { file: x.file } : {}, x.made ? { made: x.made } : {}));
         await stateCas(url, h, DRAFTS_TRASHED_KEY, (raw) => ({ value: JSON.stringify(add.concat(draftsArr(raw)).slice(0, 100)) }), () => tmo(SB_MS)).catch(() => null);
       }
+      if (autoLeft) await sendFailLine(env, 'draft-left');
       const linked = await linkAuto(autoLinkRow('mail_draft', body, new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Jerusalem' })), false);
-      return jsonResp(Object.assign({ ok: true, file: OD_DRAFT + '/' + name, size: f.size || null, attachments: d.attach.length, linked }, trashed.length ? { replaced: trashed, note: 'the replaced drafts go to Deleted Items within about 5 minutes' } : {}, vs ? { vs_last_out: vs, vs_note: vs.same ? 'same text as the last WhatsApp message' : 'differs from the last WhatsApp message in ' + (vs.lines - vs.kept) + ' of ' + vs.lines + ' lines: say so to Michael, or fix the draft' } : {}), 200, {});
+      return jsonResp(Object.assign({ ok: true, file: OD_DRAFT + '/' + name, size: f.size || null, attachments: d.attach.length, linked }, trashed.length ? { replaced: trashed, note: 'the replaced drafts go to Deleted Items within about 5 minutes' } : {}, autoLeft ? { auto_left: autoLeft } : {}, vs ? { vs_last_out: vs, vs_note: vs.same ? 'same text as the last WhatsApp message' : 'differs from the last WhatsApp message in ' + (vs.lines - vs.kept) + ' of ' + vs.lines + ' lines: say so to Michael, or fix the draft' } : {}), 200, {});
     }
     if (body.op === 'od_put_pdf') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'dir', 'name', 'b64', 'dest'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
