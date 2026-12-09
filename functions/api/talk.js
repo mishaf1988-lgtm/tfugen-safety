@@ -1111,6 +1111,8 @@ export async function fileInduction(env, talk, row, sig, lang, nowMs, answers, d
       // the original signed form, as filed at the signature: mailed as is, nothing filed again
       bytes = pre.bytes; name = pre.name; type = /\.pdf$/i.test(name) ? 'application/pdf' : 'text/html'; out.pdf = type === 'application/pdf'; out.url = pre.url || null; out.original = true;
     } else {
+    // a test to Michael is the filed original or nothing: never rebuilt, filed or sent to HR (security review 09/12/2026)
+    if (pre && pre.ownerOnly) throw new Error('no original form filed');
     const hb = new TextEncoder().encode(inductionHtml(talk, row, b64(sig), lang, { day, hm }, answers, docs));
     bytes = hb; name = base + '.html'; type = 'text/html';
     try {
@@ -1153,6 +1155,8 @@ export async function fileInduction(env, talk, row, sig, lang, nowMs, answers, d
     // 09/12/2026: a 202 from Graph is not a mail in the inbox; the watch checks that it arrived (indArrivalStep)
     await indArriveQueue(env, { id: row.id, subject: subj, at: new Date(nowMs || Date.now()).toISOString(), name: row.emp_name || '', url: out.url }).catch(() => null);
   } catch (e) { out.err = String((e && e.message) || e).substring(0, 200); }
+  // a test to Michael never writes the row, also when it failed (security review 09/12/2026: a failed test cleared mailed_at)
+  if (pre && pre.ownerOnly) return out;
   // Step 3, shown next to the signature in "who signed": filed, mailed, or why not.
   const keptNote = kept > 0 && !(out.url && out.mailed) ? kept + ' ' + DOCS_KEPT_NOTE : null;
   const err = [out.err, note, keptNote].filter(Boolean).join('; ') || null;

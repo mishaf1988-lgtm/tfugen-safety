@@ -10,7 +10,7 @@ const ENV = { ROUTINE_KEY: 'k-123', SUPABASE_SERVICE_ROLE_KEY: 'srv', SUPABASE_U
 const png = Buffer.from(new Uint8Array(1024).map((_, i) => (i < 8 ? [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a][i] : 0)));
 const TALK = { id: 'ind1', title: 'הוראות כניסה', body: 'x', s: 'פורסמה', kind: 'induction', link_v: 0 };
 const ROW = { id: 'r1abc2', talk_id: 'ind1', emp_name: 'סבטלנה לריונוב', id_no: '334455667', dept: 'מעוצבים', phone: '0521234567', job: 'מפעילה', sig_url: SB + '/storage/v1/object/public/incidents-photos/sig.png', lang: 'he', read_at: '2026-11-24T08:55:45Z', mailed_at: '2026-11-24T08:55:48Z', equip: null, edits: null };
-async function run(body, row, orig) {
+async function run(body, row, orig, failMail) {
   const w = { mails: [], puts: [] };
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
@@ -28,6 +28,7 @@ async function run(body, row, orig) {
     // 09/12/2026: the original signed form in the induction folder, read back by a resend
     if (orig && u.startsWith(GR + '/drive/root:/') && m === 'GET' && /\.pdf:\/content$/.test(u)) { w.gets = (w.gets || []).concat(decodeURIComponent(u)); return new Response(orig, { status: 200 }); }
     if (orig && u.startsWith(GR + '/drive/root:/') && /\.pdf\?select=webUrl$/.test(u)) return json({ webUrl: 'https://od.example/original.pdf' });
+    if (u === GR + '/sendMail' && failMail) return new Response('{"error":{"code":"ErrorThrottled"}}', { status: 429 });
     if (u === GR + '/sendMail') { w.mails.push(JSON.parse(init.body)); return new Response(null, { status: 202 }); }
     return json([]);
   };
@@ -100,6 +101,10 @@ async function run(body, row, orig) {
   check('(control: a real resend does mark the row, so the check above can fail)', (f.w.sbw || []).some((x) => /^PATCH \/rest\/v1\/toolbox_reads/.test(x)), f.w.sbw);
   const n = await run({ op: 'ind_refile', id: 'r1abc2', owner_only: true }, ROW);
   check('owner_only without an original filed: refused, nothing sent or filed', n.j.ok === false && /no original/.test(n.j.error) && n.w.mails.length === 0 && n.w.puts.length === 0, n.j);
+  // security review 09/12/2026 (confirmed): a failed test mail must not clear mailed_at, or the next plain click mails HR again
+  const mailed = { ...ROW, mailed_at: new Date(Date.now() - 2 * 3600e3).toISOString() };
+  const x = await run({ op: 'ind_refile', id: 'r1abc2', owner_only: true }, mailed, orig, true);
+  check('owner_only whose mail fails: not ok, and the row is not touched (mailed_at stays)', x.j.ok === false && !(x.w.sbw || []).length, { j: x.j, w: x.w.sbw });
   const recent = { ...ROW, mailed_at: new Date(Date.now() - 20 * 60e3).toISOString() };
   const h = await run({ op: 'ind_refile', id: 'r1abc2', owner_only: true }, recent, orig);
   check('owner_only keeps the hour rule', h.j.ok === false && /less than an hour/.test(h.j.error) && h.w.mails.length === 0, h.j);
