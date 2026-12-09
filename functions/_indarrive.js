@@ -19,7 +19,8 @@ export const IND_ARRIVE_WAIT_MS = 10 * 60000, IND_ARRIVE_DROP_MS = 86400000, IND
 export const IND_ARRIVE_DIR = '\u05e9\u05d5\u05dc\u05d7\u05df \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4/\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/_\u05d0\u05d5\u05d8\u05d5\u05de\u05e6\u05d9\u05d4/_\u05d4\u05d2\u05e2\u05ea \u05de\u05d9\u05d9\u05dc\u05d9\u05dd';
 // alerts share one window (a holder of the code filing many forms while the mail is down raises one message, not many)
 export const IND_ARRIVE_ALERT_KEY = 'induction_mail_arrival_alert', IND_ARRIVE_ALERT_MS = 30 * 60000;
-const IND_ARRIVE_MARKERS = 5;
+// markers listed per tick, and marker files read per tick (each read once; a tick checks at most IND_ARRIVE_PER_TICK forms)
+export const IND_ARRIVE_LIST_TOP = 100, IND_ARRIVE_MARKER_READS = 30;
 const parseList = (raw) => { let v = null; try { v = JSON.parse(raw || '[]'); } catch (e) { v = null; } return Array.isArray(v) ? v.filter((x) => x && x.id && x.subject && Date.parse(x.at)) : []; };
 // Pure: the list with one entry added (the same form again replaces its entry), the old ones out, at most IND_ARRIVE_MAX.
 export function indArriveAdd(raw, e, nowMs) {
@@ -69,22 +70,47 @@ export async function indArrivalStep(env, nowMs, deps) {
   if (due.length) {
     const od = await d.accessToken(env);
     const G = { Authorization: 'Bearer ' + od.token };
-    let canRead = true, markers;
-    const readMarkers = async () => {
-      if (markers !== undefined) return markers;
-      markers = null;
+    // flow 13's markers: listed once a tick, each file read at most once, and read lazily for the form being checked
+    // (deep review 09/12/2026: a cut to the 5 oldest since the oldest due form lost the 6th form's marker when 8 forms were
+    // signed within two minutes, and Michael got a false "not found"). A form whose markers were not all read = unknown, never missing.
+    let canRead = true, listing;
+    const texts = new Map();
+    let reads = 0;
+    const listMarkers = async () => {
+      if (listing !== undefined) return listing;
+      listing = null;
       // newest first (security review 09/12/2026): markers are never removed, so past 100 files the new one must be on the first page
-      const l = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + odSeg(IND_ARRIVE_DIR) + ':/children?$select=name,createdDateTime,file&$orderby=lastModifiedDateTime desc&$top=100', { headers: G, signal: AbortSignal.timeout(15000) }).catch(() => null);
-      if (!l || !l.ok) return markers; // 404 = flow 13 not built yet: unknown
+      const l = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + odSeg(IND_ARRIVE_DIR) + ':/children?$select=name,createdDateTime,lastModifiedDateTime,file&$orderby=lastModifiedDateTime desc&$top=' + IND_ARRIVE_LIST_TOP, { headers: G, signal: AbortSignal.timeout(15000) }).catch(() => null);
+      if (!l || !l.ok) return listing; // 404 = flow 13 not built yet: unknown
       const since = Math.min(...due.map((x) => Date.parse(x.at))) - 60000;
-      const items = ((await l.json()).value || []).filter((x) => x && x.file && Date.parse(x.createdDateTime) >= since)
-        .sort((a, b) => Date.parse(a.createdDateTime) - Date.parse(b.createdDateTime)).slice(0, IND_ARRIVE_MARKERS);
-      markers = [];
-      for (const it of items) {
-        const c = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + odSeg(IND_ARRIVE_DIR + '/' + it.name) + ':/content', { headers: G, signal: AbortSignal.timeout(15000) }).catch(() => null);
-        if (c && c.ok) markers.push({ at: Date.parse(it.createdDateTime), text: (await c.text()).substring(0, 400) });
+      const page = ((await l.json()).value || []).filter((x) => x && x.name);
+      const ats = page.map((x) => Date.parse(x.lastModifiedDateTime || x.createdDateTime)).filter((t) => t);
+      // a full page whose oldest file is still inside the window may have left out a marker that belongs to it
+      const cut = page.length >= IND_ARRIVE_LIST_TOP && (!ats.length || Math.min(...ats) >= since);
+      const items = page.filter((x) => x.file && Date.parse(x.createdDateTime) >= since)
+        .map((x) => ({ name: x.name, at: Date.parse(x.createdDateTime) })).sort((a, b) => a.at - b.at);
+      listing = { items, cut };
+      return listing;
+    };
+    // true = a marker with this subject after the send; false = every marker after the send was read, none matches; null = unknown
+    const markerHit = async (e) => {
+      const L = await listMarkers();
+      if (!L) return null;
+      const from = Date.parse(e.at) - 60000;
+      let all = !L.cut;
+      for (const it of L.items) {
+        if (it.at < from) continue;
+        if (!texts.has(it.name)) {
+          if (reads >= IND_ARRIVE_MARKER_READS) { all = false; continue; }
+          reads++;
+          const c = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + odSeg(IND_ARRIVE_DIR + '/' + it.name) + ':/content', { headers: G, signal: AbortSignal.timeout(15000) }).catch(() => null);
+          texts.set(it.name, c && c.ok ? (await c.text()).substring(0, 400) : null);
+        }
+        const t = texts.get(it.name);
+        if (t === null) { all = false; continue; }
+        if (indArriveMarkerHit(t, e)) return true;
       }
-      return markers;
+      return all ? false : null;
     };
     for (const e of due) {
       let hit = null;
@@ -95,8 +121,9 @@ export async function indArrivalStep(env, nowMs, deps) {
         else if (m && (m.status === 401 || m.status === 403)) canRead = false; // no Mail.Read: the flow's markers
       }
       if (hit === null) {
-        const mk = await readMarkers();
-        if (mk) { hit = mk.some((x) => x.at >= Date.parse(e.at) - 60000 && indArriveMarkerHit(x.text, e)); how = how || 'flow'; }
+        const mh = await markerHit(e);
+        if (listing) how = how || 'flow';
+        hit = mh;
       }
       (hit === true ? found : hit === false ? miss : unknown).push(e);
     }
