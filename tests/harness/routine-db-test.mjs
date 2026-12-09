@@ -2164,6 +2164,11 @@ const callIn = async (body) => {
     const nowT = Date.now(), iso = new Date(nowT).toISOString(), earlier = new Date(nowT - 3600000).toISOString();
     const madeId = [draftMadeLine({ to: 'tzahi@x.co.il', subject: 'offer' }, iso, '20261106-aaaa.txt')];
     const info = (ids, live) => ({ ids, live });
+    { const RID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAACvmdaXkAHZSoM_lWbFdKqPBwDNY6eUSe9PQJ-U8t9dbCM3AAAAAAEPAADNY6eUSe9PQJ-U8t9dbCM3AAivWWvNAAA=';
+      // 09/12/2026 (C93): the flow writes the file by text; a subject with a quote is not JSON
+      check('draftDoneId: the real file of 09/12/2026 with a quote in the subject (\u05d4\u05de\u05d8"\u05e9) still gives the id', draftDoneId('{"id":"' + RID + '","subject":"\u05e2\u05dc\u05d5\u05ea \u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d4\u05de\u05d8"\u05e9 \u05d1\u05d4\u05d3\u05de\u05de\u05d4"}') === RID);
+      check('draftDoneId: broken JSON gives an id only from the head of the file: an "id" inside the subject, or no id first, gives nothing', draftDoneId('{"subject":"a"b","id":"' + RID + '"}') === '' && draftDoneId('{"id":"x","subject":"a"b"}') === '' && draftDoneId('xx{"id":"' + RID + '","s":"a"b"}') === '' && draftDoneId('{"id":"' + RID + '"x,"s":"a"b"}') === '')
+      check('draftDoneId: a subject that adds a second "id" (valid JSON, JSON.parse keeps the last) still gives the flow\'s own id (security review)', draftDoneId('{"id":"' + RID + '","subject":"x","id":"' + RID.replace('vNAAA', 'vXAAA') + '"}') === RID); }
     check('draftDoneId: only a JSON with a real-looking id; a BOM and spaces pass, junk gives an empty string', draftDoneId('\uFEFF {"id":"' + ID + '"}') === ID && draftDoneId('{"id":"x"}') === '' && draftDoneId('nope') === '' && draftDoneId('{"id":5}') === '');
     const t1 = { agent: 'routine-wa-assistant', why: 'replaced by the new one', id: ID, subject: 'offer', to: 'tzahi@x.co.il' };
     check('exact id from the flow: allowed and marked exact', draftTrashCheck(t1, madeId, nowT, info({ '20261106-aaaa.txt': ID }, nowT - 1000)).exact === true);
