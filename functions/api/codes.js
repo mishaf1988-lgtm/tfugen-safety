@@ -16,6 +16,7 @@
 //   POST {op:'set', key, value?}           -> {key,value,updated_at}; no value = 6 random digits
 import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, SB_TIMEOUT_MS as SB_MS, tmo, sbFrom, SITE, SB_LIVE } from '../_shared.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
+import { sendFailLine } from '../_sendfail.js';
 
 let SB = SB_LIVE; // set from env in onRequest (sbFrom)
 export const CODE_KEYS = {
@@ -65,9 +66,10 @@ export function changeMailHtml(label, who, atIso) {
 async function mailChange(env, label, who, atIso) {
   try {
     const od = await accessToken(env);
-    if (!od.email) return;
+    // 09/12/2026: a change mail that did not go out is one line in the morning update (functions/_sendfail.js)
+    if (!od || !od.email) { await sendFailLine(env, 'code-change'); return; }
     await sendMailTo(od.token, [od.email], [], '\u05e1\u05d9\u05e1\u05de\u05d4 \u05d4\u05d5\u05d7\u05dc\u05e4\u05d4: ' + label, changeMailHtml(label, who, atIso), []);
-  } catch (e) { /* the password is changed */ }
+  } catch (e) { await sendFailLine(env, 'code-change'); /* the password is changed */ }
 }
 
 // Open the guessing lock now (11/10/2026, Michael: "\u05d1\u05e6\u05e2: \u05de\u05d9\u05d9\u05dc \u05dc\u05da \u05d5\u05db\u05e4\u05ea\u05d5\u05e8 \u05e4\u05ea\u05d9\u05d7\u05d4"). The same limit as

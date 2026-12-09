@@ -21,6 +21,7 @@
 import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, sbFrom, FILE_TIMEOUT_MS as FILE_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, secretOk } from '../_shared.js';
 import { odConfigured, accessToken, tokenRow, hasMailRead, stateGet, stateSet, sendMail } from '../_onedrive.js';
 import { imageInfo } from '../_xlsx.js';
+import { sendFailLine } from '../_sendfail.js';
 
 let SB = SB_LIVE; // set from env in onRequest (sbFrom)
 const APP_URL = SITE.appUrl;
@@ -152,7 +153,7 @@ async function closeOne(env, token, msg, c) {
       + '<p style="color:#6b7280;font-size:12px">\u05e2\u05d5\u05d3\u05db\u05df \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4 \u05d5\u05d1\u05d9\u05d5\u05de\u05df \u05d4\u05e0\u05d0\u05de\u05e0\u05d9\u05dd \u05d1\u05d0\u05e7\u05e1\u05dc. ' + esc(APP_URL) + '</p>' + SITE.signature + '</div>';
     // No [TS-] tag in this subject: it must never be read back as a reply.
     await sendMail(token, c.from, '\u2705 \u05e0\u05e1\u05d2\u05e8: ' + String(f.f || '').substring(0, 60), html);
-  } catch (e) { /* closed; the confirmation is a courtesy */ }
+  } catch (e) { await sendFailLine(env, 'close-reply'); /* closed; the confirmation is a courtesy (09/12/2026: its failure is a morning line) */ }
   return { result: 'closed', closure: rep.id, photo: !!photoUrl };
 }
 
