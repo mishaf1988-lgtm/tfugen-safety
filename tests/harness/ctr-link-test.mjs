@@ -351,7 +351,7 @@ const good = { company: 'בונים בע"מ', cnum: '512345678', contact: 'דנ�
   check('a file named .pdf/.exe that is not a PDF/JPG/PNG by its bytes: refused', r.status === 400 && db.puts.length === 0);
   r = await post(good, { ins: [['a.pdf', PDF()]], wf_0: [['b.pdf', PDF()]], wf_1: [['b2.pdf', PDF()]], plat: [['c.png', PNG()]], frkl: [['d.pdf', PDF()]], oth: [['e.pdf', PDF()]] });
   // 16/11/2026 (DECISIONS "חמש תוספות"): the new-worker link only after Michael's "בצע"
-  check('a complete form: 200, "waiting for approval", no new-worker link yet', r.status === 200 && !/\/api\/talk\?k=/.test(r.html) && r.html.indexOf('מחכה לאישור') > 0, r.html.slice(0, 300));
+  check('a complete form: 200, "waiting for approval", no new-worker link yet', r.status === 200 && !/\/go\/talk\//.test(r.html) && r.html.indexOf('מחכה לאישור') > 0, r.html.slice(0, 300));
   const folder = ctrFolder('בונים בע"מ', today.slice(0, 4));
   const inFolder = db.puts.filter((p) => p.folder === folder);
   check('six files (a height certificate per worker), the summary PDF and form 146.03 (Word + PDF) into the contractor folder (company sanitized), never replacing a file', inFolder.length === 9 && db.puts.every((p) => p.conflict === 'rename') && inFolder.some((p) => /\.pdf$/.test(p.name) && p.type === 'application/pdf' && p.name.indexOf('טופס אישור') > 0), db.puts.map((p) => p.folder + '|' + p.name));
@@ -397,12 +397,12 @@ const good = { company: 'בונים בע"מ', cnum: '512345678', contact: 'דנ�
   db.state[CTR_STATE] = keepState;
   const reopen = await onRequest({ request: new Request(viaGo(link)), env: ENV });
   const reT = await reopen.text();
-  check('opening the link again before approval: "already sent", waiting, no new-worker link', reopen.status === 200 && !/\/api\/talk\?k=/.test(reT) && reT.indexOf('מחכה לאישור') > 0);
+  check('opening the link again before approval: "already sent", waiting, no new-worker link', reopen.status === 200 && !/\/go\/talk\//.test(reT) && reT.indexOf('מחכה לאישור') > 0);
   db.state[CTR_STATE] = { value: JSON.stringify(stateList(keepState.value).map((x) => (x.id === rid ? { ...x, status: 'approved', until: addD(today, 30) } : x))), updated_at: new Date().toISOString() };
   const reA = await (await onRequest({ request: new Request(viaGo(link)), env: ENV })).text();
-  check('after approval: the same link shows the new-worker link', /\/api\/talk\?k=/.test(reA), reA.slice(0, 200));
-  const wk = new URL(/href="([^"]+\/api\/talk\?k=[^"]+)"/.exec(reA)[1].replace(/&amp;/g, '&'));
-  const wtk = wk.searchParams.get('k');
+  check('after approval: the same link shows the new-worker link', /\/go\/talk\//.test(reA), reA.slice(0, 200));
+  const wk = new URL(/href="([^"]+\/go\/talk\/[^"]+)"/.exec(reA)[1].replace(/&amp;/g, '&'));
+  const wtk = decodeURIComponent(wk.pathname.split('/go/talk/')[1]);
   const in20 = await readPermToken(ENV, wtk, Date.parse(addD(today, 20) + 'T12:00:00Z')), in40 = await readPermToken(ENV, wtk, Date.parse(addD(today, 40) + 'T12:00:00Z'));
   check('... valid no longer than the approval (works in 20 days, not in 40; the approval ends in 30)', !in20.error && in40.error === 'expired', { in20, in40 });
   db.state[CTR_STATE] = keepState;

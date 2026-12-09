@@ -284,25 +284,25 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   NF = 0;
   const ya = await fastCtrOk(WA, { id: 'cabc1234', yes: true }, NOW, { draft: wDraft });
   check('the approval with its link stays well inside the 50 calls of a request (' + NF + ' here, the draft itself about 6)', NF <= 20, NF);
-  check('"בצע": a draft to the contractor with the new-worker link', wDrafts.length === 1 && wDrafts[0].to === 'dani@example.com' && /\/api\/talk\?k=/.test(wDrafts[0].body) && wDrafts[0].op === 'mail_draft', wDrafts);
+  check('"בצע": a draft to the contractor with the new-worker link', wDrafts.length === 1 && wDrafts[0].to === 'dani@example.com' && /\/go\/talk\//.test(wDrafts[0].body) && wDrafts[0].op === 'mail_draft', wDrafts);
   check('... the answer says the draft is in Outlook, and the request is marked', ya.text.indexOf('טיוטה לקבלן עם הקישור לעובד חדש') > 0 && ent('cabc1234').wlink === 'draft', ya);
   check('the draft: the company, at height = photo and date, keyboard characters only', wDrafts[0].body.indexOf('אלקטרו') > 0 && wDrafts[0].body.indexOf('מצלם את אישור העבודה בגובה') > 0 && !BAD.test(wDrafts[0].body + wDrafts[0].subject));
   const againW = await fastCtrOk(WA, { id: 'cabc1234', yes: true }, NOW, { draft: wDraft });
   check('a second tap: no second draft', wDrafts.length === 1 && againW.ref === 'ctr-done', againW);
   reset(); put([filled({ email: '' })]); db.ctr = []; db.talks.push({ ...PUBT });
   const yn = await fastCtrOk(WA, { id: 'cabc1234', yes: true }, NOW, { draft: wDraft });
-  check('no mail of the contractor: the link in the answer, to forward', /\/api\/talk\?k=/.test(yn.text) && yn.text.indexOf('להעביר לקבלן') > 0 && ent('cabc1234').wlink === 'said', yn);
+  check('no mail of the contractor: the link in the answer, to forward', /\/go\/talk\//.test(yn.text) && yn.text.indexOf('להעביר לקבלן') > 0 && ent('cabc1234').wlink === 'said', yn);
   reset(); put([filled()]); db.ctr = []; db.talks.push({ ...PUBT });
   const nn = await fastCtrOk(WA, { id: 'cabc1234', yes: false }, NOW, { draft: wDraft });
-  check('"לא": no new-worker link', wDrafts.length === 1 && !/\/api\/talk\?k=/.test(nn.text));
+  check('"לא": no new-worker link', wDrafts.length === 1 && !/\/go\/talk\//.test(nn.text));
   reset(); put([filled({ status: CTR_S_OK, until: addD(today, 300), reg: 'ctr26-1', ok_at: '2026-11-17T08:00:00Z' })]); db.ctr = [{ id: 'ctr26-1', n: 'אלקטרו', ty: 'קבוע', e: addD(today, 300), s: 'פעיל' }]; db.talks.push({ ...PUBT });
   mo = await ctrMorning(WA, new Date(NOW));
-  check('an approval whose link never went out: the morning sends it to Michael once', mo.wlink === 1 && /\/api\/talk\?k=/.test(JSON.stringify(db.meta)) && ent('cabc1234').wlink === 'said', mo);
+  check('an approval whose link never went out: the morning sends it to Michael once', mo.wlink === 1 && /\/go\/talk\//.test(JSON.stringify(db.meta)) && ent('cabc1234').wlink === 'said', mo);
   mo = await ctrMorning(WA, new Date(NOW + 864e5));
   check('... and not again', !mo.wlink, mo);
   reset(); put([filled({ status: CTR_S_OK, until: addD(today, 300), reg: 'ctr26-1', ok_at: '2026-11-16T10:00:00Z' })]); db.ctr = [{ id: 'ctr26-1', n: 'אלקטרו', ty: 'קבוע', e: addD(today, 300), s: 'פעיל' }]; db.talks.push({ ...PUBT });
   mo = await ctrMorning(WA, new Date(NOW));
-  check('an approval from before this change (it had its link at the send): nothing sent', !mo.wlink && !/\/api\/talk\?k=/.test(JSON.stringify(db.meta)), mo);
+  check('an approval from before this change (it had its link at the send): nothing sent', !mo.wlink && !/\/go\/talk\//.test(JSON.stringify(db.meta)), mo);
 
   // 19/11/2026 (dev-20261119145522-xlxt): the same approved temporary job, a later end (Michael: "until tomorrow at four")
   const xtmp = (o) => filled(Object.assign({ kind: 'temp', ds: addD(today, -2), de: today, status: CTR_S_OK, until: today, reg: 'ctr26-t1', first_e: addD(today, 10), first_doc: 'אישור גובה' }, o || {}));
