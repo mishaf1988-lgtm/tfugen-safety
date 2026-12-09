@@ -2612,6 +2612,9 @@ export function draftTrashCheck(b, made, nowMs, idInfo) {
   // not the id of any draft the server made with these recipients and subject: allowed only for a draft whose id was never reported
   const unknown = hits.filter((m) => !(m.file && ids[m.file]) && !(live && Date.parse(m.at) >= live));
   if (!unknown.length) return { error: hits.some((m) => m.file && ids[m.file]) ? 'id does not match the draft the server made (recipients and subject match, the id is another message): moving it would be Michael\'s own mail' : 'the flow has not reported the id of this draft yet (folder _\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05e9\u05e0\u05d5\u05e6\u05e8\u05d5): wait a minute and try again, or leave it' };
+  // 09/12/2026 (security review of dev-20261209111055-p1ml): when the live mark could not be read, an unreported draft
+  // fell back to the old match and the flow got the caller's id, which may be Michael's own mail. Refused: try again later.
+  if (idInfo.failed) return { error: 'the server could not read whether the flow reports draft ids (a read failed): nothing was moved, try again in a minute' };
   return Object.assign(out, { exact: false });
 }
 // 27/10/2026 (the morning update said "load credit at console.anthropic.com" from the mail filing, after Michael
@@ -4450,7 +4453,7 @@ async function routineDbHandle(context) {
       const id = r && r.ok ? draftDoneId(await r.text().catch(() => '')) : '';
       if (id) ids[f] = id;
     }
-    let live = null;
+    let live = null, failed = false;
     try {
       const lr = await stateRead(['drafts_id_live']); // a failed read throws to the catch below: no write, no overwrite (security review 06/11/2026)
       let lv = lr && lr[0] && lr[0].value; if (typeof lv === 'string') { try { lv = JSON.parse(lv); } catch (e) { lv = null; } }
@@ -4466,8 +4469,8 @@ async function routineDbHandle(context) {
             body: JSON.stringify([{ key: 'drafts_id_live', value: JSON.stringify({ first_at: iso, seen_at: new Date().toISOString() }), updated_at: new Date().toISOString() }]) }).catch(() => null);
         }
       }
-    } catch (e) { /* no live mark: every draft is matched as before */ }
-    return { ids, live };
+    } catch (e) { failed = true; /* 09/12/2026 security review: a failed read is not "the flow never reported"; refused in draftTrashCheck */ }
+    return { ids, live, failed };
   };
   try {
     if (body.op === 'staging_pw') {
