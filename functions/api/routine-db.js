@@ -2583,6 +2583,14 @@ export function autoSupersedeStep(m, ids, status, j) {
   if (status === 403) return { act: 'move', id, subject: String(m.subject || '') };
   return { act: 'left', why: 'status ' + status };
 }
+// draft_trash by file (09/12/2026): the caller's fields only; the draft itself is found in drafts_made by the handler.
+export function draftFileCheck(b) {
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  if (String(b.why || '').trim().length < 5) return { error: 'why required: which newer draft replaced it, or who asked' };
+  const file = String(b.file || '').trim();
+  if (!/^\d{8}-[0-9a-f]{16}\.txt$/.test(file)) return { error: 'file: the request file name as drafts_made has it (YYYYMMDD-<16 hex>.txt)' };
+  return { file };
+}
 export function draftTrashCheck(b, made, nowMs, idInfo) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   if (String(b.why || '').trim().length < 5) return { error: 'why required: which newer draft replaced it' };
@@ -6226,8 +6234,41 @@ async function routineDbHandle(context) {
       await stateCas(url, h, CAL_INVITED_KEY, (raw) => ({ value: calLogAdd(raw, line) }), () => tmo(SB_MS)).catch(() => null);
       return jsonResp({ ok: true, file: OD_CAL_INVITE + '/' + name, start: c.start, end: c.end, attendees: c.count, draft: c.draft }, 200, {});
     }
+    // 09/12/2026 (five drafts to Shlomi that draft_trash refused as "id does not match" even after mailIdSame): by the request
+    // file of a draft in drafts_made instead of an id. The server reads the id flow 3 reported for that file and checks the
+    // mailbox (autoSupersedeStep), so no id from the caller is compared at all. Only a draft the server made, 30 days.
+    if (body.op === 'draft_trash' && body.file !== undefined) {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'file'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed with file: ' + k }, 400, {});
+      const c = draftFileCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const rows = await stateRead([DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY]).catch(() => []);
+      const av = (k) => draftsArr(((rows || []).find((x) => x && x.key === k) || {}).value);
+      const m = av(DRAFTS_MADE_KEY).find((x) => x && x.file === c.file && Date.now() - Date.parse(x.at || '') <= DRAFT_TRASH_DAYS * 864e5);
+      if (!m) return jsonResp({ ok: false, error: 'file: not a draft the server made in the last 30 days (state_get drafts_made)' }, 400, {});
+      if (av(DRAFTS_TRASHED_KEY).some((t) => t && t.made === c.file)) return jsonResp({ ok: false, error: 'already moved or no longer a draft' }, 400, {});
+      const at = await accessToken(env);
+      const ai = await draftIds(at, [c.file]);
+      const idm = (ai.ids || {})[c.file];
+      let st = 0, sj = null;
+      if (idm) {
+        const mr = await fetch('https://graph.microsoft.com/v1.0/me/messages/' + encodeURIComponent(idm) + '?$select=isDraft,subject,createdDateTime,lastModifiedDateTime', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) }).catch(() => null);
+        st = mr ? mr.status : 0; sj = mr && mr.ok ? await mr.json().catch(() => null) : null;
+      }
+      const step = autoSupersedeStep(m, ai.ids, st, sj);
+      const now = new Date().toISOString();
+      if (step.act === 'gone') {
+        await stateCas(url, h, DRAFTS_TRASHED_KEY, (raw) => ({ value: JSON.stringify([{ at: now, subject: m.subject, made: c.file, agent: body.agent, why: 'no longer a draft' }].concat(draftsArr(raw)).slice(0, 100)) }), () => tmo(SB_MS)).catch(() => null);
+        return jsonResp({ ok: true, gone: true, note: 'no longer a draft (sent or deleted): nothing to move' }, 200, {});
+      }
+      if (step.act === 'kept') return jsonResp({ ok: false, error: 'Michael edited this draft after it was made: not moved' }, 200, {});
+      if (step.act === 'left') return jsonResp({ ok: false, error: 'cannot move: ' + step.why + (idm ? '' : ' (flow 3 has not reported the id for this file)') }, 200, {});
+      const name = now.replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
+      await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, name, JSON.stringify({ id: step.id, subject: step.subject }), 'text/plain');
+      await stateCas(url, h, DRAFTS_TRASHED_KEY, (raw) => ({ value: JSON.stringify([{ at: now, subject: m.subject, file: name, made: c.file, agent: body.agent, why: String(body.why).slice(0, 200) }].concat(draftsArr(raw)).slice(0, 100)) }), () => tmo(SB_MS)).catch(() => null);
+      return jsonResp({ ok: true, file: OD_DRAFT_TRASH + '/' + name, subject: m.subject, note: 'the flow moves it to Deleted Items within about 5 minutes; check Drafts after' }, 200, {});
+    }
     if (body.op === 'draft_trash') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'subject', 'to'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'subject', 'to', 'file'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const rows = await stateRead([DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY]).catch(() => []);
       const val = (k) => { const r = (rows || []).find((x) => x && x.key === k); try { const v = JSON.parse((r && r.value) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
       const at = await accessToken(env);
