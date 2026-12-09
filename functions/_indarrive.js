@@ -73,7 +73,8 @@ export async function indArrivalStep(env, nowMs, deps) {
     const readMarkers = async () => {
       if (markers !== undefined) return markers;
       markers = null;
-      const l = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + odSeg(IND_ARRIVE_DIR) + ':/children?$select=name,createdDateTime,file&$top=100', { headers: G, signal: AbortSignal.timeout(15000) }).catch(() => null);
+      // newest first (security review 09/12/2026): markers are never removed, so past 100 files the new one must be on the first page
+      const l = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + odSeg(IND_ARRIVE_DIR) + ':/children?$select=name,createdDateTime,file&$orderby=lastModifiedDateTime desc&$top=100', { headers: G, signal: AbortSignal.timeout(15000) }).catch(() => null);
       if (!l || !l.ok) return markers; // 404 = flow 13 not built yet: unknown
       const since = Math.min(...due.map((x) => Date.parse(x.at))) - 60000;
       const items = ((await l.json()).value || []).filter((x) => x && x.file && Date.parse(x.createdDateTime) >= since)

@@ -116,6 +116,7 @@ const reset = () => { w.st.clear(); w.mailStatus = 403; w.mailHits = []; w.dirSt
   check('flow marker: a found, b missing, one alert for b only', r.found === 1 && r.missing === 1 && r.how === 'flow' && w.alerts.length === 1 && w.alerts[0].text.includes('עובד b') && !w.alerts[0].text.includes('עובד a'), r);
   reset(); w.dirStatus = 200; w.markers = [{ name: 'old.txt', at: '2026-12-08T04:49:10Z', text: SUBJ + 'a' }]; put([ent('a', T0)]);
   r = await indArrivalStep(ENV, T0 + 11 * 60000, deps);
+  check('the marker list is asked newest first (markers are never removed; past 100 files)', w.graph.some((g) => g.includes('orderby=lastModifiedDateTime desc')));
   check('a marker from before the send does not count', r.missing === 1, r);
   // the list changed between the read and the write: a new entry is kept
   reset(); w.mailStatus = 200; w.mailHits = [SUBJ + 'a']; put([ent('a', T0)]);
