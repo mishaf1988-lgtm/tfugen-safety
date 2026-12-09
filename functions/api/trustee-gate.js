@@ -22,6 +22,7 @@
 import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, ipBucket, sbFrom, SITE, SB_LIVE } from '../_shared.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { stateCas } from '../_cas.js';
+import { sendFailLine } from '../_sendfail.js';
 
 const WRONG_GUESS_DELAY_MS = 800;
 // The guessing lock (10/10/2026, the security review: a wrong guess only waited, and a script in
@@ -78,9 +79,10 @@ export function lockMailHtml(scope, atIso) {
 async function lockMail(env, scope) {
   try {
     const od = await accessToken(env);
-    if (!od || !od.email) return;
+    // 09/12/2026: a lock alert that did not go out is one line in the morning update (functions/_sendfail.js)
+    if (!od || !od.email) { await sendFailLine(env, 'trustee-lock'); return; }
     await sendMailTo(od.token, [od.email], [], '\u05e0\u05e2\u05d9\u05dc\u05d4 \u05e2\u05dc \u05e0\u05d9\u05d7\u05d5\u05e9 \u05e1\u05d9\u05e1\u05de\u05d4: ' + (LOCK_LABEL[scope] || scope), lockMailHtml(scope, new Date().toISOString()), []);
-  } catch (e) { /* the lock holds anyway */ }
+  } catch (e) { await sendFailLine(env, 'trustee-lock'); /* the lock holds anyway */ }
 }
 // n attempts so far in the window, including this one; true = refuse without checking.
 // waitUntil (optional, 15/10/2026): the lock record and the mail go on after the answer, so the

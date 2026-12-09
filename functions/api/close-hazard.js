@@ -25,6 +25,7 @@ import { SB_TIMEOUT_MS as SB_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, sbFrom, SITE, 
 import { odConfigured, tokenRow, hasMail, accessToken, sendMail } from '../_onedrive.js';
 import { imageInfo } from '../_xlsx.js';
 import { readCloseToken } from '../_closelink.js';
+import { sendFailLine } from '../_sendfail.js';
 
 let SB = SB_LIVE; // set from env in onRequest (sbFrom)
 const APP_URL = SITE.appUrl;
@@ -159,7 +160,8 @@ async function notifyManager(env, f, who, note, hasPhoto) {
     const to = p && p.email && clean(p.email_to, 120);
     if (!to) return;
     const tr = await tokenRow(env);
-    if (!hasMail(tr)) return;
+    // 09/12/2026: the trustee asked for this mail; one that cannot go out is a line in the morning update (functions/_sendfail.js)
+    if (!hasMail(tr)) { await sendFailLine(env, 'close-hazard'); return; }
     const { token } = await accessToken(env);
     const html = '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px;line-height:1.7">'
       + '<p><strong>\u2705 ' + (hz ? '\u05d4\u05de\u05e4\u05d2\u05e2' : '\u05d4\u05dc\u05d9\u05e7\u05d5\u05d9') + ' \u05e0\u05e1\u05d2\u05e8 \u05de\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d1\u05de\u05d9\u05d9\u05dc.</strong></p>'
@@ -168,7 +170,7 @@ async function notifyManager(env, f, who, note, hasPhoto) {
       + '<br>' + (hasPhoto ? '\ud83d\udcf7 \u05e6\u05d5\u05e8\u05e4\u05d4 \u05ea\u05de\u05d5\u05e0\u05ea "\u05d0\u05d7\u05e8\u05d9".' : '\u05dc\u05d0 \u05e6\u05d5\u05e8\u05e4\u05d4 \u05ea\u05de\u05d5\u05e0\u05d4.') + '</p>'
       + '<p style="color:#6b7280;font-size:12px">' + (hz ? '\u05e2\u05d5\u05d3\u05db\u05df \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4 \u05d5\u05d1\u05e7\u05d5\u05d1\u05e5 \u05d4\u05de\u05e4\u05d2\u05e2\u05d9\u05dd. ' : '\u05e2\u05d5\u05d3\u05db\u05df \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4 \u05d5\u05d1\u05d9\u05d5\u05de\u05df \u05d4\u05e0\u05d0\u05de\u05e0\u05d9\u05dd \u05d1\u05d0\u05e7\u05e1\u05dc. ') + esc(APP_URL) + '</p></div>';
     await sendMail(token, to, '\u2705 \u05e0\u05e1\u05d2\u05e8: ' + clean(f.f, 60), html);
-  } catch (e) { /* ignore */ }
+  } catch (e) { await sendFailLine(env, 'close-hazard'); }
 }
 
 // The manager's mail goes out after the page is answered (15/10/2026): the

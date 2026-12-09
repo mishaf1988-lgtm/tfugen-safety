@@ -78,7 +78,7 @@ console.log('\n1. the HR code');
 
 console.log('\n2. the trustee code');
 {
-  const src = fs.readFileSync(new URL('../../functions/api/trustee-gate.js', import.meta.url), 'utf8').replace("from '../_shared.js'", "from './_shared.mjs'").replace("from '../_onedrive.js'", "from './_onedrive.mjs'").replace("from '../_cas.js'", "from './_cas.mjs'");
+  const src = fs.readFileSync(new URL('../../functions/api/trustee-gate.js', import.meta.url), 'utf8').replace("from '../_shared.js'", "from './_shared.mjs'").replace("from '../_onedrive.js'", "from './_onedrive.mjs'").replace("from '../_cas.js'", "from './_cas.mjs'").replace("from '../_sendfail.js'", "from './_sendfail.mjs'");
   fs.writeFileSync(new URL('./_build/trustee-gate-g.mjs', import.meta.url), src);
   const { onRequest: gate } = await import('./_build/trustee-gate-g.mjs');
   const g = async (c, ip) => { const r = await gate({ request: new Request('https://tapugan-safety.pages.dev/api/trustee-gate', { method: 'POST', body: JSON.stringify({ code: c }), headers: { 'Content-Type': 'application/json', origin: 'https://tapugan-safety.pages.dev', 'cf-connecting-ip': ip || '7.7.7.7' } }), env: ENV }); let b = null; try { b = await r.json(); } catch (e) { b = null; } return { st: r.status, b }; };

@@ -27,6 +27,7 @@
 import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, ipBucket, sbFrom, SITE, SB_LIVE } from '../_shared.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
 import { goUrl } from '../_golink.js';
+import { sendFailLine } from '../_sendfail.js';
 import { hebrewName, hebrewText, heName, heText, plainQuotes } from '../_ai.js';
 import { accessToken, putFile, sendMailTo, trashFile } from '../_onedrive.js';
 import { LOGO_JPG } from '../_logo.js';
@@ -761,9 +762,10 @@ export function lockMailHtml(scope, atIso) {
 async function lockMail(env, scope) {
   try {
     const od = await accessToken(env);
-    if (!od || !od.email) return;
+    // 09/12/2026: a lock alert that did not go out is one line in the morning update (functions/_sendfail.js)
+    if (!od || !od.email) { await sendFailLine(env, 'talk-lock'); return; }
     await sendMailTo(od.token, [od.email], [], '\u05e0\u05e2\u05d9\u05dc\u05d4 \u05e2\u05dc \u05e0\u05d9\u05d7\u05d5\u05e9 \u05e1\u05d9\u05e1\u05de\u05d4: ' + (LOCK_LABEL[scope] || scope), lockMailHtml(scope, new Date().toISOString()), []);
-  } catch (e) { /* the lock holds anyway */ }
+  } catch (e) { await sendFailLine(env, 'talk-lock'); /* the lock holds anyway */ }
 }
 // n attempts so far in the window, including this one; true = refuse without checking.
 export async function guessGate(env, scope, request) {
