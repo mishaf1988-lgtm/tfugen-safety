@@ -1084,7 +1084,10 @@ export async function equipAlert(env, text, ref, nowMs, opts) {
 }
 // 09/12/2026: did the induction mail reach Michael's inbox (functions/_indarrive.js); the alert goes through equipAlert (kind fault)
 export const inductionArrivalStep = (env, nowMs, deps) => indArrivalStep(env, nowMs, Object.assign({ alert: equipAlert }, deps || {}));
-export async function fileInduction(env, talk, row, sig, lang, nowMs, answers, docs, dropped, kept) {
+// pre (09/12/2026, Michael: "it must go out like the induction was"): {bytes, name, url} of the form already filed at the
+// signature, photos included. A resend then mails that same file instead of building a new one: the photos are dropped from
+// Storage after the first send, so a rebuilt form had none (09/12/2026, a mail Microsoft swallowed, resent without photos).
+export async function fileInduction(env, talk, row, sig, lang, nowMs, answers, docs, dropped, kept, pre) {
   const out = { pdf: false, url: null, mailed: false, attached: false, err: null, name: null };
   const note = dropped > 0 ? dropped + ' \u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05d0 \u05e0\u05db\u05e0\u05e1\u05d5 \u05dc\u05d8\u05d5\u05e4\u05e1 (\u05d2\u05d3\u05d5\u05dc\u05d9\u05dd \u05de\u05d3\u05d9)' : null;
   const mark = async (b) => {
@@ -1100,8 +1103,13 @@ export async function fileInduction(env, talk, row, sig, lang, nowMs, answers, d
     const idTail = String(row.id_no || '').replace(/\D/g, '').slice(-4);
     // 24/11/2026 (security review): a forced resend of a form already filed gets its own name, so the signed PDF with the photos is not replaced
     const base = day.split('-').reverse().join('-') + ' - ' + fileSafe(row.emp_name) + (idTail ? ' - ' + idTail : '') + (row.file_suffix || '');
+    let bytes, name, type;
+    if (pre && pre.bytes && pre.name) {
+      // the original signed form, as filed at the signature: mailed as is, nothing filed again
+      bytes = pre.bytes; name = pre.name; type = /\.pdf$/i.test(name) ? 'application/pdf' : 'text/html'; out.pdf = type === 'application/pdf'; out.url = pre.url || null; out.original = true;
+    } else {
     const hb = new TextEncoder().encode(inductionHtml(talk, row, b64(sig), lang, { day, hm }, answers, docs));
-    let bytes = hb, name = base + '.html', type = 'text/html';
+    bytes = hb; name = base + '.html'; type = 'text/html';
     try {
       const src = await putFile(od.token, IND_SRC, base + '.html', hb, 'text/html; charset=utf-8');
       // Step 1: the signed form exists in OneDrive (the source HTML), whatever happens next.
@@ -1115,6 +1123,8 @@ export async function fileInduction(env, talk, row, sig, lang, nowMs, answers, d
     out.url = filed.webUrl || null;
     // Step 2: filed in the induction folder (the PDF, or the HTML).
     if (out.url) await mark({ doc_url: out.url, doc_err: note });
+    }
+    out.name = name;
     const to = [od.email, IND_HR].filter((v, i, a) => v && a.indexOf(v) === i);
     // 24/11/2026 (Michael): a link in the mail to add or correct (functions/_indedit.js); null without the link secret = no line
     const editTok = await makeEditToken(env, row.id, nowMs);
@@ -2464,6 +2474,36 @@ async function makeLink(env, request, ctx) {
 // Send an induction form again (15/10/2026): the row, its signature and the photos kept in Storage, filed and mailed as on the
 // worker's send. 24/11/2026: a function of its own, so the server action of the routine key (routine-db ind_refile) sends the same
 // mail (with the fresh correction link) to the same two people. {status, body}.
+// The base name the signature filed the form under (fileInduction): the signing day in Israel, the name, the last 4 ID digits.
+export function indBaseName(row) {
+  const at = Date.parse(row && row.read_at || '');
+  if (!at) return null;
+  const day = new Date(at).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  const idTail = String(row.id_no || '').replace(/\D/g, '').slice(-4);
+  return { day, base: day.split('-').reverse().join('-') + ' - ' + fileSafe(row.emp_name) + (idTail ? ' - ' + idTail : '') };
+}
+// The original signed form (PDF, or HTML when Microsoft made no PDF), read back from the induction folder; null if not there.
+// security review 09/12/2026: a short wait (4 reads at most before a rebuild) and no file far over what a mail can carry
+export const IND_ORIG_MS = 8000;
+export async function originalInduction(token, row) {
+  const b = indBaseName(row);
+  if (!b) return null;
+  for (const ext of ['.pdf', '.html']) {
+    const path = IND_ROOT + '/' + b.day.slice(0, 4) + '/' + b.base + ext;
+    const seg = path.split('/').map(encodeURIComponent).join('/');
+    try {
+      const r = await fetch(GRAPH_ROOT + seg + ':/content', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(IND_ORIG_MS) });
+      if (!r.ok) continue;
+      if (+(r.headers.get('content-length') || 0) > MAIL_ATTACH_MAX * 4) continue;
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      if (bytes.length < 800) continue;
+      if (ext === '.pdf' && !(bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46)) continue;
+      const u = await fetch(GRAPH_ROOT + seg + '?select=webUrl', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(IND_ORIG_MS) }).then((x) => (x.ok ? x.json() : {})).catch(() => ({}));
+      return { bytes, name: b.base + ext, url: u.webUrl || null };
+    } catch (e) { /* the next shape, or a rebuild */ }
+  }
+  return null;
+}
 export async function refileInduction(env, id, force) {
   SB = sbFrom(env);
     const rr = await fetch(SB + '/rest/v1/toolbox_reads?id=eq.' + encodeURIComponent(String(id || '')) + '&select=*', { headers: sbH(env) });
@@ -2486,11 +2526,15 @@ export async function refileInduction(env, id, force) {
     try { kept = await loadDocs(env, row.id); } catch (e) { return { status: 502, body: { error: String((e && e.message) || e).substring(0, 120) } }; }
     // The note on photos the server could not take, kept from the first send.
     const dm = /(\d+) \u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05d0 \u05e0\u05db\u05e0\u05e1\u05d5/.exec(String(row.doc_err || ''));
-    const out = await fileInduction(env, t, row, sig, row.lang, undefined, [], kept.docs, dm ? +dm[1] : 0, kept.paths.length);
-    const ok = !!(out.url && out.mailed);
+    // 09/12/2026: the form filed at the signature, photos included, is what goes out again; rebuilt only when it is not there
+    let pre = null;
+    try { const od = await accessToken(env); pre = od && od.token ? await originalInduction(od.token, row) : null; } catch (e) { pre = null; }
+    const out = await fileInduction(env, t, row, sig, row.lang, undefined, [], kept.docs, dm ? +dm[1] : 0, kept.paths.length, pre);
+    // the original sent as is counts when mailed even if its link could not be read (security review 09/12/2026)
+    const ok = !!(out.mailed && (out.url || out.original));
     if (ok && kept.paths.length) await dropDocs(env, kept.paths);
     // no WhatsApp here: Michael pressed the button and sees the answer (retro 09/11/2026); a resend must not use up the hour.
-    return { status: ok ? 200 : 502, body: { ok, url: out.url, mailed: out.mailed, docs: kept.docs.length, error: out.err } };
+    return { status: ok ? 200 : 502, body: { ok, url: out.url, mailed: out.mailed, docs: kept.docs.length, original: !!out.original, error: out.err } };
 }
 export async function onRequest(context) {
   SB = sbFrom(context.env); GUESS_SB = sbFrom(context.env);
