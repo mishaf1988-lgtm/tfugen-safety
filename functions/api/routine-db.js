@@ -2550,7 +2550,8 @@ export function draftTrashCheck(b, made, nowMs, idInfo) {
   // 09/12/2026 (dev-20261209103657-k13t): the search returns the id in Graph form (- and _) and the flow may report the same
   // message in plain base64 (+ and /, the webLink shows %2B and %2F), so three drafts of the server were refused as "another
   // message". Compared through mailIdSame; the flow gets its own spelling of the id, the one it can find.
-  const hit = hits.find((m) => m.file && ids[m.file] && mailIdSame(ids[m.file], id));
+  const same = hits.filter((m) => m.file && ids[m.file] && mailIdSame(ids[m.file], id)), hit = same[0];
+  if (same.some((m) => ids[m.file] !== ids[hit.file])) return { error: 'id matches two drafts the server made (security review 09/12/2026): leave it' };
   if (hit) return Object.assign(out, { id: ids[hit.file], file: JSON.stringify({ id: ids[hit.file], subject }), exact: true });
   // not the id of any draft the server made with these recipients and subject: allowed only for a draft whose id was never reported
   const unknown = hits.filter((m) => !(m.file && ids[m.file]) && !(live && Date.parse(m.at) >= live));
