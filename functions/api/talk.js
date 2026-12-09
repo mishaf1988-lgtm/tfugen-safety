@@ -1572,6 +1572,7 @@ export async function form0801Upload(env, request) {
   if (!reads.length) return jsonResp({ error: 'no signatures yet' }, 409, cors);
   try {
     const out = await fileForm0801(env, t, hb, reads.length, miss, undefined, reads.map((x) => x.emp_name));
+    await f0801SettleSafe(env, t, reads.length, undefined, out);
     const at = new Date().toISOString();
     const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(t.id), { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: at }) }).catch(() => null);
     return jsonResp(Object.assign({ ok: true, form_at: p && p.ok ? at : null }, out), 200, cors);
@@ -1589,7 +1590,9 @@ async function sigsOf(env, talk, reads) {
 export async function file0801(env, talk, reads, nowMs) {
   const s = await sigsOf(env, talk, reads);
   const html = form0801Html(talk, reads, (x) => s.sigs[x.id], s.trSig);
-  return fileForm0801(env, talk, new TextEncoder().encode(html), reads.length, s.miss, nowMs, reads.map((x) => x.emp_name));
+  const out = await fileForm0801(env, talk, new TextEncoder().encode(html), reads.length, s.miss, nowMs, reads.map((x) => x.emp_name));
+  await f0801SettleSafe(env, talk, reads.length, nowMs, out);
+  return out;
 }
 // A digital training (01/12/2026, Michael after signing the electricians' video training: "I did not get a mail with the
 // form, and it was not filed"; in the questionnaire: "both filing and mail"): an annual / quality training with a video
@@ -1626,9 +1629,7 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   if (defer && out.name) {
     try { await f0801Queue(env, t, out); } catch (e) { out.queueErr = String((e && e.message) || e).substring(0, 120); }
   }
-  if (!defer && out.mailed) {
-    try { await f0801Settle(env, t.id, reads.length, nowMs); } catch (e) { out.settleErr = String((e && e.message) || e).substring(0, 120); }
-  }
+  if (!defer) await f0801SettleSafe(env, t, reads.length, nowMs, out);
   return out;
 }
 // One mail per training, not one per signer (02/12/2026, Michael on WhatsApp after the forklift training: two workers
@@ -1655,6 +1656,13 @@ export function f0801SettleValue(cur, n, atIso) {
   let v = null; try { v = JSON.parse(cur || 'null'); } catch (e) { v = null; }
   if (!v || v.sent || (v.n || 0) > n) return null;
   return JSON.stringify(Object.assign({}, v, { sent: atIso, via: 'now' }));
+}
+// Every mail at once settles it: routine-db talk_file0801, the app's "form 08.01 with all signers" button (server-built
+// or browser-built) and a close. Only a digital training (the only one with a note; one or two calls out more), only
+// after the mail went out; a failure is reported in out.settleErr, never thrown.
+async function f0801SettleSafe(env, talk, n, nowMs, out) {
+  if (!out || !out.mailed || !talk || !talk.id || !isDigital(talk)) return;
+  try { await f0801Settle(env, talk.id, n, nowMs); } catch (e) { out.settleErr = String((e && e.message) || e).substring(0, 120); }
 }
 async function f0801Settle(env, talkId, n, nowMs) {
   const at = new Date(nowMs || Date.now()).toISOString();

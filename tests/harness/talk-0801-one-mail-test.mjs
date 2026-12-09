@@ -2,7 +2,7 @@
 // two workers signed one after the other on one phone, and two mails "form 08.01" came at 12:41 and 12:42).
 // After a signature the form is filed at once and a note is left in server_state; the five-minute watch
 // (wa-morning -> talk.js digital0801MailStep) mails it once nobody signed for F0801_MAIL_QUIET_MS.
-import { onRequest, makeTalkToken, fileDigital0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, f0801SettleValue, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
+import { onRequest, makeTalkToken, fileDigital0801, file0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, f0801SettleValue, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -120,6 +120,16 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
   const nb = w.mails.length; age(F0801_MAIL_QUIET_MS + 60000);
   const s6 = await digital0801MailStep(ENV);
   check('a later signer after the mail at once: one more mail, with everyone', s6 && s6.mailed && s6.n === 2 && w.mails.length === nb + 1, s6);
+
+  console.log('\n7. the siblings: the app\'s "form 08.01 with all signers" button mails at once too');
+  w.st.clear(); w.reads = []; w.mails = [];
+  await post();
+  const fb = await file0801(ENV, T, w.reads.map((x) => Object.assign({ dept: null, id_no: null }, x)));
+  check('server-built button: one mail at once, the waiting note marked sent', fb.mailed && w.mails.length === 1 && !!JSON.parse(w.st.get('talk_0801_mail_a1').value).sent, fb);
+  age(F0801_MAIL_QUIET_MS + 60000);
+  check('server-built button: no second mail from the watch', (await digital0801MailStep(ENV)) === null && w.mails.length === 1, w.mails.length);
+  check('browser-built button (form0801Upload) settles the note after its mail', /export async function form0801Upload[\s\S]{0,2500}await fileForm0801\(env, t, hb[^\n]*\n\s*await f0801SettleSafe\(env, t, reads\.length, undefined, out\);/.test(talk));
+  check('settle only after the mail went out, only a digital training', /if \(!out \|\| !out\.mailed \|\| !talk \|\| !talk\.id \|\| !isDigital\(talk\)\) return;/.test(talk));
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
