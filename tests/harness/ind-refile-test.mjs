@@ -10,7 +10,7 @@ const ENV = { ROUTINE_KEY: 'k-123', SUPABASE_SERVICE_ROLE_KEY: 'srv', SUPABASE_U
 const png = Buffer.from(new Uint8Array(1024).map((_, i) => (i < 8 ? [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a][i] : 0)));
 const TALK = { id: 'ind1', title: 'הוראות כניסה', body: 'x', s: 'פורסמה', kind: 'induction', link_v: 0 };
 const ROW = { id: 'r1abc2', talk_id: 'ind1', emp_name: 'סבטלנה לריונוב', id_no: '334455667', dept: 'מעוצבים', phone: '0521234567', job: 'מפעילה', sig_url: SB + '/storage/v1/object/public/incidents-photos/sig.png', lang: 'he', read_at: '2026-11-24T08:55:45Z', mailed_at: '2026-11-24T08:55:48Z', equip: null, edits: null };
-async function run(body, row) {
+async function run(body, row, orig) {
   const w = { mails: [], puts: [] };
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
@@ -24,6 +24,9 @@ async function run(body, row) {
     if (u.startsWith(SB + '/rest/v1/oauth_tokens')) return json([{ user_email: 'sviva@tapugan.co.il', refresh_token: 'r', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite Mail.Send' }]);
     if (u.startsWith(GR + '/drive/root:/') && m === 'PUT') { w.puts.push(decodeURIComponent(u.slice((GR + '/drive/root:/').length))); return json({ webUrl: 'https://od.example/x', size: 1 }); }
     if (u.startsWith(GR + '/drive/root:/') && /\?format=pdf$/.test(u)) { const b = new Uint8Array(2000); b.set([0x25, 0x50, 0x44, 0x46], 0); return new Response(b, { status: 200 }); }
+    // 09/12/2026: the original signed form in the induction folder, read back by a resend
+    if (orig && u.startsWith(GR + '/drive/root:/') && m === 'GET' && /\.pdf:\/content$/.test(u)) { w.gets = (w.gets || []).concat(decodeURIComponent(u)); return new Response(orig, { status: 200 }); }
+    if (orig && u.startsWith(GR + '/drive/root:/') && /\.pdf\?select=webUrl$/.test(u)) return json({ webUrl: 'https://od.example/original.pdf' });
     if (u === GR + '/sendMail') { w.mails.push(JSON.parse(init.body)); return new Response(null, { status: 202 }); }
     return json([]);
   };
@@ -68,6 +71,18 @@ async function run(body, row) {
   const old = { ...ROW, mailed_at: new Date(Date.now() - 2 * 3600e3).toISOString() };
   const o = await run({ op: 'ind_refile', id: 'r1abc2', force: true }, old);
   check('mailed two hours ago: sent again with force', o.j.ok === true && o.w.mails.length === 1, o.j);
+}
+// 09/12/2026 (Michael: "it must go out like the induction was"): the photos are gone from Storage after the first send, so a
+// resend mails the form filed at the signature, photos included, and files nothing new.
+{
+  const orig = new Uint8Array(5000); orig.set([0x25, 0x50, 0x44, 0x46], 0); orig[4000] = 7;
+  const r = await run({ op: 'ind_refile', id: 'r1abc2', force: true }, ROW, orig);
+  const ml = r.w.mails[0] && r.w.mails[0].message, att = ml && ml.attachments && ml.attachments[0];
+  check('resend with the original filed: ok, original, one mail', r.j.ok === true && r.j.original === true && r.w.mails.length === 1, r.j);
+  check('...the attachment is the original file, byte for byte, under its own name', att && Buffer.from(att.contentBytes, 'base64').equals(Buffer.from(orig)) && /^\d{2}-\d{2}-\d{4} - .+ - 5667\.pdf$/.test(att.name), att && att.name);
+  check('...read from the induction folder of the signing year', (r.w.gets || []).some((g) => g.indexOf('12_') > 0 && /\/\d{4}\//.test(g)), r.w.gets);
+  check('...nothing filed again', r.w.puts.length === 0, r.w.puts);
+  check('...the mail links the original file', ml && ml.body.content.includes('od.example/original.pdf'));
 }
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
