@@ -3344,7 +3344,9 @@ export function odPullCheck(b) {
 }
 // The shapes of mail_probe (08/12/2026). Pure: subject, HTML and attachments for one kind. The subject carries the
 // kind and the minute, so each probe is found in the inbox by its subject.
-export const MAIL_PROBE_KINDS = ['plain', 'link', 'closelink', 'image'];
+// 09/12/2026 (the induction mail with its correction link /api/talk?op=edit&e=<token> was swallowed like the close link the
+// day before): five more shapes tell apart what Microsoft drops: the /api path, a query, a long token, a token in the path or the hash.
+export const MAIL_PROBE_KINDS = ['plain', 'link', 'closelink', 'image', 'editlink', 'apinotok', 'shorttok', 'pathtok', 'hashtok'];
 const PROBE_JPEG = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
 export function mailProbe(kind, now) {
   if (MAIL_PROBE_KINDS.indexOf(kind) < 0) return { error: 'kind: one of ' + MAIL_PROBE_KINDS.join(', ') };
@@ -3355,6 +3357,11 @@ export function mailProbe(kind, now) {
     link: '<p><a href="' + base + '/">' + base + '/</a></p>',
     closelink: '<p><a href="' + base + '/api/close-hazard?k=probe.0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">\u05e1\u05de\u05df \u05db\u05d8\u05d5\u05e4\u05dc</a></p>',
     image: '<p><img src="cid:' + cid + '" width="1" height="1" alt=""></p>',
+    editlink: '<p><a href="' + base + '/api/talk?op=edit&amp;e=probe.0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">\u05dc\u05d7\u05e6\u05d5 \u05db\u05d0\u05df</a></p>',
+    apinotok: '<p><a href="' + base + '/api/talk?op=edit">\u05dc\u05d7\u05e6\u05d5 \u05db\u05d0\u05df</a></p>',
+    shorttok: '<p><a href="' + base + '/api/talk?op=edit&amp;e=ab12">\u05dc\u05d7\u05e6\u05d5 \u05db\u05d0\u05df</a></p>',
+    pathtok: '<p><a href="' + base + '/r/probe.0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">\u05dc\u05d7\u05e6\u05d5 \u05db\u05d0\u05df</a></p>',
+    hashtok: '<p><a href="' + base + '/#e=probe.0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">\u05dc\u05d7\u05e6\u05d5 \u05db\u05d0\u05df</a></p>',
   };
   const html = '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif">\u05de\u05d9\u05d9\u05dc \u05d0\u05d1\u05d7\u05d5\u05df \u05de\u05d4\u05e9\u05e8\u05ea (' + kind + ', ' + stamp + '). \u05d0\u05e4\u05e9\u05e8 \u05dc\u05de\u05d7\u05d5\u05e7.' + parts[kind] + '</div>';
   const attachments = kind === 'image' ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name: 'probe.jpg', contentType: 'image/jpeg', contentBytes: PROBE_JPEG, isInline: true, contentId: cid }] : [];
