@@ -19,7 +19,7 @@
 //              (Michael, 09/10/2026: "בצע: בלי טבלת רפואה"; names and tasks for the committee
 //              deck, 28/10/2026). Trustees without phone or notes. COLUMNS.
 //   state_get  read server_state keys of STATE_READ.
-//   ind_refile  (24/11/2026, Michael) {id, force?}: the signed induction mail again with a fresh correction link, to Michael and HR only (talk.js refileInduction)
+//   ind_refile  (24/11/2026, Michael) {id, force?, owner_only?}: owner_only (09/12/2026) = the original filed form to Michael only, nothing filed or marked; the signed induction mail again with a fresh correction link, to Michael and HR only (talk.js refileInduction)
 //   talk_file0801 (01/12/2026, Michael: "I want the mail with the training now") {agent, why, id}: form 08.01 of a published
 //               digital training (video) built, filed and mailed now (after a signature the mail waits ten quiet minutes: talk.js digital0801MailStep)
 //   gemini_ask  (23/11/2026, Michael: "build, and start with procedures and regulations only") {agent, task: summarize|translate|second_check, kind, text (or question+answer), to?, source?}:
@@ -4416,7 +4416,7 @@ async function routineDbHandle(context) {
     if (body.op === 'ind_refile') {
       const rid = String(body.id || '');
       if (!/^[a-z0-9]{6,20}$/.test(rid)) return jsonResp({ ok: false, error: 'id: a toolbox_reads id' }, 400, {});
-      const x = await refileInduction(env, rid, body.force === true);
+      const x = await refileInduction(env, rid, body.force === true, body.owner_only === true);
       return jsonResp({ ok: x.status === 200, ...x.body }, 200, {});
     }
     if (body.op === 'talk_file0801') {
