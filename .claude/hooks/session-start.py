@@ -290,6 +290,11 @@ def clear_action_cards(d):
         os.remove(os.path.join(os.environ.get("ACTION_CARD_STATE") or tempfile.gettempdir(), "action-cards-" + sess + ".json"))
     except OSError:
         pass
+    # 09/12/2026: the branch heads domain-load.py sent once are gone too: send them again
+    try:
+        os.remove(os.path.join(os.environ.get("ACTION_CARD_STATE") or tempfile.gettempdir(), "domain-load-" + sess + ".json"))
+    except OSError:
+        pass
 
 
 def report(cwd):

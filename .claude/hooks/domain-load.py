@@ -19,7 +19,25 @@ sys.stdin.reconfigure(encoding="utf-8")
 RELEVANT_MAX = 12
 
 
-def branch_text(root, k, v, text):
+# 09/12/2026 (Michael, from Microsoft's Freehand: "do it: measure what is injected into every message"): the branch
+# checklist and the rules for all branches were sent again with every message that named the branch, up to 7.4KB a
+# message. Now once per session; later messages get only the lines that match. A compaction clears the state
+# (session-start.py clear_action_cards), so they come back after it. No session id = the old behaviour.
+def _state_path(d):
+    import tempfile
+    sess = "".join(ch for ch in str(d.get("session_id") or "") if ch.isalnum() or ch in "-_")[:80]
+    return os.path.join(os.environ.get("ACTION_CARD_STATE") or tempfile.gettempdir(), "domain-load-" + sess + ".json") if sess else None
+
+
+def _load_state(path):
+    try:
+        v = json.load(open(path, encoding="utf-8"))
+        return v if isinstance(v, dict) else {}
+    except Exception:
+        return {}
+
+
+def branch_text(root, k, v, text, seen=False):
     try:
         lines = open(os.path.join(root, v["file"]), encoding="utf-8").read().split("\n")
     except Exception:
@@ -36,7 +54,7 @@ def branch_text(root, k, v, text):
     # 02/11/2026 (Michael: "do it: smart ranking and spelling mistakes"): BM25, a rare word weighs more, one letter off still counts
     scored = [(-sc, i, cand[i][0], t) for sc, i, t in dm.rank([t for _, t in cand], toks)]
     picked = scored[:RELEVANT_MAX]
-    body = "\n".join(head).rstrip()
+    body = ("(רשימת הבדיקה של הענף כבר נשלחה בשיחה הזו)" if seen else "\n".join(head).rstrip())
     if picked:
         body += "\n\nמה שקשור למשימה (" + str(len(picked)) + " מתוך " + str(len(scored)) + " שורות עם מילים מההודעה, מהתיק ומ-" + rules_path + "):\n" + "\n".join(t for _, _, _, t in picked)
     body += "\n\nהתיק המלא: " + v["file"] + " (תיקיות, טפסים, חקיקה, החלטות, לקחים); כל הכללים: " + rules_path + ". לקרוא כולו כשמכינים מסמך, או כשהשורות כאן לא עונות."
@@ -81,16 +99,25 @@ def main():
     hits = [(-n, k, v) for k, v, n in dm.branches(text, idx)]
     hits.sort(key=lambda x: (x[0], x[1]))
     out = []
+    sp = _state_path(d)
+    st = _load_state(sp) if sp else {}
+    shown = set(st.get("heads") or [])
     for i, (_, k, v) in enumerate(hits):
         if i >= 2:
             out.append("ענף נוסף שנגעו בו: " + v["name"] + " (" + v["file"] + ")")
             continue
-        out.append(branch_text(root, k, v, text))
+        out.append(branch_text(root, k, v, text, k in shown))
+        shown.add(k)
     if not out:
         print("{}"); return
-    common = common_rules(root)
+    common = common_rules(root) if not st.get("common") else ""
     if common:
         out.append(common)
+    if sp:
+        try:
+            json.dump({"heads": sorted(shown), "common": True}, open(sp, "w", encoding="utf-8"))
+        except OSError:
+            pass
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n\n".join(out)}}, ensure_ascii=False))
 
 

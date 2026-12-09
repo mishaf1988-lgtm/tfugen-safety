@@ -159,5 +159,21 @@ pyl = [any(dm.word_hit(w, t.lower(), dm.tokens(t)) for w in ["coa", "iso"]) for 
 jsl = subprocess.run(["node", "-e", "import(process.argv[1]).then((m) => console.log(JSON.stringify(JSON.parse(process.argv[2]).map((t) => m.domainsOf(t).some((d) => d.key === 'env' || d.key === 'iso')))))", "file://" + os.path.join(ROOT, "functions/_domains.js"), json.dumps(LAT)], capture_output=True, text=True)
 check("a Latin word is a whole word: coach and isolate load nothing, COA / ISO14001 / coa.pdf do (hook)", pyl == LAT_EXP, pyl)
 check("a Latin word is a whole word: the server gives the same 6 answers", jsl.stdout.strip() and json.loads(jsl.stdout) == LAT_EXP, jsl.stdout + jsl.stderr[:200])
+# 09/12/2026 (from Freehand: "measure what is injected"): the branch checklist and the rules for all branches once per
+# session; later messages of the same session get the matching lines only; a compaction (session-start) sends them again.
+import tempfile as _tf
+_sd = _tf.mkdtemp()
+def hook_s(prompt, sess):
+    r = subprocess.run([sys.executable, os.path.join(ROOT, ".claude/hooks/domain-load.py")], input=json.dumps({"prompt": prompt, "cwd": ROOT, "session_id": sess}), capture_output=True, text=True, env=dict(os.environ, CLAUDE_PROJECT_DIR=ROOT, ACTION_CARD_STATE=_sd), timeout=20)
+    return (json.loads(r.stdout or "{}").get("hookSpecificOutput") or {}).get("additionalContext", "")
+_RULE = "בקשה = ביצוע"
+a1 = hook_s("תכין טופס 08.01 להדרכה", "s-once-1")
+a2 = hook_s("ומה עם הדרכה לעובד חדש בקליטה?", "s-once-1")
+check("once per session: the first message gets the checklist and the rules for all branches", "לפני שמכינים" in a1 and _RULE in a1, a1[:150])
+check("...the second message of the same session: matching lines only, no checklist, no common rules, and much shorter", "training.md" in a2 and "לפני שמכינים" not in a2 and _RULE not in a2 and len(a2) < len(a1) * 0.7, (len(a1), len(a2), a2[:200]))
+check("...another session still gets the whole head", "לפני שמכינים" in hook_s("ומה עם הדרכה לעובד חדש בקליטה?", "s-once-2"))
+subprocess.run([sys.executable, os.path.join(ROOT, ".claude/hooks/session-start.py")], input=json.dumps({"cwd": ROOT, "session_id": "s-once-1", "source": "compact"}), capture_output=True, text=True, env=dict(os.environ, CLAUDE_PROJECT_DIR=ROOT, ACTION_CARD_STATE=_sd), timeout=60)
+a3 = hook_s("ומה עם הדרכה לעובד חדש בקליטה?", "s-once-1")
+check("...after a compaction the head and the common rules come back", "לפני שמכינים" in a3 and _RULE in a3, a3[:150])
 print("\n%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
