@@ -2193,8 +2193,9 @@ const callIn = async (body) => {
     // mail_draft now moves the earlier server drafts to the same recipients on the same topic by the id flow 3 reported.
     {
       const S1 = 'מחירי עבודות המט"ש בהדממה - השנה מול שנה שעברה', S2 = 'עלות עבודות המט"ש בהדממה - סך הכל', S3 = 'עלות עבודות המט"ש בהדממה';
-      check('sameTopic: the three real subjects of 09/12/2026 are one topic', sameTopic(S1, S2) && sameTopic(S2, S3) && sameTopic(S1, S3));
+      check('sameTopic: the real subjects of 09/12/2026 (S3 after S1, S3 after S2) are one topic; S1 and S2 share 3 of 5 words, under 75%, so that pair is left to the alert', sameTopic(S2, S3) && sameTopic(S1, S3) && !sameTopic(S1, S2));
       check('sameTopic: another topic to the same person is not (one shared word, or none)', !sameTopic(S3, 'חשבונית ספק לעבודות חשמל') && !sameTopic(S3, 'תעודת כיול') && !sameTopic('', '') && sameTopic('RE: offer', 'offer'));
+      check('sameTopic: two shared words are not one topic (security review: "quote for gloves" and "quote for glasses")', !sameTopic('הצעת מחיר לכפפות', 'הצעת מחיר למשקפיים'));
       const nowA = Date.now(), ago = (h) => new Date(nowA - h * 3600e3).toISOString();
       const madeA = [
         draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S3 }, ago(0), 'self.txt'),
@@ -2210,7 +2211,9 @@ const callIn = async (body) => {
       check('autoSupersedeHits: same recipients, same topic, within ' + (AUTO_SUP_MS / 3600e3) + ' hours, a new mail with a request file; not itself, not a reply, not another topic or person, not older, not already moved', hA.length === 1 && hA[0] === 'a.txt', hA);
       check('autoSupersedeHits: a reply request supersedes nothing (flow 8 matches the subject as Outlook shows it)', autoSupersedeHits({ to: 'shlomi@tapugan.co.il', subject: S3, reply_to: 'Y' }, madeA, nowA, null, 'self.txt').length === 0);
       const mA = madeA[1], idsA = { 'a.txt': ID };
-      check('autoSupersedeStep: still a draft = move by the reported id, with the subject the mailbox shows', JSON.stringify(autoSupersedeStep(mA, idsA, 200, { isDraft: true, subject: 'X' })) === JSON.stringify({ act: 'move', id: ID, subject: 'X' }));
+      const cr = '2026-12-09T10:00:00Z';
+      check('autoSupersedeStep: still a draft = move by the reported id, with the subject the server stored (flow 8 compares it, security review)', JSON.stringify(autoSupersedeStep(mA, idsA, 200, { isDraft: true, subject: 'X', createdDateTime: cr, lastModifiedDateTime: '2026-12-09T10:00:20Z' })) === JSON.stringify({ act: 'move', id: ID, subject: S2 }));
+      check('autoSupersedeStep: a draft Michael edited after it was made = kept, not moved and no alert (security review)', autoSupersedeStep(mA, idsA, 200, { isDraft: true, createdDateTime: cr, lastModifiedDateTime: '2026-12-09T10:05:00Z' }).act === 'kept');
       check('autoSupersedeStep: sent or deleted (404, or no longer a draft) = gone, nothing moved', autoSupersedeStep(mA, idsA, 404, null).act === 'gone' && autoSupersedeStep(mA, idsA, 200, { isDraft: false }).act === 'gone');
       check('autoSupersedeStep: the server may not read mail (403) = move with the stored subject (flow 8 checks isDraft and subject)', autoSupersedeStep(mA, idsA, 403, null).act === 'move' && autoSupersedeStep(mA, idsA, 403, null).subject === S2);
       check('autoSupersedeStep: no reported id, or another answer = left (an alert, never a guess)', autoSupersedeStep(mA, {}, 200, { isDraft: true }).act === 'left' && autoSupersedeStep(mA, idsA, 500, null).act === 'left' && autoSupersedeStep(mA, idsA, 0, null).act === 'left');

@@ -2531,7 +2531,8 @@ export function draftTrashHits(b, made, nowMs) {
 // itself finds the earlier drafts it made to the same recipients on the same topic in the last AUTO_SUP_MS, and moves each by
 // the id flow 3 reported for it (DECISIONS 06/11/2026: still the exact id). New mails only: a reply draft's subject in Outlook
 // is not the one the server stored, so flow 8 would not match it. Pure parts here; the handler reads ids and writes.
-export const AUTO_SUP_MS = 6 * 3600e3, AUTO_SUP_MAX = 5, AUTO_SUP_MIN_WORDS = 2, AUTO_SUP_SHARE = 0.6;
+// Security review 09/12/2026 (1): 2 words and 60% made "quote for gloves" and "quote for glasses" one topic; now 3 and 75%.
+export const AUTO_SUP_MS = 6 * 3600e3, AUTO_SUP_MAX = 5, AUTO_SUP_MIN_WORDS = 3, AUTO_SUP_SHARE = 0.75, AUTO_SUP_EDIT_MS = 60e3;
 const subjWords = (x) => new Set(draftSubj(x).replace(/["'`\u05f3\u05f4\u201c\u201d]/g, '').split(/[^0-9a-z\u05d0-\u05ea]+/).filter((w) => w.length >= 3));
 // Same topic: the same subject, or at least AUTO_SUP_MIN_WORDS words of 3+ letters shared and AUTO_SUP_SHARE of the shorter one.
 export function sameTopic(a, b) {
@@ -2555,14 +2556,17 @@ export function autoSupersedeHits(req, made, nowMs, gone, self) {
 }
 // One earlier draft: 'move' {id, subject} when flow 3 reported its id and it is still a draft; 'gone' when it is no longer
 // there or no longer a draft (Michael sent or deleted it: nothing to do, and flow 8 would fail on it); 'left' when it cannot be
-// moved (no id reported, or the mailbox answered something else than 200/404/403). 403 = the server may not read mail: flow 8
+// moved (no id reported, or the mailbox answered something else than 200/404/403); 'kept' when Michael edited it. 403 = the server may not read mail: flow 8
 // still checks isDraft and the subject before it moves anything.
 export function autoSupersedeStep(m, ids, status, j) {
   const id = ids && m && m.file ? ids[m.file] : '';
   if (!id) return { act: 'left', why: 'no id' };
   if (status === 404) return { act: 'gone' };
   if (status === 200 && j && j.isDraft !== true) return { act: 'gone' };
-  if (status === 200 && j && j.isDraft === true) return { act: 'move', id, subject: String(j.subject || m.subject || '') };
+  // security review 09/12/2026 (2): a draft Michael edited after flow 3 made it is his now: kept, no alert
+  if (status === 200 && j && j.isDraft === true && Date.parse(j.lastModifiedDateTime || '') - Date.parse(j.createdDateTime || '') > AUTO_SUP_EDIT_MS) return { act: 'kept' };
+  // (1): the subject the server stored, never the mailbox's, so flow 8 still compares the draft with what was made
+  if (status === 200 && j && j.isDraft === true) return { act: 'move', id, subject: String(m.subject || '') };
   if (status === 403) return { act: 'move', id, subject: String(m.subject || '') };
   return { act: 'left', why: 'status ' + status };
 }
@@ -6352,11 +6356,12 @@ async function routineDbHandle(context) {
             const idm = (ai.ids || {})[m.file];
             let st = 0, sj = null;
             if (idm) {
-              const mr = await fetch('https://graph.microsoft.com/v1.0/me/messages/' + encodeURIComponent(idm) + '?$select=isDraft,subject', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) }).catch(() => null);
+              const mr = await fetch('https://graph.microsoft.com/v1.0/me/messages/' + encodeURIComponent(idm) + '?$select=isDraft,subject,createdDateTime,lastModifiedDateTime', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) }).catch(() => null);
               st = mr ? mr.status : 0; sj = mr && mr.ok ? await mr.json().catch(() => null) : null;
             }
             const step = autoSupersedeStep(m, ai.ids, st, sj);
             if (step.act === 'left') { autoLeft++; continue; }
+            if (step.act === 'kept') continue;
             if (step.act === 'gone') { trashed.push({ subject: m.subject, made: m.file, gone: true }); continue; }
             reps.push({ id: step.id, subject: step.subject, file: JSON.stringify({ id: step.id, subject: step.subject }), made: m.file, auto: true });
           }
