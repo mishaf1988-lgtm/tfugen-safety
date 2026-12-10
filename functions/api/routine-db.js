@@ -2824,6 +2824,10 @@ const OD_EXT = /\.(pdf|docx?|xlsx?|pptx?|odp|csv|jpe?g|png)$/i;
 // a zip attachment (an AutoCAD eTransmit package of the plant maps) that flow 2 saved on request (C74) may be filed from the
 // inbox into a folder, keeping the .zip name. Only from the inbox, never from_dir, od_put or od_trash, and the extension stays .zip.
 export const OD_MOVE_ZIP = /\.zip$/i;
+// 10/12/2026 (dev-20261210085525-4bzz, the filing agent): CAD drawings of the fire plans that came by mail
+// (.dwg, .dwfx, and their kin .dwf, .dxf) were refused with "one file inside the inbox folder". Same rule as zip:
+// only from the inbox into a folder, the extension stays the same, never from_dir, od_put or od_trash.
+export const OD_MOVE_INBOX_ONLY = /\.(zip|dwg|dwfx|dwf|dxf)$/i;
 // Into "not filed" any file the flow saved may go (11/10/2026: a 4 MB .mp4 ad stayed in the inbox;
 // 12/10/2026: an attachment named "RAW", saved with no extension, was refused and stuck there),
 // under the same name; into a document folder only OD_EXT.
@@ -2881,16 +2885,17 @@ export function odMoveCheck(b) {
     if ((/\.[^.]+$/.exec(from[0]) || [''])[0].toLowerCase() !== (/\.[^.]+$/.exec(name) || [''])[0].toLowerCase()) return { error: 'name must keep the extension' };
     return { from: OD_ROOT + fd.join('/') + '/' + from[0], toDir: OD_ROOT + dir.join('/'), name, skip: false, invMonth: '' };
   }
-  const isZip = OD_MOVE_ZIP.test(from[0] || '');
+  const isZip = OD_MOVE_INBOX_ONLY.test(from[0] || '');
+  const extOf = (x) => ((/\.[^.]+$/.exec(x) || [''])[0]).toLowerCase();
   // security review 03/12/2026: hidden format characters (a right-to-left override shows "x\u202efdp.zip" as a pdf), a bare ".zip",
   // and a to_dir with spaces, a dot or a mark at the end (could pass for a flow folder) are refused on this path too
   const oddIn = (parts) => parts.some((x) => x !== x.trim() || /\.$/.test(x) || /\p{Cf}/u.test(x));
-  if (oddIn(clean(b.to_dir)) || /\p{Cf}/u.test(name) || (isZip && !/[^.\s]\.zip$/i.test(name))) return { error: 'bad path characters' };
+  if (oddIn(clean(b.to_dir)) || /\p{Cf}/u.test(name) || (isZip && !/[^.\s]\.(zip|dwg|dwfx|dwf|dxf)$/i.test(name))) return { error: 'bad path characters' };
   if (from.length !== 1 || bad(from) || !(skipTo || isZip || OD_EXT.test(from[0]))) return { error: 'from: one file inside the inbox folder' };
   const skip = dir.length === 2 && dir[0] === OD_INBOX && dir[1] === OD_SKIP;
   // never into a flow folder (security review 31/10/2026, flow 10): a mailed file there would run as a flow request
   if (!dir.length || bad(dir) || OD_NO_DIR.test(dir.join('/')) || (dir[0] === OD_INBOX && !skip) || (dir[0] !== OD_INBOX && OD_TRIGGER_DIRS.indexOf(dir[0]) >= 0)) return { error: 'bad to_dir' };
-  if (!name || name.indexOf('/') >= 0 || OD_BAD.test(name) || name.length > 180 || !(skipTo ? skipNameOk(from[0], name) : isZip ? OD_MOVE_ZIP.test(name) : OD_EXT.test(name))) return { error: 'bad name' };
+  if (!name || name.indexOf('/') >= 0 || OD_BAD.test(name) || name.length > 180 || !(skipTo ? skipNameOk(from[0], name) : isZip ? (OD_MOVE_INBOX_ONLY.test(name) && extOf(name) === extOf(from[0])) : OD_EXT.test(name))) return { error: 'bad name' };
   // An invoice goes to 00_\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea/YYYY-MM; the handler makes that month folder if missing (15/11/2026, DECISIONS).
   // a year near today only (security review 15/11/2026: no 1,200 empty month folders)
   const yr = new Date().getUTCFullYear(), invYr = dir.length === 2 ? Number(dir[1].substring(0, 4)) : 0;
