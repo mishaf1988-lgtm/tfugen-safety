@@ -115,8 +115,8 @@ def tts(scenes, work):
 def build(scenes, work, wide=False):
     e = html.escape  # for attributes (file names)
     # 25/11/2026: numbers and Latin runs ("5.22", "27/07/2026", "88 dBA") inside right-to-left text came out jumbled in the red source tag and in
-    # the noise levels; each run is an isolated left-to-right piece, so its characters stay in order and the Hebrew around it keeps its own order.
-    ltr = re.compile(r'[0-9A-Za-z]+(?:[.\-/:][0-9A-Za-z]+)*%?')
+    # the noise levels; 10/12/2026: also thousands (1,700) and degrees (100\u00b0C) in the boiler video came out as 700,1; each run is an isolated left-to-right piece, so its characters stay in order and the Hebrew around it keeps its own order.
+    ltr = re.compile(r'[0-9A-Za-z]+(?:[.\-/:,\u00b0][0-9A-Za-z]+)*%?')
     def b(txt):
         txt, out, last = str(txt), [], 0
         for m in ltr.finditer(txt):
