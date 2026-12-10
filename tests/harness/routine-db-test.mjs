@@ -550,6 +550,13 @@ const callIn = async (body) => {
       && !!M('a\u200fb.pptx', 'ab.pptx').error && !!M('\u202eab.pptx', 'ab.pptx').error && !!M('\u200f\u200f', 'a.pptx').error
       && !!M('\u200f.pdf', 'a.pdf').error && !!M('a.pptx', '\u200fa.pptx').error && !!M('a.ppt', 'a.pptx').error && !!M('a.exe', 'a.exe').error;
   })());
+  check('od_trash 10/12/2026: a training video in the decks folder goes to to-delete; another folder, another name, another type or od_dedupe do not', (() => {
+    const T = (path, strict) => odTrashCheck({ agent: 'deck-video-queue', why: 'a test', path }, strict);
+    const D = '11_\u05d4\u05d3\u05e8\u05db\u05d5\u05ea/04_\u05de\u05e6\u05d2\u05d5\u05ea \u05d5\u05d7\u05d5\u05de\u05e8\u05d9 \u05d4\u05d3\u05e8\u05db\u05d4/';
+    return !T(D + '2026-11-20 - \u05e1\u05e8\u05d8\u05d5\u05df \u05d4\u05d3\u05e8\u05db\u05d4 - \u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05d3\u05d5\u05d3\u05d9 \u05e7\u05d9\u05d8\u05d5\u05e8 (HD).mp4').error && T(D + '2026-11-20 - \u05e1\u05e8\u05d8\u05d5\u05df \u05d4\u05d3\u05e8\u05db\u05d4 - \u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05d3\u05d5\u05d3\u05d9 \u05e7\u05d9\u05d8\u05d5\u05e8 (HD).mp4').name.endsWith('.mp4')
+      && !!T('11_x/' + '2026-11-20 - \u05e1\u05e8\u05d8\u05d5\u05df \u05d4\u05d3\u05e8\u05db\u05d4 - \u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05d3\u05d5\u05d3\u05d9 \u05e7\u05d9\u05d8\u05d5\u05e8 (HD).mp4').error && !!T(D + 'a.mp4').error && !!T(D + '2026-11-20 - \u05e1\u05e8\u05d8\u05d5\u05df \u05d4\u05d3\u05e8\u05db\u05d4 - \u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05d3\u05d5\u05d3\u05d9 \u05e7\u05d9\u05d8\u05d5\u05e8 (HD).mp4'.replace('.mp4', '.mov')).error
+      && !!T(D + 'x/' + '2026-11-20 - \u05e1\u05e8\u05d8\u05d5\u05df \u05d4\u05d3\u05e8\u05db\u05d4 - \u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05d3\u05d5\u05d3\u05d9 \u05e7\u05d9\u05d8\u05d5\u05e8 (HD).mp4').error && !!T(D + '2026-11-20 - \u05e1\u05e8\u05d8\u05d5\u05df \u05d4\u05d3\u05e8\u05db\u05d4 - \u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05d3\u05d5\u05d3\u05d9 \u05e7\u05d9\u05d8\u05d5\u05e8 (HD).mp4', true).error;
+  })());
   check('od_trash 17/11/2026: a slide show and an html copy go to to-delete, not for od_dedupe; an empty folder only with folder:true and never a top or flow folder', (() => {
     const T = (path, extra, strict) => odTrashCheck(Object.assign({ agent: 'folder-audit', why: 'a test', path }, extra || {}), strict);
     const pp = T('11_x/m/a.ppsx'), ht = T('11_x/k/b/\u05de\u05e7\u05d5\u05e8/a.html'), fo = T('11_x/k/b/\u05de\u05e7\u05d5\u05e8', { folder: true });

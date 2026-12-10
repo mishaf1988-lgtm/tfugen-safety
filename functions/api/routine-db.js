@@ -3366,6 +3366,10 @@ export function odTrashCheck(b, strict) {
   // 17/11/2026 (folder audit 11, Michael: "\u05de\u05d0\u05e9\u05e8"): a slide show (.ppsx/.pps/.ppt) and the .html copies the contractor
   // link left in its "source" folders go to the to-delete folder too; not for od_dedupe (strict), which really deletes.
   const extra = !strict && OD_TRASH_EXTRA.test(parts[parts.length - 1]);
+  // 10/12/2026 (Michael in the questionnaire: "build again: delete the five videos with the reversed numbers"): a training video
+  // (.mp4, named "<date> - \u05e1\u05e8\u05d8\u05d5\u05df \u05d4\u05d3\u05e8\u05db\u05d4 - <name>") directly in the decks folder goes to the to-delete folder too, so the daily build
+  // makes it again; only that one folder and that name, not for od_dedupe (strict).
+  const trainVideo = !strict && parts.length === 3 && parts[0] === '11_\u05d4\u05d3\u05e8\u05db\u05d5\u05ea' && parts[1] === '04_\u05de\u05e6\u05d2\u05d5\u05ea \u05d5\u05d7\u05d5\u05de\u05e8\u05d9 \u05d4\u05d3\u05e8\u05db\u05d4' && /^\d{4}-\d{2}-\d{2} - \u05e1\u05e8\u05d8\u05d5\u05df \u05d4\u05d3\u05e8\u05db\u05d4 - [^/\s][^/]{0,149}\.mp4$/.test(parts[2]) && !/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(parts[2]);
   // and an EMPTY folder (folder: true): the handler moves it only when OneDrive says it has no children. Never a top folder
   // (2 levels at least), never the inbox, a flow folder, old versions, to-delete or ARCHIVE.
   if (b.folder === true) {
@@ -3373,7 +3377,7 @@ export function odTrashCheck(b, strict) {
     if (parts[0] === OD_INBOX || isAutoTop(parts[0]) || OD_TRIGGER_DIRS.indexOf(parts[0]) >= 0 || parts[0] === OD_OCR_DIR) return { error: 'bad path' };
     return { from: OD_ROOT + parts.join('/'), to: OD_ROOT + OD_TRASH_DIR, name: (parts[parts.length - 2] + ' - ' + parts[parts.length - 1]).slice(-200), folder: true };
   }
-  if (parts.length < 2 || parts.length > OD_MKDIR_DEPTH + 1 || parts.some(bad) || !(OD_EXT.test(parts[parts.length - 1]) || ocrTxt || leftover || extra)) return { error: 'bad path' };
+  if (parts.length < 2 || parts.length > OD_MKDIR_DEPTH + 1 || parts.some(bad) || !(OD_EXT.test(parts[parts.length - 1]) || ocrTxt || leftover || extra || trainVideo)) return { error: 'bad path' };
   if (OD_NO_DIR.test(parts.slice(0, -1).join('/'))) return { error: 'bad path' };
   const name = (parts[parts.length - 2] + ' - ' + parts[parts.length - 1]).slice(-200);
   return { from: OD_ROOT + parts.join('/'), to: OD_ROOT + OD_TRASH_DIR, name };
