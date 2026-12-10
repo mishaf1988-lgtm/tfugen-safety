@@ -2227,6 +2227,7 @@ const callIn = async (body) => {
       const cr = '2026-12-09T10:00:00Z';
       check('autoSupersedeStep: still a draft = move by the reported id, with the subject the server stored (flow 8 compares it, security review)', JSON.stringify(autoSupersedeStep(mA, idsA, 200, { isDraft: true, subject: 'X', createdDateTime: cr, lastModifiedDateTime: '2026-12-09T10:00:20Z' })) === JSON.stringify({ act: 'move', id: ID, subject: S2 }));
       check('autoSupersedeStep: a draft Michael edited after it was made = kept, not moved and no alert (security review)', autoSupersedeStep(mA, idsA, 200, { isDraft: true, createdDateTime: cr, lastModifiedDateTime: '2026-12-09T10:05:00Z' }).act === 'kept');
+      check('autoSupersedeStep: a 200 without the dates cannot show an edit = left, not moved (retro 10/12/2026)', autoSupersedeStep(mA, idsA, 200, { isDraft: true }).act === 'left' && autoSupersedeStep(mA, idsA, 200, { isDraft: true, createdDateTime: cr }).act === 'left');
       check('autoSupersedeStep: sent or deleted (404, or no longer a draft) = gone, nothing moved', autoSupersedeStep(mA, idsA, 404, null).act === 'gone' && autoSupersedeStep(mA, idsA, 200, { isDraft: false }).act === 'gone');
       check('autoSupersedeStep: the server may not read mail (403) = move with the stored subject (flow 8 checks isDraft and subject)', autoSupersedeStep(mA, idsA, 403, null).act === 'move' && autoSupersedeStep(mA, idsA, 403, null).subject === S2);
       check('autoSupersedeStep: no reported id, or another answer = left (an alert, never a guess)', autoSupersedeStep(mA, {}, 200, { isDraft: true }).act === 'left' && autoSupersedeStep(mA, idsA, 500, null).act === 'left' && autoSupersedeStep(mA, idsA, 0, null).act === 'left');
@@ -2237,7 +2238,7 @@ const callIn = async (body) => {
         graph = async (u, opt = {}) => {
           const d = decodeURIComponent(u);
           if (opt.method === 'PUT') { puts.push({ url: d, body: opt.body }); return new Response(JSON.stringify({ size: 10 }), { status: 201 }); }
-          if (/\/me\/messages\//.test(d)) return msgStatus === 200 ? new Response(JSON.stringify({ isDraft: true, subject: S2 }), { status: 200 }) : new Response('{}', { status: msgStatus });
+          if (/\/me\/messages\//.test(d)) return msgStatus === 200 ? new Response(JSON.stringify({ isDraft: true, subject: S2, createdDateTime: ago(3), lastModifiedDateTime: ago(3) }), { status: 200 }) : new Response('{}', { status: msgStatus });
           if (/:\/children/.test(d)) return new Response(JSON.stringify({ value: [{ name: 'a.txt', createdDateTime: ago(3) }] }), { status: 200 });
           const k = Object.keys(rep).find((x) => d.indexOf('/root:/' + x + ':/content') > 0);
           return k ? new Response(rep[k], { status: 200 }) : new Response('{}', { status: 404 });
