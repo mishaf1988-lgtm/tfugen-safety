@@ -91,7 +91,7 @@ const reset = () => { w.st.clear(); w.mailStatus = 403; w.mailHits = []; w.dirSt
   let r = await indArrivalStep(ENV, T0 + 11 * 60000, deps);
   check('no Mail.Read and no marker folder: unknown, no alert, kept', r.unknown === 1 && !w.alerts.length && list().length === 1, r);
   r = await indArrivalStep(ENV, T0 + 86400000 + 1, deps);
-  check('a day old: dropped without an alert', r.stale === 1 && !w.alerts.length && list().length === 0, r);
+  check('a day old with no answer: one alert that the check never ran, then dropped', r.stale === 1 && w.alerts.length === 1 && w.alerts[0].opts.key === 'induction_mail_arrival_stale_alert' && /^induction-mail-stale /.test(w.alerts[0].ref) && list().length === 0, r);
   // Mail.Read: found
   reset(); w.mailStatus = 200; w.mailHits = [SUBJ + 'a']; put([ent('a', T0)]);
   r = await indArrivalStep(ENV, T0 + 11 * 60000, deps);
