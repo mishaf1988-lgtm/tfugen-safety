@@ -2588,6 +2588,8 @@ export function autoSupersedeStep(m, ids, status, j) {
   if (status === 200 && j && j.isDraft !== true) return { act: 'gone' };
   // security review 09/12/2026 (2): a draft Michael edited after flow 3 made it is his now: kept, no alert
   if (status === 200 && j && j.isDraft === true && Date.parse(j.lastModifiedDateTime || '') - Date.parse(j.createdDateTime || '') > AUTO_SUP_EDIT_MS) return { act: 'kept' };
+  // retro 10/12/2026: a 200 without both dates cannot show whether Michael edited it: left (an alert), never trashed on a guess (NaN > 60s is false)
+  if (status === 200 && j && j.isDraft === true && !(Number.isFinite(Date.parse(j.lastModifiedDateTime || '')) && Number.isFinite(Date.parse(j.createdDateTime || '')))) return { act: 'left', why: 'no dates' };
   // (1): the subject the server stored, never the mailbox's, so flow 8 still compares the draft with what was made
   if (status === 200 && j && j.isDraft === true) return { act: 'move', id, subject: String(m.subject || '') };
   if (status === 403) return { act: 'move', id, subject: String(m.subject || '') };

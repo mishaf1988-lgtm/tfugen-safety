@@ -1644,9 +1644,20 @@ export const F0801_MAIL_QUIET_MS = 10 * 60000;
 export const F0801_MAIL_WINDOW_MS = 3 * 86400000;
 export const F0801_MAIL_TRIES = 3;
 export const f0801MailKey = (id) => F0801_MAIL_KEY + String(id || '').replace(/[^A-Za-z0-9_-]/g, '').substring(0, 60);
+// retro 10/12/2026: a slow signer's filing (n=5) must not overwrite the note of a faster one (n=6), nor a note already sent
+// at the same or a higher n (a second mail). Anything unreadable or older is replaced as before.
+export function f0801QueueWrite(cur, n) {
+  let c = null;
+  try { c = cur ? JSON.parse(cur) : null; } catch (e) { c = null; }
+  if (!c || typeof c !== 'object') return true;
+  const cn = Number(c.n) || 0;
+  if (cn > n) return false;
+  if (c.sent && cn >= n) return false;
+  return true;
+}
 async function f0801Queue(env, talk, out) {
   const value = JSON.stringify({ id: talk.id, folder: out.folder, name: out.name, n: out.n, miss: out.miss || 0, url: out.url || null });
-  const w = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), f0801MailKey(talk.id), () => ({ value }));
+  const w = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), f0801MailKey(talk.id), (cur) => f0801QueueWrite(cur, out.n) ? { value } : { write: false });
   if (!w.written) throw new Error('queue ' + (w.status || 'conflict'));
 }
 // Deep review 09/12/2026: a mail sent at once (routine-db talk_file0801) left the signature's note unsent, and ten quiet

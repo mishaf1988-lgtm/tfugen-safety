@@ -2,7 +2,7 @@
 // two workers signed one after the other on one phone, and two mails "form 08.01" came at 12:41 and 12:42).
 // After a signature the form is filed at once and a note is left in server_state; the five-minute watch
 // (wa-morning -> talk.js digital0801MailStep) mails it once nobody signed for F0801_MAIL_QUIET_MS.
-import { onRequest, makeTalkToken, fileDigital0801, file0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, f0801SettleValue, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
+import { onRequest, makeTalkToken, fileDigital0801, file0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, f0801SettleValue, f0801QueueWrite, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -105,6 +105,7 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
 
   console.log('\n6. a mail at once after a signature: the watch does not mail it again (deep review 09/12/2026)');
   check('settle: a note of n or fewer signers is marked sent', JSON.parse(f0801SettleValue(JSON.stringify({ id: 'a', n: 2 }), 2, 'X')).sent === 'X' && !!f0801SettleValue(JSON.stringify({ id: 'a', n: 1 }), 2, 'X'));
+  check('queue: a slower signer (n=5) does not overwrite a note of n=6 or a sent note of n=5; a new, older or unreadable note is replaced (retro 10/12/2026)', !f0801QueueWrite(JSON.stringify({ n: 6 }), 5) && !f0801QueueWrite(JSON.stringify({ n: 5, sent: 'X' }), 5) && f0801QueueWrite(JSON.stringify({ n: 4, sent: 'X' }), 5) && f0801QueueWrite(JSON.stringify({ n: 5 }), 5) && f0801QueueWrite(undefined, 5) && f0801QueueWrite('{x', 5));
   check('settle: a newer signer\'s note (more than n), a sent note, no note: left alone', f0801SettleValue(JSON.stringify({ id: 'a', n: 3 }), 2, 'X') === null && f0801SettleValue(JSON.stringify({ id: 'a', n: 1, sent: 'Y' }), 2, 'X') === null && f0801SettleValue(undefined, 2, 'X') === null && f0801SettleValue('{x', 2, 'X') === null);
   w.st.clear(); w.reads = []; w.mails = [];
   await post();
