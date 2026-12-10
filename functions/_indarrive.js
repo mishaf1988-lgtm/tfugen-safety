@@ -83,6 +83,8 @@ export async function indArrivalStep(env, nowMs, deps) {
     // signed within two minutes, and Michael got a false "not found"). A form whose markers were not all read = unknown, never missing.
     let canRead = true, listing;
     const texts = new Map();
+    // 10/12/2026: a marker answers one form only (two forms with the same subject, e.g. the same name twice in a day, need two markers)
+    const used = new Set();
     let reads = 0;
     const listMarkers = async () => {
       if (listing !== undefined) return listing;
@@ -107,7 +109,7 @@ export async function indArrivalStep(env, nowMs, deps) {
       const from = Date.parse(e.at) - 60000;
       let all = !L.cut;
       for (const it of L.items) {
-        if (it.at < from) continue;
+        if (it.at < from || used.has(it.name)) continue;
         if (!texts.has(it.name)) {
           if (reads >= IND_ARRIVE_MARKER_READS) { all = false; continue; }
           reads++;
@@ -116,7 +118,7 @@ export async function indArrivalStep(env, nowMs, deps) {
         }
         const t = texts.get(it.name);
         if (t === null) { all = false; continue; }
-        if (indArriveMarkerHit(t, e)) return true;
+        if (indArriveMarkerHit(t, e)) { used.add(it.name); return true; }
       }
       return all ? false : null;
     };

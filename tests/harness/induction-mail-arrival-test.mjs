@@ -151,6 +151,14 @@ const reset = () => { w.st.clear(); w.mailStatus = 403; w.mailHits = []; w.dirSt
   check('a full page inside the window and no match: unknown, no alert', r.unknown === 1 && r.missing === 0 && !w.alerts.length, r);
   check('each marker file is read at most once per tick', w.graph.filter((g) => g.includes(':/content')).length <= 30, w.graph.filter((g) => g.includes(':/content')).length);
 
+  // 10/12/2026: two forms with the same subject (same name, same day) and one marker: one found, one missing, never both found
+  reset(); w.dirStatus = 200; w.markers = [{ name: 'same1.txt', at: new Date(T0 + 5000).toISOString(), text: SUBJ }]; put([ent('x', T0, { subject: SUBJ }), ent('y', T0 + 10000, { subject: SUBJ })]);
+  r = await indArrivalStep(ENV, T0 + 11 * 60000, deps);
+  check('same subject twice, one marker: one found, one missing (a marker answers one form)', r.found === 1 && r.missing === 1 && w.alerts.length === 1 && w.alerts[0].text.includes('עובד y') && !w.alerts[0].text.includes('עובד x'), r);
+  reset(); w.dirStatus = 200; w.markers = [{ name: 'same1.txt', at: new Date(T0 + 5000).toISOString(), text: SUBJ }, { name: 'same2.txt', at: new Date(T0 + 15000).toISOString(), text: SUBJ }]; put([ent('x', T0, { subject: SUBJ }), ent('y', T0 + 10000, { subject: SUBJ })]);
+  r = await indArrivalStep(ENV, T0 + 11 * 60000, deps);
+  check('same subject twice, two markers: both found, no alert', r.found === 2 && r.missing === 0 && !w.alerts.length, r);
+
   console.log('\n4. wired');
   const wm = fs.readFileSync('../../functions/api/wa-morning.js', 'utf8');
   check('the watch calls the step in part 2', /inPart\(part, 2\) \? inductionArrivalStep\(env, now\.getTime\(\)\)/.test(wm));
