@@ -4116,7 +4116,9 @@ export const SIGN_AGAIN_HEAD = '\u05e9\u05d5\u05dc\u05d7 \u05e9\u05d5\u05d1 \u05
 // SIGN_NOW_MAX signatures in that window. The signed copy goes to him on WhatsApp, and a reply draft (never sent) to the
 // original sender when the mail is given.
 export const SIGN_NOW_MS = 30 * 60e3, SIGN_NOW_MAX = 5;
-export const SIGN_ASK_WORD_RE = /(?:^|[^\u05d0-\u05ea])(?:\u05ea\u05d7\u05ea\u05d5\u05dd|\u05ea\u05d7\u05ea\u05de\u05d9|\u05dc\u05d7\u05ea\u05d5\u05dd|\u05d7\u05ea\u05d5\u05dd|\u05ea\u05d7\u05ea\u05d5\u05de\u05d4|\u05d7\u05ea\u05d9\u05de\u05d4)(?:[^\u05d0-\u05ea]|$)/;
+// 10/12/2026 (dev-20261210065132-of7w: his voice note "...\u05ea\u05de\u05dc\u05d0 \u05d0\u05ea \u05db\u05dc \u05d4\u05e4\u05e8\u05d8\u05d9\u05dd \u05d1\u05ea\u05d5\u05e4\u05e1 \u05d5\u05ea\u05d7\u05ea\u05d5\u05dd \u05d1\u05e9\u05de\u05d9" was refused no_ask): the sign word may carry the
+// prefix "and" (\u05d5), "fill it in and sign". Only that one letter; the cancel words already take up to two prefix letters.
+export const SIGN_ASK_WORD_RE = /(?:^|[^\u05d0-\u05ea])\u05d5?(?:\u05ea\u05d7\u05ea\u05d5\u05dd|\u05ea\u05d7\u05ea\u05de\u05d9|\u05dc\u05d7\u05ea\u05d5\u05dd|\u05d7\u05ea\u05d5\u05dd|\u05ea\u05d7\u05ea\u05d5\u05de\u05d4|\u05d7\u05ea\u05d9\u05de\u05d4)(?:[^\u05d0-\u05ea]|$)/;
 // Pure: does one of Michael's own messages in the window ask to sign (sign / to sign / signature)?
 export function ownerAskedSign(rows) {
   return (Array.isArray(rows) ? rows : []).some((r) => r && SIGN_ASK_WORD_RE.test(String(r.text || '')));
@@ -4132,10 +4134,10 @@ const SIGN_NOT_EN_RE = /(?:^|[^a-z])(?:don'?t|do not|not|never|no|nope|stop|canc
 const SIGN_NOT_EMOJI_RE = /[\u{1F6D1}\u274c\u{1F6AB}\u270b\u26d4]/u;
 // a Hebrew hyphen becomes a space, niqqud is removed, a curly apostrophe (the iPhone keyboard) becomes a straight one, first
 export const signCancels = (t) => { const x = String(t || '').replace(/\u05be/g, ' ').replace(/[\u0591-\u05bd\u05bf-\u05c7]/g, '').replace(/[\u2019\u2018`\u00b4]/g, "'"); return SIGN_NOT_RE.test(x) || SIGN_NOT_EN_RE.test(x) || SIGN_NOT_EMOJI_RE.test(x); };
-const SIGN_FILLER = ['\u05ea\u05d7\u05ea\u05d5\u05dd', '\u05dc\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d9\u05de\u05d4', '\u05ea\u05d7\u05ea\u05de\u05d9', '\u05d1\u05e9\u05de\u05d9', '\u05e9\u05dc\u05d9', '\u05ea\u05d7\u05d6\u05d9\u05e8', '\u05dc\u05e9\u05d5\u05dc\u05d7', '\u05ea\u05e9\u05dc\u05d7', '\u05e9\u05dc\u05d7', '\u05de\u05e1\u05de\u05da', '\u05e7\u05d5\u05d1\u05e5', '\u05d0\u05d5\u05ea\u05d5', '\u05d0\u05d5\u05ea\u05d4', '\u05d1\u05d1\u05e7\u05e9\u05d4', '\u05e2\u05db\u05e9\u05d9\u05d5', '\u05d1\u05e9\u05e8\u05e9\u05d5\u05e8', '\u05d8\u05d9\u05d5\u05d8\u05d4', '\u05de\u05d9\u05d9\u05dc'];
+const SIGN_FILLER = ['\u05ea\u05d7\u05ea\u05d5\u05dd', '\u05d5\u05ea\u05d7\u05ea\u05d5\u05dd', '\u05d5\u05dc\u05d7\u05ea\u05d5\u05dd', '\u05dc\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d5\u05dd', '\u05d7\u05ea\u05d9\u05de\u05d4', '\u05ea\u05d7\u05ea\u05de\u05d9', '\u05d1\u05e9\u05de\u05d9', '\u05e9\u05dc\u05d9', '\u05ea\u05d7\u05d6\u05d9\u05e8', '\u05dc\u05e9\u05d5\u05dc\u05d7', '\u05ea\u05e9\u05dc\u05d7', '\u05e9\u05dc\u05d7', '\u05de\u05e1\u05de\u05da', '\u05e7\u05d5\u05d1\u05e5', '\u05d0\u05d5\u05ea\u05d5', '\u05d0\u05d5\u05ea\u05d4', '\u05d1\u05d1\u05e7\u05e9\u05d4', '\u05e2\u05db\u05e9\u05d9\u05d5', '\u05d1\u05e9\u05e8\u05e9\u05d5\u05e8', '\u05d8\u05d9\u05d5\u05d8\u05d4', '\u05de\u05d9\u05d9\u05dc'];
 // A question is not an ask ("is the certificate signed?"), and the bare word "signed" counts only as the imperative at the start of
 // the message ("sign X"), never as the adjective in the middle of one (retro finding 1, 25/11/2026). Pure.
-export const SIGN_ASK_NOBARE_RE = new RegExp('(?:^|[^\\u05d0-\\u05ea])(?:\u05ea\u05d7\u05ea\u05d5\u05dd|\u05ea\u05d7\u05ea\u05de\u05d9|\u05dc\u05d7\u05ea\u05d5\u05dd|\u05ea\u05d7\u05ea\u05d5\u05de\u05d4|\u05d7\u05ea\u05d9\u05de\u05d4)(?:[^\\u05d0-\\u05ea]|$)');
+export const SIGN_ASK_NOBARE_RE = new RegExp('(?:^|[^\\u05d0-\\u05ea])\u05d5?(?:\u05ea\u05d7\u05ea\u05d5\u05dd|\u05ea\u05d7\u05ea\u05de\u05d9|\u05dc\u05d7\u05ea\u05d5\u05dd|\u05ea\u05d7\u05ea\u05d5\u05de\u05d4|\u05d7\u05ea\u05d9\u05de\u05d4)(?:[^\\u05d0-\\u05ea]|$)');
 const SIGN_ASK_IMPERATIVE_RE = new RegExp('^(?:(?:\u05d1\u05d1\u05e7\u05e9\u05d4|\u05e0\u05d0|\u05d0\u05d6)\\s+)?\u05d7\u05ea\u05d5\u05dd(?:[^\\u05d0-\\u05ea]|$)');
 const SIGN_QUESTION_RE = new RegExp('[?\\uff1f\\u061f]|(?:^|[^\\u05d0-\\u05ea])\u05d4\u05d0\u05dd(?:[^\\u05d0-\\u05ea]|$)');
 export const ownerAskIsSign = (t) => { const x = String(t || ''); const lead = x.replace(/^[^a-zA-Z\u05d0-\u05ea]+/, ''); return !SIGN_QUESTION_RE.test(x) && (SIGN_ASK_NOBARE_RE.test(x) || SIGN_ASK_IMPERATIVE_RE.test(lead)); };
@@ -4199,7 +4201,10 @@ export function signAskWhy(rows, target, used, media, nowMs) {
   if (signCancels(t)) return no('cancel');
   if (SIGN_QUESTION_RE.test(t)) return no('question');
   if (usedSet.has(r.id)) return no('used');
-  if (toks(t).some((w) => strip(w).some((x) => SIGN_FILLER.indexOf(x) < 0 && hay.has(x)))) return { ask: r, why: '' };
+  // 10/12/2026 (dev-20261210065132-of7w): a voice note (VOICE_MARK) is transcribed, and \u05d8 and \u05ea sound alike ("\u05ea\u05d5\u05e4\u05e1" for
+  // "\u05d8\u05d5\u05e4\u05e1"): in a voice note only, a word of his matches a word of the file with those two letters taken as one
+  const fold = (w) => w.replace(/\u05d8/g, '\u05ea'), voice = /^\s*\ud83c\udfa4/.test(t), hayF = new Set([...hay].map(fold));
+  if (toks(t).some((w) => strip(w).some((x) => SIGN_FILLER.indexOf(x) < 0 && (hay.has(x) || (voice && hayF.has(fold(x))))))) return { ask: r, why: '' };
   // 26/11/2026 (dev-20261126123149-29qk): an ask that names no file counts only with the very file (media given, bytes checked)
   if (!mid) return no(i > 0 || list.slice(1).some((x) => isMedia(x)) ? 'no_media' : 'no_name');
   // security review 26/11/2026: a file that carries the ask as its caption is the file asked about, never the one before it

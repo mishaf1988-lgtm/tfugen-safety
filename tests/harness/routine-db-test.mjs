@@ -3205,6 +3205,9 @@ const callIn = async (body) => {
       ownerAskedSign([{ text: 'תחתום בשמי על התעודה של רותם' }]) && ownerAskedSign([{ text: '🎤 אפשר לחתום על הטופס של רותם' }]) && ownerAskedSign([{ text: 'חתום ותחזיר לשולח' }]));
     check('ownerAskedSign: "מה עם הזימונים", "החתמתי את העובדים", "תשלח לי את המייל" or no messages = no',
       !ownerAskedSign([{ text: 'מה עם הזימונים' }]) && !ownerAskedSign([{ text: 'החתמתי את העובדים אתמול' }]) && !ownerAskedSign([{ text: 'תשלח לי את המייל' }]) && !ownerAskedSign([]) && !ownerAskedSign(null));
+    check('ownerAskedSign (10/12/2026, voice): "🎤 ...תמלא את כל הפרטים בתופס ותחתום בשמי" and "תמלא ולחתום" = yes (the question and cancel checks are in signAskFor below)',
+      ownerAskedSign([{ text: '🎤 תמלא את כל הפרטים בתופס ותחתום בשמי' }]) && ownerAskedSign([{ text: 'תמלא ולחתום' }]));
+
     { const { signAskFor } = await import('./_build/routine-db.mjs');
       const tgt = '2026-11-24 - תעודת משלוח 262201201 - רותם בטיחות - מולא גלאי CH4 מתאן - חדר דוודים';
       const R = (id, text) => ({ id, text });
@@ -3220,6 +3223,11 @@ const callIn = async (body) => {
       const notAsks = ['האם התעודה של רותם חתום', 'התעודה של רותם כבר חתום', 'בלי לחתום על התעודה של רותם', 'לפני שתחתום על התעודה של רותם תבדוק', 'אסור לחתום על התעודה של רותם', 'עדיין לא חתום על התעודה של רותם', 'תחתום על התעודה של רותם?', 'תחתום על התעודה של רותם؟', 'אסור לך בשום מקרה לחתום על התעודה של רותם', 'לא חושב שכדאי עכשיו לחתום על התעודה של רותם', 'לא, לחתום על התעודה של רותם', 'אל־תחתום על התעודה של רותם', 'אל תעשה חתימה על התעודה של רותם', 'ולא תחתום על התעודה של רותם', 'תדאג שלא לחתום על התעודה של רותם', "don't sign the certificate of רותם"];
       check('signAskFor pairs: 15 real wordings (question, "signed" as an adjective, "without", "before you sign", "forbidden", "not yet", question marks, a negation three words before, a comma, a Hebrew hyphen, "do not make a signature") = no',
         notAsks.every((t, k) => !signAskFor([R('n' + k, t)], tgt, [])), notAsks.map((t, k) => !!signAskFor([R('n' + k, t)], tgt, [])));
+      // 10/12/2026 (dev-20261210065132-of7w): "and sign" with the prefix vav, and a voice note that hears \u05d8 as \u05ea
+      const tf = '2026-12-10 - טופס היתר עבודה בחום - מרכז';
+      check('signAskFor (10/12/2026): "🎤 ...בתופס ותחתום בשמי" on a file named טופס = yes; typed (no mic) = no; "ותחתום על התעודה של רותם?" and "🎤 ותחתום על ההצעה של גזית" = no',
+        !!signAskFor([R('v1', '🎤 תמלא את כל הפרטים בתופס ותחתום בשמי')], tf, []) && !!signAskFor([R('v2', 'תמלא את הפרטים ותחתום על התעודה של רותם')], tgt, [])
+        && !signAskFor([R('v3', 'תמלא את כל הפרטים בתופס ותחתום בשמי')], tf, []) && !signAskFor([R('v4', 'ותחתום על התעודה של רותם?')], tgt, []) && !signAskFor([R('v5', '🎤 ותחתום על ההצעה של גזית')], tgt, []));
       // a later cancel beats an earlier ask (rows are newest first), whether or not it names the file; a plain newer message does not
       const cancels = ['אל תחתום על זה', 'עצור', 'stop, do not sign', "don't sign", 'תבטל את החתימה של רותם', 'לבטל, לא צריך', 'חכה עם התעודה של רותם', 'האם רותם הגיע', 'אל תחתום על רותם', 'די', 'שנייה', 'תפסיק', 'שכח מזה', 'don’t sign', 'nope', '🛑', '❌', 'אַל תחתום'];
       check('signAskFor: 18 real later messages (do not sign this, stop, English, curly apostrophe, emoji, niqqud, cancel, wait, a question) after "sign X" = no',
