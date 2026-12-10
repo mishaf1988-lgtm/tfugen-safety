@@ -2,7 +2,7 @@ import json,subprocess,sys,base64
 REPO='/home/user/tfugen-safety'
 ops=json.load(open(sys.argv[1]))['ops']; res=[]
 for o in ops:
-    b={k:v for k,v in o.items() if k not in('n','folder','src')}; b['agent']='folder-audit'
+    b={k:v for k,v in o.items() if k not in('n','src') and not (k=='folder' and v is not True)}  # folder:True = od_trash of an empty folder (10/12/2026); b['agent']='folder-audit'
     if o['op']=='od_put_pdf':
         b['b64']=base64.b64encode(open(o['src'],'rb').read()).decode()
     json.dump(b,open('_req.json','w'),ensure_ascii=False)
