@@ -13,7 +13,7 @@ const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { 
 // How it is found: Graph /me/messages by the exact subject, when the token can read mail (it cannot today: Mail.Read needs
 // an admin, DECISIONS 27/09/2026); otherwise a marker file that flow 13 in Power Automate writes for each induction mail
 // that reaches the inbox (power-automate-mail.md, flow 13): its content is the subject. No answer from either = unknown:
-// the entry waits, and is dropped after a day without an alert (no false alarms before the flow is built).
+// the entry waits, and after a day one WhatsApp says the check never ran (10/12/2026: flow 13 is built, so silence is a fault).
 export const IND_ARRIVE_KEY = 'induction_mail_arrival';
 export const IND_ARRIVE_WAIT_MS = 10 * 60000, IND_ARRIVE_DROP_MS = 86400000, IND_ARRIVE_MAX = 30, IND_ARRIVE_PER_TICK = 3;
 export const IND_ARRIVE_DIR = '\u05e9\u05d5\u05dc\u05d7\u05df \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4/\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/_\u05d0\u05d5\u05d8\u05d5\u05de\u05e6\u05d9\u05d4/_\u05d4\u05d2\u05e2\u05ea \u05de\u05d9\u05d9\u05dc\u05d9\u05dd';
@@ -43,6 +43,14 @@ export function indArriveText(miss) {
   if (miss.length > 5) lines.push('- \u05d5\u05e2\u05d5\u05d3 ' + (miss.length - 5));
   return '\u05de\u05d9\u05d9\u05dc \u05d8\u05d5\u05e4\u05e1 \u05d4\u05e7\u05dc\u05d9\u05d8\u05d4 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05d1\u05ea\u05d9\u05d1\u05d4 \u05e9\u05dc\u05da 10 \u05d3\u05e7\u05d5\u05ea \u05d0\u05d7\u05e8\u05d9 \u05e9\u05e0\u05e9\u05dc\u05d7:\n' + lines.join('\n') + '\n\u05d4\u05d8\u05d5\u05e4\u05e1 \u05d4\u05d7\u05ea\u05d5\u05dd \u05e9\u05de\u05d5\u05e8 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4 \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8. \u05de\u05d9\u05d9\u05dc \u05d7\u05d5\u05d6\u05e8 \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05dc\u05d1\u05d3: \u05db\u05d3\u05d0\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05d3\u05d5\u05d0\u05e8 \u05d6\u05d1\u05dc, \u05d5\u05d0\u05dd \u05dc\u05d0 \u05e9\u05dd, \u05dc\u05d1\u05e7\u05e9 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e9\u05dc\u05d9\u05d7\u05d4 \u05d7\u05d5\u05d6\u05e8\u05ea.';
 }
+// Pure: the WhatsApp text for forms whose check never got an answer for a whole day (flow 13 built, #3380, so silence is a fault now).
+export function indArriveStaleText(list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  const lines = list.slice(0, 5).map((x) => '- ' + waOneLine(keyboardText(x.name || ''), 80) + (x.url ? ': ' + x.url : ''));
+  if (list.length > 5) lines.push('- \u05d5\u05e2\u05d5\u05d3 ' + (list.length - 5));
+  return '\u05d1\u05d3\u05d9\u05e7\u05ea \u05d4\u05d2\u05e2\u05ea \u05de\u05d9\u05d9\u05dc \u05d4\u05e7\u05dc\u05d9\u05d8\u05d4 \u05dc\u05d0 \u05d4\u05e6\u05dc\u05d9\u05d7\u05d4 \u05dc\u05e8\u05d5\u05e5 \u05d9\u05d5\u05dd \u05e9\u05dc\u05dd \u05e2\u05d1\u05d5\u05e8:\n' + lines.join('\n') + '\n\u05db\u05e0\u05e8\u05d0\u05d4 \u05d6\u05e8\u05d9\u05de\u05d4 13 \u05dc\u05d0 \u05db\u05d5\u05ea\u05d1\u05ea \u05e1\u05d9\u05de\u05d5\u05df. \u05db\u05d3\u05d0\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05ea\u05d9\u05d1\u05d4 \u05e9\u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05d2\u05d9\u05e2, \u05d5\u05d1\u05d6\u05e8\u05d9\u05de\u05d4 \u05d1-Power Automate.';
+}
+export const IND_ARRIVE_STALE_ALERT_KEY = 'induction_mail_arrival_stale_alert';
 // Pure: a marker file counts when written after the mail left (a minute's slack for clocks) and its text is the subject.
 export const indArriveMarkerHit = (text, e) => String(text || '').trim() === String(e.subject).trim();
 const odSeg = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
@@ -131,7 +139,11 @@ export async function indArrivalStep(env, nowMs, deps) {
   let sent = null;
   if (miss.length) sent = await d.alert(env, indArriveText(miss), 'induction-mail ' + miss.map((x) => x.id).join(' ').substring(0, 120), now, { key: IND_ARRIVE_ALERT_KEY, ms: IND_ARRIVE_ALERT_MS });
   // a missing mail leaves the list only once Michael was told (or the message was kept for Sunday); otherwise the next tick tries again
-  const drop = stale.concat(found.map((x) => x.id), sent && sent.ok ? miss.map((x) => x.id) : []);
+  // a form unchecked for a whole day: one alert (own window key), dropped once Michael was told, else the next tick tries again
+  let staleSent = null;
+  const staleList = parseList(raw).filter((x) => stale.indexOf(x.id) >= 0);
+  if (staleList.length) staleSent = await d.alert(env, indArriveStaleText(staleList), 'induction-mail-stale ' + staleList.map((x) => x.id).join(' ').substring(0, 120), now, { key: IND_ARRIVE_STALE_ALERT_KEY, ms: IND_ARRIVE_ALERT_MS });
+  const drop = (staleSent && staleSent.ok ? stale : []).concat(found.map((x) => x.id), sent && sent.ok ? miss.map((x) => x.id) : []);
   if (drop.length) await stateCas(SB, H, IND_ARRIVE_KEY, (cur) => ({ value: JSON.stringify(parseList(cur).filter((x) => drop.indexOf(x.id) < 0)) }));
   return { found: found.length, missing: miss.length, unknown: unknown.length, stale: stale.length, how, alerted: !!(sent && sent.ok) };
 }
