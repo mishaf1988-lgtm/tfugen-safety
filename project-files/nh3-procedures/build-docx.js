@@ -13,7 +13,7 @@ const {
   Header, Footer, ImageRun, PageNumber, BorderStyle, ShadingType, VerticalAlign,
 } = require('docx');
 
-const DATE = '16.10.2026';
+let DATE = '16.10.2026'; // per document since 10/12/2026 (opts.date): 146.03 got its own edition
 const LOGO = fs.readFileSync(path.join(__dirname, '..', '..', 'logo.jpg'));
 const FONT = 'David';
 const W = 9638; // A4 text width at 1 inch margins, DXA
@@ -156,11 +156,13 @@ if (require.main === module) {
   const out = [
     [P.T2603, '26.03', P.L2603, P.R2603, 'נוהל 26.03 - טיפול במקרה של דליפת אמוניה - 16.10.2026.docx'],
     [P.T2604, '26.04', P.L2604, P.R2604, 'נוהל 26.04 - ריקון יזום של אמוניה ונעילה ותיוג - 16.10.2026.docx'],
-    [P.T14603, '146.03', P.L14603, P.R14603, 'טופס 146.03 - הוראות בטיחות לקבלני חוץ - 16.10.2026.docx', { form: true }],
+    [P.T14603, '146.03', P.L14603, P.R14603, 'טופס 146.03 - הוראות בטיחות לקבלני חוץ - 10.12.2026.docx', { form: true, date: '10.12.2026' }],
   ];
   // Keyboard characters only (CLAUDE.md, 21/09/2026): refuse to build otherwise.
   const BAD = /[–—־׳״«»“”‘’•…·←-⇿]/;
   for (const [t, n, l, r, f, o] of out) {
+    if (process.env.ONLY && n !== process.env.ONLY) continue; // ONLY=146.03 builds one document
+    DATE = (o && o.date) || '16.10.2026';
     const all = [t].concat(l.map((x) => x[1]), [].concat(...r));
     const bad = all.find((s) => BAD.test(s));
     if (bad) { console.error('non-keyboard character in: ' + bad); process.exit(1); }
