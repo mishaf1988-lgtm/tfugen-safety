@@ -89,6 +89,7 @@ async function note(env, value) {
 export { recentLine, RECENT_H, RECENT_N, RECENT_MAX } from '../_wa.js';
 import { domainLine } from '../_domains.js';
 import { stateCas } from '../_cas.js';
+import { meetBrief, meetWaText } from '../_meet.js';
 import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, CTR_TEST_CHOICE } from '../_ctrok.js';
 // at = when the server logged the message, to the millisecond (atMs), not Meta's timestamp: 29/10/2026 13:09, three
 // photos and a line sent together carried the same second, two runs passed the same answers, and overlapReply took
@@ -284,6 +285,9 @@ export function aboutLine(r) {
 // question only, in the words he uses ("\u05d9\u05e9 \u05de\u05e9\u05d4\u05d5 \u05d3\u05d7\u05d5\u05e3", "\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3 \u05d4\u05d9\u05d5\u05dd"), and still only up to 40 characters; anything longer or
 // different goes to the assistant.
 export const FAST_BRIEF = /^(\u05de\u05d4 |\u05d9\u05e9 \u05de\u05e9\u05d4\u05d5 |\u05d9\u05e9 )?(\u05d3\u05d7\u05d5\u05e3|\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea|\u05e4\u05d2|\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e3|\u05de\u05d4 \u05e4\u05d2)( \u05d4\u05d9\u05d5\u05dd| \u05e2\u05db\u05e9\u05d9\u05d5| \u05dc\u05d9)?$/;
+// 11/12/2026 (Michael in a questionnaire: "\u05d1\u05e6\u05e2: \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d9\u05e9\u05d9\u05e8"): "meeting" alone = today's opening of the agents' meeting and a link
+// that opens its tab in /chat. A closed list: "in the meeting you said ..." and any longer message go to the assistant.
+export const FAST_MEET = /^(\u05e4\u05ea\u05d7 |\u05ea\u05e4\u05ea\u05d7 |\u05e4\u05ea\u05d9\u05d7\u05ea )?(\u05d9\u05e9\u05d9\u05d1\u05d4|\u05d9\u05e9\u05d9\u05d1\u05ea \u05e1\u05d5\u05db\u05e0\u05d9\u05dd|\u05d9\u05e9\u05d9\u05d1\u05ea \u05d4\u05e1\u05d5\u05db\u05e0\u05d9\u05dd)( \u05e2\u05db\u05e9\u05d9\u05d5)?$/;
 export function hazardRef(about, prev) {
   const a = String(about || ''), m = /^(trustee_hazard|near_miss) \|.*\| id ([A-Za-z0-9_.-]{1,80}) \|/.exec(a);
   if (m) return { src: m[1], id: m[2] };
@@ -634,6 +638,7 @@ export function fastRoute(m, about, prev) {
   if (hz && n && Number(n) >= 1 && Number(n) <= HAZARD_OPTIONS.length && (m.choice || /^[1-4](\.? *.{0,30})?$/.test(raw))) return { kind: 'hazard', src: hz.src, id: hz.id, choice: Number(n) };
   const words = raw.replace(/^[0-9]{1,2}\. */, '').replace(/[?!.,]/g, '').replace(/\s+/g, ' ').trim();
   if (FAST_BRIEF.test(words)) return { kind: 'brief' };
+  if (FAST_MEET.test(words)) return { kind: 'meet' };
   return null;
 }
 export function fastHazardText(choice, changed) {
@@ -1192,6 +1197,8 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'account') { ans = await fastAccount(env, fr0); ref = 'account'; }
     else if (fr0.kind === 'rate') { ans = RATE_THANKS; ref = 'rate'; }
     else if (fr0.kind === 'hazard') { ans = await fastHazard(env, fr0); ref = fr0.src + ' ' + fr0.id; }
+    // a failed read still sends the link: the tab builds its own opening
+    else if (fr0.kind === 'meet') { ans = meetWaText(await meetBrief(env, new Date()).catch(() => null), SITE.appUrl); ref = 'meet'; }
     else { const g = await gather(env, new Date()); ans = buildBrief(g.items, g.failed, g.today, false, [], null, null, null, true, g.waiting, g.disq); ref = 'brief'; }
   } catch (e) { ans = null; }
   const sr = ans ? await sendToOwner(env, owner, ans, Object.assign({ kind: 'reply', windowOpen: true, noTemplate: true }, choices ? { choices } : {})).catch(() => null) : null;

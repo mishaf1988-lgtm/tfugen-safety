@@ -156,6 +156,13 @@ export async function meetPrepare(env, now) {
   return { kept: r.ok, status: r.status };
 }
 
+// The WhatsApp answer to "meeting" (wa-hook FAST_MEET): the chair's opening and the link to the tab. b = meetBrief or null. Pure.
+export function meetWaText(b, base) {
+  const open = b && b.open && b.open.chair ? String(b.open.chair).trim() : '';
+  return '\u05d9\u05e9\u05d9\u05d1\u05ea \u05d4\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05de\u05d5\u05db\u05e0\u05d4.' + (open ? '\n\n' + open : '')
+    + '\n\n\u05dc\u05d4\u05e6\u05d8\u05e8\u05e3 \u05d5\u05dc\u05e9\u05d0\u05d5\u05dc \u05d1\u05e7\u05d5\u05dc: ' + String(base || '').replace(/\/+$/, '') + '/chat#meet';
+}
+
 // Which seat a question is for, when he did not tap a tile. Pure.
 const W = (list) => new RegExp('(^|[^\u05d0-\u05ea])[\u05d5\u05d1\u05dc\u05d4\u05de\u05e9\u05db]{0,3}(' + list.join('|') + ')(?![\u05d0-\u05ea])');
 const ROUTE = [
