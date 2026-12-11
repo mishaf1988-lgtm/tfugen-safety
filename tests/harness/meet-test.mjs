@@ -202,6 +202,14 @@ globalThis.fetch = realFetch;
   check('a mic tap mid-round: the seats that did not speak yet show their opening, silent', await pg.$eval('#mg .tile[data-k="mail"] p', (e) => e.textContent) === seats[3].open
     && await pg.$eval('#mg .tile[data-k="docs"] p', (e) => e.textContent) === seats[1].open && (await pg.evaluate(() => window.__said.length)) === 1);
   await pg.click('#mic');
+  // 11/12/2026 (Michael: the mic is blocked in the browser the WhatsApp link opens): a typed question
+  await pg.waitForFunction((n) => !document.querySelector('#mg .tile.think'), null, { timeout: 5000 });
+  const before = asks.length;
+  check('the typing box is shown in the meeting', await pg.$eval('#mtq', (e) => e.offsetParent !== null));
+  await pg.fill('#mtq', 'מה עם הקבלנים?');
+  await pg.click('#mts');
+  await pg.waitForFunction(() => !document.querySelector('#mg .tile.think') && document.querySelector('#mtq').value === '', null, { timeout: 5000 });
+  check('a typed question goes as JSON to the same seat route, and the box clears', asks.length === before + 1 && /^application\/json/.test(asks[asks.length - 1].type), asks);
   await br.close();
   console.log('meet-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
