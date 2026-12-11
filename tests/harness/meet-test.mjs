@@ -150,7 +150,7 @@ globalThis.fetch = realFetch;
 
 // ---- the page, in a real Chromium
 (async () => {
-  const html = CHAT_PAGE.replace('__PLAYER__', 'window.tapSay=function(o){window.__said=(window.__said||[]).concat([o.req(0).init.body]);setTimeout(function(){o.onEnd()},30);return{stop:function(){}}}')
+  const html = CHAT_PAGE.replace('__PLAYER__', 'window.tapSay=function(o){window.__said=(window.__said||[]).concat([o.req(0).init.body]);if(!window.__slow)setTimeout(function(){o.onEnd()},30);return{stop:function(){}}}')
     .replace('__SITE__', JSON.stringify({ supabaseUrl: 'https://sb.test', supabaseKey: 'k', loginDomain: 'x.test' }));
   const br = await pw.chromium.launch(), pg = await br.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const seats = [['chair', 'העוזר', 'מנהל הישיבה', '🤖', 'בוקר טוב מיכאל. סביב השולחן שלושה.'], ['docs', 'תוקף ומסמכים', 'תוקף, תיוק, ציות', '📄', 'אצלי פריט אחד שהתוקף שלו עבר.'],
@@ -193,6 +193,15 @@ globalThis.fetch = realFetch;
   check('the answer is read aloud and shown in the contractors tile, the question under the tiles', await pg.$eval('#mg .tile[data-k="ctr"] p', (e) => e.textContent) === 'שניים מחכים לאישור שלך.' && /מה עם הקבלנים/.test(await pg.$eval('#mst', (e) => e.textContent)));
   await pg.click('#mend');
   check('end: back to the today tab, the meeting hidden', await pg.$eval('#meet', (e) => e.classList.contains('hide')) && await pg.$eval('#today', (e) => !e.classList.contains('hide')));
+  // 11/12/2026 (Michael's phone): a mic tap while the chair still talks stopped the round, and three tiles stayed empty
+  await pg.evaluate(() => { window.__slow = true; window.__said = []; document.querySelectorAll('#mg .tile p').forEach((p) => { p.textContent = ''; }); });
+  await pg.click('#tm');
+  await pg.click('#mjoin');
+  await pg.waitForFunction(() => document.querySelector('#mg .tile[data-k="chair"].talk'), null, { timeout: 5000 });
+  await pg.click('#mic');
+  check('a mic tap mid-round: the seats that did not speak yet show their opening, silent', await pg.$eval('#mg .tile[data-k="mail"] p', (e) => e.textContent) === seats[3].open
+    && await pg.$eval('#mg .tile[data-k="docs"] p', (e) => e.textContent) === seats[1].open && (await pg.evaluate(() => window.__said.length)) === 1);
+  await pg.click('#mic');
   await br.close();
   console.log('meet-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
