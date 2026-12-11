@@ -95,3 +95,18 @@
 - [Twilio voice pricing, Israel](https://www.twilio.com/en-us/voice/pricing/il), [ConversationRelay voices](https://www.twilio.com/docs/voice/conversationrelay/voice-configuration), [ConversationRelay pricing](https://twilio.com/en-us/products/conversational-ai/pricing)
 - [Gemini Live API](https://aistudio.google.com/docs/live-api), [פורום Google על עברית ב-Live](https://discuss.ai.google.dev/t/gemini-live-3-8-feels-like-a-regression-for-hebrew/185811)
 - מקומי: `functions/_wa.js`, `functions/api/routine-db.js` (`wa_check`), `project-files/ACCOUNT-INVENTORY.md`, `DECISIONS.md` (25/10/2026, 26/10/2026)
+
+## 7. תוצאות הניסוי ב-Gemini Live (11/12/2026, אחרי המחקר)
+מיכאל בשאלון: "בצע: ניסוי שיחה חיה (מומלץ)". הניסוי רץ בתוך השרת של Cloudflare (הפרוקסי של שיחת הענן לא מעביר websocket), עם אסימון זמני, מודל `gemini-3.8-live`.
+
+| בדיקה | תוצאה |
+|---|---|
+| מחיר (תיעוד Google, pricing) | 0.005$ לדקת קלט קול, 0.018$ לדקת פלט קול. גם `gemini-4-live` באותו מחיר |
+| עברית ברשימת השפות | כן, `he` |
+| דיבור: 8 משפטים עם NCR, ISO 45001, ISO 14001, היתר, מחלקות | 8 מתוך 8 נאמרו נכון; קול ראשון אחרי 450 עד 830 מילישניות |
+| שמיעה (הקול של סבב הדיבור), בלי מילון | 5 מתוך 8 הובנו נכון. טעויות: "חדרי עבודה" במקום "היתרי עבודה", "השבבים" במקום "השפכים", NCR נשמע "אנסיאר" |
+| שמיעה, עם מילון מונחים בהוראות | 8 מתוך 8 (המודל חזר על המשפט נכון). התמלול הצדדי (`inputTranscription`) עדיין חלש: "הצעות עבודה", "עריזה" |
+| שאלות מעובדות (8) | 8 מתוך 8 נכונות, "אין לי את זה בנתונים" על מספר העובדים, "את זה מבצעים בוואטסאפ עם בצע" על בקשה לשלוח מייל |
+
+**מסקנה:** עובר, עם מילון מונחים בהוראות. **לא נבדק:** קול אמיתי של מיכאל, רעש מפעל, הד מהרמקול של הטלפון (ביטול הד של הדפדפן), חיבור סלולרי. אלה נבדקים רק בטלפון שלו.
+

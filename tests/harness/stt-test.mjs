@@ -36,7 +36,9 @@ console.log('\n2. the chat has no microphone (25/10/2026, Michael: "it transcrib
   // transcribed on the server). The chat's own box stays without a mic, and the browser's speech recognition never (bad in Hebrew).
   const form = (page.match(/<form id="f"[\s\S]*?<\/form>/) || [''])[0], mtg = (page.match(/<div id="meet"[\s\S]*?<div id="log"/) || [''])[0];
   check('the chat box has no 🎤 and the page no speech recognition; /api/chat has no ?stt', form.length > 50 && !/mic|🎤/.test(form) && !/SpeechRecognition|webkitSpeech/.test(page) && !/[?&]stt|'stt'/.test(api));
-  check('the recorder is the meeting\'s only: one getUserMedia, the mic inside #meet, sent to ?meet=ask', (page.match(/getUserMedia\(/g) || []).length === 1 && /id="mic"/.test(mtg) && /meet=ask/.test(page));
+  // 11/12/2026: the live talk is the second mic in the meeting (getUserMedia in $('mlive').onclick, streamed to Google with a ?meet=live token)
+  const gum = [...page.matchAll(/getUserMedia\(/g)].map((m) => page.lastIndexOf('.onclick=function', m.index));
+  check('the recorders are the meeting\'s only: two getUserMedia, in the mic and the live-talk buttons inside #meet', gum.length === 2 && gum.every((i) => /^\$\('(mic|mlive)'\)$/.test(page.slice(page.lastIndexOf('$(', i), i))) && /id="mic"/.test(mtg) && /id="mlive"/.test(mtg) && /meet=ask/.test(page) && /meet=live/.test(page));
   check('the transcription stays for the server (routine-db op stt)', /body\.op === 'stt'/.test(readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8')));
 }
 
