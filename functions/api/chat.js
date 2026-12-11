@@ -11,13 +11,16 @@ import { jsonResp, requireRole, ADMIN_EMAIL, defaultAllowedOrigins, originPasses
 import { assistantFire, assistantFireNow, recentLine, lastOut, hmacHex, ownerWa, LEARN_KEY, learnedLine, learnedLabel, LEARNED_MAX } from '../_wa.js';
 import { fastRoute, runFast, rateOf, rateNote, RATE_CHOICES, mediaName } from './wa-hook.js';
 import { accessToken, putFile } from '../_onedrive.js';
-import { OD_ROOT, CHAT_DIR, UP_MAX, upKind } from './routine-db.js';
+import { OD_ROOT, CHAT_DIR, UP_MAX, upKind, scrubPii, empNamesRows } from './routine-db.js';
 import { ttsUpstream, sayParts, speechText } from './talk.js';
 import { vapidKeys, pushSubOk, pushSave, sendPush, pushPayload } from '../_push.js';
 import { domainLine } from '../_domains.js';
 import { WAITING_KEY, todayBuild, waitingClose } from '../_today.js';
 import { PROMISE_KEY, promiseDone } from '../_wa.js';
 import { stateCas } from '../_cas.js';
+import { MEET_SEATS, MEET_Q_MAX, MEET_AUDIO_MAX, MEET_ACT_ANSWER, MEET_PII_ANSWER, MEET_FAIL_ANSWER, meetBrief, meetRoute, meetIsAction, meetPii, meetPrompt, meetGateFacts, meetAnswer } from '../_meet.js';
+import { geminiAskCall, geminiJson, geminiGate } from '../_geminiask.js';
+import { transcribe, sttKind } from '../_stt.js';
 
 export const CHAT_MAX = 2000, CHAT_ROWS = 100;
 const FIRE_MS = 20000;
@@ -159,6 +162,12 @@ export async function onRequest(context) {
     const val = (k) => { const r = st.find((x) => x && x.key === k); return r ? r.value : '[]'; };
     return jsonResp(Object.assign({ ok: true, now: new Date().toISOString() }, todayBuild(val(WAITING_KEY), val(PROMISE_KEY), ag.map((x) => x && x.payload).filter(Boolean), Date.now())), 200, cors);
   }
+  // ?meet=1 (11/12/2026): the agents' meeting. GET = the seats and today's openings (kept at 07:00 by wa-morning, else read now).
+  // Only the openings and the seats go to the page; the facts stay on the server for the answers.
+  if (request.method === 'GET' && u.searchParams.get('meet') === '1') {
+    let b; try { b = await meetBrief(Object.assign({}, env, { SUPABASE_URL: url }), new Date()); } catch (e) { return jsonResp({ ok: false, error: 'read failed' }, 200, cors); }
+    return jsonResp({ ok: true, day: b.day, at: b.at, kept: !!b.kept, seats: MEET_SEATS.map((s) => ({ k: s.k, name: s.name, role: s.role, icon: s.icon, open: b.open[s.k] || '' })) }, 200, cors);
+  }
   if (request.method === 'GET') {
     const r = await fetch(url + '/rest/v1/notifications_log?select=id,ts,event_type,channel,text:payload->>text,via:payload->>via,kind:payload->>kind,file:payload->>file,name:payload->>name,choices:payload->choices&event_type=in.(owner_in,assistant,wa_out)'
       + '&channel=in.(whatsapp,whatsapp_error,office,chat)&order=ts.desc&limit=' + CHAT_ROWS, { headers: h, signal: tmo(SB_TIMEOUT_MS) }).catch(() => null);
@@ -168,6 +177,10 @@ export async function onRequest(context) {
     return jsonResp({ ok: true, rows }, 200, cors);
   }
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
+  // ?meet=ask: one spoken question. The body is the recording (or JSON {text} typed); X-Seat = the tile he tapped, if any.
+  // READ ONLY: a request to act is answered with "on WhatsApp, with bitzua" and never reaches the model; nothing is written
+  // except one trail row (event meet_ask, not a chat line). The facts and the question pass the Gemini gate first.
+  if (u.searchParams.get('meet') === 'ask') return meetAsk(env, url, h, cors, request);
   // ?act=1 {id, state}: a tap on a line of the "today" tab. It only RECORDS: the line (or the open promise) is closed, nothing is sent, deleted
   // or written anywhere else; an approval-kind line is refused (the chat opens instead). Logged as event today_act (not a chat line), so there is a trail.
   if (u.searchParams.get('act') === '1') {
@@ -262,4 +275,43 @@ async function chatSend(env, url, h, cors, text, media, choice, tapped) {
   } catch (x) { fired = { status: 'network' }; }
   const ok = fired.status === 200 || fired.status === 201;
   return jsonResp({ ok, fired, error: ok ? undefined : 'fire ' + fired.status }, 200, cors);
+}
+
+// One question of the meeting (11/12/2026). Returns {ok, heard, seat, answer, kind}: kind = answer | act | pii | fail | none.
+export async function meetAsk(env, url, h, cors, request) {
+  let q = '';
+  const picked = String(request.headers.get('X-Seat') || '').slice(0, 10);
+  if (/^application\/json/i.test(request.headers.get('Content-Type') || '')) {
+    let b = {}; try { b = await request.json(); } catch (e) { b = {}; }
+    q = String(b.text || '').trim();
+  } else {
+    if (Number(request.headers.get('Content-Length') || 0) > MEET_AUDIO_MAX) return jsonResp({ ok: false, error: 'a recording up to 2MB' }, 400, cors);
+    const buf = new Uint8Array(await request.arrayBuffer().catch(() => new ArrayBuffer(0)));
+    if (!buf.length || buf.length > MEET_AUDIO_MAX || !sttKind(buf)) return jsonResp({ ok: false, error: 'a recording up to 2MB' }, 400, cors);
+    const t = await transcribe(env, buf);
+    if (!t.ok) return jsonResp({ ok: true, kind: 'none', heard: '', seat: 'chair', answer: '\u05dc\u05d0 \u05e9\u05de\u05e2\u05ea\u05d9. \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1, \u05e7\u05e8\u05d5\u05d1 \u05dc\u05d8\u05dc\u05e4\u05d5\u05df.' }, 200, cors);
+    q = t.text;
+  }
+  q = q.replace(/\s+/g, ' ').trim().slice(0, MEET_Q_MAX);
+  if (!q) return jsonResp({ ok: false, error: 'empty question' }, 400, cors);
+  const seat = meetRoute(q, picked);
+  const done = async (kind, answer) => {
+    await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_TIMEOUT_MS),
+      body: JSON.stringify([{ id: 'mt' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(), event_type: 'meet_ask', channel: 'chat',
+        payload: { title: 'meet ' + seat + ' ' + kind, text: scrubPii(q).slice(0, MEET_Q_MAX), answer: scrubPii(answer).slice(0, 500), seat, kind } }]) }).catch(() => null);
+    return jsonResp({ ok: true, kind, heard: q, seat, answer }, 200, cors);
+  };
+  if (meetIsAction(q)) return done('act', MEET_ACT_ANSWER);
+  let names = [];
+  // the whole list (no limit), and a body that was not read whole = no list, never an empty one (security review 11/12/2026)
+  try { const er = await fetch(url + '/rest/v1/emp?select=n,dep', { headers: h, signal: tmo(SB_TIMEOUT_MS) }); const j = er.ok ? await er.json().catch(() => null) : null; names = Array.isArray(j) ? empNamesRows(j) : null; if (names && !names.length) names = null; } catch (e) { names = null; }
+  // no names list = the gate cannot check a name: nothing goes out
+  if (!names) return done('fail', MEET_FAIL_ANSWER);
+  const gate = (t) => geminiGate(t, '', names, scrubPii) || meetPii(t, names);
+  if (gate(q)) return done('pii', MEET_PII_ANSWER);
+  let b; try { b = await meetBrief(Object.assign({}, env, { SUPABASE_URL: url }), new Date()); } catch (e) { return done('fail', MEET_FAIL_ANSWER); }
+  const r = await geminiAskCall(env, meetPrompt(seat, meetGateFacts(b.facts, gate), q));
+  const o = r && r.text ? geminiJson(r.text) : null;
+  const a = o ? meetAnswer(o.answer) : null;
+  return a ? done('answer', a) : done('fail', MEET_FAIL_ANSWER);
 }
