@@ -41,6 +41,8 @@ const sFilter = (u) => {
   if (inn) { const l = decodeURIComponent(inn[1]).split(','); return (s) => l.indexOf(s) >= 0; }
   if (notin) { const l = decodeURIComponent(notin[1]).split(','); return (s) => l.indexOf(s) < 0; }
   if (neq) { const v = decodeURIComponent(neq[1]); return (s) => s !== v; }
+  const eq = /[?&]s=eq\.([^&]+)/.exec(u);
+  if (eq) { const v = decodeURIComponent(eq[1]); return (s) => s === v; }
   return () => true;
 };
 globalThis.fetch = async (url, init) => {
@@ -64,6 +66,7 @@ globalThis.fetch = async (url, init) => {
     if (m === 'PATCH') {
       const ids = decodeURIComponent((/id=in\.\(([^)]*)\)/.exec(u) || /id=eq\.([^&]+)/.exec(u) || [])[1] || '').split(',');
       const b = JSON.parse(init.body); db.patches.push({ ids, b });
+      if (db.flipOnPatch && ids.indexOf(db.flipOnPatch) >= 0 && 'safety' in b) { db.ptw[db.flipOnPatch].s = S_PEND; db.flipOnPatch = null; }
       if ('id' in b) return json({ message: 'id must not change' }, 400);
       const hit = [];
       ids.forEach((id) => { if (db.ptw[id] && ok(db.ptw[id].s)) { Object.assign(db.ptw[id], b); hit.push({ ...db.ptw[id] }); } });
@@ -713,6 +716,11 @@ console.log('\n15. the signed permit (stage B, 05/11/2026): approve -> filled, r
   await permitRun(ENV, ID, false, Date.now(), mailDeps);
   check('to maintenance, copy to the boss and Michael, not a trial, outside addresses dropped', db.mails.length === 1 && db.mails[0].to.join() === 'alina@tapugan.co.il' && db.mails[0].cc.join() === 'boss@tapugan.co.il,owner@tapugan.co.il' && db.mails[0].subj.indexOf(TRY_PREFIX) < 0, db.mails[0] && [db.mails[0].to, db.mails[0].cc, db.mails[0].subj]);
   check('the signed permit to maintenance: Michael in copy and kept in his Sent Items, for the record (05/11/2026)', db.mails[0].save === true && db.mails[0].cc.indexOf('owner@tapugan.co.il') >= 0);
+  // 11/12/2026 (security review): a manager change sends the approved work back to pending while the PDF is built
+  { const okS = db.ptw[ID].s; db.mails = []; db.flipOnPatch = ID;
+    const w = await permitRun(ENV, ID, false, Date.now(), mailDeps);
+    check('a change that sends the work back to pending during the build: no signed permit mail, "withdrawn"', !w.ok && w.error === 'withdrawn' && db.mails.length === 0 && db.ptw[ID].s === S_PEND, [w, db.mails.length, db.ptw[ID].s]);
+    db.ptw[ID].s = okS; db.flipOnPatch = null; }
   db.state[PERMIT_TO] = JSON.stringify({ to: ['x@gmail.com'] }); db.mails = [];
   await worksPermit(ENV, ID, false, mailDeps);
   check('works_permit_to with no company address: Michael only, a trial', db.mails[0].to.join() === 'owner@tapugan.co.il' && db.mails[0].subj.indexOf(TRY_PREFIX) === 0);
@@ -812,6 +820,9 @@ console.log('\n16. op reask: an approved work a manager changed goes back to Mic
   check('a viewer: 403, no mail', x.st === 403 && db.mails.length === 1, x.st);
   x = await app({ op: 'reask', id: P });
   check('no sign-in: 401, no mail', x.st === 401 && db.mails.length === 1, x.st);
+  { const OLD = 'wk-2026-10-30-1'; db.ptw[OLD] = Object.assign({}, db.ptw[P], { id: OLD, num: 'WK-3010-1' }); const n0 = db.mails.length;
+    const y = await app({ op: 'reask', id: OLD }, 'good');
+    check('a pending work whose Friday passed: 409, no mail', y.st === 409 && /friday/.test(y.j.error) && db.mails.length === n0, [y.st, y.j]); delete db.ptw[OLD]; }
   for (let i = 0; i < 4; i++) x = await app({ op: 'reask', id: P }, 'good');
   check('more than REASK_HOUR an hour for one work: 429, no more mail', x.st === 429 && db.mails.length === REASK_HOUR, [x.st, db.mails.length]);
 }

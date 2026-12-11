@@ -837,7 +837,8 @@ begin
         or coalesce(OLD.de::text, '') <> coalesce(NEW.de::text, '')
         or btrim(coalesce(OLD.ts, '')) <> btrim(coalesce(NEW.ts, ''))
         or btrim(coalesce(OLD.te, '')) <> btrim(coalesce(NEW.te, ''))
-        or btrim(coalesce(OLD.wkr, '')) <> btrim(coalesce(NEW.wkr, ''));
+        or btrim(coalesce(OLD.wkr, '')) <> btrim(coalesce(NEW.wkr, ''))
+        or btrim(coalesce(OLD.num, '')) <> btrim(coalesce(NEW.num, ''));
       if changed and OLD.s = 'סגור' then
         NEW.con := OLD.con;
         NEW.area := OLD.area;
@@ -850,6 +851,7 @@ begin
         NEW.ts := OLD.ts;
         NEW.te := OLD.te;
         NEW.wkr := OLD.wkr;
+        NEW.num := OLD.num;
       elsif changed and NEW.s is distinct from 'מבוטל' then
         NEW.s := 'ממתין לאישור';
       end if;

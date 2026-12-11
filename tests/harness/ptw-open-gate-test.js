@@ -14,7 +14,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   const sql1 = fs.readFileSync(path.resolve(__dirname, '../../migrations/2026-12-11_ptw_open_gate.sql'), 'utf8');
   const sql = fs.readFileSync(path.resolve(__dirname, '../../migrations/2026-12-11_ptw_open_gate_v2.sql'), 'utf8');
   const sql3 = fs.readFileSync(path.resolve(__dirname, '../../migrations/2026-12-11_ptw_open_gate_v3.sql'), 'utf8');
-  check('migration v3: a substantive change to an approved wk- permit sets it back to pending (cancel stays cancel)', /elsif changed and NEW\.s is distinct from 'מבוטל' then\s+NEW\.s := 'ממתין לאישור'/.test(sql3) && ['con', 'area', 'location_id', 'dep', '"desc"', 'ds', 'de', 'ts', 'te', 'wkr'].every((k) => sql3.indexOf('OLD.' + k) >= 0) && /o_types <> n_types/.test(sql3));
+  check('migration v3: a substantive change to an approved wk- permit sets it back to pending (cancel stays cancel)', /elsif changed and NEW\.s is distinct from 'מבוטל' then\s+NEW\.s := 'ממתין לאישור'/.test(sql3) && ['con', 'area', 'location_id', 'dep', '"desc"', 'ds', 'de', 'ts', 'te', 'wkr', 'num'].every((k) => sql3.indexOf('OLD.' + k) >= 0 && sql3.indexOf('NEW.' + k + ' := OLD.' + k) >= 0) && /o_types <> n_types/.test(sql3));
   check('migration v3: a closed wk- permit keeps what was approved', /if changed and OLD\.s = 'סגור' then\s+NEW\.con := OLD\.con/.test(sql3));
   check('migration v3: keeps the v2 rules', /NEW\.safety := OLD\.safety/.test(sql3) && (sql3.match(/errcode = 'P0001'/g) || []).length === 3);
   check('migration v1: trigger on ptw before insert or update', /create trigger ptw_open_gate before insert or update on public\.ptw/i.test(sql1));
@@ -52,6 +52,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     const save = (id, s, f) => {
       const before = sent.length, alerts = window.__alerts.length;
       if (id) _svEditing.ptw = id; else delete _svEditing.ptw;
+      g('ptw-num').value = '';
       g('ptw-con').value = (f && f.con) || 'קבלן'; g('ptw-st').value = s; g('ptw-ds').value = (f && f.ds) || '';
       ['ptw-hot', 'ptw-hgt'].forEach((k) => { const el = g(k); if (el) el.checked = !!(f && f[k.slice(4)]); });
       svPtw();

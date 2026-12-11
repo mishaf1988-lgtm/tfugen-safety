@@ -4,7 +4,7 @@
 -- קבלן וחתימות רק ברגע האישור). מיכאל 11/12/2026, בשאלון (פעמיים, ישירות וגם דרך הצ'אט הראשי):
 -- "בצע: שינוי מחזיר לאישור (מומלץ)".
 -- למי שאינו השרת, בהיתר wk- שהמצב שלו (לפני העדכון) מאושר: שינוי באחד מהשדות המהותיים (קבלן, מקום, מחלקה,
--- עובדים, סוגי עבודה, תיאור, תאריכים ושעות) נשמר, והמצב חוזר ל"ממתין לאישור", כך שהאישור הבא עובר שוב
+-- עובדים, סוגי עבודה, תיאור, תאריכים ושעות, ומספר ההיתר שמודפס בהיתר החתום) נשמר, והמצב חוזר ל"ממתין לאישור", כך שהאישור הבא עובר שוב
 -- ב-decideCore וב-ctrGate עם הנתונים החדשים. ביטול ("מבוטל") נשאר ביטול. שינוי של אחראי, טלפון וחתימות
 -- הסגירה לא מחזיר לאישור. ההשוואה מנרמלת רווחים, ריק מול null, וסדר של סוגי העבודה, כדי שסגירה רגילה
 -- מהאפליקציה (ששולחת את כל השורה) לא תיחשב שינוי.
@@ -52,7 +52,8 @@ begin
         or coalesce(OLD.de::text, '') <> coalesce(NEW.de::text, '')
         or btrim(coalesce(OLD.ts, '')) <> btrim(coalesce(NEW.ts, ''))
         or btrim(coalesce(OLD.te, '')) <> btrim(coalesce(NEW.te, ''))
-        or btrim(coalesce(OLD.wkr, '')) <> btrim(coalesce(NEW.wkr, ''));
+        or btrim(coalesce(OLD.wkr, '')) <> btrim(coalesce(NEW.wkr, ''))
+        or btrim(coalesce(OLD.num, '')) <> btrim(coalesce(NEW.num, ''));
       if changed and OLD.s = 'סגור' then
         NEW.con := OLD.con;
         NEW.area := OLD.area;
@@ -65,6 +66,7 @@ begin
         NEW.ts := OLD.ts;
         NEW.te := OLD.te;
         NEW.wkr := OLD.wkr;
+        NEW.num := OLD.num;
       elsif changed and NEW.s is distinct from 'מבוטל' then
         NEW.s := 'ממתין לאישור';
       end if;

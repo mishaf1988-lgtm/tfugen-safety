@@ -916,6 +916,7 @@ async function appOp(env, request, nowMs, bg) {
     const rows = await sbGet(env, 'ptw?id=eq.' + encodeURIComponent(id) + '&select=' + WEEK_COLS + ',ver');
     if (!rows || !rows[0]) return jsonResp({ error: 'missing' }, 404, cors);
     if (rows[0].s !== S_PEND) return jsonResp({ error: 'not pending' }, 409, cors);
+    if (new Date(nowMs).toLocaleDateString('en-CA', { timeZone: TZ }) > m[1]) return jsonResp({ error: 'friday passed' }, 409, cors);
     if (await reaskCount(env, id) > REASK_HOUR) return jsonResp({ error: 'too many' }, 429, cors);
     try {
       const r = await approvalMail(env, m[1], [rowToWork(rows[0], m[1])], true, nowMs, mailDeps);
@@ -1171,10 +1172,12 @@ export function permitHtml(w, friday, closed, name, webUrl, attached) {
 }
 // The filed path on the row: one line, replaced on a rerun; only while the row is as it was read (a closing between the
 // read and this write is never overwritten: the row is read again once).
-async function markPermit(env, row, mark, path) {
+// allowed (11/12/2026, security review): the states the permit is still valid in. A manager change sends an approved work
+// back to pending (ptw_open_gate v3) while the PDF is built; then the mark is not written and 'withdrawn' comes back.
+async function markPermit(env, row, mark, path, allowed) {
   let cur = row;
   for (let i = 0; i < 2; i++) {
-    if (i) { const rr = await sbGet(env, 'ptw?id=eq.' + encodeURIComponent(row.id) + '&select=safety,s,ver'); cur = rr && rr[0]; if (!cur) return false; }
+    if (i) { const rr = await sbGet(env, 'ptw?id=eq.' + encodeURIComponent(row.id) + '&select=safety,s,ver'); cur = rr && rr[0]; if (!cur) return false; if (allowed && allowed.indexOf(cur.s) < 0) return 'withdrawn'; }
     const lines = String(cur.safety || '').split('\n').filter((x) => x && x.indexOf(mark) !== 0).concat([mark + path]);
     const r = await fetch(SB + '/rest/v1/ptw?id=eq.' + encodeURIComponent(row.id) + '&s=eq.' + encodeURIComponent(cur.s) + (cur.ver ? '&ver=eq.' + encodeURIComponent(String(cur.ver)) : ''), { method: 'PATCH',
       headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' }), body: JSON.stringify({ safety: lines.join('\n') }) });
@@ -1198,7 +1201,15 @@ export async function permitRun(env, id, closed, nowMs, deps, ownerOnly) {
   const od = await deps.accessToken(env);
   if (!od || !od.token || !od.email) return { ok: false, error: 'no connected mailbox' };
   const b = await buildPermit(env, SB, od.token, { w, num: row.num, friday, closed, nowMs, kinds: CATS, loto: LOTO });
-  const recorded = await markPermit(env, row, closed ? PERMIT_C_MARK : PERMIT_MARK, b.path).catch(() => false);
+  const valid = closed ? [S_CLOSED] : [S_OK, S_CLOSED];
+  const recorded = await markPermit(env, row, closed ? PERMIT_C_MARK : PERMIT_MARK, b.path, valid).catch(() => false);
+  // 11/12/2026 (security review): the signed permit goes out only while the work is still approved; a change in the app
+  // that sent it back to pending in the meantime stops the mail (the PDF stays filed, the next approval files a new one).
+  if (recorded === 'withdrawn') return { ok: false, error: 'withdrawn', path: b.path };
+  if (!recorded) {
+    const again = await sbGet(env, 'ptw?id=eq.' + encodeURIComponent(id) + '&select=s');
+    if (!again || !again[0] || valid.indexOf(again[0].s) < 0) return { ok: false, error: 'withdrawn', path: b.path };
+  }
   let list = null;
   if (!closed && !ownerOnly) {
     try { if (String(await stateGet(env, 'works_mail_on') || '').trim() === 'true') list = mailList(await stateGet(env, PERMIT_TO)); } catch (e) { list = null; }
