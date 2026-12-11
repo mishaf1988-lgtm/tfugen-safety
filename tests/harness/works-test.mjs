@@ -7,7 +7,7 @@
 import { goTarget } from './_build/_golink.mjs';
 import { workerCount, onRequest, makeWorksToken, readWorksToken, fridayOf, CATS, S_PEND, S_CANCEL, S_REJ, S_CLOSED, EMP_LABEL, CHECK_MARK, GATE_MARK, NOTE_LINE, REJ_MARK, kindsIn, ctrKey, ctrIssue,
   parseSafety, buildSafety, OKD_MARK, assess, GAS_LIMITS, worksTick, worksTryMail, worksApproveMail, worksMailNow, permitRun, TRY_PREFIX, mailHtml, mailList, MAIL_SUBJECT, submitText, remindText, openText, MAX_ROWS, DEPTS, fileType, closeCheck, mailDeps, makeOkToken, readOkToken, OK_PREFIX, S_OK, APPROVE_SUBJECT, OKN_MARK, DECIDE_SUBJECT,
-  PERMIT_MARK, PERMIT_ERR, PERMIT_TO, PERMIT_SUBJECT, permitHtml, worksPermit, makeSendToken, readSendToken, SEND_PREFIX, askText, ASK_SUBJECT, subNoteSend, waTold, subDue, clashFlags, placeKey, rowToWork } from './_build/works.mjs';
+  PERMIT_MARK, PERMIT_ERR, PERMIT_TO, PERMIT_SUBJECT, permitHtml, worksPermit, makeSendToken, readSendToken, SEND_PREFIX, askText, ASK_SUBJECT, subNoteSend, waTold, subDue, clashFlags, placeKey, rowToWork, REASK_HOUR } from './_build/works.mjs';
 import { readFileSync } from 'fs';
 import { readZip, entryText } from './_build/_xlsxpatch.mjs';
 import { PDFDocument, PDFName, StandardFonts } from './_build/_pdflib.mjs';
@@ -41,6 +41,8 @@ const sFilter = (u) => {
   if (inn) { const l = decodeURIComponent(inn[1]).split(','); return (s) => l.indexOf(s) >= 0; }
   if (notin) { const l = decodeURIComponent(notin[1]).split(','); return (s) => l.indexOf(s) < 0; }
   if (neq) { const v = decodeURIComponent(neq[1]); return (s) => s !== v; }
+  const eq = /[?&]s=eq\.([^&]+)/.exec(u);
+  if (eq) { const v = decodeURIComponent(eq[1]); return (s) => s === v; }
   return () => true;
 };
 globalThis.fetch = async (url, init) => {
@@ -64,6 +66,7 @@ globalThis.fetch = async (url, init) => {
     if (m === 'PATCH') {
       const ids = decodeURIComponent((/id=in\.\(([^)]*)\)/.exec(u) || /id=eq\.([^&]+)/.exec(u) || [])[1] || '').split(',');
       const b = JSON.parse(init.body); db.patches.push({ ids, b });
+      if (db.flipOnPatch && ids.indexOf(db.flipOnPatch) >= 0 && 'safety' in b) { db.ptw[db.flipOnPatch].s = S_PEND; db.flipOnPatch = null; }
       if ('id' in b) return json({ message: 'id must not change' }, 400);
       const hit = [];
       ids.forEach((id) => { if (db.ptw[id] && ok(db.ptw[id].s)) { Object.assign(db.ptw[id], b); hit.push({ ...db.ptw[id] }); } });
@@ -89,6 +92,7 @@ globalThis.fetch = async (url, init) => {
     if (many) return json(decodeURIComponent(many[1]).split(',').filter((k) => k in db.state).map((k) => ({ key: k, value: db.state[k] })));
     return json([]);
   }
+  if (u === SB + '/rest/v1/rpc/guess_hit') { const k = JSON.parse(init.body).p_key; db.guess = db.guess || {}; db.guess[k] = (db.guess[k] || 0) + 1; return json(db.guess[k]); }
   if (u.startsWith(SB + '/rest/v1/notification_prefs')) return json([{ prefs: { trustee_hazard: { whatsapp_to: '972500000001' } } }]);
   if (u.startsWith(SB + '/rest/v1/')) return json([]);
   if (u.startsWith(SB + '/storage/v1/object/list/incidents-photos')) {
@@ -712,6 +716,11 @@ console.log('\n15. the signed permit (stage B, 05/11/2026): approve -> filled, r
   await permitRun(ENV, ID, false, Date.now(), mailDeps);
   check('to maintenance, copy to the boss and Michael, not a trial, outside addresses dropped', db.mails.length === 1 && db.mails[0].to.join() === 'alina@tapugan.co.il' && db.mails[0].cc.join() === 'boss@tapugan.co.il,owner@tapugan.co.il' && db.mails[0].subj.indexOf(TRY_PREFIX) < 0, db.mails[0] && [db.mails[0].to, db.mails[0].cc, db.mails[0].subj]);
   check('the signed permit to maintenance: Michael in copy and kept in his Sent Items, for the record (05/11/2026)', db.mails[0].save === true && db.mails[0].cc.indexOf('owner@tapugan.co.il') >= 0);
+  // 11/12/2026 (security review): a manager change sends the approved work back to pending while the PDF is built
+  { const okS = db.ptw[ID].s; db.mails = []; db.flipOnPatch = ID;
+    const w = await permitRun(ENV, ID, false, Date.now(), mailDeps);
+    check('a change that sends the work back to pending during the build: no signed permit mail, "withdrawn"', !w.ok && w.error === 'withdrawn' && db.mails.length === 0 && db.ptw[ID].s === S_PEND, [w, db.mails.length, db.ptw[ID].s]);
+    db.ptw[ID].s = okS; db.flipOnPatch = null; }
   db.state[PERMIT_TO] = JSON.stringify({ to: ['x@gmail.com'] }); db.mails = [];
   await worksPermit(ENV, ID, false, mailDeps);
   check('works_permit_to with no company address: Michael only, a trial', db.mails[0].to.join() === 'owner@tapugan.co.il' && db.mails[0].subj.indexOf(TRY_PREFIX) === 0);
@@ -795,6 +804,27 @@ console.log('\n15. the signed permit (stage B, 05/11/2026): approve -> filled, r
     check('a bad id or a bad act: 400', (await app({ op: 'decide', id: '../x', act: 'approve' }, 'admin')).st === 400 && (await app({ op: 'decide', id: 'ctr26-1', act: 'approve' }, 'admin')).st === 400 && (await app({ op: 'decide', id: B, ver: db.ptw[B].ver, act: 'nuke' }, 'good')).st === 400 && db.ptw[B].s === S_PEND);
     delete db.state.works_mail_on; delete db.state.works_mail_to; [A, B, C, D].forEach((i) => delete db.ptw[i]); }
   globalThis.fetch = base;
+}
+console.log('\n16. op reask: an approved work a manager changed goes back to Michael (11/12/2026)');
+{ db.mails = []; db.guess = {};
+  const P = 'wk-2026-11-06-9', Q = 'wk-2026-11-06-10';
+  db.ptw[P] = { id: P, num: 'WK-0611-9', con: 'x', sup: 's', ph: '', wkr: 'w', area: 'a', dep: '', ds: '2026-11-06', de: '2026-11-06', ts: '', te: '', types: '', safety: '', desc: 'moved work', s: S_PEND, ver: 'v1' };
+  db.ptw[Q] = Object.assign({}, db.ptw[P], { id: Q, num: 'WK-0611-10', s: S_OK });
+  let x = await app({ op: 'reask', id: P }, 'good');
+  check('a pending work: one approval mail, to Michael only, with its approve button', x.st === 200 && x.j.ok && db.mails.length === 1 && db.mails[0].to.join() === 'owner@tapugan.co.il' && !db.mails[0].cc.length && (db.mails[0].html.match(/\/go\/ok\//g) || []).length === 1, [x.st, x.j, db.mails.length]);
+  x = await app({ op: 'reask', id: Q }, 'good');
+  check('a work that is not pending: 409, no mail', x.st === 409 && db.mails.length === 1, [x.st, x.j]);
+  x = await app({ op: 'reask', id: '../x' }, 'good');
+  check('a bad id: 400', x.st === 400 && db.mails.length === 1, x.st);
+  x = await app({ op: 'reask', id: P }, 'viewer');
+  check('a viewer: 403, no mail', x.st === 403 && db.mails.length === 1, x.st);
+  x = await app({ op: 'reask', id: P });
+  check('no sign-in: 401, no mail', x.st === 401 && db.mails.length === 1, x.st);
+  { const OLD = 'wk-2026-10-30-1'; db.ptw[OLD] = Object.assign({}, db.ptw[P], { id: OLD, num: 'WK-3010-1' }); const n0 = db.mails.length;
+    const y = await app({ op: 'reask', id: OLD }, 'good');
+    check('a pending work whose Friday passed: 409, no mail', y.st === 409 && /friday/.test(y.j.error) && db.mails.length === n0, [y.st, y.j]); delete db.ptw[OLD]; }
+  for (let i = 0; i < 4; i++) x = await app({ op: 'reask', id: P }, 'good');
+  check('more than REASK_HOUR an hour for one work: 429, no more mail', x.st === 429 && db.mails.length === REASK_HOUR, [x.st, db.mails.length]);
 }
 Date.now = realNow;
 console.log(`\n${pass} passed, ${fail} failed`);

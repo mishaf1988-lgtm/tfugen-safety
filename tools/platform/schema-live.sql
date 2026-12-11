@@ -1,4 +1,4 @@
--- dumped 2026-12-11 (private.ptw_open_gate and its trigger added by hand from migrations/2026-12-11_ptw_open_gate.sql and _v2.sql, text from pg_get_functiondef on the live project; earlier: 2026-12-07 (private.wa_watch_tick edited by hand from migrations/2026-12-07_wa_watch_parts.sql, no table changed, not re-dumped; before that: dumped 2026-12-01, item_links_item_table_check edited by hand from migrations/2026-12-01_item_links_inc.sql, 01/12/2026, not re-dumped; before that: dumped 2026-11-24, no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24))
+-- dumped 2026-12-11 (private.ptw_open_gate and its trigger added by hand from migrations/2026-12-11_ptw_open_gate.sql and _v2.sql and _v3.sql, text from pg_get_functiondef on the live project; earlier: 2026-12-07 (private.wa_watch_tick edited by hand from migrations/2026-12-07_wa_watch_parts.sql, no table changed, not re-dumped; before that: dumped 2026-12-01, item_links_item_table_check edited by hand from migrations/2026-12-01_item_links_inc.sql, 01/12/2026, not re-dumped; before that: dumped 2026-11-24, no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24))
 create schema if not exists private;
 
 create extension if not exists "uuid-ossp" with schema extensions;
@@ -801,6 +801,9 @@ CREATE OR REPLACE FUNCTION private.ptw_open_gate()
 AS $function$
 declare
   na text[] := array['ממתין לאישור', 'נדחה', 'מבוטל', 'סגור'];
+  o_types text;
+  n_types text;
+  changed boolean;
 begin
   if current_user in ('service_role', 'postgres', 'supabase_admin') then
     return NEW;
@@ -818,6 +821,40 @@ begin
     NEW.safety := OLD.safety;
     if (NEW.s is null or not (NEW.s = any(na))) and (OLD.s is null or OLD.s = any(na)) then
       raise exception 'ptw_open_server_only: works permit opens only through the approval link' using errcode = 'P0001';
+    end if;
+    if OLD.s is null or not (OLD.s = any(na)) or OLD.s = 'סגור' then
+      select coalesce(string_agg(btrim(t), ',' order by btrim(t)), '') into o_types
+        from unnest(string_to_array(coalesce(OLD.types, ''), ',')) t where btrim(t) <> '';
+      select coalesce(string_agg(btrim(t), ',' order by btrim(t)), '') into n_types
+        from unnest(string_to_array(coalesce(NEW.types, ''), ',')) t where btrim(t) <> '';
+      changed := o_types <> n_types
+        or btrim(coalesce(OLD.con, '')) <> btrim(coalesce(NEW.con, ''))
+        or btrim(coalesce(OLD.area, '')) <> btrim(coalesce(NEW.area, ''))
+        or coalesce(OLD.location_id::text, '') <> coalesce(NEW.location_id::text, '')
+        or btrim(coalesce(OLD.dep, '')) <> btrim(coalesce(NEW.dep, ''))
+        or btrim(coalesce(OLD."desc", '')) <> btrim(coalesce(NEW."desc", ''))
+        or coalesce(OLD.ds::text, '') <> coalesce(NEW.ds::text, '')
+        or coalesce(OLD.de::text, '') <> coalesce(NEW.de::text, '')
+        or btrim(coalesce(OLD.ts, '')) <> btrim(coalesce(NEW.ts, ''))
+        or btrim(coalesce(OLD.te, '')) <> btrim(coalesce(NEW.te, ''))
+        or btrim(coalesce(OLD.wkr, '')) <> btrim(coalesce(NEW.wkr, ''))
+        or btrim(coalesce(OLD.num, '')) <> btrim(coalesce(NEW.num, ''));
+      if changed and OLD.s = 'סגור' then
+        NEW.con := OLD.con;
+        NEW.area := OLD.area;
+        NEW.location_id := OLD.location_id;
+        NEW.dep := OLD.dep;
+        NEW.types := OLD.types;
+        NEW."desc" := OLD."desc";
+        NEW.ds := OLD.ds;
+        NEW.de := OLD.de;
+        NEW.ts := OLD.ts;
+        NEW.te := OLD.te;
+        NEW.wkr := OLD.wkr;
+        NEW.num := OLD.num;
+      elsif changed and NEW.s is distinct from 'מבוטל' then
+        NEW.s := 'ממתין לאישור';
+      end if;
     end if;
   end if;
   return NEW;

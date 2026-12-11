@@ -77,7 +77,7 @@ async function mailChange(env, label, who, atIso) {
 export const LOCK_AT = 10;
 // guess:ai: (claude.js) and guess:tlk: (talk.js) count AI calls, not a lock on a password.
 // One list for the count and for "unlock" (15/10/2026: unlock zeroed the AI rate counters too).
-export const RATE_SCOPES = ['ai', 'tlk'];
+export const RATE_SCOPES = ['ai', 'tlk', 'wkask'];
 const RATE_RE = new RegExp('^guess:(?!' + RATE_SCOPES.map((x) => x + ':').join('|') + ')');
 export function lockedCount(rows) {
   return (Array.isArray(rows) ? rows : []).filter((x) => x && RATE_RE.test(String(x.key || '')) && +x.value > LOCK_AT).length;

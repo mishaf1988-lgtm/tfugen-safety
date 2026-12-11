@@ -43,7 +43,7 @@ console.log('\n1b. the guessing lock (11/10/2026)');
   w.logs.splice(n, 1);
   // 15/10/2026: "unlock" zeroed guess:ai:* and guess:tlk:* too, the AI rate counters that are not locks.
   check('unlock touches the lock counters only: not guess:ai:*, not guess:tlk:*', /&key=not\.like\.guess:ai:\*/.test(w.patch.u) && /&key=not\.like\.guess:tlk:\*/.test(w.patch.u), w.patch.u);
-  check('...the same list as lockedCount (an AI counter over 10 is not a lock)', lockedCount([{ key: 'guess:ai:a', value: '99' }, { key: 'guess:tlk:b', value: '400' }]) === 0 && RATE_SCOPES.join() === 'ai,tlk');
+  check('...the same list as lockedCount (an AI counter over 10 is not a lock)', lockedCount([{ key: 'guess:ai:a', value: '99' }, { key: 'guess:tlk:b', value: '400' }, { key: 'guess:wkask:c', value: '50' }]) === 0 && RATE_SCOPES.join() === 'ai,tlk,wkask');
 }
 
 console.log('\n2. the list');
