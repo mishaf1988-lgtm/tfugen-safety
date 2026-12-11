@@ -299,6 +299,7 @@ export function voiceAsked(rows, answers) {
   return hit ? String(hit.ts) : null;
 }
 import { PDFDocument } from '../_pdflib.js';
+import { liveToken } from '../_live.js';
 import { DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY } from '../_wa.js';
 
 export const TABLES = ['docs', 'equip_inspections', 'tr', 'med', 'ppe', 'hearing_tests', 'ctr', 'tasks', 'leg',
@@ -4696,6 +4697,21 @@ async function routineDbHandle(context) {
       if (!TALK_SIGN_ID.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
       const out = await fileDigital0801(env, id);
       return jsonResp({ ok: !out.error, ...out }, 200, {});
+    }
+    // live_probe (11/12/2026, TEMPORARY, the Gemini Live Hebrew trial for the meeting): one ephemeral token, one session, at most 3 minutes,
+    // locked to the system text given here. Only a ROUTINE_KEY holder reaches this line. Every token is one notifications_log row (never the text).
+    if (body.op === 'live_probe') {
+      const sys = String(body.system || '').slice(0, 4000);
+      // at most 20 tokens in 24 hours (each one is a paid audio session); a failed count refuses
+      const since = new Date(Date.now() - 86400000).toISOString();
+      const cr = await fetch(url + '/rest/v1/notifications_log?select=id&event_type=eq.live_probe&channel=eq.ok&ts=gte.' + encodeURIComponent(since), { headers: { ...h, Prefer: 'count=exact', Range: '0-0' }, signal: tmo(SB_MS) }).catch(() => null);
+      const used = cr && cr.ok ? Number(String(cr.headers.get('content-range') || '').split('/')[1]) : NaN;
+      if (!Number.isFinite(used) || used >= 20) return jsonResp({ ok: false, error: 'live_probe daily cap or count failed', used: Number.isFinite(used) ? used : null }, 200, {});
+      const t = await liveToken(env, sys, 3);
+      await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
+        body: JSON.stringify([{ id: 'lp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(), event_type: 'live_probe', channel: t.error ? 'error' : 'ok',
+          payload: { title: 'live_probe', model: t.model || '', chars: sys.length, error: t.error || '' } }]) }).catch(() => null);
+      return jsonResp(t.error ? { ok: false, ...t } : { ok: true, ...t }, 200, {});
     }
     if (body.op === 'gemini_ask') {
       const c = geminiAskCheck(body, env.GEMINI_PHASE2 === '1');
