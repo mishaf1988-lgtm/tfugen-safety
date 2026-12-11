@@ -40,6 +40,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       { id: 'wk-2026-12-18-2', con: 'קבלן ב', s: OPEN, safety: '[הרשאה] x' },
       { id: 'wk-2026-12-18-3', con: 'קבלן ד', s: PEND, safety: '[חסר לאישור] בדיקת גז' },
       { id: 'p-local-1', con: 'קבלן ג', s: PEND },
+      { id: 'x-wk-2026-12-18-1', con: 'קבלן ה', s: PEND },
     ];
     const save = (id, s) => {
       const before = sent.length, alerts = window.__alerts.length;
@@ -60,6 +61,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       openClose: save('wk-2026-12-18-2', CLOSED),
       ordinaryOpen: save('p-local-1', OPEN),
       newOrdinary: save(null, OPEN),
+      wkInside: save('x-wk-2026-12-18-1', OPEN),
     };
   });
   check('a wk- permit pending -> open by hand: nothing sent', r.pendToOpen.sent.length === 0, r.pendToOpen);
@@ -72,6 +74,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('closing an open wk- permit still saves', r.openClose.sent.length === 1 && r.openClose.sent[0][2] === 'סגור', r.openClose);
   check('an ordinary (not wk-) permit can still be opened by hand', r.ordinaryOpen.sent.length === 1 && !r.ordinaryOpen.alert, r.ordinaryOpen);
   check('a new permit typed in the app can still be open', r.newOrdinary.sent.length === 1 && !r.newOrdinary.alert, r.newOrdinary);
+  check('wk- only at the start of the id: "x-wk-..." is an ordinary permit', r.wkInside.sent.length === 1 && !r.wkInside.alert, r.wkInside);
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
