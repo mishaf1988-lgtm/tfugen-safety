@@ -182,6 +182,49 @@ export function ctrIssue(name, ctrRows, day) {
   return w.length ? '\u05d4\u05e7\u05d1\u05dc\u05df ' + c.n + ': ' + w.join(', ') : '';
 }
 
+// ---- the plant shutdown: no permit for a contractor who is not approved or a worker who did not sign ----
+// 11/12/2026 (Michael in the questionnaire: "do it: only in the shutdown dates (recommended)"; DECISIONS 11/12/2026
+// "עצירת מפעל: חסימת היתר"). A contractor's work whose dates touch an event below lacks, before approval: an approved
+// contractor (an approved request of the contractor link, or the register without a red flag), the names of his
+// workers, and every one of them signed on the contractor instructions (a row of a ctr-<request> talk of that company).
+// Outside the dates the register stays a red flag as before. Checked when the list is sent (so maintenance sees it) and
+// again, with fresh data, when Michael approves (decideCore): a stored line of this kind never blocks by itself.
+export const CTR_GATE_EVENTS = [{ ev: 'stop-2027-01', ds: '2027-01-11', de: '2027-01-31' }];
+export const CG_MARK = '\u05e2\u05e6\u05d9\u05e8\u05d4: ';
+export const gateEvent = (w) => (w && w.who === 'ctr' ? CTR_GATE_EVENTS.find((g) => String(w.ds || '') <= g.de && String(w.de || w.ds || '') >= g.ds) || null : null);
+const nameKey = (s) => String(s || '').replace(/["'\u05f4\u05f3.,()\-_/\\]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+const nameSet = (s) => nameKey(s).split(' ').filter(Boolean).sort().join(' ');
+export const workerNames = (wkr) => Array.from(new Set(String(wkr || '').split(/[,;&\/\n]|\s\u05d5\s/).map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean)));
+// Pure. links = ctr_links; reads = [{talk_id, emp_name}]; ctrRows = the register. [] = fine, else gate lines.
+export function ctrGate(w, links, reads, ctrRows) {
+  const g = gateEvent(w);
+  if (!g) return [];
+  const k = ctrKey(w.con), out = [];
+  const mine = (links || []).filter((e) => e && ctrKey(e.company) === k && k);
+  const ok = mine.some((e) => e.status === 'approved' && String(e.until || e.de || '9999') >= String(w.ds || ''));
+  if (!ok && ctrIssue(w.con, ctrRows, w.ds)) out.push(CG_MARK + '\u05d4\u05e7\u05d1\u05dc\u05df ' + (w.con || '') + ' \u05dc\u05d0 \u05de\u05d0\u05d5\u05e9\u05e8. \u05e6\u05e8\u05d9\u05da \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df \u05e9\u05dc\u05dd \u05d5\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05de\u05de\u05d5\u05e0\u05d4.');
+  const names = workerNames(w.wkr);
+  if (!names.length) { out.push(CG_MARK + '\u05d7\u05e1\u05e8\u05d9\u05dd \u05e9\u05de\u05d5\u05ea \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df, \u05db\u05d3\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05e9\u05db\u05d5\u05dc\u05dd \u05d7\u05ea\u05de\u05d5 \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea.'); return out; }
+  // security review 11/12/2026: only the signatures of an approved request count (the company name is typed by the contractor)
+  const talks = new Set(mine.filter((e) => e.status === 'approved').map((e) => e.talk).filter(Boolean));
+  const signed = new Set((reads || []).filter((r) => talks.has(r.talk_id)).map((r) => nameSet(r.emp_name)));
+  const not = names.filter((n) => !signed.has(nameSet(n)));
+  if (not.length) out.push(CG_MARK + '\u05dc\u05d0 \u05d7\u05ea\u05de\u05d5 \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd: ' + not.slice(0, 10).join(', ') + '. \u05d4\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d5\u05ea\u05dd \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df.');
+  return out;
+}
+// The data ctrGate needs, read only when a work is in an event (null = could not read: said as a gate line).
+export async function ctrGateData(env, works) {
+  if (!(works || []).some((w) => gateEvent(w))) return { links: [], reads: [], ctr: [] };
+  const st = await sbGet(env, 'server_state?select=value&key=eq.ctr_links');
+  let links = []; try { const v = st && st[0] && st[0].value; links = Array.isArray(v) ? v : JSON.parse(v || '[]'); } catch (e) { links = []; }
+  const keys = new Set(works.filter((w) => gateEvent(w)).map((w) => ctrKey(w.con)));
+  const talks = links.filter((e) => e && keys.has(ctrKey(e.company)) && /^ctr-c[0-9a-z]{6,16}$/.test(String(e.talk || ''))).map((e) => e.talk);
+  const reads = talks.length ? await sbGet(env, 'toolbox_reads?select=talk_id,emp_name&limit=5000&talk_id=in.(' + talks.slice(0, 80).join(',') + ')') : [];
+  const ctr = await sbGet(env, 'ctr?select=n,e,s,tr,ins&limit=500');
+  return { links, reads: reads || [], ctr: ctr || [] };
+}
+export const CG_UNREAD = CG_MARK + '\u05dc\u05d0 \u05e0\u05d1\u05d3\u05e7 \u05de\u05d5\u05dc \u05e8\u05d9\u05e9\u05d5\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05e2\u05e6\u05d9\u05e8\u05d4 (\u05ea\u05e7\u05dc\u05d4 \u05d1\u05e7\u05e8\u05d9\u05d0\u05d4). \u05dc\u05e0\u05e1\u05d5\u05ea \u05e9\u05d5\u05d1.';
+
 // ---- ptw.safety: blocks and marked lines ----
 // A block is one line "title: measure; measure; label: value; other: ...". "; " separates, so a measure with a comma
 // stays whole; a typed value loses its ";". Then [files] N, the flags, missing-for-approval, notes, rejection.
@@ -653,13 +696,14 @@ async function submitList(env, form, tok, friday, nowMs) {
   if (!parsed.rows.length && !parsed.none) return page('\u05dc\u05d0 \u05e0\u05d5\u05e1\u05e4\u05d5 \u05e2\u05d1\u05d5\u05d3\u05d5\u05ea', '<p>\u05dc\u05d0 \u05e0\u05db\u05ea\u05d1\u05d4 \u05d0\u05e3 \u05e2\u05d1\u05d5\u05d3\u05d4. \u05d0\u05dd \u05d0\u05d9\u05df \u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05de\u05d9\u05d5\u05d7\u05d3\u05d5\u05ea \u05d1\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9, \u05e1\u05de\u05e0\u05d5 "\u05d0\u05d9\u05df \u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05de\u05d9\u05d5\u05d7\u05d3\u05d5\u05ea".</p>' + back, 'err', 400);
   const plan = planWrite(parsed.rows, existing, friday);
   if (plan.error) return page('\u05e6\u05e8\u05d9\u05da \u05dc\u05ea\u05e7\u05df', '<p>' + esc(plan.error) + '</p>' + back, 'err', 400);
-  // each work: the Friday's details, its attachments so far, then what it lacks (assess)
+  // each work: the Friday's details, its attachments so far, then what it lacks (assess; in a shutdown, ctrGate)
+  const gd = await ctrGateData(env, plan.write).catch(() => null);
   plan.write.forEach((w) => {
     if (!ctr && w.who === 'ctr') w.st.flags.push('\u05dc\u05d0 \u05e0\u05d1\u05d3\u05e7 \u05de\u05d5\u05dc \u05de\u05e8\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd (\u05ea\u05e7\u05dc\u05d4 \u05d1\u05e7\u05e8\u05d9\u05d0\u05d4)');
     w.st.blocks.push('week'); w.st.chk.week = Object.assign({ items: [] }, parsed.week);
     w.st.files = w.prev ? parseSafety(w.prev.safety).files : 0;
     const a = assess(w.st, w.cats, w);
-    w.st.flags = w.st.flags.concat(a.red); w.st.gate = a.gate; w.st.notes = a.notes;
+    w.st.flags = w.st.flags.concat(a.red); w.st.gate = a.gate.concat(gd ? ctrGate(w, gd.links, gd.reads, gd.ctr) : (gateEvent(w) ? [CG_UNREAD] : [])); w.st.notes = a.notes;
   });
   // New works are inserted (a number taken meanwhile = 409, "try again"); an open work is updated only while it is
   // still open (s=in.(...)), so an approval that lands between the read and the write is never turned back to pending.
@@ -990,6 +1034,11 @@ async function decideCore(env, d, act, whyRaw, nowMs, bg) {
   if (d.row.s !== S_PEND) return { err: 'state' };
   let body;
   if (act === 'approve') {
+    // 11/12/2026 (the shutdown): the contractor's lines are taken fresh now, never from what the list stored
+    const base = d.w.st.gate.filter((x) => x.indexOf(CG_MARK) !== 0);
+    let cg = [];
+    if (gateEvent(d.w)) { const gd = await ctrGateData(env, [d.w]).catch(() => null); cg = gd ? ctrGate(d.w, gd.links, gd.reads, gd.ctr) : [CG_UNREAD]; }
+    d.w.st.gate = base.concat(cg);
     if (d.w.st.gate.length) return { err: 'gate' };
     const okn = clean(whyRaw || '', 200);
     const rest = String(d.row.safety || '').split('\n').filter((x) => x && x.indexOf(OKN_MARK) !== 0 && x.indexOf(OKD_MARK) !== 0);
@@ -1322,7 +1371,9 @@ export async function worksCondApprove(env, a, nowMs) {
   const w = rowToWork(row, m[1]);
   const b = condBuild(w, a);
   if (b.error) return { err: 'bad', why: b.error };
-  if (b.st.gate.length) return { err: 'gate', why: b.st.gate.join('; ') };
+  // a stored shutdown line is not final: decideCore takes them fresh (security review 11/12/2026)
+  const bg = b.st.gate.filter((x) => x.indexOf(CG_MARK) !== 0);
+  if (bg.length) return { err: 'gate', why: bg.join('; ') };
   const row2 = Object.assign({}, row, { safety: buildSafety(b.st) });
   const d = { id: a.id, row: row2, w: rowToWork(row2, m[1]), friday: m[1] };
   return decideCore(env, d, 'approve', '', nowMs, null);
