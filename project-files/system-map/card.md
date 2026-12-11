@@ -87,7 +87,7 @@
 - ctr-req: עצירת מפעל (11/12/2026): קישור קבוע למזמין עבודה (מנהל פרויקט) שרושם קבלן ומקבל קישור לקבלן ממולא, עם כפתור שליחה בוואטסאפ ובמייל מהטלפון שלו; רואה את הקבלנים ש
 - maint-hook: חיבור למוקד האחזקה של המפעל: ליקוי פתוח שהאחראי עליו אחזקה או חשמל נפתח שם לבד כקריאה, מיד כשהוא נרשם; קריאה שנסגרה במוקד נרשמת בהערות הליקוי ומיכאל מקבל הודעה,
 - gemini_ask: Gemini קורא, מסכם ומתרגם נהלים ותקנות במקום Claude, כדי לחסוך טוקנים (23/11/2026): רק מנהלים, תקנות, תקנים והדרכות עד שמיכאל מאשר שהמפתח בחיוב; השרת לא שולח ת.ז
-- routine-db: 123 פעולות שהסוכנים מותרים בהן: agent_log_since, agent_report, agents_pause, agents_resume, assistant_account, cal_invite, cal_invite_ask, cal_move, cal_move_as
+- routine-db: 128 פעולות שהסוכנים מותרים בהן: agent_log_since, agent_report, agents_pause, agents_resume, assistant_account, cal_invite, cal_invite_ask, cal_move, cal_move_as
 
 ## המסד
 - מסמכים ותוקף: טבלה docs
