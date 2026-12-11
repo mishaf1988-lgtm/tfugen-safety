@@ -18,7 +18,7 @@ import { domainLine } from '../_domains.js';
 import { WAITING_KEY, todayBuild, waitingClose } from '../_today.js';
 import { PROMISE_KEY, promiseDone } from '../_wa.js';
 import { stateCas } from '../_cas.js';
-import { MEET_SEATS, MEET_Q_MAX, MEET_AUDIO_MAX, MEET_ACT_ANSWER, MEET_PII_ANSWER, MEET_FAIL_ANSWER, meetBrief, meetRoute, meetIsAction, meetPrompt, meetGateFacts, meetAnswer } from '../_meet.js';
+import { MEET_SEATS, MEET_Q_MAX, MEET_AUDIO_MAX, MEET_ACT_ANSWER, MEET_PII_ANSWER, MEET_FAIL_ANSWER, meetBrief, meetRoute, meetIsAction, meetPii, meetPrompt, meetGateFacts, meetAnswer } from '../_meet.js';
 import { geminiAskCall, geminiJson, geminiGate } from '../_geminiask.js';
 import { transcribe, sttKind } from '../_stt.js';
 
@@ -304,10 +304,10 @@ export async function meetAsk(env, url, h, cors, request) {
   if (meetIsAction(q)) return done('act', MEET_ACT_ANSWER);
   let names = [];
   // the whole list (no limit), and a body that was not read whole = no list, never an empty one (security review 11/12/2026)
-  try { const er = await fetch(url + '/rest/v1/emp?select=n,dep', { headers: h, signal: tmo(SB_TIMEOUT_MS) }); const j = er.ok ? await er.json().catch(() => null) : null; names = Array.isArray(j) ? empNamesRows(j) : null; } catch (e) { names = null; }
+  try { const er = await fetch(url + '/rest/v1/emp?select=n,dep', { headers: h, signal: tmo(SB_TIMEOUT_MS) }); const j = er.ok ? await er.json().catch(() => null) : null; names = Array.isArray(j) ? empNamesRows(j) : null; if (names && !names.length) names = null; } catch (e) { names = null; }
   // no names list = the gate cannot check a name: nothing goes out
   if (!names) return done('fail', MEET_FAIL_ANSWER);
-  const gate = (t) => geminiGate(t, '', names, scrubPii);
+  const gate = (t) => geminiGate(t, '', names, scrubPii) || meetPii(t, names);
   if (gate(q)) return done('pii', MEET_PII_ANSWER);
   let b; try { b = await meetBrief(Object.assign({}, env, { SUPABASE_URL: url }), new Date()); } catch (e) { return done('fail', MEET_FAIL_ANSWER); }
   const r = await geminiAskCall(env, meetPrompt(seat, meetGateFacts(b.facts, gate), q));

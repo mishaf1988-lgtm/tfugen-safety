@@ -170,8 +170,38 @@ export function meetRoute(q, picked) {
 }
 
 // A request to DO something: never goes to the model, the meeting only reads (Michael 11/12/2026). Pure.
-export const MEET_ACT_RE = W(['\u05e9\u05dc\u05d7', '\u05ea\u05e9\u05dc\u05d7', '\u05dc\u05e9\u05dc\u05d5\u05d7', '\u05e9\u05dc\u05d7\u05d9', '\u05de\u05d7\u05e7', '\u05ea\u05de\u05d7\u05e7', '\u05dc\u05de\u05d7\u05d5\u05e7', '\u05e2\u05d3\u05db\u05df', '\u05ea\u05e2\u05d3\u05db\u05df', '\u05dc\u05e2\u05d3\u05db\u05df', '\u05db\u05ea\u05d5\u05d1', '\u05ea\u05db\u05ea\u05d5\u05d1', '\u05dc\u05db\u05ea\u05d5\u05d1', '\u05d0\u05e9\u05e8', '\u05ea\u05d0\u05e9\u05e8', '\u05dc\u05d0\u05e9\u05e8', '\u05d1\u05e6\u05e2', '\u05ea\u05d1\u05e6\u05e2', '\u05dc\u05d1\u05e6\u05e2', '\u05ea\u05e7\u05d1\u05e2', '\u05dc\u05e7\u05d1\u05d5\u05e2', '\u05e7\u05d1\u05e2', '\u05e1\u05d2\u05d5\u05e8', '\u05ea\u05e1\u05d2\u05d5\u05e8', '\u05dc\u05e1\u05d2\u05d5\u05e8', '\u05ea\u05e2\u05d1\u05d9\u05e8', '\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8', '\u05d4\u05e2\u05d1\u05e8', '\u05ea\u05d6\u05de\u05d9\u05df', '\u05dc\u05d4\u05d6\u05de\u05d9\u05df', '\u05ea\u05d5\u05e1\u05d9\u05e3', '\u05dc\u05d4\u05d5\u05e1\u05d9\u05e3', '\u05d4\u05d5\u05e1\u05e3', '\u05ea\u05ea\u05d9\u05d9\u05e7', '\u05dc\u05ea\u05d9\u05d9\u05e7', '\u05ea\u05e4\u05ea\u05d7 \u05de\u05e9\u05d9\u05de\u05d4']);
-export const meetIsAction = (q) => MEET_ACT_RE.test(String(q || ''));
+// 11/12/2026 (the adversarial run): a stem list, not whole words: imperative, the future with ta- (any person), the infinitive
+// with le-, a one- or two-letter prefix (ve, she, ke, ha), the feminine and plural endings, hidden characters dropped first.
+// The passive (ni-) and the third person (yi-) stay questions ("what was sent?"). Asking too much is safe: the answer is "on WhatsApp".
+export const meetFold = (t) => String(t || '').normalize('NFKC').replace(/[\u0591-\u05c7]/g, '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad\u034f\u180e]/g, '');
+const ACT_STEMS = ['\u05e9\u05dc\u05d7', '\u05e9\u05dc\u05d5\u05d7', '\u05de\u05d7\u05e7', '\u05de\u05d7\u05d5\u05e7', '\u05d0\u05e9\u05e8', '\u05e2\u05d3\u05db\u05df', '\u05e2\u05d3\u05db\u05e0', '\u05d6\u05de\u05d9\u05e0', '\u05d4\u05d6\u05de\u05e0', '\u05db\u05ea\u05d1', '\u05db\u05ea\u05d5\u05d1', '\u05d1\u05e6\u05e2', '\u05e7\u05d1\u05e2', '\u05e7\u05d1\u05d5\u05e2', '\u05e1\u05d2\u05e8', '\u05e1\u05d2\u05d5\u05e8', '\u05e2\u05d1\u05d9\u05e8', '\u05d4\u05e2\u05d1\u05e8', '\u05d6\u05de\u05d9\u05df', '\u05d4\u05d6\u05de\u05df', '\u05d4\u05d6\u05de\u05d9\u05df', '\u05d5\u05e1\u05d9\u05e3', '\u05d4\u05d5\u05e1\u05e3', '\u05dc\u05d4\u05d5\u05e1\u05d9\u05e3', '\u05ea\u05d9\u05d9\u05e7', '\u05d1\u05d8\u05dc', '\u05e8\u05e9\u05dd', '\u05e8\u05e9\u05d5\u05dd', '\u05e6\u05d5\u05e8', '\u05d9\u05e6\u05d5\u05e8', '\u05d6\u05db\u05d9\u05e8', '\u05e9\u05d2\u05e8', '\u05e4\u05d9\u05e5', '\u05d4\u05e4\u05e5', '\u05d5\u05e8\u05d9\u05d3', '\u05d4\u05d5\u05e8\u05d3', '\u05e4\u05ea\u05d7', '\u05d0\u05e4\u05e1', '\u05e0\u05e7\u05d4', '\u05de\u05e1\u05d5\u05e8', '\u05d4\u05e2\u05dc\u05d4', '\u05e2\u05dc\u05d4'];
+const ACT_HE = new RegExp('(^|[^\u05d0-\u05ea])[\u05d5\u05e9\u05db\u05d4]{0,2}[\u05ea\u05dc]?(?:' + ACT_STEMS.join('|') + ')(?:\u05d9|\u05d5|\u05e0\u05d4|\u05d9\u05dd)?(?![\u05d0-\u05ea])');
+const ACT_EN = /\b(?:send|delete|remove|erase|approve|update|write|e-?mail|forward|schedule|cancel|book|order|file|move|close|add)\b/i;
+export const MEET_ACT_RE = ACT_HE;
+export const meetIsAction = (q) => { const s = meetFold(q); return ACT_HE.test(s) || ACT_EN.test(s); };
+// The meeting's own personal-details check, on top of geminiGate (11/12/2026, the adversarial run proved these pass it): an Israeli phone (0 or +972, 9-10 digits) in
+// any spacing or width, a mail written with @ or "at ... dot", a health word geminiGate does not list, and an employee's first or
+// last name alone. A line that hits is never sent (a question is answered "on WhatsApp", a facts line is dropped whole). Pure.
+const HE_L = '\u05d0-\u05ea';
+const MED2 = ['\u05e1\u05d5\u05db\u05e8', '\u05d0\u05e4\u05d9\u05dc\u05e4\u05e1', '\u05d4\u05e8\u05d9\u05d5\u05df', '\u05d1\u05d4\u05e8\u05d9\u05d5\u05df', '\u05e0\u05db\u05d5\u05ea', '\u05e0\u05db\u05d4', '\u05e9\u05de\u05d9\u05e2\u05d4', '\u05e9\u05de\u05d9\u05e2\u05ea', '\u05de\u05db\u05d1\u05d9', '\u05de\u05d0\u05d5\u05d7\u05d3\u05ea', '\u05e7\u05d5\u05e4\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd', '\u05e1\u05e8\u05d8\u05df', '\u05d3\u05d9\u05db\u05d0\u05d5\u05df', '\u05dc\u05d7\u05e5 \u05d3\u05dd', '\u05d0\u05dc\u05e8\u05d2\u05d9', '\u05e4\u05e6\u05d9\u05e2', '\u05e0\u05e4\u05d2\u05e2', '\u05d1\u05d9\u05d8\u05d5\u05d7 \u05dc\u05d0\u05d5\u05de\u05d9', '\u05d0\u05e9\u05e4\u05d5\u05d6', '\u05de\u05d0\u05d5\u05e9\u05e4\u05d6', '\u05e0\u05d9\u05ea\u05d5\u05d7', '\u05d4\u05e4\u05dc\u05d4', '\u05dc\u05d9\u05d3\u05d4', '\u05d2\u05d1\u05e1', '\u05e6\u05dc\u05d9\u05e2\u05d4', '\u05db\u05d0\u05d1\u05d9', '\u05ea\u05e8\u05d5\u05e4', '\u05d8\u05d9\u05e4\u05d5\u05dc \u05e8\u05e4\u05d5\u05d0\u05d9'];
+const MED2_RE = new RegExp('(^|[^' + HE_L + '])[\u05d4\u05d5\u05d1\u05dc\u05e9\u05de\u05db]{0,3}(?:' + MED2.join('|') + ')');
+const MED2_EN = /\b(?:cancer|diabet\w*|epilep\w*|pregnan\w*|disab\w*|hearing|illness|sick\w*|hospital\w*|psych\w*)\b/i;
+// words that are also names but are daily words here (a boiler, a lightning rod, dawn, peace): a name alone is not checked for these
+const NAME_WORDS = ['\u05d3\u05d5\u05d3', '\u05e9\u05d7\u05e8', '\u05d1\u05e8\u05e7', '\u05e9\u05dc\u05d5\u05dd', '\u05d0\u05d5\u05e8', '\u05e9\u05de\u05e9', '\u05d6\u05d4\u05d1', '\u05d2\u05e4\u05df', '\u05e8\u05d9\u05de\u05d5\u05df', '\u05d0\u05dc\u05d5\u05df', '\u05d0\u05e8\u05d6', '\u05ea\u05de\u05e8', '\u05e9\u05e7\u05d3', '\u05d3\u05d2\u05df', '\u05db\u05e8\u05de\u05dc', '\u05d4\u05d3\u05e1', '\u05d0\u05d5\u05e8\u05df', '\u05d9\u05e2\u05e8', '\u05d7\u05d9\u05d9\u05dd', '\u05de\u05d6\u05dc', '\u05e9\u05de\u05d7\u05d4', '\u05e0\u05d7\u05de\u05d4', '\u05d2\u05d0\u05d5\u05dc\u05d4', '\u05d8\u05d5\u05d1', '\u05d0\u05de\u05ea', '\u05de\u05dc\u05da', '\u05d7\u05df', '\u05e9\u05dc\u05de\u05d4', '\u05d3\u05d1\u05d5\u05e8\u05d4'];
+export function meetPii(t, names) {
+  const s = meetFold(t);
+  if (/(?<!\d)(?:\+?972|0)[\s\-.()]*\d(?:[\s\-.()]*\d){7,8}(?![\d])/.test(s)) return 'phone';
+  if (/@|\b(?:at|\u05d1\u05e9\u05d8\u05e8\u05d5\u05d3\u05dc)\b[\s\S]{0,40}(?:\bdot\b|\.(?:com|net|org|il|co)\b)/i.test(s)) return 'mail';
+  if (MED2_RE.test(s) || MED2_EN.test(s)) return 'medical';
+  const words = ' ' + s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+  for (const n of Array.isArray(names) ? names : []) {
+    for (const w of String((n && n.n) || n || '').replace(/[^\p{L}]+/gu, ' ').trim().split(' ')) {
+      if (w.length < 3 || NAME_WORDS.indexOf(w) >= 0) continue;
+      if (new RegExp('\\s[\u05d4\u05d5\u05d1\u05dc\u05e9\u05de\u05db]{0,3}' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s').test(words)) return 'name';
+    }
+  }
+  return null;
+}
 export const MEET_ACT_ANSWER = '\u05d1\u05d9\u05e9\u05d9\u05d1\u05d4 \u05d0\u05e0\u05d9 \u05e8\u05e7 \u05de\u05e1\u05e4\u05e8 \u05d5\u05e2\u05d5\u05e0\u05d4, \u05d1\u05dc\u05d9 \u05dc\u05d1\u05e6\u05e2. \u05db\u05d3\u05d9 \u05e9\u05d6\u05d4 \u05d9\u05e7\u05e8\u05d4, \u05db\u05ea\u05d5\u05d1 \u05dc\u05d9 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05de\u05d4 \u05dc\u05e2\u05e9\u05d5\u05ea \u05d5\u05d0\u05e9\u05e8 \u05e2\u05dd \u05d1\u05e6\u05e2.';
 export const MEET_PII_ANSWER = '\u05d9\u05e9 \u05d1\u05e9\u05d0\u05dc\u05d4 \u05e4\u05e8\u05d8\u05d9\u05dd \u05d0\u05d9\u05e9\u05d9\u05d9\u05dd, \u05d5\u05d0\u05d5\u05ea\u05dd \u05d0\u05e0\u05d9 \u05dc\u05d0 \u05e9\u05d5\u05dc\u05d7 \u05d4\u05d7\u05d5\u05e6\u05d4. \u05d0\u05ea \u05d6\u05d4 \u05e2\u05d3\u05d9\u05e3 \u05dc\u05e9\u05d0\u05d5\u05dc \u05d0\u05d5\u05ea\u05d9 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4.';
 export const MEET_FAIL_ANSWER = '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e2\u05e0\u05d5\u05ea \u05db\u05e8\u05d2\u05e2. \u05e0\u05e1\u05d4 \u05dc\u05e9\u05d0\u05d5\u05dc \u05e9\u05d5\u05d1, \u05d0\u05d5 \u05e9\u05d0\u05dc \u05d0\u05d5\u05ea\u05d9 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4.';

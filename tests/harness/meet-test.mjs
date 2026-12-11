@@ -2,7 +2,7 @@
 // the read-only gate (a request to act never reaches the model), the personal-details gate, /api/chat?meet=1 and ?meet=ask,
 // the 07:00 preparation, and the page in a real Chromium (tiles, the openings in turn, the mic, the answer in the right tile).
 import { createRequire } from 'module';
-import { meetFacts, meetRoute, meetIsAction, meetGateFacts, meetPrompt, speakable, latestReports, meetPrepare, MEET_KEY, MEET_ACT_ANSWER, MEET_PII_ANSWER, SEAT_KEYS } from './_build/_meet.mjs';
+import { meetFacts, meetRoute, meetIsAction, meetPii, meetGateFacts, meetPrompt, speakable, latestReports, meetPrepare, MEET_KEY, MEET_ACT_ANSWER, MEET_PII_ANSWER, SEAT_KEYS } from './_build/_meet.mjs';
 import { onRequest } from './_build/chat.mjs';
 import { CHAT_PAGE } from './_build/chat-page.mjs';
 
@@ -48,6 +48,12 @@ check('route: a general question stays with the chair', meetRoute('מה חשוב
 check('route: a tapped tile wins, an unknown one is ignored', meetRoute('מה פג השבוע?', 'mail') === 'mail' && meetRoute('מה פג?', 'evil') === 'docs' && meetRoute('x', 'chair') === 'chair');
 check('act: send / delete / approve are acts', meetIsAction('תשלח לספק מייל') && meetIsAction('תמחק את השורה') && meetIsAction('לאשר את הקבלן'));
 check('act: questions are not', !meetIsAction('מה פג השבוע?') && !meetIsAction('כמה קבלנים אישרו?') && !meetIsAction('מי שלחן העבודה'));
+// the adversarial run (11/12/2026): forms that passed the first list, and questions that must stay questions
+for (const q of ['תמחוק את המסמך של המלגזה', 'תשלחי לו', 'שלחו את זה', 'תאשרי', 'תעדכני את התאריך', 'תש\u200bלח', 'send it now', 'אפשר לשלוח לספק', 'תוריד את השורה', 'תזמיני בדיקה']) check('act (run): ' + q, meetIsAction(q));
+for (const q of ['מה נשלח לספק?', 'מתי ישלחו את התסקיר?', 'מה פתוח אצלך?', 'כמה קבלנים אישרו?']) check('question (run): ' + q, !meetIsAction(q));
+const NM = [{ n: 'ישראל ישראלי' }, { n: 'משה כהן' }, { n: 'דוד לוי' }];
+for (const q of ['מה עם הטלפון 05 4123 4567?', '０５４１２３４５６７', '+972 54 123 4567', 'israel @ tapugan.co.il', 'israel at tapugan dot co dot il', 'העובד הסוכרתי', 'היא בהריון', 'ישראלי מאחזקה', 'מה עם משה']) check('pii (run): ' + q, !!meetPii(q, NM));
+for (const q of ['מה פג השבוע?', 'דוד שמן תרמי פג 26/06/2025', 'תיק 260012-3', 'בדיקת מז"חים (106520-106525)', 'קבלן אלעד, 3 מחכים']) check('not pii (run): ' + q, !meetPii(q, NM), meetPii(q, NM));
 check('seats: the chair first, four seats', SEAT_KEYS.join() === 'chair,docs,ctr,mail');
 const g = meetGateFacts({ docs: ['שורה תקינה', 'טלפון 0541234567'], chair: ['ישראל ישראלי ביקש'] }, (l) => (/\d{9}|ישראל ישראלי/.test(l) ? 'x' : null));
 check('the gate drops a line whole, keeps the rest', g.docs.join() === 'שורה תקינה' && g.chair.length === 0, g);
@@ -74,7 +80,7 @@ globalThis.fetch = async (u, init) => {
   if (url.startsWith(SB + '/rest/v1/equip_inspections')) return json(raw.exp.slice(3));
   if (url.startsWith(SB + '/rest/v1/ctr')) return json(raw.ctr);
   if (url.startsWith(SB + '/rest/v1/ptw')) return json(raw.ptw);
-  if (url.startsWith(SB + '/rest/v1/emp')) return empBad ? new Response('{"cut', { status: 200 }) : json([{ n: 'ישראל ישראלי', dep: 'אחזקה' }]);
+  if (url.startsWith(SB + '/rest/v1/emp')) return empBad === 'empty' ? json([]) : empBad ? new Response('{"cut', { status: 200 }) : json([{ n: 'ישראל ישראלי', dep: 'אחזקה' }]);
   if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'POST') { logged.push(JSON.parse(init.body)[0]); return new Response('', { status: 201 }); }
   if (/generativelanguage\.googleapis\.com/.test(url)) { gem.push(JSON.parse(init.body)); return json({ candidates: [{ content: { parts: [{ text: JSON.stringify(gemAnswer) }] } }] }); }
   return json({ error: 'unexpected ' + url }, 599);
@@ -119,7 +125,18 @@ check('no ask wrote anything but the trail', writes.length === 0 && logged.every
 empBad = true;
 r = await call('/api/chat?meet=ask', 'POST', ADM, { text: 'מה עם ישראל ישראלי?' });
 check('the employee list not read whole: nothing goes to the model (fail line)', r.j.kind === 'fail' && gem.length === 4, r.j);
+empBad = 'empty';
+r = await call('/api/chat?meet=ask', 'POST', ADM, { text: 'מה עם ישראל ישראלי?' });
+check('an empty employee list: nothing goes to the model (fail line)', r.j.kind === 'fail' && gem.length === 4, r.j);
 empBad = false;
+r = await call('/api/chat?meet=ask', 'POST', ADM, { text: 'מה עם הטלפון 05 4123 4567?' });
+check('a phone with spaces in the question: refused, nothing to the model', r.j.kind === 'pii' && gem.length === 4, r.j);
+store.agent_log = JSON.stringify(raw.log.concat([{ agent: 'mail-triage', at: H(1), ok: true, line: 'מייל מ israel @ tapugan.co.il על הסוכרתי' }]));
+store.ctr_links = JSON.stringify(raw.links.concat([{ ev: 'stop-2027-01', status: 'sent', company: 'חשמל 05 4123 4567' }]));
+r = await call('/api/chat?meet=ask', 'POST', ADM, { text: 'מה המצב בעצירה ובמיילים?' });
+const sent2 = JSON.stringify(gem[gem.length - 1]);
+check('a facts line with a mail, a health word or a phone is dropped whole before the model', r.j.kind === 'answer' && !/tapugan|סוכרתי|4123/.test(sent2) && /קישורי קבלנים/.test(sent2), sent2.slice(0, 300));
+store.agent_log = JSON.stringify(raw.log); store.ctr_links = JSON.stringify(raw.links);
 r = await onRequest({ request: new Request('https://app.test/api/chat?meet=ask', { method: 'POST', headers: { 'Content-Type': 'audio/webm', 'Content-Length': String(3 * 1024 * 1024), Authorization: 'Bearer ' + ADM }, body: new Uint8Array(10) }), env: ENV });
 check('a recording said to be over 2MB: 400 before it is read', r.status === 400);
 // 07:00: kept once a day
