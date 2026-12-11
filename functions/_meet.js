@@ -161,7 +161,9 @@ export async function meetPrepare(env, now) {
 export function meetWaText(b, base) {
   const open = b && b.open && b.open.chair ? String(b.open.chair).trim() : '';
   return '\u05d9\u05e9\u05d9\u05d1\u05ea \u05d4\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05de\u05d5\u05db\u05e0\u05d4.' + (open ? '\n\n' + open : '')
-    + '\n\n\u05dc\u05d4\u05e6\u05d8\u05e8\u05e3 \u05d5\u05dc\u05e9\u05d0\u05d5\u05dc \u05d1\u05e7\u05d5\u05dc: ' + String(base || '').replace(/\/+$/, '') + '/chat#meet';
+    + '\n\n\u05dc\u05d4\u05e6\u05d8\u05e8\u05e3 \u05d5\u05dc\u05e9\u05d0\u05d5\u05dc \u05d1\u05e7\u05d5\u05dc: ' + String(base || '').replace(/\/+$/, '') + '/chat#meet'
+    // 11/12/2026 (Michael in a questionnaire: "two links"): the live call, open in Safari for the mic
+    + '\n\n\u05e9\u05d9\u05d7\u05d4 \u05d7\u05d9\u05d4 (\u05dc\u05e4\u05ea\u05d5\u05d7 \u05d1-Safari): ' + String(base || '').replace(/\/+$/, '') + '/chat#live';
 }
 
 // Which seat a question is for, when he did not tap a tile. Pure.
