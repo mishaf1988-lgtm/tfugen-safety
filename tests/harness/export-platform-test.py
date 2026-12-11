@@ -80,6 +80,8 @@ finally:
 # exit 1 and name the file; the file is restored afterwards. Spelled in parts so this file is clean.
 victim = os.path.join(ROOT, "functions", "api", "od-read.js")
 orig = open(victim, "rb").read()
+import atexit
+atexit.register(lambda: open(victim, "wb").write(orig))  # also restores when the run is cut short
 try:
     for label, leak in (("a bare owner user name", "sviva" + "_x"), ("the owner phone", "0547" + "940073"),
                         ("the company name", "Tapu" + "gan"), ("the owner mail", "sviva" + "@x.co")):
