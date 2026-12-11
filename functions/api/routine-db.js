@@ -1556,6 +1556,165 @@ export function docsAddRow(b, today, rand) {
   const nt = (extra ? extra + ' | ' : '') + ddmm(today) + ' Claude (' + b.agent + '): \u05e9\u05d5\u05e8\u05d4 \u05d7\u05d3\u05e9\u05d4. ' + why + '. \u05de\u05e1\u05de\u05da: ' + doc; // "new row", "document"
   return { row: { id: rand, n, c, o: null, e: b.e, s: DOC_STATES[0], file_url: file, nt } };
 }
+// Five small write ops for the assistant (11/12/2026, Michael in the questionnaire: "בצע: הקטנים קודם", so he can manage
+// through the assistant without the app): ctr_add, nm_add, ppe_add, tr_add, task_edit. Same shape as equip_add and docs_add:
+// a pure check builds the row, then the handler reads, refuses a duplicate and writes once. Never a delete, never a schema
+// change, never `ncr`. Each one needs Michael's "בצע" (smallBase): his words in `approved`, AND a real non-voice "בצע" of his
+// in owner_in in the last SMALL_OK_MS (smallOwnerOk), the same proof mail_draft asks for "a new mail". No exception.
+export const SMALL_OK_MS = 2 * 60 * 60 * 1000;
+export const SMALL_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit'];
+const SMALL_BAD = /[\u0000-\u001f\u007f\u0085\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}<>]/u; // soft hyphen, word joiner, NEL, ALM, the tag block too (security review 11/12/2026)
+const SMALL_DO = /(^|[^\u05d0-\u05ea])\u05d1\u05e6\u05e2([^\u05d0-\u05ea]|$)/;
+const smallPlus = (today, y) => String(Number(today.slice(0, 4)) + y) + today.slice(4);
+const smallSame = (a, b) => String(a || '').replace(/\s+/g, ' ').trim() === String(b || '').replace(/\s+/g, ' ').trim();
+// the part every op shares: the field list, the agent, text only (null allowed, a field Michael clears), why, and his words
+function smallBase(b, fields) {
+  if (!b || typeof b !== 'object') return { error: 'bad body' };
+  for (const k of Object.keys(b)) if (['op', 'agent', 'why', 'approved'].concat(fields).indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  for (const k of Object.keys(b)) if (b[k] !== null && typeof b[k] !== 'string') return { error: 'fields are text' };
+  if (SMALL_BAD.test(String(b.why || ''))) return { error: 'why: control or direction characters' };
+  const why = short(b.why, 300);
+  if (why.length < 5) return { error: 'why required: what Michael asked for' };
+  const ap = String(b.approved || '');
+  if (ap.length > 300 || !SMALL_DO.test(ap) || SMALL_BAD.test(ap)) return { error: 'approved: Michael\'s own words with "\u05d1\u05e6\u05e2", after he saw every value (up to 300 characters)' };
+  return { why };
+}
+// one field: text, a day, or one of a list. {} = left out, {v} = good, {error}
+function smallStr(b, k, min, max, req) {
+  if (b[k] === undefined || b[k] === null) return req ? { error: k + ' required' } : {};
+  if (SMALL_BAD.test(b[k])) return { error: k + ': control or direction characters' };
+  const v = String(b[k]).replace(/\s+/g, ' ').trim();
+  return v.length < min || v.length > max ? { error: k + ': ' + min + '-' + max + ' characters' } : { v };
+}
+function smallDay(b, k, lo, hi, req) {
+  if (b[k] === undefined || b[k] === null) return req ? { error: k + ' required' } : {};
+  return !isDay(b[k]) || b[k] < lo || b[k] > hi ? { error: k + ': YYYY-MM-DD from ' + lo + ' to ' + hi } : { v: b[k] };
+}
+function smallPick(b, k, list, req) {
+  if (b[k] === undefined || b[k] === null) return req ? { error: k + ' required' } : {};
+  return list.indexOf(b[k]) < 0 ? { error: k + ': one of ' + list.join(' / ') } : { v: b[k] };
+}
+// specs: [key, 's'|'d'|'p', a, c, required]  s = text min..max, d = day lo..hi, p = pick from list a. Writes into row; returns an error text or ''.
+function smallFields(b, row, specs) {
+  for (const [k, kind, a, c, req] of specs) {
+    const r = kind === 's' ? smallStr(b, k, a, c, req) : kind === 'd' ? smallDay(b, k, a, c, req) : smallPick(b, k, a, req);
+    if (r.error) return r.error;
+    if (r.v !== undefined) row[k] = r.v;
+  }
+  return '';
+}
+const smallNote = (b, today, extra) => (extra ? extra + ' | ' : '') + ddmm(today) + ' Claude (' + b.agent + '): \u05e9\u05d5\u05e8\u05d4 \u05d7\u05d3\u05e9\u05d4. ' + short(b.why, 200); // "new row"
+
+// ctr_add: a new contractor. Only name, type, contact, phone and the agreement end; always active; never a file or insurance.
+export const CTR_ACTIVE = '\u05e4\u05e2\u05d9\u05dc';
+export function ctrAddRow(b, today, rand) {
+  const base = smallBase(b, ['n', 'ty', 'c', 'ph', 'e']); if (base.error) return base;
+  const row = { id: rand, s: CTR_ACTIVE };
+  const er = smallFields(b, row, [['n', 's', 2, 100, 1], ['ty', 's', 1, 60], ['c', 's', 1, 60], ['e', 'd', today, smallPlus(today, 6)]]);
+  if (er) return { error: er };
+  if (b.ph !== undefined && b.ph !== null) { if (!/^[0-9+() -]{7,20}$/.test(b.ph.trim())) return { error: 'ph: a phone number, digits and + - ( ) only, 7-20' }; row.ph = b.ph.trim(); }
+  return { row };
+}
+// nm_add: one near-miss report (table near_miss), open, with a note who added it and why.
+export const NM_SEV = ['\u05e7\u05d8\u05d9\u05df', '\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9', '\u05d7\u05de\u05d5\u05e8'];
+export const NM_TYP = ['\u05e4\u05d9\u05d6\u05d9', '\u05db\u05d9\u05de\u05d9', '\u05d7\u05e9\u05de\u05dc\u05d9', '\u05e9\u05e8\u05d9\u05e4\u05d4', '\u05e0\u05e4\u05d9\u05dc\u05d4', '\u05d0\u05d7\u05e8'];
+export const NM_OPEN = '\u05e4\u05ea\u05d5\u05d7';
+export function nmAddRow(b, today, rand) {
+  const base = smallBase(b, ['d', 't', 'descr', 'area', 'rep', 'sev', 'typ', 'notes']); if (base.error) return base;
+  const row = { id: rand, s: NM_OPEN };
+  const er = smallFields(b, row, [['d', 'd', '2000-01-01', today, 1], ['descr', 's', 10, 600, 1], ['area', 's', 1, 80], ['rep', 's', 1, 60], ['sev', 'p', NM_SEV], ['typ', 'p', NM_TYP], ['notes', 's', 1, 300]]);
+  if (er) return { error: er };
+  if (b.t !== undefined && b.t !== null) { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.t)) return { error: 't: HH:MM' }; row.t = b.t; }
+  row.notes = smallNote(b, today, row.notes);
+  return { row };
+}
+// ppe_add: one issue of protective equipment to a worker (the worker is checked against emp in the handler).
+export const PPE_TYPES = ['\u05e7\u05e1\u05d3\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', '\u05de\u05e9\u05e7\u05e4\u05d9 \u05e2\u05d9\u05e0\u05d9\u05d9\u05dd', '\u05d0\u05d8\u05de\u05d9 \u05d0\u05d5\u05d6\u05e0\u05d9\u05d9\u05dd', '\u05db\u05e4\u05e4\u05d5\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4', '\u05e0\u05e2\u05dc\u05d9 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', '\u05d0\u05e4\u05d5\u05d3 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', '\u05de\u05e1\u05db\u05ea \u05e0\u05e9\u05d9\u05de\u05d4', '\u05d0\u05d7\u05e8'];
+export const PPE_STATES = ['\u05ea\u05e7\u05d9\u05df', '\u05d3\u05d5\u05e8\u05e9 \u05d4\u05d7\u05dc\u05e4\u05d4', '\u05e4\u05d2\u05d5\u05dd'];
+export function ppeAddRow(b, today, rand) {
+  const base = smallBase(b, ['ty', 'w', 'm', 'd', 'e', 'c']); if (base.error) return base;
+  const row = { id: rand };
+  const er = smallFields(b, row, [['ty', 'p', PPE_TYPES, 0, 1], ['w', 's', 2, 60, 1], ['m', 's', 1, 80], ['d', 'd', '2000-01-01', today, 1], ['c', 'p', PPE_STATES]]);
+  if (er) return { error: er };
+  const e = smallDay(b, 'e', row.d, smallPlus(row.d, 10));
+  if (e.error) return { error: e.error };
+  if (e.v !== undefined) { if (e.v <= row.d) return { error: 'e: after d' }; row.e = e.v; }
+  return { row };
+}
+// tr_add: one training of one worker (table tr). Not signed (sig stays false), no file.
+export const TR_CATS = ['\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', 'ISO', '\u05db\u05d9\u05d1\u05d5\u05d9 \u05d0\u05e9', '\u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df', '\u05e0\u05d4\u05dc\u05d9\u05dd'];
+export const TR_STATES = ['\u05d4\u05d5\u05e9\u05dc\u05dd', '\u05d1\u05ea\u05d4\u05dc\u05d9\u05da', '\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e3'];
+export function trAddRow(b, today, rand) {
+  const base = smallBase(b, ['w', 'n', 'c', 'd', 'e', 'sc', 's']); if (base.error) return base;
+  const row = { id: rand, s: TR_STATES[0] };
+  const er = smallFields(b, row, [['w', 's', 2, 60, 1], ['n', 's', 2, 150, 1], ['c', 'p', TR_CATS], ['d', 'd', '2000-01-01', today, 1], ['s', 'p', TR_STATES]]);
+  if (er) return { error: er };
+  const e = smallDay(b, 'e', row.d, smallPlus(row.d, 10));
+  if (e.error) return { error: e.error };
+  if (e.v !== undefined) { if (e.v <= row.d) return { error: 'e: after d' }; row.e = e.v; }
+  if (b.sc !== undefined && b.sc !== null) { if (!/^\d{1,3}$/.test(b.sc) || Number(b.sc) > 100) return { error: 'sc: a whole number 0-100' }; row.sc = Number(b.sc); }
+  return { row };
+}
+// task_edit: the owner, the target day or the text of ONE task that is not closed. Never the status, never a delete.
+// null clears the owner or the day. The old values go into notes, so the change can be undone by hand.
+export function taskEditCheck(b, today) {
+  const base = smallBase(b, ['id', 'title', 'assignee', 'due']); if (base.error) return base;
+  const id = String(b.id === undefined || b.id === null ? '' : b.id);
+  if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return { error: 'bad id' };
+  const patch = {};
+  if (b.title !== undefined) { const t = smallStr(b, 'title', 5, 200, 1); if (t.error) return t; patch.title = t.v; }
+  if (b.assignee !== undefined) { if (b.assignee === null) patch.assignee = null; else { const a = smallStr(b, 'assignee', 2, 60, 1); if (a.error) return a; patch.assignee = a.v; } }
+  if (b.due !== undefined) { if (b.due === null) patch.due = null; else { const d = smallDay(b, 'due', today, smallPlus(today, 1), 1); if (d.error) return d; patch.due = d.v; } }
+  if (!Object.keys(patch).length) return { error: 'nothing to change: title, assignee or due' };
+  return { id, patch, why: base.why };
+}
+// Pure: the fields that really differ from the task as it is, and the notes with one line added (old values kept).
+export function taskEditDiff(cur, patch, b, today) {
+  const diff = {}, parts = [];
+  const lab = { title: '\u05d8\u05e7\u05e1\u05d8', assignee: '\u05d0\u05d7\u05e8\u05d0\u05d9', due: '\u05d9\u05e2\u05d3' }; // text, owner, target
+  for (const k of ['title', 'assignee', 'due']) {
+    if (!(k in patch)) continue;
+    const old = cur[k] === undefined ? null : cur[k];
+    if (patch[k] === old) continue;
+    const clean = (v) => (v === null ? '-' : String(v).replace(SMALL_BAD, ' '));
+    diff[k] = patch[k];
+    parts.push(lab[k] + ': ' + short(clean(patch[k]), 80) + ' (\u05d1\u05de\u05e7\u05d5\u05dd ' + short(clean(old), 80) + ')'); // "instead of"
+  }
+  if (!parts.length) return { diff, notes: null };
+  const line = ddmm(today) + ' Claude (' + b.agent + ') \u05e2\u05e8\u05d9\u05db\u05d4: ' + parts.join(', ') + '. ' + short(b.why, 150); // "edit"
+  diff.notes = (cur.notes ? cur.notes + ' | ' : '') + line;
+  return { diff };
+}
+// The two reads the small write ops share (11/12/2026). Michael's own "בצע" of the last SMALL_OK_MS, text and button taps,
+// from his channels only (whatsapp, chat); a voice message never counts (a transcription slip could read as "בצע").
+export const SMALL_NO_OK = 'no unused "\u05d1\u05e6\u05e2" from Michael in the last 2 hours that is exactly `approved`: show him every value on WhatsApp with choices ["\u05d1\u05e6\u05e2","\u05dc\u05d0"], write only after he taps \u05d1\u05e6\u05e2, and quote his message in `approved` (one \u05d1\u05e6\u05e2 = one write; not forwarded, not voice, not negated, not a file)';
+export const SMALL_OK_KEY = 'small_ok_used';
+// Pure (security review 11/12/2026): the newest message of Michael in `rows` ([{ts, text, title, voice, forwarded, media_id}]) that IS the
+// approval quoted in `approved` (same words), says "\u05d1\u05e6\u05e2" as a word, is not negated ("\u05dc\u05d0, \u05d1\u05e6\u05e2"), not by voice, not
+// forwarded from someone else and not a file. Returns its ts, or ''. Before this, any "\u05d1\u05e6\u05e2" of the last hours opened any write.
+export function smallApproval(rows, approved) {
+  const norm = (x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim();
+  const want = norm(approved);
+  if (!SMALL_DO.test(want) || /(^|[^\u05d0-\u05ea])(\u05dc\u05d0|\u05d0\u05dc|\u05dc\u05dc\u05d0|\u05d1\u05dc\u05d9)([^\u05d0-\u05ea]|$)/.test(want)) return '';
+  const hits = (rows || []).filter((r) => r && typeof r.ts === 'string' && !r.voice && !r.media_id && !(r.forwarded === true || r.forwarded === 'true') && norm(r.text || r.title) === want);
+  return hits.reduce((a, r) => (r.ts > a ? r.ts : a), '');
+}
+async function smallOwnerOk(url, h, approved) {
+  const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,title:payload->>title,voice:payload->>voice,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  return smallApproval(rows, approved);
+}
+// One "\u05d1\u05e6\u05e2" = one write: the ts of the message used is saved with compare and set (two calls at once cannot both use it), and a ts not
+// newer than the saved one is refused. Called right before the single write, after every check.
+async function smallOwnerUse(url, h, ts) {
+  const r = await stateCas(url, h, SMALL_OK_KEY, (cur) => (cur && String(cur) >= ts ? { write: false } : { value: ts }), () => tmo(SB_MS)).catch(() => null);
+  return !!(r && r.written);
+}
+async function smallEmpNames(url, h) {
+  const r = await fetch(url + '/rest/v1/emp?select=n', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+  const j = r && r.ok ? await r.json().catch(() => null) : null;
+  return Array.isArray(j) ? j.map((x) => x && x.n).filter((x) => typeof x === 'string') : null;
+}
 // inc_add (29/10/2026, Michael: "all of this has to be an automatic flow, I should not have to check it"; the accident of
 // 29/10 sat unrecorded in the app because no op wrote a row to `inc` and the dev request waited for the agents' pause to
 // end). ONE new row of `inc` for a work accident after Michael approved the row (accidents.md step 7): never a change, never
@@ -5772,6 +5931,69 @@ async function routineDbHandle(context) {
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
       return jsonResp({ ok: true, id: after[0].id, row: after[0] }, 200, {});
+    }
+    // ctr_add, nm_add, ppe_add, tr_add, task_edit (11/12/2026): see smallBase. The order is fixed: the pure check (400),
+    // then Michael's real "בצע" in owner_in (400), then the reads, then ONE write. A refusal writes nothing.
+    if (body.op === 'ctr_add' || body.op === 'nm_add' || body.op === 'ppe_add' || body.op === 'tr_add') {
+      const enc = encodeURIComponent;
+      const SA = {
+        ctr_add: { table: 'ctr', check: ctrAddRow, dup: (r) => 'select=id,n,e&n=eq.' + enc(r.n) },
+        nm_add: { table: 'near_miss', check: nmAddRow, dup: (r) => 'select=id&d=eq.' + r.d + '&descr=eq.' + enc(r.descr) },
+        ppe_add: { table: 'ppe', check: ppeAddRow, emp: true, dup: (r) => 'select=id&w=eq.' + enc(r.w) + '&ty=eq.' + enc(r.ty) + '&d=eq.' + r.d },
+        tr_add: { table: 'tr', check: trAddRow, emp: true, dup: (r) => 'select=id&w=eq.' + enc(r.w) + '&n=eq.' + enc(r.n) + '&d=eq.' + r.d },
+      }[body.op];
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const rand = Array.from(crypto.getRandomValues(new Uint8Array(6))).map((x) => x.toString(16).padStart(2, '0')).join('');
+      const c = SA.check(body, today, rand);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      if (SA.emp) { // a worker by the exact name in the workers list, written as it is there
+        const names = await smallEmpNames(url, h);
+        if (!names) return jsonResp({ ok: false, error: 'could not read the workers' }, 200, {});
+        const hit = names.filter((x) => smallSame(x, c.row.w));
+        if (hit.length !== 1) return jsonResp({ ok: false, error: 'w: ' + (hit.length ? 'more than one worker' : 'no worker') + ' by this exact name. Ask Michael for the name as it is in the workers list' }, 200, {});
+        c.row.w = hit[0];
+      }
+      const g = await fetch(url + '/rest/v1/' + SA.table + '?' + SA.dup(c.row), { headers: h, signal: tmo(SB_MS) });
+      if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
+      const there = await g.json();
+      if (!Array.isArray(there) || there.length) return jsonResp({ ok: false, error: 'already there: ' + (Array.isArray(there) ? there.map((r) => r.id).join(',') : '?') }, 200, {});
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const w = await fetch(url + '/rest/v1/' + SA.table, { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(c.row), signal: tmo(SB_MS) });
+      if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
+      const after = await w.json();
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
+      return jsonResp({ ok: true, id: after[0].id, table: SA.table, row: after[0] }, 200, {});
+    }
+    if (body.op === 'task_edit') {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const c = taskEditCheck(body, today);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const g = await fetch(url + '/rest/v1/tasks?select=id,title,assignee,due,status,notes&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
+      const cur = g.ok ? await g.json() : null;
+      if (!Array.isArray(cur)) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
+      if (cur.length !== 1) return jsonResp({ ok: false, error: 'task not found' }, 200, {});
+      const t0 = cur[0];
+      if (TASK_CLOSED.indexOf(t0.status) >= 0) return jsonResp({ ok: false, error: 'task is closed (' + t0.status + '): not edited' }, 200, {});
+      const d = taskEditDiff(t0, c.patch, body, today);
+      if (!d.diff.notes) return jsonResp({ ok: true, changed: false, id: c.id, table: 'tasks' }, 200, {});
+      if (typeof d.diff.assignee === 'string') { // a new owner is a worker or a name already used on a task (the overdue message goes to him)
+        const names = await smallEmpNames(url, h);
+        const tr = await fetch(url + '/rest/v1/tasks?select=assignee&assignee=not.is.null', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+        const used = tr && tr.ok ? await tr.json().catch(() => null) : null;
+        if (!names || !Array.isArray(used)) return jsonResp({ ok: false, error: 'could not read the workers' }, 200, {});
+        if (!names.concat(used.map((x) => x && typeof x.assignee === 'string' && !/\d/.test(x.assignee) ? x.assignee : null)).some((x) => smallSame(x, d.diff.assignee))) return jsonResp({ ok: false, error: 'assignee: not a worker and not a name used on a task. Ask Michael for the exact name' }, 200, {});
+      }
+      const st = t0.status === null || t0.status === undefined ? 'status=is.null' : 'status=eq.' + encodeURIComponent(t0.status);
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(d.diff), signal: tmo(SB_MS) });
+      if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
+      const after = await w.json();
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
+      return jsonResp({ ok: true, changed: true, id: c.id, table: 'tasks', fields: Object.keys(d.diff).filter((k) => k !== 'notes') }, 200, {});
     }
     if (body.op === 'inc_add') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'w', 'day', 'time', 'l', 'dept', 'd', 'r', 'p', 'rc', 'src', 'dy', 'reported', 'file_url'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

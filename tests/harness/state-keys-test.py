@@ -26,6 +26,8 @@ STATE_PRIVATE = [
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
     'undo_log', 'undo_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
     'sign_mail', 'claude_log_q',
+    # the ts of the last owner_in message a small write (ctr_add, nm_add, ppe_add, tr_add, task_edit) used as Michael's approval: one message, one write (11/12/2026)
+    'small_ok_used',
     # what waits for Michael: free-text titles an agent wrote; agents add and close through waiting_add / waiting_done, he reads them in /chat (06/12/2026)
     'waiting',
     # the Graph upload session of od_put_video: its URL writes into OneDrive without a token (30/11/2026)
