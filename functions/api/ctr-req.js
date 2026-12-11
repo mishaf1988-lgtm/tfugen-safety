@@ -432,11 +432,15 @@ export async function ctrTemplates(env, create) {
   return { ok: true, templates: out };
 }
 // The daily run (wa-morning.js, after the picture) and the requester page right after a registration (only = one id).
-export async function remindTick(env, nowMs, deps, only) {
+// opts.force (11/12/2026, Michael: "run a full trial now, do not wait for Sunday"): only from ctr_probe, only while the
+// switch is test (so only to Michael's own mailbox and number): Friday and Saturday do not hold it back.
+export async function remindTick(env, nowMs, deps, only, opts) {
   const url = sbFrom(env), h = sbH(env, { 'Content-Type': 'application/json' });
-  if (isWeekend(nowMs) && env.WEEKEND_QUIET !== 'off') return { sent: 0, skipped: 'weekend' };
+  const force = !!(opts && opts.force);
+  if (isWeekend(nowMs) && env.WEEKEND_QUIET !== 'off' && !force) return { sent: 0, skipped: 'weekend' };
   const mode = await readMode(url, h);
   if (mode === 'off') return { sent: 0, mode };
+  if (force && mode !== 'test') return { sent: 0, mode, error: 'force only while the switch is test' };
   const rr = await globalThis.fetch(url + '/rest/v1/server_state?select=value&key=eq.' + CTR_STATE, { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
   if (!rr.ok) return { error: 'state ' + rr.status };
   const rows = await rr.json();
@@ -528,7 +532,7 @@ async function mailOut(d, od, to, subject, html) {
 // of a test event (ev test-...), the server opens his page, registers a trial contractor with his own mobile and mail
 // (the first mail goes out to him while the switch is test), opens that contractor's page and the event's picture, and
 // says what each step returned. Never on a real event.
-export async function ctrProbe(env, id, nowMs) {
+export async function ctrProbe(env, id, nowMs, force, say) {
   SB = sbFrom(env);
   const st = await readStates(env);
   const q = st.reqs.find((x) => x.id === id);
@@ -561,7 +565,21 @@ export async function ctrProbe(env, id, nowMs) {
   add('daily picture page', b.status === 200 && bh.indexOf(esc(company)) >= 0, 'status ' + b.status);
   const after = (await readStates(env)).links.find((e) => e.req === id && e.company === company);
   add('first mail (switch ' + (await readMode(SB, sbH(env)).catch(() => '?')) + ')', !!(after && after.inv_at), after ? (after.inv_at || after.mail_err || after.mail_bad || 'not sent') : 'no request');
-  return { ok: steps.every((s) => s.ok), company, steps };
+  // force: the messages too, now (only while the switch is test: Michael's own mailbox and WhatsApp)
+  let sent = null;
+  if (force) {
+    const mode = await readMode(SB, sbH(env)).catch(() => 'off');
+    if (mode !== 'test') add('messages now', false, 'the switch is ' + mode + ', not test');
+    else {
+      const t = await remindTick(env, nowMs, null, null, { force: true }).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
+      add('contractor mails (test)', !t.error && (t.sent || 0) > 0, JSON.stringify(t).slice(0, 200));
+      add('requester mail (test)', !!(t.req && t.req.sent > 0), JSON.stringify(t.req || null).slice(0, 120));
+      const b = say ? await eventBoard(env, nowMs, say, { ev: q.ev }).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) })) : { error: 'no say' };
+      add('daily picture on WhatsApp (test event)', (b.sent || 0) > 0, JSON.stringify(b).slice(0, 120));
+      sent = t;
+    }
+  }
+  return { ok: steps.every((s) => s.ok), company, steps, sent };
 }
 export function remindModeCheck(b) {
   for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'mode'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
@@ -637,11 +655,12 @@ async function signedOf(url, h, talks) {
   return out;
 }
 // Once a day, after the morning update: one message per active event. say(env, text, ref) = _ctrok.js ctrSay.
-export async function eventBoard(env, nowMs, say) {
+export async function eventBoard(env, nowMs, say, opts) {
   // security review 11/12/2026: on Friday and Saturday a message to Michael is held for Sunday's list, where a line is cut
   // (with the link); the picture simply waits for Sunday's morning update
   const wd = new Date(nowMs).toLocaleDateString('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' });
-  if (env.WEEKEND_QUIET !== 'off' && (wd === 'Fri' || wd === 'Sat')) return { sent: 0, skipped: 'weekend' };
+  const force = opts && /^test-/.test(String(opts.ev || '')) ? opts.ev : null;   // ctr_probe: only a test event's picture, now
+  if (env.WEEKEND_QUIET !== 'off' && (wd === 'Fri' || wd === 'Sat') && !force) return { sent: 0, skipped: 'weekend' };
   const url = sbFrom(env), h = sbH(env, { 'Content-Type': 'application/json' }), today = ilDay(nowMs);
   const rr = await globalThis.fetch(url + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + BOARD_LAST + ')', { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
   if (!rr.ok) return { error: 'state ' + rr.status };
@@ -650,7 +669,7 @@ export async function eventBoard(env, nowMs, say) {
   const links = stateList(val(CTR_STATE));
   let last = {}; try { last = JSON.parse(val(BOARD_LAST) || '{}') || {}; } catch (e) { last = {}; }
   const out = { sent: 0 };
-  for (const ev of boardDue(links, last, today)) {
+  for (const ev of (force ? [force] : boardDue(links, last, today))) {
     const list = boardRows(links, ev, {});
     const evn = (links.find((e) => e.ev === ev && e.evn) || {}).evn || '';
     const tok = await makeBoardToken(env, ev, nowMs);

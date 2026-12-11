@@ -188,14 +188,16 @@ export async function ctrPatch(env, rid, patch, when) {
 }
 // A message to Michael from the server, logged like routine-db wa_me (event assistant, its ref and wamid), so a tap or a
 // reply on it finds its request. {ok, held} or {ok:false, error}.
-export async function ctrSay(env, text, ref, choices) {
+// kind (11/12/2026): 'reply' only for what Michael asked for right now (ctr_probe with force); else 'ctr', held on a weekend
+export async function ctrSay(env, text, ref, choices, kind) {
   if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return { ok: false, error: 'whatsapp not configured' };
   const url = sbFrom(env), to = await ownerWa(env, url);
   if (!to) return { ok: false, error: 'no owner number' };
   const open = await ownerWindowOpen(env, url);
   // a closed window goes as the template, without buttons: the answer is a reply to the message itself (it carries the ref)
   if (!open && choices && choices.length) text = text + '\n\u05dc\u05e2\u05e0\u05d5\u05ea \u05e2\u05dc \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05d4\u05d6\u05d5: ' + choices.join(' \u05d0\u05d5 ') + '.';
-  const r = await sendToOwner(env, to, text, { kind: 'ctr', ref, choices: choices || null, windowOpen: open, repeat: true });
+  const r = kind === 'reply' ? await sendToOwner(env, to, text, { kind: 'reply', ref, choices: choices || null, windowOpen: open, repeat: true })
+    : await sendToOwner(env, to, text, { kind: 'ctr', ref, choices: choices || null, windowOpen: open, repeat: true });
   if (r.ok && !r.held) await noteLastOut(env, url, text, ref);
   await sb(env, 'notifications_log', { method: 'POST', headers: { Prefer: 'return=minimal' },
     body: JSON.stringify([{ id: 'wc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(),

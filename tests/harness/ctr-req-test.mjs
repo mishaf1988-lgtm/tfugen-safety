@@ -364,5 +364,25 @@ console.log('the live check from inside the server (ctr_probe)');
   delete db.state.ctr_instructions; db.state[CTR_STATE] = keepL; db.state[REQ_STATE] = keepR;
 }
 
+console.log('a full trial now (force), only while the switch is test');
+{
+  const keepL = db.state[CTR_STATE], fri = Date.parse('2027-12-10T07:00:00Z'), mails = [];
+  const E = { id: 'cf00000001', ev: 'test-2612', status: 'sent', company: 'ניסיון', email: 'owner@example.test', ds: '2027-12-14', de: '2027-12-15', kind: 'temp', ins: false, exp: new Date(fri + 9 * 864e5).toISOString() };
+  db.state[CTR_STATE] = { value: JSON.stringify([E]), updated_at: 'x' };
+  const deps = { accessToken: async () => ({ token: 't', email: 'owner@example.test' }), sendMailTo: async (tok, to) => { mails.push(to[0]); return true; } };
+  const W = { ...ENV, WEEKEND_QUIET: 'on' };
+  db.state[REMIND_MODE] = { value: 'test', updated_at: 'x' };
+  check('Friday without force: held', (await remindTick(W, fri, deps)).skipped === 'weekend' && mails.length === 0);
+  const f = await remindTick(W, fri, deps, null, { force: true });
+  check('Friday with force and the switch test: goes, to Michael only', f.sent === 1 && mails[0] === 'owner@example.test', f);
+  db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' };
+  check('force is refused while the switch is on', /force only/.test((await remindTick(W, fri, deps, null, { force: true })).error || ''));
+  const said = [];
+  const b = await eventBoard(W, fri, async (e, t, r) => { said.push(r); return { ok: true }; }, { ev: 'test-2612' });
+  check('the picture of a test event goes now, even on Friday', b.sent === 1 && said[0] === 'ctr-board', b);
+  check('force never opens a real event on a weekend', (await eventBoard(W, fri, async () => ({ ok: true }), { ev: 'stop-2027-01' })).skipped === 'weekend');
+  db.state[CTR_STATE] = keepL; delete db.state[REMIND_MODE]; delete db.state[BOARD_LAST];
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
