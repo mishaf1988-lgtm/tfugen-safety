@@ -272,7 +272,7 @@ import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
 import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
-import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate } from './ctr-req.js';
+import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates } from './ctr-req.js';
 import { ctrExtend } from '../_ctrok.js';
 import { CTR_STATE, statePatch } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
@@ -308,7 +308,7 @@ export const TABLES = ['docs', 'equip_inspections', 'tr', 'med', 'ppe', 'hearing
   // and more): the rest of the app's registers, read only, each with a column list in COLUMNS (no phone, no signer names).
   'ptw', 'hzm', 'train_plan', 'wst', 'auds', 'drl', 'rsk', 'env', 'ins'];
 export const CARD_INV_N = 5;
-export const STATE_READ = ['topic_facts', 'golden_auto', 'second_gate', 'agents_registry', 'quote_track', 'nevo_versions', 'od_scan', 'vendor_contacts', 'agent_log', 'mail_filing', 'validity_run', 'wa_hook_last', 'wa_last_out', 'dev_inbox', 'worker_jobs', LEARN_KEY, 'assistant_ratings', PROMISE_KEY, 'iso_tasks', 'od_deleted', 'mail_triage', 'quality_run', 'cal_moved', 'cal_invited', 'cal_invite_ask', 'cal_move_ask', 'drafts_made', 'drafts_trashed', 'drafts_text', 'drafts_id_live', 'quota_mode', 'live_note', 'agents_pause', 'assistant_account', 'works_permit_err', 'weekend_held', 'weekend_held_last', 'wa_fail_mail_last', 'michael_checks', 'usage_month', 'inv_month', 'ctr_links', 'ctr_instructions', 'ctr_renew', 'ctr_reqs', 'ctr_board_last', 'form_probe',
+export const STATE_READ = ['topic_facts', 'golden_auto', 'second_gate', 'agents_registry', 'quote_track', 'nevo_versions', 'od_scan', 'vendor_contacts', 'agent_log', 'mail_filing', 'validity_run', 'wa_hook_last', 'wa_last_out', 'dev_inbox', 'worker_jobs', LEARN_KEY, 'assistant_ratings', PROMISE_KEY, 'iso_tasks', 'od_deleted', 'mail_triage', 'quality_run', 'cal_moved', 'cal_invited', 'cal_invite_ask', 'cal_move_ask', 'drafts_made', 'drafts_trashed', 'drafts_text', 'drafts_id_live', 'quota_mode', 'live_note', 'agents_pause', 'assistant_account', 'works_permit_err', 'weekend_held', 'weekend_held_last', 'wa_fail_mail_last', 'michael_checks', 'usage_month', 'inv_month', 'ctr_links', 'ctr_instructions', 'ctr_renew', 'ctr_reqs', 'ctr_board_last', 'ctr_remind_mode', 'form_probe',
   // 21/11/2026 (Michael in the questionnaire: "do it: open the four"): results of the server's own nightly jobs, system data with
   // no personal details, so the assistant can answer "what is the weather tomorrow", "did the backup run", "is there an open fault",
   // "what does the control board say". Read only: none of them is in STATE_WRITE.
@@ -5885,6 +5885,19 @@ async function routineDbHandle(context) {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       if (String(body.why || '').trim().length < 3) return jsonResp({ ok: false, error: 'why required' }, 400, {});
       const r = await reqOff(env, url, h, String(body.id || ''), body.why, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
+    // 11/12/2026 (stage 3): the switch of the contractor reminders (off / test = only to Michael's own mailbox / on)
+    if (body.op === 'ctr_remind') {
+      const c = remindModeCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const w = await stateCas(url, h, REMIND_MODE, () => ({ value: c.mode }), () => tmo(SB_MS)).catch(() => null);
+      return jsonResp(w && w.written ? { ok: true, mode: c.mode } : { ok: false, error: 'write' }, 200, {});
+    }
+    // 11/12/2026 (stage 3b): the two WhatsApp templates of the shutdown messages to Meta (create: true), or their status
+    if (body.op === 'ctr_tpl') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'create'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const r = await ctrTemplates(env, body.create === true).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
       return jsonResp(r, 200, {});
     }
     if (body.op === 'ctr_batch') {

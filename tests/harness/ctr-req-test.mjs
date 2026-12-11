@@ -3,6 +3,7 @@
 // gets the contractor's link, whose page opens filled with what he typed; Michael's list becomes requests at once.
 // Mocked network, nothing leaves.
 import { goTarget } from './_build/_golink.mjs';
+import { remindDue, remindText, remindTick, remindDeps, REMIND_MODE, FIRST_PER_REQ, REMIND_N, plainName, waRemind, CTR_TEMPLATES, CTR_TPL_FIRST, CTR_TPL_AGAIN } from './_build/ctr-req.mjs';
 import { boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST } from './_build/ctr-req.mjs';
 import { onRequest, reqCheck, addCheck, batchCheck, makeReqToken, readReqToken, inviteText, waLink, mailLink, REQ_STATE, sameOpen } from './_build/ctr-req.mjs';
 import { onRequest as ctrRequest, readCtrToken, ctrExtra, formHtml as ctrFormHtml } from './_build/ctr-link.mjs';
@@ -238,6 +239,92 @@ console.log('the daily picture of the event (stage 2)');
   const wk = await eventBoard({ ...ENV, WEEKEND_QUIET: 'on' }, fri, async () => { throw new Error('sent'); });
   check('no picture on a weekend', wk.skipped === 'weekend', wk);
   db.state[CTR_STATE] = keep; delete db.state[BOARD_LAST];
+}
+
+console.log('the reminders to the contractor (stage 3)');
+{
+  const E = (o) => Object.assign({ id: 'cr0000001', ev: 'stop-2027-01', status: 'sent', company: 'אלקטרו', contact: 'דני', rname: 'יוסי', email: 'dani@example.test', ds: addD(today, 20), de: addD(today, 25), kind: 'temp', ins: true, exp: new Date(NOW + 30 * 864e5).toISOString() }, o || {});
+  check('a new request: the first message', remindDue([E()], today).map((x) => x.kind).join() === 'first');
+  check('sent yesterday: nothing; two days ago: again', remindDue([E({ inv_at: addD(today, -1) + 'T08:00:00Z' })], today).length === 0 && remindDue([E({ inv_at: addD(today, -2) + 'T08:00:00Z' })], today)[0].kind === 'again');
+  check('in the 3 days before the start: every day', remindDue([E({ ds: addD(today, 2), inv_at: addD(today, -1) + 'T08:00:00Z' })], today).length === 1);
+  check('filled, approved, closed, no event, no mail, refused mail, job over: nothing', remindDue([E({ status: 'filled' }), E({ status: 'approved' }), E({ status: 'closed' }), E({ ev: undefined }), E({ email: '' }), E({ mail_bad: 'x' }), E({ de: addD(today, -1) })], today).length === 0);
+  const f = remindText(E(), 'https://x/go/ctr/t', 'first'), a = remindText(E(), 'https://x/go/ctr/t', 'again');
+  check('the approved first wording, keyboard only', f[0].indexOf('יוסי ב') > 0 && f[0].indexOf('רשם את אלקטרו לעבודה בעצירת המפעל') > 0 && f.some((l) => l === '3. כל עובד שייכנס למפעל חותם על הוראות הבטיחות באותו קישור.') && f.some((l) => l === 'קבלן שלא השלים לא יקבל היתר עבודה.') && !BAD.test(f.join('\n')), f);
+  check('the approved reminder wording', a[0].indexOf('תזכורת: טופס אישור הקבלן של אלקטרו לעצירת המפעל עוד לא הושלם') === 0 && a[1] === 'בלי טופס שלם וחתימה של כל העובדים לא נפתח היתר עבודה.' && !BAD.test(a.join('\n')), a);
+  const keep = db.state[CTR_STATE];
+  const mails = [];
+  const deps = { accessToken: async () => ({ token: 't', email: 'owner@example.test' }), sendMailTo: async (tok, to, cc, subject, html) => { mails.push({ to, subject, html }); return true; } };
+  db.state[CTR_STATE] = { value: JSON.stringify([E(), E({ id: 'cr0000002', email: 'owner@example.test', company: 'ניסיון שלי' })]), updated_at: 'x' };
+  delete db.state[REMIND_MODE];
+  check('off by default: nothing goes', (await remindTick(ENV, NOW, deps)).sent === 0 && mails.length === 0);
+  db.state[REMIND_MODE] = { value: 'test', updated_at: 'x' };
+  const t1 = await remindTick(ENV, NOW, deps);
+  check('test: only Michael\'s own mailbox', t1.sent === 1 && mails.length === 1 && mails[0].to[0] === 'owner@example.test', { t1, mails });
+  check('the mail carries the contractor link and the subject', /\/go\/ctr\//.test(mails[0].html) && /^אישור עבודה בעצירת המפעל: /.test(mails[0].subject));
+  check('the first is marked (inv_at), not sent twice', !!links().find((e) => e.id === 'cr0000002').inv_at && (await remindTick(ENV, NOW, deps)).sent === 0);
+  db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' };
+  const t2 = await remindTick(ENV, NOW, deps);
+  check('on: the contractor gets his first message', t2.sent === 1 && mails[1].to[0] === 'dani@example.test');
+  const bad = { ...deps, sendMailTo: async () => { throw new Error('400 invalid recipient'); } };
+  db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cr0000003', email: 'wrong@example.test' })]), updated_at: 'x' };
+  await remindTick(ENV, NOW, bad);
+  const e3 = links().find((e) => e.id === 'cr0000003');
+  check('a refused address is marked and shows as unreachable in the picture', !!e3.mail_bad && boardRows(links(), 'stop-2027-01', {})[0].reach === false);
+  const fri = Date.parse('2027-12-10T07:00:00Z');
+  check('no mail on a weekend', (await remindTick({ ...ENV, WEEKEND_QUIET: 'on' }, fri, deps)).skipped === 'weekend');
+  const sw = await rdb({ op: 'ctr_remind', mode: 'maybe', why: 'x' });
+  check('the switch: only off, test or on, with a reason', sw.ok === false && (await rdb({ op: 'ctr_remind', mode: 'off' })).ok === false && (await rdb({ op: 'ctr_remind', mode: 'off', why: 'עוד לא' })).ok === true && db.state[REMIND_MODE].value === 'off');
+  // security review 11/12/2026: the mailbox is not a relay
+  check('a web address or a long number in the names is refused', ['bit.ly/x', 'www.evil.test', 'https://x', 'pay@x.co', '0501234567890'].every((v) => (addCheck({ ...GOOD, company: 'א ' + v }, today, 'both').errors || []).some((e) => /כתובת אתר/.test(e))) && !addCheck({ ...GOOD, company: 'אלקטרו 2000 בע"מ' }, today, 'both').errors);
+  check('and stripped from the mail text', plainName('יוסי דחוף bit.ly/x') === 'יוסי דחוף' && remindText(E({ company: 'חברה www.x.com' }), 'u', 'again')[0].indexOf('www') < 0);
+  check('no reminder after the job started, and at most ' + REMIND_N, remindDue([E({ ds: addD(today, -1), inv_at: addD(today, -3) + 'T08:00:00Z' })], today).length === 0 && remindDue([E({ inv_at: addD(today, -3) + 'T08:00:00Z', rem_n: REMIND_N })], today).length === 0);
+  check('the nearest start goes first', remindDue([E({ id: 'a1', ds: addD(today, 9) }), E({ id: 'a2', ds: addD(today, 4) })], today)[0].e.id === 'a2');
+  {
+    const many = Array.from({ length: 8 }, (_, i) => E({ id: 'cq000000' + i, req: 'qreq00001', email: 'c' + i + '@example.test' }));
+    db.state[CTR_STATE] = { value: JSON.stringify(many), updated_at: 'x' }; db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' };
+    const n0 = mails.length, r = await remindTick(ENV, NOW, deps);
+    check('at most ' + FIRST_PER_REQ + ' first mails a day for one requester', r.sent === FIRST_PER_REQ && mails.length - n0 === FIRST_PER_REQ, r);
+    const other = { ...deps, sendMailTo: async () => { throw new Error('500 ErrorInternalServerError'); } };
+    db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cq9000001' })]), updated_at: 'x' };
+    await remindTick(ENV, NOW, other);
+    const e = links()[0];
+    check('a server error is not a bad address', !e.mail_bad && !!e.mail_err, e);
+  }
+  db.state[CTR_STATE] = keep; delete db.state[REMIND_MODE];
+}
+
+console.log('WhatsApp after Meta approves the templates (stage 3b)');
+{
+  const E = (o) => Object.assign({ id: 'cw0000001', ev: 'stop-2027-01', status: 'sent', company: 'אלקטרו', contact: 'דני', rname: 'יוסי', email: 'dani@example.test', mobile: '050-1234567', ds: addD(today, 20), de: addD(today, 25), kind: 'temp', ins: true, exp: new Date(NOW + 30 * 864e5).toISOString() }, o || {});
+  check('two UTILITY templates in Hebrew, the approved text, no variable at the start or the end', CTR_TEMPLATES.length === 2 && CTR_TEMPLATES.every((t) => t.category === 'UTILITY' && t.language === 'he' && !/^\{\{/.test(t.components[0].text) && !/\}\}$/.test(t.components[0].text.trim()) && !BAD.test(t.components[0].text)) && CTR_TEMPLATES[0].components[0].text.indexOf('קבלן שלא השלים לא יקבל היתר עבודה.') > 0);
+  const m = waRemind(E(), 'https://x/go/ctr/t', 'first');
+  check('the first message: to 972, five values, the link last', m.to === '972501234567' && m.template.name === CTR_TPL_FIRST && m.template.components[0].parameters.length === 5 && m.template.components[0].parameters[4].text === 'https://x/go/ctr/t', m);
+  check('+972 and 972 keep the country code', waRemind(E({ mobile: '+972501234567' }), 'u', 'again').to === '972501234567' && waRemind(E({ mobile: '972501234567' }), 'u', 'again').to === '972501234567' && waLink('+972501234567', 'a').indexOf('wa.me/972501234567?') > 0);
+  check('a reminder: three values', waRemind(E(), 'u', 'again').template.components[0].parameters.length === 3 && waRemind(E(), 'u', 'again').template.name === CTR_TPL_AGAIN);
+  const keep = db.state[CTR_STATE], sent = [];
+  const base = { accessToken: async () => ({ token: 't', email: 'owner@example.test' }), sendMailTo: async () => true, metaPost: async (env, p) => { sent.push(p); return { ok: true }; }, ownerWa: async () => '972547000000' };
+  const W = { ...ENV, META_ACCESS_TOKEN: 'x', META_PHONE_NUMBER_ID: 'y' };
+  db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' };
+  db.state[CTR_STATE] = { value: JSON.stringify([E()]), updated_at: 'x' };
+  await remindTick(W, NOW, { ...base, templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'PENDING', category: 'UTILITY' }] }) });
+  check('a template Meta did not approve yet: mail only', sent.length === 0);
+  db.state[CTR_STATE] = { value: JSON.stringify([E()]), updated_at: 'x' };
+  await remindTick(W, NOW, { ...base, templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'APPROVED', category: 'MARKETING' }] }) });
+  check('a template Meta moved to MARKETING: not sent', sent.length === 0);
+  db.state[CTR_STATE] = { value: JSON.stringify([E()]), updated_at: 'x' };
+  const r = await remindTick(W, NOW, { ...base, templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'APPROVED', category: 'UTILITY' }] }) });
+  check('approved: the contractor gets it on WhatsApp too', r.wa === 1 && sent.length === 1 && sent[0].to === '972501234567', r);
+  db.state[REMIND_MODE] = { value: 'test', updated_at: 'x' };
+  db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cw0000002', email: 'owner@example.test', mobile: '0547000000' }), E({ id: 'cw0000003', email: 'owner@example.test', mobile: '0501111111' })]), updated_at: 'x' };
+  await remindTick(W, NOW, { ...base, templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'APPROVED', category: 'UTILITY' }] }) });
+  check('test: WhatsApp only to the owner\'s own number', sent.length === 2 && sent[1].to === '972547000000', sent.map((x) => x.to));
+  db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' };
+  db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cw0000004' })]), updated_at: 'x' };
+  const n1 = sent.length;
+  await remindTick(W, NOW, { ...base, sendMailTo: async () => { throw new Error('503 busy'); }, templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'APPROVED', category: 'UTILITY' }] }) });
+  check('no WhatsApp when the mail of the same message failed (its mark keeps the caps)', sent.length === n1);
+  check('ctr_tpl: only create may be passed', (await rdb({ op: 'ctr_tpl', name: 'x' })).ok === false);
+  db.state[CTR_STATE] = keep; delete db.state[REMIND_MODE];
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
