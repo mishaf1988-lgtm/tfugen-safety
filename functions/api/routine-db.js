@@ -273,7 +273,7 @@ import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './ha
 import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe } from './ctr-req.js';
-import { ctrExtend } from '../_ctrok.js';
+import { ctrExtend, ctrSay } from '../_ctrok.js';
 import { CTR_STATE, statePatch } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
 import { GEMINI_ASK_DAILY, GEMINI_ASK_EVENT, geminiAskCheck, geminiGate, geminiMedical, geminiNameHit, geminiAskPrompt, geminiAskParse, geminiAskCall } from '../_geminiask.js';
@@ -6103,9 +6103,9 @@ async function routineDbHandle(context) {
     // 11/12/2026 (Michael: "you need to run the tests yourself"): the live check of the shutdown pages from inside the
     // server, with a requester of a test event only (ctr-req.js ctrProbe)
     if (body.op === 'ctr_probe') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'force'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       if (!/^q[0-9a-z]{6,16}$/.test(String(body.id || ''))) return jsonResp({ ok: false, error: 'id: a requester id (ctr_reqs) of a test event' }, 400, {});
-      const r = await ctrProbe(env, String(body.id), Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      const r = await ctrProbe(env, String(body.id), Date.now(), body.force === true, (e, t, r, c) => ctrSay(e, t, r, c, 'reply')).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
       return jsonResp(r, 200, {});
     }
     if (body.op === 'ctr_batch') {
