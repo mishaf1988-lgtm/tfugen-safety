@@ -1563,7 +1563,7 @@ export function docsAddRow(b, today, rand) {
 // in owner_in in the last SMALL_OK_MS (smallOwnerOk), the same proof mail_draft asks for "a new mail". No exception.
 export const SMALL_OK_MS = 2 * 60 * 60 * 1000;
 export const SMALL_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit'];
-const SMALL_BAD = /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]/;
+const SMALL_BAD = /[\u0000-\u001f\u007f\u0085\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}<>]/u; // soft hyphen, word joiner, NEL, ALM, the tag block too (security review 11/12/2026)
 const SMALL_DO = /(^|[^\u05d0-\u05ea])\u05d1\u05e6\u05e2([^\u05d0-\u05ea]|$)/;
 const smallPlus = (today, y) => String(Number(today.slice(0, 4)) + y) + today.slice(4);
 const smallSame = (a, b) => String(a || '').replace(/\s+/g, ' ').trim() === String(b || '').replace(/\s+/g, ' ').trim();
@@ -1677,8 +1677,9 @@ export function taskEditDiff(cur, patch, b, today) {
     if (!(k in patch)) continue;
     const old = cur[k] === undefined ? null : cur[k];
     if (patch[k] === old) continue;
+    const clean = (v) => (v === null ? '-' : String(v).replace(SMALL_BAD, ' '));
     diff[k] = patch[k];
-    parts.push(lab[k] + ': ' + short(patch[k] === null ? '-' : patch[k], 80) + ' (\u05d1\u05de\u05e7\u05d5\u05dd ' + short(old === null ? '-' : old, 80) + ')'); // "instead of"
+    parts.push(lab[k] + ': ' + short(clean(patch[k]), 80) + ' (\u05d1\u05de\u05e7\u05d5\u05dd ' + short(clean(old), 80) + ')'); // "instead of"
   }
   if (!parts.length) return { diff, notes: null };
   const line = ddmm(today) + ' Claude (' + b.agent + ') \u05e2\u05e8\u05d9\u05db\u05d4: ' + parts.join(', ') + '. ' + short(b.why, 150); // "edit"
@@ -1687,10 +1688,27 @@ export function taskEditDiff(cur, patch, b, today) {
 }
 // The two reads the small write ops share (11/12/2026). Michael's own "בצע" of the last SMALL_OK_MS, text and button taps,
 // from his channels only (whatsapp, chat); a voice message never counts (a transcription slip could read as "בצע").
-export const SMALL_NO_OK = 'no "\u05d1\u05e6\u05e2" from Michael in the last 2 hours: show him every value on WhatsApp with choices ["\u05d1\u05e6\u05e2","\u05dc\u05d0"], and write only after he taps \u05d1\u05e6\u05e2';
-async function smallOwnerOk(url, h) {
-  const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,title:payload->>title,voice:payload->>voice&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-  return ownerChoseNewMail(rows);
+export const SMALL_NO_OK = 'no unused "\u05d1\u05e6\u05e2" from Michael in the last 2 hours that is exactly `approved`: show him every value on WhatsApp with choices ["\u05d1\u05e6\u05e2","\u05dc\u05d0"], write only after he taps \u05d1\u05e6\u05e2, and quote his message in `approved` (one \u05d1\u05e6\u05e2 = one write; not forwarded, not voice, not negated, not a file)';
+export const SMALL_OK_KEY = 'small_ok_used';
+// Pure (security review 11/12/2026): the newest message of Michael in `rows` ([{ts, text, title, voice, forwarded, media_id}]) that IS the
+// approval quoted in `approved` (same words), says "\u05d1\u05e6\u05e2" as a word, is not negated ("\u05dc\u05d0, \u05d1\u05e6\u05e2"), not by voice, not
+// forwarded from someone else and not a file. Returns its ts, or ''. Before this, any "\u05d1\u05e6\u05e2" of the last hours opened any write.
+export function smallApproval(rows, approved) {
+  const norm = (x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim();
+  const want = norm(approved);
+  if (!SMALL_DO.test(want) || /(^|[^\u05d0-\u05ea])(\u05dc\u05d0|\u05d0\u05dc|\u05dc\u05dc\u05d0|\u05d1\u05dc\u05d9)([^\u05d0-\u05ea]|$)/.test(want)) return '';
+  const hits = (rows || []).filter((r) => r && typeof r.ts === 'string' && !r.voice && !r.media_id && !(r.forwarded === true || r.forwarded === 'true') && norm(r.text || r.title) === want);
+  return hits.reduce((a, r) => (r.ts > a ? r.ts : a), '');
+}
+async function smallOwnerOk(url, h, approved) {
+  const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,title:payload->>title,voice:payload->>voice,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  return smallApproval(rows, approved);
+}
+// One "\u05d1\u05e6\u05e2" = one write: the ts of the message used is saved with compare and set (two calls at once cannot both use it), and a ts not
+// newer than the saved one is refused. Called right before the single write, after every check.
+async function smallOwnerUse(url, h, ts) {
+  const r = await stateCas(url, h, SMALL_OK_KEY, (cur) => (cur && String(cur) >= ts ? { write: false } : { value: ts }), () => tmo(SB_MS)).catch(() => null);
+  return !!(r && r.written);
 }
 async function smallEmpNames(url, h) {
   const r = await fetch(url + '/rest/v1/emp?select=n', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
@@ -5928,7 +5946,8 @@ async function routineDbHandle(context) {
       const rand = Array.from(crypto.getRandomValues(new Uint8Array(6))).map((x) => x.toString(16).padStart(2, '0')).join('');
       const c = SA.check(body, today, rand);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
-      if (!(await smallOwnerOk(url, h))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       if (SA.emp) { // a worker by the exact name in the workers list, written as it is there
         const names = await smallEmpNames(url, h);
         if (!names) return jsonResp({ ok: false, error: 'could not read the workers' }, 200, {});
@@ -5940,6 +5959,7 @@ async function routineDbHandle(context) {
       if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
       const there = await g.json();
       if (!Array.isArray(there) || there.length) return jsonResp({ ok: false, error: 'already there: ' + (Array.isArray(there) ? there.map((r) => r.id).join(',') : '?') }, 200, {});
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       const w = await fetch(url + '/rest/v1/' + SA.table, { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(c.row), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       const after = await w.json();
@@ -5950,7 +5970,8 @@ async function routineDbHandle(context) {
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const c = taskEditCheck(body, today);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
-      if (!(await smallOwnerOk(url, h))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       const g = await fetch(url + '/rest/v1/tasks?select=id,title,assignee,due,status,notes&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
       const cur = g.ok ? await g.json() : null;
       if (!Array.isArray(cur)) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
@@ -5964,9 +5985,10 @@ async function routineDbHandle(context) {
         const tr = await fetch(url + '/rest/v1/tasks?select=assignee&assignee=not.is.null', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
         const used = tr && tr.ok ? await tr.json().catch(() => null) : null;
         if (!names || !Array.isArray(used)) return jsonResp({ ok: false, error: 'could not read the workers' }, 200, {});
-        if (!names.concat(used.map((x) => x && x.assignee)).some((x) => smallSame(x, d.diff.assignee))) return jsonResp({ ok: false, error: 'assignee: not a worker and not a name used on a task. Ask Michael for the exact name' }, 200, {});
+        if (!names.concat(used.map((x) => x && typeof x.assignee === 'string' && !/\d/.test(x.assignee) ? x.assignee : null)).some((x) => smallSame(x, d.diff.assignee))) return jsonResp({ ok: false, error: 'assignee: not a worker and not a name used on a task. Ask Michael for the exact name' }, 200, {});
       }
       const st = t0.status === null || t0.status === undefined ? 'status=is.null' : 'status=eq.' + encodeURIComponent(t0.status);
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(d.diff), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
       const after = await w.json();
