@@ -205,7 +205,7 @@ export async function batchCreate(env, url, h, c, nowMs) {
 
 // ---- the page ----
 async function readStates(env) {
-  const r = await fetch(SB + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + REQ_STATE + ')', { headers: sbH(env) });
+  const r = await fetch(SB + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + REQ_STATE + ')', { headers: sbH(env), signal: AbortSignal.timeout(FETCH_MS) });
   if (!r.ok) throw new Error('state ' + r.status);
   const rows = await r.json();
   const val = (k) => { const x = (rows || []).find((y) => y.key === k); return x ? x.value : null; };
@@ -270,7 +270,7 @@ async function guessCount(env, request) {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ctrreq|' + ip)));
   const key = 'guess:ctrreq:' + Array.from(d.slice(0, 8)).map((b) => b.toString(16).padStart(2, '0')).join('');
   try {
-    const r = await fetch(SB + '/rest/v1/rpc/guess_hit', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json' }), body: JSON.stringify({ p_key: key, p_window_s: 3600 }) });
+    const r = await fetch(SB + '/rest/v1/rpc/guess_hit', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json' }), body: JSON.stringify({ p_key: key, p_window_s: 3600 }), signal: AbortSignal.timeout(FETCH_MS) });
     const n = r.ok ? await r.json() : 0;
     return typeof n === 'number' ? n : 0;
   } catch (e) { return 0; }
