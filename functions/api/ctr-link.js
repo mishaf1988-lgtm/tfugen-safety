@@ -30,7 +30,7 @@ import { CATS, fileType, MAX_FILE, clean, page, dmy } from './works.js';
 import { makePermToken, talkMailUrl, sigBytes, idOf, graphPdf, PAD_JS, ctrName, textHash, BUCKET } from './talk.js';
 import { KIND_CTR, CTR_PREFIX, CTR_STATE, CTR_INSTR, CTR_KIND_L, CTR_S_SENT, CTR_S_FILLED, CTR_WORKS, FRK_L, CTR_DOCS, CTR_DOC_L, requiredDocs, optionalDocs, CTR_OPT,
   missingDocs, CTR_S_APPROVED, CTR_HGT_JOB, jobEndMs, missingMsg, RID_RE, ctrLinkId, parseCtrLinkId, linkTtlDays, workerTtlDays, addDays, ctrFolder, safeName, stateList, stateAdd, statePatch,
-  instrText, canSend, CTR_TITLE, CTR_COMMIT, CTR_OK, CTR_SIGN_MAX, DESC_MAX } from '../_ctr.js';
+  instrText, canSend, CTR_STATE_MAX, CTR_TITLE, CTR_COMMIT, CTR_OK, CTR_SIGN_MAX, DESC_MAX } from '../_ctr.js';
 import { fillCtrForm, pickTemplate, FORM_DIR, FORM_MAX } from '../_ctrform.js';
 import { ctrAsk } from '../_ctrok.js';
 import { goUrl } from '../_golink.js';
@@ -72,6 +72,27 @@ export const CTR_POSTS_HOUR = 20;
 export const MAX_WORKERS = 200;
 // At most this many links a day (an assistant in a loop would otherwise fill toolbox_talks with drafts).
 export const CTR_DAY_MAX = 20;
+// 11/12/2026: a shutdown brings tens of contractors in a few days (a list from Michael, or several requesters)
+export const CTR_DAY_MAX_EVENT = 80;
+export const CTR_EVENT_TTL = 60;
+// The fields a request may carry beyond the link's own (11/12/2026). Only these, cleaned; anything else is dropped.
+// req = the requester's id (functions/api/ctr-req.js), rname = his name; contact/mobile/email/works prefill the
+// contractor's form (formHtml reads them); ev = the event (a slug), evn = its name for the people who read it.
+export const CTR_EXTRA = ['req', 'rname', 'contact', 'mobile', 'email', 'works', 'ev', 'evn', 'src'];
+export function ctrExtra(x) {
+  const o = {};
+  if (!x || typeof x !== 'object') return o;
+  if (/^q[0-9a-z]{6,16}$/.test(String(x.req || ''))) o.req = String(x.req);
+  for (const [k, m] of [['rname', 60], ['contact', 60], ['evn', 40]]) { const s = clean(x[k], m); if (s && s.length <= m) o[k] = s; }
+  const mob = String(x.mobile || '').replace(/[\s-]/g, '');
+  if (MOBILE_RE.test(mob)) o.mobile = mob;
+  const em = String(x.email || '').trim();
+  if (EMAIL_RE.test(em)) o.email = em;
+  if (Array.isArray(x.works)) { const w = x.works.filter((k) => CTR_WORKS.indexOf(k) >= 0); if (w.length) o.works = Array.from(new Set(w)); }
+  if (/^[a-z0-9-]{2,24}$/.test(String(x.ev || ''))) o.ev = String(x.ev);
+  if (x.src === 'req' || x.src === 'list') o.src = x.src;
+  return o;
+}
 const S_DRAFT = '\u05d8\u05d9\u05d5\u05d8\u05d4', S_PUB = '\u05e4\u05d5\u05e8\u05e1\u05de\u05d4';
 const TZ = 'Asia/Jerusalem';
 export const ilDay = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: TZ });
@@ -127,10 +148,15 @@ export function ctrLinkText(v, url, expDay, instrMissing) {
   return lines.join('\n');
 }
 // The request: the talk (a draft until the contractor sends the form), the state entry, the link. url/h = routine-db's.
-export async function ctrLinkCreate(env, url, h, v, nowMs) {
+// 11/12/2026 (the plant shutdown, DECISIONS "\u05e2\u05e6\u05d9\u05e8\u05ea \u05de\u05e4\u05e2\u05dc: \u05e7\u05d9\u05e9\u05d5\u05e8 \u05de\u05d6\u05de\u05d9\u05df \u05e2\u05d1\u05d5\u05d3\u05d4"): extra = fields copied into the
+// request (CTR_EXTRA: who ordered the job, the contact's phone and mail, the works, the event), and with an event the
+// link lasts until the job ends (at most CTR_EVENT_TTL days) instead of 14, so a contractor registered weeks before
+// the shutdown is reminded on the same link. dayMax = the day's cap for this caller (a list of contractors at once).
+export async function ctrLinkCreate(env, url, h, v, nowMs, extra, dayMax) {
   const rid = 'c' + nowMs.toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(3))).map((b) => b.toString(16).padStart(2, '0')).join('');
   if (!RID_RE.test(rid)) return { error: 'id' };
-  const ttl = linkTtlDays(v.kind, v.de, nowMs);
+  const ex = ctrExtra(extra);
+  const ttl = ex.ev && v.kind === 'temp' ? Math.min(CTR_EVENT_TTL, (jobEndMs(v.de) - nowMs) / 86400000) : linkTtlDays(v.kind, v.de, nowMs);
   if (!(ttl > 0)) return { error: 'the job already ended' };
   const tok = await makeCtrToken(env, ctrLinkId(rid, v.kind, v.ins, v.ds, v.de), ttl, nowMs);
   if (!tok) return { error: 'links not configured (TRUSTEE_NOTIFY_SECRET)' };
@@ -138,12 +164,15 @@ export async function ctrLinkCreate(env, url, h, v, nowMs) {
   const sr = await globalThis.fetch(url + '/rest/v1/server_state?select=value&key=eq.' + CTR_STATE, { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
   if (!sr.ok) return { error: 'state read ' + sr.status };
   const srows = await sr.json();
-  if (stateList(srows && srows[0] && srows[0].value).filter((x) => ilDay(Date.parse(x.created_at) || 0) === today).length >= CTR_DAY_MAX) return { error: 'max ' + CTR_DAY_MAX + ' contractor links a day' };
+  // event links and Michael's own links are counted apart (security review 11/12/2026: a requester must not use up his 20)
+  if (stateList(srows && srows[0] && srows[0].value).filter((x) => !!x.ev === !!ex.ev && ilDay(Date.parse(x.created_at) || 0) === today).length >= (dayMax || CTR_DAY_MAX)) return { error: 'max ' + (dayMax || CTR_DAY_MAX) + ' contractor links a day' };
   const tw = await globalThis.fetch(url + '/rest/v1/toolbox_talks', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: AbortSignal.timeout(FETCH_MS),
     body: JSON.stringify([{ id: 'ctr-' + rid, kind: KIND_CTR, s: S_DRAFT, d: today, title: CTR_TITLE + (v.company ? ': ' + v.company : ''), dept: v.company || null, body: null, link_v: 0, ts: new Date(nowMs).toISOString() }]) });
   if (!tw.ok) return { error: 'talk write ' + tw.status };
-  const entry = { id: rid, kind: v.kind, ins: v.ins, ds: v.ds, de: v.de, company: v.company || '', created_at: new Date(nowMs).toISOString(), exp, status: CTR_S_SENT, talk: 'ctr-' + rid };
-  const w = await stateCas(url, h, CTR_STATE, (cur) => ({ value: JSON.stringify(stateAdd(cur, entry)) }), () => AbortSignal.timeout(FETCH_MS));
+  const entry = Object.assign({ id: rid, kind: v.kind, ins: v.ins, ds: v.ds, de: v.de, company: v.company || '', created_at: new Date(nowMs).toISOString(), exp, status: CTR_S_SENT, talk: 'ctr-' + rid }, ex);
+  let full = false;
+  const w = await stateCas(url, h, CTR_STATE, (cur) => { const l = stateAdd(cur, entry, nowMs); if (!l) { full = true; return { write: false }; } return { value: JSON.stringify(l) }; }, () => AbortSignal.timeout(FETCH_MS));
+  if (full) return { error: 'too many open contractor requests (' + CTR_STATE_MAX + ')' };
   if (!w.written) return { error: 'state write failed' };
   let instrMissing = true;
   try {
@@ -166,7 +195,7 @@ export function firstEnd(v) {
   return best;
 }
 export const LIM = { company: 80, contact: 60, email: 100, place: 120, signer: 60, desc: DESC_MAX };
-const MOBILE_RE = /^(?:\+?972|0)5\d{8}$/, EMAIL_RE = /^[^\s@<>"']{1,64}@[A-Za-z0-9.-]{1,120}\.[A-Za-z]{2,}$/;
+export const MOBILE_RE = /^(?:\+?972|0)5\d{8}$/; export const EMAIL_RE = /^[^\s@<>"']{1,64}@[A-Za-z0-9.-]{1,120}\.[A-Za-z]{2,}$/;
 // The workers' rows of the page (16/11/2026): [{ n, id, sig }] where sig = the PNG bytes of the finger signature or null.
 // A row left wholly empty is skipped. Each other row needs a name (any letters, talk.js ctrName), an ID or passport
 // number (idOf) and a signature; an ID twice is refused. {list: [{n, id, sig}]} or {errors}.

@@ -5,6 +5,7 @@ export const GO_TARGETS = {
   ok: '/api/works?a=',            // approving one work
   send: '/api/works?s=',          // Michael: send the works mail now
   ctr: '/api/ctr-link?k=',        // the contractor's link
+  req: '/api/ctr-req?k=',         // the requester's link (11/12/2026, the plant shutdown)
   talk: '/api/talk?k=',           // the induction/training link a mail or draft carries (perm token, no extra params)
 };
 export const GO_TOKEN_RE = /^[A-Za-z0-9_-]{1,64}\.[0-9a-z]{1,10}\.[A-Za-z0-9_-]{10,100}$/;
