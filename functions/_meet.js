@@ -151,7 +151,7 @@ export async function meetPrepare(env, now) {
   const b = await meetBuild(env, now);
   const k = env.SUPABASE_SERVICE_ROLE_KEY;
   const r = await fetch(sbFrom(env) + '/rest/v1/server_state', { method: 'POST', signal: tmo(SB_TIMEOUT_MS),
-    headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+    headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, // cas-ok: one whole value a day, rebuilt from the same reads; a second writer writes the same brief
     body: JSON.stringify([{ key: MEET_KEY, value: JSON.stringify(b), updated_at: now.toISOString() }]) });
   return { kept: r.ok, status: r.status };
 }
