@@ -869,6 +869,18 @@ async function submit(env, request, nowMs, bg) {
 
 // The app (a manager / admin): this week's link; a work's attachments as links that open for an hour.
 export const SIGN_SEC = 3600;
+// The approval mail of one changed work, counted per work (guess_hit, scope wkask; codes.js RATE_SCOPES keeps it out of
+// the lock count). A failed count reads 0: the mail goes only to Michael, so it fails open.
+export const REASK_HOUR = 3;
+async function reaskCount(env, id) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('wkask|' + id)));
+  const key = 'guess:wkask:' + Array.from(d.slice(0, 8)).map((x) => x.toString(16).padStart(2, '0')).join('');
+  try {
+    const r = await fetch(SB + '/rest/v1/rpc/guess_hit', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json' }), body: JSON.stringify({ p_key: key, p_window_s: 3600 }), signal: AbortSignal.timeout(8000) });
+    const n = r.ok ? await r.json() : 0;
+    return typeof n === 'number' ? n : 0;
+  } catch (e) { return 0; }
+}
 async function appOp(env, request, nowMs, bg) {
   const allowed = defaultAllowedOrigins(env);
   const cors = corsHeaders(request.headers.get('origin') || '', allowed, 'POST,OPTIONS');
@@ -893,6 +905,22 @@ async function appOp(env, request, nowMs, bg) {
     const j = r.ok ? await r.json() : [];
     const url = (p) => { const e = (Array.isArray(j) ? j : []).find((x) => x && x.path === p && x.signedURL); return e ? (/^https?:/.test(e.signedURL) ? e.signedURL : SB + '/storage/v1' + e.signedURL) : null; };
     return jsonResp({ files: files.map((x, i) => ({ kind: (FILE_KINDS.find((k) => x.name.indexOf(k[0] + '-') === 0) || FILE_KINDS[3])[1], type: x.name.split('.').pop(), size: x.size, url: url(paths[i]) })) }, 200, cors);
+  }
+  if (b && b.op === 'reask') {
+    // 11/12/2026 (Michael: "בצע: שינוי מחזיר לאישור"): a manager changed an approved work in the app, the database set it
+    // back to pending (ptw_open_gate v3), and the app asks for the approval mail of that one work again. Michael's own
+    // mailbox only (approvalMail), only for a pending row, and at most REASK_HOUR times an hour per work.
+    const id = String(b.id || '');
+    const m = WK_ID_RE.exec(id);
+    if (!m) return jsonResp({ error: 'bad id' }, 400, cors);
+    const rows = await sbGet(env, 'ptw?id=eq.' + encodeURIComponent(id) + '&select=' + WEEK_COLS + ',ver');
+    if (!rows || !rows[0]) return jsonResp({ error: 'missing' }, 404, cors);
+    if (rows[0].s !== S_PEND) return jsonResp({ error: 'not pending' }, 409, cors);
+    if (await reaskCount(env, id) > REASK_HOUR) return jsonResp({ error: 'too many' }, 429, cors);
+    try {
+      const r = await approvalMail(env, m[1], [rowToWork(rows[0], m[1])], true, nowMs, mailDeps);
+      return jsonResp({ ok: true, to: r.to }, 200, cors);
+    } catch (e) { return jsonResp({ error: 'mail: ' + String((e && e.message) || e).slice(0, 80) }, 502, cors); }
   }
   if (b && b.op === 'decide') {
     const id = String(b.id || ''), act = String(b.act || '');

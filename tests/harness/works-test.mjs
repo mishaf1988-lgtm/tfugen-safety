@@ -7,7 +7,7 @@
 import { goTarget } from './_build/_golink.mjs';
 import { workerCount, onRequest, makeWorksToken, readWorksToken, fridayOf, CATS, S_PEND, S_CANCEL, S_REJ, S_CLOSED, EMP_LABEL, CHECK_MARK, GATE_MARK, NOTE_LINE, REJ_MARK, kindsIn, ctrKey, ctrIssue,
   parseSafety, buildSafety, OKD_MARK, assess, GAS_LIMITS, worksTick, worksTryMail, worksApproveMail, worksMailNow, permitRun, TRY_PREFIX, mailHtml, mailList, MAIL_SUBJECT, submitText, remindText, openText, MAX_ROWS, DEPTS, fileType, closeCheck, mailDeps, makeOkToken, readOkToken, OK_PREFIX, S_OK, APPROVE_SUBJECT, OKN_MARK, DECIDE_SUBJECT,
-  PERMIT_MARK, PERMIT_ERR, PERMIT_TO, PERMIT_SUBJECT, permitHtml, worksPermit, makeSendToken, readSendToken, SEND_PREFIX, askText, ASK_SUBJECT, subNoteSend, waTold, subDue, clashFlags, placeKey, rowToWork } from './_build/works.mjs';
+  PERMIT_MARK, PERMIT_ERR, PERMIT_TO, PERMIT_SUBJECT, permitHtml, worksPermit, makeSendToken, readSendToken, SEND_PREFIX, askText, ASK_SUBJECT, subNoteSend, waTold, subDue, clashFlags, placeKey, rowToWork, REASK_HOUR } from './_build/works.mjs';
 import { readFileSync } from 'fs';
 import { readZip, entryText } from './_build/_xlsxpatch.mjs';
 import { PDFDocument, PDFName, StandardFonts } from './_build/_pdflib.mjs';
@@ -89,6 +89,7 @@ globalThis.fetch = async (url, init) => {
     if (many) return json(decodeURIComponent(many[1]).split(',').filter((k) => k in db.state).map((k) => ({ key: k, value: db.state[k] })));
     return json([]);
   }
+  if (u === SB + '/rest/v1/rpc/guess_hit') { const k = JSON.parse(init.body).p_key; db.guess = db.guess || {}; db.guess[k] = (db.guess[k] || 0) + 1; return json(db.guess[k]); }
   if (u.startsWith(SB + '/rest/v1/notification_prefs')) return json([{ prefs: { trustee_hazard: { whatsapp_to: '972500000001' } } }]);
   if (u.startsWith(SB + '/rest/v1/')) return json([]);
   if (u.startsWith(SB + '/storage/v1/object/list/incidents-photos')) {
@@ -795,6 +796,24 @@ console.log('\n15. the signed permit (stage B, 05/11/2026): approve -> filled, r
     check('a bad id or a bad act: 400', (await app({ op: 'decide', id: '../x', act: 'approve' }, 'admin')).st === 400 && (await app({ op: 'decide', id: 'ctr26-1', act: 'approve' }, 'admin')).st === 400 && (await app({ op: 'decide', id: B, ver: db.ptw[B].ver, act: 'nuke' }, 'good')).st === 400 && db.ptw[B].s === S_PEND);
     delete db.state.works_mail_on; delete db.state.works_mail_to; [A, B, C, D].forEach((i) => delete db.ptw[i]); }
   globalThis.fetch = base;
+}
+console.log('\n16. op reask: an approved work a manager changed goes back to Michael (11/12/2026)');
+{ db.mails = []; db.guess = {};
+  const P = 'wk-2026-11-06-9', Q = 'wk-2026-11-06-10';
+  db.ptw[P] = { id: P, num: 'WK-0611-9', con: 'x', sup: 's', ph: '', wkr: 'w', area: 'a', dep: '', ds: '2026-11-06', de: '2026-11-06', ts: '', te: '', types: '', safety: '', desc: 'moved work', s: S_PEND, ver: 'v1' };
+  db.ptw[Q] = Object.assign({}, db.ptw[P], { id: Q, num: 'WK-0611-10', s: S_OK });
+  let x = await app({ op: 'reask', id: P }, 'good');
+  check('a pending work: one approval mail, to Michael only, with its approve button', x.st === 200 && x.j.ok && db.mails.length === 1 && db.mails[0].to.join() === 'owner@tapugan.co.il' && !db.mails[0].cc.length && (db.mails[0].html.match(/\/go\/ok\//g) || []).length === 1, [x.st, x.j, db.mails.length]);
+  x = await app({ op: 'reask', id: Q }, 'good');
+  check('a work that is not pending: 409, no mail', x.st === 409 && db.mails.length === 1, [x.st, x.j]);
+  x = await app({ op: 'reask', id: '../x' }, 'good');
+  check('a bad id: 400', x.st === 400 && db.mails.length === 1, x.st);
+  x = await app({ op: 'reask', id: P }, 'viewer');
+  check('a viewer: 403, no mail', x.st === 403 && db.mails.length === 1, x.st);
+  x = await app({ op: 'reask', id: P });
+  check('no sign-in: 401, no mail', x.st === 401 && db.mails.length === 1, x.st);
+  for (let i = 0; i < 4; i++) x = await app({ op: 'reask', id: P }, 'good');
+  check('more than REASK_HOUR an hour for one work: 429, no more mail', x.st === 429 && db.mails.length === REASK_HOUR, [x.st, db.mails.length]);
 }
 Date.now = realNow;
 console.log(`\n${pass} passed, ${fail} failed`);

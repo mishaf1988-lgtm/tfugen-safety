@@ -801,6 +801,9 @@ CREATE OR REPLACE FUNCTION private.ptw_open_gate()
 AS $function$
 declare
   na text[] := array['ממתין לאישור', 'נדחה', 'מבוטל', 'סגור'];
+  o_types text;
+  n_types text;
+  changed boolean;
 begin
   if current_user in ('service_role', 'postgres', 'supabase_admin') then
     return NEW;
@@ -819,18 +822,37 @@ begin
     if (NEW.s is null or not (NEW.s = any(na))) and (OLD.s is null or OLD.s = any(na)) then
       raise exception 'ptw_open_server_only: works permit opens only through the approval link' using errcode = 'P0001';
     end if;
-    if OLD.s is not null and not (OLD.s = any(na)) then
-      NEW.con := OLD.con;
-      NEW.area := OLD.area;
-      NEW.location_id := OLD.location_id;
-      NEW.dep := OLD.dep;
-      NEW.types := OLD.types;
-      NEW."desc" := OLD."desc";
-      NEW.ds := OLD.ds;
-      NEW.de := OLD.de;
-      NEW.ts := OLD.ts;
-      NEW.te := OLD.te;
-      NEW.wkr := OLD.wkr;
+    if OLD.s is null or not (OLD.s = any(na)) or OLD.s = 'סגור' then
+      select coalesce(string_agg(btrim(t), ',' order by btrim(t)), '') into o_types
+        from unnest(string_to_array(coalesce(OLD.types, ''), ',')) t where btrim(t) <> '';
+      select coalesce(string_agg(btrim(t), ',' order by btrim(t)), '') into n_types
+        from unnest(string_to_array(coalesce(NEW.types, ''), ',')) t where btrim(t) <> '';
+      changed := o_types <> n_types
+        or btrim(coalesce(OLD.con, '')) <> btrim(coalesce(NEW.con, ''))
+        or btrim(coalesce(OLD.area, '')) <> btrim(coalesce(NEW.area, ''))
+        or coalesce(OLD.location_id::text, '') <> coalesce(NEW.location_id::text, '')
+        or btrim(coalesce(OLD.dep, '')) <> btrim(coalesce(NEW.dep, ''))
+        or btrim(coalesce(OLD."desc", '')) <> btrim(coalesce(NEW."desc", ''))
+        or coalesce(OLD.ds::text, '') <> coalesce(NEW.ds::text, '')
+        or coalesce(OLD.de::text, '') <> coalesce(NEW.de::text, '')
+        or btrim(coalesce(OLD.ts, '')) <> btrim(coalesce(NEW.ts, ''))
+        or btrim(coalesce(OLD.te, '')) <> btrim(coalesce(NEW.te, ''))
+        or btrim(coalesce(OLD.wkr, '')) <> btrim(coalesce(NEW.wkr, ''));
+      if changed and OLD.s = 'סגור' then
+        NEW.con := OLD.con;
+        NEW.area := OLD.area;
+        NEW.location_id := OLD.location_id;
+        NEW.dep := OLD.dep;
+        NEW.types := OLD.types;
+        NEW."desc" := OLD."desc";
+        NEW.ds := OLD.ds;
+        NEW.de := OLD.de;
+        NEW.ts := OLD.ts;
+        NEW.te := OLD.te;
+        NEW.wkr := OLD.wkr;
+      elsif changed and NEW.s is distinct from 'מבוטל' then
+        NEW.s := 'ממתין לאישור';
+      end if;
     end if;
   end if;
   return NEW;
