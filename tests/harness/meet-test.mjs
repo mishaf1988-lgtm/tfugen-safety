@@ -70,6 +70,8 @@ check('prompt for the chair holds every seat', /מטף/.test(meetPrompt('chair',
   const w = Array.from({ length: 400 }, (_, i) => 'agent-' + i + '-' + 'a'.repeat(400));
   const big = meetLivePrompt({ chair: w, docs: w, ctr: w, mail: w }, '2026-12-11');
   check('live prompt: 400 long lines per seat still fit, and the block closes', big.length < 20000 && big.endsWith('FACTS>>>'), big.length);
+  const keep = ['NCR 388 פתוח 41 יום, דליפת שמן בקילופים', 'עצירת מפעל 11/01/2027 עד 31/01/2027', 'ISO 45001 סעיף 6.1: 3 > 2 פריטים'];
+  check('fact lines: ordinary lines pass unchanged (pairs: 3 kept, 3 hostile above cleaned)', JSON.stringify(factLines(keep)) === JSON.stringify(keep), factLines(keep));
   check('fact lines: capped per seat and per line', factLines(w).length === 15 && factLines(w)[0].length <= 250);
 }
 // ---- the API
