@@ -13,6 +13,9 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
 (async () => {
   const sql1 = fs.readFileSync(path.resolve(__dirname, '../../migrations/2026-12-11_ptw_open_gate.sql'), 'utf8');
   const sql = fs.readFileSync(path.resolve(__dirname, '../../migrations/2026-12-11_ptw_open_gate_v2.sql'), 'utf8');
+  const sql3 = fs.readFileSync(path.resolve(__dirname, '../../migrations/2026-12-11_ptw_open_gate_v3.sql'), 'utf8');
+  check('migration v3: an approved wk- permit keeps contractor, place, workers, types, description and dates', /if OLD\.s is not null and not \(OLD\.s = any\(na\)\) then/.test(sql3) && ['con', 'area', 'location_id', 'dep', 'types', '"desc"', 'ds', 'de', 'ts', 'te', 'wkr'].every((k) => sql3.indexOf('NEW.' + k + ' := OLD.' + k) >= 0));
+  check('migration v3: keeps the v2 rules', /NEW\.safety := OLD\.safety/.test(sql3) && (sql3.match(/errcode = 'P0001'/g) || []).length === 3);
   check('migration v1: trigger on ptw before insert or update', /create trigger ptw_open_gate before insert or update on public\.ptw/i.test(sql1));
   check('migration v2: the server role passes first', /if current_user in \('service_role', 'postgres', 'supabase_admin'\) then\s+return NEW/.test(sql));
   check('migration v2: approved = outside the server NOT_APPROVED list', /na text\[\] := array\['ממתין לאישור', 'נדחה', 'מבוטל', 'סגור'\]/.test(sql));
@@ -31,21 +34,23 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     document.getElementById('app').style.display = 'block';
     window._currentUser = { username: 'michael' }; _isAdmin = true; _applyRoleGates();
     window.sdb = function () {}; window.addLog = function () {};
-    const sent = []; window.sbIns = function (t, row) { sent.push(['ins', row.id, row.s, row.safety]); }; window.sbUpd = function (t, row) { sent.push(['upd', row.id, row.s, row.safety]); };
+    const sent = []; window.sbIns = function (t, row) { sent.push(['ins', row.id, row.s, row.safety]); }; window.sbUpd = function (t, row) { sent.push(['upd', row.id, row.s, row.safety, row.con, row.ds]); };
     window.__alerts = []; window.alert = function (m) { window.__alerts.push(String(m)); };
     window.toast = function () {};
     const OPEN = 'פתוח', PEND = 'ממתין לאישור', CLOSED = 'סגור';
     DB.ptw = [
       { id: 'wk-2026-12-18-1', con: 'קבלן א', s: PEND },
-      { id: 'wk-2026-12-18-2', con: 'קבלן ב', s: OPEN, safety: '[הרשאה] x' },
+      { id: 'wk-2026-12-18-2', con: 'קבלן ב', s: OPEN, safety: '[הרשאה] x', ds: '2026-12-18' },
+      { id: 'wk-2026-12-18-4', con: 'קבלן ו', s: OPEN, types: 'עבודות חמות, עבודה בגובה' },
       { id: 'wk-2026-12-18-3', con: 'קבלן ד', s: PEND, safety: '[חסר לאישור] בדיקת גז' },
       { id: 'p-local-1', con: 'קבלן ג', s: PEND },
       { id: 'x-wk-2026-12-18-1', con: 'קבלן ה', s: PEND },
     ];
-    const save = (id, s) => {
+    const save = (id, s, f) => {
       const before = sent.length, alerts = window.__alerts.length;
       if (id) _svEditing.ptw = id; else delete _svEditing.ptw;
-      g('ptw-con').value = 'קבלן'; g('ptw-st').value = s;
+      g('ptw-con').value = (f && f.con) || 'קבלן'; g('ptw-st').value = s; g('ptw-ds').value = (f && f.ds) || '';
+      ['ptw-hot', 'ptw-hgt'].forEach((k) => { const el = g(k); if (el) el.checked = !!(f && f[k.slice(4)]); });
       svPtw();
       delete _svEditing.ptw;
       return { sent: sent.slice(before), alert: window.__alerts.slice(alerts)[0] || '' };
@@ -57,8 +62,10 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       pendEdit: save('wk-2026-12-18-3', PEND),
       gateKept: DB.ptw.filter((x) => x.id === 'wk-2026-12-18-3')[0].safety,
       openEdit: save('wk-2026-12-18-2', OPEN),
-      openToRun: save('wk-2026-12-18-2', 'בביצוע'),
+      openToRun: save('wk-2026-12-18-2', 'בביצוע', { con: 'קבלן ב', ds: '2026-12-18' }),
       openClose: save('wk-2026-12-18-2', CLOSED),
+      sameCon: (function () { const x = save('wk-2026-12-18-4', OPEN, { con: 'קבלן ו', hgt: true, hot: true }); return x; })(),
+      moveDate: save('wk-2026-12-18-4', OPEN, { con: 'קבלן ו', hgt: true, hot: true, ds: '2027-01-12' }),
       ordinaryOpen: save('p-local-1', OPEN),
       newOrdinary: save(null, OPEN),
       wkInside: save('x-wk-2026-12-18-1', OPEN),
@@ -69,6 +76,9 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('...the local row keeps its status', r.rowAfter === 'ממתין לאישור', r.rowAfter);
   check('a wk- permit pending -> "in progress" by hand (approved to the server): nothing sent', r.pendToRun.sent.length === 0 && /רק באישור/.test(r.pendToRun.alert), r.pendToRun);
   check('editing a pending wk- permit saves, without safety (the gates stay)', r.pendEdit.sent.length === 1 && r.pendEdit.sent[0][3] === '[חסר לאישור] בדיקת גז' && r.gateKept === '[חסר לאישור] בדיקת גז', r);
+  check('approved wk- permit: a new contractor is not sent, and the manager is told', r.openEdit.sent.length === 1 && r.openEdit.sent[0][4] === 'קבלן ב' && /לא משנים קבלן/.test(r.openEdit.alert), r.openEdit);
+  check('approved wk- permit: a date moved into the plant stop is not sent', r.moveDate.sent.length === 1 && r.moveDate.sent[0][5] !== '2027-01-12' && /לא משנים/.test(r.moveDate.alert), r.moveDate);
+  check('approved wk- permit: the same values (work types in another order) save with no note', r.sameCon.sent.length === 1 && !r.sameCon.alert, r.sameCon);
   check('an open wk- permit can move to "in progress"', r.openToRun.sent.length === 1 && !r.openToRun.alert, r.openToRun);
   check('editing a wk- permit that is already open still saves', r.openEdit.sent.length === 1 && r.openEdit.sent[0][2] === 'פתוח', r.openEdit);
   check('closing an open wk- permit still saves', r.openClose.sent.length === 1 && r.openClose.sent[0][2] === 'סגור', r.openClose);

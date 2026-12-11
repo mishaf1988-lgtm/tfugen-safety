@@ -6536,6 +6536,19 @@ function svPtw(){
     var _wkMsg='\u05d4\u05d9\u05ea\u05e8 \u05de\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05e0\u05e4\u05ea\u05d7 \u05e8\u05e7 \u05d1\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d3\u05e8\u05da \u05d4\u05e8\u05e9\u05d9\u05de\u05d4'+
       ' (\u05db\u05e4\u05ea\u05d5\u05e8 \u05d0\u05d9\u05e9\u05d5\u05e8), \u05dc\u05d0 \u05d1\u05e9\u05de\u05d9\u05e8\u05d4 \u05d9\u05d3\u05e0\u05d9\u05ea. \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8.';
     if(_wkApproved(r.s)&&(!_wkPrev||!_wkApproved(_wkPrev.s))){alert(_wkMsg);return;}
+    // An approved works permit keeps what was approved (11/12/2026, Michael: "\u05d1\u05e6\u05e2: \u05dc\u05e0\u05e2\u05d5\u05dc \u05e9\u05d3\u05d5\u05ea \u05de\u05d4\u05d5\u05ea\u05d9\u05d9\u05dd"): the
+    // contractor, place, workers, work types, description and dates are not sent; the database keeps them too.
+    if(_wkPrev&&_wkPrev.s&&_wkApproved(_wkPrev.s)){
+      var _wkLock=['con','area','location_id','dep','types','desc','ds','de','ts','te','wkr'];
+      var _wkNorm=function(k,v){v=v==null?'':String(v);return k==='types'?v.split(',').map(function(x){return x.trim();}).filter(Boolean).sort().join(','):v.trim();};
+      var _wkCh=_wkLock.filter(function(k){return _wkNorm(k,r[k])!==_wkNorm(k,_wkPrev[k]);});
+      _wkLock.forEach(function(k){delete r[k];});
+      con=_wkPrev.con||con;
+      var _wkLockMsg='\u05d1\u05d4\u05d9\u05ea\u05e8 \u05e9\u05d0\u05d5\u05e9\u05e8 \u05dc\u05d0 \u05de\u05e9\u05e0\u05d9\u05dd \u05e7\u05d1\u05dc\u05df, \u05de\u05e7\u05d5\u05dd, \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd, \u05e1\u05d5\u05d2\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4, \u05ea\u05d9\u05d0\u05d5\u05e8 '+
+        '\u05d5\u05ea\u05d0\u05e8\u05d9\u05db\u05d9\u05dd, \u05d5\u05d4\u05e9\u05d9\u05e0\u05d5\u05d9\u05d9\u05dd \u05d4\u05d0\u05dc\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d5. \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d0\u05d7\u05e8\u05ea \u05e6\u05e8\u05d9\u05da \u05d1\u05e7\u05e9\u05d4 '+
+        '\u05d7\u05d3\u05e9\u05d4 \u05d1\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea. \u05e9\u05d0\u05e8 \u05d4\u05e9\u05d9\u05e0\u05d5\u05d9\u05d9\u05dd \u05e0\u05e9\u05de\u05e8\u05d5.';
+      if(_wkCh.length)alert(_wkLockMsg);
+    }
   }
   _svPut('ptw',r);
   var _savedId=r.id;
