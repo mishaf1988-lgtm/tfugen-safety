@@ -50,7 +50,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url === 'https://api.anthropic.com/v1/messages') { const b = JSON.parse(opt.body); claudeReads.push({ key: opt.headers['x-api-key'], b }); if (b.messages[0].content[1].text === 'make it fail') return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low' } }), { status: 400 }); return new Response(JSON.stringify({ content: [{ type: 'text', text: 'not written: only work at height. TEXT: ...' }] }), { status: 200 }); }
   if (url.startsWith('https://api.anthropic.com/')) { fires.push({ url, auth: opt.headers.Authorization, body: JSON.parse(opt.body) }); return new Response(JSON.stringify({ claude_code_session_id: fireSession }), { status: 200 }); }
   // expiry_set: a small docs / equip_inspections table (rows[table] = [...])
-  const m = /\/rest\/v1\/(docs|equip_inspections|tour_hazards|trustee_reports|inc|tasks)(?:\?(.*))?$/.exec(url);
+  const m = /\/rest\/v1\/(docs|equip_inspections|tour_hazards|trustee_reports|inc|tasks|ctr|near_miss|ppe|tr)(?:\?(.*))?$/.exec(url);
   if (m && rows[m[1]]) {
     if ((opt.method || 'GET') === 'POST') { const r = JSON.parse(opt.body); const rs = m[1] === 'tasks' && Array.isArray(r) ? r : [r]; rs.forEach((x) => rows[m[1]].push(x)); return new Response(JSON.stringify(rs), { status: 201 }); }
     const any = /or=\(code\.ilike\.([^,]*),report_number\.eq\.([^)]*)\)/.exec(m[2] || '');
@@ -63,6 +63,10 @@ globalThis.fetch = async (url, opt = {}) => {
     if (nq) return new Response(JSON.stringify(rows[m[1]].filter((r) => r.n === decodeURIComponent(nq[1])).map((r) => ({ id: r.id, n: r.n, e: r.e }))), { status: 200 });
     const rq = /^select=id&report_number=eq\.(.*)$/.exec(m[2] || '');
     if (rq) return new Response(JSON.stringify(rows[m[1]].filter((r) => r.report_number === decodeURIComponent(rq[1])).map((r) => ({ id: r.id }))), { status: 200 });
+    // 11/12/2026 (ctr_add, nm_add, ppe_add, tr_add): the duplicate check, select=id&col=eq.value&col=eq.value, and the task owners already used
+    const eqs = /^select=id&((?:[a-z_]+=eq\.[^&]*&?)+)$/.exec(m[2] || '');
+    if (eqs) { const pairs = eqs[1].split('&').filter(Boolean).map((x) => { const i = x.indexOf('=eq.'); return [x.slice(0, i), decodeURIComponent(x.slice(i + 4))]; }); return new Response(JSON.stringify(rows[m[1]].filter((r) => pairs.every(([k, v]) => String(r[k]) === v)).map((r) => ({ id: r.id }))), { status: 200 }); }
+    if (m[1] === 'tasks' && m[2] === 'select=assignee&assignee=not.is.null') return new Response(JSON.stringify(rows.tasks.filter((r) => r.assignee).map((r) => ({ assignee: r.assignee }))), { status: 200 });
     const tq = /source_table=eq\.([^&]*)&source_id=eq\.([^&]*)/.exec(m[2] || '');
     if (tq) return new Response(JSON.stringify(rows[m[1]].filter((r) => r.source_table === decodeURIComponent(tq[1]) && r.source_id === decodeURIComponent(tq[2])).map((r) => ({ id: r.id, status: r.status }))), { status: 200 });
     const sq = /src_ref=eq\.([^&]*)/.exec(m[2] || '');
@@ -652,7 +656,8 @@ const callIn = async (body) => {
     // 13/11/2026: invoice_set, an update of the given fields of one ledger row (Michael: "do it: an invoice ledger"); invoice-ledger-test.mjs
     // 29/11/2026: talk_publish, one annual / quality draft to published with Michael's trainer signature, only on his own ask
     // 01/12/2026: inc_reported (reported false -> true on one accident)
-    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder)', dels.length === 1 && patches.length === 14 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
+    // 11/12/2026: task_edit, the owner, the day or the text of one task that is not closed (Michael: "בצע: הקטנים קודם")
+    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע")', dels.length === 1 && patches.length === 15 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
   }
 
   console.log('\n4b. agent_report: append-only run log');
@@ -2804,6 +2809,120 @@ const callIn = async (body) => {
       [{ doc: '' }, { d: ['2026-10-25'] }, { file_url: FILE_URL_PREFIX + 'Documents/other/x.pdf' }, { file_url: equipFilePrefix() + 'a/../../x.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e/%2E%2E/x.pdf' }, { file_url: equipFilePrefix() + 'a/%zz.pdf' }, { file_url: equipFilePrefix() + 'a/%0a.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e%20/x.pdf' }, { file_url: equipFilePrefix() + 'a/x%E2%80%AE.pdf' }, { file_url: equipFilePrefix() + 'a./x.pdf' }, { file_url: equipFilePrefix() + 'a/x.docx' }, { d: '2026-11-01' }, { e: '2026-10-01' }, { e: '2033-01-01' }, { report_number: '186003' }, { file_url: 'https://evil.example/x.pdf' }, { code: 'chain' }, { n: 'x' }].every((o) => !!equipAddRow({ ...A, ...o }, T, 'abcdef123456').error)
       && !equipAddRow(A, T, 'abcdef123456').error && (await call({ ...A, s: 'x' })).status === 400 && (await call({ ...A, id: 'mine' })).status === 400 && rows.equip_inspections.length === 2);
     rows = {};
+  }
+
+  console.log('\n4f3d2. ctr_add, nm_add, ppe_add, tr_add, task_edit: the small writes of the assistant (11/12/2026, Michael: "בצע: הקטנים קודם")');
+  {
+    const TODAY = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+    const inDays = (n) => new Date(Date.parse(TODAY + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+    const OK = () => [{ ts: new Date().toISOString(), text: 'בצע', title: null, voice: null }];
+    const AG = { agent: 'routine-wa-assistant', approved: 'בצע' };
+    const BODIES = {
+      ctr_add: { op: 'ctr_add', ...AG, why: 'Michael asked for a new contractor', n: 'חשמל דוד', ty: 'חשמל', c: 'דוד', ph: '050-1234567', e: inDays(200) },
+      nm_add: { op: 'nm_add', ...AG, why: 'Michael reported a near miss', d: TODAY, t: '09:30', descr: 'כבל חשמל חשוף ליד מכונת הכרסום, עובד כמעט נפגע', area: 'מסגריה', rep: 'יוסי', sev: 'בינוני', typ: 'חשמלי' },
+      ppe_add: { op: 'ppe_add', ...AG, why: 'Michael issued a helmet', ty: 'קסדת בטיחות', w: 'דוד כהן', m: '3M', d: TODAY, e: inDays(700), c: 'תקין' },
+      tr_add: { op: 'tr_add', ...AG, why: 'Michael trained a worker', w: 'דוד כהן', n: 'הדרכת עבודה בגובה', c: 'בטיחות', d: TODAY, sc: '90' },
+      task_edit: { op: 'task_edit', ...AG, why: 'Michael moved the task', id: 't1', assignee: 'מחלקת אחזקה', due: inDays(30) },
+    };
+    const TABLE = { ctr_add: 'ctr', nm_add: 'near_miss', ppe_add: 'ppe', tr_add: 'tr' };
+    const fresh = () => { rows = { ctr: [], near_miss: [], ppe: [], tr: [], tasks: [
+      { id: 't1', title: 'לבדוק מטפים בכל המחלקות', assignee: 'מיכאל פרייליך', due: null, status: 'פתוח', notes: null },
+      { id: 't2', title: 'משימה שנסגרה כבר', assignee: null, due: null, status: 'הושלם', notes: null },
+      { id: 't3', title: 'משימה של האחזקה', assignee: 'מחלקת אחזקה', due: null, status: 'פתוח', notes: null }] };
+      empMock = [{ n: 'דוד כהן' }, { n: 'דוד לוי' }]; ownerIn = OK(); };
+    try {
+      // the rows, one op at a time
+      fresh();
+      let x = await call(BODIES.ctr_add);
+      let r = rows.ctr[0];
+      check('ctr_add: one row, active, the fields as given, a 12 hex id, and the answer names the table', x.json.ok && rows.ctr.length === 1 && r.n === 'חשמל דוד' && r.s === 'פעיל' && r.ty === 'חשמל' && r.c === 'דוד' && r.ph === '050-1234567' && r.e === inDays(200) && /^[0-9a-f]{12}$/.test(r.id) && x.json.table === 'ctr' && x.json.id === r.id, { x: x.json, r });
+      x = await call(BODIES.ctr_add);
+      check('ctr_add: the same name again = refused, no second row', !x.json.ok && /already there/.test(x.json.error) && rows.ctr.length === 1, x.json);
+      x = await call(BODIES.nm_add);
+      r = rows.near_miss[0];
+      check('nm_add: one open row with the date, the text, the severity and a note who added it and why', x.json.ok && rows.near_miss.length === 1 && r.s === 'פתוח' && r.d === TODAY && r.t === '09:30' && r.sev === 'בינוני' && r.typ === 'חשמלי' && /Claude \(routine-wa-assistant\)/.test(r.notes) && /near miss/.test(r.notes) && x.json.table === 'near_miss', { x: x.json, r });
+      x = await call(BODIES.nm_add);
+      check('nm_add: the same day and text again = refused', !x.json.ok && /already there/.test(x.json.error) && rows.near_miss.length === 1, x.json);
+      x = await call(BODIES.ppe_add);
+      r = rows.ppe[0];
+      check('ppe_add: one row for a worker that is in the workers list, with both dates', x.json.ok && rows.ppe.length === 1 && r.w === 'דוד כהן' && r.ty === 'קסדת בטיחות' && r.d === TODAY && r.e === inDays(700) && r.c === 'תקין', { x: x.json, r });
+      x = await call(BODIES.ppe_add);
+      check('ppe_add: the same worker, type and day again = refused', !x.json.ok && /already there/.test(x.json.error) && rows.ppe.length === 1, x.json);
+      x = await call({ ...BODIES.ppe_add, w: 'משה פלוני', ty: 'כפפות עבודה' });
+      check('ppe_add: a worker not in the list = refused, no row', !x.json.ok && /no worker/.test(x.json.error) && rows.ppe.length === 1, x.json);
+      x = await call({ ...BODIES.ppe_add, w: 'דוד', ty: 'כפפות עבודה' });
+      check('ppe_add: half a name is not a worker (exact name only), no row', !x.json.ok && rows.ppe.length === 1, x.json);
+      x = await call(BODIES.tr_add);
+      r = rows.tr[0];
+      check('tr_add: one completed training of the worker, the score a number, no signature', x.json.ok && rows.tr.length === 1 && r.w === 'דוד כהן' && r.n === 'הדרכת עבודה בגובה' && r.s === 'הושלם' && r.sc === 90 && r.d === TODAY && r.sig === undefined && r.file_url === undefined, { x: x.json, r });
+      x = await call({ ...BODIES.tr_add, w: 'מישהו אחר' });
+      check('tr_add: a worker not in the list = refused, no row', !x.json.ok && /no worker/.test(x.json.error) && rows.tr.length === 1, x.json);
+      x = await call(BODIES.task_edit);
+      r = rows.tasks[0];
+      check('task_edit: the owner and the day change, the text does not, and notes keep the old owner', x.json.ok && x.json.changed === true && r.assignee === 'מחלקת אחזקה' && r.due === inDays(30) && r.title === 'לבדוק מטפים בכל המחלקות' && /Claude \(routine-wa-assistant\)/.test(r.notes) && /מיכאל פרייליך/.test(r.notes) && !!r.status && r.status === 'פתוח', { x: x.json, r });
+      x = await call({ op: 'task_edit', ...AG, why: 'Michael fixed the wording', id: 't1', title: 'לבדוק מטפים בכל המחלקות ולרשום' });
+      check('task_edit: the text changes alone', x.json.ok && rows.tasks[0].title === 'לבדוק מטפים בכל המחלקות ולרשום' && rows.tasks[0].assignee === 'מחלקת אחזקה', x.json);
+      x = await call({ op: 'task_edit', ...AG, why: 'Michael cleared the day', id: 't1', due: null });
+      check('task_edit: null clears the day', x.json.ok && rows.tasks[0].due === null, x.json);
+      const n0 = rows.tasks[0].notes;
+      x = await call({ op: 'task_edit', ...AG, why: 'same again', id: 't1', title: 'לבדוק מטפים בכל המחלקות ולרשום' });
+      check('task_edit: nothing differs = changed:false, no write, notes as they were', x.json.ok && x.json.changed === false && rows.tasks[0].notes === n0, x.json);
+      x = await call({ op: 'task_edit', ...AG, why: 'wrong task', id: 't2', title: 'ניסיון לשנות סגורה' });
+      check('task_edit: a closed task is not edited', !x.json.ok && /closed/.test(x.json.error) && rows.tasks[1].title === 'משימה שנסגרה כבר', x.json);
+      x = await call({ op: 'task_edit', ...AG, why: 'wrong person', id: 't3', assignee: 'פלוני אלמוני' });
+      check('task_edit: an owner who is no worker and no name used on a task = refused (the overdue message goes to him)', !x.json.ok && /assignee/.test(x.json.error) && rows.tasks[2].assignee === 'מחלקת אחזקה', x.json);
+      x = await call({ op: 'task_edit', ...AG, why: 'a worker', id: 't3', assignee: 'דוד לוי' });
+      check('task_edit: an owner who is a worker is accepted', x.json.ok && rows.tasks[2].assignee === 'דוד לוי', x.json);
+      x = await call({ op: 'task_edit', ...AG, why: 'no such task', id: 'nope', title: 'שם חדש למשימה' });
+      check('task_edit: a task that is not there = refused', !x.json.ok && /not found/.test(x.json.error), x.json);
+
+      // a missing or wrong field, per op: 400 and no row
+      const writes = () => rows.ctr.length + rows.near_miss.length + rows.ppe.length + rows.tr.length + JSON.stringify(rows.tasks);
+      const bad = {
+        ctr_add: [{ n: undefined }, { n: 'א' }, { ph: 'abc' }, { e: '2000-01-01' }, { s: 'פעיל' }, { id: 'mine' }, { file_url: 'x' }],
+        nm_add: [{ descr: undefined }, { descr: 'קצר' }, { d: inDays(3) }, { d: undefined }, { sev: 'נורא' }, { typ: 'x' }, { t: '25:00' }, { ncr_id: 'x' }, { s: 'סגור' }],
+        ppe_add: [{ ty: undefined }, { ty: 'כובע' }, { w: undefined }, { d: undefined }, { e: TODAY }, { e: inDays(4000) }, { c: 'x' }, { file_url: 'x' }],
+        tr_add: [{ w: undefined }, { n: undefined }, { d: undefined }, { d: inDays(2) }, { sc: '101' }, { sc: 'x' }, { c: 'x' }, { s: 'x' }, { sig: 'true' }],
+        task_edit: [{ id: undefined }, { id: '../x' }, { assignee: undefined, due: undefined }, { title: 'קצר' }, { due: '2000-01-01' }, { due: inDays(400) }, { status: 'הושלם' }, { notes: 'x' }],
+      };
+      for (const op of Object.keys(bad)) {
+        fresh();
+        const base = op === 'task_edit' ? { ...BODIES.task_edit, id: 't1' } : BODIES[op];
+        const w0 = writes();
+        const all = bad[op].map((p) => { const b = { ...base, ...p }; Object.keys(b).forEach((k) => b[k] === undefined && delete b[k]); return b; });
+        let okAll = true; const fails = [];
+        for (const b of all) { const y = await call(b); if (y.status !== 400 || y.json.ok) { okAll = false; fails.push({ b, y: y.json }); } }
+        check(op + ': a missing or wrong field, or an extra one (' + all.length + ' cases) = 400, nothing written', okAll && writes() === w0, fails);
+      }
+
+      // Michael's "בצע": no exception, for any of the five
+      for (const op of Object.keys(BODIES)) {
+        fresh();
+        const w0 = writes();
+        let y = await call({ ...BODIES[op], approved: undefined });
+        const a = y.status === 400 && /approved/.test(y.json.error);
+        y = await call({ ...BODIES[op], approved: 'כן, תעשה' });
+        const b = y.status === 400 && /approved/.test(y.json.error);
+        y = await call({ ...BODIES[op], approved: 'בצעתי' });
+        const c = y.status === 400;
+        ownerIn = [];
+        y = await call(BODIES[op]);
+        const d = y.status === 400 && /בצע/.test(y.json.error);
+        ownerIn = [{ ts: new Date().toISOString(), text: 'אולי מחר', title: null, voice: null }];
+        y = await call(BODIES[op]);
+        const e = y.status === 400;
+        ownerIn = [{ ts: new Date().toISOString(), text: 'בצע', title: null, voice: 'true' }];
+        y = await call(BODIES[op]);
+        const f = y.status === 400;
+        check(op + ': without his words, with other words, with no "בצע" of his in owner_in, or only by voice = blocked, nothing written', a && b && c && d && e && f && writes() === w0, { a, b, c, d, e, f });
+      }
+
+      // the shape of the code: only the five tables, one POST or PATCH, never a delete, never ncr
+      const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
+      const a0 = src.indexOf("    // ctr_add, nm_add, ppe_add, tr_add, task_edit (11/12/2026)"), a1 = src.indexOf("    if (body.op === 'inc_add') {");
+      const seg = src.slice(a0, a1);
+      check('the five handlers: no DELETE, no DROP, no ncr, no schema call, and the owner check comes before every read or write', a0 > 0 && a1 > a0 && !/DELETE|DROP|TRUNCATE|\/rest\/v1\/ncr|\/rpc\/|ALTER/i.test(seg) && seg.indexOf('smallOwnerOk') < seg.indexOf("fetch(url + '/rest/v1/' + SA.table") && seg.indexOf('smallOwnerOk', seg.indexOf("body.op === 'task_edit'")) < seg.indexOf("/rest/v1/tasks?select=id,title"), seg.length);
+    } finally { rows = {}; empMock = null; ownerIn = null; }
   }
 
   console.log('\n4f3e. task_done: the assistant closes a task Michael said is done (01/12/2026, "סגור את שתיהן")');
