@@ -9,7 +9,8 @@
   # tag in index.html asks; this tells, on every response and every file.
   X-Robots-Tag: noindex, nofollow
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(self), microphone=(), geolocation=(self)
+  # microphone=(self) (11/12/2026): the agents' meeting in /chat asks a question by voice and talks live
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=(self)
   X-Frame-Options: SAMEORIGIN
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   # CSP intentionally permissive — the app has 478 inline onclicks and
