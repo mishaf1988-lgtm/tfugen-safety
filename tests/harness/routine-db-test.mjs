@@ -2082,8 +2082,15 @@ const callIn = async (body) => {
       // `approved` from the caller IF the server also finds that exact message of Michael in owner_in and uses it once (smallOwnerOk + smallOwnerUse).
       // An op that writes to people (a calendar invite, a message) stays server-only.
       const blockOf = (op) => { const i = src.indexOf("if (body.op === '" + op + "') {"); const j = src.indexOf("\n    if (body.op === '", i + 10); return src.slice(i, j > 0 ? j : i + 6000); };
-      const gated = (op) => /smallOwnerOk\(url, h, body\.approved\)/.test(blockOf(op)) && /smallOwnerUse\(url, h, okTs\)/.test(blockOf(op)) && !/sendMail|sendToOwner|\/me\/events/.test(blockOf(op));
+      // the order too (security review 11/12/2026): the message is looked up before any other call, used right before the first write, and the block
+      // sends nothing to a person and files nothing in OneDrive
+      const gated = (op) => {
+        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), write = b.search(/method: '(POST|PATCH|PUT|DELETE)'/), firstCall = b.search(/\bfetch\(|accessToken\(/);
+        return ok >= 0 && use > ok && write > use && ok <= firstCall && !/sendMail|sendToOwner|sendDocToOwner|metaPost|putFile|\/me\/events|\/messages\/|method: 'DELETE'/.test(b);
+      };
       check('every op whose allowed fields include "approved" is server-only (CAL_SERVER_ONLY), or a database-only write whose approval the server finds in owner_in and uses once; a new one needs an _ask op and wa-hook (lesson 169)', takes.length >= 2 && takes.every((op) => CAL_SERVER_ONLY.indexOf(op) >= 0 || gated(op)), { takes, CAL_SERVER_ONLY, ungated: takes.filter((op) => CAL_SERVER_ONLY.indexOf(op) < 0 && !gated(op)) });
+      // docs_add keeps its field list in a constant, so the regex above does not see it: checked by name
+      check('docs_add and equip_add: the owner lookup comes first, the use comes before the single write, and the block sends and files nothing', gated('docs_add') && gated('equip_add'), { docs: gated('docs_add'), equip: gated('equip_add') });
     }
     { // cal_move_ask: the server asks, only his tap moves (26/10/2026 retro)
       const ask = { op: 'cal_move_ask', agent: 'routine-wa-assistant', why: 'course day moved', id: ID, subject: 'x course', start: D + 'T08:00', end: D + 'T15:00', was: D + 'T09:00', who: 'Shlomi, Slava' };
