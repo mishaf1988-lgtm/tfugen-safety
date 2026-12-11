@@ -32,7 +32,11 @@ check('by the bytes: webm (Android), mp4/m4a (iPhone), ogg, wav, mp3; a JPEG or 
 console.log('\n2. the chat has no microphone (25/10/2026, Michael: "it transcribes me and then writes it as text. Can it be removed?")');
 {
   const page = chatPage(), api = readFileSync(new URL('../../functions/api/chat.js', import.meta.url), 'utf8');
-  check('no 🎤 button, no recorder, no speech recognition in the page; /api/chat has no ?stt', !/id=\"?mic/.test(page) && !/MediaRecorder|SpeechRecognition|getUserMedia/.test(page) && !/stt/.test(api));
+  // 11/12/2026 (the agents' meeting, DECISIONS 11/12/2026): a recorder is allowed inside the meeting only (#meet, the mic of the call,
+  // transcribed on the server). The chat's own box stays without a mic, and the browser's speech recognition never (bad in Hebrew).
+  const form = (page.match(/<form id="f"[\s\S]*?<\/form>/) || [''])[0], mtg = (page.match(/<div id="meet"[\s\S]*?<div id="log"/) || [''])[0];
+  check('the chat box has no 🎤 and the page no speech recognition; /api/chat has no ?stt', form.length > 50 && !/mic|🎤/.test(form) && !/SpeechRecognition|webkitSpeech/.test(page) && !/[?&]stt|'stt'/.test(api));
+  check('the recorder is the meeting\'s only: one getUserMedia, the mic inside #meet, sent to ?meet=ask', (page.match(/getUserMedia\(/g) || []).length === 1 && /id="mic"/.test(mtg) && /meet=ask/.test(page));
   check('the transcription stays for the server (routine-db op stt)', /body\.op === 'stt'/.test(readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8')));
 }
 
