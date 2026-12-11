@@ -869,6 +869,18 @@ async function submit(env, request, nowMs, bg) {
 
 // The app (a manager / admin): this week's link; a work's attachments as links that open for an hour.
 export const SIGN_SEC = 3600;
+// The approval mail of one changed work, counted per work (guess_hit, scope wkask; codes.js RATE_SCOPES keeps it out of
+// the lock count). A failed count reads 0: the mail goes only to Michael, so it fails open.
+export const REASK_HOUR = 3;
+async function reaskCount(env, id) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('wkask|' + id)));
+  const key = 'guess:wkask:' + Array.from(d.slice(0, 8)).map((x) => x.toString(16).padStart(2, '0')).join('');
+  try {
+    const r = await fetch(SB + '/rest/v1/rpc/guess_hit', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json' }), body: JSON.stringify({ p_key: key, p_window_s: 3600 }), signal: AbortSignal.timeout(8000) });
+    const n = r.ok ? await r.json() : 0;
+    return typeof n === 'number' ? n : 0;
+  } catch (e) { return 0; }
+}
 async function appOp(env, request, nowMs, bg) {
   const allowed = defaultAllowedOrigins(env);
   const cors = corsHeaders(request.headers.get('origin') || '', allowed, 'POST,OPTIONS');
@@ -893,6 +905,23 @@ async function appOp(env, request, nowMs, bg) {
     const j = r.ok ? await r.json() : [];
     const url = (p) => { const e = (Array.isArray(j) ? j : []).find((x) => x && x.path === p && x.signedURL); return e ? (/^https?:/.test(e.signedURL) ? e.signedURL : SB + '/storage/v1' + e.signedURL) : null; };
     return jsonResp({ files: files.map((x, i) => ({ kind: (FILE_KINDS.find((k) => x.name.indexOf(k[0] + '-') === 0) || FILE_KINDS[3])[1], type: x.name.split('.').pop(), size: x.size, url: url(paths[i]) })) }, 200, cors);
+  }
+  if (b && b.op === 'reask') {
+    // 11/12/2026 (Michael: "בצע: שינוי מחזיר לאישור"): a manager changed an approved work in the app, the database set it
+    // back to pending (ptw_open_gate v3), and the app asks for the approval mail of that one work again. Michael's own
+    // mailbox only (approvalMail), only for a pending row, and at most REASK_HOUR times an hour per work.
+    const id = String(b.id || '');
+    const m = WK_ID_RE.exec(id);
+    if (!m) return jsonResp({ error: 'bad id' }, 400, cors);
+    const rows = await sbGet(env, 'ptw?id=eq.' + encodeURIComponent(id) + '&select=' + WEEK_COLS + ',ver');
+    if (!rows || !rows[0]) return jsonResp({ error: 'missing' }, 404, cors);
+    if (rows[0].s !== S_PEND) return jsonResp({ error: 'not pending' }, 409, cors);
+    if (new Date(nowMs).toLocaleDateString('en-CA', { timeZone: TZ }) > m[1]) return jsonResp({ error: 'friday passed' }, 409, cors);
+    if (await reaskCount(env, id) > REASK_HOUR) return jsonResp({ error: 'too many' }, 429, cors);
+    try {
+      const r = await approvalMail(env, m[1], [rowToWork(rows[0], m[1])], true, nowMs, mailDeps);
+      return jsonResp({ ok: true, to: r.to }, 200, cors);
+    } catch (e) { return jsonResp({ error: 'mail: ' + String((e && e.message) || e).slice(0, 80) }, 502, cors); }
   }
   if (b && b.op === 'decide') {
     const id = String(b.id || ''), act = String(b.act || '');
@@ -1143,10 +1172,12 @@ export function permitHtml(w, friday, closed, name, webUrl, attached) {
 }
 // The filed path on the row: one line, replaced on a rerun; only while the row is as it was read (a closing between the
 // read and this write is never overwritten: the row is read again once).
-async function markPermit(env, row, mark, path) {
+// allowed (11/12/2026, security review): the states the permit is still valid in. A manager change sends an approved work
+// back to pending (ptw_open_gate v3) while the PDF is built; then the mark is not written and 'withdrawn' comes back.
+async function markPermit(env, row, mark, path, allowed) {
   let cur = row;
   for (let i = 0; i < 2; i++) {
-    if (i) { const rr = await sbGet(env, 'ptw?id=eq.' + encodeURIComponent(row.id) + '&select=safety,s,ver'); cur = rr && rr[0]; if (!cur) return false; }
+    if (i) { const rr = await sbGet(env, 'ptw?id=eq.' + encodeURIComponent(row.id) + '&select=safety,s,ver'); cur = rr && rr[0]; if (!cur) return false; if (allowed && allowed.indexOf(cur.s) < 0) return 'withdrawn'; }
     const lines = String(cur.safety || '').split('\n').filter((x) => x && x.indexOf(mark) !== 0).concat([mark + path]);
     const r = await fetch(SB + '/rest/v1/ptw?id=eq.' + encodeURIComponent(row.id) + '&s=eq.' + encodeURIComponent(cur.s) + (cur.ver ? '&ver=eq.' + encodeURIComponent(String(cur.ver)) : ''), { method: 'PATCH',
       headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' }), body: JSON.stringify({ safety: lines.join('\n') }) });
@@ -1170,7 +1201,15 @@ export async function permitRun(env, id, closed, nowMs, deps, ownerOnly) {
   const od = await deps.accessToken(env);
   if (!od || !od.token || !od.email) return { ok: false, error: 'no connected mailbox' };
   const b = await buildPermit(env, SB, od.token, { w, num: row.num, friday, closed, nowMs, kinds: CATS, loto: LOTO });
-  const recorded = await markPermit(env, row, closed ? PERMIT_C_MARK : PERMIT_MARK, b.path).catch(() => false);
+  const valid = closed ? [S_CLOSED] : [S_OK, S_CLOSED];
+  const recorded = await markPermit(env, row, closed ? PERMIT_C_MARK : PERMIT_MARK, b.path, valid).catch(() => false);
+  // 11/12/2026 (security review): the signed permit goes out only while the work is still approved; a change in the app
+  // that sent it back to pending in the meantime stops the mail (the PDF stays filed, the next approval files a new one).
+  if (recorded === 'withdrawn') return { ok: false, error: 'withdrawn', path: b.path };
+  if (!recorded) {
+    const again = await sbGet(env, 'ptw?id=eq.' + encodeURIComponent(id) + '&select=s');
+    if (!again || !again[0] || valid.indexOf(again[0].s) < 0) return { ok: false, error: 'withdrawn', path: b.path };
+  }
   let list = null;
   if (!closed && !ownerOnly) {
     try { if (String(await stateGet(env, 'works_mail_on') || '').trim() === 'true') list = mailList(await stateGet(env, PERMIT_TO)); } catch (e) { list = null; }
