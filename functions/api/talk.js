@@ -481,9 +481,9 @@ for(var k in o)if(k!=='data')audios(o[k],out);}
 window.tapSay=function(o){var AC=window.AudioContext||window.webkitAudioContext;
 if(!AC){if(o.onFail)o.onFail('noaudio');return{stop:function(){}};}
 try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
-var ac=o.ac||new AC(),ctl=window.AbortController?new AbortController():null,at=0,got=0,live=0,done=false,stopped=false,carry=null;
+var ac=o.ac||new AC(),ctl=window.AbortController?new AbortController():null,at=0,got=0,live=0,done=false,stopped=false,carry=null,srcs=[];
 try{ac.resume();}catch(e){}
-function fin(){if(stopped)return;stopped=true;try{if(ctl)ctl.abort();}catch(e){}try{ac.close();}catch(e){}}
+function fin(){if(stopped)return;stopped=true;try{if(ctl)ctl.abort();}catch(e){}for(var k=0;k<srcs.length;k++){try{srcs[k].stop();}catch(e){}}srcs=[];try{ac.close();}catch(e){}}
 function ended(){if(done&&!live&&!stopped){fin();if(o.onEnd)o.onEnd();}}
 function play(a){var u=b64(a.d),off=0;if(stopped)return;
 if(u.length>44&&u[0]===82&&u[1]===73&&u[2]===70&&u[3]===70)off=44;
@@ -491,8 +491,8 @@ if(carry){var t=new Uint8Array(carry.length+u.length-off);t.set(carry);t.set(u.s
 var n=(u.length-off)>>1;if((u.length-off)&1)carry=u.slice(u.length-1);if(!n)return;
 var rate=a.r||+((/rate=(\\d+)/.exec(a.m)||[])[1])||24000,buf=ac.createBuffer(1,n,rate),ch=buf.getChannelData(0),dv=new DataView(u.buffer,u.byteOffset+off,n*2);
 for(var i=0;i<n;i++)ch[i]=dv.getInt16(i*2,true)/32768;
-var s=ac.createBufferSource();s.buffer=buf;s.connect(ac.destination);var st=Math.max(ac.currentTime+0.08,at);s.start(st);at=st+buf.duration;got++;live++;
-s.onended=function(){live--;ended();};}
+var s=ac.createBufferSource();s.buffer=buf;s.connect(ac.destination);var st=Math.max(ac.currentTime+0.08,at);s.start(st);at=st+buf.duration;got++;live++;srcs.push(s);
+s.onended=function(){live--;srcs=srcs.filter(function(x){return x!==s;});ended();};}
 function feed(x){var j;try{j=JSON.parse(x);}catch(e){return;}var out=[];audios(j,out);for(var i=0;i<out.length;i++)play(out[i]);}
 function lines(b,last){var p=b.split('\\n'),rest=last?'':p.pop();for(var i=0;i<p.length;i++){var l=p[i].replace(/\\r$/,'');if(l.indexOf('data:')===0)feed(l.slice(5).trim());}return rest;}
 var parts=1,LEAD=25;
