@@ -58,6 +58,7 @@ description: Use when building or filling a Hebrew Word, PDF or PowerPoint file 
 - **תאריך במסמך = DD/MM/YYYY**, לא נקודות (`pdf-visual-check.py` `date`; CLAUDE.md חוק 7). חריגים: שם קובץ שהשרת יוצר `DD-MM-YYYY`, ושמות בתיקיית התאונות `DD.MM.YYYY` כמו בטופס 250 (`.claude/rules/people-text.md`). באפליקציה: `fd(d)`.
 - **רק תווי מקלדת** בכל מה שאדם קורא: בלי מקף ארוך, «», גרשיים מסולסלים, חצים, שלוש נקודות כתו אחד (`.claude/rules/people-text.md`; `KEYBOARD_ONLY`).
 - **נקודתיים בצד הנכון** ברשימה עברית, וגופן Arial בלבד, לא David או Times (`pdf-visual-check.py` `punct`, `font`; לקח 323).
+- **הוראת עבודה לעובדים או לקבלנים = עברית פשוטה** (11/12/2026, מיכאל: "בצע: עברית פשוטה ככלל קבוע"): פועל בשם פועל, הוראה אחת במשפט עד כ-16 מילים, בלי שם פעולה ובלי קיצורים, כל עובדה ותנאי נשארים. הצהרה משפטית וטופס מבוקר קיים לא משנים בלי "בצע". הנוסח המלא: `.claude/rules/people-text.md`; נאכף ב-`simple-hebrew-rule-test.py`.
 - **בלי פרטים אישיים ב-repo:** ה-JSON של תחקיר נשמר מחוץ ל-repo (`tools/investigation-doc.py`).
 
 ## לפני שמסמך יוצא לאדם
