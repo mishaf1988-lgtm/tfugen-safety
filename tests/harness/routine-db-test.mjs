@@ -103,6 +103,9 @@ const callSent = async (body) => {
   };
   try { return await call(body, 'k-123', 'POST', { ...ENV, META_PHONE_NUMBER_ID: '1', META_ACCESS_TOKEN: 't' }); } finally { globalThis.fetch = real; }
 };
+// 11/12/2026: equip_add and docs_add need Michael's own "בצע" like the five small ops; every write here gets its own approval message
+let goSeq = 0;
+const goG = (b, extra) => { ownerIn = [{ ts: new Date(Date.now() + (1000 + (++goSeq)) * 1000).toISOString(), text: 'בצע', title: null, voice: null, forwarded: null, media_id: null, ...(extra || {}) }]; return call(b); };
 // cal_move / cal_invite run only from wa-hook, in process (26/10/2026 retro)
 const callIn = async (body) => {
   const r = await onRequest({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-123', 'content-type': 'application/json' }, body: JSON.stringify(body) }), env: ENV, internal: true });
@@ -2075,7 +2078,12 @@ const callIn = async (body) => {
     { // lesson 169: an op that takes "approved" from the caller (his words as text the agent writes) runs only from wa-hook
       const src = (await import('node:fs')).readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
       const takes = [...src.matchAll(/if \(body\.op === '([a-z_]+)'\) \{\s*for \(const k of Object\.keys\(body\)\) if \(\[([^\]]*)\]/g)].filter((m) => /'approved'/.test(m[2])).map((m) => m[1]);
-      check('every op whose allowed fields include "approved" is server-only (CAL_SERVER_ONLY); a new one needs an _ask op and wa-hook (lesson 169)', takes.length >= 2 && takes.every((op) => CAL_SERVER_ONLY.indexOf(op) >= 0), { takes, CAL_SERVER_ONLY });
+      // 11/12/2026 (Michael: "בצע: אותו שער ורישום"): equip_add and docs_add write database rows only (no message to a person), so they may take
+      // `approved` from the caller IF the server also finds that exact message of Michael in owner_in and uses it once (smallOwnerOk + smallOwnerUse).
+      // An op that writes to people (a calendar invite, a message) stays server-only.
+      const blockOf = (op) => { const i = src.indexOf("if (body.op === '" + op + "') {"); const j = src.indexOf("\n    if (body.op === '", i + 10); return src.slice(i, j > 0 ? j : i + 6000); };
+      const gated = (op) => /smallOwnerOk\(url, h, body\.approved\)/.test(blockOf(op)) && /smallOwnerUse\(url, h, okTs\)/.test(blockOf(op)) && !/sendMail|sendToOwner|\/me\/events/.test(blockOf(op));
+      check('every op whose allowed fields include "approved" is server-only (CAL_SERVER_ONLY), or a database-only write whose approval the server finds in owner_in and uses once; a new one needs an _ask op and wa-hook (lesson 169)', takes.length >= 2 && takes.every((op) => CAL_SERVER_ONLY.indexOf(op) >= 0 || gated(op)), { takes, CAL_SERVER_ONLY, ungated: takes.filter((op) => CAL_SERVER_ONLY.indexOf(op) < 0 && !gated(op)) });
     }
     { // cal_move_ask: the server asks, only his tap moves (26/10/2026 retro)
       const ask = { op: 'cal_move_ask', agent: 'routine-wa-assistant', why: 'course day moved', id: ID, subject: 'x course', start: D + 'T08:00', end: D + 'T15:00', was: D + 'T09:00', who: 'Shlomi, Slava' };
@@ -2761,54 +2769,80 @@ const callIn = async (body) => {
   console.log('\n4f3e. docs_add: one new expiry row in docs that Michael approved (22/11/2026, dev request dev-20261122051453-9pdt)');
   {
     rows = { docs: [{ id: 'd1', n: 'Old permit 2025', e: '2026-12-01' }] };
+    delete state.small_ok_used;
     const D = docsFilePrefix() + '11_training/12_new/2026/thai 15-11-2026';
     graph = async (u) => /thai%2015-11-2026\?select=id,file,folder$/.test(String(u)) ? new Response(JSON.stringify({ id: 'F1', folder: {} }), { status: 200 }) : new Response('{}', { status: 404 });
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     const E = String(Number(today.slice(0, 4)) + 1) + today.slice(4);
-    const A = { op: 'docs_add', agent: 'routine-wa-assistant', why: 'Michael: do it all 22/11/2026', doc: 'visa file names from HR', n: 'Work visas - 7 workers (15/11/2026)', e: E, file_url: D };
-    let x = await call(A);
+    const A = { op: 'docs_add', agent: 'routine-wa-assistant', approved: 'בצע', why: 'Michael: do it all 22/11/2026', doc: 'visa file names from HR', n: 'Work visas - 7 workers (15/11/2026)', e: E, file_url: D };
+    let x = await goG(A);
     const r = rows.docs[1];
     check('docs_add: one row, valid, the date, the folder, no owner, a note who and why', x.json.ok && rows.docs.length === 2 && r.s === DOC_STATES[0] && r.e === E && r.file_url === D && r.o === null && /^[0-9a-f]{12}$/.test(r.id) && /Claude \(routine-wa-assistant\)/.test(r.nt) && /visa file names/.test(r.nt) && x.json.id === r.id, { x: x.json, r });
-    x = await call(A);
+    x = await goG(A);
     check('docs_add: the same name again = refused, no second row', !x.json.ok && /already there/.test(x.json.error) && rows.docs.length === 2, x.json);
-    x = await call({ ...A, n: 'Another expiry row', file_url: D + '/missing.pdf' });
+    x = await goG({ ...A, n: 'Another expiry row', file_url: D + '/missing.pdf' });
     check('docs_add: a link with nothing behind it = refused, no row', !x.json.ok && /no such file or folder/.test(x.json.error) && rows.docs.length === 2, x.json);
     const T = '2026-11-22';
     check('docs_add: no why or doc, a past e or past 6 years, a link outside the safety folder or with .., a control character, a non-text field, or an extra field (o, s, id) = refused',
       [{ why: '' }, { doc: 'x' }, { why: 'Michael \u202e approved' }, { doc: 'file\u0001 name' }, { e: '2026-11-21' }, { e: '2032-11-23' }, { e: '22/11/2027' }, { file_url: FILE_URL_PREFIX + 'Documents/other/x.pdf' }, { file_url: docsFilePrefix() + 'a/../../x' }, { file_url: docsFilePrefix() + 'a/%2e%2e/x' }, { n: 'abc' }, { n: 'visa\u202e row' }, { n: ['visa row'] }, { o: 'someone' }, { s: 'x' }, { id: 'mine' }]
         .every((p) => docsAddRow({ ...A, e: '2027-11-11', ...p }, T, 'abcdef123456').error)
-      && !docsAddRow({ ...A, e: '2027-11-11' }, T, 'abcdef123456').error && (await call({ ...A, o: 'x' })).status === 400 && rows.docs.length === 2);
+      && !docsAddRow({ ...A, e: '2027-11-11' }, T, 'abcdef123456').error && (await goG({ ...A, o: 'x' })).status === 400 && rows.docs.length === 2);
+    { // the gate (11/12/2026): no words, other words, no real message, a message that is not exactly approved, a second write on one message
+      const n0 = rows.docs.length;
+      const nm = (t) => ({ ...A, n: 'Gate test ' + t + ' row' });
+      const r1 = await goG({ ...nm('a'), approved: undefined }), r2 = await goG({ ...nm('b'), approved: 'כן' });
+      ownerIn = [];
+      const r3 = await call(nm('c'));
+      const r4 = await goG(nm('d'), { forwarded: 'true' }), r5 = await goG({ ...nm('e'), approved: 'בצע, תודה' });
+      check('docs_add: without his words, other words, no message of his, a forwarded one, or a message that is not exactly approved = blocked, no row', [r1, r2, r3, r4, r5].every((y) => y.status === 400 && !y.json.ok) && rows.docs.length === n0, [r1, r2, r3, r4, r5].map((y) => y.json.error));
+      ownerIn = [{ ts: new Date(Date.now() + 9e7).toISOString(), text: 'בצע', title: null, voice: null, forwarded: null, media_id: null }];
+      const w1 = await call(nm('f')), w2 = await call(nm('g'));
+      check('docs_add: one "בצע" = one write (the second on the same message is refused)', w1.json.ok && !w2.json.ok && w2.status === 400 && rows.docs.length === n0 + 1, { w1: w1.json, w2: w2.json });
+    }
     rows = {};
   }
 
   console.log('\n4f3d. equip_add: one new equipment row from a filed report (27/10/2026, Michael: "do it: an op to add an equipment row")');
   {
     rows = { equip_inspections: [{ id: 'q9', code: 'WASTE-49571', report_number: '185997/226' }] };
+    delete state.small_ok_used;
     const F = equipFilePrefix() + 'lift/CHAIN/2026-10-25 - report.pdf';
     graph = async (u) => /CHAIN\/2026-10-25%20-%20report\.pdf\?select=id,file$/.test(String(u)) ? new Response(JSON.stringify({ id: 'F1', file: {} }), { status: 200 }) : new Response('{}', { status: 404 });
-    const A = { op: 'equip_add', agent: 'routine-wa-assistant', why: 'a report with no row', doc: 'mail George 27/10/2026, page 3', code: 'CHAIN-TENS-1', n: '7 chain tensioners, metal shop', loc: 'metal shop', d: '2026-10-25', e: '2027-12-25', report_number: '186003/226', file_url: F, inspector: 'George' };
-    let x = await call(A);
+    const A = { op: 'equip_add', agent: 'routine-wa-assistant', approved: 'בצע', why: 'a report with no row', doc: 'mail George 27/10/2026, page 3', code: 'CHAIN-TENS-1', n: '7 chain tensioners, metal shop', loc: 'metal shop', d: '2026-10-25', e: '2027-12-25', report_number: '186003/226', file_url: F, inspector: 'George' };
+    let x = await goG(A);
     const r = rows.equip_inspections[1];
     check('equip_add: one row, fit for work, the dates, the report number, the file and a note who and why', x.json.ok && rows.equip_inspections.length === 2 && r.s === EQUIP_FIT && r.d === '2026-10-25' && r.e === '2027-12-25' && r.report_number === '186003/226' && r.file_url === F && /^[0-9a-f]{12}$/.test(r.id) && /Claude \(routine-wa-assistant\)/.test(r.notes) && /page 3/.test(r.notes) && x.json.id === r.id, { x: x.json, r });
-    x = await call({ ...A, code: 'OTHER-1' });
+    x = await goG({ ...A, code: 'OTHER-1' });
     check('equip_add: the same report number again = refused, no second row', !x.json.ok && /already there/.test(x.json.error) && rows.equip_inspections.length === 2, x.json);
-    x = await call({ ...A, code: 'NEW-2', report_number: '199998/226', file_url: equipFilePrefix() + 'lift/CHAIN/missing.pdf' });
+    x = await goG({ ...A, code: 'NEW-2', report_number: '199998/226', file_url: equipFilePrefix() + 'lift/CHAIN/missing.pdf' });
     check('equip_add (review): a file_url with no file behind it = refused, no row', !x.json.ok && /no such file/.test(x.json.error) && rows.equip_inspections.length === 2, x.json);
-    x = await call({ ...A, code: 'WASTE-49571', report_number: '199999/226' });
+    x = await goG({ ...A, code: 'WASTE-49571', report_number: '199999/226' });
     check('equip_add: a code already there = refused (update it with expiry_set)', !x.json.ok && /already there: q9/.test(x.json.error) && rows.equip_inspections.length === 2, x.json);
     { // 02/11/2026 (retro 28/10/2026 (b)): two requests at once both pass the check; the unique index refuses the second (409)
       const f0 = globalThis.fetch;
       globalThis.fetch = async (u, o = {}) => (String(u) === SB + '/rest/v1/equip_inspections' && (o.method || 'GET') === 'POST'
         ? new Response(JSON.stringify({ code: '23505', message: 'duplicate key value violates unique constraint "equip_inspections_code_uq"' }), { status: 409 }) : f0(u, o));
       try {
-        x = await call({ ...A, code: 'RACE-1', report_number: '199997/226' });
+        x = await goG({ ...A, code: 'RACE-1', report_number: '199997/226' });
         check('equip_add: the database refuses a second row with the same code at the same moment = a clear answer, no row', !x.json.ok && /already in the table/.test(x.json.error) && rows.equip_inspections.length === 2, x.json);
       } finally { globalThis.fetch = f0; }
     }
     const T = '2026-10-27';
     check('equip_add: no doc, a future d, e before d or past 6 years, a bad report number, a file outside the drive, a lower-case code, or an extra field (s, id) = refused',
       [{ doc: '' }, { d: ['2026-10-25'] }, { file_url: FILE_URL_PREFIX + 'Documents/other/x.pdf' }, { file_url: equipFilePrefix() + 'a/../../x.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e/%2E%2E/x.pdf' }, { file_url: equipFilePrefix() + 'a/%zz.pdf' }, { file_url: equipFilePrefix() + 'a/%0a.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e%20/x.pdf' }, { file_url: equipFilePrefix() + 'a/x%E2%80%AE.pdf' }, { file_url: equipFilePrefix() + 'a./x.pdf' }, { file_url: equipFilePrefix() + 'a/x.docx' }, { d: '2026-11-01' }, { e: '2026-10-01' }, { e: '2033-01-01' }, { report_number: '186003' }, { file_url: 'https://evil.example/x.pdf' }, { code: 'chain' }, { n: 'x' }].every((o) => !!equipAddRow({ ...A, ...o }, T, 'abcdef123456').error)
-      && !equipAddRow(A, T, 'abcdef123456').error && (await call({ ...A, s: 'x' })).status === 400 && (await call({ ...A, id: 'mine' })).status === 400 && rows.equip_inspections.length === 2);
+      && !equipAddRow(A, T, 'abcdef123456').error && (await goG({ ...A, s: 'x' })).status === 400 && (await goG({ ...A, id: 'mine' })).status === 400 && rows.equip_inspections.length === 2);
+    { // the gate (11/12/2026)
+      const n0 = rows.equip_inspections.length;
+      const eq = (c, rn) => ({ ...A, code: c, report_number: rn, file_url: F });
+      const r1 = await goG({ ...eq('GATE-1', '111111/226'), approved: undefined }), r2 = await goG({ ...eq('GATE-2', '111112/226'), approved: 'כן' });
+      ownerIn = [];
+      const r3 = await call(eq('GATE-3', '111113/226'));
+      const r4 = await goG(eq('GATE-4', '111114/226'), { media_id: '1' }), r5 = await goG({ ...eq('GATE-5', '111115/226'), approved: 'לא, בצע' }, { text: 'לא, בצע' });
+      check('equip_add: without his words, other words, no message of his, a file, or a negated one = blocked, no row', [r1, r2, r3, r4, r5].every((y) => y.status === 400 && !y.json.ok) && rows.equip_inspections.length === n0, [r1, r2, r3, r4, r5].map((y) => y.json.error));
+      ownerIn = [{ ts: new Date(Date.now() + 9e7).toISOString(), text: 'בצע', title: null, voice: null, forwarded: null, media_id: null }];
+      const w1 = await call(eq('GATE-6', '111116/226')), w2 = await call(eq('GATE-7', '111117/226'));
+      check('equip_add: one "בצע" = one write (the second on the same message is refused)', w1.json.ok && !w2.json.ok && w2.status === 400 && rows.equip_inspections.length === n0 + 1, { w1: w1.json, w2: w2.json });
+    }
     rows = {};
   }
 
