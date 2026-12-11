@@ -322,18 +322,22 @@ const callIn = async (body) => {
         && v3.verified === false && /earlier pages/.test(v3.unverified) && saved.text.indexOf(OCR_UNVERIFIED) === 0 && saved.text.split(OCR_UNVERIFIED).length === 2 && /2029/.test(saved.text.split('\n')[0]), { u4, v3, t4u, t: saved.text });
       // 11/12/2026: two engines. A date or number only the first engine has = unverified; "<" or ">" next to a digit = unverified;
       // too few details = unverified; dates match across 12/03/2026 and 12.03.26.
+      const nums = (from, n) => Array.from({ length: n }, (_, k) => String(10000 + (from + k) * 7)).join(' ');
       const x1 = ocrCross('תעודה 12/03/2026\nמספר 4417 כמות 250', 'תעודה 12.03.26 מספר 4417 כמות 250 ועוד');
       const x2 = ocrCross('מכתב משרד הפנים שנת 2029', 'כלום 123 ו 456');
-      const x3 = ocrCross('ערך <0.5 מספר 4417 כמות 250', 'ערך >0.5 מספר 4417 כמות 250');
-      const x4 = ocrCross('מספר 4417', 'מספר 4417'), x5 = ocrCross('מספר 4417', '  ');
-      check('ocrCross: same details = ok; invented number = missing; "<" vs ">" = not ok; one detail only = not ok; empty second text = not ok (11/12/2026)',
-        x1.ok && x1.matched === 3 && !x2.ok && x2.missing.indexOf('2029') >= 0 && !x3.ok && x3.angle && !x4.ok && !x5.ok
-        && ocrCrossLine(3).indexOf(OCR_CROSS_OK) === 0 && OCR_CROSS_OK === '[נבדק בשני מנועים', { x1, x2, x3, x4, x5 });
-      // pairs (11/12/2026): 3 that must match and 3 that must not
-      const okPairs = [['תעודה 12/03/2026 מספר 4417', 'תעודה 12.03.26 מספר 4417'], ['מדד 250 ו-3410 בתאריך 05-11-2026', 'מדד 250 ו 3410 בתאריך 5/11/26'], ['COA 2300545 נדגם 25/11/26', 'COA 2300545 נדגם 25.11.2026']];
-      const badPairs = [['נבדק 12/03/2026 מספר 4417', 'מספר 4417 בלבד'], ['ערך <0.5 מספר 4417 כמות 250', 'ערך <0.5 מספר 4417 כמות 250'], ['שנה 2029 מספר 5555', 'שנה 2026 מספר 5555']];
-      check('ocrCross pairs: 3 real pairs that must verify do, 3 that must not (missing date, "<" in both, a changed year) do not',
-        okPairs.every((q) => ocrCross(q[0], q[1]).ok) && badPairs.every((q) => !ocrCross(q[0], q[1]).ok), { o: okPairs.map((q) => ocrCross(q[0], q[1])), b: badPairs.map((q) => ocrCross(q[0], q[1])) });
+      const x3 = ocrCross('ערך <5 מספר 4417 כמות 250', 'ערך >5 מספר 4417 כמות 250');
+      const x5 = ocrCross('מספר 4417', '  ');
+      check('ocrCross: same details = ok; invented number = not ok; "<" vs ">" does not fail alone but sets angle (a note for the eye); empty second text = not ok (11/12/2026)',
+        x1.ok && x1.matched === 3 && !x2.ok && x2.missing.indexOf('2029') >= 0 && x3.ok && x3.angle && !x5.ok
+        && ocrCrossLine(3).indexOf(OCR_CROSS_OK) === 0 && OCR_CROSS_OK === '[נבדק בשני מנועים', { x1, x2, x3, x5 });
+      // 11/12/2026 (the 9 scans of 10/12/2026 were all "unverified", 5 falsely): 5 pairs that must verify and 4 that must not, built from the
+      // real causes: a number split by a space, O for a zero, one digit more, a URL, handwriting read at 62%; and the invented ones at 0-12%
+      const okPairs = [['מספר 80 150 בתעודה', 'מספר 80150 בתעודה'], ['קוד 07866 ומספר 4417', 'קוד O7866 ומספר 4417'], ['ח.פ. 511969008 תאריך 12/03/2026', 'ח.פ. 5119690080 תאריך 12.03.26'],
+        ['ראו https://x.co/a?id=267&v=3 ומספר 4417 וגם 250', 'מספר 4417 וגם 250'], [nums(0, 8), nums(0, 5)]];
+      const badPairs = [[nums(0, 11), nums(0, 1)], [nums(0, 26), nums(0, 3)], ['תעודת אנליזה בלי מספרים', 'משהו אחר'], ['מספר 4417', ' ']];
+      const ok5 = okPairs.map((q) => ocrCross(q[0], q[1])), bad4 = badPairs.map((q) => ocrCross(q[0], q[1]));
+      check('ocrCross pairs: 5 that must verify do (spaced number, O for zero, extra digit, URL ignored, 62% handwriting), 4 that must not do not (1 of 11, 3 of 26, nothing to compare, empty)',
+        ok5.every((r) => r.ok) && bad4.every((r) => !r.ok), { ok5, bad4 });
       check('routine-db has the ocr_cross op, logged, and the tool pins the model to 2.2.0 (2.0 and 2.1 are not for commercial use)',
         /body\.op === 'ocr_cross'/.test(readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8')) && /ocr_cross:/.test(readFileSync(new URL('../../functions/_claudelog.js', import.meta.url), 'utf8'))
         && /MODEL_VERSION = "2\.2\.0"/.test(readFileSync(new URL('../../tools/ocr-second.py', import.meta.url), 'utf8')));
