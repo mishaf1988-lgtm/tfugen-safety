@@ -322,9 +322,13 @@ export async function meetAsk(env, url, h, cors, request) {
 
 // One live talk (11/12/2026). Read only by construction: the model gets no tools, only the facts that passed the gate.
 export async function meetLive(env, url, h, cors) {
+  // the cap counts every attempt that reached Google (chat and chat_error), and is checked AFTER this request's own row is written,
+  // so parallel requests cannot all pass on one old count (adversarial run 11/12/2026); a refused attempt is marked chat_refused
   const since = new Date(Date.now() - 86400000).toISOString();
-  const cr = await fetch(url + '/rest/v1/notifications_log?select=id&event_type=eq.meet_live&channel=eq.chat&ts=gte.' + encodeURIComponent(since), { headers: { ...h, Prefer: 'count=exact', Range: '0-0' }, signal: tmo(SB_TIMEOUT_MS) }).catch(() => null);
-  const used = cr && cr.ok ? Number(String(cr.headers.get('content-range') || '').split('/')[1]) : NaN;
+  const countLive = async () => {
+    const cr = await fetch(url + '/rest/v1/notifications_log?select=id&event_type=eq.meet_live&channel=in.(chat,chat_error)&ts=gte.' + encodeURIComponent(since), { headers: { ...h, Prefer: 'count=exact', Range: '0-0' }, signal: tmo(SB_TIMEOUT_MS) }).catch(() => null);
+    return cr && cr.ok ? Number(String(cr.headers.get('content-range') || '').split('/')[1]) : NaN; };
+  const used = await countLive();
   if (!Number.isFinite(used)) return jsonResp({ ok: false, error: 'count failed' }, 200, cors);
   if (used >= MEET_LIVE_DAILY) return jsonResp({ ok: false, error: 'daily', max: MEET_LIVE_DAILY }, 200, cors);
   let names = null;
@@ -337,9 +341,12 @@ export async function meetLive(env, url, h, cors) {
   const lw = await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_TIMEOUT_MS),
     body: JSON.stringify([{ id: lid, user_email: 'server', ts: new Date().toISOString(), event_type: 'meet_live', channel: 'chat', payload: { title: 'meet live start', life_min: MEET_LIVE_MIN } }]) }).catch(() => null);
   if (!lw || !lw.ok) return jsonResp({ ok: false, error: 'log' }, 200, cors);
+  const mark = (ch, payload) => fetch(url + '/rest/v1/notifications_log?id=eq.' + lid, { method: 'PATCH', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_TIMEOUT_MS),
+    body: JSON.stringify({ channel: ch, payload }) }).catch(() => null);
+  const after = await countLive();
+  if (!Number.isFinite(after) || after > MEET_LIVE_DAILY) { await mark('chat_refused', { title: 'meet live refused' }); return jsonResp({ ok: false, error: Number.isFinite(after) ? 'daily' : 'count failed', max: MEET_LIVE_DAILY }, 200, cors); }
   const t = await liveToken(env, meetLivePrompt(meetGateFacts(b.facts, gate), b.day), MEET_LIVE_MIN);
-  if (t.error) await fetch(url + '/rest/v1/notifications_log?id=eq.' + lid, { method: 'PATCH', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_TIMEOUT_MS),
-    body: JSON.stringify({ channel: 'chat_error', payload: { title: 'meet live error', error: String(t.error).slice(0, 100) } }) }).catch(() => null);
+  if (t.error) await mark('chat_error', { title: 'meet live error', error: String(t.error).slice(0, 100) });
   if (t.error) return jsonResp({ ok: false, error: 'token' }, 200, cors);
   return jsonResp({ ok: true, token: t.token, ws: t.ws, model: t.model, life_min: t.life_min, expires: t.expires }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }

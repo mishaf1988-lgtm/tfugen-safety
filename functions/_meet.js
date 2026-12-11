@@ -213,11 +213,18 @@ export const MEET_ACT_ANSWER = '\u05d1\u05d9\u05e9\u05d9\u05d1\u05d4 \u05d0\u05e
 export const MEET_PII_ANSWER = '\u05d9\u05e9 \u05d1\u05e9\u05d0\u05dc\u05d4 \u05e4\u05e8\u05d8\u05d9\u05dd \u05d0\u05d9\u05e9\u05d9\u05d9\u05dd, \u05d5\u05d0\u05d5\u05ea\u05dd \u05d0\u05e0\u05d9 \u05dc\u05d0 \u05e9\u05d5\u05dc\u05d7 \u05d4\u05d7\u05d5\u05e6\u05d4. \u05d0\u05ea \u05d6\u05d4 \u05e2\u05d3\u05d9\u05e3 \u05dc\u05e9\u05d0\u05d5\u05dc \u05d0\u05d5\u05ea\u05d9 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4.';
 export const MEET_FAIL_ANSWER = '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e2\u05e0\u05d5\u05ea \u05db\u05e8\u05d2\u05e2. \u05e0\u05e1\u05d4 \u05dc\u05e9\u05d0\u05d5\u05dc \u05e9\u05d5\u05d1, \u05d0\u05d5 \u05e9\u05d0\u05dc \u05d0\u05d5\u05ea\u05d9 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4.';
 
+// One fact line as it may sit inside a FACTS block (the adversarial run, 11/12/2026): one line, no block markers (a failed agent's name
+// came with a newline and "FACTS>>>"), at most MEET_FACT_CHARS; at most MEET_FACT_LINES per seat. Pure.
+export const MEET_FACT_CHARS = 250, MEET_FACT_LINES = 15;
+export function factLines(arr) {
+  return (arr || []).slice(0, MEET_FACT_LINES).map((l) => String(l == null ? '' : l).replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/<{2,}\s*[A-Za-z]*|\b[A-Za-z]*\s*>{2,}/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MEET_FACT_CHARS)).filter(Boolean);
+}
 // The prompt for one answer. facts = the lines that passed the gate. Pure.
 export function meetPrompt(seat, facts, q) {
   const s = seatOf(seat);
-  const own = (facts[s.k] || []).map((l) => '- ' + l).join('\n') || '- (\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd)';
-  const all = s.k === 'chair' ? MEET_SEATS.filter((x) => x.k !== 'chair').map((x) => x.name + ':\n' + ((facts[x.k] || []).map((l) => '- ' + l).join('\n') || '- (\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd)')).join('\n') : '';
+  const own = factLines(facts[s.k]).map((l) => '- ' + l).join('\n') || '- (\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd)';
+  const all = s.k === 'chair' ? MEET_SEATS.filter((x) => x.k !== 'chair').map((x) => x.name + ':\n' + (factLines(facts[x.k]).map((l) => '- ' + l).join('\n') || '- (\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd)')).join('\n') : '';
   return {
     system: 'You are "' + s.name + '" (' + s.role + '), one participant in a short spoken morning meeting with Michael, the safety manager of a food factory in Israel. '
       + 'Answer in spoken Hebrew, one to three short sentences, no lists, no markdown, no long dash. Use ONLY the FACTS below: never invent a number, a name or a date. '
@@ -251,7 +258,7 @@ export const MEET_LIVE_TERMS = 'NCR (\u05d0\u05df \u05e1\u05d9 \u05d0\u05e8, \u0
   + '\u05de\u05d7\u05dc\u05e7\u05d5\u05ea: \u05e7\u05d9\u05dc\u05d5\u05e4\u05d9\u05dd, \u05d9\u05d9\u05e6\u05d5\u05e8 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd, \u05d0\u05e8\u05d9\u05d6\u05d4, \u05e9\u05e4\u05db\u05d9\u05dd, \u05de\u05e2\u05d1\u05d3\u05d5\u05ea, \u05de\u05d7\u05e1\u05df \u05e7\u05d9\u05e8\u05d5\u05e8, \u05d0\u05d7\u05d6\u05e7\u05d4, \u05d7\u05e9\u05de\u05dc, \u05ea\u05e9\u05ea\u05d9\u05d5\u05ea.';
 // The system text of one live talk. facts = the lines that passed the gate, by seat. Pure.
 export function meetLivePrompt(facts, day) {
-  const block = MEET_SEATS.map((s) => s.name + ' (' + s.role + '):\n' + (((facts && facts[s.k]) || []).map((l) => '- ' + l).join('\n') || '- (\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd)')).join('\n');
+  const block = MEET_SEATS.map((s) => s.name + ' (' + s.role + '):\n' + (factLines(facts && facts[s.k]).map((l) => '- ' + l).join('\n') || '- (\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd)')).join('\n');
   return 'You run a short spoken morning meeting with Michael, the safety manager of a food factory in Israel, on behalf of his agents: '
     + MEET_SEATS.map((s) => s.name).join(', ') + '. Speak Hebrew only, one to three short sentences per turn, no lists. '
     + 'Use ONLY the FACTS below: never invent a number, a name or a date. If the facts do not hold the answer, say so in one sentence and that he can ask the assistant on WhatsApp. '
