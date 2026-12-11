@@ -21,9 +21,11 @@
 import { sbFrom, SITE, SB_LIVE, ipBucket } from '../_shared.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
 import { stateCas } from '../_cas.js';
+import { accessToken, sendMailTo } from '../_onedrive.js';
+import { metaPost, waOneLine, ownerWa } from '../_wa.js';
 import { clean, page, dmy, ctrKey } from './works.js';
 import { ctrLinkCreate, makeCtrToken, ctrUrl, workLabel, ilDay, MOBILE_RE, EMAIL_RE, CTR_DAY_MAX_EVENT, FETCH_MS } from './ctr-link.js';
-import { CTR_STATE, CTR_WORKS, ctrLinkId, stateList, addDays } from '../_ctr.js';
+import { CTR_STATE, CTR_WORKS, ctrLinkId, stateList, statePatch, addDays } from '../_ctr.js';
 import { goUrl } from '../_golink.js';
 
 let SB = SB_LIVE;
@@ -43,6 +45,8 @@ function sbH(env, extra) { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { api
 const newNonce = () => Array.from(crypto.getRandomValues(new Uint8Array(12))).map((b) => b.toString(16).padStart(2, '0')).join('');
 const isDay = (s) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return false; const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; };
 export const normMobile = (s) => String(s || '').replace(/[\s.()-]/g, '');
+// 972XXXXXXXXX for WhatsApp from 05..., 9725... or +9725... (security review 11/12/2026: +972 lost its country code)
+export const intlMobile = (s) => { const d = normMobile(s).replace(/^\+/, ''); return d[0] === '0' ? '972' + d.slice(1) : d; };
 
 // ---- the requesters ----
 export function reqList(raw) {
@@ -115,8 +119,12 @@ export async function reqOff(env, url, h, id, why, nowMs) {
 // ---- one contractor (the requester's form, or a row of a list) ----
 // Pure. f = {company, contact, mobile, email, works: [], ds, de}; need = 'both' (the requester's form: he is asked for
 // both) or 'one' (a list: a mobile or a mail at least). {v, extra} or {errors: [Hebrew sentences]}.
+// security review 11/12/2026: the names go into a mail from Michael's mailbox, so no web address and no long number
+export const LINKISH = /(https?:|www\.|@|[a-z0-9-]+\.(?:com|co|il|ly|me|net|org|io|info|link|xyz|app|site|online|ru|cn|biz|to|gl|tk)\b|\d{7,})/i;
+export const plainName = (s) => String(s || '').replace(new RegExp('\\S*' + LINKISH.source + '\\S*', 'gi'), '').replace(/\s+/g, ' ').trim();
 export function addCheck(f, today, need) {
   const errors = [];
+  if (LINKISH.test(String(f.company || '')) || LINKISH.test(String(f.contact || ''))) errors.push('\u05d1\u05e9\u05dd \u05d4\u05d7\u05d1\u05e8\u05d4 \u05d5\u05d1\u05e9\u05dd \u05d0\u05d9\u05e9 \u05d4\u05e7\u05e9\u05e8 \u05d0\u05e1\u05d5\u05e8 \u05dc\u05db\u05ea\u05d5\u05d1 \u05db\u05ea\u05d5\u05d1\u05ea \u05d0\u05ea\u05e8, \u05de\u05d9\u05d9\u05dc \u05d0\u05d5 \u05de\u05e1\u05e4\u05e8 \u05d0\u05e8\u05d5\u05da.');
   const company = clean(f.company, 80);
   if (company.length < 2 || company.length > 80) errors.push('\u05d7\u05e1\u05e8 \u05e9\u05dd \u05d4\u05d7\u05d1\u05e8\u05d4 \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df.');
   const contact = clean(f.contact, 60);
@@ -155,7 +163,7 @@ export function inviteText(e, url) {
     + '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: ' + url;
 }
 export const STATUS_L = { sent: '\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05de\u05d9\u05dc\u05d0', rejecting: '\u05d4\u05d5\u05d7\u05d6\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df', filled: '\u05de\u05d9\u05dc\u05d0, \u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05de\u05de\u05d5\u05e0\u05d4', approved: '\u05de\u05d0\u05d5\u05e9\u05e8', closed: '\u05d1\u05d5\u05d8\u05dc' };
-export const waLink = (mobile, text) => 'https://wa.me/' + normMobile(mobile).replace(/^\+?972/, '').replace(/^0/, '972') + '?text=' + encodeURIComponent(text);
+export const waLink = (mobile, text) => 'https://wa.me/' + intlMobile(mobile) + '?text=' + encodeURIComponent(text);
 export const mailLink = (email, subject, text) => 'mailto:' + encodeURIComponent(email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text);
 
 // ---- the list op (routine-db ctr_batch) ----
@@ -305,7 +313,170 @@ async function add(env, request, nowMs) {
     Object.assign({}, c.extra, { req: q.id, rname: q.name, ev: q.ev, evn: q.evn, src: 'req' }), CTR_DAY_MAX_EVENT);
   if (r.error) return errPage('\u05d4\u05e8\u05d9\u05e9\u05d5\u05dd \u05dc\u05d0 \u05d4\u05e6\u05dc\u05d9\u05d7 (\u05ea\u05e7\u05dc\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea). \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05db\u05de\u05d4 \u05d3\u05e7\u05d5\u05ea.', 503);
   const e = Object.assign({ id: r.id, company: c.v.company, ds: c.v.ds, de: c.v.de }, c.extra);
+  // stage 3: the approved first message right away (only while ctr_remind_mode is on / test; never undoes the registration)
+  await remindTick(env, nowMs, null, r.id).catch(() => null);
   return page('\u05d4\u05e7\u05d1\u05dc\u05df \u05e0\u05e8\u05e9\u05dd', CSS + '<p>' + esc(c.v.company) + ' \u05e0\u05e8\u05e9\u05dd. \u05d6\u05d4 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05d5. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05e9\u05dc\u05d5\u05d7 \u05dc\u05d5 \u05d0\u05d5\u05ea\u05d5 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d1\u05db\u05e4\u05ea\u05d5\u05e8:</p>' + sendButtons(e, r.url) + back, 'ok', 200);
+}
+
+// ---- the reminders to the contractor (stage 3, 11/12/2026, DECISIONS "עצירת מפעל: נוסח התזכורות, התדירות וחסימת היתר") ----
+// Michael approved in the questionnaire, directly: the wording below, sent by itself until the contractor is complete,
+// only to the contractors of a shutdown event (a standing exception to rule 9 for these messages only). By mail from
+// Michael's own mailbox (the server's Microsoft connection, Mail.Send); WhatsApp follows once Meta approves a template.
+// The first message right after a requester registers him (or at the next morning, for a list); then every two days,
+// every day in the three days before the job starts; never on Friday or Saturday; it stops once he filled the form.
+// A switch in server_state ctr_remind_mode (routine-db op ctr_remind): off (the default), test (only to Michael's own
+// mailbox, i.e. a request whose mail is his), on.
+export const REMIND_MODE = 'ctr_remind_mode';
+export const REMIND_MAX = 25;         // mails in one run
+export const REMIND_N = 12;           // reminders to one request, in all
+export const FIRST_PER_REQ = 5;       // first mails a day to contractors one requester registered (security review 11/12/2026)
+const WAITING = ['sent', 'rejecting'];
+export const REMIND_FROM = SITE.owner + ', ' + SITE.ownerTitle + ', ' + SITE.company;   // the approved sign-off, from the site's settings
+// Pure. The approved wording (keyboard characters only). kind = 'first' | 'again'.
+export function remindText(e0, url, kind) {
+  const e = Object.assign({}, e0, { company: plainName(e0.company), contact: plainName(e0.contact), rname: plainName(e0.rname) });
+  if (kind === 'first') {
+    return ['\u05e9\u05dc\u05d5\u05dd' + (e.contact ? ' ' + e.contact : '') + ', ' + (e.rname ? e.rname + ' \u05d1' : '') + SITE.company + ' \u05e8\u05e9\u05dd \u05d0\u05ea ' + e.company + ' \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc (' + dmy(e.ds) + ' \u05e2\u05d3 ' + dmy(e.de) + ').',
+      '\u05dc\u05e4\u05e0\u05d9 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05e6\u05e8\u05d9\u05da:', '1. \u05dc\u05de\u05dc\u05d0 \u05d0\u05ea \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8.', '2. \u05dc\u05e6\u05e8\u05e3 \u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05e4\u05d9 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea.', '3. \u05db\u05dc \u05e2\u05d5\u05d1\u05d3 \u05e9\u05d9\u05d9\u05db\u05e0\u05e1 \u05dc\u05de\u05e4\u05e2\u05dc \u05d7\u05d5\u05ea\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1\u05d0\u05d5\u05ea\u05d5 \u05e7\u05d9\u05e9\u05d5\u05e8.',
+      '\u05e7\u05d1\u05dc\u05df \u05e9\u05dc\u05d0 \u05d4\u05e9\u05dc\u05d9\u05dd \u05dc\u05d0 \u05d9\u05e7\u05d1\u05dc \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.', '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: ' + url, REMIND_FROM];
+  }
+  return ['\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df \u05e9\u05dc ' + e.company + ' \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d4\u05d5\u05e9\u05dc\u05dd. \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05de\u05ea\u05d7\u05d9\u05dc\u05d4 \u05d1-' + dmy(e.ds) + '.',
+    '\u05d1\u05dc\u05d9 \u05d8\u05d5\u05e4\u05e1 \u05e9\u05dc\u05dd \u05d5\u05d7\u05ea\u05d9\u05de\u05d4 \u05e9\u05dc \u05db\u05dc \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7 \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.', '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: ' + url, REMIND_FROM];
+}
+export const remindSubject = (e, kind) => (kind === 'first' ? '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ' : '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ') + plainName(e.company).slice(0, 60);
+// The mail: the approved lines, and the site's own signature block in place of the plain sign-off line (every mail
+// to a person outside carries SITE.signature, server-mail-format-test).
+export function remindHtml(lines, url) {
+  return '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:15px;line-height:1.6">' + lines.filter((l) => l !== REMIND_FROM).map((l) => l.indexOf('\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: ') === 0
+    ? '<p>\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: <a href="' + esc(url) + '">' + esc(url) + '</a></p>' : '<p>' + esc(l) + '</p>').join('') + SITE.signature + '</div>';
+}
+const isWeekend = (nowMs) => { const d = new Date(nowMs).toLocaleDateString('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' }); return d === 'Fri' || d === 'Sat'; };
+// Pure. What each waiting request of an event needs today: [{e, kind}]. today = YYYY-MM-DD.
+export function remindDue(links, today) {
+  const out = [];
+  for (const e of links || []) {
+    if (!e || !e.ev || WAITING.indexOf(e.status) < 0 || !EMAIL_RE.test(String(e.email || ''))) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) || e.de < today || e.mail_bad) continue;
+    if (!e.inv_at) { out.push({ e, kind: 'first' }); continue; }
+    // security review 11/12/2026: no reminder after the job started (the permit is blocked anyway; Michael sees the
+    // picture), and at most REMIND_N, so a fake request with a far end cannot make a daily mail for a year
+    if (String(e.ds || '') < today || (Number(e.rem_n) || 0) >= REMIND_N) continue;
+    const last = String(e.rem_at || e.inv_at).slice(0, 10);
+    const soon = String(e.ds || '') <= addDays(today, 3);
+    if (soon ? last < today : last <= addDays(today, -2)) out.push({ e, kind: 'again' });
+  }
+  return out.sort((a, b) => String(a.e.ds || '').localeCompare(String(b.e.ds || '')));
+}
+async function readMode(url, h) {
+  const r = await globalThis.fetch(url + '/rest/v1/server_state?select=value&key=eq.' + REMIND_MODE, { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
+  const rows = r.ok ? await r.json() : [];
+  const v = String((rows && rows[0] && rows[0].value) || 'off');
+  return ['off', 'test', 'on'].indexOf(v) >= 0 ? v : 'off';
+}
+export const remindDeps = { accessToken, sendMailTo };
+// One mail, and its mark on the request (inv_at / rem_at / rem_n, or mail_bad on a refused address).
+async function sendOne(env, url, h, od, x, nowMs, deps) {
+  const link = await linkOf(env, x.e, nowMs);
+  if (!link) return { skip: 'expired' };
+  const lines = remindText(x.e, link, x.kind);
+  let err = null;
+  try { await deps.sendMailTo(od.token, [x.e.email], [], remindSubject(x.e, x.kind), remindHtml(lines, link), []); } catch (e) { err = String((e && e.message) || e).slice(0, 120); }
+  const at = new Date(nowMs).toISOString();
+  const patch = err ? (/ErrorInvalidRecipients|invalid recipient/i.test(err) ? { mail_bad: err } : { mail_err: err }) : (x.kind === 'first' ? { inv_at: at, rem_n: 0 } : { rem_at: at, rem_n: (Number(x.e.rem_n) || 0) + 1 });
+  await stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, x.e.id, patch, (e) => WAITING.indexOf(e.status) >= 0); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+  await globalThis.fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), signal: AbortSignal.timeout(FETCH_MS),
+    body: JSON.stringify([{ id: 'cr' + nowMs.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: at, event_type: 'ctr_remind', channel: err ? 'email_error' : 'email',
+      payload: { ref: x.e.id, kind: x.kind, company: String(x.e.company || '').slice(0, 80), to_domain: String(x.e.email).split('@')[1] || '', detail: err ? err.replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<mail>') : null } }]) }).catch(() => {});
+  return err ? { err } : { ok: true };
+}
+
+export const CTR_TPL_FIRST = 'safety_ctr_stop_first', CTR_TPL_AGAIN = 'safety_ctr_stop_again';
+// ---- the same messages on WhatsApp (stage 3b, 11/12/2026, DECISIONS "עצירת מפעל: נוסח התזכורות") ----
+// A person who never wrote to the assistant's number gets only an approved template (UTILITY, about 0.0053 USD a
+// message to Israel). Michael's failure plan (a): the templates go to Meta in the first week, and until Meta approves
+// them only the mail goes. The wording is the approved one, with the names and the link as the variables.
+export const CTR_TEMPLATES = [
+  { name: CTR_TPL_FIRST, category: 'UTILITY', language: 'he', components: [{ type: 'BODY',
+    text: '\u05e9\u05dc\u05d5\u05dd {{1}}, {{2}} \u05e8\u05e9\u05dd \u05d0\u05ea {{3}} \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc ({{4}}).\n\u05dc\u05e4\u05e0\u05d9 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05e6\u05e8\u05d9\u05da:\n1. \u05dc\u05de\u05dc\u05d0 \u05d0\u05ea \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8.\n2. \u05dc\u05e6\u05e8\u05e3 \u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05e4\u05d9 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea.\n3. \u05db\u05dc \u05e2\u05d5\u05d1\u05d3 \u05e9\u05d9\u05d9\u05db\u05e0\u05e1 \u05dc\u05de\u05e4\u05e2\u05dc \u05d7\u05d5\u05ea\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1\u05d0\u05d5\u05ea\u05d5 \u05e7\u05d9\u05e9\u05d5\u05e8.\n\u05e7\u05d1\u05dc\u05df \u05e9\u05dc\u05d0 \u05d4\u05e9\u05dc\u05d9\u05dd \u05dc\u05d0 \u05d9\u05e7\u05d1\u05dc \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.\n\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: {{5}}\n' + REMIND_FROM,
+    example: { body_text: [['\u05d3\u05e0\u05d9', '\u05d9\u05d5\u05e1\u05d9 \u05dc\u05d5\u05d9 \u05d1' + SITE.company, '\u05d0\u05dc\u05e7\u05d8\u05e8\u05d5 \u05d1\u05e2"\u05de', '11/01/2027 \u05e2\u05d3 14/01/2027', SITE.appUrl + '/go/ctr/abc']] } }] },
+  { name: CTR_TPL_AGAIN, category: 'UTILITY', language: 'he', components: [{ type: 'BODY',
+    text: '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df \u05e9\u05dc {{1}} \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d4\u05d5\u05e9\u05dc\u05dd. \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05de\u05ea\u05d7\u05d9\u05dc\u05d4 \u05d1-{{2}}.\n\u05d1\u05dc\u05d9 \u05d8\u05d5\u05e4\u05e1 \u05e9\u05dc\u05dd \u05d5\u05d7\u05ea\u05d9\u05de\u05d4 \u05e9\u05dc \u05db\u05dc \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7 \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.\n\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: {{3}}\n' + REMIND_FROM,
+    example: { body_text: [['\u05d0\u05dc\u05e7\u05d8\u05e8\u05d5 \u05d1\u05e2"\u05de', '11/01/2027', SITE.appUrl + '/go/ctr/abc']] } }] },
+];
+// Pure. The template message for one request (to = 972XXXXXXXXX).
+export function waRemind(e0, url, kind) {
+  const e = Object.assign({}, e0, { company: plainName(e0.company), contact: plainName(e0.contact), rname: plainName(e0.rname) });
+  const to = intlMobile(e.mobile);
+  const p = (t) => ({ type: 'text', text: waOneLine(t, 200) || '-' });
+  const params = kind === 'first'
+    ? [p(e.contact || '\u05e9\u05dc\u05d5\u05dd'), p(e.rname ? e.rname + ' \u05d1' + SITE.company : SITE.company), p(e.company), p(dmy(e.ds) + ' \u05e2\u05d3 ' + dmy(e.de)), p(url)]
+    : [p(e.company), p(dmy(e.ds)), p(url)];
+  return { messaging_product: 'whatsapp', to, type: 'template',
+    template: { name: kind === 'first' ? CTR_TPL_FIRST : CTR_TPL_AGAIN, language: { code: 'he' }, components: [{ type: 'body', parameters: params }] } };
+}
+const tplUrl = (env) => 'https://graph.facebook.com/v25.0/' + encodeURIComponent(env.META_WABA_ID || SITE.wabaId) + '/message_templates';
+// routine-db op ctr_tpl: send the two templates to Meta once, or say their status. {ok, templates: [{name, status}]}.
+export async function ctrTemplates(env, create) {
+  if (!env.META_ACCESS_TOKEN) return { ok: false, error: 'whatsapp not configured' };
+  const auth = { Authorization: 'Bearer ' + env.META_ACCESS_TOKEN, 'Content-Type': 'application/json' };
+  const out = [];
+  for (const t of CTR_TEMPLATES) {
+    const g = await globalThis.fetch(tplUrl(env) + '?name=' + encodeURIComponent(t.name) + '&fields=name,status,category', { headers: auth, signal: AbortSignal.timeout(FETCH_MS) });
+    const gj = await g.json().catch(() => ({}));
+    const have = gj && Array.isArray(gj.data) && gj.data.find((x) => x.name === t.name);
+    if (have || !create) { out.push({ name: t.name, status: have ? have.status : 'NONE', category: have ? have.category : null }); continue; }
+    const mk = await globalThis.fetch(tplUrl(env), { method: 'POST', headers: auth, body: JSON.stringify(t), signal: AbortSignal.timeout(FETCH_MS) });
+    const mj = await mk.json().catch(() => ({}));
+    out.push(mk.ok ? { name: t.name, status: mj.status || 'PENDING', category: mj.category || null, created: true } : { name: t.name, status: 'ERROR', error: 'create ' + mk.status + ' ' + String((mj.error && mj.error.message) || '').slice(0, 160) });
+  }
+  return { ok: true, templates: out };
+}
+// The daily run (wa-morning.js, after the picture) and the requester page right after a registration (only = one id).
+export async function remindTick(env, nowMs, deps, only) {
+  const url = sbFrom(env), h = sbH(env, { 'Content-Type': 'application/json' });
+  if (isWeekend(nowMs) && env.WEEKEND_QUIET !== 'off') return { sent: 0, skipped: 'weekend' };
+  const mode = await readMode(url, h);
+  if (mode === 'off') return { sent: 0, mode };
+  const rr = await globalThis.fetch(url + '/rest/v1/server_state?select=value&key=eq.' + CTR_STATE, { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
+  if (!rr.ok) return { error: 'state ' + rr.status };
+  const rows = await rr.json();
+  const all = stateList(rows && rows[0] && rows[0].value);
+  let due = remindDue(all, ilDay(nowMs));
+  if (only) due = due.filter((x) => x.e.id === only);
+  if (!due.length) return { sent: 0, mode };
+  const d = deps || remindDeps;
+  const od = await d.accessToken(env);
+  if (mode === 'test') due = due.filter((x) => String(x.e.email).toLowerCase() === String(od.email || '').toLowerCase());
+  const today = ilDay(nowMs), firsts = {};
+  for (const e of all) if (e.req && String(e.inv_at || '').slice(0, 10) === today) firsts[e.req] = (firsts[e.req] || 0) + 1;
+  due = due.filter((x) => { if (x.kind !== 'first' || !x.e.req) return true; firsts[x.e.req] = (firsts[x.e.req] || 0) + 1; return firsts[x.e.req] <= FIRST_PER_REQ; });
+  const out = { sent: 0, err: 0, mode };
+  // WhatsApp too, only once Meta approved the template (UTILITY), and only to a valid mobile (stage 3b).
+  // In test mode only to the owner's own number (d.ownerMobile, the WhatsApp of the alerts).
+  const waOk = {};
+  if (env.META_ACCESS_TOKEN && env.META_PHONE_NUMBER_ID) {
+    const t = await (d.templates || ctrTemplates)(env, false).catch(() => null);
+    for (const x of (t && t.templates) || []) waOk[x.name] = x.status === 'APPROVED' && x.category === 'UTILITY';
+  }
+  const owner = mode === 'test' ? normMobile(await (d.ownerWa || ownerWa)(env, url).catch(() => '')).replace(/^972/, '0') : '';
+  for (const x of due.slice(0, REMIND_MAX)) {
+    const r = await sendOne(env, url, h, od, x, nowMs, d);
+    if (r.ok) out.sent++; else if (r.err) out.err++;
+    const tn = x.kind === 'first' ? CTR_TPL_FIRST : CTR_TPL_AGAIN;
+    // only after the mail of the same message went out: its mark (inv_at / rem_at / rem_n) is what keeps the caps
+    if (r.ok && waOk[tn] && MOBILE_RE.test(normMobile(x.e.mobile)) && (mode === 'on' || (owner && normMobile(x.e.mobile) === owner))) {
+      const link = await linkOf(env, x.e, nowMs);
+      const w = link ? await (d.metaPost || metaPost)(env, waRemind(x.e, link, x.kind)).catch(() => ({ ok: false })) : { ok: false };
+      if (w.ok) out.wa = (out.wa || 0) + 1; else out.wa_err = (out.wa_err || 0) + 1;
+    }
+  }
+  return out;
+}
+export function remindModeCheck(b) {
+  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'mode'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (['off', 'test', 'on'].indexOf(String(b.mode)) < 0) return { error: 'mode: off, test or on' };
+  if (String(b.why || '').trim().length < 3) return { error: 'why required' };
+  return { mode: String(b.mode) };
 }
 
 // ---- the daily picture of an event (stage 2, 11/12/2026, DECISIONS "עצירת מפעל: תמונת מצב יומית") ----
@@ -331,7 +502,8 @@ export function boardRows(links, ev, signed) {
     if (e.status === 'sent') miss.push('\u05dc\u05d0 \u05de\u05d9\u05dc\u05d0 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1');
     else if (e.status === 'rejecting') miss.push('\u05d4\u05d5\u05d7\u05d6\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df');
     else if (e.status === 'filled') miss.push('\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da');
-    const reach = MOBILE_RE.test(String(e.mobile || '')) || EMAIL_RE.test(String(e.email || ''));
+    // stage 3: an address the mail server refused (mail_bad) does not count
+    const reach = MOBILE_RE.test(String(e.mobile || '')) || (EMAIL_RE.test(String(e.email || '')) && !e.mail_bad);
     if (!reach) miss.push(REACH_L);
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.first_e || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) && e.first_e < e.de)
       miss.push((e.first_doc || '\u05de\u05e1\u05de\u05da') + ' \u05e4\u05d2 \u05d1-' + dmy(e.first_e) + ', \u05dc\u05e4\u05e0\u05d9 \u05e1\u05d5\u05e3 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4');
