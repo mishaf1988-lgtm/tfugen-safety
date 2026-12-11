@@ -3,6 +3,7 @@
 // gets the contractor's link, whose page opens filled with what he typed; Michael's list becomes requests at once.
 // Mocked network, nothing leaves.
 import { goTarget } from './_build/_golink.mjs';
+import { reqDigestDue, reqDigestText, ctrProbe } from './_build/ctr-req.mjs';
 import { remindDue, remindText, remindTick, remindDeps, REMIND_MODE, FIRST_PER_REQ, REMIND_N, plainName, waRemind, CTR_TEMPLATES, CTR_TPL_FIRST, CTR_TPL_AGAIN } from './_build/ctr-req.mjs';
 import { boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST } from './_build/ctr-req.mjs';
 import { onRequest, reqCheck, addCheck, batchCheck, makeReqToken, readReqToken, inviteText, waLink, mailLink, REQ_STATE, sameOpen } from './_build/ctr-req.mjs';
@@ -325,6 +326,42 @@ console.log('WhatsApp after Meta approves the templates (stage 3b)');
   check('no WhatsApp when the mail of the same message failed (its mark keeps the caps)', sent.length === n1);
   check('ctr_tpl: only create may be passed', (await rdb({ op: 'ctr_tpl', name: 'x' })).ok === false);
   db.state[CTR_STATE] = keep; delete db.state[REMIND_MODE];
+}
+
+console.log('the requester\'s mail (approved 11/12/2026)');
+{
+  const Q = (o) => Object.assign({ id: 'qmail00001', name: 'יוסי', email: 'yossi@example.test', mobile: '0521234567', until: addD(today, 40), ev: 'stop-2027-01' }, o || {});
+  const L = [{ id: 'cmail00001', req: 'qmail00001', status: 'approved', company: 'גמור' }, { id: 'cmail00002', req: 'qmail00001', status: 'sent', company: 'לא מילא' }, { id: 'cmail00003', req: 'qother0001', status: 'sent', company: 'אחר' }];
+  check('due: a requester with a contractor not done', reqDigestDue([Q()], L, today).length === 1 && reqDigestDue([Q()], L, today)[0].mine.length === 2);
+  check('not due: all done, no mail, off, sent yesterday', reqDigestDue([Q()], [L[0]], today).length === 0 && reqDigestDue([Q({ email: '' })], L, today).length === 0 && reqDigestDue([Q({ off: 'x' })], L, today).length === 0 && reqDigestDue([Q({ rm_at: addD(today, -1) + 'T08:00:00Z' })], L, today).length === 0);
+  check('due again after two days', reqDigestDue([Q({ rm_at: addD(today, -2) + 'T08:00:00Z' })], L, today).length === 1);
+  const t = reqDigestText(Q(), L.slice(0, 2), 'https://x/go/req/t');
+  check('the approved wording, keyboard only', t[1] === 'מצב הקבלנים שלך לעצירת המפעל: 1 שלמים מתוך 2.' && t[2] === 'עוד לא השלימו: לא מילא.' && t[3] === 'קבלן שלא השלים לא יקבל היתר עבודה.' && t[4].indexOf('הקישור שלך, שם רואים מה חסר לכל אחד: https://x/go/req/t') === 0 && !BAD.test(t.join('\n')), t);
+  const keepL = db.state[CTR_STATE], keepR = db.state[REQ_STATE], mails = [];
+  db.state[CTR_STATE] = { value: JSON.stringify(L), updated_at: 'x' };
+  db.state[REQ_STATE] = { value: JSON.stringify([Q(), Q({ id: 'qmail00002', email: 'owner@example.test' })]), updated_at: 'x' };
+  db.state[REMIND_MODE] = { value: 'test', updated_at: 'x' };
+  const deps = { accessToken: async () => ({ token: 't', email: 'owner@example.test' }), sendMailTo: async (tok, to, cc, subject, html) => { mails.push({ to, subject, html }); return true; } };
+  db.state[CTR_STATE] = { value: JSON.stringify(L.concat([{ id: 'cmail00004', req: 'qmail00002', status: 'sent', company: 'של מיכאל' }])), updated_at: 'x' };
+  const r = await remindTick(ENV, NOW, deps);
+  check('test: only the requester whose mail is Michael\'s', r.req && r.req.sent === 1 && mails.length === 1 && mails[0].to[0] === 'owner@example.test', { r, m: mails.map((x) => x.to) });
+  check('his link is in the mail and the day is kept', /\/go\/req\//.test(mails[0].html) && !!reqs().find((x) => x.id === 'qmail00002').rm_at);
+  check('not twice the same day', (await remindTick(ENV, NOW, deps)).req.sent === 0);
+  db.state[CTR_STATE] = keepL; db.state[REQ_STATE] = keepR; delete db.state[REMIND_MODE];
+}
+
+console.log('the live check from inside the server (ctr_probe)');
+{
+  const keepL = db.state[CTR_STATE], keepR = db.state[REQ_STATE];
+  db.state.ctr_instructions = { value: 'הוראות הבטיחות לקבלנים לבדיקה, יותר מעשרים תווים.', updated_at: 'x' };
+  const mk = await rdb({ op: 'ctr_req_link', name: 'מיכאל ניסיון', mobile: '0547000000', email: 'owner@example.test', until: addD(today, 9), ins: false, ev: 'test-2612', evn: 'ניסיון' });
+  const real = await rdb({ op: 'ctr_req_link', name: 'אמיתי', mobile: '0547000001', until: addD(today, 9), ins: false, ev: 'stop-2027-01' });
+  check('never on a real event', (await rdb({ op: 'ctr_probe', id: real.id })).ok === false && (await rdb({ op: 'ctr_probe', id: 'qnosuch999' })).error === 'no such requester');
+  const p = await rdb({ op: 'ctr_probe', agent: 'dev', id: mk.id });
+  const by = (n) => (p.steps || []).find((s) => s.step.indexOf(n) === 0) || {};
+  check('the requester page, the registration, the filled contractor page and the picture all pass', by('requester page').ok && by('register a contractor').ok && by('contractor page, filled').ok && by('daily picture page').ok, p);
+  check('the first-mail step reports the switch (off here: not sent)', /^first mail \(switch off\)$/.test(by('first mail').step || '') && by('first mail').ok === false, by('first mail'));
+  delete db.state.ctr_instructions; db.state[CTR_STATE] = keepL; db.state[REQ_STATE] = keepR;
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

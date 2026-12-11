@@ -272,7 +272,7 @@ import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
 import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
-import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates } from './ctr-req.js';
+import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe } from './ctr-req.js';
 import { ctrExtend } from '../_ctrok.js';
 import { CTR_STATE, statePatch } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
@@ -5898,6 +5898,14 @@ async function routineDbHandle(context) {
     if (body.op === 'ctr_tpl') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'create'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const r = await ctrTemplates(env, body.create === true).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
+    // 11/12/2026 (Michael: "you need to run the tests yourself"): the live check of the shutdown pages from inside the
+    // server, with a requester of a test event only (ctr-req.js ctrProbe)
+    if (body.op === 'ctr_probe') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^q[0-9a-z]{6,16}$/.test(String(body.id || ''))) return jsonResp({ ok: false, error: 'id: a requester id (ctr_reqs) of a test event' }, 400, {});
+      const r = await ctrProbe(env, String(body.id), Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
       return jsonResp(r, 200, {});
     }
     if (body.op === 'ctr_batch') {
