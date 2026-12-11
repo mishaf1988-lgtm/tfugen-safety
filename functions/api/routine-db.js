@@ -261,7 +261,7 @@ import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, w
 import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
 import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
-import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, TTS_MODELS, aiTts } from '../_ocr.js';
+import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, OCR_CROSS_OK, OCR_AUTO_DAYS, ocrCross, ocrCrossLine, ocrMark, TTS_MODELS, aiTts } from '../_ocr.js';
 import { stateCas } from '../_cas.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow } from '../_claudelog.js';
@@ -5197,6 +5197,43 @@ async function routineDbHandle(context) {
         } catch (x) { files.push({ name: a.name, ok: false, error: ('read: ' + String((x && x.message) || x)).slice(0, 160) }); } // 27/10/2026: the bare 'read' hid the cause
       }
       return jsonResp({ ok: files.every((f) => f.ok), files }, 200, {});
+    }
+    // ocr_cross (11/12/2026, Michael in the questionnaire 10/12/2026: "do it: build, in a new session"): the second reading engine.
+    // The first text (Workers AI) is already in _טקסט סריקות; the agent that ran Tesseract with the Rivok 2.2.0 model (tools/ocr-second.py,
+    // outside Cloudflare) posts its text in `second`. ocrCross compares them: a date or number only the first has = "[לא מאומת...]" as the
+    // first line of the txt (the line filing-prep, the assistant and the agents already honour), else "[נבדק בשני מנועים: N]".
+    // todo:true = the inbox PDFs of the last days whose txt has no second reading yet. The answer holds counts and names, never the text.
+    if (body.op === 'ocr_cross') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'path', 'second', 'todo'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const at = await accessToken(env);
+      const enc = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      const G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
+      const gh = { Authorization: 'Bearer ' + at.token };
+      if (body.todo === true) {
+        const lr = await fetch(G + enc(OD_ROOT + OD_INBOX) + ':/children?$top=200&$select=name,createdDateTime,file', { headers: gh, signal: tmo(GRAPH_MS) });
+        if (!lr.ok) return jsonResp({ ok: false, error: 'onedrive ' + lr.status }, 200, {});
+        const lj = await lr.json().catch(() => null);
+        const recent = ((lj && lj.value) || []).filter((x) => x.file && /\.pdf$/i.test(x.name) && Date.now() - (Date.parse(x.createdDateTime) || 0) <= (OCR_AUTO_DAYS + 1) * 864e5).slice(0, 40);
+        const todo = [];
+        for (const x of recent) {
+          const t = await fetch(G + enc(OD_ROOT + OD_OCR_DIR + '/' + ocrTxtName(OD_INBOX + '/' + x.name)) + ':/content', { headers: gh, signal: tmo(GRAPH_MS) }).catch(() => null);
+          if (t && t.ok && (await t.text()).slice(0, 600).indexOf(OCR_CROSS_OK) < 0) todo.push(OD_INBOX + '/' + x.name);
+        }
+        return jsonResp({ ok: true, todo }, 200, {});
+      }
+      const c = ocrTxtCheck({ paths: [body.path] });
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const second = typeof body.second === 'string' ? body.second : '';
+      if (!second.trim() || second.length > 200000) return jsonResp({ ok: false, error: 'second: the text of the second engine, 1-200000 characters' }, 400, {});
+      const url = G + enc(OD_ROOT + OD_OCR_DIR + '/' + c.files[0].txt) + ':/content';
+      const o = await fetch(url, { headers: gh, signal: tmo(GRAPH_MS) });
+      if (!o.ok) return jsonResp({ ok: false, error: o.status === 404 ? 'no txt for this PDF: run ocr_txt first' : 'read ' + o.status }, 200, {});
+      const first = (await o.text()).replace(/^(\[[^\n]*\]\n+)+/, (h) => (h.split('\n').every((l) => !l.trim() || l.indexOf(OCR_UNVERIFIED) === 0 || l.indexOf(OCR_CROSS_OK) === 0) ? '' : h)).trim();
+      const x = ocrCross(first, second);
+      const text = (x.ok ? ocrCrossLine(x.matched) : ocrMark(x.reason) + '\n' + OCR_CROSS_OK + ': \u05dc\u05d0 \u05ea\u05d5\u05d0\u05dd]') + '\n' + first;
+      const up = await fetch(url + '?@microsoft.graph.conflictBehavior=replace', { method: 'PUT', headers: { Authorization: 'Bearer ' + at.token, 'Content-Type': 'text/plain; charset=utf-8' }, signal: tmo(GRAPH_MS), body: text });
+      return jsonResp({ ok: up.ok, verified: x.ok, matched: x.matched, missing: x.missing.length, angle: !!x.angle, txt: OD_OCR_DIR + '/' + c.files[0].txt, error: up.ok ? undefined : 'write ' + up.status }, 200, {});
     }
     if (body.op === 'pdf_read') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'paths', 'question'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

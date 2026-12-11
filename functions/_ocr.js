@@ -205,6 +205,39 @@ export function ocrCheck(text, rel, nowMs) {
   return { ok: false, reason: '\u05d0\u05d9\u05df \u05d1\u05d8\u05e7\u05e1\u05d8 \u05ea\u05d0\u05e8\u05d9\u05da, \u05de\u05e1\u05e4\u05e8 \u05d0\u05d5 \u05de\u05d9\u05dc\u05d4 \u05de\u05e9\u05dd \u05d4\u05e7\u05d5\u05d1\u05e5 \u05d5\u05dc\u05d0 "' + SITE.shortName + '"' };
 }
 export function ocrMark(reason) { return OCR_UNVERIFIED + ': ' + reason + '. \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d1\u05e2\u05d9\u05df \u05dc\u05e4\u05e0\u05d9 \u05d4\u05d7\u05dc\u05d8\u05d4]'; }
+// Two engines per scan (11/12/2026, Michael in the questionnaire 10/12/2026: "do it: build, in a new session (recommended)";
+// measured 10/12/2026 on 9 scans, every page read by eye: Workers AI 33 of 54 details and an invented document in 3 files;
+// Tesseract with the Rivok model 2.2.0 (CC BY-SA 4.0, never 2.0 or 2.1) 46 of 54 and none invented, but it flips "<" and ">"
+// and garbles numbers inside boxes). ocrCross compares the text Workers AI wrote (first) with the text of the second engine:
+// a date or a number (3+ digits) of the first that the second does not have = unverified. "<" or ">" next to a digit in either
+// text = unverified (neither engine is trusted there). Fewer than OCR_CROSS_MIN details to compare = unverified (a text with no
+// numbers cannot be told from an invented one). Pure. The second engine runs outside Cloudflare: tools/ocr-second.py.
+export const OCR_CROSS_OK = '[\u05e0\u05d1\u05d3\u05e7 \u05d1\u05e9\u05e0\u05d9 \u05de\u05e0\u05d5\u05e2\u05d9\u05dd';
+export const OCR_CROSS_MIN = 2;
+const ocrDigits = (s) => String(s).replace(/\D/g, '');
+function ocrCrossItems(text) {
+  const body = String(text || '').split('\n').filter((l) => !/^--- .* ---$/.test(l.trim()) && l.indexOf(OCR_UNVERIFIED) !== 0 && l.indexOf(OCR_CROSS_OK) !== 0).join('\n');
+  const dates = ocrDates(body).map((d) => { const p = d.split('/'); return p[0] + '/' + p[1] + '/' + p[2].slice(-2); });
+  const nums = (body.replace(OCR_DATE_RE, ' ').match(/\d[\d.,]*\d|\d/g) || []).map(ocrDigits).filter((n) => n.length >= 3);
+  return { body, dates, nums };
+}
+export function ocrCross(first, second) {
+  const a = ocrCrossItems(first), b = ocrCrossItems(second);
+  if (!b.body.trim()) return { ok: false, matched: 0, missing: [], reason: '\u05d4\u05de\u05e0\u05d5\u05e2 \u05d4\u05e9\u05e0\u05d9 \u05dc\u05d0 \u05e7\u05e8\u05d0 \u05d8\u05e7\u05e1\u05d8' };
+  const bd = new Set(b.dates), bn = new Set(b.nums);
+  const missing = [], seen = new Set(); let matched = 0;
+  a.dates.concat(a.nums).forEach((x) => {
+    const isDate = x.indexOf('/') >= 0; if (seen.has(x)) return; seen.add(x);
+    if (isDate ? bd.has(x) : bn.has(x)) matched++; else missing.push(x);
+  });
+  const angle = /[<>]\s*\d|\d\s*[<>]/.test(a.body) || /[<>]\s*\d|\d\s*[<>]/.test(b.body);
+  const reasons = [];
+  if (missing.length) reasons.push('\u05de\u05e1\u05e4\u05e8 \u05d0\u05d5 \u05ea\u05d0\u05e8\u05d9\u05da \u05e9\u05d9\u05e9 \u05d1\u05de\u05e0\u05d5\u05e2 \u05d4\u05e8\u05d0\u05e9\u05d5\u05df \u05d5\u05d0\u05d9\u05df \u05d1\u05e9\u05e0\u05d9: ' + missing.slice(0, 5).join(', ') + (missing.length > 5 ? ' (+' + (missing.length - 5) + ')' : ''));
+  else if (matched < OCR_CROSS_MIN) reasons.push('\u05de\u05e2\u05d8 \u05de\u05d3\u05d9 \u05e4\u05e8\u05d8\u05d9\u05dd \u05dc\u05d4\u05e9\u05d5\u05d5\u05d0\u05d4 \u05d1\u05d9\u05df \u05e9\u05e0\u05d9 \u05d4\u05de\u05e0\u05d5\u05e2\u05d9\u05dd (' + matched + ')');
+  if (angle) reasons.push('\u05e1\u05d9\u05de\u05e0\u05d9 < \u05d0\u05d5 > \u05d1\u05d8\u05e7\u05e1\u05d8, \u05d0\u05e3 \u05de\u05e0\u05d5\u05e2 \u05dc\u05d0 \u05de\u05d4\u05d9\u05de\u05df \u05d1\u05d4\u05dd');
+  return { ok: !reasons.length, matched, missing, angle, reason: reasons.join('; ') };
+}
+export const ocrCrossLine = (matched) => OCR_CROSS_OK + ': ' + matched + ']';
 export async function ocrOne(env, token, rel, name, model, from, txtName, skipText) {
   from = Math.max(1, Number(from) || 1);
   const enc = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
