@@ -3,6 +3,7 @@
 // gets the contractor's link, whose page opens filled with what he typed; Michael's list becomes requests at once.
 // Mocked network, nothing leaves.
 import { goTarget } from './_build/_golink.mjs';
+import { boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST } from './_build/ctr-req.mjs';
 import { onRequest, reqCheck, addCheck, batchCheck, makeReqToken, readReqToken, inviteText, waLink, mailLink, REQ_STATE, sameOpen } from './_build/ctr-req.mjs';
 import { onRequest as ctrRequest, readCtrToken, ctrExtra, formHtml as ctrFormHtml } from './_build/ctr-link.mjs';
 import { onRequest as rdbRequest } from './_build/routine-db.mjs';
@@ -18,7 +19,7 @@ const today = new Date(NOW).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusa
 const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const viaGo = (u) => { const m = /^(https:\/\/[^/]+)\/go\/(\w+)\/(.+)$/.exec(String(u)); return m ? m[1] + goTarget(m[2], decodeURIComponent(m[3])) : u; };
 
-const db = { state: {}, talks: {}, guess: 0 };
+const db = { state: {}, talks: {}, guess: 0, reads: [] };
 const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json' } });
 const q = (u, k) => { const m = new RegExp('[?&]' + k + '=([^&]*)').exec(u); return m ? decodeURIComponent(m[1]) : null; };
 globalThis.fetch = async (url, init) => {
@@ -40,6 +41,7 @@ globalThis.fetch = async (url, init) => {
     if (db.state[r.key] && /ignore-duplicates/.test(init.headers.Prefer || '')) return json([]);
     db.state[r.key] = { value: r.value, updated_at: r.updated_at }; return json([{ key: r.key }]);
   }
+  if (u.startsWith(SB + '/rest/v1/toolbox_reads')) { const m2 = /talk_id=in\.\(([^)]*)\)/.exec(decodeURIComponent(u)); const ids = m2 ? m2[1].split(',') : []; return json(db.reads.filter((r) => ids.indexOf(r.talk_id) >= 0)); }
   if (u.startsWith(SB + '/rest/v1/toolbox_talks')) {
     if (m === 'POST') { for (const r of JSON.parse(init.body)) db.talks[r.id] = { ...r }; return json([], 201); }
     return json([]);
@@ -193,6 +195,49 @@ console.log('a full list never pushes out an open request (security review 11/12
   const r = stateAdd(mixed, { id: 'cnew00001', status: 'sent', exp: fut }, NOW);
   check('a finished one goes, the open ones stay', r && r.length === CTR_STATE_MAX && r[0].id === 'cnew00001' && !r.some((x) => x.id === 'cdone0002') && r.filter((x) => /^copen/.test(x.id)).length === CTR_STATE_MAX - 2, r && r.length);
   check('stateDone: an approval whose job ended is done, a running one is not', stateDone({ status: 'approved', de: addD(today, -5) }, NOW) && !stateDone({ status: 'approved', de: addD(today, 5) }, NOW) && !stateDone({ status: 'filled' }, NOW));
+}
+
+console.log('the daily picture of the event (stage 2)');
+{
+  const L = [
+    { id: 'ca0000001', ev: 'e1', evn: 'עצירה', status: 'approved', company: 'גמור', rname: 'יוסי', ds: DS, de: DE, mobile: '0501234567', talk: 'ctr-ca0000001', workers: 2, first_e: addD(DE, 100), first_doc: 'ביטוח', ins_e: addD(DE, 100) },
+    { id: 'ca0000002', ev: 'e1', status: 'sent', company: 'לא מילא', ds: addD(today, 2), de: DE, email: 'a@b.co', talk: 'ctr-ca0000002' },
+    { id: 'ca0000003', ev: 'e1', status: 'filled', company: 'מחכה', ds: DS, de: DE, mobile: '0501234567', talk: 'ctr-ca0000003', first_e: addD(DS, 2), first_doc: 'אישור עבודה בגובה של רון' },
+    { id: 'ca0000004', ev: 'e1', status: 'sent', company: 'בלי טלפון', ds: DS, de: DE, talk: 'ctr-ca0000004' },
+    { id: 'ca0000005', ev: 'e1', status: 'closed', company: 'סגור', ds: DS, de: DE },
+    { id: 'ca0000006', ev: 'e2', status: 'sent', company: 'אחר', ds: DS, de: DE, mobile: '0501234567' },
+  ];
+  const rows = boardRows(L, 'e1', { 'ctr-ca0000001': ['רון', 'דני'] });
+  check('only the event, not closed; unreachable first, complete last', rows.length === 4 && rows[0].company === 'בלי טלפון' && rows[3].company === 'גמור' && rows[3].done, rows.map((r) => r.company));
+  check('who signed comes from the talk', rows[3].names.join(',') === 'רון,דני' && rows[3].workers === 2);
+  check('a document that ends before the job is a missing line', rows.find((r) => r.company === 'מחכה').miss.some((m) => /פג ב-/.test(m)));
+  const t = boardText('עצירה', rows, today, 'https://x/go/board/t');
+  check('the summary counts, names the unreachable and those starting soon, keyboard only', /4 רשומים/.test(t) && /אי אפשר להשיג: בלי טלפון/.test(t) && /מתחילים תוך 3 ימים ועוד לא שלמים: [^\n]*לא מילא/.test(t) && !BAD.test(t), t);
+  check('boardDue: active events not sent today', boardDue(L, { e2: today }, today).join() === 'e1' && boardDue(L, {}, addD(DE, 1)).length === 0);
+  // the morning run, with the fake database
+  const keep = db.state[CTR_STATE];
+  db.state[CTR_STATE] = { value: JSON.stringify(L), updated_at: 'x' };
+  db.reads = [{ talk_id: 'ctr-ca0000001', emp_name: 'רון' }];
+  const said = [];
+  const say = async (env, text, ref) => { said.push({ text, ref }); return { ok: true }; };
+  const r1 = await eventBoard(ENV, NOW, say);
+  check('one message per active event', r1.sent === 2 && said.length === 2 && said.every((x) => x.ref === 'ctr-board'), r1);
+  const r2 = await eventBoard(ENV, NOW, say);
+  check('not twice on the same day', r2.sent === 0 && said.length === 2);
+  const m = /\/go\/board\/(\S+)/.exec(said[0].text);
+  const bt = await readBoardToken(ENV, decodeURIComponent(m[1]), NOW);
+  check('the link is a board token of the event', bt.id === 'e1' || bt.id === 'e2', bt);
+  const pg = await onRequest({ request: new Request('https://x/api/ctr-req?b=' + m[1]), env: ENV });
+  const ph = await pg.text();
+  check('the page lists the contractors, who ordered, what is missing and who signed', pg.status === 200 && (ph.indexOf('הזמין: יוסי') >= 0 || bt.id === 'e2') && /חתמו \(/.test(ph), ph.slice(0, 200));
+  check('a requester token does not open the picture', (await onRequest({ request: new Request('https://x/api/ctr-req?b=' + encodeURIComponent(reqTok)), env: ENV })).status === 403);
+  const held = await eventBoard(ENV, NOW + 864e5, async () => ({ ok: true, held: true }));
+  check('a held message is not marked as sent', held.sent === 0);
+  // Friday 10/12/2027 09:00 Israel: no picture (held messages are cut on Sunday)
+  const fri = Date.parse('2027-12-10T07:00:00Z');
+  const wk = await eventBoard({ ...ENV, WEEKEND_QUIET: 'on' }, fri, async () => { throw new Error('sent'); });
+  check('no picture on a weekend', wk.skipped === 'weekend', wk);
+  db.state[CTR_STATE] = keep; delete db.state[BOARD_LAST];
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

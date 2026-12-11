@@ -308,13 +308,129 @@ async function add(env, request, nowMs) {
   return page('\u05d4\u05e7\u05d1\u05dc\u05df \u05e0\u05e8\u05e9\u05dd', CSS + '<p>' + esc(c.v.company) + ' \u05e0\u05e8\u05e9\u05dd. \u05d6\u05d4 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05d5. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05e9\u05dc\u05d5\u05d7 \u05dc\u05d5 \u05d0\u05d5\u05ea\u05d5 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d1\u05db\u05e4\u05ea\u05d5\u05e8:</p>' + sendButtons(e, r.url) + back, 'ok', 200);
 }
 
+// ---- the daily picture of an event (stage 2, 11/12/2026, DECISIONS "עצירת מפעל: תמונת מצב יומית") ----
+// Michael: "a daily picture of the shutdown: for each contractor, who ordered him, what is missing, which workers signed,
+// and what is valid". One WhatsApp a day after the morning update (wa-morning.js, after ctrMorning): a summary and a link
+// to the full page. The page is Michael's own (ctr-board:v1, id = the event, BOARD_TTL_DAYS) and lists every contractor.
+export const BOARD_PREFIX = 'ctr-board:v1:';
+export const BOARD_TTL_DAYS = 2;   // security review 11/12/2026: no weekend picture, so two days cover it
+export const BOARD_LAST = 'ctr_board_last';   // server_state: {ev: the day its picture went out}
+export const BOARD_MAX_EVENTS = 3;
+export const REACH_L = '\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e9\u05d9\u05d2 (\u05d0\u05d9\u05df \u05e0\u05d9\u05d9\u05d3 \u05d5\u05de\u05d9\u05d9\u05dc \u05ea\u05e7\u05d9\u05e0\u05d9\u05dd)';
+export function makeBoardToken(env, ev, nowMs) { return makeLinkToken(env, BOARD_PREFIX, ev, BOARD_TTL_DAYS, nowMs); }
+export async function readBoardToken(env, tok, nowMs) {
+  const r = await readLinkToken(env, BOARD_PREFIX, String(tok || '').slice(0, 300), nowMs);
+  if (r.error) return r;
+  return /^[a-z0-9-]{2,24}$/.test(r.id) ? r : { error: 'bad' };
+}
+export const boardUrl = (tok) => goUrl(SITE.appUrl, 'board', tok);
+// Pure. links = ctr_links; signed = {talkId: [names]}. The event's requests that are not closed, worst first.
+export function boardRows(links, ev, signed) {
+  const rows = (links || []).filter((e) => e && e.ev === ev && e.status !== 'closed').map((e) => {
+    const miss = [];
+    if (e.status === 'sent') miss.push('\u05dc\u05d0 \u05de\u05d9\u05dc\u05d0 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1');
+    else if (e.status === 'rejecting') miss.push('\u05d4\u05d5\u05d7\u05d6\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df');
+    else if (e.status === 'filled') miss.push('\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da');
+    const reach = MOBILE_RE.test(String(e.mobile || '')) || EMAIL_RE.test(String(e.email || ''));
+    if (!reach) miss.push(REACH_L);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.first_e || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) && e.first_e < e.de)
+      miss.push((e.first_doc || '\u05de\u05e1\u05de\u05da') + ' \u05e4\u05d2 \u05d1-' + dmy(e.first_e) + ', \u05dc\u05e4\u05e0\u05d9 \u05e1\u05d5\u05e3 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4');
+    const names = (signed && signed[e.talk]) || [];
+    return { id: e.id, company: e.company || '', rname: e.rname || '', status: e.status, ds: e.ds, de: e.de, miss, reach, names,
+      workers: Math.max(Number(e.workers) || 0, names.length), first_e: e.first_e || null, first_doc: e.first_doc || null, ins_e: e.ins_e || null,
+      done: e.status === 'approved' && miss.length === 0 };
+  });
+  const rank = (r) => (r.done ? 3 : !r.reach ? 0 : r.status === 'sent' || r.status === 'rejecting' ? 1 : 2);
+  return rows.sort((a, b) => rank(a) - rank(b) || String(a.ds || '').localeCompare(String(b.ds || '')) || a.company.localeCompare(b.company));
+}
+// The WhatsApp summary (keyboard characters only). today = YYYY-MM-DD; url = the page.
+export function boardText(evn, rows, today, url) {
+  const n = (f) => rows.filter(f).length;
+  const names = (list) => list.map((r) => r.company).slice(0, 8).join(', ') + (list.length > 8 ? ' \u05d5\u05e2\u05d5\u05d3 ' + (list.length - 8) : '');
+  const lines = [(evn || '\u05d4\u05e2\u05e6\u05d9\u05e8\u05d4') + ', \u05ea\u05de\u05d5\u05e0\u05ea \u05de\u05e6\u05d1 \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd: ' + rows.length + ' \u05e8\u05e9\u05d5\u05de\u05d9\u05dd.',
+    '\u05e9\u05dc\u05de\u05d9\u05dd \u05d5\u05de\u05d0\u05d5\u05e9\u05e8\u05d9\u05dd: ' + n((r) => r.done) + '. \u05de\u05d7\u05db\u05d9\u05dd \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da: ' + n((r) => r.status === 'filled') + '. \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05de\u05d9\u05dc\u05d0\u05d5: ' + n((r) => r.status === 'sent' || r.status === 'rejecting') + '.'];
+  const unreach = rows.filter((r) => !r.reach);
+  if (unreach.length) lines.push('\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e9\u05d9\u05d2: ' + names(unreach));
+  const soon = rows.filter((r) => !r.done && r.ds && r.ds <= addDays(today, 3));
+  if (soon.length) lines.push('\u05de\u05ea\u05d7\u05d9\u05dc\u05d9\u05dd \u05ea\u05d5\u05da 3 \u05d9\u05de\u05d9\u05dd \u05d5\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e9\u05dc\u05de\u05d9\u05dd: ' + names(soon));
+  lines.push('\u05d4\u05e4\u05d9\u05e8\u05d5\u05d8 (\u05de\u05d9 \u05d4\u05d6\u05de\u05d9\u05df, \u05de\u05d4 \u05d7\u05e1\u05e8, \u05de\u05d9 \u05d7\u05ea\u05dd, \u05de\u05d4 \u05d1\u05ea\u05d5\u05e7\u05e3): ' + url);
+  return lines.join('\n');
+}
+// The events whose picture is due today: a request not closed whose job has not ended, picture not sent today.
+export function boardDue(links, last, today) {
+  const evs = [];
+  for (const e of links || []) if (e && e.ev && e.status !== 'closed' && String(e.de || '') >= today && evs.indexOf(e.ev) < 0) evs.push(e.ev);
+  return evs.filter((ev) => !(last && last[ev] === today)).slice(0, BOARD_MAX_EVENTS);
+}
+// The names that signed each contractor talk (toolbox_reads of ctr-<request>). url/h = a service-role reader.
+async function signedOf(url, h, talks) {
+  const out = {};
+  const ids = talks.filter((t) => /^ctr-c[0-9a-z]{6,16}$/.test(String(t || '')));
+  for (let i = 0; i < ids.length; i += 60) {
+    const r = await globalThis.fetch(url + '/rest/v1/toolbox_reads?select=talk_id,emp_name&limit=5000&talk_id=in.(' + ids.slice(i, i + 60).join(',') + ')', { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
+    if (!r.ok) throw new Error('reads ' + r.status);
+    for (const x of await r.json()) (out[x.talk_id] = out[x.talk_id] || []).push(String(x.emp_name || '').slice(0, 60));
+  }
+  return out;
+}
+// Once a day, after the morning update: one message per active event. say(env, text, ref) = _ctrok.js ctrSay.
+export async function eventBoard(env, nowMs, say) {
+  // security review 11/12/2026: on Friday and Saturday a message to Michael is held for Sunday's list, where a line is cut
+  // (with the link); the picture simply waits for Sunday's morning update
+  const wd = new Date(nowMs).toLocaleDateString('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' });
+  if (env.WEEKEND_QUIET !== 'off' && (wd === 'Fri' || wd === 'Sat')) return { sent: 0, skipped: 'weekend' };
+  const url = sbFrom(env), h = sbH(env, { 'Content-Type': 'application/json' }), today = ilDay(nowMs);
+  const rr = await globalThis.fetch(url + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + BOARD_LAST + ')', { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
+  if (!rr.ok) return { error: 'state ' + rr.status };
+  const rows = await rr.json();
+  const val = (k) => { const x = (rows || []).find((y) => y.key === k); return x ? x.value : null; };
+  const links = stateList(val(CTR_STATE));
+  let last = {}; try { last = JSON.parse(val(BOARD_LAST) || '{}') || {}; } catch (e) { last = {}; }
+  const out = { sent: 0 };
+  for (const ev of boardDue(links, last, today)) {
+    const list = boardRows(links, ev, {});
+    const evn = (links.find((e) => e.ev === ev && e.evn) || {}).evn || '';
+    const tok = await makeBoardToken(env, ev, nowMs);
+    if (!tok) return { error: 'links not configured' };
+    const s = await say(env, boardText(evn, list, today, boardUrl(tok)), 'ctr-board', null);
+    if (!s || !s.ok || s.held) continue;
+    out.sent++;
+    await stateCas(url, h, BOARD_LAST, (cur) => { let m = {}; try { m = JSON.parse(cur || '{}') || {}; } catch (e) { m = {}; } m[ev] = today; return { value: JSON.stringify(m) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+  }
+  return out;
+}
+const STATUS_B = { sent: '\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05de\u05d9\u05dc\u05d0', rejecting: '\u05d4\u05d5\u05d7\u05d6\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df', filled: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da', approved: '\u05de\u05d0\u05d5\u05e9\u05e8' };
+async function boardPage(env, tok, nowMs) {
+  const t = await readBoardToken(env, tok, nowMs);
+  if (t.error) return errPage(t.error === 'expired' ? '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e4\u05d2. \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d7\u05d3\u05e9 \u05de\u05d2\u05d9\u05e2 \u05d1\u05ea\u05de\u05d5\u05e0\u05ea \u05d4\u05de\u05e6\u05d1 \u05e9\u05dc \u05de\u05d7\u05e8.' : GONE, 403);
+  const st = await readStates(env);
+  const evRows = st.links.filter((e) => e.ev === t.id && e.status !== 'closed');
+  const list = boardRows(st.links, t.id, await signedOf(SB, sbH(env), evRows.map((e) => e.talk)));
+  const evn = (evRows.find((e) => e.evn) || {}).evn || t.id;
+  const today = ilDay(nowMs);
+  let h = CSS + '<p>' + esc(boardText(evn, list, today, '').split('\n').slice(0, 2).join(' ')) + '</p>';
+  for (const r of list) {
+    h += '<div class="rq"><b>' + esc(r.company) + (r.done ? ' - \u05e9\u05dc\u05dd' : '') + '</b><div class="st">'
+      + (r.rname ? '\u05d4\u05d6\u05de\u05d9\u05df: ' + esc(r.rname) + ' | ' : '') + esc(dmy(r.ds)) + ' \u05e2\u05d3 ' + esc(dmy(r.de)) + ' | ' + esc(STATUS_B[r.status] || r.status) + '</div>'
+      + (r.miss.length ? '<div class="st" style="color:#cc1f1f">\u05d7\u05e1\u05e8: ' + esc(r.miss.join('; ')) + '</div>' : '')
+      + '<div class="st">\u05d7\u05ea\u05de\u05d5 (' + r.workers + '): ' + (r.names.length ? esc(r.names.join(', ')) : '\u05d0\u05e3 \u05e2\u05d5\u05d1\u05d3 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd') + '</div>'
+      + (r.first_e ? '<div class="st">\u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + esc(dmy(r.first_e)) + ' (' + esc(r.first_doc || '') + ')' + (r.ins_e ? ', \u05d1\u05d9\u05d8\u05d5\u05d7 \u05e2\u05d3 ' + esc(dmy(r.ins_e)) : '') + '</div>' : '')
+      + '</div>';
+  }
+  return page('\u05ea\u05de\u05d5\u05e0\u05ea \u05de\u05e6\u05d1 \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd: ' + evn, h || '<p>\u05d0\u05d9\u05df \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd.</p>', '', 200);
+}
+
 export async function onRequest(context) {
   SB = sbFrom(context.env);
   const { request, env } = context;
   const nowMs = Date.now();
   try {
     if (!env.SUPABASE_SERVICE_ROLE_KEY) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
-    if (request.method === 'GET') return await showPage(env, new URL(request.url).searchParams.get('k') || '', nowMs);
+    if (request.method === 'GET') {
+      const sp = new URL(request.url).searchParams;
+      if (sp.get('b')) return await boardPage(env, sp.get('b'), nowMs);
+      return await showPage(env, sp.get('k') || '', nowMs);
+    }
     if (request.method !== 'POST') return errPage('\u05e4\u05e2\u05d5\u05dc\u05d4 \u05dc\u05d0 \u05e0\u05ea\u05de\u05db\u05ea.', 405);
     return await add(env, request, nowMs);
   } catch (e) {

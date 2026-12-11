@@ -23,7 +23,8 @@ import { ownerWa, sendToOwner, ownerWindowOpen, noteLastOut, stripInternalIds, W
 import { odConfigured, accessToken, putFile, sendMailTo } from '../_onedrive.js';
 import { worksTick } from './works.js';
 import { stateCas } from '../_cas.js';
-import { ctrMorning } from '../_ctrok.js';
+import { ctrMorning, ctrSay } from '../_ctrok.js';
+import { eventBoard } from './ctr-req.js';
 import { formProbe } from '../_formprobe.js';
 import { digital0801MailStep, inductionArrivalStep } from './talk.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
@@ -904,6 +905,8 @@ export async function run(env, now, body) {
   // 16/11/2026 (contractor link stage 2, _ctrok.js): after the update, once a day: a contractor still waiting for approval is
   // asked again, a failed register write is written again, and a permanent contractor's year ending in 30 days gets a new link
   const ctr = r.ok ? await ctrMorning(env, now).catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
+  // 11/12/2026 (the plant shutdown, stage 2): the daily picture of an event's contractors, one message per event
+  const board = r.ok ? await eventBoard(env, now.getTime(), ctrSay).catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
   // sent: the kept lines are done; one added while this ran (after wk.at) stays for the next update
   if (r.ok && wk.raw.length) {
     await stateSet(env, WEEKEND_LAST_KEY, JSON.stringify({ at: now.toISOString(), list: wk.raw })).catch(() => {});
@@ -918,5 +921,5 @@ export async function run(env, now, body) {
     body: JSON.stringify([{ id: 'wm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: now.toISOString(),
       event_type: 'assistant', channel: r.ok ? 'whatsapp' : 'whatsapp_error',
       payload: { title: clip(text, 120), kind: 'morning', via: r.via || null, wamid: r.wamid || null, detail: r.error || null } }]) }).catch(() => {});
-  return { ok: r.ok, sent: r.ok, via: r.via || null, error: r.error || null, chars: text.length, cal, ctr };
+  return { ok: r.ok, sent: r.ok, via: r.via || null, error: r.error || null, chars: text.length, cal, ctr, board };
 }
