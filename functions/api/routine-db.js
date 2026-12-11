@@ -1533,7 +1533,7 @@ export function equipAddRow(b, today, rand) {
 // for an expiry Michael approved: a name, an e from today up to 6 years, the document it was read from, and a link to a
 // file or folder under the safety folder (the handler checks it is there). Never a change or a delete; refused when a
 // row with the same name is already there. No owner (a name of a person) and no state but "valid". Pure: the row.
-export const DOCS_ADD_FIELDS = ['op', 'agent', 'why', 'doc', 'n', 'c', 'e', 'file_url', 'nt'];
+export const DOCS_ADD_FIELDS = ['op', 'agent', 'why', 'approved', 'doc', 'n', 'c', 'e', 'file_url', 'nt']; // approved: 11/12/2026, see smallApprovedErr
 export const docsFilePrefix = () => SITE.odFileUrl + 'Documents/' + OD_ROOT;
 export function docsAddRow(b, today, rand) {
   for (const k of Object.keys(b || {})) if (DOCS_ADD_FIELDS.indexOf(k) < 0) return { error: 'field not allowed: ' + k };
@@ -1689,6 +1689,12 @@ export function taskEditDiff(cur, patch, b, today) {
 // The two reads the small write ops share (11/12/2026). Michael's own "בצע" of the last SMALL_OK_MS, text and button taps,
 // from his channels only (whatsapp, chat); a voice message never counts (a transcription slip could read as "בצע").
 export const SMALL_NO_OK = 'no unused "\u05d1\u05e6\u05e2" from Michael in the last 2 hours that is exactly `approved`: show him every value on WhatsApp with choices ["\u05d1\u05e6\u05e2","\u05dc\u05d0"], write only after he taps \u05d1\u05e6\u05e2, and quote his message in `approved` (one \u05d1\u05e6\u05e2 = one write; not forwarded, not voice, not negated, not a file)';
+// equip_add and docs_add (11/12/2026, Michael in the questionnaire: "\u05d1\u05e6\u05e2: \u05d0\u05d5\u05ea\u05d5 \u05e9\u05e2\u05e8 \u05d5\u05e8\u05d9\u05e9\u05d5\u05dd"): the same gate as the five small ops. These two
+// have their own field checks, so only the words of the approval are checked here; the message itself is looked up by smallOwnerOk.
+export function smallApprovedErr(b) {
+  const ap = b && typeof b.approved === 'string' ? b.approved : '';
+  return ap.length <= 300 && SMALL_DO.test(ap) && !SMALL_BAD.test(ap) ? '' : 'approved: Michael\'s own words with "\u05d1\u05e6\u05e2" (his message exactly), after he saw every value (up to 300 characters)';
+}
 export const SMALL_OK_KEY = 'small_ok_used';
 // Pure (security review 11/12/2026): the newest message of Michael in `rows` ([{ts, text, title, voice, forwarded, media_id}]) that IS the
 // approval quoted in `approved` (same words), says "\u05d1\u05e6\u05e2" as a word, is not negated ("\u05dc\u05d0, \u05d1\u05e6\u05e2"), not by voice, not
@@ -5887,11 +5893,15 @@ async function routineDbHandle(context) {
       return jsonResp({ ok: true, changed: true, before: rows[0], after: after[0], linked }, 200, {});
     }
     if (body.op === 'equip_add') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'doc', 'code', 'n', 'loc', 'vendor', 'inspector', 'd', 'e', 'report_number', 'file_url'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'approved', 'doc', 'code', 'n', 'loc', 'vendor', 'inspector', 'd', 'e', 'report_number', 'file_url'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const rand = Array.from(crypto.getRandomValues(new Uint8Array(6))).map((x) => x.toString(16).padStart(2, '0')).join('');
       const c = equipAddRow(body, today, rand);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const apErr = smallApprovedErr(body);
+      if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       // the filed report is really there (a link alone proves nothing)
       const at = await accessToken(env);
       const rel = decodeURIComponent(c.row.file_url.slice((SITE.odFileUrl + 'Documents/').length));
@@ -5902,6 +5912,7 @@ async function routineDbHandle(context) {
       if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
       const there = await g.json();
       if (!Array.isArray(there) || there.length) return jsonResp({ ok: false, error: 'already there: ' + (Array.isArray(there) ? there.map((r) => r.id).join(',') : '?') + ' (expiry_set updates a row)' }, 200, {});
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       const w = await fetch(url + '/rest/v1/equip_inspections', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(c.row), signal: tmo(SB_MS) });
       // 02/11/2026 (retro 28/10/2026 (b)): two requests at once both passed the check above; the unique index on the code
       // (equip_inspections_code_uq) refuses the second, answered like the check
@@ -5909,13 +5920,17 @@ async function routineDbHandle(context) {
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
-      return jsonResp({ ok: true, id: after[0].id, row: after[0] }, 200, {});
+      return jsonResp({ ok: true, id: after[0].id, table: 'equip_inspections', row: after[0] }, 200, {});
     }
     if (body.op === 'docs_add') {
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const rand = Array.from(crypto.getRandomValues(new Uint8Array(6))).map((x) => x.toString(16).padStart(2, '0')).join('');
       const c = docsAddRow(body, today, rand);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const apErr = smallApprovedErr(body);
+      if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       // the linked file or folder is really there (a link alone proves nothing)
       const at = await accessToken(env);
       const rel = decodeURIComponent(c.row.file_url.slice((SITE.odFileUrl + 'Documents/').length));
@@ -5926,11 +5941,12 @@ async function routineDbHandle(context) {
       if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
       const there = await g.json();
       if (!Array.isArray(there) || there.length) return jsonResp({ ok: false, error: 'already there: ' + (Array.isArray(there) ? there.map((r) => r.id).join(',') : '?') + ' (expiry_set updates a row)' }, 200, {});
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       const w = await fetch(url + '/rest/v1/docs', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(c.row), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
-      return jsonResp({ ok: true, id: after[0].id, row: after[0] }, 200, {});
+      return jsonResp({ ok: true, id: after[0].id, table: 'docs', row: after[0] }, 200, {});
     }
     // ctr_add, nm_add, ppe_add, tr_add, task_edit (11/12/2026): see smallBase. The order is fixed: the pure check (400),
     // then Michael's real "בצע" in owner_in (400), then the reads, then ONE write. A refusal writes nothing.

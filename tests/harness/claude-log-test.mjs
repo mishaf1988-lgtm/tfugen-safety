@@ -107,9 +107,9 @@ const NOW = '2026-11-01T23:10:00.000Z';
   check('the check sees writes made inside a helper: sign_now, ind_refile, ctr_extend, form_probe', ['sign_now', 'ind_refile', 'ctr_extend', 'form_probe'].every((op) => flagged[op]), flagged);
   // 11/12/2026: the five small database writes of the assistant are logged although they write no Microsoft 365 file or mail
   // (ctr and ppe have no audit trigger), so the detector, which looks for Graph writes, does not see them
-  const DB_ONLY = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit'];
-  check('every logged op is seen as a write by the check (the detector misses none of LOG_OPS), except the five database-only ops', Object.keys(LOG_OPS).filter((op) => DB_ONLY.indexOf(op) < 0).every((op) => flagged[op]), Object.keys(LOG_OPS).filter((op) => !flagged[op] && DB_ONLY.indexOf(op) < 0));
-  check('the five database-only ops are in LOG_OPS and really are database-only (no Graph call, no mail in their handlers)', DB_ONLY.every((op) => LOG_OPS[op] && !flagged[op]), DB_ONLY.filter((op) => !LOG_OPS[op] || flagged[op]));
+  const DB_ONLY = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add']; // equip_add and docs_add joined on 11/12/2026 (Michael: same gate and log)
+  check('every logged op is seen as a write by the check (the detector misses none of LOG_OPS), except the seven database-only ops', Object.keys(LOG_OPS).filter((op) => DB_ONLY.indexOf(op) < 0).every((op) => flagged[op]), Object.keys(LOG_OPS).filter((op) => !flagged[op] && DB_ONLY.indexOf(op) < 0));
+  check('the seven database-only ops are in LOG_OPS and really are database-only (no Graph call, no mail in their handlers)', DB_ONLY.every((op) => LOG_OPS[op] && !flagged[op]), DB_ONLY.filter((op) => !LOG_OPS[op] || flagged[op]));
   if (process.env.SHOW_FLAGGED) console.log(JSON.stringify(flagged, null, 1));
   check('every routine-db op that mails or writes in Microsoft 365 is in LOG_OPS or EXEMPT with a reason', missing.length === 0, missing);
   check('every EXEMPT op is a real op and has a reason', Object.keys(EXEMPT).every((op) => rdb.indexOf("body.op === '" + op + "'") >= 0 && String(EXEMPT[op]).length > 10 && !LOG_OPS[op]));
@@ -117,11 +117,13 @@ const NOW = '2026-11-01T23:10:00.000Z';
 { // 11/12/2026: the five small database writes of the assistant leave one line each, with the id and the table, never a no-op
   const L = (op, body) => logLine(Object.assign({ op, agent: 'routine-wa-assistant', why: 'Michael asked' }, body || {}), '2026-12-11T08:00:00Z');
   const done = (op, body, out) => answerRow(L(op, body), Object.assign({ op, agent: 'routine-wa-assistant' }, body || {}), out);
-  check('ctr_add, nm_add, ppe_add, tr_add and task_edit each leave a line in the Claude Log with the agent and why', ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit'].every((op) => { const r = L(op); return r && /routine-wa-assistant: Michael asked/.test(r[1]) && r[2] === LOG_OPS[op]; }));
+  check('ctr_add, nm_add, ppe_add, tr_add, task_edit, equip_add and docs_add each leave a line in the Claude Log with the agent and why', ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add'].every((op) => { const r = L(op); return r && /routine-wa-assistant: Michael asked/.test(r[1]) && r[2] === LOG_OPS[op]; }));
   const r1 = done('ctr_add', {}, { ok: true, id: 'abc123abc123', table: 'ctr' });
   check('ctr_add: the line names the new id and the table', r1 && /id: abc123abc123; table: ctr/.test(r1[3]), r1);
   const r2 = done('task_edit', { id: 't1' }, { ok: true, changed: true, id: 't1', table: 'tasks' });
   check('task_edit: the line names the task and the table', r2 && /id: t1; table: tasks/.test(r2[3]), r2);
+  const r3 = done('equip_add', {}, { ok: true, id: 'e1e1e1e1e1e1', table: 'equip_inspections' });
+  check('equip_add: the line names the new id and the table', r3 && /id: e1e1e1e1e1e1; table: equip_inspections/.test(r3[3]), r3);
   check('task_edit with nothing changed (changed:false) writes nothing, so it leaves no line', done('task_edit', { id: 't1' }, { ok: true, changed: false, id: 't1', table: 'tasks' }) === null);
 }
 { // retro 26/11/2026 (1): the works mails, the signature, the induction resend, the permit extension: details from the answer

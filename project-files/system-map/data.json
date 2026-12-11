@@ -1467,6 +1467,8 @@
     "del_ask",
     "dev_done",
     "dev_request",
+    "docs_add",
+    "equip_add",
     "expiry_set",
     "filing_prep",
     "hazard_choice",
