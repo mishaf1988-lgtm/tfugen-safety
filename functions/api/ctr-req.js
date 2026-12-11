@@ -1,0 +1,323 @@
+// Cloudflare Pages Function: the requester's link (11/12/2026, the plant shutdown of January 2027; DECISIONS 11/12/2026
+// "עצירת מפעל: קישור מזמין עבודה"). Michael: "I need to have them signed through whoever manages the project in the
+// plant, the one who orders the work ... I do not want to run after the orderer and the contractor, but they must be
+// registered and signed with all the papers and all the workers signed".
+//
+//   routine-db op ctr_req_link  Michael (through the assistant) gives a requester (the plant's project manager) a link of
+//                               his own: name, mobile, mail, until (its last day), ins (his contractors attach insurance),
+//                               ev / evn (the event: a slug and its name). The text comes back for Michael to forward.
+//   routine-db op ctr_req_off   a requester's link stops at once (a leak, a person who left).
+//   routine-db op ctr_batch     a list Michael gave the assistant (an Excel, a WhatsApp message): a request per row.
+//   GET  ?k=<token>             the requester's page: a form to register a contractor (company, contact, mobile, mail,
+//                               works, dates) and the list of his contractors with where each one stands.
+//   POST (form) op=add          checked on the server; a contractor request (ctr-link.js ctrLinkCreate, a temporary job,
+//                               the requester's ins) whose contractor's page opens filled with what the requester typed;
+//                               the link is shown with buttons that open the requester's own WhatsApp and mail.
+//
+// The token (ctr-req:v1, its own prefix) is the only gate, like /api/ctr-link; the requester must also still be in
+// server_state ctr_reqs and not turned off, so ctr_req_off closes a leaked link at once. The page shows only the
+// requester's own contractors. Posts are counted per address (guess_hit, REQ_POSTS_HOUR) and per requester per day
+// (REQ_DAY_ADDS). A company already registered for the same event is shown, not made twice.
+import { sbFrom, SITE, SB_LIVE, ipBucket } from '../_shared.js';
+import { makeLinkToken, readLinkToken } from '../_closelink.js';
+import { stateCas } from '../_cas.js';
+import { clean, page, dmy, ctrKey } from './works.js';
+import { ctrLinkCreate, makeCtrToken, ctrUrl, workLabel, ilDay, MOBILE_RE, EMAIL_RE, CTR_DAY_MAX_EVENT, FETCH_MS } from './ctr-link.js';
+import { CTR_STATE, CTR_WORKS, ctrLinkId, stateList, addDays } from '../_ctr.js';
+import { goUrl } from '../_golink.js';
+
+let SB = SB_LIVE;
+export const REQ_PREFIX = 'ctr-req:v1:';
+export const REQ_STATE = 'ctr_reqs';
+export const REQ_MAX = 40;            // requesters kept (the newest)
+export const REQ_DAY_ADDS = 30;       // contractors one requester registers in a day
+export const REQ_POSTS_HOUR = 30;
+export const BATCH_MAX = 80;
+export const REQ_UNTIL_MAX = 150;     // days ahead a requester's link may run
+export const REQ_ID_RE = /^q[0-9a-z]{6,16}$/;
+const MAX_BODY = 16 * 1024;
+const TZ_END = (ymd) => Date.parse(addDays(ymd, 1) + 'T00:00:00+02:00');   // the end of that day, Israel winter time
+
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function sbH(env, extra) { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; }
+const newNonce = () => Array.from(crypto.getRandomValues(new Uint8Array(12))).map((b) => b.toString(16).padStart(2, '0')).join('');
+const isDay = (s) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return false; const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; };
+export const normMobile = (s) => String(s || '').replace(/[\s.()-]/g, '');
+
+// ---- the requesters ----
+export function reqList(raw) {
+  let v = raw;
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
+  return Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && REQ_ID_RE.test(String(x.id || ''))) : [];
+}
+// Pure. b = the op body; today = YYYY-MM-DD (Israel). {v} or {error} (English: the assistant reads it).
+export const REQ_OP_FIELDS = ['op', 'agent', 'why', 'name', 'mobile', 'email', 'until', 'ins', 'ev', 'evn'];
+export function reqCheck(b, today) {
+  for (const k of Object.keys(b || {})) if (REQ_OP_FIELDS.indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  const name = clean(b.name, 60);
+  if (name.length < 2 || name.length > 60) return { error: 'name: 2 to 60 characters' };
+  const mobile = normMobile(b.mobile);
+  if (!MOBILE_RE.test(mobile)) return { error: 'mobile: an Israeli mobile number (05XXXXXXXX)' };
+  const email = String(b.email == null ? '' : b.email).trim();
+  if (email && !EMAIL_RE.test(email)) return { error: 'email not valid' };
+  const until = String(b.until || '');
+  if (!isDay(until)) return { error: 'until (YYYY-MM-DD) is required: the last day the link works' };
+  if (until < today) return { error: 'until is in the past' };
+  if (until > addDays(today, REQ_UNTIL_MAX)) return { error: 'until is more than ' + REQ_UNTIL_MAX + ' days ahead' };
+  if (b.ins !== true && b.ins !== false) return { error: 'ins must be true or false (do his contractors attach insurance)' };
+  const ev = String(b.ev || '');
+  if (!/^[a-z0-9-]{2,24}$/.test(ev)) return { error: 'ev: a short slug, e.g. stop-2027-01' };
+  const evn = clean(b.evn, 40);
+  if (evn.length > 40) return { error: 'evn too long' };
+  return { v: { name, mobile, email: email || null, until, ins: b.ins, ev, evn } };
+}
+export function makeReqToken(env, id, ttlDays, nowMs) { return makeLinkToken(env, REQ_PREFIX, id, ttlDays, nowMs); }
+export async function readReqToken(env, tok, nowMs) {
+  const r = await readLinkToken(env, REQ_PREFIX, String(tok || '').slice(0, 300), nowMs);
+  if (r.error) return r;
+  return REQ_ID_RE.test(r.id) ? r : { error: 'bad' };
+}
+export const reqUrl = (tok) => goUrl(SITE.appUrl, 'req', tok);
+// The text Michael forwards to the requester (keyboard characters only, people-text.md).
+export function reqText(v, url) {
+  return '\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05de\u05d6\u05de\u05d9\u05df \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 ' + v.name + (v.evn ? ' (' + v.evn + ')' : '') + ', \u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(v.until) + ':\n' + url + '\n'
+    + '\u05d1\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e8\u05d5\u05e9\u05de\u05d9\u05dd \u05db\u05dc \u05e7\u05d1\u05dc\u05df \u05e9\u05de\u05d2\u05d9\u05e2 \u05dc\u05e2\u05d1\u05d5\u05d3: \u05e9\u05dd \u05d4\u05d7\u05d1\u05e8\u05d4, \u05d0\u05d9\u05e9 \u05e7\u05e9\u05e8, \u05e0\u05d9\u05d9\u05d3, \u05de\u05d9\u05d9\u05dc, \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d5\u05d4\u05ea\u05d0\u05e8\u05d9\u05db\u05d9\u05dd. \u05de\u05d9\u05d3 \u05de\u05e7\u05d1\u05dc\u05d9\u05dd \u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e7\u05d1\u05dc\u05df. '
+    + '\u05d4\u05e7\u05d1\u05dc\u05df \u05de\u05de\u05dc\u05d0 \u05e4\u05e8\u05d8\u05d9\u05dd, \u05de\u05e6\u05e8\u05e3 \u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05e4\u05d9 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea, \u05d5\u05db\u05dc \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05dc\u05d5 \u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea. \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e8\u05d5\u05d0\u05d9\u05dd \u05d2\u05dd \u05de\u05d4 \u05db\u05dc \u05e7\u05d1\u05dc\u05df \u05db\u05d1\u05e8 \u05d4\u05e9\u05dc\u05d9\u05dd.';
+}
+export async function reqCreate(env, url, h, v, nowMs) {
+  const id = 'q' + nowMs.toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(3))).map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (!REQ_ID_RE.test(id)) return { error: 'id' };
+  const ttl = (TZ_END(v.until) - nowMs) / 86400000;
+  if (!(ttl > 0)) return { error: 'until is in the past' };
+  const tok = await makeReqToken(env, id, ttl, nowMs);
+  if (!tok) return { error: 'links not configured (TRUSTEE_NOTIFY_SECRET)' };
+  const entry = { id, name: v.name, mobile: v.mobile, email: v.email, until: v.until, ins: v.ins, ev: v.ev, evn: v.evn || '', created_at: new Date(nowMs).toISOString() };
+  const w = await stateCas(url, h, REQ_STATE, (cur) => ({ value: JSON.stringify([entry].concat(reqList(cur).filter((x) => x.id !== id)).slice(0, REQ_MAX)) }), () => AbortSignal.timeout(FETCH_MS));
+  if (!w.written) return { error: 'state write failed' };
+  const link = reqUrl(tok);
+  return { ok: true, id, url: link, until: v.until, text: reqText(v, link) };
+}
+export async function reqOff(env, url, h, id, why, nowMs) {
+  if (!REQ_ID_RE.test(String(id || ''))) return { ok: false, error: 'bad id' };
+  let found = false;
+  const w = await stateCas(url, h, REQ_STATE, (cur) => {
+    const list = reqList(cur);
+    const i = list.findIndex((x) => x.id === id);
+    if (i < 0) return { write: false };
+    found = true;
+    list[i] = Object.assign({}, list[i], { off: new Date(nowMs).toISOString(), off_why: clean(why, 200) });
+    return { value: JSON.stringify(list) };
+  }, () => AbortSignal.timeout(FETCH_MS));
+  if (!found) return { ok: false, error: 'no such requester' };
+  return w.written ? { ok: true, id, off: true } : { ok: false, error: 'state write failed' };
+}
+
+// ---- one contractor (the requester's form, or a row of a list) ----
+// Pure. f = {company, contact, mobile, email, works: [], ds, de}; need = 'both' (the requester's form: he is asked for
+// both) or 'one' (a list: a mobile or a mail at least). {v, extra} or {errors: [Hebrew sentences]}.
+export function addCheck(f, today, need) {
+  const errors = [];
+  const company = clean(f.company, 80);
+  if (company.length < 2 || company.length > 80) errors.push('\u05d7\u05e1\u05e8 \u05e9\u05dd \u05d4\u05d7\u05d1\u05e8\u05d4 \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df.');
+  const contact = clean(f.contact, 60);
+  if (need === 'both' && (contact.length < 2 || contact.length > 60)) errors.push('\u05d7\u05e1\u05e8 \u05e9\u05dd \u05d0\u05d9\u05e9 \u05d4\u05e7\u05e9\u05e8 \u05d0\u05e6\u05dc \u05d4\u05e7\u05d1\u05dc\u05df.');
+  const mobile = normMobile(f.mobile), email = String(f.email == null ? '' : f.email).trim();
+  if ((need === 'both' || mobile) && !MOBILE_RE.test(mobile)) errors.push('\u05de\u05e1\u05e4\u05e8 \u05d4\u05e0\u05d9\u05d9\u05d3 \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df (\u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05d9\u05d5\u05ea 05 \u05d5\u05e2\u05d5\u05d3 8 \u05e1\u05e4\u05e8\u05d5\u05ea).');
+  if ((need === 'both' || email) && !EMAIL_RE.test(email)) errors.push('\u05db\u05ea\u05d5\u05d1\u05ea \u05d4\u05de\u05d9\u05d9\u05dc \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df \u05dc\u05d0 \u05ea\u05e7\u05d9\u05e0\u05d4.');
+  if (need !== 'both' && !mobile && !email) errors.push('\u05d7\u05e1\u05e8 \u05e0\u05d9\u05d9\u05d3 \u05d0\u05d5 \u05de\u05d9\u05d9\u05dc \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df.');
+  const works = Array.isArray(f.works) ? f.works.map(String) : [];
+  if (works.some((k) => CTR_WORKS.indexOf(k) < 0)) errors.push('\u05e1\u05d5\u05d2 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05dc\u05d0 \u05de\u05d5\u05db\u05e8.');
+  const ds = String(f.ds || ''), de = String(f.de || '');
+  if (!isDay(ds) || !isDay(de)) errors.push('\u05d7\u05e1\u05e8\u05d9\u05dd \u05ea\u05d0\u05e8\u05d9\u05db\u05d9 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 (\u05d4\u05ea\u05d7\u05dc\u05d4 \u05d5\u05e1\u05d9\u05d5\u05dd).');
+  else if (de < ds) errors.push('\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e1\u05d9\u05d5\u05dd \u05dc\u05e4\u05e0\u05d9 \u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05d4\u05ea\u05d7\u05dc\u05d4.');
+  else if (de < today) errors.push('\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e1\u05d9\u05d5\u05dd \u05db\u05d1\u05e8 \u05e2\u05d1\u05e8.');
+  else if (ds > addDays(today, 366) || de > addDays(ds, 366)) errors.push('\u05d4\u05ea\u05d0\u05e8\u05d9\u05db\u05d9\u05dd \u05e8\u05d7\u05d5\u05e7\u05d9\u05dd \u05de\u05d3\u05d9.');
+  if (errors.length) return { errors };
+  return { v: { kind: 'temp', ds, de, company }, extra: { contact: contact.length >= 2 ? contact : '', mobile, email, works: Array.from(new Set(works)) } };
+}
+// An open request of the same company for the same event (not closed): the one to show instead of making another.
+const OPEN = ['sent', 'filled', 'rejecting', 'approved'];
+export function sameOpen(list, ev, company) {
+  const k = ctrKey(company);
+  return (list || []).find((e) => e.ev === ev && OPEN.indexOf(e.status) >= 0 && ctrKey(e.company) === k) || null;
+}
+// The contractor's link again, from the request (its own expiry). null = expired.
+export async function linkOf(env, e, nowMs) {
+  const ttl = (Date.parse(e.exp || '') - nowMs) / 86400000;
+  if (!(ttl > 0)) return null;
+  const tok = await makeCtrToken(env, ctrLinkId(e.id, e.kind, e.ins, e.ds, e.de), ttl, nowMs);
+  return tok ? ctrUrl(tok) : null;
+}
+// The message the requester sends the contractor himself (his own WhatsApp or mail; keyboard characters only).
+export function inviteText(e, url) {
+  return '\u05e9\u05dc\u05d5\u05dd' + (e.contact ? ' ' + e.contact : '') + ', \u05d6\u05d4 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc ' + e.company + ' \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1' + SITE.company
+    + ' (' + dmy(e.ds) + ' \u05e2\u05d3 ' + dmy(e.de) + '). \u05e6\u05e8\u05d9\u05da \u05dc\u05de\u05dc\u05d0 \u05e4\u05e8\u05d8\u05d9\u05dd \u05d5\u05dc\u05e6\u05e8\u05e3 \u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05e4\u05d9 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea. \u05db\u05dc \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05d9\u05d9\u05db\u05e0\u05e1\u05d5 \u05dc\u05de\u05e4\u05e2\u05dc \u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1\u05d0\u05d5\u05ea\u05d5 \u05e7\u05d9\u05e9\u05d5\u05e8, \u05dc\u05e4\u05e0\u05d9 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4. '
+    + '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: ' + url;
+}
+export const STATUS_L = { sent: '\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05de\u05d9\u05dc\u05d0', rejecting: '\u05d4\u05d5\u05d7\u05d6\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df', filled: '\u05de\u05d9\u05dc\u05d0, \u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05de\u05de\u05d5\u05e0\u05d4', approved: '\u05de\u05d0\u05d5\u05e9\u05e8', closed: '\u05d1\u05d5\u05d8\u05dc' };
+export const waLink = (mobile, text) => 'https://wa.me/' + normMobile(mobile).replace(/^\+?972/, '').replace(/^0/, '972') + '?text=' + encodeURIComponent(text);
+export const mailLink = (email, subject, text) => 'mailto:' + encodeURIComponent(email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text);
+
+// ---- the list op (routine-db ctr_batch) ----
+export const BATCH_FIELDS = ['op', 'agent', 'why', 'rows', 'ins', 'ev', 'evn', 'req'];
+export const ROW_FIELDS = ['company', 'contact', 'mobile', 'email', 'works', 'ds', 'de'];
+export function batchCheck(b, today) {
+  for (const k of Object.keys(b || {})) if (BATCH_FIELDS.indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (!Array.isArray(b.rows) || !b.rows.length) return { error: 'rows: a list of contractors' };
+  if (b.rows.length > BATCH_MAX) return { error: 'at most ' + BATCH_MAX + ' rows at once' };
+  if (b.ins !== true && b.ins !== false) return { error: 'ins must be true or false' };
+  if (!/^[a-z0-9-]{2,24}$/.test(String(b.ev || ''))) return { error: 'ev: a short slug, e.g. stop-2027-01' };
+  if (b.req != null && !REQ_ID_RE.test(String(b.req))) return { error: 'req: a requester id from ctr_reqs' };
+  const ok = [], bad = [];
+  b.rows.forEach((r, i) => {
+    const extraKey = Object.keys(r || {}).find((k) => ROW_FIELDS.indexOf(k) < 0);
+    if (extraKey) { bad.push({ i, company: clean(r && r.company, 80), error: 'field not allowed: ' + extraKey }); return; }
+    const c = addCheck(r || {}, today, 'one');
+    if (c.errors) bad.push({ i, company: clean(r && r.company, 80), error: c.errors.join(' ') });
+    else ok.push({ i, v: Object.assign(c.v, { ins: b.ins }), extra: c.extra });
+  });
+  return { ok, bad, ev: String(b.ev), evn: clean(b.evn, 40).slice(0, 40), req: b.req || null };
+}
+// Makes the requests of a checked list, one after another (each its own state write). url/h = routine-db's.
+export async function batchCreate(env, url, h, c, nowMs) {
+  const rr = await globalThis.fetch(url + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + REQ_STATE + ')', { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
+  if (!rr.ok) return { ok: false, error: 'state read ' + rr.status };
+  const rows = await rr.json();
+  const val = (k) => { const x = (rows || []).find((y) => y.key === k); return x ? x.value : null; };
+  const links = stateList(val(CTR_STATE));
+  let rname = '';
+  if (c.req) {
+    const q = reqList(val(REQ_STATE)).find((x) => x.id === c.req);
+    if (!q) return { ok: false, error: 'no such requester' };
+    rname = q.name;
+  }
+  const made = [], exists = [], failed = [];
+  for (const x of c.ok) {
+    const e = sameOpen(links, c.ev, x.v.company);
+    if (e) { exists.push({ i: x.i, company: e.company, id: e.id, status: e.status, url: e.status === 'sent' ? await linkOf(env, e, nowMs) : null }); continue; }
+    const r = await ctrLinkCreate(env, url, h, x.v, nowMs + made.length, Object.assign({}, x.extra, { req: c.req, rname, ev: c.ev, evn: c.evn, src: 'list' }), CTR_DAY_MAX_EVENT);
+    if (r.error) { failed.push({ i: x.i, company: x.v.company, error: r.error }); if (/max \d+ contractor links a day/.test(r.error)) break; continue; }
+    made.push({ i: x.i, company: x.v.company, id: r.id, url: r.url, exp: r.exp, mobile: x.extra.mobile || null, email: x.extra.email || null });
+    links.unshift({ id: r.id, ev: c.ev, status: 'sent', company: x.v.company });
+  }
+  return { ok: true, made, exists, bad: c.bad, failed, instructions_missing: false };
+}
+
+// ---- the page ----
+async function readStates(env) {
+  const r = await fetch(SB + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + REQ_STATE + ')', { headers: sbH(env), signal: AbortSignal.timeout(FETCH_MS) });
+  if (!r.ok) throw new Error('state ' + r.status);
+  const rows = await r.json();
+  const val = (k) => { const x = (rows || []).find((y) => y.key === k); return x ? x.value : null; };
+  return { links: stateList(val(CTR_STATE)), reqs: reqList(val(REQ_STATE)) };
+}
+const errPage = (msg, status) => page('\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05e4\u05ea\u05d5\u05d7', '<p>' + esc(msg) + '</p>', 'err', status || 400);
+const GONE = '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d7\u05d3\u05e9 \u05de\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea.';
+// The requester behind a token, or an error page. today = Israel's day.
+async function who(env, tok, nowMs) {
+  const t = await readReqToken(env, tok, nowMs);
+  if (t.error) return { err: errPage(GONE, 403) };
+  const st = await readStates(env);
+  const q = st.reqs.find((x) => x.id === t.id);
+  if (!q || q.off || String(q.until || '') < ilDay(nowMs)) return { err: errPage(GONE, 410) };
+  return { q, st };
+}
+const workBoxes = (on) => CTR_WORKS.map((k) => '<label class="ck"><input type="checkbox" name="works" value="' + k + '"' + (on && on.indexOf(k) >= 0 ? ' checked' : '') + '>' + esc(workLabel(k)) + '</label>').join('');
+const CSS = '<style>.rq{border:1px solid #d1d5db;border-radius:10px;padding:8px 10px;margin:8px 0;background:#fafafa}.rq b{display:block}.st{font-size:14px;color:#374151}'
+  + '.lk{word-break:break-all;direction:ltr;text-align:left;font-size:13px}.bt{display:inline-block;margin:6px 6px 0 0;padding:8px 12px;border-radius:8px;background:#15803d;color:#fff;text-decoration:none}.bt.m{background:#1e3a8a}</style>';
+async function rowHtml(env, e, nowMs) {
+  const st = STATUS_L[e.status] || e.status || '';
+  let h = '<div class="rq"><b>' + esc(e.company || '') + '</b><div class="st">' + esc(dmy(e.ds)) + ' \u05e2\u05d3 ' + esc(dmy(e.de)) + ' | ' + esc(st)
+    + (e.workers ? ' | ' + esc(String(e.workers)) + ' \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05d7\u05ea\u05de\u05d5' : '') + '</div>';
+  if (e.status === 'sent') {
+    const url = await linkOf(env, e, nowMs);
+    if (url) h += sendButtons(e, url);
+    else h += '<div class="st">\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df \u05e4\u05d2. \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d9\u05db\u05d9\u05df \u05d7\u05d3\u05e9.</div>';
+  }
+  return h + '</div>';
+}
+function sendButtons(e, url) {
+  const text = inviteText(e, url), subject = '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1' + SITE.company + ': ' + (e.company || '');
+  return '<div class="lk"><a href="' + esc(url) + '">' + esc(url) + '</a></div>'
+    + (e.mobile ? '<a class="bt" href="' + esc(waLink(e.mobile, text)) + '">\u05e9\u05dc\u05d9\u05d7\u05d4 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4</a>' : '')
+    + (e.email ? '<a class="bt m" href="' + esc(mailLink(e.email, subject, text)) + '">\u05e9\u05dc\u05d9\u05d7\u05d4 \u05d1\u05de\u05d9\u05d9\u05dc</a>' : '');
+}
+export function formHtml(q, tok) {
+  const inp = (n, l, type, extra) => '<label for="' + n + '">' + esc(l) + '</label><input type="' + (type || 'text') + '" id="' + n + '" name="' + n + '"' + (extra || '') + ' required>';
+  return '<form method="POST" action="/api/ctr-req"><input type="hidden" name="k" value="' + esc(tok) + '"><input type="hidden" name="op" value="add">'
+    + '<div class="sec"><b>\u05e8\u05d9\u05e9\u05d5\u05dd \u05e7\u05d1\u05dc\u05df</b>'
+    + inp('company', '\u05e9\u05dd \u05d4\u05d7\u05d1\u05e8\u05d4 \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df', 'text', ' maxlength="80"')
+    + inp('contact', '\u05d0\u05d9\u05e9 \u05d4\u05e7\u05e9\u05e8 \u05d0\u05e6\u05dc \u05d4\u05e7\u05d1\u05dc\u05df', 'text', ' maxlength="60"')
+    + inp('mobile', '\u05d4\u05e0\u05d9\u05d9\u05d3 \u05e9\u05dc \u05d0\u05d9\u05e9 \u05d4\u05e7\u05e9\u05e8', 'tel', ' maxlength="15" dir="ltr" inputmode="tel"')
+    + inp('email', '\u05d4\u05de\u05d9\u05d9\u05dc \u05e9\u05dc \u05d0\u05d9\u05e9 \u05d4\u05e7\u05e9\u05e8', 'email', ' maxlength="100" dir="ltr"')
+    + '<label>\u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05e9\u05d4\u05d5\u05d0 \u05d9\u05d1\u05e6\u05e2 (\u05d0\u05e4\u05e9\u05e8 \u05db\u05de\u05d4)</label>' + workBoxes(null)
+    + inp('ds', '\u05d4\u05d9\u05d5\u05dd \u05d4\u05e8\u05d0\u05e9\u05d5\u05df \u05e9\u05dc \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4', 'date', ' dir="ltr"') + inp('de', '\u05d4\u05d9\u05d5\u05dd \u05d4\u05d0\u05d7\u05e8\u05d5\u05df \u05e9\u05dc \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4', 'date', ' dir="ltr"')
+    + '</div><button type="submit" class="btn g">\u05e8\u05d9\u05e9\u05d5\u05dd \u05d5\u05e7\u05d1\u05dc\u05ea \u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e7\u05d1\u05dc\u05df</button></form>';
+}
+async function showPage(env, tok, nowMs) {
+  const w = await who(env, tok, nowMs);
+  if (w.err) return w.err;
+  const q = w.q, mine = w.st.links.filter((e) => e.req === q.id);
+  let list = '';
+  for (const e of mine) list += await rowHtml(env, e, nowMs);
+  const inner = CSS + '<p>\u05e9\u05dc\u05d5\u05dd ' + esc(q.name) + '. \u05db\u05d0\u05df \u05e8\u05d5\u05e9\u05de\u05d9\u05dd \u05db\u05dc \u05e7\u05d1\u05dc\u05df \u05e9\u05de\u05d2\u05d9\u05e2 \u05dc\u05e2\u05d1\u05d5\u05d3' + (q.evn ? ' \u05d1' + esc(q.evn) : '') + '. \u05d4\u05e7\u05d1\u05dc\u05df \u05de\u05e7\u05d1\u05dc \u05e7\u05d9\u05e9\u05d5\u05e8, \u05de\u05de\u05dc\u05d0 \u05e4\u05e8\u05d8\u05d9\u05dd, \u05de\u05e6\u05e8\u05e3 \u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05e4\u05d9 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea, \u05d5\u05db\u05dc \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05dc\u05d5 \u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05dc\u05e4\u05e0\u05d9 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05dc\u05de\u05e4\u05e2\u05dc.</p>'
+    + formHtml(q, tok)
+    + '<div class="sec"><b>\u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e9\u05e8\u05e9\u05de\u05ea (' + mine.length + ')</b>' + (list || '<p class="st">\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e8\u05e9\u05dd \u05e7\u05d1\u05dc\u05df.</p>') + '</div>';
+  return page('\u05e8\u05d9\u05e9\u05d5\u05dd \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd' + (q.evn ? ': ' + q.evn : ''), inner, '', 200);
+}
+async function guessCount(env, request) {
+  const ip = ipBucket(request.headers.get('cf-connecting-ip') || request.headers.get('x-real-ip'));
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ctrreq|' + ip)));
+  const key = 'guess:ctrreq:' + Array.from(d.slice(0, 8)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  try {
+    const r = await fetch(SB + '/rest/v1/rpc/guess_hit', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json' }), body: JSON.stringify({ p_key: key, p_window_s: 3600 }), signal: AbortSignal.timeout(FETCH_MS) });
+    const n = r.ok ? await r.json() : 0;
+    return typeof n === 'number' ? n : 0;
+  } catch (e) { return 0; }
+}
+const backBtn = (nonce) => '<p><button type="button" id="bk" class="btn p">\u05d7\u05d6\u05e8\u05d4 \u05dc\u05d8\u05d5\u05e4\u05e1</button></p><script nonce="' + nonce + '">document.getElementById("bk").addEventListener("click",function(){history.back();});</script>';
+async function add(env, request, nowMs) {
+  const ct = request.headers.get('content-type') || '';
+  if (!/application\/x-www-form-urlencoded|multipart\/form-data/i.test(ct)) return errPage('\u05d4\u05d8\u05d5\u05e4\u05e1 \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05db\u05e8\u05d0\u05d5\u05d9. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05de\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8.', 415);
+  const len = Number(request.headers.get('content-length') || 0);
+  if (!len) return errPage('\u05d4\u05d8\u05d5\u05e4\u05e1 \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05db\u05e8\u05d0\u05d5\u05d9. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05de\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8.', 411);
+  if (len > MAX_BODY) return errPage('\u05d4\u05d8\u05d5\u05e4\u05e1 \u05d2\u05d3\u05d5\u05dc \u05de\u05d3\u05d9.', 413);
+  let form; try { form = await request.formData(); } catch (e) { return errPage('\u05d4\u05d8\u05d5\u05e4\u05e1 \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05db\u05e8\u05d0\u05d5\u05d9. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1.', 400); }
+  const tok = String(form.get('k') || '');
+  if ((await guessCount(env, request)) > REQ_POSTS_HOUR) return errPage('\u05d9\u05d5\u05ea\u05e8 \u05de\u05d3\u05d9 \u05e0\u05d9\u05e1\u05d9\u05d5\u05e0\u05d5\u05ea. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05e9\u05e2\u05d4.', 429);
+  const w = await who(env, tok, nowMs);
+  if (w.err) return w.err;
+  const q = w.q, today = ilDay(nowMs);
+  if (w.st.links.filter((e) => e.req === q.id && ilDay(Date.parse(e.created_at) || 0) === today).length >= REQ_DAY_ADDS) return errPage('\u05d0\u05e4\u05e9\u05e8 \u05dc\u05e8\u05e9\u05d5\u05dd \u05e2\u05d3 ' + REQ_DAY_ADDS + ' \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05d1\u05d9\u05d5\u05dd. \u05de\u05d7\u05e8 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05de\u05e9\u05d9\u05da.', 429);
+  const f = { works: form.getAll('works').map(String).slice(0, 20) };
+  for (const k of ['company', 'contact', 'mobile', 'email', 'ds', 'de']) f[k] = form.get(k) == null ? '' : String(form.get(k)).slice(0, 200);
+  const c = addCheck(f, today, 'both');
+  const nonce = newNonce();
+  if (c.errors) return page('\u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e9\u05dc\u05d9\u05dd', '<ul>' + c.errors.map((e) => '<li>' + esc(e) + '</li>').join('') + '</ul>' + backBtn(nonce), 'err', 400, nonce);
+  const back = '<p><a class="btn p" href="' + esc(reqUrl(tok)) + '">\u05d7\u05d6\u05e8\u05d4 \u05dc\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd</a></p>';
+  const dup = sameOpen(w.st.links, q.ev, c.v.company);
+  if (dup) {
+    const mineDup = dup.req === q.id;
+    return page('\u05d4\u05e7\u05d1\u05dc\u05df \u05db\u05d1\u05e8 \u05e8\u05e9\u05d5\u05dd', CSS + '<p>' + esc(dup.company) + ' \u05db\u05d1\u05e8 \u05e8\u05e9\u05d5\u05dd' + (mineDup ? '' : ' (\u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05d6\u05de\u05d9\u05df \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d0\u05d7\u05e8)') + '. ' + esc(STATUS_L[dup.status] || '') + '.</p>'
+      + (mineDup && dup.status === 'sent' ? await rowHtml(env, dup, nowMs) : '') + back, 'ok', 200);
+  }
+  const r = await ctrLinkCreate(env, SB, sbH(env, { 'Content-Type': 'application/json' }), Object.assign(c.v, { ins: q.ins }), nowMs,
+    Object.assign({}, c.extra, { req: q.id, rname: q.name, ev: q.ev, evn: q.evn, src: 'req' }), CTR_DAY_MAX_EVENT);
+  if (r.error) return errPage('\u05d4\u05e8\u05d9\u05e9\u05d5\u05dd \u05dc\u05d0 \u05d4\u05e6\u05dc\u05d9\u05d7 (\u05ea\u05e7\u05dc\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea). \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05db\u05de\u05d4 \u05d3\u05e7\u05d5\u05ea.', 503);
+  const e = Object.assign({ id: r.id, company: c.v.company, ds: c.v.ds, de: c.v.de }, c.extra);
+  return page('\u05d4\u05e7\u05d1\u05dc\u05df \u05e0\u05e8\u05e9\u05dd', CSS + '<p>' + esc(c.v.company) + ' \u05e0\u05e8\u05e9\u05dd. \u05d6\u05d4 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05d5. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05e9\u05dc\u05d5\u05d7 \u05dc\u05d5 \u05d0\u05d5\u05ea\u05d5 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d1\u05db\u05e4\u05ea\u05d5\u05e8:</p>' + sendButtons(e, r.url) + back, 'ok', 200);
+}
+
+export async function onRequest(context) {
+  SB = sbFrom(context.env);
+  const { request, env } = context;
+  const nowMs = Date.now();
+  try {
+    if (!env.SUPABASE_SERVICE_ROLE_KEY) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
+    if (request.method === 'GET') return await showPage(env, new URL(request.url).searchParams.get('k') || '', nowMs);
+    if (request.method !== 'POST') return errPage('\u05e4\u05e2\u05d5\u05dc\u05d4 \u05dc\u05d0 \u05e0\u05ea\u05de\u05db\u05ea.', 405);
+    return await add(env, request, nowMs);
+  } catch (e) {
+    return errPage('\u05ea\u05e7\u05dc\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.', 503);
+  }
+}

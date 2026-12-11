@@ -16,7 +16,7 @@ export const CTR_PREFIX = 'ctr-link:v1:';
 export const CTR_TTL_DAYS = 14;
 export const CTR_WORKER_DAYS = 365;      // a permanent contractor: the new-worker link lasts the year of the approval
 export const CTR_STATE = 'ctr_links';    // server_state: the requests, newest first
-export const CTR_STATE_MAX = 200;
+export const CTR_STATE_MAX = 400;   // 11/12/2026: 200 -> 400 for the shutdown (security review: open requests are never pushed out)
 export const CTR_INSTR = 'ctr_instructions'; // server_state: the text of form 146.03, set by Michael
 export const CTR_KIND_L = { perm: '\u05e7\u05d1\u05dc\u05df \u05e7\u05d1\u05d5\u05e2, \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05e0\u05ea\u05d9', temp: '\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea' };
 export const CTR_S_SENT = 'sent', CTR_S_FILLED = 'filled';
@@ -145,9 +145,20 @@ export function stateList(raw) {
   if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
   return Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && RID_RE.test(String(x.id || ''))) : [];
 }
-export function stateAdd(raw, entry) {
-  const list = stateList(raw).filter((x) => x.id !== entry.id);
-  return [entry].concat(list).slice(0, CTR_STATE_MAX);
+// 11/12/2026 (security review of the requester link): a full list pushes out only what is finished (closed, a link that
+// ran out unfilled, an approval whose job or year ended), oldest first; an open request is never pushed out, so a flood
+// from a leaked requester link cannot make real contractors' links answer "cancelled". Full of open ones = null (refuse).
+export function stateDone(x, nowMs) {
+  if (!x || x.status === 'closed') return true;
+  if (x.status === CTR_S_SENT) return Date.parse(x.exp || '') < nowMs;
+  if (x.status === CTR_S_APPROVED) { const end = String(x.until || x.de || ''); return /^\d{4}-\d{2}-\d{2}$/.test(end) && jobEndMs(end) < nowMs; }
+  return false;
+}
+export function stateAdd(raw, entry, nowMs) {
+  const list = [entry].concat(stateList(raw).filter((x) => x.id !== entry.id));
+  const now = nowMs || Date.now();
+  for (let i = list.length - 1; list.length > CTR_STATE_MAX && i > 0; i--) if (stateDone(list[i], now)) list.splice(i, 1);
+  return list.length > CTR_STATE_MAX ? null : list;
 }
 // Patch one entry; when = the status it must have now (else {error:'state'}); {error:'missing'} when it is not there.
 // when may also be a function(entry, i.e. its row) -> true when the patch may go.
