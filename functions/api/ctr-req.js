@@ -24,7 +24,7 @@ import { stateCas } from '../_cas.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { metaPost, waOneLine, ownerWa } from '../_wa.js';
 import { clean, page, dmy, ctrKey } from './works.js';
-import { ctrLinkCreate, makeCtrToken, ctrUrl, workLabel, ilDay, MOBILE_RE, EMAIL_RE, CTR_DAY_MAX_EVENT, FETCH_MS } from './ctr-link.js';
+import { onRequest as ctrLinkRequest, ctrLinkCreate, makeCtrToken, ctrUrl, workLabel, ilDay, MOBILE_RE, EMAIL_RE, CTR_DAY_MAX_EVENT, FETCH_MS } from './ctr-link.js';
 import { CTR_STATE, CTR_WORKS, ctrLinkId, stateList, statePatch, addDays } from '../_ctr.js';
 import { goUrl } from '../_golink.js';
 
@@ -347,8 +347,8 @@ export const remindSubject = (e, kind) => (kind === 'first' ? '\u05d0\u05d9\u05e
 // The mail: the approved lines, and the site's own signature block in place of the plain sign-off line (every mail
 // to a person outside carries SITE.signature, server-mail-format-test).
 export function remindHtml(lines, url) {
-  return '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:15px;line-height:1.6">' + lines.filter((l) => l !== REMIND_FROM).map((l) => l.indexOf('\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: ') === 0
-    ? '<p>\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: <a href="' + esc(url) + '">' + esc(url) + '</a></p>' : '<p>' + esc(l) + '</p>').join('') + SITE.signature + '</div>';
+  return '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:15px;line-height:1.6">' + lines.filter((l) => l !== REMIND_FROM).map((l) => l.indexOf(url) >= 0
+    ? '<p>' + esc(l.replace(url, '')) + '<a href="' + esc(url) + '">' + esc(url) + '</a></p>' : '<p>' + esc(l) + '</p>').join('') + SITE.signature + '</div>';
 }
 const isWeekend = (nowMs) => { const d = new Date(nowMs).toLocaleDateString('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' }); return d === 'Fri' || d === 'Sat'; };
 // Pure. What each waiting request of an event needs today: [{e, kind}]. today = YYYY-MM-DD.
@@ -380,7 +380,7 @@ async function sendOne(env, url, h, od, x, nowMs, deps) {
   if (!link) return { skip: 'expired' };
   const lines = remindText(x.e, link, x.kind);
   let err = null;
-  try { await deps.sendMailTo(od.token, [x.e.email], [], remindSubject(x.e, x.kind), remindHtml(lines, link), []); } catch (e) { err = String((e && e.message) || e).slice(0, 120); }
+  err = (await mailOut(deps, od, x.e.email, remindSubject(x.e, x.kind), remindHtml(lines, link))) || null;
   const at = new Date(nowMs).toISOString();
   const patch = err ? (/ErrorInvalidRecipients|invalid recipient/i.test(err) ? { mail_bad: err } : { mail_err: err }) : (x.kind === 'first' ? { inv_at: at, rem_n: 0 } : { rem_at: at, rem_n: (Number(x.e.rem_n) || 0) + 1 });
   await stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, x.e.id, patch, (e) => WAITING.indexOf(e.status) >= 0); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
@@ -443,7 +443,7 @@ export async function remindTick(env, nowMs, deps, only) {
   const all = stateList(rows && rows[0] && rows[0].value);
   let due = remindDue(all, ilDay(nowMs));
   if (only) due = due.filter((x) => x.e.id === only);
-  if (!due.length) return { sent: 0, mode };
+  if (!due.length && only) return { sent: 0, mode };
   const d = deps || remindDeps;
   const od = await d.accessToken(env);
   if (mode === 'test') due = due.filter((x) => String(x.e.email).toLowerCase() === String(od.email || '').toLowerCase());
@@ -470,7 +470,98 @@ export async function remindTick(env, nowMs, deps, only) {
       if (w.ok) out.wa = (out.wa || 0) + 1; else out.wa_err = (out.wa_err || 0) + 1;
     }
   }
+  // 11/12/2026: the requester's mail, in the daily run only (not right after a registration)
+  if (!only) out.req = await reqDigest(env, url, h, od, d, mode, nowMs).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
   return out;
+}
+
+// ---- the requester's mail (11/12/2026, Michael approved the wording in the questionnaire, directly) ----
+// Every two days (not on Friday or Saturday), to a requester with a valid mail whose contractors are not all done: how
+// many are complete, who has not finished, and his own link. Same switch as the contractor's mails (test = only to
+// Michael's own mailbox). One mail per requester, its day kept in ctr_reqs (rm_at).
+export const REQ_MAIL_DAYS = 2;
+export function reqDigestText(q, mine, url) {
+  const done = mine.filter((e) => e.status === 'approved').length;
+  const open = mine.filter((e) => WAITING.indexOf(e.status) >= 0).map((e) => plainName(e.company)).filter(Boolean);
+  return ['\u05e9\u05dc\u05d5\u05dd ' + plainName(q.name) + ',', '\u05de\u05e6\u05d1 \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e9\u05dc\u05da \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ' + done + ' \u05e9\u05dc\u05de\u05d9\u05dd \u05de\u05ea\u05d5\u05da ' + mine.length + '.',
+    '\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d4\u05e9\u05dc\u05d9\u05de\u05d5: ' + open.slice(0, 30).join(', ') + (open.length > 30 ? ' \u05d5\u05e2\u05d5\u05d3 ' + (open.length - 30) : '') + '.',
+    '\u05e7\u05d1\u05dc\u05df \u05e9\u05dc\u05d0 \u05d4\u05e9\u05dc\u05d9\u05dd \u05dc\u05d0 \u05d9\u05e7\u05d1\u05dc \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.', '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da, \u05e9\u05dd \u05e8\u05d5\u05d0\u05d9\u05dd \u05de\u05d4 \u05d7\u05e1\u05e8 \u05dc\u05db\u05dc \u05d0\u05d7\u05d3: ' + url, REMIND_FROM];
+}
+// Pure. [{q, mine}] whose mail is due today.
+export function reqDigestDue(reqs, links, today) {
+  const out = [];
+  for (const q of reqs || []) {
+    if (!q || q.off || String(q.until || '') < today || !EMAIL_RE.test(String(q.email || ''))) continue;
+    if (q.rm_at && String(q.rm_at).slice(0, 10) > addDays(today, -REQ_MAIL_DAYS)) continue;
+    const mine = (links || []).filter((e) => e && e.req === q.id && e.status !== 'closed');
+    if (mine.some((e) => WAITING.indexOf(e.status) >= 0)) out.push({ q, mine });
+  }
+  return out;
+}
+async function reqDigest(env, url, h, od, d, mode, nowMs) {
+  const rr = await globalThis.fetch(url + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + REQ_STATE + ')', { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
+  if (!rr.ok) return { error: 'state ' + rr.status };
+  const rows = await rr.json();
+  const val = (k) => { const x = (rows || []).find((y) => y.key === k); return x ? x.value : null; };
+  let due = reqDigestDue(reqList(val(REQ_STATE)), stateList(val(CTR_STATE)), ilDay(nowMs));
+  if (mode === 'test') due = due.filter((x) => String(x.q.email).toLowerCase() === String(od.email || '').toLowerCase());
+  const out = { sent: 0, err: 0 };
+  for (const x of due.slice(0, REQ_MAX)) {
+    const ttl = (TZ_END(x.q.until) - nowMs) / 86400000;
+    const tok = ttl > 0 ? await makeReqToken(env, x.q.id, ttl, nowMs) : null;
+    if (!tok) continue;
+    const link = reqUrl(tok), lines = reqDigestText(x.q, x.mine, link);
+    const err = await mailOut(d, od, x.q.email, '\u05de\u05e6\u05d1 \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e9\u05dc\u05da \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc', remindHtml(lines, link));
+    if (err) { out.err++; continue; }
+    out.sent++;
+    await stateCas(url, h, REQ_STATE, (cur) => { const l = reqList(cur); const i = l.findIndex((y) => y.id === x.q.id); if (i < 0) return { write: false }; l[i] = Object.assign({}, l[i], { rm_at: new Date(nowMs).toISOString() }); return { value: JSON.stringify(l) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+  }
+  return out;
+}
+// The one place a mail leaves this file (graph-writes-test counts it). '' = sent, else the error.
+async function mailOut(d, od, to, subject, html) {
+  try { await d.sendMailTo(od.token, [to], [], subject, html, []); return ''; } catch (e) { return String((e && e.message) || e).slice(0, 120) || 'error'; }
+}
+
+// ---- the live check from inside the server (11/12/2026, Michael: "you need to run the tests yourself") ----
+// The pages answer only from Israel, so a cloud session cannot open them. routine-db op ctr_probe {id}: with a requester
+// of a test event (ev test-...), the server opens his page, registers a trial contractor with his own mobile and mail
+// (the first mail goes out to him while the switch is test), opens that contractor's page and the event's picture, and
+// says what each step returned. Never on a real event.
+export async function ctrProbe(env, id, nowMs) {
+  SB = sbFrom(env);
+  const st = await readStates(env);
+  const q = st.reqs.find((x) => x.id === id);
+  if (!q) return { ok: false, error: 'no such requester' };
+  if (!/^test-/.test(String(q.ev || '')) || q.off) return { ok: false, error: 'only a requester of a test event (ev test-...), not turned off' };
+  const steps = [], add = (step, ok, detail) => steps.push({ step, ok: !!ok, detail: detail || null });
+  const tok = await makeReqToken(env, id, 1, nowMs);
+  const g = await onRequest({ request: new Request(SITE.appUrl + '/api/ctr-req?k=' + encodeURIComponent(tok)), env });
+  const gh = await g.text();
+  add('requester page', g.status === 200 && /name="company"/.test(gh), 'status ' + g.status);
+  const today = ilDay(nowMs), ds = addDays(today, 3) <= q.until ? addDays(today, 3) : q.until;
+  const company = '\u05e0\u05d9\u05e1\u05d9\u05d5\u05df \u05d1\u05d3\u05d9\u05e7\u05d4 ' + new Date(nowMs).toISOString().slice(11, 16).replace(':', '');
+  const p = new URLSearchParams();
+  p.set('k', tok); p.set('op', 'add'); p.set('company', company); p.set('contact', plainName(q.name) || '\u05e0\u05d9\u05e1\u05d9\u05d5\u05df');
+  p.set('mobile', q.mobile || ''); p.set('email', q.email || ''); p.set('ds', ds); p.set('de', ds); p.append('works', 'hgt');
+  const body = p.toString();
+  const r = await onRequest({ request: new Request(SITE.appUrl + '/api/ctr-req', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(body.length) }, body }), env });
+  const rh = await r.text();
+  const m = /href="([^"]*\/go\/ctr\/[^"]+)"/.exec(rh);
+  add('register a contractor', r.status === 200 && !!m, 'status ' + r.status);
+  if (m) {
+    const ctok = decodeURIComponent(m[1].replace(/&amp;/g, '&').split('/go/ctr/')[1]);
+    const c = await ctrLinkRequest({ request: new Request(SITE.appUrl + '/api/ctr-link?k=' + encodeURIComponent(ctok)), env });
+    const ch = await c.text();
+    add('contractor page, filled', c.status === 200 && ch.indexOf('value="' + esc(normMobile(q.mobile)) + '"') >= 0, 'status ' + c.status);
+  }
+  const bt = await makeBoardToken(env, q.ev, nowMs);
+  const b = await onRequest({ request: new Request(SITE.appUrl + '/api/ctr-req?b=' + encodeURIComponent(bt)), env });
+  const bh = await b.text();
+  add('daily picture page', b.status === 200 && bh.indexOf(esc(company)) >= 0, 'status ' + b.status);
+  const after = (await readStates(env)).links.find((e) => e.req === id && e.company === company);
+  add('first mail (switch ' + (await readMode(SB, sbH(env)).catch(() => '?')) + ')', !!(after && after.inv_at), after ? (after.inv_at || after.mail_err || after.mail_bad || 'not sent') : 'no request');
+  return { ok: steps.every((s) => s.ok), company, steps };
 }
 export function remindModeCheck(b) {
   for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'mode'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
