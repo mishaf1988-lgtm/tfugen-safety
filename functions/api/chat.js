@@ -18,7 +18,8 @@ import { domainLine } from '../_domains.js';
 import { WAITING_KEY, todayBuild, waitingClose } from '../_today.js';
 import { PROMISE_KEY, promiseDone } from '../_wa.js';
 import { stateCas } from '../_cas.js';
-import { MEET_SEATS, MEET_Q_MAX, MEET_AUDIO_MAX, MEET_ACT_ANSWER, MEET_PII_ANSWER, MEET_FAIL_ANSWER, meetBrief, meetRoute, meetIsAction, meetPii, meetPrompt, meetGateFacts, meetAnswer } from '../_meet.js';
+import { MEET_SEATS, MEET_Q_MAX, MEET_AUDIO_MAX, MEET_ACT_ANSWER, MEET_PII_ANSWER, MEET_FAIL_ANSWER, meetBrief, meetRoute, meetIsAction, meetPii, meetPrompt, meetGateFacts, meetAnswer, meetLivePrompt, MEET_LIVE_MIN, MEET_LIVE_DAILY } from '../_meet.js';
+import { liveToken } from '../_live.js';
 import { geminiAskCall, geminiJson, geminiGate } from '../_geminiask.js';
 import { transcribe, sttKind } from '../_stt.js';
 
@@ -181,6 +182,9 @@ export async function onRequest(context) {
   // READ ONLY: a request to act is answered with "on WhatsApp, with bitzua" and never reaches the model; nothing is written
   // except one trail row (event meet_ask, not a chat line). The facts and the question pass the Gemini gate first.
   if (u.searchParams.get('meet') === 'ask') return meetAsk(env, url, h, cors, request);
+  // ?meet=live (11/12/2026): one live spoken talk. Returns an ephemeral Gemini Live token (one session, 10 minutes, locked to the meeting's
+  // system text with the gated facts). The key stays here. At most MEET_LIVE_DAILY in 24 hours; each is one notifications_log row (meet_live).
+  if (u.searchParams.get('meet') === 'live') return meetLive(env, url, h, cors);
   // ?act=1 {id, state}: a tap on a line of the "today" tab. It only RECORDS: the line (or the open promise) is closed, nothing is sent, deleted
   // or written anywhere else; an approval-kind line is refused (the chat opens instead). Logged as event today_act (not a chat line), so there is a trail.
   if (u.searchParams.get('act') === '1') {
@@ -314,4 +318,28 @@ export async function meetAsk(env, url, h, cors, request) {
   const o = r && r.text ? geminiJson(r.text) : null;
   const a = o ? meetAnswer(o.answer) : null;
   return a ? done('answer', a) : done('fail', MEET_FAIL_ANSWER);
+}
+
+// One live talk (11/12/2026). Read only by construction: the model gets no tools, only the facts that passed the gate.
+export async function meetLive(env, url, h, cors) {
+  const since = new Date(Date.now() - 86400000).toISOString();
+  const cr = await fetch(url + '/rest/v1/notifications_log?select=id&event_type=eq.meet_live&channel=eq.chat&ts=gte.' + encodeURIComponent(since), { headers: { ...h, Prefer: 'count=exact', Range: '0-0' }, signal: tmo(SB_TIMEOUT_MS) }).catch(() => null);
+  const used = cr && cr.ok ? Number(String(cr.headers.get('content-range') || '').split('/')[1]) : NaN;
+  if (!Number.isFinite(used)) return jsonResp({ ok: false, error: 'count failed' }, 200, cors);
+  if (used >= MEET_LIVE_DAILY) return jsonResp({ ok: false, error: 'daily', max: MEET_LIVE_DAILY }, 200, cors);
+  let names = null;
+  try { const er = await fetch(url + '/rest/v1/emp?select=n,dep', { headers: h, signal: tmo(SB_TIMEOUT_MS) }); const j = er.ok ? await er.json().catch(() => null) : null; names = Array.isArray(j) ? empNamesRows(j) : null; if (names && !names.length) names = null; } catch (e) { names = null; }
+  if (!names) return jsonResp({ ok: false, error: 'names' }, 200, cors);
+  const gate = (t) => geminiGate(t, '', names, scrubPii) || meetPii(t, names);
+  let b; try { b = await meetBrief(Object.assign({}, env, { SUPABASE_URL: url }), new Date()); } catch (e) { return jsonResp({ ok: false, error: 'read failed' }, 200, cors); }
+  // the trail row goes FIRST, so every token is counted by the cap (security review 11/12/2026); a failed write = no token
+  const lid = 'ml' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const lw = await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_TIMEOUT_MS),
+    body: JSON.stringify([{ id: lid, user_email: 'server', ts: new Date().toISOString(), event_type: 'meet_live', channel: 'chat', payload: { title: 'meet live start', life_min: MEET_LIVE_MIN } }]) }).catch(() => null);
+  if (!lw || !lw.ok) return jsonResp({ ok: false, error: 'log' }, 200, cors);
+  const t = await liveToken(env, meetLivePrompt(meetGateFacts(b.facts, gate), b.day), MEET_LIVE_MIN);
+  if (t.error) await fetch(url + '/rest/v1/notifications_log?id=eq.' + lid, { method: 'PATCH', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_TIMEOUT_MS),
+    body: JSON.stringify({ channel: 'chat_error', payload: { title: 'meet live error', error: String(t.error).slice(0, 100) } }) }).catch(() => null);
+  if (t.error) return jsonResp({ ok: false, error: 'token' }, 200, cors);
+  return jsonResp({ ok: true, token: t.token, ws: t.ws, model: t.model, life_min: t.life_min, expires: t.expires }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }

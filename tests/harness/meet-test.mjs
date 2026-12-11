@@ -69,6 +69,7 @@ let gem = [], logged = [], writes = [], users = { 'other.t': { id: 'u2', email: 
 const realFetch = globalThis.fetch;
 const json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
 let empBad = false;
+let live = [], liveUsed = 0, liveCountBad = false, liveLogBad = false;
 let gemAnswer = { answer: 'אושר קבלן אחד — ושניים מחכים.' };
 globalThis.fetch = async (u, init) => {
   const url = String(u), m = (init && init.method) || 'GET';
@@ -81,7 +82,10 @@ globalThis.fetch = async (u, init) => {
   if (url.startsWith(SB + '/rest/v1/ctr')) return json(raw.ctr);
   if (url.startsWith(SB + '/rest/v1/ptw')) return json(raw.ptw);
   if (url.startsWith(SB + '/rest/v1/emp')) return empBad === 'empty' ? json([]) : empBad ? new Response('{"cut', { status: 200 }) : json([{ n: 'ישראל ישראלי', dep: 'אחזקה' }]);
-  if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'POST') { logged.push(JSON.parse(init.body)[0]); return new Response('', { status: 201 }); }
+  if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'GET') return liveCountBad ? new Response('x', { status: 500 }) : new Response('[]', { status: 200, headers: { 'content-range': '0-0/' + liveUsed } });
+  if (/\/v1beta\/auth_tokens$/.test(url)) { live.push({ body: JSON.parse(init.body), key: init.headers['x-goog-api-key'] }); return json({ name: 'auth_tokens/T1' }); }
+  if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'PATCH') return new Response('', { status: 204 });
+  if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'POST') { if (liveLogBad && /meet_live/.test(init.body)) return new Response('', { status: 500 }); logged.push(JSON.parse(init.body)[0]); return new Response('', { status: 201 }); }
   if (/generativelanguage\.googleapis\.com/.test(url)) { gem.push(JSON.parse(init.body)); return json({ candidates: [{ content: { parts: [{ text: JSON.stringify(gemAnswer) }] } }] }); }
   return json({ error: 'unexpected ' + url }, 599);
 };
@@ -139,6 +143,41 @@ check('a facts line with a mail, a health word or a phone is dropped whole befor
 store.agent_log = JSON.stringify(raw.log); store.ctr_links = JSON.stringify(raw.links);
 r = await onRequest({ request: new Request('https://app.test/api/chat?meet=ask', { method: 'POST', headers: { 'Content-Type': 'audio/webm', 'Content-Length': String(3 * 1024 * 1024), Authorization: 'Bearer ' + ADM }, body: new Uint8Array(10) }), env: ENV });
 check('a recording said to be over 2MB: 400 before it is read', r.status === 400);
+// ?meet=live (11/12/2026): the live talk. An ephemeral token locked to the gated facts; the key never leaves.
+{
+  logged.length = 0;
+  let r = await call('/api/chat?meet=live', 'POST', ADM);
+  const sys = live.length ? live[0].body.bidiGenerateContentSetup.systemInstruction.parts[0].text : '';
+  check('live: a token, the websocket, the model and 10 minutes come back', r.j.ok && r.j.token === 'auth_tokens/T1' && /BidiGenerateContentConstrained$/.test(r.j.ws) && r.j.model && r.j.life_min === 10, r.j);
+  check('live: the key went to Google in the header only, and is not in the answer', live.length === 1 && live[0].key === 'g' && !JSON.stringify(r.j).includes('"g"'));
+  check('live: the token is single-use and locked to the model and the meeting text', live[0].body.uses === 1 && /^models\//.test(live[0].body.bidiGenerateContentSetup.model) && /FACTS>>>$/.test(sys));
+  check('live: the facts, the act answer and the terms are in the instructions', /קישורי קבלנים/.test(sys) && sys.includes(MEET_ACT_ANSWER) && /היתרי עבודה/.test(sys) && /ISO 45001/.test(sys), sys.slice(-400));
+  check('live: one trail row meet_live, with no text', logged.length === 1 && logged[0].event_type === 'meet_live' && logged[0].channel === 'chat' && !('text' in logged[0].payload), logged);
+  store.agent_log = JSON.stringify(raw.log.concat([{ agent: 'mail-triage', at: H(1), ok: true, line: 'מייל מ israel @ tapugan.co.il על הסוכרתי' }]));
+  store.ctr_links = JSON.stringify(raw.links.concat([{ ev: 'stop-2027-01', status: 'sent', company: 'חשמל 05 4123 4567' }]));
+  r = await call('/api/chat?meet=live', 'POST', ADM);
+  const sys2 = live[1].body.bidiGenerateContentSetup.systemInstruction.parts[0].text;
+  check('live: a facts line with a mail, a health word or a phone is dropped before the instructions', r.j.ok && !/tapugan|סוכרתי|4123/.test(sys2) && /קישורי קבלנים/.test(sys2));
+  store.agent_log = JSON.stringify(raw.log); store.ctr_links = JSON.stringify(raw.links);
+  const n = live.length;
+  r = await call('/api/chat?meet=live', 'POST', ADM1);
+  check('live without the second factor: 401, no token', r.s === 401 && live.length === n, r);
+  r = await call('/api/chat?meet=live', 'POST', 'other.t');
+  check('live by another user: refused, no token', (r.s === 401 || r.s === 403) && live.length === n, r);
+  liveUsed = 12;
+  r = await call('/api/chat?meet=live', 'POST', ADM);
+  check('live: 12 talks in 24 hours = refused, no token', r.j.ok === false && r.j.error === 'daily' && live.length === n, r.j);
+  liveUsed = 0; liveCountBad = true;
+  r = await call('/api/chat?meet=live', 'POST', ADM);
+  check('live: the count could not be read = refused, no token', r.j.ok === false && live.length === n, r.j);
+  liveCountBad = false; liveLogBad = true;
+  r = await call('/api/chat?meet=live', 'POST', ADM);
+  check('live: the trail row could not be written = no token (every token is counted)', r.j.ok === false && r.j.error === 'log' && live.length === n, r.j);
+  liveLogBad = false; empBad = true;
+  r = await call('/api/chat?meet=live', 'POST', ADM);
+  check('live: the employee list not read whole = no token', r.j.ok === false && live.length === n, r.j);
+  empBad = false;
+}
 // 07:00: kept once a day
 let p = await meetPrepare(ENV, NOW);
 check('prepare: builds and keeps today\'s brief', p.kept === true && writes.join() === MEET_KEY && JSON.parse(store[MEET_KEY]).day === '2026-12-11', p);
@@ -152,12 +191,14 @@ globalThis.fetch = realFetch;
 (async () => {
   const html = CHAT_PAGE.replace('__PLAYER__', 'window.tapSay=function(o){window.__said=(window.__said||[]).concat([o.req(0).init.body]);if(!window.__slow)setTimeout(function(){o.onEnd()},30);return{stop:function(){}}}')
     .replace('__SITE__', JSON.stringify({ supabaseUrl: 'https://sb.test', supabaseKey: 'k', loginDomain: 'x.test' }));
-  const br = await pw.chromium.launch(), pg = await br.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const br = await pw.chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] }), pg = await br.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const seats = [['chair', 'העוזר', 'מנהל הישיבה', '🤖', 'בוקר טוב מיכאל. סביב השולחן שלושה.'], ['docs', 'תוקף ומסמכים', 'תוקף, תיוק, ציות', '📄', 'אצלי פריט אחד שהתוקף שלו עבר.'],
     ['ctr', 'קבלנים והיתרים', 'קבלנים, היתרים, עצירת ינואר', '👷', 'עד עצירת ינואר נשארו 31 ימים.'], ['mail', 'מיילים וספקים', 'מיילים, ספקים', '✉️', 'נסרקו 41 מיילים.']].map((x) => ({ k: x[0], name: x[1], role: x[2], icon: x[3], open: x[4] }));
-  const asks = [];
+  const asks = [], liveReq = [];
+  let liveAns = { ok: true, token: 'auth_tokens/T', ws: 'wss://live.test/ws', model: 'gemini-3.8-live', life_min: 10 };
   await pg.route(/\/api\/chat(\?|$)/, (rt) => { const u = rt.request().url();
     if (/meet=1/.test(u)) return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, day: '2026-12-11', seats }) });
+    if (/meet=live/.test(u)) { liveReq.push(rt.request().headers().authorization || ''); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(liveAns) }); }
     if (/meet=ask/.test(u)) { asks.push({ seat: rt.request().headers()['x-seat'] || null, type: rt.request().headers()['content-type'] }); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, kind: 'answer', heard: 'מה עם הקבלנים?', seat: 'ctr', answer: 'שניים מחכים לאישור שלך.' }) }); }
     if (/today=1/.test(u)) return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, wait: [], waitTotal: 0, agents: [], next: [] }) });
     return rt.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, rows: [] }) }); });
@@ -165,6 +206,7 @@ globalThis.fetch = realFetch;
   await pg.addInitScript(() => {
     localStorage.setItem('chat_sess', JSON.stringify({ a: 't', r: 'r', x: Date.now() + 3600e3 }));
     // a fake microphone: getUserMedia and MediaRecorder that give a small webm
+    window.__realGum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [{ stop() {} }] });
     window.MediaRecorder = function () { const me = this; me.state = 'inactive'; me.mimeType = 'audio/webm;codecs=opus';
       me.start = () => { me.state = 'recording'; }; me.stop = () => { me.state = 'inactive'; me.ondataavailable({ data: new Blob([new Uint8Array([0x1A, 0x45, 0xDF, 0xA3, 1, 2, 3])], { type: 'audio/webm' }) }); me.onstop(); }; };
@@ -210,6 +252,40 @@ globalThis.fetch = realFetch;
   await pg.click('#mts');
   await pg.waitForFunction(() => !document.querySelector('#mg .tile.think') && document.querySelector('#mtq').value === '', null, { timeout: 5000 });
   check('a typed question goes as JSON to the same seat route, and the box clears', asks.length === before + 1 && /^application\/json/.test(asks[asks.length - 1].type), asks);
+  // 11/12/2026: the live talk, with a fake Live websocket and Chromium's fake microphone
+  await pg.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = window.__realGum; window.__ws = [];
+    window.WebSocket = function (url) { const me = this; me.url = url; me.sent = []; me.readyState = 0; window.__ws.push(me);
+      me.send = (x) => { const m = JSON.parse(x); me.sent.push(m); if (m.setup) setTimeout(() => me.onmessage({ data: new Blob([JSON.stringify({ setupComplete: {} })]) }), 5); };
+      me.close = () => { me.closed = true; me.readyState = 3; };
+      me.push = (o) => me.onmessage({ data: JSON.stringify(o) });
+      setTimeout(() => { me.readyState = 1; me.onopen && me.onopen(); }, 5); };
+  });
+  check('live: the button is in the meeting bar', await pg.$eval('#mb #mlive', (e) => e.offsetParent !== null && /שיחה חיה/.test(e.textContent)));
+  await pg.click('#mlive');
+  await pg.waitForFunction(() => window.__ws.length && window.__ws[0].sent.filter((m) => m.realtimeInput && m.realtimeInput.audio).length >= 2, null, { timeout: 8000 });
+  const w = await pg.evaluate(() => { const s = window.__ws[0].sent; return { url: window.__ws[0].url, first: s[0], hello: s.some((m) => m.realtimeInput && m.realtimeInput.text), audio: s.filter((m) => m.realtimeInput && m.realtimeInput.audio)[0].realtimeInput.audio.mimeType, st: document.querySelector('#mst').textContent, mic: document.querySelector('#mic').disabled }; });
+  check('live: the server token, the token in the url, setup first with the model', liveReq.length === 1 && /^Bearer /.test(liveReq[0]) && w.url === 'wss://live.test/ws?access_token=auth_tokens%2FT' && w.first.setup && w.first.setup.model === 'models/gemini-3.8-live', w);
+  check('live: a greeting kicks off, then the mic streams 16kHz PCM without a tap', w.hello && w.audio === 'audio/pcm;rate=16000' && w.mic === true, w);
+  check('live: the Google warning is on the screen', /Google/.test(w.st) && /שמות עובדים/.test(w.st), w.st);
+  await pg.evaluate(() => { const b = new Int16Array(24000); for (let i = 0; i < b.length; i++) b[i] = Math.round(Math.sin(i / 8) * 8000); let s = ''; const u = new Uint8Array(b.buffer); for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+    window.__ws[0].push({ serverContent: { inputTranscription: { text: 'מה עם הקבלנים' } } });
+    window.__ws[0].push({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: btoa(s) } }] }, outputTranscription: { text: 'שלושה קבלנים אישרו.' } } }); });
+  const t1 = await pg.evaluate(() => ({ p: document.querySelector('#mg .tile[data-k="chair"] p').textContent, talk: document.querySelector('#mg .tile[data-k="chair"]').classList.contains('talk') }));
+  check('live: the answer plays, and its words show in the chair tile', t1.talk && t1.p === 'שלושה קבלנים אישרו.', t1);
+  await pg.evaluate(() => window.__ws[0].push({ serverContent: { interrupted: true } }));
+  check('live: speaking over it cuts the sound at once', await pg.$eval('#mg .tile[data-k="chair"]', (e) => !e.classList.contains('talk')));
+  await pg.click('#mlive');
+  const end = await pg.evaluate(() => ({ closed: !!window.__ws[0].closed, b: document.querySelector('#mlive').textContent, mic: document.querySelector('#mic').disabled }));
+  check('live: a second tap ends it, closes the socket and gives the mic back', end.closed && /שיחה חיה/.test(end.b) && !end.mic, end);
+  liveAns = { ok: false, error: 'daily' };
+  await pg.click('#mlive');
+  await pg.waitForFunction(() => /מכסת/.test(document.querySelector('#mst').textContent), null, { timeout: 5000 });
+  check('live: over the daily limit, a clear line and no socket', (await pg.evaluate(() => window.__ws.length)) === 1 && !(await pg.$eval('#mlive', (e) => e.classList.contains('on'))));
+  await pg.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error('NotAllowed')); });
+  await pg.click('#mlive');
+  await pg.waitForFunction(() => /Safari/.test(document.querySelector('#mst').textContent), null, { timeout: 5000 });
+  check('live: a blocked mic says to open it in Safari or from the home screen', /מסך הבית/.test(await pg.$eval('#mst', (e) => e.textContent)));
   await br.close();
   console.log('meet-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
