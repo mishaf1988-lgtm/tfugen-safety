@@ -54,3 +54,7 @@ description: How to connect an outside service (Cloudflare, Supabase management,
 ## הגדרה אצל Meta בלי גישה ללוח שלה (07/11/2026, אישור מסירה בוואטסאפ)
 
 - לפני דף טלפון "הפעל מנוי ב-Meta": לבדוק אם השרת כבר מקבל את מה שצריך. סטטוסים (sent, delivered, failed) מגיעים לאותו webhook של `messages`; הוכחה במסד: `server_state.wa_status_last` נכתב שניות אחרי `wa_meta_out` (`select key, value, updated_at from server_state where key in ('wa_status_last','wa_meta_out')`). כך נחסך דף טלפון ומשימה בכרום שלא היו נחוצים.
+
+## websocket מהענן (11/12/2026, ניסוי Gemini Live)
+
+- הפרוקסי של שיחת הענן לא מעביר websocket (`/root/.ccr/README.md`, "Not supported through the proxy"). שירות שעובד רק ב-websocket (Gemini Live) נבדק מתוך השרת של Cloudflare: `fetch(url_https, { headers: { Upgrade: 'websocket' } })` ואז `res.webSocket.accept()`. כך עשה `liveRun` ב-`functions/_live.js`, דרך פעולה זמנית ב-`routine-db` (`live_probe`, ROUTINE_KEY). לא לבזבז ניסיון על `ws` או Python מהקונטיינר.
