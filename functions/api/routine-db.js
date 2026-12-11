@@ -261,7 +261,7 @@ import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, w
 import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
 import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
-import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, OCR_CROSS_OK, OCR_AUTO_DAYS, ocrCross, ocrCrossLine, ocrMark, TTS_MODELS, aiTts } from '../_ocr.js';
+import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, OCR_CROSS_OK, OCR_ANGLE_NOTE, OCR_AUTO_DAYS, ocrCross, ocrCrossLine, ocrMark, TTS_MODELS, aiTts } from '../_ocr.js';
 import { stateCas } from '../_cas.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow } from '../_claudelog.js';
@@ -5229,9 +5229,10 @@ async function routineDbHandle(context) {
       const url = G + enc(OD_ROOT + OD_OCR_DIR + '/' + c.files[0].txt) + ':/content';
       const o = await fetch(url, { headers: gh, signal: tmo(GRAPH_MS) });
       if (!o.ok) return jsonResp({ ok: false, error: o.status === 404 ? 'no txt for this PDF: run ocr_txt first' : 'read ' + o.status }, 200, {});
-      const first = (await o.text()).replace(/^(\[[^\n]*\]\n+)+/, (h) => (h.split('\n').every((l) => !l.trim() || l.indexOf(OCR_UNVERIFIED) === 0 || l.indexOf(OCR_CROSS_OK) === 0) ? '' : h)).trim();
+      const first = (await o.text()).replace(/^(\[[^\n]*\]\n+)+/, (h) => (h.split('\n').every((l) => !l.trim() || l.indexOf(OCR_UNVERIFIED) === 0 || l.indexOf(OCR_CROSS_OK) === 0 || l.indexOf(OCR_ANGLE_NOTE) === 0) ? '' : h)).trim();
       const x = ocrCross(first, second);
-      const text = (x.ok ? ocrCrossLine(x.matched) : ocrMark(x.reason) + '\n' + OCR_CROSS_OK + ': \u05dc\u05d0 \u05ea\u05d5\u05d0\u05dd]') + '\n' + first;
+      const note = x.angle ? OCR_ANGLE_NOTE + ': \u05d0\u05e3 \u05de\u05e0\u05d5\u05e2 \u05dc\u05d0 \u05de\u05d4\u05d9\u05de\u05df \u05d1\u05d4\u05dd, \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e2\u05d9\u05df]\n' : '';
+      const text = (x.ok ? ocrCrossLine(x.matched, x.total) : ocrMark(x.reason) + '\n' + OCR_CROSS_OK + ': \u05dc\u05d0 \u05ea\u05d5\u05d0\u05dd]') + '\n' + note + first;
       const up = await fetch(url + '?@microsoft.graph.conflictBehavior=replace', { method: 'PUT', headers: { Authorization: 'Bearer ' + at.token, 'Content-Type': 'text/plain; charset=utf-8' }, signal: tmo(GRAPH_MS), body: text });
       return jsonResp({ ok: up.ok, verified: x.ok, matched: x.matched, missing: x.missing.length, angle: !!x.angle, txt: OD_OCR_DIR + '/' + c.files[0].txt, error: up.ok ? undefined : 'write ' + up.status }, 200, {});
     }

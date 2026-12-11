@@ -215,29 +215,40 @@ export function ocrMark(reason) { return OCR_UNVERIFIED + ': ' + reason + '. \u0
 export const OCR_CROSS_OK = '[\u05e0\u05d1\u05d3\u05e7 \u05d1\u05e9\u05e0\u05d9 \u05de\u05e0\u05d5\u05e2\u05d9\u05dd';
 export const OCR_CROSS_MIN = 2;
 const ocrDigits = (s) => String(s).replace(/\D/g, '');
+// 11/12/2026 (measured on the 9 scans of 10/12/2026: every one was "unverified", 5 of them falsely): URLs are dropped, an O or o next
+// to a digit is a zero, "80 150" is 80150, and a number inside a longer one (5+ digits, one digit more or less) is the same number.
+export const OCR_CROSS_RATIO = 0.6;
+export const OCR_ANGLE_NOTE = '[\u05e1\u05d9\u05de\u05df < \u05d0\u05d5 >';
 function ocrCrossItems(text) {
-  const body = String(text || '').split('\n').filter((l) => !/^--- .* ---$/.test(l.trim()) && l.indexOf(OCR_UNVERIFIED) !== 0 && l.indexOf(OCR_CROSS_OK) !== 0).join('\n');
+  let body = String(text || '').split('\n').filter((l) => !/^--- .* ---$/.test(l.trim()) && l.indexOf(OCR_UNVERIFIED) !== 0 && l.indexOf(OCR_CROSS_OK) !== 0 && l.indexOf(OCR_ANGLE_NOTE) !== 0).join('\n');
+  body = body.replace(/(?:https?:\/\/|www\.)\S+/gi, ' ');
+  for (let k = 0; k < 3; k++) body = body.replace(/(\d)[Oo]|[Oo](\d)/g, (m, a, b) => (a !== undefined ? a + '0' : '0' + b));
+  for (let k = 0; k < 3; k++) body = body.replace(/(\d) (\d{3})(?!\d)/g, '$1$2');
   const dates = ocrDates(body).map((d) => { const p = d.split('/'); return p[0] + '/' + p[1] + '/' + p[2].slice(-2); });
   const nums = (body.replace(OCR_DATE_RE, ' ').match(/\d[\d.,]*\d|\d/g) || []).map(ocrDigits).filter((n) => n.length >= 3);
   return { body, dates, nums };
 }
+// linear: vs = every 5+ digit number of the second text with its first or last digit cut (so the longer one is found by a lookup)
+const ocrNumHas = (set, vs, n) => set.has(n) || (n.length >= 5 && (vs.has(n) || set.has(n.slice(1)) && n.length > 5 || set.has(n.slice(0, -1)) && n.length > 5));
 export function ocrCross(first, second) {
   const a = ocrCrossItems(first), b = ocrCrossItems(second);
-  if (!b.body.trim()) return { ok: false, matched: 0, missing: [], reason: '\u05d4\u05de\u05e0\u05d5\u05e2 \u05d4\u05e9\u05e0\u05d9 \u05dc\u05d0 \u05e7\u05e8\u05d0 \u05d8\u05e7\u05e1\u05d8' };
-  const bd = new Set(b.dates), bn = new Set(b.nums);
+  if (!b.body.trim()) return { ok: false, matched: 0, missing: [], total: 0, reason: '\u05d4\u05de\u05e0\u05d5\u05e2 \u05d4\u05e9\u05e0\u05d9 \u05dc\u05d0 \u05e7\u05e8\u05d0 \u05d8\u05e7\u05e1\u05d8' };
+  const bd = new Set(b.dates), bn = new Set(b.nums), bv = new Set();
+  bn.forEach((m) => { if (m.length >= 5) { bv.add(m.slice(1)); bv.add(m.slice(0, -1)); } });
   const missing = [], seen = new Set(); let matched = 0;
   a.dates.concat(a.nums).forEach((x) => {
     const isDate = x.indexOf('/') >= 0; if (seen.has(x)) return; seen.add(x);
-    if (isDate ? bd.has(x) : bn.has(x)) matched++; else missing.push(x);
+    if (isDate ? bd.has(x) : ocrNumHas(bn, bv, x)) matched++; else missing.push(x);
   });
-  const angle = /[<>]\s*\d|\d\s*[<>]/.test(a.body) || /[<>]\s*\d|\d\s*[<>]/.test(b.body);
-  const reasons = [];
-  if (missing.length) reasons.push('\u05de\u05e1\u05e4\u05e8 \u05d0\u05d5 \u05ea\u05d0\u05e8\u05d9\u05da \u05e9\u05d9\u05e9 \u05d1\u05de\u05e0\u05d5\u05e2 \u05d4\u05e8\u05d0\u05e9\u05d5\u05df \u05d5\u05d0\u05d9\u05df \u05d1\u05e9\u05e0\u05d9: ' + missing.slice(0, 5).join(', ') + (missing.length > 5 ? ' (+' + (missing.length - 5) + ')' : ''));
-  else if (matched < OCR_CROSS_MIN) reasons.push('\u05de\u05e2\u05d8 \u05de\u05d3\u05d9 \u05e4\u05e8\u05d8\u05d9\u05dd \u05dc\u05d4\u05e9\u05d5\u05d5\u05d0\u05d4 \u05d1\u05d9\u05df \u05e9\u05e0\u05d9 \u05d4\u05de\u05e0\u05d5\u05e2\u05d9\u05dd (' + matched + ')');
-  if (angle) reasons.push('\u05e1\u05d9\u05de\u05e0\u05d9 < \u05d0\u05d5 > \u05d1\u05d8\u05e7\u05e1\u05d8, \u05d0\u05e3 \u05de\u05e0\u05d5\u05e2 \u05dc\u05d0 \u05de\u05d4\u05d9\u05de\u05df \u05d1\u05d4\u05dd');
-  return { ok: !reasons.length, matched, missing, angle, reason: reasons.join('; ') };
+  const total = matched + missing.length;
+  // a real "<" or ">" next to a digit is a note for the eye, not a verdict by itself (neither engine is trusted there)
+  const angle = /[<>]\s*\d|\d\s*[<>]/.test(a.body.replace(/<\/?[a-z][^>]*>/gi, ' ')) || /[<>]\s*\d|\d\s*[<>]/.test(b.body.replace(/<\/?[a-z][^>]*>/gi, ' '));
+  let reason = '';
+  if (!total) reason = '\u05d0\u05d9\u05df \u05ea\u05d0\u05e8\u05d9\u05db\u05d9\u05dd \u05d0\u05d5 \u05de\u05e1\u05e4\u05e8\u05d9\u05dd \u05dc\u05d4\u05e9\u05d5\u05d5\u05d0\u05d4 \u05d1\u05d9\u05df \u05e9\u05e0\u05d9 \u05d4\u05de\u05e0\u05d5\u05e2\u05d9\u05dd';
+  else if (matched / total < OCR_CROSS_RATIO) reason = '\u05e8\u05e7 ' + matched + ' ' + '\u05de\u05ea\u05d5\u05da' + ' ' + total + ' \u05de\u05d4\u05ea\u05d0\u05e8\u05d9\u05db\u05d9\u05dd \u05d5\u05d4\u05de\u05e1\u05e4\u05e8\u05d9\u05dd \u05ea\u05d5\u05d0\u05de\u05d9\u05dd \u05d1\u05e9\u05e0\u05d9 \u05d4\u05de\u05e0\u05d5\u05e2\u05d9\u05dd (\u05d7\u05e1\u05e8\u05d9\u05dd \u05d1\u05de\u05e0\u05d5\u05e2 \u05d4\u05e9\u05e0\u05d9: ' + missing.slice(0, 5).join(', ') + (missing.length > 5 ? ' +' + (missing.length - 5) : '') + ')';
+  return { ok: !reason, matched, total, missing, angle, reason };
 }
-export const ocrCrossLine = (matched) => OCR_CROSS_OK + ': ' + matched + ']';
+export const ocrCrossLine = (matched, total) => OCR_CROSS_OK + ': ' + matched + (total ? '/' + total : '') + ']';
 export async function ocrOne(env, token, rel, name, model, from, txtName, skipText) {
   from = Math.max(1, Number(from) || 1);
   const enc = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
