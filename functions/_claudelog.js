@@ -50,9 +50,16 @@ export const LOG_OPS = {
   // 01/12/2026: talk_file0801 files form 08.01 in OneDrive and mails it (talk.js fileDigital0801)
   talk_file0801: '\u05d8\u05d5\u05e4\u05e1 08.01 \u05e9\u05dc \u05d4\u05d3\u05e8\u05db\u05d4 \u05d3\u05d9\u05d2\u05d9\u05d8\u05dc\u05d9\u05ea: \u05e7\u05d5\u05d1\u05e5 \u05d1-OneDrive \u05d5\u05de\u05d9\u05d9\u05dc',
   form_probe: '\u05e7\u05d5\u05d1\u05e5 \u05d1\u05d3\u05d9\u05e7\u05ea \u05d8\u05d5\u05e4\u05e1 146.03 \u05d1-OneDrive',
+  // 11/12/2026: the small database writes of the assistant (DB only, no Microsoft 365: audited here because ctr and ppe have no audit trigger)
+  ctr_add: '\u05d4\u05d5\u05e1\u05e4\u05ea \u05e7\u05d1\u05dc\u05df \u05dc\u05de\u05e1\u05d3',
+  nm_add: '\u05d4\u05d5\u05e1\u05e4\u05ea \u05d0\u05d9\u05e8\u05d5\u05e2 \u05db\u05de\u05e2\u05d8 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05dc\u05de\u05e1\u05d3',
+  ppe_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05d4\u05e0\u05e4\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df \u05d1\u05de\u05e1\u05d3',
+  tr_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05d4\u05d3\u05e8\u05db\u05d4 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d1\u05de\u05e1\u05d3',
+  task_edit: '\u05e2\u05e8\u05d9\u05db\u05ea \u05de\u05e9\u05d9\u05de\u05d4 \u05d1\u05de\u05e1\u05d3',
 };
 // The ops whose request says almost nothing ({} or {id}): the line takes its details from the answer (answerRow).
-export const ANSWER_OPS = ['works_try_mail', 'works_mail_now', 'works_approve_mail', 'works_permit', 'sign_now', 'ind_refile', 'ctr_extend', 'form_probe'];
+export const SMALL_DB_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit'];
+export const ANSWER_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'works_try_mail', 'works_mail_now', 'works_approve_mail', 'works_permit', 'sign_now', 'ind_refile', 'ctr_extend', 'form_probe'];
 
 const short = (t, n) => { t = String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.substring(0, n - 3) + '...' : t; };
 const ilWhen = (iso) => {
@@ -112,13 +119,16 @@ export function answerRow(row, body, out) {
   // retro 01/12/2026 (challenger): od_mkdir on a folder that already exists answers ok:true created:false, nothing was created, so no line.
   if (row && body && body.op === 'od_mkdir' && out && out.ok === true && out.created === false) return null;
   if (row && body && body.op === 'hazard_rcpt' && out && out.ok === true && Array.isArray(out.files) && !out.files.some((f) => f && f.changed > 0)) return null;
+  // 11/12/2026: task_edit answers ok:true changed:false when nothing differed; nothing was written, so no line
+  if (row && body && body.op === 'task_edit' && out && out.ok === true && out.changed === false) return null;
   if (!row || !body || ANSWER_OPS.indexOf(body.op) < 0 || !out || out.ok !== true) return row;
   if (body.op === 'works_approve_mail' && !out.n) return null;
   const list = (v) => (Array.isArray(v) ? v.join(', ') : typeof v === 'string' ? v : '');
   const m = out.mailed && typeof out.mailed === 'object' ? out.mailed : null;
   const d = [];
-  const id = body.id || (body.op === 'sign_now' ? out.id : '');
+  const id = body.id || (body.op === 'sign_now' || SMALL_DB_OPS.indexOf(body.op) >= 0 ? out.id : '');
   if (id) d.push('id: ' + short(id, 40) + (body.closed === true ? ' (closed)' : ''));
+  if (SMALL_DB_OPS.indexOf(body.op) >= 0 && out.table) d.push('table: ' + short(out.table, 20));
   if (out.friday) d.push('friday: ' + short(out.friday, 12));
   if (out.n) d.push('works: ' + out.n);
   if (body.op === 'ctr_extend' && out.until) d.push('until: ' + short(out.until, 12) + (out.te ? ' ' + short(out.te, 5) : ''));
