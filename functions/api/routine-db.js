@@ -299,7 +299,7 @@ export function voiceAsked(rows, answers) {
   return hit ? String(hit.ts) : null;
 }
 import { PDFDocument } from '../_pdflib.js';
-import { liveToken } from '../_live.js';
+import { liveToken, liveRun } from '../_live.js';
 import { DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY } from '../_wa.js';
 
 export const TABLES = ['docs', 'equip_inspections', 'tr', 'med', 'ppe', 'hearing_tests', 'ctr', 'tasks', 'leg',
@@ -4711,7 +4711,12 @@ async function routineDbHandle(context) {
       await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
         body: JSON.stringify([{ id: 'lp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(), event_type: 'live_probe', channel: t.error ? 'error' : 'ok',
           payload: { title: 'live_probe', model: t.model || '', chars: sys.length, error: t.error || '' } }]) }).catch(() => null);
-      return jsonResp(t.error ? { ok: false, ...t } : { ok: true, ...t }, 200, {});
+      if (t.error) return jsonResp({ ok: false, ...t }, 200, {});
+      // items given = run the trial here (the cloud session cannot open a websocket); the token never leaves the server then
+      const items = Array.isArray(body.items) ? body.items.slice(0, 12) : null;
+      if (!items) return jsonResp({ ok: true, ...t }, 200, {});
+      const run = await liveRun(t, items, { keepAudio: body.keep_audio === true, turnMs: 30000 }).catch((e) => ({ error: 'run failed ' + String(e && e.message || e).slice(0, 200) }));
+      return jsonResp({ ok: !run.error, model: t.model, ...run }, 200, {});
     }
     if (body.op === 'gemini_ask') {
       const c = geminiAskCheck(body, env.GEMINI_PHASE2 === '1');
