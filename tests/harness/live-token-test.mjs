@@ -20,7 +20,8 @@ await liveToken({ GEMINI_API_KEY: 'K' }, 'S', 999, fake(200, { name: 'a' }));
 ok((Date.parse(seen.b.expireTime) - Date.now()) / 60000 <= LIFE_MIN + 0.01, 'life capped');
 ok((Date.parse(seen.b.newSessionExpireTime) - Date.now()) / 60000 <= 1.01, 'start within 1 min');
 ok(liveModel({ GEMINI_LIVE_MODEL: 'evil/../x' }) === LIVE_MODEL_DEFAULT, 'bad model name ignored');
-ok(liveModel({ GEMINI_LIVE_MODEL: 'gemini-4-live' }) === 'gemini-4-live', 'model from env');
+for (const m of ['gemini-4-live', 'gemini-3.8-live', 'gemini-2.5-flash-native-audio-preview-12-2025']) ok(liveModel({ GEMINI_LIVE_MODEL: m }) === m, 'model from env ' + m);
+for (const m of ['models/gemini-4-live', 'gpt-4o', 'gemini-4-live?key=x']) ok(liveModel({ GEMINI_LIVE_MODEL: m }) === LIVE_MODEL_DEFAULT, 'refused ' + m);
 t = await liveToken({ GEMINI_API_KEY: 'K' }, 'S', 3, fake(400, { error: { message: 'bad' } }));
 ok(t.error && !t.token, 'refusal = error');
 
