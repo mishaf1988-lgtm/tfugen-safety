@@ -329,6 +329,11 @@ const callIn = async (body) => {
       check('ocrCross: same details = ok; invented number = missing; "<" vs ">" = not ok; one detail only = not ok; empty second text = not ok (11/12/2026)',
         x1.ok && x1.matched === 3 && !x2.ok && x2.missing.indexOf('2029') >= 0 && !x3.ok && x3.angle && !x4.ok && !x5.ok
         && ocrCrossLine(3).indexOf(OCR_CROSS_OK) === 0 && OCR_CROSS_OK === '[נבדק בשני מנועים', { x1, x2, x3, x4, x5 });
+      // pairs (11/12/2026): 3 that must match and 3 that must not
+      const okPairs = [['תעודה 12/03/2026 מספר 4417', 'תעודה 12.03.26 מספר 4417'], ['מדד 250 ו-3410 בתאריך 05-11-2026', 'מדד 250 ו 3410 בתאריך 5/11/26'], ['COA 2300545 נדגם 25/11/26', 'COA 2300545 נדגם 25.11.2026']];
+      const badPairs = [['נבדק 12/03/2026 מספר 4417', 'מספר 4417 בלבד'], ['ערך <0.5 מספר 4417 כמות 250', 'ערך <0.5 מספר 4417 כמות 250'], ['שנה 2029 מספר 5555', 'שנה 2026 מספר 5555']];
+      check('ocrCross pairs: 3 real pairs that must verify do, 3 that must not (missing date, "<" in both, a changed year) do not',
+        okPairs.every((q) => ocrCross(q[0], q[1]).ok) && badPairs.every((q) => !ocrCross(q[0], q[1]).ok), { o: okPairs.map((q) => ocrCross(q[0], q[1])), b: badPairs.map((q) => ocrCross(q[0], q[1])) });
       check('routine-db has the ocr_cross op, logged, and the tool pins the model to 2.2.0 (2.0 and 2.1 are not for commercial use)',
         /body\.op === 'ocr_cross'/.test(readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8')) && /ocr_cross:/.test(readFileSync(new URL('../../functions/_claudelog.js', import.meta.url), 'utf8'))
         && /MODEL_VERSION = "2\.2\.0"/.test(readFileSync(new URL('../../tools/ocr-second.py', import.meta.url), 'utf8')));
