@@ -193,3 +193,9 @@ fetch('/api/claude', {
 
 ## בדיקת היצוא חוסמת push בגלל PIL (01/12/2026, `export-platform-test.py`)
 `push-gate` נכשל עם `cannot import name '_imaging' from 'PIL'` ואחריו `FileNotFoundError .../CLAUDE.md`: ספריית התמונות של המערכת בקונטיינר שבורה, לא הקוד. `python3 -m pip install -q --ignore-installed pillow` (דווקא `python3 -m pip`: `pip` לבד מתקין לגרסת python אחרת), ואז שוב הבדיקה.
+
+## עריכת הדף /chat (11/12/2026, ישיבת הסוכנים)
+- הדף הוא מחרוזת JSON אחת בשורה 8 של `functions/chat.js` (`CHAT_PAGE`). לערוך בסקריפט python: `json.loads` של השורה, `replace` עם `assert count==1`, ו-`json.dumps(v, ensure_ascii=True)`. הסבב הזה מחזיר בדיוק את השורה המקורית (נבדק), כך שה-diff קטן והעברית נשארת `\uXXXX`.
+- בתוכן CSS אסור `פ` (ב-CSS זה לא escape): לכתוב עברית רגילה בתוך הסקריפט, וה-`json.dumps` מקודד אותה.
+- `window.tapSay` (קול ההדרכה) סוגר את ה-AudioContext שהוא מקבל. רצף של כמה הקראות בלי לחיצה בין אחת לשנייה (iPhone מנגן רק מלחיצה): AudioContext אחד שנפתח בלחיצה, ועטיפה שה-`close` שלה לא עושה כלום (`mAc` בדף).
+- בדיקה: מיקרופון מזויף ב-`addInitScript` (`getUserMedia` ו-`MediaRecorder` שמחזירים webm קטן), ו-`tapSay` מזויף שקורא ל-`onEnd` (`meet-test.mjs`).
