@@ -285,6 +285,7 @@ export async function meetAsk(env, url, h, cors, request) {
     let b = {}; try { b = await request.json(); } catch (e) { b = {}; }
     q = String(b.text || '').trim();
   } else {
+    if (Number(request.headers.get('Content-Length') || 0) > MEET_AUDIO_MAX) return jsonResp({ ok: false, error: 'a recording up to 2MB' }, 400, cors);
     const buf = new Uint8Array(await request.arrayBuffer().catch(() => new ArrayBuffer(0)));
     if (!buf.length || buf.length > MEET_AUDIO_MAX || !sttKind(buf)) return jsonResp({ ok: false, error: 'a recording up to 2MB' }, 400, cors);
     const t = await transcribe(env, buf);
@@ -302,7 +303,8 @@ export async function meetAsk(env, url, h, cors, request) {
   };
   if (meetIsAction(q)) return done('act', MEET_ACT_ANSWER);
   let names = [];
-  try { const er = await fetch(url + '/rest/v1/emp?select=n,dep&limit=1000', { headers: h, signal: tmo(SB_TIMEOUT_MS) }); names = er.ok ? empNamesRows(await er.json().catch(() => null)) : null; } catch (e) { names = null; }
+  // the whole list (no limit), and a body that was not read whole = no list, never an empty one (security review 11/12/2026)
+  try { const er = await fetch(url + '/rest/v1/emp?select=n,dep', { headers: h, signal: tmo(SB_TIMEOUT_MS) }); const j = er.ok ? await er.json().catch(() => null) : null; names = Array.isArray(j) ? empNamesRows(j) : null; } catch (e) { names = null; }
   // no names list = the gate cannot check a name: nothing goes out
   if (!names) return done('fail', MEET_FAIL_ANSWER);
   const gate = (t) => geminiGate(t, '', names, scrubPii);

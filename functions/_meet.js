@@ -197,7 +197,7 @@ export function meetGateFacts(facts, gate) {
   Object.keys(facts || {}).forEach((k) => { out[k] = (facts[k] || []).filter((l) => !gate(l)); });
   return out;
 }
-// The model's answer as it is spoken: clean, short, and never a claim of a deed. Pure.
+// The model's answer as it is spoken: clean and short. That it claims no deed is the prompt's rule (the model has no tools, so a claim is only words). Pure.
 export function meetAnswer(text) {
   const a = speakable(text, MEET_ANSWER_MAX);
   if (!a) return null;

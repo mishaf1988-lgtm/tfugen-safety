@@ -62,6 +62,7 @@ const store = { agent_log: JSON.stringify(raw.log), ctr_links: JSON.stringify(ra
 let gem = [], logged = [], writes = [], users = { 'other.t': { id: 'u2', email: 'someone@tapugan.co.il' } };
 const realFetch = globalThis.fetch;
 const json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
+let empBad = false;
 let gemAnswer = { answer: 'אושר קבלן אחד — ושניים מחכים.' };
 globalThis.fetch = async (u, init) => {
   const url = String(u), m = (init && init.method) || 'GET';
@@ -73,7 +74,7 @@ globalThis.fetch = async (u, init) => {
   if (url.startsWith(SB + '/rest/v1/equip_inspections')) return json(raw.exp.slice(3));
   if (url.startsWith(SB + '/rest/v1/ctr')) return json(raw.ctr);
   if (url.startsWith(SB + '/rest/v1/ptw')) return json(raw.ptw);
-  if (url.startsWith(SB + '/rest/v1/emp')) return json([{ n: 'ישראל ישראלי', dep: 'אחזקה' }]);
+  if (url.startsWith(SB + '/rest/v1/emp')) return empBad ? new Response('{"cut', { status: 200 }) : json([{ n: 'ישראל ישראלי', dep: 'אחזקה' }]);
   if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'POST') { logged.push(JSON.parse(init.body)[0]); return new Response('', { status: 201 }); }
   if (/generativelanguage\.googleapis\.com/.test(url)) { gem.push(JSON.parse(init.body)); return json({ candidates: [{ content: { parts: [{ text: JSON.stringify(gemAnswer) }] } }] }); }
   return json({ error: 'unexpected ' + url }, 599);
@@ -115,6 +116,12 @@ check('ask with bytes that are not a recording: 400', r.s === 400, r);
 r = await call('/api/chat?meet=ask', 'POST', ADM1, { text: 'מה פג?' });
 check('ask without the second factor: 401, nothing sent', r.s === 401 && gem.length === 4, r);
 check('no ask wrote anything but the trail', writes.length === 0 && logged.every((x) => x.event_type === 'meet_ask'));
+empBad = true;
+r = await call('/api/chat?meet=ask', 'POST', ADM, { text: 'מה עם ישראל ישראלי?' });
+check('the employee list not read whole: nothing goes to the model (fail line)', r.j.kind === 'fail' && gem.length === 4, r.j);
+empBad = false;
+r = await onRequest({ request: new Request('https://app.test/api/chat?meet=ask', { method: 'POST', headers: { 'Content-Type': 'audio/webm', 'Content-Length': String(3 * 1024 * 1024), Authorization: 'Bearer ' + ADM }, body: new Uint8Array(10) }), env: ENV });
+check('a recording said to be over 2MB: 400 before it is read', r.status === 400);
 // 07:00: kept once a day
 let p = await meetPrepare(ENV, NOW);
 check('prepare: builds and keeps today\'s brief', p.kept === true && writes.join() === MEET_KEY && JSON.parse(store[MEET_KEY]).day === '2026-12-11', p);

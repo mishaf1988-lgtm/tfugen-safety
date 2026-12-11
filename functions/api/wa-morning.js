@@ -889,9 +889,10 @@ export async function run(env, now, body) {
   if (!body.force && !body.dry && !dueNow(now)) return { ok: true, sent: false, reason: 'not 07:xx on a workday in Israel' };
   // Calendar first and on its own: a WhatsApp failure or "already sent today" does not stop it.
   const cal = await calendarStep(env, now, !!body.dry).catch((e) => ({ error: String(e.message || e).slice(0, 200) }));
-  // 11/12/2026 (the agents' meeting in /chat, _meet.js): today's openings are built and kept once, so the meeting opens at once
-  const meet = body.dry ? null : await meetPrepare(env, now).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   const g = await gather(env, now);
+  // 11/12/2026 (the agents' meeting in /chat, _meet.js): today's openings are built and kept once, so the meeting opens at once.
+  // After gather and before the send (review 11/12/2026: not ahead of the update's own reads); a failure only skips it.
+  const meet = body.dry ? null : await meetPrepare(env, now).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   const open = await ownerWindowOpen(env, sbFrom(env), now.getTime());
   // 06/11/2026 (weekend quiet, _wa.js weekendHold): what was kept on Friday and Saturday comes with this update
   const wk = await weekendStep(env);
