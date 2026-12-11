@@ -639,6 +639,20 @@
    "reports": true
   },
   {
+   "id": "trig_019N1db9pGdPqkiRDiJK4N4K",
+   "zone": "routines",
+   "name": "בדיקה כפולה של סריקות",
+   "what": "בדיקה כפולה של סריקות (OCR שני, Tesseract עם Rivok 2.2.0)",
+   "when": "כל יום 11:17 ו-18:17 שעון ישראל",
+   "when_full": "כל יום 11:17 ו-18:17 שעון ישראל",
+   "doc": "tools/ocr-second.py (--setup, --todo)",
+   "key": "",
+   "family": "תקשורת ומשרד",
+   "ops": [],
+   "m365": false,
+   "reports": null
+  },
+  {
    "id": "trig_01W1SUAwixyb77K7Vr4vys7S",
    "zone": "routines",
    "name": "בודק התוקף מול המסמכים",
