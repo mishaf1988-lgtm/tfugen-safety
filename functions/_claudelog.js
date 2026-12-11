@@ -56,10 +56,12 @@ export const LOG_OPS = {
   ppe_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05d4\u05e0\u05e4\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df \u05d1\u05de\u05e1\u05d3',
   tr_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05d4\u05d3\u05e8\u05db\u05d4 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d1\u05de\u05e1\u05d3',
   task_edit: '\u05e2\u05e8\u05d9\u05db\u05ea \u05de\u05e9\u05d9\u05de\u05d4 \u05d1\u05de\u05e1\u05d3',
+  equip_add: '\u05d4\u05d5\u05e1\u05e4\u05ea \u05e9\u05d5\u05e8\u05ea \u05e6\u05d9\u05d5\u05d3 \u05dc\u05de\u05e1\u05d3',
+  docs_add: '\u05d4\u05d5\u05e1\u05e4\u05ea \u05ea\u05e4\u05d5\u05d2\u05d4 \u05d1\u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05de\u05e1\u05d3',
 };
 // The ops whose request says almost nothing ({} or {id}): the line takes its details from the answer (answerRow).
-export const SMALL_DB_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit'];
-export const ANSWER_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'works_try_mail', 'works_mail_now', 'works_approve_mail', 'works_permit', 'sign_now', 'ind_refile', 'ctr_extend', 'form_probe'];
+export const SMALL_DB_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add'];
+export const ANSWER_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add', 'works_try_mail', 'works_mail_now', 'works_approve_mail', 'works_permit', 'sign_now', 'ind_refile', 'ctr_extend', 'form_probe'];
 
 const short = (t, n) => { t = String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.substring(0, n - 3) + '...' : t; };
 const ilWhen = (iso) => {
