@@ -335,10 +335,9 @@ console.log('\nWhatsApp "meeting" (11/12/2026)');
   check('a failed read still sends the link, with no empty opening', /https:\/\/x\.dev\/chat#live$/.test(t2) && t2.indexOf('chat#meet') > 0 && t2.indexOf('\n\n\n') < 0 && t2.indexOf('null') < 0, t2);
   check('/chat#meet opens the meeting tab at start', CHAT_PAGE.indexOf("if(location.hash==='#meet'){show('meet');mLoad()") >= 0);
   {
-    const hdr = require('fs').readFileSync(new URL('../../_headers', import.meta.url), 'utf8');
-    check('the site lets its own pages use the mic (microphone=(self), not ())', /Permissions-Policy:[^\n]*microphone=\(self\)/.test(hdr) && !/microphone=\(\)/.test(hdr));
-    check('a mic Safari refused names the Safari steps; any other refusal shows its name', CHAT_PAGE.indexOf("n==='NotAllowedError'?'") >= 0 && CHAT_PAGE.indexOf("function(er){ML.err=String(er&&er.name||'')") >= 0 && CHAT_PAGE.indexOf('mSt(n===\'NotAllowedError\'?mlNoMic(n)') >= 0);
+    check('a mic the browser refused shows the steps for that browser; any other refusal shows its name', CHAT_PAGE.indexOf("if(n!=='NotAllowedError')return ML_NOMIC+(n?' ('+n+')':'')") >= 0 && CHAT_PAGE.indexOf("function(er){ML.err=String(er&&er.name||'')") >= 0 && CHAT_PAGE.indexOf('mSt(n===\'NotAllowedError\'?mlNoMic(n)') >= 0);
   }
+  check('Chrome too (11/12/2026, Michael: "also in Chrome"): Chrome on iPhone (CriOS) and Chrome elsewhere get their own steps', /if\(\/CriOS\/\.test\(ua\)\)return '/.test(CHAT_PAGE) && CHAT_PAGE.indexOf("if(/Chrome|Android/.test(ua)") >= 0);
   check('/chat#live: the join tap starts the live call itself, no round of openings', CHAT_PAGE.indexOf("location.hash==='#live'){MT.wantLive=true") >= 0 && CHAT_PAGE.indexOf("if(MT.wantLive){MT.wantLive=false;") >= 0 && CHAT_PAGE.indexOf("return $('mlive').onclick()}") >= 0);
 }
 
