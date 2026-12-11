@@ -2,7 +2,7 @@
 // A number 1-4 that answers a hazard alert, and "what is urgent" / "expiries", are answered by wa-hook
 // itself by rules; everything else, and anything unclear, still goes to the assistant.
 import { talkPubAskText } from './_build/routine-db.mjs';
-import { failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
+import { failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
 import { HAZARD_OPTIONS, hazardAsk, assistantFire, pickFire, accountOf, fireUrlOf, fastModel, fastFire, ASSISTANT_FAST_TRIGGER } from './_build/_wa.mjs';
 import { rateAgain } from './_build/chat.mjs';
 
@@ -28,6 +28,10 @@ console.log('\n2. the brief');
 ['מה דחוף?', 'דחוף', 'תפוגות', '1. מה דחוף', '3. תפוגות', 'מה פג'].forEach((w) => check('"' + w + '" = the brief', fastRoute(m(w), '', null) && fastRoute(m(w), '', null).kind === 'brief'));
 ['מה המצב?', '2. מה מחכה לי', 'תעביר לרכז המסמכים', 'בצע', 'כן'].forEach((w) => check('"' + w + '" = to the assistant', fastRoute(m(w), '', null) === null));
 check('the four hazard options are what the alert lists', HAZARD_OPTIONS.every((o) => alertText.indexOf(o) >= 0));
+console.log('\n2b. the meeting (11/12/2026)');
+['ישיבה', 'ישיבה?', 'פתח ישיבה', 'תפתח ישיבה', 'ישיבת סוכנים', 'ישיבת הסוכנים עכשיו'].forEach((w) => check('"' + w + '" = the meeting', (fastRoute(m(w), '', null) || {}).kind === 'meet'));
+['בישיבה אמרת שיש 3 פגים', 'תזמן ישיבה עם רפי', 'ישיבה מחר ב-10', 'ישיבות'].forEach((w) => check('"' + w + '" goes to the assistant', fastRoute(m(w), '', null) === null || (fastRoute(m(w), '', null) || {}).kind !== 'meet'));
+check('the meeting words are a closed list', FAST_MEET.test('ישיבה') && !FAST_MEET.test('לא ישיבה'));
 check('the brief words are a closed list', FAST_BRIEF.test('דחוף') && !FAST_BRIEF.test('לא דחוף'));
 check('the brief, in his words too (26/10/2026): "יש משהו דחוף", "מה דחוף היום", "מה פג עכשיו"; still not a longer or different question', FAST_BRIEF.test('יש משהו דחוף') && FAST_BRIEF.test('מה דחוף היום') && FAST_BRIEF.test('מה פג עכשיו') && !FAST_BRIEF.test('מה דחוף בנושא הגז') && !FAST_BRIEF.test('אילו תפוגות יש לנו בחודש הקרוב'));
 

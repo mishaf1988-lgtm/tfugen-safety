@@ -2,7 +2,7 @@
 // the read-only gate (a request to act never reaches the model), the personal-details gate, /api/chat?meet=1 and ?meet=ask,
 // the 07:00 preparation, and the page in a real Chromium (tiles, the openings in turn, the mic, the answer in the right tile).
 import { createRequire } from 'module';
-import { meetFacts, meetRoute, meetIsAction, meetPii, meetGateFacts, meetPrompt, speakable, latestReports, meetPrepare, MEET_KEY, MEET_ACT_ANSWER, MEET_PII_ANSWER, SEAT_KEYS } from './_build/_meet.mjs';
+import { meetFacts, meetRoute, meetIsAction, meetPii, meetGateFacts, meetPrompt, speakable, latestReports, meetPrepare, meetWaText, MEET_KEY, MEET_ACT_ANSWER, MEET_PII_ANSWER, SEAT_KEYS } from './_build/_meet.mjs';
 import { onRequest } from './_build/chat.mjs';
 import { CHAT_PAGE } from './_build/chat-page.mjs';
 
@@ -197,3 +197,12 @@ globalThis.fetch = realFetch;
   console.log('meet-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('  ✗ crashed: ' + (e && e.stack || e)); console.log('meet-test: ' + pass + ' passed, ' + (fail + 1) + ' failed'); process.exit(1); });
+console.log('\nWhatsApp "meeting" (11/12/2026)');
+{
+  const t = meetWaText({ open: { chair: 'OPEN LINE' } }, 'https://x.dev/');
+  check('the WhatsApp answer carries the opening and the link to the tab', t.indexOf('OPEN LINE') > 0 && /https:\/\/x\.dev\/chat#meet$/.test(t), t);
+  const t2 = meetWaText(null, 'https://x.dev');
+  check('a failed read still sends the link, with no empty opening', /https:\/\/x\.dev\/chat#meet$/.test(t2) && t2.indexOf('\n\n\n') < 0 && t2.indexOf('null') < 0, t2);
+  check('/chat#meet opens the meeting tab at start', CHAT_PAGE.indexOf("if(location.hash==='#meet'){show('meet');mLoad()") >= 0);
+}
+

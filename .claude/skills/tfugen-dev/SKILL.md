@@ -199,3 +199,6 @@ fetch('/api/claude', {
 - בתוכן CSS אסור `פ` (ב-CSS זה לא escape): לכתוב עברית רגילה בתוך הסקריפט, וה-`json.dumps` מקודד אותה.
 - `window.tapSay` (קול ההדרכה) סוגר את ה-AudioContext שהוא מקבל. רצף של כמה הקראות בלי לחיצה בין אחת לשנייה (iPhone מנגן רק מלחיצה): AudioContext אחד שנפתח בלחיצה, ועטיפה שה-`close` שלה לא עושה כלום (`mAc` בדף).
 - בדיקה: מיקרופון מזויף ב-`addInitScript` (`getUserMedia` ו-`MediaRecorder` שמחזירים webm קטן), ו-`tapSay` מזויף שקורא ל-`onEnd` (`meet-test.mjs`).
+
+## פקודה חדשה במילה אחת לעוזר בוואטסאפ (11/12/2026, "ישיבה")
+תשובה קבועה בלי מודל = רשימה סגורה (`FAST_*` ב-`wa-hook.js`) שנבדקת ב-`fastRoute` אחרי `FAST_BRIEF`, ו-`else if` ב-`runFast` לפני ה-`else` של הסיכום. כשל בקריאה = תשובה חלקית ולא שתיקה. בדיקה ב-`wa-fast-test.mjs`: מילים שעוברות ומשפטים דומים שחייבים להגיע לעוזר. קישור עמוק ל-/chat: `#<לשונית>` ב-`start()` של `functions/chat.js`. ושורה ב-`decisions-map.tsv` + `tools/domains-build.py` אחרי כל החלטה, אחרת ה-push נחסם.
