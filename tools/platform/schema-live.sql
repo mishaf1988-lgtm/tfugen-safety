@@ -1,4 +1,4 @@
--- dumped 2026-12-11 (private.ptw_open_gate and its trigger added by hand from migrations/2026-12-11_ptw_open_gate.sql, text from pg_get_functiondef on the live project; earlier: 2026-12-07 (private.wa_watch_tick edited by hand from migrations/2026-12-07_wa_watch_parts.sql, no table changed, not re-dumped; before that: dumped 2026-12-01, item_links_item_table_check edited by hand from migrations/2026-12-01_item_links_inc.sql, 01/12/2026, not re-dumped; before that: dumped 2026-11-24, no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24))
+-- dumped 2026-12-11 (private.ptw_open_gate and its trigger added by hand from migrations/2026-12-11_ptw_open_gate.sql and _v2.sql, text from pg_get_functiondef on the live project; earlier: 2026-12-07 (private.wa_watch_tick edited by hand from migrations/2026-12-07_wa_watch_parts.sql, no table changed, not re-dumped; before that: dumped 2026-12-01, item_links_item_table_check edited by hand from migrations/2026-12-01_item_links_inc.sql, 01/12/2026, not re-dumped; before that: dumped 2026-11-24, no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24))
 create schema if not exists private;
 
 create extension if not exists "uuid-ossp" with schema extensions;
@@ -799,14 +799,26 @@ CREATE OR REPLACE FUNCTION private.ptw_open_gate()
  LANGUAGE plpgsql
  SET search_path TO ''
 AS $function$
+declare
+  na text[] := array['ממתין לאישור', 'נדחה', 'מבוטל', 'סגור'];
 begin
-  if NEW.id like 'wk-%' and NEW.s = 'פתוח'
-     and current_user not in ('service_role', 'postgres', 'supabase_admin')
-     and (case when TG_OP = 'UPDATE'
-               then (OLD.s is distinct from NEW.s or OLD.id is distinct from NEW.id)
-               else not exists (select 1 from public.ptw p where p.id = NEW.id and p.s = 'פתוח') end)
-  then
-    raise exception 'ptw_open_server_only: works permit opens only through the approval link' using errcode = 'P0001';
+  if current_user in ('service_role', 'postgres', 'supabase_admin') then
+    return NEW;
+  end if;
+  if TG_OP = 'INSERT' then
+    if NEW.id like 'wk-%' and not exists (select 1 from public.ptw p where p.id = NEW.id) then
+      raise exception 'ptw_open_server_only: works permit rows are created only by the server' using errcode = 'P0001';
+    end if;
+    return NEW;
+  end if;
+  if NEW.id like 'wk-%' or OLD.id like 'wk-%' then
+    if OLD.id is distinct from NEW.id then
+      raise exception 'ptw_open_server_only: works permit id cannot change' using errcode = 'P0001';
+    end if;
+    NEW.safety := OLD.safety;
+    if (NEW.s is null or not (NEW.s = any(na))) and (OLD.s is null or OLD.s = any(na)) then
+      raise exception 'ptw_open_server_only: works permit opens only through the approval link' using errcode = 'P0001';
+    end if;
   end if;
   return NEW;
 end $function$;
