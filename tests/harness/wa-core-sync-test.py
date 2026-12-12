@@ -59,12 +59,13 @@ check("the core has the tools rule (refusesWithoutFlow)", "refusesWithoutFlow" i
 check("the core has the section " + FULL_SECTION, FULL_SECTION in core)
 sec = core.split(FULL_SECTION, 1)[1] if FULL_SECTION in core else ""
 check("the section lists at least one rule with where to read it", re.search(r"^- .*routine-wa-assistant|^- .*סעיף", sec, re.M) is not None or "routine-wa-assistant.md" in sec)
+check("the core points to the one-final-PDF rule (0ב1א1, 12/12/2026)", "0ב1א1" in core and "od_trash" in core)
 # Every topic file the core routes to exists.
 for rel in sorted(set(re.findall(r"project-files/wa-topics/[\w-]+\.md", core))):
     check("the core points to an existing " + rel, os.path.exists(os.path.join(ROOT, rel)))
 # The rule numbers the core points to in the topic files exist there.
 docs = topics.get(os.path.join("project-files", "wa-topics", "docs.md"), "")
-for num in ["0ב.", "0ב1.", "0ב2.", "0ב3.", "0ב5."]:
+for num in ["0ב.", "0ב1.", "0ב1א1.", "0ב2.", "0ב3.", "0ב5."]:
     check("wa-topics/docs.md has rule " + num, re.search(r"^" + re.escape(num) + r" ", docs, re.M) is not None)
 for rel, t in [("project-files/routine-wa-core.md", core)] + list(topics.items()):
     check(rel + ": no long dash", "\u2014" not in t)
