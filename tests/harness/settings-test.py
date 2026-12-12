@@ -28,6 +28,11 @@ rc = [h for g in old["hooks"].get("Stop", []) for h in g["hooks"] if h.get("type
 # checker asked again after every rewrite. The stop_hook_active gate comes first, before the rules and the JSON.
 check("rules checker: the once-only gate (stop_hook_active) comes before the rules and before the input JSON",
       len(rc) == 1 and rc[0]["prompt"].find("stop_hook_active") < rc[0]["prompt"].find("\n1. ") < rc[0]["prompt"].find("$ARGUMENTS"), rc)
-check("rules checker on Stop: one prompt hook, reads last_assistant_message, never loops, eight rules",
-      len(rc) == 1 and all(w in rc[0]["prompt"] for w in ("$ARGUMENTS", "stop_hook_active", "last_assistant_message", "\n6. ", "\n8. ")), rc)
+# 12/12/2026 (Michael in the questionnaire: "do it: the answer checker trimmed"): five rules. A question as text
+# (questionnaire-gate.py), the long dash and the date format (hebrew-reply.py) moved to code hooks.
+check("rules checker on Stop: one prompt hook, reads last_assistant_message, never loops, five rules (12/12/2026)",
+      len(rc) == 1 and all(w in rc[0]["prompt"] for w in ("$ARGUMENTS", "stop_hook_active", "last_assistant_message", "\n5. ")) and "\n6. " not in rc[0]["prompt"], rc)
+hooks_stop = [h.get("command", "") for g in old["hooks"].get("Stop", []) for h in g["hooks"]]
+check("...the rules it dropped are still enforced in code: questionnaire-gate.py and hebrew-reply.py on Stop",
+      any("questionnaire-gate.py" in c for c in hooks_stop) and any("hebrew-reply.py" in c for c in hooks_stop), hooks_stop)
 done()

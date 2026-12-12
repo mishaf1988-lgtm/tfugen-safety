@@ -36,6 +36,31 @@ def strip(text):
     return text
 
 
+# 12/12/2026 (Michael in the questionnaire: "do it: the answer checker and the second brain trimmed"; research
+# project-files/research/harness-audit-2026-12-12.md): the long dash and a date not in DD/MM/YYYY were two of the eight
+# rules of the model checker (the Stop prompt hook), which reads every reply. A regex does it for free.
+DASH = "\u2014"
+ISO_DATE = re.compile(r"(?<![\w/])(?<![A-Za-z0-9]-)20\d\d-[01]\d-[0-3]\d(?![\w/-])")
+EN_MONTH = re.compile(r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}\b")
+
+
+def format_issue(text):
+    """'' when fine, else the Hebrew reason: a long dash, or a date in the text written as YYYY-MM-DD or "October 27".
+    Code, `spans`, URLs, paths and file names are skipped (dates there are fine, CLAUDE.md rule 7)."""
+    t = re.sub(r"```.*?```", " ", text, flags=re.S)
+    t = re.sub(r"`[^`]*`", " ", t)
+    t = re.sub(r"https?://\S+", " ", t)
+    t = re.sub(r"\S*[/\\]\S*", " ", t)
+    t = re.sub(r"\S+\.(js|mjs|py|md|html|json|sql|yml|txt|pdf|docx|xlsx)\b", " ", t)
+    if DASH in t:
+        return "\u05d1\u05ea\u05e9\u05d5\u05d1\u05d4 \u05de\u05e7\u05e3 \u05d0\u05e8\u05d5\u05da (" + DASH + "). \u05dc\u05db\u05ea\u05d5\u05d1 \u05e9\u05d5\u05d1 \u05e2\u05dd \u05e4\u05e1\u05d9\u05e7, \u05e0\u05e7\u05d5\u05d3\u05ea\u05d9\u05d9\u05dd \u05d0\u05d5 \u05de\u05e7\u05e3 \u05e7\u05e6\u05e8 (-)."
+    m = ISO_DATE.search(t) or EN_MONTH.search(t)
+    if m:
+        return ("\u05ea\u05d0\u05e8\u05d9\u05da \u05d1\u05d8\u05e7\u05e1\u05d8 \u05dc\u05de\u05d9\u05db\u05d0\u05dc \u05dc\u05d0 \u05d1-DD/MM/YYYY: '" + m.group(0) +
+                "'. \u05dc\u05db\u05ea\u05d5\u05d1 \u05e9\u05d5\u05d1 (CLAUDE.md \u05d7\u05d5\u05e7 7). \u05d1\u05e7\u05d5\u05d3, \u05e9\u05dd \u05e7\u05d5\u05d1\u05e5 \u05d0\u05d5 branch \u05d6\u05d4 \u05d1\u05e1\u05d3\u05e8: \u05d1\u05ea\u05d5\u05da `...`.")
+    return ""
+
+
 def last_turn_text(path):
     """Text of the assistant messages after the last real user message."""
     return "\n".join(last_turn_blocks(path))
@@ -91,6 +116,9 @@ def main():
         sys.exit(0)
     bad = [v for v in (verdict(b) for b in blocks) if not v[0]]
     if not bad:
+        why = format_issue("\n".join(blocks))
+        if why:
+            print(json.dumps({"decision": "block", "reason": why}, ensure_ascii=False))
         sys.exit(0)
     ok, heb, lat = bad[0]
     print(json.dumps({"decision": "block", "reason":
