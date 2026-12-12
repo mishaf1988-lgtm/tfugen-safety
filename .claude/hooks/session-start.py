@@ -297,7 +297,7 @@ def clear_action_cards(d):
         pass
 
 
-def report(cwd):
+def report(cwd, source=""):
     out = ["== התחלת שיחה (session-start.py) ==",
            "skills לטעון: " + ", ".join(SKILLS) + " (CLAUDE.md, Workflow 1-2)"]
     # 25/11/2026 (DECISIONS "action cards"): a short index of the action cards, always in context, as a safety net
@@ -311,11 +311,14 @@ def report(cwd):
     card = card_short(read(os.path.join(cwd, "project-files", "system-map", "card.md")))
     if card:
         out += ["-- 🧭 מה קיים במערכת. לפני הצעה, שאלה או \"אי אפשר\": grep ב-project-files/system-map/card.md (שורה לכל רכיב) --", card]
-    office = office_url(cwd)
+    # 12/12/2026 (Michael in the questionnaire: "do it: the office opens only at the start of a conversation", research
+    # project-files/research/harness-audit-2026-12-12.md: 10 of 20 Stop blocks in one day were this line after a resume).
+    # A resume or a compaction keeps the conversation: no office or map line, so no extra round.
+    office = office_url(cwd) if source not in ("resume", "compact") else ""
     if office:
         out += ["🏢 משרד הסוכנים: בתחילת השיחה Artifact עם action \"open\" ו-url " + office +
                 " (מיכאל, 16/10/2026: \"תמיד הצמד לי אותו לשיחות\"; כפתור Artifacts בשיחה מראה רק מה שנפתח בה)"]
-    smap = map_url(cwd)
+    smap = map_url(cwd) if office else ""
     if smap:
         out += ["🗺️ מפת המערכת: מיד אחרי המשרד, Artifact עם action \"open\" ו-url " + smap +
                 " (מיכאל, 28/10/2026, בשאלון: \"בצע: את שניהם\"; המבנה כולו ונורה לכל סוכן)"]
@@ -440,7 +443,7 @@ def main():
     except Exception:
         pass
     try:
-        print(report(cwd))
+        print(report(cwd, str(d.get("source") or "")))
     except Exception:
         pass
     try:

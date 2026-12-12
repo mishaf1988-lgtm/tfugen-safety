@@ -19,6 +19,12 @@ check("no office file: no office line", "משרד הסוכנים" not in o, o)
 open(os.path.join(d, "project-files", "routine-office.md"), "w", encoding="utf-8").write("**העמוד:** `https://claude.ai/artifact/Abc123XYZ` (משרד)\n")
 o2 = run(d).stdout
 check("the agents' office: opened at the start of every conversation, URL from routine-office.md", "משרד הסוכנים" in o2 and "https://claude.ai/artifact/Abc123XYZ" in o2 and '"open"' in o2, o2)
+# 12/12/2026 (Michael: "the office opens only at the start of a conversation"): a resume or a compaction prints no office or map line.
+for src in ("resume", "compact"):
+    o3 = run(d, json.dumps({"source": src})).stdout
+    check("source " + src + ": no office line", "משרד הסוכנים" not in o3 and "מפת המערכת:" not in o3, o3[-400:])
+o4 = run(d, json.dumps({"source": "startup"})).stdout
+check("source startup: the office line", "משרד הסוכנים" in o4, o4[-400:])
 # Broken on purpose (16/10/2026): with the office lines taken out of report() the check above fails.
 os.remove(os.path.join(d, "project-files", "routine-office.md"))
 # STATUS 100 (17/10/2026): the items other conversations hold, from claim.sh --list.

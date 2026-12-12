@@ -20,8 +20,9 @@ Before a turn ends it checks, locally and without network:
      every later wake that merged nothing)
   5. a PR was merged since the last reply, project-files/chrome-queue.md has
      open tasks, and the reply has no "לכרום" line -> block (Michael, 12/10/2026)
-  6. session-start.py asked to open the agents' office (🏢) and no Artifact
-     "open" of that url came after it -> block, even on a question or with
+  6. session-start.py asked to open the agents' office (🏢) at the start of the
+     conversation and no Artifact "open" of that url came after it -> block
+     (once opened, a resume does not ask again: 12/12/2026), even on a question or with
      ci-wait running (Michael, 16/10/2026: "לא תמיד מציג את המשרד": the
      session was resumed twice, the hook asked again, and it was not opened)
   7. the reply says it added to / updated / recorded in STATUS, DECISIONS,
@@ -110,11 +111,14 @@ OFFICE_MARK = "🏢 משרד הסוכנים"
 
 
 def office_pending(path):
-    """The office url the last SessionStart (startup or resume) asked to open, when
-    no Artifact open of it followed; else None. The Artifacts button of a session
-    shows only what was opened in it (session-start.py), and a resumed session is
-    asked again, so each SessionStart needs its own open."""
+    """The office url a SessionStart asked to open, when no Artifact open of it
+    followed; else None. Once it was opened in this conversation, later
+    SessionStarts do not ask again (12/12/2026, Michael in the questionnaire: "the
+    office opens only at the start of a conversation"; 10 of 20 Stop blocks in the
+    main chat on 11-12/12/2026 were this check after a resume). session-start.py
+    also prints the office line only on a startup, not on a resume or compaction."""
     pending = None
+    opened = False  # 12/12/2026: once opened in this conversation, a later SessionStart (resume) does not ask again
     with open(path, encoding="utf-8") as f:
         for line in f:
             try:
@@ -124,7 +128,8 @@ def office_pending(path):
             att = row.get("attachment") or {}
             if att.get("hookEvent") == "SessionStart" and OFFICE_MARK in str(att.get("content", "")):
                 m = re.search(r"https://claude\.ai/artifact/([A-Za-z0-9]+)", str(att.get("content", "")))
-                pending = m.group(0) if m else pending
+                if not opened:
+                    pending = m.group(0) if m else pending
                 continue
             msg = row.get("message") or {}
             if pending and msg.get("role") == "assistant" and isinstance(msg.get("content"), list):
@@ -132,6 +137,7 @@ def office_pending(path):
                     inp = c.get("input") if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "Artifact" else None
                     if isinstance(inp, dict) and inp.get("action") == "open" and pending.rsplit("/", 1)[-1] in str(inp.get("url", "")):
                         pending = None
+                        opened = True
     return pending
 
 

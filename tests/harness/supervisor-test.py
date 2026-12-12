@@ -167,7 +167,9 @@ def tr(steps):
     return p
 check("startup, opened: nothing pending", sup.office_pending(tr([lambda f: start(f, "startup"), opened])) is None)
 check("startup, not opened: pending", sup.office_pending(tr([lambda f: start(f, "startup")])) == OFF)
-check("opened, then resumed and not opened again: pending (the bug of 16/10/2026)", sup.office_pending(tr([lambda f: start(f, "startup"), opened, lambda f: start(f, "resume")])) == OFF)
+# 12/12/2026 (Michael: "the office opens only at the start of a conversation"): this case was "pending" until then.
+check("opened, then resumed and not opened again: nothing pending (12/12/2026)", sup.office_pending(tr([lambda f: start(f, "startup"), opened, lambda f: start(f, "resume")])) is None)
+check("never opened, then resumed: still pending", sup.office_pending(tr([lambda f: start(f, "startup"), lambda f: start(f, "resume")])) == OFF)
 check("resumed and opened again: nothing pending", sup.office_pending(tr([lambda f: start(f, "startup"), opened, lambda f: start(f, "resume"), opened])) is None)
 check("a read of the office is not an open", sup.office_pending(tr([lambda f: start(f, "startup"), lambda f: opened(f, action="read")])) == OFF)
 check("another artifact opened: still pending", sup.office_pending(tr([lambda f: start(f, "startup"), lambda f: opened(f, url="https://claude.ai/artifact/Other123")])) == OFF)
