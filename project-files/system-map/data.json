@@ -705,6 +705,22 @@
    "reports": true
   },
   {
+   "id": "trig_01MeyHEamNcr4VV2kK8p9bqs",
+   "zone": "routines",
+   "name": "בדיקת ההוראות החודשית",
+   "what": "בדיקת ההוראות החודשית: `/doctor prompt-audit`, דוח בלבד (12/12/2026, מיכאל בשאלון: \"בצע: בדיקת הוראות חודשית\"; סונט)",
+   "when": "2 לחודש 10:17",
+   "when_full": "2 לחודש 10:17",
+   "doc": "routine-prompt-audit.md",
+   "key": "prompt-audit",
+   "family": "תקשורת ומשרד",
+   "ops": [
+    "agent_report"
+   ],
+   "m365": false,
+   "reports": true
+  },
+  {
    "id": "trig_01ERhgWGPzu6ibttZGV6EamW",
    "zone": "routines",
    "name": "סידור תעודות COA של שפכים",

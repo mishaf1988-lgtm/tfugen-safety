@@ -273,7 +273,7 @@ const promiseList = (raw) => { let l = []; try { l = JSON.parse(raw || '[]'); } 
 // Sunday-Thursday agents 4.5 (covers the weekend), weekly 10, monthly 36. The key is the agent name without "routine-".
 // SILENT_ON_DEMAND = agents the server fires only for a request (no schedule): never "quiet" just because nobody asked.
 // An agent switched off on purpose is removed from the table (the sync test checks the table against the system map).
-export const SILENT_DAYS = { 'mail-filing': 4.5, 'researcher': 4.5, 'retro': 4.5, 'mail-triage': 4.5, 'quality': 4.5, 'additions-log': 4.5, 'map-lights': 4.5, 'validity': 10, 'quotes': 10, 'deep-review': 10, 'radar-learn': 10, 'inventor': 10, 'talk-field': 10, 'supplier-followup': 10, 'talk-publish': 10, 'cowork-check': 10, 'staging-e2e': 10, 'coach': 10, 'savings-assistant': 10, 'compliance': 36, 'coa': 36, 'od-scan': 36, 'nevo-versions': 36, 'factory-trends': 36, 'inspector': 36, 'preferences': 36 };
+export const SILENT_DAYS = { 'mail-filing': 4.5, 'researcher': 4.5, 'retro': 4.5, 'mail-triage': 4.5, 'quality': 4.5, 'additions-log': 4.5, 'map-lights': 4.5, 'validity': 10, 'quotes': 10, 'deep-review': 10, 'radar-learn': 10, 'inventor': 10, 'talk-field': 10, 'supplier-followup': 10, 'talk-publish': 10, 'cowork-check': 10, 'staging-e2e': 10, 'coach': 10, 'savings-assistant': 10, 'compliance': 36, 'coa': 36, 'od-scan': 36, 'nevo-versions': 36, 'factory-trends': 36, 'inspector': 36, 'preferences': 36, 'prompt-audit': 36 };
 export const SILENT_ON_DEMAND = ['dev-fire', 'worker-now', 'wa-assistant', 'wa-core'];
 const agentKey = (a) => String(a || '').replace(/^routine-/, '');
 // Pure: log = agent_log rows {agent, at}; returns [{agent, since}] oldest first. An agent with no row at all counts only when

@@ -1,6 +1,6 @@
 # Routine חודשי: בדיקת ההוראות (`/doctor prompt-audit`)
 
-**הטריגר הפעיל:** ב-`ACCOUNT-INVENTORY.md`, שורת "בדיקת ההוראות החודשית". מיכאל בשאלון 12/12/2026: "בצע: בדיקת הוראות חודשית" (DECISIONS 12/12/2026 "פחות סבבים", סעיף 4). הרקע: `project-files/research/harness-audit-2026-12-12.md`.
+**הטריגר הפעיל:** `trig_01MeyHEamNcr4VV2kK8p9bqs` (נוצר 12/12/2026), ב-`ACCOUNT-INVENTORY.md`, שורת "בדיקת ההוראות החודשית". מיכאל בשאלון 12/12/2026: "בצע: בדיקת הוראות חודשית" (DECISIONS 12/12/2026 "פחות סבבים", סעיף 4). הרקע: `project-files/research/harness-audit-2026-12-12.md`.
 
 ## מה עושים
 ---
