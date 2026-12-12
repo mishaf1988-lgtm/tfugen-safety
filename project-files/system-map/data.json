@@ -1486,6 +1486,7 @@
     "od_put_pdf",
     "od_put_video",
     "od_swap",
+    "od_trash",
     "office_ask",
     "ppe_add",
     "promise",

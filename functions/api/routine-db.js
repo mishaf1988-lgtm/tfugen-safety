@@ -1706,6 +1706,24 @@ export function smallApproval(rows, approved) {
   const hits = (rows || []).filter((r) => r && typeof r.ts === 'string' && !r.voice && !r.media_id && !(r.forwarded === true || r.forwarded === 'true') && norm(r.text || r.title) === want);
   return hits.reduce((a, r) => (r.ts > a ? r.ts : a), '');
 }
+// One final PDF per request (12/12/2026, Michael sent 5 photos and "make a pdf": the assistant sent 4 intermediate PDFs, a "pages 4-5 are missing"
+// message and then a 5th file). Pure: `sent` = [{ts, text}] of documents the assistant already sent him (newest first or any order),
+// `ownerTs` = ts of his newest message ('' = none), `names` = the paths of this call. A call with a PDF is refused when a PDF already went
+// out after his last message: an intermediate version is never sent, a replacement waits for him to write again. No PDF in the call = ''.
+export function pdfAgainGate(sent, ownerTs, names) {
+  if (!(names || []).some((n) => /\.pdf$/i.test(String(n)))) return '';
+  const last = (sent || []).filter((r) => r && typeof r.ts === 'string' && /\.pdf/i.test(String(r.text || '')) && (!ownerTs || r.ts > ownerTs)).map((r) => r.ts).sort().pop();
+  return last ? 'a PDF was already sent to Michael at ' + last + ' and he has not written since: build the final file ONCE (page count and order checked against the document), never send an intermediate version; move any intermediate to od_trash and wait for his next message before sending another PDF' : '';
+}
+async function pdfAgainCheck(url, h, names) {
+  if (!names.some((n) => /\.pdf$/i.test(String(n)))) return '';
+  const since = new Date(Date.now() - 6 * 3600 * 1000).toISOString();
+  const q = (f) => fetch(url + '/rest/v1/notifications_log?select=' + f + '&ts=gte.' + encodeURIComponent(since), { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null);
+  const sent = await q('ts,text:payload->>text&event_type=eq.assistant&channel=eq.whatsapp&payload->>via=eq.document&order=ts.desc&limit=30');
+  if (!sent || !sent.length) return '';
+  const own = await q('ts&event_type=eq.owner_in&order=ts.desc&limit=1');
+  return pdfAgainGate(sent, own && own[0] ? own[0].ts : '', names);
+}
 async function smallOwnerOk(url, h, approved) {
   const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,title:payload->>title,voice:payload->>voice,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
   return smallApproval(rows, approved);
@@ -5011,6 +5029,8 @@ async function routineDbHandle(context) {
       if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return jsonResp({ ok: false, error: 'whatsapp not configured' }, 200, {});
       const to = await ownerWa(env, url);
       if (!to) return jsonResp({ ok: false, error: 'no owner number in notification_prefs' }, 200, {});
+      const again = await pdfAgainCheck(url, h, c.attach.map((x) => x.name));
+      if (again) return jsonResp({ ok: false, error: again }, 200, {});
       const win = await ownerWindowOpen(env, url);
       // window closed: WhatsApp refuses a document, but it still goes to his app chat (sendDocToOwner logs it with
       // its path), so the files are read and logged and only the WhatsApp copy fails (25/10/2026)
