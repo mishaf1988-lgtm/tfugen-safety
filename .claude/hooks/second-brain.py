@@ -38,6 +38,24 @@ NEG = re.compile("|".join([
     "מנהל מערכת",  # מנהל מערכת
     "אין רישום",  # אין רישום
 ]))
+# 12/12/2026 (Michael in the questionnaire: "do it: the answer checker and the second brain trimmed"; research
+# project-files/research/harness-audit-2026-12-12.md, 5 blocks in one day): a negative claim blocks only when it is about
+# live state, not when its sentence reports a test, a CI run or a PR ("the tests failed", "the deliberate break failed").
+TEST_ONLY = re.compile("|".join([
+    "\u05d1\u05d3\u05d9\u05e7",                           # בדיק (בדיקה, בדיקות)
+    "\\bCI\\b", "\\bPR\\b", "harness", "\u05e9\u05d1\u05d9\u05e8\u05d4 \u05de\u05db\u05d5\u05d5\u05e0\u05ea",  # שבירה מכוונת
+]))
+
+
+def live_claim(plain):
+    """The first negative claim not about a test, CI or a PR, or None. Sentences are split on . ! ? and new lines."""
+    for sent in re.split(r"[.!?\n]+", plain):
+        m = NEG.search(sent)
+        if m and not TEST_ONLY.search(sent):
+            return m
+    return None
+
+
 # a proposal to build or connect something
 PROP = re.compile("|".join([
     "אפשר לבנות",  # אפשר לבנות
@@ -113,8 +131,8 @@ def verdict(texts, tools, root):
     """'' when fine, else the reason to block."""
     text = "\n".join(texts)
     plain = re.sub(r"```.*?```", " ", text, flags=re.S)
-    if NEG.search(plain) and not looked(tools):
-        m = NEG.search(plain)
+    m = live_claim(plain)
+    if m and not looked(tools):
         return ("המוח השני: התשובה אומרת '" + m.group(0) + "' ובתור הזה לא נבדק שום דבר (מסד, לוגים, קבצים, קוד). "
                 "לבדוק עכשיו, ולכתוב בתשובה איך נבדק. אם בדקת בתור קודם, לכתוב מתי ובמה.")
     if PROP.search(plain):

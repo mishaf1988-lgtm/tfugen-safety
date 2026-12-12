@@ -24,6 +24,9 @@ T = lambda n, i: {"type": "assistant", "message": {"role": "assistant", "content
 NOTWORK = "דיווח השגיאות לא עובד"
 check("'does not work' with no check in the turn: blocked", '"block"' in run([U, A(NOTWORK)]))
 check("...with a database read in the turn: passes", run([U, T("mcp__Supabase__execute_sql", {"query": "select 1"}), A(NOTWORK)]) == "")
+# 12/12/2026 (Michael: "the second brain trimmed"): a sentence about a test, CI or a PR is not a claim about live state.
+check("'the tests failed' with no check in the turn: passes (12/12/2026)", run([U, A("\u05d4\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e0\u05db\u05e9\u05dc\u05d5 \u05d1-CI, \u05de\u05ea\u05e7\u05df.")]) == "")
+check("...but a live claim in the next sentence still blocks", '"block"' in run([U, A("\u05d4\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e2\u05d1\u05e8\u05d5. " + NOTWORK)]))
 check("...a check from before the user's last message does not count", '"block"' in run([T("mcp__Supabase__execute_sql", {}), U, A(NOTWORK)]))
 PROPOSE = "אפשר לחבר תיקון: פיתוח מיידי לבקשה מהעוזר"
 o = run([U, A(PROPOSE)])

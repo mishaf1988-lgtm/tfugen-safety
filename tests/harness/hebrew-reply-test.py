@@ -80,5 +80,16 @@ settings = json.load(open(os.path.join(HERE, "..", "..", ".claude", "settings.js
 cmds = [h.get("command", "") for g in settings.get("hooks", {}).get("Stop", []) for h in g.get("hooks", [])]
 check("wired as a Stop hook in .claude/settings.json", any("hebrew-reply.py" in c for c in cmds), cmds)
 
+# 12/12/2026 (Michael in the questionnaire: "do it: the answer checker trimmed"): the long dash and a date not in
+# DD/MM/YYYY moved here from the model checker (the Stop prompt hook).
+r = run([user("x"), asst("\u05e0\u05de\u05d6\u05d2 \u2014 \u05d4\u05db\u05dc \u05d9\u05e8\u05d5\u05e7.")])
+check("a long dash in a Hebrew reply is blocked", r and r.get("decision") == "block" and "\u2014" in r.get("reason", ""), r)
+r = run([user("x"), asst("\u05e0\u05d1\u05d3\u05e7 \u05d1-2026-10-27 \u05d1\u05de\u05e1\u05d3.")])
+check("a YYYY-MM-DD date in the text is blocked", r and r.get("decision") == "block" and "2026-10-27" in r.get("reason", ""), r)
+r = run([user("x"), asst("\u05e0\u05d1\u05d3\u05e7 \u05d1-27/10/2026. \u05d4\u05e2\u05e0\u05e3 `routine/x-2026-10-27`, \u05d4\u05e7\u05d5\u05d1\u05e5 handoff-2026-10-27.md.")])
+check("DD/MM/YYYY, and dates inside code, a branch or a file name pass", r is None, r)
+r = run([user("x"), asst("\u05e0\u05de\u05d6\u05d2 \u2014 \u05d4\u05db\u05dc \u05d9\u05e8\u05d5\u05e7.")], active=True)
+check("...never a second round (stop_hook_active)", r is None, r)
+
 print("\n%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

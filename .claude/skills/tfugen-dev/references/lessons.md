@@ -10,7 +10,7 @@
 מה קרה: stdout ב-cp1255 ואימוג'י: session-start נפל בשקט. שיחה מחוץ לריפו: hooks לא נטענו.
 הכלל: hook קובע stdout ו-stdin ל-UTF-8, ובבדיקות `encoding="utf-8"`. בדיקה חיה רק מתיקיית הריפו, בלי `PYTHONUTF8=1`.
 נאכף: `hook-utf8-test.py` (stdout וגם stdin); התיקייה: בענן `session-start.py` מעתיק את ה-hooks ל-`~/.claude` (`session-start-test.py`).
-חזר: 3 (25/10: אחרי `add_repo`; לקריאה בלבד `get_file_contents`; 14/10).
+חזר: 4 (12/12/2026, #3477: `hebrew-reply.py` קיבל סיבה בעברית עם `ensure_ascii=False` בלי stdout ב-UTF-8, ו-`hook-utf8-test.py` תפס ב-CI; לפני push של hook: להריץ גם את `hook-utf8-test.py`. 25/10: אחרי `add_repo`; לקריאה בלבד `get_file_contents`; 14/10).
 
 **39. הרגתי תהליך רקע כדי "להפעיל מחדש" (02/10/2026, PR זה).**
 מה קרה: kill בלי לקרוא מה רץ. 05/10: `pkill -f run.sh` תפס גם את ה-shell שלי (exit 144).
