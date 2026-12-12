@@ -3818,6 +3818,12 @@ const callIn = async (body) => {
             && goldOf('drill-gold-261115-g4e-1755').day === '261115' && goldOf('drill-gold-261119-g2c').q === 'g2' && goldOf('drill-gold-261116-g10c').q === 'g10'
             && goldOf('drill-261120-pm10') === null && goldOf('drill-261115-ops-01') === null && goldOf('drill-261114-5b') === null
             && goldSameCount([{ payload: { row: 'drill-gold-261121-g1', session: 's' } }, { payload: { row: 'drill-gold-261121-g1b', session: null } }, { payload: { row: 'drill-gold-261121-g10', session: 's' } }, { payload: { row: 'drill-gold-261120-g1', session: 's' } }], { day: '261121', q: 'g1' }) === 1 && goldSameCount(null, { day: '1', q: 'g1' }) === 0);
+          // 12/12/2026: the one-day exception. -eff counts apart, only on 261212; on any other day it is an ordinary row
+          check('golden: -eff is a separate run only on 261212 (one-day exception, 12/12/2026): 3 match, 4 do not',
+            goldOf('drill-gold-261212-g1c-eff').eff === true && goldOf('drill-gold-261212-g12d-eff').eff === true && goldOf('drill-gold-261212-G3c-EFF').eff === true
+            && goldOf('drill-gold-261213-g1c-eff').eff === false && goldOf('drill-gold-261212-g1c-fix').eff === false && goldOf('drill-gold-261212-g1c').eff === false && goldOf('drill-gold-261212-g1-eff') === null
+            && goldSameCount([{ payload: { row: 'drill-gold-261212-g1b-fix', session: 's' } }, { payload: { row: 'drill-gold-261212-g1', session: 's' } }], goldOf('drill-gold-261212-g1c-eff')) === 0
+            && goldSameCount([{ payload: { row: 'drill-gold-261212-g1c-eff', session: 's' } }], goldOf('drill-gold-261212-g1d-eff')) === 1);
         } finally { globalThis.fetch = gm; }
       }
       check('askDup: a line with no session (the fire failed) does not block a retry', askDupOf([{ payload: { row: 'x', session: null } }]) === null && askDupOf(null) === null && askDupOf([{ payload: { session: 's1' } }]).session === 's1');
