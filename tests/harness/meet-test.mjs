@@ -202,7 +202,9 @@ let p = await meetPrepare(ENV, NOW);
 check('prepare: builds and keeps today\'s brief', p.kept === true && writes.join() === MEET_KEY && JSON.parse(store[MEET_KEY]).day === '2026-12-11', p);
 p = await meetPrepare(ENV, NOW);
 check('prepare again the same day: nothing written', p.kept === false && writes.length === 1, p);
-r = await call('/api/chat?meet=1', 'GET', ADM);
+// the handler reads the real clock: freeze it at NOW for this call, or the test fails the day after 11/12/2026
+{ const RD = Date; globalThis.Date = class extends RD { constructor(...a) { if (a.length) super(...a); else super(NOWMS + 3600000); } static now() { return NOWMS + 3600000; } };
+  try { r = await call('/api/chat?meet=1', 'GET', ADM); } finally { globalThis.Date = RD; } }
 check('GET ?meet=1 after 07:00: the kept brief', r.j.kept === true, r.j);
 globalThis.fetch = realFetch;
 
