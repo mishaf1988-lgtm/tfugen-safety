@@ -16,6 +16,7 @@ NOT_WORKER = {
     'routine-wa-assistant.md': 'the assistant itself',
     'routine-wa-core.md': 'the assistant itself, the short core split from routine-wa-assistant.md (30/10/2026, under test)',
     'routine-chat-relay.md': 'the postman, delivers only',
+    'routine-prompt-audit.md': 'monthly audit of the instruction files, a report PR only (12/12/2026)',
     'routine-coach.md': 'the coach, drills the assistant from the office, takes no worker tasks (01/11/2026)',
     'routine-deep-review.md': 'weekly deep code review on Fable, read-only, sends proven findings to the immediate developer, takes no tasks (11/11/2026)',
     'routine-dev-safety.md': 'daily safety net, re-sends a stuck dev request to the immediate developer, no code (01/11/2026)',
