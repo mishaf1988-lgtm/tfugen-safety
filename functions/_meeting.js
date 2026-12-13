@@ -110,6 +110,18 @@ export function meetingHazards(rows, ref) {
 // inc rows: {dt (timestamptz), d, l, dept, reported, r}. day = the Israeli date.
 const ilDay = (ts) => (ts ? new Date(ts).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) : '');
 export const offSite = (l) => /\u05d1\u05d3\u05e8\u05da|\u05de\u05d7\u05d5\u05e5 \u05dc\u05de\u05e4\u05e2\u05dc/.test(String(l || ''));
+// 13/12/2026 (Michael: the last accident on slide 2 was cut mid-sentence): the first whole sentence of the description, up to 150
+// characters (cut at a word with "..." only past that). The description holds no names; the slide is shown in the meeting.
+export function whatHappened(x) {
+  const d = String((x && x.d) || '').replace(/\s+/g, ' ').trim();
+  if (!d) return '';
+  const first = d.split(/(?<=[.!?])\s/)[0];
+  // security review 13/12/2026: a sentence about the hospital or the ambulance is a medical detail, not what happened; the slide falls back to the injury
+  if (/\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd|\u05d0\u05de\u05d1\u05d5\u05dc\u05e0\u05e1|\u05de\u05d3\u05d0|\u05de\u05d3"\u05d0/.test(first)) return '';
+  if (first.length <= 150) return first.replace(/[.\s]+$/, '');
+  const cut = first.substring(0, 147), sp = cut.lastIndexOf(' ');
+  return (sp > 75 ? cut.substring(0, sp) : cut).replace(/[\s,:;-]+$/, '') + '...';
+}
 function nature(x) { const m = /\u05de\u05d4\u05d5\u05ea \u05d4\u05e4\u05d2\u05d9\u05e2\u05d4: ([^.]+)/.exec(String(x.r || '')); return (m ? m[1] : String(x.d || '')).replace(/\s+/g, ' ').substring(0, 80); }
 // 03/11/2026 (Michael in the questionnaire: "do it: a separate line on the accidents slide"): an injury Michael decided is
 // not a work accident (back to work at once, no absence) is kept out of inc and every accident count, and shown as its
@@ -139,7 +151,7 @@ export function meetingAccidents(inc, ref) {
     summary: { total: yr.length, reported: yr.filter((x) => x.reported === true).length, notReported: yr.filter((x) => x.reported === false).length, onSite: yr.filter((x) => !offSite(x.l)).length, offSite: yr.filter((x) => offSite(x.l)).length },
     byMonth,
     byYear: { [y - 2]: all.filter((x) => +x.day.substring(0, 4) === y - 2).length, [y - 1]: all.filter((x) => +x.day.substring(0, 4) === y - 1).length },
-    lastAccident: last ? { date: last.day, dept: last.dept || null, shortDescription: nature(last), location: last.l || null, reported: last.reported == null ? null : !!last.reported, offSite: offSite(last.l) } : null,
+    lastAccident: last ? { date: last.day, dept: last.dept || null, shortDescription: nature(last), what: whatHappened(last), location: last.l || null, reported: last.reported == null ? null : !!last.reported, offSite: offSite(last.l) } : null,
     inWeek: all.filter((x) => x.day >= wk.start && x.day <= wk.end).length,
     // The same stretch of last year (01/01 to the meeting's day and month), so
     // a part year is not set against a whole one.
