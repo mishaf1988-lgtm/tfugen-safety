@@ -23,6 +23,8 @@ STATE_PRIVATE = [
     'ms_auth_nonce', 'owner_wa_uid', 'guess_locks',
     # induction mails waiting for their arrival check: workers' names and form links (09/12/2026, _indarrive.js)
     'induction_mail_arrival',
+    # ids of incidents already announced on WhatsApp (13/12/2026, _incarrive.js)
+    'inc_arrival_seen',
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
     'undo_log', 'undo_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
     'sign_mail', 'claude_log_q',

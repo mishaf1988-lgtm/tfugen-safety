@@ -28,6 +28,7 @@ import { ctrMorning, ctrSay } from '../_ctrok.js';
 import { eventBoard, remindTick } from './ctr-req.js';
 import { formProbe } from '../_formprobe.js';
 import { digital0801MailStep, inductionArrivalStep } from './talk.js';
+import { incArrivalStep } from '../_incarrive.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
 import { OCR_ROOT, OCR_INBOX, OCR_AUTO_KEY, OCR_AUTO_GAP_MS, OCR_DONE_MAX, OCR_MAX_PAGES, OCR_MODELS, ocrAutoPick, ocrOne } from '../_ocr.js';
 
@@ -614,9 +615,11 @@ export async function watch(env, now, partIn) {
   // 09/12/2026 (Michael: "do it: an automatic check after 10 minutes"): an induction mail Graph accepted but that never
   // reached the inbox; one WhatsApp with the worker's name and the filed form's link (functions/_indarrive.js)
   const ia = await (inPart(part, 2) ? inductionArrivalStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 13/12/2026 (Michael: "do it: an alert for a new incident only"): a new row in inc = one WhatsApp (functions/_incarrive.js)
+  const ni = await (inPart(part, 2) ? incArrivalStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   const st = inPart(part, 3) && stagingDue(now) ? await stagingPing().catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
   const r = inPart(part, 1) ? await watchReply(env, now) : { ok: true, part };
-  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {});
+  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {});
 }
 async function watchReply(env, now) {
   const rows = await sb(env, 'notifications_log?select=ts,payload&event_type=eq.owner_in&order=ts.desc&limit=1').catch(() => []);
