@@ -120,7 +120,7 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
   const s1 = await partText(out.bytes, 'ppt/slides/slide1.xml');
   check('slide 1 header: the meeting date as DD/MM/YYYY (06/10/2026), in its own small grey run; the title as it was', s1.includes('<a:t>   |   ישיבה שבועית, 29/09/2026</a:t>') && /sz="2800"[^>]*>[\s\S]{0,120}<a:t>מפגעים ומוכנות חירום - 2026<\/a:t>/.test(s1), s1.slice(s1.indexOf('Header'), s1.indexOf('Header') + 700));
   // week 20-26.09: nothing new, nothing closed; open = 7 (all not closed)
-  check('slide 1 notes from the data (week 20.09-26.09)', s1.includes('<a:t>לא נסגרו מפגעים השבוע</a:t>') && s1.includes('<a:t>7 מפגעים פתוחים</a:t>') && s1.includes('<a:t>מעבדות: מנדף לא אפקטיבי</a:t>') && s1.includes('<a:t>ייצור טוגנים: בריחת קיטור') && s1.includes('<a:t>לא נפתחו מפגעים חדשים השבוע</a:t>'), s1.slice(s1.indexOf('ClosedNote'), s1.indexOf('ClosedNote') + 900));
+  check('slide 1 notes from the data (week 20.09-26.09)', s1.includes('<a:t>לא נסגרו מפגעים השבוע</a:t>') && s1.includes('<a:t>7 מפגעים פתוחים</a:t>') && s1.includes('<a:t>1. מעבדות: מנדף לא אפקטיבי</a:t>') && s1.includes('<a:t>2. ייצור טוגנים: בריחת קיטור') && s1.includes('<a:t>לא נפתחו מפגעים חדשים השבוע</a:t>'), s1.slice(s1.indexOf('ClosedNote'), s1.indexOf('ClosedNote') + 900));
   const c1 = await partText(out.bytes, 'ppt/charts/chart1.xml');
   const serVals = (x, name) => { const s = x.substring(x.indexOf('<c:v>' + name + '</c:v>')); const v = s.substring(s.indexOf('<c:val>'), s.indexOf('</c:val>')); return (v.match(/<c:v>([^<]*)<\/c:v>/g) || []).map((q) => q.replace(/<\/?c:v>/g, '')).join(','); };
   // order in the chart: ייצור טוגנים, מעצבים, חומר גלם, תוצג, מעבדות
@@ -246,10 +246,10 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
   const on = c2x.s1.OpenNote;
   // 13/12/2026 (Michael: "3 more in high severity that you do not show", "show them all"): the red card is a panel: the total,
   // where they are, "N בחומרה גבוהה:" and a line "dept: hazard" for every one (up to 8, then "ועוד N"), 12pt, the deck's own spacing.
-  check('two high-severity hazards: total, where, "2 בחומרה גבוהה:" and a line each (dept: hazard), oldest first', on.length === 5 && on[0] === '2 מפגעים פתוחים' && on[2] === '2 בחומרה גבוהה:' && on[3] === 'מעצבים: מחסן החומרים עמוס' && on[4].startsWith('מעצבים: נקודות צביטה חשופות') && on.exact && on.tight === false && on.sz.join() === '2000,1400,1400,1200,1200', on);
+  check('two high-severity hazards: total, where, "2 בחומרה גבוהה:" and a line each (dept: hazard), oldest first', on.length === 5 && on[0] === '2 מפגעים פתוחים' && on[2] === '2 בחומרה גבוהה:' && on[3] === '1. מעצבים: מחסן החומרים עמוס' && on[4].startsWith('2. מעצבים: נקודות צביטה חשופות') && on.exact && on.tight === false && on.sz.join() === '2000,1400,1400,1200,1200', on);
   const cardOf = async (bytes) => { const x = await partText(bytes, 'ppt/slides/slide1.xml'); const i = x.indexOf('name="OpenNote"'); return x.substring(x.lastIndexOf('<p:sp>', i), x.indexOf('</p:sp>', i)); };
   const twoH = await patchDeck(await deck(), c2x), card2 = await cardOf(twoH.bytes);
-  check('...in the deck: five lines, 20pt title, 12pt lines, no tight spacing, the hazard lines to the right', (card2.match(/<a:p>/g) || []).length === 5 && (card2.match(/sz="1200"/g) || []).length === 2 && !card2.includes('<a:spcPct val="85000"/>') && card2.includes('<a:t>מעצבים: מחסן החומרים עמוס</a:t>'), card2);
+  check('...in the deck: five lines, 20pt title, 12pt lines, no tight spacing, the hazard lines to the right', (card2.match(/<a:p>/g) || []).length === 5 && (card2.match(/sz="1200"/g) || []).length === 2 && !card2.includes('<a:spcPct val="85000"/>') && card2.includes('<a:t>1. מעצבים: מחסן החומרים עמוס</a:t>'), card2);
   const oneHigh = long.slice(0, 1), c1h = deckContent({ hazards: meetingHazards(oneHigh, ref2), accidents: meetingAccidents(INC, ref2) }, oneHigh, ref2, { s3Month: '2026-09' });
   const back = await cardOf((await patchDeck(twoH.bytes, c1h)).bytes);
   check('a week back to one: four lines, the second high gone', (back.match(/<a:p>/g) || []).length === 4 && back.includes('<a:t>1 בחומרה גבוהה:</a:t>') && !back.includes('נקודות צביטה'), back);
@@ -258,10 +258,12 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
   const h8 = hs(8), h9 = hs(9);
   check('eight high-severity hazards: every one has its line, no "ועוד"', h8.length === 3 + 8 && !h8.some((t) => /^ועוד/.test(t)) && h8[2] === '8 בחומרה גבוהה:', h8);
   check('nine: seven lines and "ועוד 2 בחומרה גבוהה"', h9.length === 3 + 8 && h9[2] === '9 בחומרה גבוהה:' && h9[10] === 'ועוד 2 בחומרה גבוהה', h9);
+  // 13/12/2026 (Michael: "a running number 1, 2, 3, it is a deck for management"): the lines are numbered by their order, not by the hazard's own number
+  check('the high-severity lines run 1, 2, 3 ... in order, whatever the hazards\' own numbers are', h8.slice(3).every((t, i) => t.startsWith((i + 1) + '. ')) && h9.slice(3, 10).every((t, i) => t.startsWith((i + 1) + '. ')) && h9[10] === 'ועוד 2 בחומרה גבוהה', [h8, h9]);
   // a hazard from an investigation shows its action, not the accident's description (actionOnly = tour_hazards.src)
   const inv = [row(75, '2026-12-10', 'ייצור טוגנים', '', 'מלגזה פגעה בעובד', 'גבוהה', null, 'פתוח', null)]; inv[0][8] = 'התקנת מגן פיזי ליד המסוע';
   const ci = (ao) => deckContent({ hazards: meetingHazards(inv, ref2), accidents: meetingAccidents(INC, ref2) }, inv, ref2, { s3Month: '2026-09', actionOnly: ao }).s1.OpenNote;
-  check('a hazard from an investigation: the action to do is shown; a tour hazard keeps its description', ci([75])[3] === 'ייצור טוגנים: התקנת מגן פיזי ליד המסוע' && ci([])[3] === 'ייצור טוגנים: מלגזה פגעה בעובד', [ci([75]), ci([])]);
+  check('a hazard from an investigation: the action to do is shown; a tour hazard keeps its description', ci([75])[3] === '1. ייצור טוגנים: התקנת מגן פיזי ליד המסוע' && ci([])[3] === '1. ייצור טוגנים: מלגזה פגעה בעובד', [ci([75]), ci([])]);
   const four = mk(4), c5 = hs(5);
 
   const manyClosed = ['מעצבים', 'ייצור טוגנים', 'חומר גלם', 'תוצג', 'מעבדות'].map((dp, i) => row(30 + i, '2026-09-01', dp, '', 'x', 'נמוכה', null, 'סגור', '2026-09-1' + i));

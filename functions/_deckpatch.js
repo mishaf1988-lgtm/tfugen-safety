@@ -258,7 +258,8 @@ export function deckContent(m, rows, meetingDate, opts) {
     L.push(highs.length + ' \u05d1\u05d7\u05d5\u05de\u05e8\u05d4 \u05d2\u05d1\u05d5\u05d4\u05d4:');
     // a hazard that came from an investigation or the committee: its action (what to do), not the accident's description
     const act = new Set((opts && opts.actionOnly) || []);
-    const line = (r) => (r[3] || '-') + ': ' + short(act.has(+r[0]) && r[8] ? String(r[8]).split('\n')[0].trim() : head(r[5]), 88);
+    // 13/12/2026 (Michael: "a running number 1, 2, 3, it is a deck for management, the hazard's own number matters less"): the order, not the hazard number
+    const line = (r, i) => (i + 1) + '. ' + (r[3] || '-') + ': ' + short(act.has(+r[0]) && r[8] ? String(r[8]).split('\n')[0].trim() : head(r[5]), 88);
     if (highs.length <= PANEL_MAX) return L.concat(highs.map(line));
     return L.concat(highs.slice(0, PANEL_MAX - 1).map(line), ['\u05d5\u05e2\u05d5\u05d3 ' + (highs.length - (PANEL_MAX - 1)) + ' \u05d1\u05d7\u05d5\u05de\u05e8\u05d4 \u05d2\u05d1\u05d5\u05d4\u05d4']);
   };
