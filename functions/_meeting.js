@@ -116,6 +116,8 @@ export function whatHappened(x) {
   const d = String((x && x.d) || '').replace(/\s+/g, ' ').trim();
   if (!d) return '';
   const first = d.split(/(?<=[.!?])\s/)[0];
+  // security review 13/12/2026: a sentence about the hospital or the ambulance is a medical detail, not what happened; the slide falls back to the injury
+  if (/\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd|\u05d0\u05de\u05d1\u05d5\u05dc\u05e0\u05e1|\u05de\u05d3\u05d0|\u05de\u05d3"\u05d0/.test(first)) return '';
   if (first.length <= 150) return first.replace(/[.\s]+$/, '');
   const cut = first.substring(0, 147), sp = cut.lastIndexOf(' ');
   return (sp > 75 ? cut.substring(0, sp) : cut).replace(/[\s,:;-]+$/, '') + '...';
