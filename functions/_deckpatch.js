@@ -56,6 +56,16 @@ function findShape(xml, name) {
   while ((m = re.exec(xml))) if (m[0].indexOf('name="' + name + '"') >= 0) return { start: m.index, end: m.index + m[0].length, xml: m[0] };
   return null;
 }
+// Position and size of a named shape (or chart frame) in points; a no-op when it is already there (13/12/2026).
+export function setGeom(xml, name, g, report) {
+  const i = xml.indexOf('name="' + name + '"');
+  if (i < 0) return xml; // a deck without the shape (a fixture) is not an error: only its place is not changed
+  const j = xml.substring(i).search(/<a:off x="-?\d+" y="-?\d+"\/><a:ext cx="\d+" cy="\d+"\/>/);
+  if (j < 0) return xml;
+  const E = 12700, at = i + j;
+  const old = xml.substring(at).match(/^<a:off x="-?\d+" y="-?\d+"\/><a:ext cx="\d+" cy="\d+"\/>/)[0];
+  return xml.substring(0, at) + '<a:off x="' + Math.round(g.x * E) + '" y="' + Math.round(g.y * E) + '"/><a:ext cx="' + Math.round(g.w * E) + '" cy="' + Math.round(g.h * E) + '"/>' + xml.substring(at + old.length);
+}
 function splitParas(sp) {
   const i = sp.indexOf('<p:txBody>'), j = sp.lastIndexOf('</p:txBody>');
   if (i < 0 || j < 0) return null;
@@ -75,6 +85,8 @@ export function setShape(xml, name, list, report) {
     const last = sp.paras[sp.paras.length - 1];
     paras = list.map((it, i) => (i < sp.paras.length ? paras[i] : patchPara(last, it)));
   }
+  // list.algn {from, val} (13/12/2026): paragraphs from index `from` aligned val ('r', 'l', 'ctr'), the first ones keep the card's centre.
+  if (list.algn) paras = paras.map((p, i) => (i >= list.algn.from ? p.replace(/(<a:pPr\b[^>]*?\balgn=")[a-z]+"/, '$1' + list.algn.val + '"') : p));
   if (list.sz) paras = paras.map((p, i) => (list.sz[i] ? p.replace(/(<a:(?:rPr|endParaRPr|defRPr)\b[^>]*?\bsz=")\d+"/g, '$1' + list.sz[i] + '"') : p));
   // list.tight: 85% line spacing and no top/bottom inset, so 3 lines fit the card's
   // height (LibreOffice with a Calibri-metric font clipped the third line otherwise).
@@ -194,7 +206,10 @@ export function deckContent(m, rows, meetingDate, opts) {
   const otherNames = otherDepts.every((d) => d === NO_DEPT_) ? ' \u05d1\u05dc\u05d9 \u05de\u05d7\u05dc\u05e7\u05d4' : ' (' + otherDepts.map((d) => (d === NO_DEPT_ ? '\u05d1\u05dc\u05d9 \u05de\u05d7\u05dc\u05e7\u05d4' : d)).join(', ') + ')';
   const sevOf = (s) => open.filter((r) => r[6] === s);
   const d10 = (v) => (v && typeof v === 'object' ? v.date : v) || '';
-  const highs = sevOf('\u05d2\u05d1\u05d5\u05d4\u05d4').slice().sort((p, q) => String(d10(p[1]) || '9').localeCompare(String(d10(q[1]) || '9')));
+  // 13/12/2026 (Michael: "3 more in high severity that you do not show"): every open high-severity hazard, also one that sits
+  // in a department outside the chart (maintenance), so the panel and the count say the same.
+  const allOpen = open.concat(otherRows);
+  const highs = allOpen.filter((r) => r[6] === '\u05d2\u05d1\u05d5\u05d4\u05d4').slice().sort((p, q) => String(d10(p[1]) || '9').localeCompare(String(d10(q[1]) || '9')));
   // Short, like the hand-written deck: the part of a description before its
   // " - " (the hazard, not the explanation), cut at a word, never mid-word.
   const short = (t, n) => {
@@ -232,6 +247,22 @@ export function deckContent(m, rows, meetingDate, opts) {
     if (hs.length <= 4) return hs.map((r) => highLine(r, f.n));
     return hs.slice(0, 3).map((r) => highLine(r, f.n)).concat(['\u05d5\u05e2\u05d5\u05d3 ' + (hs.length - 3) + ' \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05d1\u05d7\u05d5\u05de\u05e8\u05d4 \u05d2\u05d1\u05d5\u05d4\u05d4']);
   };
+  // 13/12/2026 (Michael: show them all on slide 1, and say the total): the red card is now a tall panel on the right
+  // (setGeom below): the total, where they are, "N in high severity:" and a line for each (11pt, up to PANEL_MAX, then "ועוד N").
+  const PANEL_MAX = 8;
+  const panelLines = () => {
+    const total = open.length + openOther;
+    const where = openOther ? open.length + ' \u05d1\u05de\u05d7\u05dc\u05e7\u05d5\u05ea \u05d1\u05d2\u05e8\u05e3, \u05d5\u05e2\u05d5\u05d3 ' + openOther + otherNames : '\u05db\u05d5\u05dc\u05dd \u05d1\u05de\u05d7\u05dc\u05e7\u05d5\u05ea \u05d1\u05d2\u05e8\u05e3';
+    const L = [total + (total === 1 ? ' \u05de\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7' : ' \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd'), where];
+    if (!highs.length) return L.concat(['\u05d0\u05d9\u05df \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05d1\u05d7\u05d5\u05de\u05e8\u05d4 \u05d2\u05d1\u05d5\u05d4\u05d4']);
+    L.push(highs.length + ' \u05d1\u05d7\u05d5\u05de\u05e8\u05d4 \u05d2\u05d1\u05d5\u05d4\u05d4:');
+    // a hazard that came from an investigation or the committee: its action (what to do), not the accident's description
+    const act = new Set((opts && opts.actionOnly) || []);
+    const line = (r) => (r[3] || '-') + ': ' + short(act.has(+r[0]) && r[8] ? String(r[8]).split('\n')[0].trim() : head(r[5]), 88);
+    if (highs.length <= PANEL_MAX) return L.concat(highs.map(line));
+    return L.concat(highs.slice(0, PANEL_MAX - 1).map(line), ['\u05d5\u05e2\u05d5\u05d3 ' + (highs.length - (PANEL_MAX - 1)) + ' \u05d1\u05d7\u05d5\u05de\u05e8\u05d4 \u05d2\u05d1\u05d5\u05d4\u05d4']);
+  };
+  const panelSz = (n) => [2000, 1400, 1400].concat(Array(Math.max(0, n - 3)).fill(1200)).slice(0, n);
   const highSz = (k) => { const f = highFit(k); return f ? [f.sz[0]].concat(Array(Math.min(4, k)).fill(f.sz[1])) : [1500, 1300]; };
   const item = (r, n) => {
     const room = Math.max(20, n - String(r[3] || '').length - 3), d = head(r[5]), l = r[4] ? head(r[4]) : '';
@@ -342,7 +373,7 @@ export function deckContent(m, rows, meetingDate, opts) {
     s1: {
       Header: [Object.assign((t) => t.replace(/20\d{2}/, y).replace(/\s*\u00b7\s*/, ', ').replace(/\d{2}[./]\d{2}[./]\d{4}/, dmy(meetingDate)), { perRun: true })],
       ClosedNote: [h.total.closedThisWeek === 1 ? '\u05de\u05e4\u05d2\u05e2 \u05d0\u05d7\u05d3 \u05e0\u05e1\u05d2\u05e8 \u05d4\u05e9\u05d1\u05d5\u05e2' : h.total.closedThisWeek ? h.total.closedThisWeek + ' \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e0\u05e1\u05d2\u05e8\u05d5 \u05d4\u05e9\u05d1\u05d5\u05e2' : '\u05dc\u05d0 \u05e0\u05e1\u05d2\u05e8\u05d5 \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05d4\u05e9\u05d1\u05d5\u05e2', countDepts('closedThisWeek') || '-'],
-      OpenNote: Object.assign([openOther ? open.length + ' \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05d1\u05de\u05d7\u05dc\u05e7\u05d5\u05ea, \u05d5\u05e2\u05d5\u05d3 ' + openOther + otherNames : open.length + ' \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd, \u05d4\u05d8\u05d9\u05e4\u05d5\u05dc \u05e0\u05de\u05e9\u05da', ...highLines(highs)], { exact: true, sz: highSz(highs.length), tight: highs.length > 1 }),
+      OpenNote: (() => { const L = panelLines(); return Object.assign(L, { exact: true, sz: panelSz(L.length), tight: false, clip: false, algn: { from: 3, val: 'r' } }); })(),
       // 30/09/2026 (Michael: «8 new hazards» was no longer true, some were
       // closed): the first line says what became of them, the second where.
       NewNote: [!nw ? '\u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7\u05d5 \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05d7\u05d3\u05e9\u05d9\u05dd \u05d4\u05e9\u05d1\u05d5\u05e2'
@@ -371,10 +402,11 @@ export function deckContent(m, rows, meetingDate, opts) {
     },
     s2: {
       Header: [(t) => t.replace(/20\d{2}/, y)],
-      NoAccBadge: ['\u05e1\u05d4"\u05db ' + a.summary.total + ' \u05ea\u05d0\u05d5\u05e0\u05d5\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1-' + y,
+      NoAccBadge: Object.assign(['\u05e1\u05d4"\u05db ' + a.summary.total + ' \u05ea\u05d0\u05d5\u05e0\u05d5\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1-' + y,
         a.summary.reported + ' \u05de\u05d3\u05d5\u05d5\u05d7\u05d5\u05ea, ' + a.summary.notReported + ' \u05dc\u05d0 \u05de\u05d3\u05d5\u05d5\u05d7\u05d5\u05ea',
-        last ? '\u05d0\u05d7\u05e8\u05d5\u05e0\u05d4: ' + dmy(last.date) + (last.dept ? ', ' + last.dept : '') + ', ' + short(last.shortDescription, 35) : '\u05d0\u05d9\u05df \u05ea\u05d0\u05d5\u05e0\u05d5\u05ea \u05d4\u05e9\u05e0\u05d4',
-        last ? (last.offSite ? '\u05de\u05d7\u05d5\u05e5 \u05dc\u05e9\u05d8\u05d7 \u05d4\u05de\u05e4\u05e2\u05dc: ' + short(last.location, 30) : '\u05d1\u05e9\u05d8\u05d7 \u05d4\u05de\u05e4\u05e2\u05dc: ' + short(last.location, 30)) : '-'],
+        // 13/12/2026 (Michael: the last accident was cut mid-sentence, "not clear what happened"): the whole first sentence of its description (up to 150 characters), no cut at 35.
+        last ? '\u05d0\u05d7\u05e8\u05d5\u05e0\u05d4: ' + dmy(last.date) + (last.dept ? ', ' + last.dept : '') + ': ' + (last.what || short(last.shortDescription, 150)) : '\u05d0\u05d9\u05df \u05ea\u05d0\u05d5\u05e0\u05d5\u05ea \u05d4\u05e9\u05e0\u05d4',
+        last ? (last.offSite ? '\u05de\u05d7\u05d5\u05e5 \u05dc\u05e9\u05d8\u05d7 \u05d4\u05de\u05e4\u05e2\u05dc: ' + short(last.location, 30) : '\u05d1\u05e9\u05d8\u05d7 \u05d4\u05de\u05e4\u05e2\u05dc: ' + short(last.location, 30)) : '-'], { sz: [1500, 1300, 1200, 1200] }),
       // 06/10/2026: the years' totals here, apart from the monthly line (a line from a
       // year's total to one month read as a drop from 13 to 3).
       Y2026Box: ['\u05e1\u05d4"\u05db \u05dc\u05e9\u05e0\u05d4: ' + (+y - 2) + ': ' + yearTotal(+y - 2) + ', ' + (+y - 1) + ': ' + yearTotal(+y - 1), y + ' \u05e2\u05d3 \u05d4\u05d9\u05d5\u05dd: ' + a.summary.total],
@@ -428,6 +460,9 @@ export async function addCommitteeSlide(entries, report) {
   get('ppt/presentation.xml').text = pr;
   return true;
 }
+// points on the 960 x 540 slide
+const S1_GEOM = { Chart: { x: 40, y: 88, w: 575, h: 352 }, OpenNote: { x: 635, y: 88, w: 285, h: 352 }, ClosedNote: { x: 40, y: 460, w: 450, h: 52 }, NewNote: { x: 510, y: 460, w: 410, h: 52 } };
+const S2_BADGE = { x: 45, y: 105, w: 270, h: 205 };
 const SLIDE = (n) => 'ppt/slides/slide' + n + '.xml';
 export async function patchDeck(bytes, c) {
   const entries = readZip(bytes), report = [];
@@ -436,12 +471,19 @@ export async function patchDeck(bytes, c) {
   const edit = async (name, fn) => { const e = get(name); if (!e) { report.push('missing part ' + name); return; } const old = await entryText(e); const nt = fn(old); if (nt !== old) { e.text = nt; changed.push(name); } };
   const shapes = (xml, obj) => { Object.keys(obj).forEach((k) => { if (Array.isArray(obj[k])) xml = setShape(xml, k, obj[k], report); }); return xml; };
   const more = (n) => ['\u05d5\u05e2\u05d5\u05d3 ' + n + ' \u05de\u05e4\u05d2\u05e2\u05d9\u05dd', ''];
-  await edit(SLIDE(1), (x) => shapes(x, { Header: c.s1.Header, ClosedNote: c.s1.ClosedNote, OpenNote: c.s1.OpenNote, NewNote: c.s1.NewNote }));
+  // 13/12/2026: the chart a little narrower and the red card a tall panel on its right (all the high-severity hazards);
+  // the two other cards share the bottom row. Same height for the cards, as DECISIONS 07/10/2026.
+  await edit(SLIDE(1), (x) => {
+    x = shapes(x, { Header: c.s1.Header, ClosedNote: c.s1.ClosedNote, OpenNote: c.s1.OpenNote, NewNote: c.s1.NewNote });
+    for (const [n, g] of Object.entries(S1_GEOM)) x = setGeom(x, n, g, report);
+    return x;
+  });
   await edit('ppt/charts/chart1.xml', (x) => setBars(x, c.s1.bars, c.s1.axisMax, report, c.s1.labels, c.s1.fix).replace(/(<a:t>[^<]*?)\s*\/\s*\u05d7\u05d3\u05e9 \u05d4\u05e9\u05d1\u05d5\u05e2(<\/a:t>)/, '$1$2'));
   await edit(SLIDE(2), (x) => {
     // The brace over the 2026 months and the yellow marker went with the years (06/10/2026).
     const brace = findShape(x, 'Y2026Brace'); if (brace) x = x.substring(0, brace.start) + x.substring(brace.end);
     const box = findShape(x, 'Y2026Box'); if (box) x = x.substring(0, box.start) + box.xml.replace(/<a:highlight>[\s\S]*?<\/a:highlight>/g, '') + x.substring(box.end);
+    x = setGeom(x, 'NoAccBadge', S2_BADGE, report);
     return shapes(x, { Header: c.s2.Header, NoAccBadge: c.s2.NoAccBadge, Y2026Box: c.s2.Y2026Box, DaysSafeText: c.s2.DaysSafeText, NoChangeNote: c.s2.NoChangeNote });
   });
   await edit('ppt/charts/chart2.xml', (x) => setLine(x, c.s2.line.cats, c.s2.line.vals, report)

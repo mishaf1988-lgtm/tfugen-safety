@@ -3102,6 +3102,10 @@ const callIn = async (body) => {
       && !!thzAddRow({ ...A, action: 'לבדוק את העובדים', descr: 'אישור עבודה בגובה פג: 7 עובדים' }, T, 'abc12345', 58, SITE.depts).error
       && ['להתקין מעקה בגג המחסן', 'לתקן סולם בחדר המכונות', 'לסמן מעבר הולכי רגל'].every((a) => !thzAddRow({ ...A, action: a }, T, 'abc12345', 58, SITE.depts).error)
       && THZ_TRAINING_RE.test('תעודת הסמכה'));
+    // 13/12/2026 (Michael: only physical defects are hazards; hazard 76 "בחינת מראות פנורמיות" went to a task): pairs, 3 refused, 3 pass
+    check('thz_add: a study or feasibility check is refused (a task instead); a physical action that starts near it passes',
+      ['בחינת התקנת מראות פנורמיות באזור האריזה', 'בחינת היתכנות למחסום ליד המסוע', 'בדיקת היתכנות להפרדה בין מלגזות להולכי רגל'].every((a) => /task_add/.test(thzAddRow({ ...A, action: a }, T, 'abc12345', 58, SITE.depts).error || ''))
+      && ['התקנת מראות פנורמיות באזור האריזה', 'לבחון ולתקן את מנדף השאיבה', 'בדיקת תקינות לחצני החירום והחלפת השבור'].every((a) => !thzAddRow({ ...A, action: a }, T, 'abc12345', 58, SITE.depts).error));
     x = await call({ ...A, ref: 'nodue-1', action: '\u05d0\u05e4\u05e8 \u05d1\u05dc\u05d9 \u05d9\u05e2\u05d3', due: '' });
     check('thz_add: due "" = no due date (the investigation gives none), not a made-up one', x.json.ok && x.json.row.due === null, x.json);
     check('thz_add: a past due date is still refused', !!thzAddRow({ ...A, due: '2026-10-01' }, '2026-10-29', 'abc12345', 58, SITE.depts).error && thzAddRow({ ...A, due: '' }, '2026-10-29', 'abc12345', 58, SITE.depts).row.due === null);
