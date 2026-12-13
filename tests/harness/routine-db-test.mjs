@@ -1017,6 +1017,10 @@ const callIn = async (body) => {
         check('mailIdShape: a real id and one without its "=" pass; one extra character, or "=" inside, is refused (same rule as reply_to, #3499)',
           mailIdShape(good) === null && mailIdShape(good.slice(0, -1)) === null && /impossible/.test(mailIdShape(extra) || '')
           && !!mailIdShape(good.slice(0, 40) + '=' + good.slice(41)));
+        const long = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAACvmdaXkAHZSoM_lWbFdKqPBwDNY6eUSe9PQJ-U8t9dbCM3AAAAAAEPAADNY6eUSe9PQJ-U8t9dbCM3AAivWWvNAAA=';
+        const pass3 = [good, good.slice(0, -1), long], fail3 = [extra, long.replace('AAivWWvN', 'AAAivWWvN'), good.slice(0, 40) + '=' + good.slice(41)];
+        check('mailIdShape pairs: 3 real ids pass (padded, without "=", 152 chars) and 3 broken fail (one extra A twice, "=" inside)',
+          pass3.every((x) => mailIdShape(x) === null) && fail3.every((x) => !!mailIdShape(x)), { pass: pass3.map(mailIdShape), fail: fail3.map(mailIdShape) });
         check('replyToCheck: Graph 400 (malformed id) is refused; 403 (no Mail.Read) still passes', /not a valid/.test(replyToCheck(400, {}) || '') && replyToCheck(403, {}) === null);
         check('forwardRequest and bundleRequest refuse a retyped id', /message_id: /.test(forwardRequest({ message_id: extra, subject: 'xx', to: 'a@b.co.il' }).error || '')
           && /ids: mail 2/.test(bundleRequest({ ids: [good, extra], subjects: ['aa', 'bb'], to: 'a@b.co.il', subject: 'xx' }).error || ''));
