@@ -2608,7 +2608,7 @@ const callIn = async (body) => {
     check('no attach: no attachments key, as before', x.json.ok && !('attachments' in JSON.parse(puts[0].body)));
     // 20/10/2026 (Michael: "this is a mail in a thread, so it goes in the thread")
     puts = [];
-    const RID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAACvmdaXkAHZSoM_lWbFdKqPBwDNY6eUSe9PQJ-U8t9dbCM3AAAAAAEJAAA=';
+    const RID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAACvmdaXkAHZSoM_lWbFdKqPBwDNY6eUSe9PQJ-U8t9dbCM3AAAAAAEJAA=';
     x = await call({ ...D, reply_to: RID });
     const rj = puts[0] ? JSON.parse(puts[0].body) : {}, rb = rj.reply_body ? JSON.parse(rj.reply_body) : {};
     check('reply_to: the id and a createReply body with our recipients and our text above the thread', x.json.ok && rj.reply_to === RID && rb.message.toRecipients.length === 2 && rb.message.toRecipients[1].emailAddress.address === 'tzachi@tapugan.co.il' && rb.comment === rj.html && /font-family:Arial/.test(rb.comment.slice(0, 120)), rj);
@@ -2616,8 +2616,8 @@ const callIn = async (body) => {
     check('a bad reply_to (short, a path, a quote): refused, nothing written', (await Promise.all(['abc', '../x/' + RID, RID + '"'].map((r) => call({ ...D, reply_to: r })))).every((r) => r.status === 400) && !puts.length);
     // 13/12/2026: three ids retyped with one extra "A" (153 chars) made the flow fail with no draft: refused before any file is written
     puts = [];
-    x = await call({ ...D, reply_to: RID.replace('AAAAAAEJAAA=', 'AAAAAAEJAAAA=') });
-    check('a reply_to retyped with one extra character (length not a multiple of 4): refused with a clear error, nothing written', x.status === 400 && /multiple of 4/.test(x.json.error || '') && !puts.length, x.json);
+    x = await call({ ...D, reply_to: RID.replace('AAAAAAEJAA=', 'AAAAAAEJAAAA=') });
+    check('a reply_to retyped with one extra character (length 1 mod 4): refused with a clear error, nothing written', x.status === 400 && /impossible for a base64 id/.test(x.json.error || '') && !puts.length, x.json);
     x = await call({ ...D, reply_to: RID });
     check('the same id copied exactly still passes', x.json.ok);
     x = await call(D);
