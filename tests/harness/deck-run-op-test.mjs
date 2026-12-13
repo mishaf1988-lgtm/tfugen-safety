@@ -11,6 +11,8 @@ const call = async (body, key = 'k-123') => { const r = await onRequest({ reques
 check('no routine key: refused before anything runs', [401, 403].includes((await call({ op: 'deck_run', agent: 'dev-chat', why: 'עדכון מצגת' }, 'wrong')).status) && calls === 0);
 check('an extra field is refused', (await call({ op: 'deck_run', agent: 'dev-chat', why: 'עדכון מצגת', force: true })).status === 400);
 check('a bad agent name is refused', (await call({ op: 'deck_run', agent: 'Bad Agent!', why: 'עדכון מצגת' })).status === 400);
+// pairs: the agent-name rule on 3 names that must pass (the next check is then "why required") and 3 that must not
+check('agent name: 3 good names reach the reason check, 3 bad names stop at the name', (await Promise.all(['dev-chat', 'wa-assistant', 'a1'].map((a) => call({ op: 'deck_run', agent: a, why: '' })))).every((r) => r.json && r.json.error === 'why required') && (await Promise.all(['Bad Agent!', 'x', 'UPPER'].map((a) => call({ op: 'deck_run', agent: a, why: 'עדכון מצגת' })))).every((r) => r.status === 400 && r.json.error === 'bad agent name'));
 check('a missing reason is refused', (await call({ op: 'deck_run', agent: 'dev-chat', why: '' })).status === 400);
 const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
 check('the op runs under the deck lease, like the button, and never forces a rewrite', /body\.op === 'deck_run'[\s\S]{0,900}runLeased\(env, 'deck', 120000, \(\) => runDeck\(env, false, null\)\)/.test(src));
