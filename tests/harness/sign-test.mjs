@@ -196,6 +196,7 @@ console.log('\n8. after the signature: a reply draft to the original sender (24/
   check('RE: is not doubled', signReplyCheck({ reply_to: MID, reply_mail_to: 'a@b.co.il', reply_subject: 'RE: x' }).reply.subject === 'RE: x');
   check('a mail id shorter than routine-db MAIL_REQ_ID (40) = refused here, not after the signature', /reply_to/.test(signReplyCheck({ reply_to: 'A'.repeat(30), reply_mail_to: 'a@b.co.il', reply_subject: 's' }).error || ''));
   check('direction and control characters are dropped from the subject', signReplyCheck({ reply_to: MID, reply_mail_to: 'a@b.co.il', reply_subject: 'a\u202eb\u0007c' }).reply.subject === 'RE: abc');
+  check('an id retyped with one extra character (length 1 mod 4) = refused before the signature (13/12/2026)', /not a valid message id/.test(signReplyCheck({ reply_to: MID.slice(0, -1) + 'AA=', reply_mail_to: 'a@b.co.il', reply_subject: 's' }).error || ''));
   check('a bad mail id = refused', /reply_to/.test(signReplyCheck({ reply_to: 'x y', reply_mail_to: 'a@b.co.il', reply_subject: 's' }).error || ''));
   check('two addresses = refused (one sender)', /reply_mail_to/.test(signReplyCheck({ reply_to: MID, reply_mail_to: 'a@b.co.il;c@d.co.il', reply_subject: 's' }).error || ''));
   check('no subject = refused', /reply_subject/.test(signReplyCheck({ reply_to: MID, reply_mail_to: 'a@b.co.il' }).error || ''));
