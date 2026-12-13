@@ -73,6 +73,12 @@ description: Use for every task in the tfugen-safety repo, alongside tfugen-lean
 נאכף: `fresh-main.py`; handoff אחד: `handoff-root-test.py`; פריט לשיחה: `claim.sh`; שאלה שהוכרעה: `live-check.py`.
 חזר: 17 (09/12: #3396 כפול ל-#3397. 07/12: `claim.sh dev-dev-<id>`, PR כפול. 01/12: שני op לאותו צורך משתי שיחות; לפני op: `claim.sh --files`. 28/11: שאלון שהוכרע ב-DECISIONS 22/10. לפני: 17/11). לפני קוד מ-handoff: `get_session` על כותבת ה-handoff, פעילה = `send_message`; תפיסה במספר ה-BACKLOG; `list_migrations` לפני "קיים".
 
+**367. הוספתי משימת כרום עם מספר שכבר היה תפוס (13/12/2026, PR 3493).**
+מה קרה: רשמתי ב-`chrome-queue.md` משימה "C94" בלי לבדוק מה המספר האחרון; C94 כבר היה סגור בשורה 474. המפקח תפס אותה, ותוקנה ל-C95.
+הכלל: לפני שורת C חדשה ב-`chrome-queue.md`: `grep -n "\*\*C9[0-9]\b"` ולקחת את הגבוה ועוד אחד, גם מול שורות סגורות.
+נאכף: המפקח בשורת "🌐 לכרום" (נתפס אחרי הפרסום); לפני: טקסט.
+חזר: 0
+
 ## לפני טענה או ממצא
 
 **170. "200" מ-Meta סומן כ"הגיע" (27/10/2026, #2046).**
