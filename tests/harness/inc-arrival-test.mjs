@@ -69,6 +69,13 @@ check('a failed send gives the ids back (tried again)', !JSON.parse(w.st.get(INC
 w.sendOk = true; await incArrivalStep(ENV, NOW, deps);
 check('and then it goes out once', w.sent.filter((x) => /חמור/.test(x.text)).length >= 3 && JSON.parse(w.st.get(INC_ARRIVE_KEY).value).ids.includes('p2'));
 
+console.log('\n2c. pairs: the cleaning regexes on 3 lines that must change and 3 that must not');
+const txt = (l) => incArriveText([row('z', 1, { l })]);
+const must = ['ליד http://a.co/x', 'https://b.org מחלקה', 'מחלקה\u202eאריזה'];
+const mustNot = ['מחלקת אריזה', 'אזור המסוע, קומה 2', 'מחסן חומרי גלם (צפון)'];
+check('3 lines with a link or a hidden direction character are cleaned', must.every((l) => txt(l) !== null && !/https?:|\u202e/.test(txt(l))), must.map(txt));
+check('3 plain lines come out unchanged', mustNot.every((l) => txt(l).indexOf(l) >= 0), mustNot.map(txt));
+
 console.log('\n3. wiring');
 const wm = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');
 check('watch part 2 runs incArrivalStep', /inPart\(part, 2\) \? incArrivalStep\(env, now\.getTime\(\)\)/.test(wm));
