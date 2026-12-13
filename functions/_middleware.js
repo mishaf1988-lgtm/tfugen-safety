@@ -38,7 +38,9 @@ const DEFAULT_ALLOWED = 'IL';
 // its own authentication and does not become weaker for being reachable.
 // /api/trustee-log (2026-09-27) is the same kind of caller: the trustee_reports
 // statement trigger, rebuilding the OneDrive log, with the same secret.
-const MACHINE_PATHS = ['/api/trustee-notify', '/api/trustee-log', '/api/mail-inbox', '/api/hazard-file', '/api/od-read', '/api/meeting-data', '/api/hazard-deck', '/api/weekly-digest', '/api/backup-od', '/api/od-scan', '/api/xlsx-gaps', '/api/routine-db', '/api/weather', '/api/registry', '/api/wa-hook', '/api/wa-morning', '/api/db-health'];
+const MACHINE_PATHS = ['/api/trustee-notify', '/api/trustee-log', '/api/mail-inbox', '/api/hazard-file', '/api/od-read', '/api/meeting-data', '/api/hazard-deck', '/api/weekly-digest', '/api/backup-od', '/api/od-scan', '/api/xlsx-gaps', '/api/routine-db', '/api/weather', '/api/registry', '/api/wa-hook', '/api/wa-morning', '/api/db-health', '/api/duet-mcp'];
+// /api/duet-mcp (13/12/2026, Michael: Duet with the assistant's tools): Duet's connector calls from Anthropic's servers
+// abroad. The endpoint itself refuses any call without its token (404), like routine-db with its key.
 // /api/db-health (24/11/2026, Michael: "do it: build a mail alert"): site-up.yml checks from GitHub that the server
 // still reaches the database. GET only, no input, answers one word (db ok / db fail).
 // /api/wa-morning (20/10/2026): pg_cron's morning update on WhatsApp, with the Vault secret like /api/weather.
@@ -138,7 +140,7 @@ function blocked(country) {
 export const PREVIEW_HOST_RE = SITE.previewHostRe;
 // Secrets that reach the outside world. On a preview they are removed, so a test can never send
 // a WhatsApp, an email, a Vitre call, a GitHub write or a machine-path request for real.
-export const PREVIEW_STRIP = ['META_ACCESS_TOKEN', 'META_PHONE_NUMBER_ID', 'META_WABA_ID', 'RESEND_KEY',
+export const PREVIEW_STRIP = ['DUET_MCP_TOKEN', 'META_ACCESS_TOKEN', 'META_PHONE_NUMBER_ID', 'META_WABA_ID', 'RESEND_KEY',
   'VITRE_API_KEY_ID', 'VITRE_API_KEY_SECRET', 'VITRE_PHOTO_KEY', 'ONEDRIVE_CLIENT_ID', 'ONEDRIVE_CLIENT_SECRET',
   'ONEDRIVE_TENANT_ID', 'GH_SKILLS_TOKEN', 'ROUTINE_KEY', 'TRUSTEE_NOTIFY_SECRET', 'META_APP_SECRET', 'WA_VERIFY_TOKEN', 'ASSISTANT_FIRE_TOKEN', 'ASSISTANT2_FIRE_TOKEN'];
 // Returns true when env now points at the test database (and the outside secrets are gone).
