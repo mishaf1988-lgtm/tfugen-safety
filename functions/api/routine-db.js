@@ -2308,7 +2308,8 @@ export function forwardRequest(b) {
   const id = String(b.message_id || '');
   // no "/" (security review 02/11/2026): the flow puts the id in the Graph URL as it is
   if (!MAIL_REQ_ID.test(id) || id.indexOf('/') >= 0) return { error: 'message_id: the id as outlook_email_search returns it' };
-  if (mailIdShape(id)) return { error: 'message_id: ' + mailIdShape(id) };
+  const shp = mailIdShape(id);
+  if (shp) return { error: 'message_id: ' + shp };
   if (String(b.subject || '').trim().length < 2) return { error: 'subject: the mail\'s subject as in the search (checked against the mail, and logged)' };
   const list = String(b.to || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
   if (!list.length || list.length > 5 || !draftListOk(list)) return { error: 'to: 1-5 addresses, "a@x; b@y"' };
@@ -6431,7 +6432,8 @@ async function routineDbHandle(context) {
       if (String(body.why || '').trim().length < 5) return jsonResp({ ok: false, error: 'why required' }, 400, {});
       const id = String(body.message_id || '').trim();
       if (!MAIL_REQ_ID.test(id)) return jsonResp({ ok: false, error: 'bad message_id' }, 400, {});
-      if (mailIdShape(id)) return jsonResp({ ok: false, error: 'message_id: ' + mailIdShape(id) }, 400, {});
+      const shp = mailIdShape(id);
+      if (shp) return jsonResp({ ok: false, error: 'message_id: ' + shp }, 400, {});
       const at = await accessToken(env);
       const name = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
       const f = await putFile(at.token, OD_ROOT + OD_REQ, name, id, 'text/plain');
