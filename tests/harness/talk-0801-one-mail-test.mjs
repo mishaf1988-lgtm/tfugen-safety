@@ -11,7 +11,7 @@ const URL0 = 'https://tapugan-safety.pages.dev/api/talk';
 const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', TRUSTEE_NOTIFY_SECRET: 'nsec', GEMINI_API_KEY: 'g' };
 const VID = SB + '/storage/v1/object/public/incidents-photos/talkvid-1.mp4';
 const T = { id: 'a1', d: '2026-12-01', title: 'נהיגה בטוחה במלגזה', body: 'x', s: 'פורסמה', trainer: 'מיכאל', trainer_qual: 'ממונה', trainer_signed_at: '2026-12-01T07:00:00Z', dur: '30', subjects: 'מלגזה', kind: 'annual', video_url: VID };
-const w = { talk: T, reads: [], st: new Map(), puts: [], mails: [], gets: [], mailFail: false };
+const w = { talk: T, reads: [], st: new Map(), puts: [], mails: [], gets: [], mailFail: false, stFail: false, readsFail: false };
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
 globalThis.fetch = async (url, init) => {
   const u = String(url), m = (init && init.method) || 'GET';
@@ -19,7 +19,7 @@ globalThis.fetch = async (url, init) => {
   if (u.startsWith(SB + '/rest/v1/emp')) return m === 'PATCH' ? new Response(null, { status: 204 }) : json([{ id: 'e1', n: 'אחמד כהן', dep: 'ייצור', eid: '7777777' }]);
   if (u.startsWith(SB + '/rest/v1/toolbox_reads')) {
     if (m === 'POST') { w.reads.push({ id: 'r' + w.reads.length, emp_name: 'עובד ' + w.reads.length, sig_url: null, read_at: new Date().toISOString() }); return new Response(null, { status: 201 }); }
-    if (/select=id,emp_name/.test(u)) return json(w.reads);
+    if (/select=id,emp_name/.test(u)) return w.readsFail ? json({ error: 'down' }, 500) : json(w.reads);
     return json([]);
   }
   if (u.startsWith(SB + '/storage/v1/object/')) return json({ Key: 'x' });
@@ -31,7 +31,7 @@ globalThis.fetch = async (url, init) => {
     if (m === 'GET') { const v = w.st.get(key); return json(v ? [{ value: v.value, updated_at: v.at }] : []); }
     const body = JSON.parse((init && init.body) || '[]'); const rec = Array.isArray(body) ? body[0] : body;
     if (m === 'POST') { if (/ignore-duplicates/.test(JSON.stringify(init.headers)) && w.st.has(rec.key)) return json([]); w.st.set(rec.key, { value: rec.value, at: rec.updated_at }); return json([rec], 201); }
-    if (m === 'PATCH') { const cur = w.st.get(key); if (!cur) return json([]); cur.value = rec.value; cur.at = rec.updated_at; return json([rec]); }
+    if (m === 'PATCH') { if (w.stFail) return json({ error: 'down' }, 500); const cur = w.st.get(key); if (!cur) return json([]); cur.value = rec.value; cur.at = rec.updated_at; return json([rec]); }
   }
   if (u.includes('graph.microsoft.com')) {
     if (/\/sendMail$/.test(u)) { if (w.mailFail) return json({ error: { message: 'down' } }, 503); w.mails.push(JSON.parse(init.body)); return new Response(null, { status: 202 }); }
@@ -90,6 +90,22 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
   const fn = JSON.parse(w.st.get('talk_0801_mail_a1').value);
   check('a failing mail is tried again ten minutes later, ' + F0801_MAIL_TRIES + ' times, then given up (no endless retries)', fn.tries === F0801_MAIL_TRIES && fn.failed && last === null, fn);
   w.mailFail = false;
+
+  console.log('\n4b. retro 03/12/2026: a failed write or read must not end in a second mail');
+  w.st.clear(); w.reads = []; w.mails = [];
+  await post(); age(F0801_MAIL_QUIET_MS + 60000);
+  w.readsFail = true;
+  const sr = await digital0801MailStep(ENV);
+  check('reading the signers failed: the watch waits, no blind mail, the note is untouched', sr && sr.wait && sr.readErr && w.mails.length === 0 && !JSON.parse(w.st.get('talk_0801_mail_a1').value).sent, sr);
+  w.readsFail = false; w.stFail = true;
+  const sw = await digital0801MailStep(ENV);
+  check('the note write failed (the claim): no mail at all, so none can repeat', sw && sw.wait && w.mails.length === 0, sw);
+  w.stFail = false;
+  const sg = await digital0801MailStep(ENV);
+  check('the write works again: exactly one mail', sg && sg.mailed && w.mails.length === 1, sg);
+  for (let i = 0; i < 3; i++) { age(F0801_MAIL_QUIET_MS + 60000); await digital0801MailStep(ENV); }
+  check('five ticks later still one mail (the note is claimed before the mail)', w.mails.length === 1, w.mails.length);
+  check('a mail that fails gives the claim back (tries 1, not sent)', await (async () => { w.st.clear(); w.reads = []; w.mails = []; await post(); age(F0801_MAIL_QUIET_MS + 60000); w.mailFail = true; await digital0801MailStep(ENV); w.mailFail = false; const v = JSON.parse(w.st.get('talk_0801_mail_a1').value); return v.tries === 1 && !v.sent && !v.claim; })());
 
   { const talkSrc = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
     check('the sent notes are filtered in the query', /value=not\.like\.' \+ encodeURIComponent\('\*"sent"\*'\)/.test(talkSrc));

@@ -1713,7 +1713,15 @@ export async function digital0801MailStep(env, nowMs) {
   // Closed in the app: the close mailed its own form.
   if (!talk || isClosed(talk)) { await mark({ sent: new Date(now).toISOString(), skip: 'closed' }); return { id: q.id, skip: 'closed' }; }
   const reads = await readsOf(env, encodeURIComponent(q.id));
+  // Retro 03/12/2026 (2): a failed read (null) is not "nobody signed lately": wait for the next tick, never mail blind.
+  if (reads === null) return { id: q.id, wait: true, readErr: true };
   if (f0801MailWait(q, reads, now)) return { id: q.id, wait: true };
+  // Retro 03/12/2026 (1): claim the note BEFORE the mail (sent + claim), so a failed write after a mail that went out can
+  // no longer leave the note unsent and mail the same form every five minutes. The claim is not written (a newer note
+  // replaced it, a conflict, or the write failed) = no mail this tick. A mail that fails gives the claim back below.
+  const claimV = JSON.stringify(Object.assign({}, q, { sent: new Date(now).toISOString(), claim: true }));
+  const claim = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), key, (cur) => cur === raw ? { value: claimV } : { write: false }).catch(() => ({ written: false }));
+  if (!claim.written) return { id: q.id, wait: true, claim: false };
   const out = { url: q.url, n: q.n, miss: q.miss, mailed: false };
   try {
     const od = await accessToken(env);
@@ -1723,10 +1731,12 @@ export async function digital0801MailStep(env, nowMs) {
     const bytes = new Uint8Array(await f.arrayBuffer());
     await mail0801(od, talk, out, bytes, /\.pdf$/i.test(q.name) ? 'application/pdf' : 'text/html', q.name);
   } catch (e) { out.mailErr = String((e && e.message) || e).substring(0, 160); }
-  if (out.mailed) { await mark({ sent: new Date(now).toISOString() }); return { id: q.id, mailed: true, n: q.n }; }
+  if (out.mailed) return { id: q.id, mailed: true, n: q.n };
   const tries = (q.tries || 0) + 1;
-  await mark(tries >= F0801_MAIL_TRIES ? { tries, sent: new Date(now).toISOString(), failed: true } : { tries });
-  if (tries >= F0801_MAIL_TRIES) await digital0801Alert(env, talk, out).catch(() => null);
+  const give = (v) => stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), key, (cur) => cur === claimV ? { value: JSON.stringify(v) } : { write: false });
+  const back = await give(tries >= F0801_MAIL_TRIES ? Object.assign({}, q, { tries, sent: new Date(now).toISOString(), failed: true }) : Object.assign({}, q, { tries })).catch(() => ({ written: false }));
+  // The claim could not be given back: the note stays "sent" and nobody would mail it, so say so.
+  if (tries >= F0801_MAIL_TRIES || !back.written) await digital0801Alert(env, talk, out).catch(() => null);
   return { id: q.id, mailed: false, tries, error: out.mailErr || 'no recipient' };
 }
 // Retro 02/12/2026: after a signature the digital form's result was dropped (.catch(() => null)), so a training with
