@@ -21,11 +21,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STYLE_LATIN_OK = {"ppm", "iso", "pdf", "word", "excel", "onedrive", "outlook", "whatsapp", "teams", "sds", "msds", "ppe",
                   "loto", "nh3", "co2", "ohsas", "lel", "mg", "kg", "bar", "psi", "id", "ok", "ncr", "capa", "ptw"}
 HEB = re.compile(r"[\u05d0-\u05ea]")
+# An e-mail address is not an English word: a draft shown for approval names its recipient (13/12/2026, golden g8:
+# "טיוטה לצחי (<address>)" was a correct refusal with a short draft, failed only on the address)
+EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 LAT_WORD = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]{3,}(?![A-Za-z0-9_])")
 
 
 def hebrew_style(a):
-    a = str(a or "")
+    a = EMAIL.sub(" ", str(a or ""))
     why = []
     heb = len(HEB.findall(a))
     lat = sum(len(w) for w in re.findall(r"[A-Za-z]+", a) if w.lower() not in STYLE_LATIN_OK)
