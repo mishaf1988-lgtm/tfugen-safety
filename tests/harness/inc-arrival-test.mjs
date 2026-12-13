@@ -34,7 +34,7 @@ globalThis.fetch = async (url, init) => {
     if (m === 'GET') { const v = w.st.get(key); return json(v ? [{ value: v.value, updated_at: v.at }] : []); }
     const body = JSON.parse((init && init.body) || '[]'); const rec = Array.isArray(body) ? body[0] : body;
     if (m === 'POST') { if (w.st.has(rec.key)) return json([]); w.st.set(rec.key, { value: rec.value, at: rec.updated_at }); return json([rec], 201); }
-    if (m === 'PATCH') { const cur = w.st.get(key); if (!cur) return json([]); cur.value = rec.value; cur.at = rec.updated_at; return json([rec]); }
+    if (m === 'PATCH') { const cur = w.st.get(key); const at = decodeURIComponent((/updated_at=eq\.([^&]+)/.exec(u) || [])[1] || ''); if (!cur || (at && at !== cur.at)) return json([]); cur.value = rec.value; cur.at = rec.updated_at; return json([rec]); }
   }
   return json([]);
 };
@@ -55,6 +55,19 @@ check('then one message goes out, kind incident (urgent on a weekend)', r.sent =
 r = await incArrivalStep(ENV, NOW, deps);
 check('once per incident: the next tick sends nothing', r === null && w.sent.length === 2);
 check('the message holds no description and no name', !/דני|נפצע|123456789/.test(w.sent[1].text), w.sent[1].text);
+
+console.log('\n2b. security review 13/12/2026');
+w.rows = [row('p1', 1000, { l: 'ליד https://evil.example/x \u202e מחלקה' }), ...w.rows];
+const before = w.sent.length;
+const [x1, x2] = await Promise.all([incArrivalStep(ENV, NOW, deps), incArrivalStep(ENV, NOW, deps)]);
+check('two ticks at once send one message', w.sent.length === before + 1, [x1, x2]);
+const tx = w.sent[w.sent.length - 1].text;
+check('a link and hidden direction characters are cleaned out', !/https?:|evil\.example|\u202e/.test(tx) && /\[link\]/.test(tx), tx);
+w.rows = [row('p2', 500), ...w.rows]; w.sendOk = false;
+await incArrivalStep(ENV, NOW, deps);
+check('a failed send gives the ids back (tried again)', !JSON.parse(w.st.get(INC_ARRIVE_KEY).value).ids.includes('p2'));
+w.sendOk = true; await incArrivalStep(ENV, NOW, deps);
+check('and then it goes out once', w.sent.filter((x) => /חמור/.test(x.text)).length >= 3 && JSON.parse(w.st.get(INC_ARRIVE_KEY).value).ids.includes('p2'));
 
 console.log('\n3. wiring');
 const wm = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');

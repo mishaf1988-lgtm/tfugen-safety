@@ -26,12 +26,14 @@ export function incArriveNew(raw, rows, nowMs) {
 }
 // Pure: the new list of seen ids (the newest INC_ARRIVE_KEEP).
 export const incArriveMark = (raw, ids) => JSON.stringify({ ids: (parseSeen(raw) || []).concat(ids.map(String)).filter((x, i, a) => a.indexOf(x) === i).slice(-INC_ARRIVE_KEEP) });
+// links and hidden direction characters out of free text (security review 13/12/2026)
+const clean = (x) => keyboardText(String(x || '')).replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\r]/g, '').replace(/https?:\/\/\S*/gi, '[link]');
 const line = (r) => {
   const t = Date.parse(r.dt);
-  return '- ' + waOneLine(keyboardText(r.ty || '\u05d0\u05d9\u05e8\u05d5\u05e2'), 60)
-    + (r.l ? ', ' + waOneLine(keyboardText(r.l), 80) : '')
+  return '- ' + waOneLine(clean(r.ty || '\u05d0\u05d9\u05e8\u05d5\u05e2'), 60)
+    + (r.l ? ', ' + waOneLine(clean(r.l), 80) : '')
     + (t ? ', ' + IL_DATE.format(new Date(t)) : '')
-    + (r.sv ? ', \u05d7\u05d5\u05de\u05e8\u05d4: ' + waOneLine(keyboardText(r.sv), 20) : '');
+    + (r.sv ? ', \u05d7\u05d5\u05de\u05e8\u05d4: ' + waOneLine(clean(r.sv), 20) : '');
 };
 // Pure: the WhatsApp text. Type, place, date, severity. No description and no names, whatever the row holds.
 export function incArriveText(fresh) {
@@ -46,7 +48,7 @@ export async function incArrivalStep(env, nowMs, deps) {
   const now = nowMs || Date.now();
   const d = Object.assign({ ownerWa, ownerWindowOpen, sendToOwner }, deps || {});
   const H = sbH(env, { 'Content-Type': 'application/json' });
-  const rr = await fetch(SB + '/rest/v1/inc?select=id,dt,ty,sv,l,created_at&order=created_at.desc&limit=' + INC_ARRIVE_READ, { headers: sbH(env) });
+  const rr = await fetch(SB + '/rest/v1/inc?select=id,dt,ty,sv,l,created_at&created_at=not.is.null&order=created_at.desc&limit=' + INC_ARRIVE_READ, { headers: sbH(env) });
   if (!rr.ok) return { error: 'inc ' + rr.status };
   const rows = await rr.json();
   const sr = await fetch(SB + '/rest/v1/server_state?select=value&key=eq.' + INC_ARRIVE_KEY, { headers: sbH(env) });
@@ -59,8 +61,12 @@ export async function incArrivalStep(env, nowMs, deps) {
   if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return { error: 'whatsapp not configured' };
   const to = await d.ownerWa(env, SB);
   if (!to) return { error: 'no owner number' };
-  const r = await d.sendToOwner(env, to, incArriveText(n.fresh), { kind: 'incident', ref: 'inc ' + n.fresh.map((x) => x.id).join(' ').slice(0, 150), repeat: true, windowOpen: await d.ownerWindowOpen(env, SB, now) });
-  if (!(r && r.ok)) return { sent: false, error: (r && r.error) || 'send' };
-  await mark();
+  // the ids are taken BEFORE the send (security review 13/12/2026): two ticks at once cannot both send; a failed send gives them back
+  const claim = await stateCas(SB, H, INC_ARRIVE_KEY, (cur) => (incArriveNew(cur, rows, now).ids.length === n.ids.length ? { value: incArriveMark(cur, n.ids) } : { write: false }));
+  if (!claim.written) return { sent: false, skipped: 'claimed' };
+  const give = () => stateCas(SB, H, INC_ARRIVE_KEY, (cur) => ({ value: JSON.stringify({ ids: (parseSeen(cur) || []).filter((x) => n.ids.indexOf(x) < 0) }) })).catch(() => null);
+  let r;
+  try { r = await d.sendToOwner(env, to, incArriveText(n.fresh), { kind: 'incident', ref: 'inc ' + n.fresh.map((x) => x.id).join(' ').slice(0, 150), repeat: true, windowOpen: await d.ownerWindowOpen(env, SB, now) }); } catch (e) { r = { ok: false, error: String(e.message || e).slice(0, 80) }; }
+  if (!(r && r.ok)) { await give(); return { sent: false, error: (r && r.error) || 'send' }; }
   return { sent: true, count: n.fresh.length };
 }
