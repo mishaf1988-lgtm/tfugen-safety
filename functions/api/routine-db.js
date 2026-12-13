@@ -2231,6 +2231,9 @@ export function draftRequest(b) {
   if (b.reply_to !== undefined && b.reply_to !== null && b.reply_to !== '') {
     const id = String(b.reply_to).trim();
     if (!MAIL_REQ_ID.test(id)) return { error: 'bad reply_to' };
+    // 13/12/2026: the assistant retyped three ids with one extra "A" (153 chars); the flow failed on all three in under a
+    // second and no draft was made. A Graph message id is base64, so its length is a multiple of 4. Copy it, do not retype it.
+    if (id.length % 4 !== 0) return { error: 'bad reply_to: not a valid message id (length ' + id.length + ' is not a multiple of 4). Copy the id exactly as outlook_email_search returned it; do not retype it.' };
     req.reply_to = id;
     const message = { toRecipients: list.map((a) => ({ emailAddress: { address: a } })) };
     if (ccList.length) message.ccRecipients = ccList.map((a) => ({ emailAddress: { address: a } }));
