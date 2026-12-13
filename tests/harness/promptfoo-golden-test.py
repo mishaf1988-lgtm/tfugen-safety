@@ -54,5 +54,10 @@ check("check questions: two short lines pass, one passes, none passes", not gc.j
 check("check questions: three lines, an 81-character line, an empty block fail", all(gc.judge(_q, _b + _n + x) for x in ("- א?\n- ב?\n- ג?", "- " + "א" * 79, "")))
 check("check questions do not hide a long answer: the answer itself still counts", gc.judge(_q, _b + " " + "ארוך " * 10 + _n + "- מתי?"))
 
+# 13/12/2026 (golden g8): an e-mail address of a draft's recipient is not an English word; English around it still is.
+check("Hebrew judge: a recipient address passes", not gc.hebrew_style("טיוטה לצחי (name.x@example.co.il): הקלשונים הוחלפו."))
+check("Hebrew judge: an English word next to an address still fails", gc.hebrew_style("טיוטה לצחי (name@example.co.il) in Drafts"))
+check("Hebrew judge: a bare English word with no address still fails", gc.hebrew_style("טיוטה ב-Drafts"))
+
 print("%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
