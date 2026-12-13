@@ -263,6 +263,7 @@ import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
 import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, OCR_CROSS_OK, OCR_ANGLE_NOTE, OCR_AUTO_DAYS, ocrCross, ocrCrossLine, ocrMark, TTS_MODELS, aiTts } from '../_ocr.js';
 import { stateCas } from '../_cas.js';
+import { mailIdShape } from '../_mailid.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow } from '../_claudelog.js';
 import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
@@ -2169,6 +2170,7 @@ export function ownerChoseNewMail(rows) {
 // reads the message in Graph before writing the request. Pure: status = the Graph HTTP status, j = its JSON
 // ({isDraft}). A draft or a missing message is refused; any other Graph failure does not block (the flow will say).
 export function replyToCheck(status, j) {
+  if (status === 400) return 'reply_to is not a valid Outlook id (Graph 400): copy the "id" exactly as outlook_email_search returns it';
   if (status === 404) return 'reply_to not found in the mailbox: pass the id of the last real mail in the thread (outlook_email_search, Inbox or Sent Items), not of a draft';
   if (status === 200 && j && j.isDraft === true) return 'reply_to is a draft (Drafts): a draft cannot be replied to (C70, 01/11/2026). Pass the id of the last real mail in the thread (Inbox or Sent Items); to replace your earlier draft, pass it in replaces';
   return null;
@@ -2308,6 +2310,8 @@ export function forwardRequest(b) {
   const id = String(b.message_id || '');
   // no "/" (security review 02/11/2026): the flow puts the id in the Graph URL as it is
   if (!MAIL_REQ_ID.test(id) || id.indexOf('/') >= 0) return { error: 'message_id: the id as outlook_email_search returns it' };
+  const shp = mailIdShape(id);
+  if (shp) return { error: 'message_id: ' + shp };
   if (String(b.subject || '').trim().length < 2) return { error: 'subject: the mail\'s subject as in the search (checked against the mail, and logged)' };
   const list = String(b.to || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
   if (!list.length || list.length > 5 || !draftListOk(list)) return { error: 'to: 1-5 addresses, "a@x; b@y"' };
@@ -2331,6 +2335,8 @@ export function bundleRequest(b) {
   const ids = Array.isArray(b.ids) ? b.ids.map((x) => String(x || '')) : [];
   if (ids.length < 2 || ids.length > BUNDLE_MAX) return { error: 'ids: 2-' + BUNDLE_MAX + ' message ids as outlook_email_search returns them (one mail = mail_forward)' };
   if (ids.some((id) => !MAIL_REQ_ID.test(id) || id.indexOf('/') >= 0) || new Set(ids).size !== ids.length) return { error: 'ids: each the id as outlook_email_search returns it, no repeats' };
+  const badId = ids.findIndex((id) => mailIdShape(id));
+  if (badId >= 0) return { error: 'ids: mail ' + (badId + 1) + ': ' + mailIdShape(ids[badId]) };
   const subjects = Array.isArray(b.subjects) ? b.subjects.map((x) => String(x == null ? '' : x).trim()) : [];
   if (subjects.length !== ids.length || subjects.some((x) => x.length < 2)) return { error: 'subjects: one subject per id, in the same order (checked against each mail by flow 12, and logged)' };
   const list = String(b.to || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
@@ -6454,6 +6460,8 @@ async function routineDbHandle(context) {
       if (String(body.why || '').trim().length < 5) return jsonResp({ ok: false, error: 'why required' }, 400, {});
       const id = String(body.message_id || '').trim();
       if (!MAIL_REQ_ID.test(id)) return jsonResp({ ok: false, error: 'bad message_id' }, 400, {});
+      const shp = mailIdShape(id);
+      if (shp) return jsonResp({ ok: false, error: 'message_id: ' + shp }, 400, {});
       const at = await accessToken(env);
       const name = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
       const f = await putFile(at.token, OD_ROOT + OD_REQ, name, id, 'text/plain');

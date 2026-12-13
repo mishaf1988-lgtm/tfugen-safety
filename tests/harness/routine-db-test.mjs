@@ -1010,6 +1010,25 @@ const callIn = async (body) => {
         check('mail_draft reads reply_to in Graph (isDraft) before writing the draft request',
           md.indexOf('replyToCheck(') > 0 && md.indexOf('replyToCheck(') < md.indexOf('putFile(at.token, OD_ROOT + OD_DRAFT,'));
       }
+      { // 13/12/2026 (dev-20261213094621-w1qe): an id retyped with one extra "A" passed (Graph 403, no Mail.Read) and flow 3 failed three times
+        const { replyToCheck, forwardRequest, bundleRequest } = await import('./_build/routine-db.mjs');
+        const { mailIdShape } = await import('./_build/_mailid.mjs');
+        const good = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAACvmdaXkAHZSoM_lWbFdKqPBwDNY6eUSe9PQJ-U8t9dbCM3AAAAAAEMAAA=';
+        const extra = good.replace('AAAAAAEMAAA=', 'AAAAAAAEMAAA=');
+        check('mailIdShape: a real id and one without its "=" pass; one extra character, or "=" inside, is refused (same rule as reply_to, #3499)',
+          mailIdShape(good) === null && mailIdShape(good.slice(0, -1)) === null && /impossible/.test(mailIdShape(extra) || '')
+          && !!mailIdShape(good.slice(0, 40) + '=' + good.slice(41)));
+        const long = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAACvmdaXkAHZSoM_lWbFdKqPBwDNY6eUSe9PQJ-U8t9dbCM3AAAAAAEPAADNY6eUSe9PQJ-U8t9dbCM3AAivWWvNAAA=';
+        const pass3 = [good, good.slice(0, -1), long], fail3 = [extra, long.replace('AAivWWvN', 'AAAivWWvN'), good.slice(0, 40) + '=' + good.slice(41)];
+        check('mailIdShape pairs: 3 real ids pass (padded, without "=", 152 chars) and 3 broken fail (one extra A twice, "=" inside)',
+          pass3.every((x) => mailIdShape(x) === null) && fail3.every((x) => !!mailIdShape(x)), { pass: pass3.map(mailIdShape), fail: fail3.map(mailIdShape) });
+        check('replyToCheck: Graph 400 (malformed id) is refused; 403 (no Mail.Read) still passes', /not a valid/.test(replyToCheck(400, {}) || '') && replyToCheck(403, {}) === null);
+        check('forwardRequest and bundleRequest refuse a retyped id', /message_id: /.test(forwardRequest({ message_id: extra, subject: 'xx', to: 'a@b.co.il' }).error || '')
+          && /ids: mail 2/.test(bundleRequest({ ids: [good, extra], subjects: ['aa', 'bb'], to: 'a@b.co.il', subject: 'xx' }).error || ''));
+        const src = readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
+        const mr = src.slice(src.indexOf("body.op === 'mail_request'"));
+        check('mail_request checks the id shape before writing its file', mr.indexOf('mailIdShape(') > 0 && mr.indexOf('mailIdShape(') < mr.indexOf('putFile('));
+      }
       { // 01/11/2026 (Michael: "but you did not attach the quote"): a draft that points to the quote in another mail, with no attach
         const { draftAttachGate } = await import('./_build/routine-db.mjs');
         const said = 'ההצעה המעודכנת נמצאת במייל "אישור הזמנה - SO26Z001584" מ-01/11/2026.';
@@ -2596,6 +2615,7 @@ const callIn = async (body) => {
       if (opt.method === 'PUT') { puts.push({ url: u, body: opt.body }); return new Response(JSON.stringify({ size: 9, webUrl: 'https://od/x' }), { status: 201 }); }
       const m = /\/root:\/(.+?)\?select=/.exec(u);
       if (m) { const it = have[m[1]]; return it ? new Response(JSON.stringify(it), { status: 200 }) : new Response('{}', { status: 404 }); }
+      if (u.indexOf('/me/messages/') > 0) return new Response('{}', { status: 403 }); // the server has no Mail.Read (13/12/2026: Graph 400 = malformed id, refused)
       return new Response('{}', { status: 400 });
     };
     const D = { op: 'mail_draft', agent: 'dev', why: 'certificates to HR', to: 'Geny@tapugan.co.il;tzachi@tapugan.co.il', subject: 'הסמכות', body: 'עדכון על ההסמכות' };
