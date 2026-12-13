@@ -255,7 +255,8 @@ import { voiceText, VOICE_RETRY_MS } from '../_voice.js';
 import { chatExport, CHAT_MAX_BYTES } from '../_chatexport.js';
 import { jsonResp, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS, tmo, SITE, SB_LIVE } from '../_shared.js';
 import { extractApp, rewriteApp, buildOf, appSrc, PARTS } from '../_appjs.js';
-import { accessToken, putFile, sendMailTo } from '../_onedrive.js';
+import { accessToken, putFile, sendMailTo, runLeased } from '../_onedrive.js';
+import { runDeck } from './hazard-deck.js';
 import { sendFailLine } from '../_sendfail.js';
 import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow, WEEK_COLS as WORKS_COLS, S_PEND as WORKS_S_PEND, rowToWork as worksRowToWork, condBuild as worksCondBuild, condSaid as worksCondSaid, itemSaid as worksItemSaid, fwSaid as worksFwSaid, fwMatch as worksFwMatch, condFp as worksCondFp, condAskText as worksCondAskText, BLK as WORKS_BLK } from './works.js';
 import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
@@ -5242,6 +5243,18 @@ async function routineDbHandle(context) {
     // already sent? The caller names a report id only; the photo address comes from the row and must be one flat tru- file
     // in the photos bucket (the 27/10/2026 rule). The answer is two words from closed lists: text inside a photo cannot
     // reach the caller.
+    // 13/12/2026 (Michael in the questionnaire: "build an action for the assistant and me"): the weekly deck written from the database
+    // now, exactly as the "update now" button of the meeting screen does (the old deck goes to the archive first, a deck with the
+    // same numbers is not rewritten). Before this only a manager's session or the server secret could do it.
+    if (body.op === 'deck_run') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      if (String(body.why || '').trim().length < 5) return jsonResp({ ok: false, error: 'why required' }, 400, {});
+      try {
+        const r = await runLeased(env, 'deck', 120000, () => runDeck(env, false, null));
+        return jsonResp(r && r.busy ? { ok: true, pushed: false, reason: 'busy' } : (r || { ok: false, error: 'no result' }), 200, {});
+      } catch (e) { return jsonResp({ ok: false, error: String((e && e.message) || e).slice(0, 200) }, 200, {}); }
+    }
     if (body.op === 'hazard_photo_probe') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'model'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       if (!env.AI || typeof env.AI.run !== 'function') return jsonResp({ ok: false, error: 'Workers AI binding missing' }, 200, {});
