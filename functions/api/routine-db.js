@@ -2711,6 +2711,32 @@ export function draftMadeLine(req, nowIso, file) {
 // is not JSON, and every such draft read as "flow 3 has not reported the id". The id is taken from the very start of the
 // file, where the flow writes it, before any subject text can come; JSON.parse only for a file without that head.
 export const DRAFT_DONE_HEAD = /^\{\s*"id"\s*:\s*"([A-Za-z0-9_=+\/-]{40,400})"\s*,/;
+// draft_status (13/12/2026, dev-20261213094422-otjj: three reply drafts to the accountant were requested at 09:36 UTC, the
+// assistant saw an empty Drafts 11 minutes later and had no way to tell "the flow is late" from "the flow failed"). Read only:
+// for each recent request in drafts_made, has flow 3 reported the draft it made (a file in OD_DRAFT_DONE named like the
+// request). Pure check of the caller's fields; files = request file names, or none for the last DRAFT_STATUS_HOURS.
+export const DRAFT_STATUS_MAX = 8, DRAFT_STATUS_HOURS = 24, DRAFT_STATUS_LATE_MIN = 15;
+export function draftStatusCheck(b) {
+  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'files'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
+  if (b.files === undefined) return { files: null };
+  if (!Array.isArray(b.files) || !b.files.length || b.files.length > DRAFT_STATUS_MAX) return { error: 'files: 1-' + DRAFT_STATUS_MAX + ' request file names' };
+  const files = b.files.map((f) => String(f || '').trim().replace(/^.*\//, ''));
+  if (files.some((f) => !/^\d{8}-[0-9a-f]{16}\.txt$/.test(f))) return { error: 'files: the request file name as drafts_made has it (YYYYMMDD-<16 hex>.txt)' };
+  return { files };
+}
+// Pure: the drafts_made rows to check (newest first): the named files, or the last DRAFT_STATUS_HOURS.
+export function draftStatusPick(made, files, nowMs) {
+  const arr = (Array.isArray(made) ? made : []).filter((m) => m && typeof m.file === 'string');
+  const pick = files ? arr.filter((m) => files.indexOf(m.file) >= 0) : arr.filter((m) => nowMs - Date.parse(m.at || '') < DRAFT_STATUS_HOURS * 3600e3);
+  return pick.slice(0, DRAFT_STATUS_MAX);
+}
+// Pure: one answer row. got = 'yes' (the flow reported an id), 'no' (no report file), 'unknown' (the read failed).
+export function draftStatusRow(m, got, nowMs) {
+  const minutes = Math.max(0, Math.round((nowMs - Date.parse(m.at || '')) / 60000));
+  const state = got === 'yes' ? 'made' : got === 'unknown' ? 'unknown' : minutes < DRAFT_STATUS_LATE_MIN ? 'waiting' : 'late';
+  return { file: m.file, at: m.at, to: m.to, subject: m.subject, reply: !!m.reply, minutes, state };
+}
 export function draftDoneId(text) {
   const t = String(text || '').replace(/^\uFEFF/, '').trim();
   // security review 09/12/2026: the head first, always. A subject `x","id":"<another mail>` makes valid JSON with "id" twice,
@@ -6623,6 +6649,24 @@ async function routineDbHandle(context) {
     // 09/12/2026 (five drafts to Shlomi that draft_trash refused as "id does not match" even after mailIdSame): by the request
     // file of a draft in drafts_made instead of an id. The server reads the id flow 3 reported for that file and checks the
     // mailbox (autoSupersedeStep), so no id from the caller is compared at all. Only a draft the server made, 30 days.
+    if (body.op === 'draft_status') {
+      const c = draftStatusCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const rows = await stateRead([DRAFTS_MADE_KEY]);
+      let made = []; try { const r = (rows || []).find((x) => x && x.key === DRAFTS_MADE_KEY); made = JSON.parse((r && r.value) || '[]'); } catch (e) { made = []; }
+      const now = Date.now(), pick = draftStatusPick(made, c.files, now);
+      const at = await accessToken(env);
+      const gh = { Authorization: 'Bearer ' + at.token }, G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
+      const enc = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      const out = [];
+      for (const m of pick) {
+        const r = await fetch(G + enc(OD_ROOT + OD_DRAFT_DONE + '/' + m.file) + ':/content', { headers: gh, signal: tmo(GRAPH_MS) }).catch(() => null);
+        const got = r && r.ok ? (draftDoneId(await r.text().catch(() => '')) ? 'yes' : 'unknown') : r && r.status === 404 ? 'no' : 'unknown';
+        out.push(draftStatusRow(m, got, now));
+      }
+      const missing = c.files ? c.files.filter((f) => !pick.some((m) => m.file === f)) : [];
+      return jsonResp({ ok: true, rows: out, missing, note: 'made = flow 3 made the draft (look in Drafts, Sent Items, Deleted Items); waiting = under ' + DRAFT_STATUS_LATE_MIN + ' minutes, the OneDrive trigger can take that long; late = no draft yet, the flow probably failed on this request (dev_request with the file names)' }, 200, {});
+    }
     if (body.op === 'draft_trash' && body.file !== undefined) {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'file'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed with file: ' + k }, 400, {});
       const c = draftFileCheck(body);

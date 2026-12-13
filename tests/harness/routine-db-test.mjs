@@ -10,6 +10,7 @@ import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_
 
 import { sameTopic, autoSupersedeHits, autoSupersedeStep, AUTO_SUP_MS, draftFileCheck } from './_build/routine-db.mjs';
 import { smallApproval, pdfAgainGate } from './_build/routine-db.mjs';
+import { draftStatusCheck, draftStatusPick, draftStatusRow, DRAFT_STATUS_MAX } from './_build/routine-db.mjs';
 import { docReadCheck, docReadSensitive, docReadText, docReadPage, docReadGuard, docReadMed, DOC_READ_CUT, DOC_READ_CHARS, DOC_READ_OFFSET_MAX } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -4099,6 +4100,16 @@ const callIn = async (body) => {
     } finally { globalThis.fetch = real; }
   }
 
+  {
+    // draft_status (13/12/2026, dev-20261213094422-otjj): late vs failed, read only
+    const F = (h) => '20261213-' + h + '.txt';
+    check('draftStatusCheck: no files = the last day; a bad name, a path field or too many files are refused', draftStatusCheck({ agent: 'routine-wa-assistant' }).files === null && !!draftStatusCheck({ agent: 'a1', files: ['x.txt'] }).error && !!draftStatusCheck({ agent: 'a1', path: 'x' }).error && !!draftStatusCheck({ agent: 'a1', files: Array(DRAFT_STATUS_MAX + 1).fill(F('e409134195fe6f7d')) }).error && !!draftStatusCheck({ agent: 'A B', files: [F('e409134195fe6f7d')] }).error);
+    check('draftStatusCheck: a full path is cut to the file name', draftStatusCheck({ agent: 'a1', files: ['_x/' + F('e409134195fe6f7d')] }).files[0] === F('e409134195fe6f7d'));
+    const now = Date.parse('2026-12-13T09:52:11Z');
+    const made = [{ at: '2026-12-13T09:36:11Z', to: 'x@y', subject: 's47', reply: true, file: F('982e2730725487c8') }, { at: '2026-12-13T09:45:00Z', to: 'x@y', subject: 's48', file: F('1111111111111111') }, { at: '2026-12-11T09:00:00Z', to: 'x@y', subject: 'old', file: F('2222222222222222') }];
+    check('draftStatusPick: the last day by default, the named files when given', draftStatusPick(made, null, now).length === 2 && draftStatusPick(made, [F('2222222222222222')], now)[0].subject === 'old');
+    check('draftStatusRow: no report after 16 minutes = late, after 5 = waiting, a report = made, a failed read = unknown', draftStatusRow(made[0], 'no', now).state === 'late' && draftStatusRow(made[1], 'no', now).state === 'waiting' && draftStatusRow(made[0], 'yes', now).state === 'made' && draftStatusRow(made[0], 'unknown', now).state === 'unknown' && draftStatusRow(made[0], 'no', now).minutes === 16);
+  }
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('HARNESS ERROR: ' + (e && e.stack || e)); process.exit(1); });
