@@ -39,6 +39,7 @@ export function signReplyCheck(b) {
   const clean = (v) => String(v || '').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
   const id = String(b.reply_to || ''), to = String(b.reply_mail_to || '').trim(), subject = clean(b.reply_subject).replace(/\s+/g, ' ').trim();
   if (!REPLY_ID_RE.test(id)) return { error: 'reply_to: the Outlook id of the original mail (outlook_email_search "id")' };
+  if (id.length % 4 === 1) return { error: 'reply_to: not a valid message id (a length of 1 mod 4 is impossible). Copy the id exactly, do not retype it' }; // 13/12/2026, as in mail_draft
   if (!REPLY_MAIL_RE.test(to)) return { error: 'reply_mail_to: one address, the sender of the original mail' };
   if (!subject || subject.length > 200) return { error: 'reply_subject 1-200 characters' };
   const text = b.reply_text === undefined || b.reply_text === null || b.reply_text === '' ? SIGN_REPLY_TEXT : clean(String(b.reply_text).replace(/\r\n/g, '\n')).trim();
