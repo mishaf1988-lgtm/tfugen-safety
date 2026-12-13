@@ -2233,8 +2233,10 @@ export function draftRequest(b) {
   if (b.reply_to !== undefined && b.reply_to !== null && b.reply_to !== '') {
     const id = String(b.reply_to).trim();
     if (!MAIL_REQ_ID.test(id)) return { error: 'bad reply_to' };
-    const shp = mailIdShape(id);
-    if (shp) return { error: 'reply_to: ' + shp };
+    // 13/12/2026: the assistant retyped three ids with one extra "A" (153 chars); the flow failed on all three in under a
+    // second and no draft was made. No base64 string, padded or not, has a length of 1 mod 4, so such an id is never real.
+    // (Only that length is refused: an id copied without its "=" padding is still allowed.) Copy it, do not retype it.
+    if (id.length % 4 === 1) return { error: 'bad reply_to: not a valid message id (length ' + id.length + ' is impossible for a base64 id). Copy the id exactly as outlook_email_search returned it; do not retype it.' };
     req.reply_to = id;
     const message = { toRecipients: list.map((a) => ({ emailAddress: { address: a } })) };
     if (ccList.length) message.ccRecipients = ccList.map((a) => ({ emailAddress: { address: a } }));

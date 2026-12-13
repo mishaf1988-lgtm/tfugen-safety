@@ -1009,19 +1009,17 @@ const callIn = async (body) => {
         check('mail_draft reads reply_to in Graph (isDraft) before writing the draft request',
           md.indexOf('replyToCheck(') > 0 && md.indexOf('replyToCheck(') < md.indexOf('putFile(at.token, OD_ROOT + OD_DRAFT,'));
       }
-      { // 13/12/2026 (dev-20261213094621-w1qe): an id copied with one extra "A" passed (Graph 403, no Mail.Read) and flow 3 failed three times
-        const { replyToCheck, draftRequest, forwardRequest, bundleRequest } = await import('./_build/routine-db.mjs');
+      { // 13/12/2026 (dev-20261213094621-w1qe): an id retyped with one extra "A" passed (Graph 403, no Mail.Read) and flow 3 failed three times
+        const { replyToCheck, forwardRequest, bundleRequest } = await import('./_build/routine-db.mjs');
         const { mailIdShape } = await import('./_build/_mailid.mjs');
         const good = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAACvmdaXkAHZSoM_lWbFdKqPBwDNY6eUSe9PQJ-U8t9dbCM3AAAAAAEMAAA=';
-        const extra = good.replace('AAAAAAEMAAA=', 'AAAAAAAEMAAA='), dropped = good.replace('AAAAAAEMAAA=', 'AAAAAEMAAA=');
-        check('mailIdShape: a real id passes; one character added or dropped, or "=" inside, is refused',
-          mailIdShape(good) === null && /multiple of 4/.test(mailIdShape(extra) || '') && /multiple of 4/.test(mailIdShape(dropped) || '')
+        const extra = good.replace('AAAAAAEMAAA=', 'AAAAAAAEMAAA=');
+        check('mailIdShape: a real id and one without its "=" pass; one extra character, or "=" inside, is refused (same rule as reply_to, #3499)',
+          mailIdShape(good) === null && mailIdShape(good.slice(0, -1)) === null && /impossible/.test(mailIdShape(extra) || '')
           && !!mailIdShape(good.slice(0, 40) + '=' + good.slice(41)));
         check('replyToCheck: Graph 400 (malformed id) is refused; 403 (no Mail.Read) still passes', /not a valid/.test(replyToCheck(400, {}) || '') && replyToCheck(403, {}) === null);
-        const dr = draftRequest({ to: 'a@b.co.il', subject: 'x test', body: 'hello there', reply_to: extra });
-        check('draftRequest refuses a reply_to with a broken shape before any file is written', /reply_to: .*multiple of 4/.test(dr.error || ''));
-        check('forwardRequest and bundleRequest refuse a broken id', /message_id: /.test(forwardRequest({ message_id: extra, subject: 'xx', to: 'a@b.co.il' }).error || '')
-          && /ids: mail 2/.test(bundleRequest({ ids: [good, dropped], subjects: ['aa', 'bb'], to: 'a@b.co.il', subject: 'xx' }).error || ''));
+        check('forwardRequest and bundleRequest refuse a retyped id', /message_id: /.test(forwardRequest({ message_id: extra, subject: 'xx', to: 'a@b.co.il' }).error || '')
+          && /ids: mail 2/.test(bundleRequest({ ids: [good, extra], subjects: ['aa', 'bb'], to: 'a@b.co.il', subject: 'xx' }).error || ''));
         const src = readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
         const mr = src.slice(src.indexOf("body.op === 'mail_request'"));
         check('mail_request checks the id shape before writing its file', mr.indexOf('mailIdShape(') > 0 && mr.indexOf('mailIdShape(') < mr.indexOf('putFile('));
@@ -2154,7 +2152,7 @@ const callIn = async (body) => {
       if (opt.method === 'PUT') { puts.push({ url: decodeURIComponent(url), body: opt.body }); return new Response(JSON.stringify({ size: 10 }), { status: 201 }); }
       return new Response('{}', { status: 400 });
     };
-    const ID = 'AAMkAGI2TG93AAA-draft-id-AAAAAAEPAAAiIsqMbYjsT5e-T7KzowPTAAAQoAAAAAA';
+    const ID = 'AAMkAGI2TG93AAA-draft-id-AAAAAAEPAAAiIsqMbYjsT5e-T7KzowPTAAAQoAAA';
     const now = new Date().toISOString();
     state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'Tzahi@x.co.il;yana@x.co.il', subject: 'hearing tests quote' }, now), draftMadeLine({ to: 'shlomi@x.co.il', subject: 'lift', reply_to: 'r' }, now)]);
     delete state[DRAFTS_TRASHED_KEY];
@@ -2233,7 +2231,7 @@ const callIn = async (body) => {
     // 12/11/2026: the drafts_* lists go through stateCas; draftsArr reads what the row holds (a string or an array)
     check('draftsArr: a JSON string, an array, empty or broken -> an array', draftsArr('[1,2]').length === 2 && draftsArr([3]).length === 1 && draftsArr(undefined).length === 0 && draftsArr('{x').length === 0 && draftsArr('{"a":1}').length === 0);
     // 06/11/2026 (retro 27/10 (a)): the exact Graph id. Flow 3 reports each draft's id in OD_DRAFT_DONE under the request's file name.
-    const ID2 = 'AAMkAGI2TG93AAA-other-mail-AAAAAAEPAAAiIsqMbYjsT5e-T7KzowPTAAAQoAAAA';
+    const ID2 = 'AAMkAGI2TG93AAA-other-mail-AAAAAAEPAAAiIsqMbYjsT5e-T7KzowPTAAAQoAAA';
     const nowT = Date.now(), iso = new Date(nowT).toISOString(), earlier = new Date(nowT - 3600000).toISOString();
     const madeId = [draftMadeLine({ to: 'tzahi@x.co.il', subject: 'offer' }, iso, '20261106-aaaa.txt')];
     const info = (ids, live) => ({ ids, live });
@@ -2247,10 +2245,10 @@ const callIn = async (body) => {
     check('exact id from the flow: allowed and marked exact', draftTrashCheck(t1, madeId, nowT, info({ '20261106-aaaa.txt': ID }, nowT - 1000)).exact === true);
     check('the same recipients and subject but another message id (the old gap): refused', /does not match/.test(draftTrashCheck(Object.assign({}, t1, { id: ID2 }), madeId, nowT, info({ '20261106-aaaa.txt': ID }, nowT - 1000)).error || ''));
     // 09/12/2026 (dev-20261209103657-k13t): the search gives - and _, the flow may report + and /: the same message
-    const PLAIN = 'AAMkAGI2TG93AAA+abc/def+ghi/AAAAAAEPAAAiIsqMbYjsT5e+T7KzowPTAAAQoAAAAAA=', GRAPH = PLAIN.replace(/\//g, '-').replace(/\+/g, '_'), URL64 = PLAIN.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const PLAIN = 'AAMkAGI2TG93AAA+abc/def+ghi/AAAAAAEPAAAiIsqMbYjsT5e+T7KzowPTAAAQoAAA=', GRAPH = PLAIN.replace(/\//g, '-').replace(/\+/g, '_'), URL64 = PLAIN.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     check('mailIdSame: plain base64, the Graph form and base64url name one message; another message does not match', mailIdSame(PLAIN, GRAPH) && mailIdSame(GRAPH, PLAIN) && mailIdSame(PLAIN, URL64) && !mailIdSame(PLAIN, ID2) && !mailIdSame(GRAPH, URL64.replace('ghi', 'ghj')) && !mailIdSame('', ''));
     { const tp = Object.assign({}, t1, { id: GRAPH }), cp = draftTrashCheck(tp, madeId, nowT, info({ '20261106-aaaa.txt': PLAIN }, nowT - 1000));
-      const Q1 = 'AAMkAGI2TG93AAAabc/defAAAAAAEPAAAiIsqMbYjsT5eT7KzowPTAAAQoAAAAA=', P2 = Q1.replace('/', '+'), two = [draftMadeLine({ to: 'tzahi@x.co.il', subject: 'offer' }, iso, 'f1.txt'), draftMadeLine({ to: 'tzahi@x.co.il', subject: 'offer' }, iso, 'f2.txt')];
+      const Q1 = 'AAMkAGI2TG93AAAabc/defAAAAAAEPAAAiIsqMbYjsT5eT7KzowPTAAAQoAAA=', P2 = Q1.replace('/', '+'), two = [draftMadeLine({ to: 'tzahi@x.co.il', subject: 'offer' }, iso, 'f1.txt'), draftMadeLine({ to: 'tzahi@x.co.il', subject: 'offer' }, iso, 'f2.txt')];
       check('one id that fits two reported drafts (base64url against Graph form): refused', /two drafts/.test(draftTrashCheck(Object.assign({}, t1, { id: P2.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }), two, nowT, info({ 'f1.txt': Q1, 'f2.txt': P2 }, nowT - 1000)).error || ''));
       check('the id from the search (Graph form) against the id the flow reported (+ and /): allowed, exact, and the flow gets its own spelling', cp.exact === true && cp.id === PLAIN && JSON.parse(cp.file).id === PLAIN, cp); }
     check('the live mark could not be read and the draft has no reported id: refused, not the old match (security review 09/12/2026)', /could not read/.test(draftTrashCheck(t1, madeId, nowT, { ids: {}, live: null, failed: true }).error || '') && !draftTrashCheck(t1, madeId, nowT, { ids: {}, live: null }).error);
@@ -2626,12 +2624,18 @@ const callIn = async (body) => {
     check('no attach: no attachments key, as before', x.json.ok && !('attachments' in JSON.parse(puts[0].body)));
     // 20/10/2026 (Michael: "this is a mail in a thread, so it goes in the thread")
     puts = [];
-    const RID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAACvmdaXkAHZSoM_lWbFdKqPBwDNY6eUSe9PQJ-U8t9dbCM3AAAAAAEJAAA=';
+    const RID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAACvmdaXkAHZSoM_lWbFdKqPBwDNY6eUSe9PQJ-U8t9dbCM3AAAAAAEJAA=';
     x = await call({ ...D, reply_to: RID });
     const rj = puts[0] ? JSON.parse(puts[0].body) : {}, rb = rj.reply_body ? JSON.parse(rj.reply_body) : {};
     check('reply_to: the id and a createReply body with our recipients and our text above the thread', x.json.ok && rj.reply_to === RID && rb.message.toRecipients.length === 2 && rb.message.toRecipients[1].emailAddress.address === 'tzachi@tapugan.co.il' && rb.comment === rj.html && /font-family:Arial/.test(rb.comment.slice(0, 120)), rj);
     puts = [];
     check('a bad reply_to (short, a path, a quote): refused, nothing written', (await Promise.all(['abc', '../x/' + RID, RID + '"'].map((r) => call({ ...D, reply_to: r })))).every((r) => r.status === 400) && !puts.length);
+    // 13/12/2026: three ids retyped with one extra "A" (153 chars) made the flow fail with no draft: refused before any file is written
+    puts = [];
+    x = await call({ ...D, reply_to: RID.replace('AAAAAAEJAA=', 'AAAAAAEJAAAA=') });
+    check('a reply_to retyped with one extra character (length 1 mod 4): refused with a clear error, nothing written', x.status === 400 && /impossible for a base64 id/.test(x.json.error || '') && !puts.length, x.json);
+    x = await call({ ...D, reply_to: RID });
+    check('the same id copied exactly still passes', x.json.ok);
     x = await call(D);
     // 20/10/2026: cc, the monthly water report (one inspector, three in copy)
     puts = [];
@@ -3632,7 +3636,7 @@ const callIn = async (body) => {
     const noOwner = await call({ op: 'sign_offer', agent: 'routine-wa-assistant', why: 'test offer', paths: ['a/1.pdf', '_\u05e0\u05db\u05e0\u05e1 \u05de\u05d4\u05de\u05d9\u05d9\u05dc/q.pdf'] }, 'k-123', 'POST', E);
     check('sign_offer: valid paths (the mail inbox too) pass the checks; no owner number = nothing saved', noOwner.json.ok === false && /owner/.test(noOwner.json.error) && !('sign_pick' in state), noOwner);
     // 24/11/2026: the original mail rides with one file only, and a bad one is refused before anything is sent
-    const MID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAAA=';
+    const MID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAA=';
     const two = await call({ op: 'sign_offer', agent: 'routine-wa-assistant', why: 'test offer', paths: ['a/1.pdf', 'a/2.pdf'], reply_to: MID, reply_mail_to: 'a@b.co.il', reply_subject: 's' }, 'k-123', 'POST', E);
     check('sign_offer: reply_to with two files = refused', two.status === 400 && /one path/.test(two.json.error), two);
     const badTo = await call({ op: 'sign_offer', agent: 'routine-wa-assistant', why: 'test offer', paths: ['a/1.pdf'], reply_to: MID, reply_mail_to: 'not-an-address', reply_subject: 's' }, 'k-123', 'POST', E);
@@ -3928,7 +3932,7 @@ const callIn = async (body) => {
         tap.json.ok === true && tap.json.id === a.json.id && tap.json.created === false && tap.json.again === true && tap.json.sent === true && n3 - n2 >= n1 && list.length === 1 && list[0].status === 'pending', { tap: tap.json, n2, n3, list });
       check('the question sent again opens with "sending again" and his last message is the question (ref sign:<id>)',
         qBody.includes(SIGN_AGAIN_HEAD.slice(0, 12)) && JSON.stringify(state.wa_last_out || '').includes('sign:' + a.json.id), { qBody: qBody.slice(150, 450), last: JSON.stringify(state.wa_last_out || '').slice(0, 300) });
-      const tapR = await call({ op: 'sign_request', agent: 'wa-hook-sign', why: 'a tap on an offer with a reply', path: '06_x/cert.pdf', reply_to: 'AAMkAD' + 'x'.repeat(62), reply_mail_to: 'a@b.co', reply_subject: 'RE: cert' }, 'k-123', 'POST', E);
+      const tapR = await call({ op: 'sign_request', agent: 'wa-hook-sign', why: 'a tap on an offer with a reply', path: '06_x/cert.pdf', reply_to: 'AAMkAD' + 'x'.repeat(60), reply_mail_to: 'a@b.co', reply_subject: 'RE: cert' }, 'k-123', 'POST', E);
       const lr = JSON.parse(state.sign_requests || '[]');
       check('a request saved without a reply gets the reply the re-ask carries (Rotem, 24/11/2026)', tapR.json.recent === true && lr.length === 1 && lr[0].reply && lr[0].reply.to === 'a@b.co' && lr[0].reply.subject === 'RE: cert', { tapR: tapR.json, e: lr[0] });
       const n4 = metaSends.length, tap2 = await call({ op: 'sign_request', agent: 'wa-hook-sign', why: 'a second tap at once', path: '06_x/cert.pdf' }, 'k-123', 'POST', E);
@@ -3941,7 +3945,7 @@ const callIn = async (body) => {
       // and an offer that carries the original mail adds it to the request already waiting (the Rotem note, saved without it)
       const st2 = JSON.parse(state.sign_requests); st2[0].again_at = '2026-01-01T00:00:00Z'; delete st2[0].reply; state.sign_requests = JSON.stringify(st2); // a request saved without the mail, as the Rotem one
       delete state.sign_pick;
-      const MID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAAA=';
+      const MID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAA=';
       const n7 = metaSends.length;
       const off = await call({ op: 'sign_offer', agent: 'routine-wa-assistant', why: 'sign and reply to the sender', paths: ['06_x/cert.pdf'], reply_to: MID, reply_mail_to: 'lab@rotem.co.il', reply_subject: 'cert' }, 'k-123', 'POST', E);
       const st3 = JSON.parse(state.sign_requests || '[]');
