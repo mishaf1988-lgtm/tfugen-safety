@@ -15,10 +15,13 @@ export const OPEN_KEY = 'open_items', OPEN_MAX = 120, OPEN_SHOW = 20, OPEN_STALE
 export const OPEN_STATES = ['work', 'me', 'other', 'closed'];
 export const OPEN_SNOOZE_MAX_DAYS = 60;
 // a safety item, an accident, a hazard, a leak, a fire, a near miss: never snoozed (Michael 14/12/2026, the choice text)
-export const OPEN_SAFETY_RE = /\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea|\u05ea\u05d0\u05d5\u05e0|\u05d0\u05d9\u05e8\u05d5\u05e2|\u05de\u05e4\u05d2\u05e2|\u05d3\u05dc\u05d9\u05e4|\u05e9\u05e8\u05d9\u05e4|\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2|\u05e0\u05e4\u05d2\u05e2|\u05e4\u05e6\u05d9\u05e2|\u05d7\u05d5\u05de"\u05e1|\u05d7\u05d5\u05de\u05e8\u05d9\u05dd \u05de\u05e1\u05d5\u05db\u05e0\u05d9\u05dd/;
+export const OPEN_SAFETY_RE = /\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea|\u05ea\u05d0\u05d5\u05e0|\u05d0\u05d9\u05e8\u05d5\u05e2|\u05de\u05e4\u05d2\u05e2|\u05d3\u05dc\u05d9\u05e4|\u05d3\u05d5\u05dc\u05e3|\u05e9\u05e8\u05d9\u05e4|\u05e9\u05e8\u05e4\u05d4|\u05d3\u05dc\u05d9\u05e7|\u05d1\u05e2\u05e8|\u05e4\u05d9\u05e6\u05d5\u05e5|\u05d4\u05ea\u05e4\u05d5\u05e6|\u05e4\u05e6\u05e2|\u05e4\u05e6\u05d9\u05e2|\u05e0\u05e4\u05d2\u05e2|\u05e4\u05d2\u05d9\u05e2|\u05d7\u05d1\u05dc\u05d4|\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2|\u05db\u05de\u05e2\u05d8 \u05ea\u05d0\u05d5\u05e0\u05d4|\u05d2\u05d6|\u05db\u05d9\u05de|\u05d7\u05d5\u05de"\u05e1|\u05d7\u05d5\u05de\u05e8 \u05de\u05e1\u05d5\u05db\u05df|\u05d7\u05d5\u05de\u05e8\u05d9\u05dd \u05de\u05e1\u05d5\u05db\u05e0\u05d9\u05dd|\u05de\u05e1\u05d5\u05db\u05df|\u05e8\u05e2\u05dc|\u05e9\u05e4\u05da|\u05e0\u05e4\u05d9\u05dc|\u05d2\u05d5\u05d1\u05d4|\u05e8\u05ea\u05de\u05d4|\u05d7\u05e9\u05de\u05dc|\u05d4\u05ea\u05d7\u05e9\u05de\u05dc|\u05de\u05d8\u05e3|\u05db\u05d9\u05d1\u05d5\u05d9|\u05d2\u05d4\u05d5\u05ea|\u05e1\u05d9\u05db\u05d5\u05df|\u05e1\u05d9\u05db\u05d5\u05e0\u05d9\u05dd|\u05e4\u05d9\u05e0\u05d5\u05d9|\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd|\u05de\u05d3"\u05d0|\u05d0\u05de\u05d1\u05d5\u05dc\u05e0\u05e1|250|\u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df|\u05de\u05d2\u05df|\u05de\u05de\u05d5\u05e0\u05d4|near miss|injur|accident|incident|hazard|leak|spill|fire|gas|chemical|safety|fall|electric|ppe/i;
+// the text an agent wrote, folded before the safety check: no vowel marks or hidden characters, Hebrew quote marks as ", one
+// space (security review 14/12/2026: "\u05d1\u05b0\u05bc\u05d8\u05b4\u05d9\u05d7\u05d5\u05bc\u05ea", a ZWJ inside a word and "\u05d7\u05d5\u05de\u05f4\u05e1" passed the word list)
+export const safetyText = (t) => String(t || '').normalize('NFKC').replace(/[\u0591-\u05c7]/g, '').replace(/[­؜\u200b-\u200f\u202a-\u202e⁠-\u2069﻿]/g, '').replace(/[\u05f4“”\u05f3']/g, '"').replace(/\s+/g, ' ');
 export const OPEN_LABEL = { work: '\u05d1\u05e2\u05d1\u05d5\u05d3\u05d4', me: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d9', other: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d7\u05e8', closed: '\u05e0\u05e1\u05d2\u05e8' };
 
-const clean = (x, n) => stripInternalIds(String(x === undefined || x === null ? '' : x)).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/[\u2013\u2014\u05be]/g, '-').replace(/\s+/g, ' ').trim().slice(0, n);
+const clean = (x, n) => stripInternalIds(String(x === undefined || x === null ? '' : x)).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u2013\u2014\u05be]/g, '-').replace(/\s+/g, ' ').trim().slice(0, n);
 const parse = (raw) => { let l = []; try { l = typeof raw === 'string' ? JSON.parse(raw || '[]') : (raw || []); } catch (e) { l = []; } return Array.isArray(l) ? l : []; };
 const dayOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + 'T00:00:00Z'));
 const HIST_MAX = 12;
@@ -78,9 +81,10 @@ export function openSet(raw, b, nowIso) {
   const snooze = b.snooze === undefined ? null : String(b.snooze || '');
   if (snooze) {
     if (!dayOk(snooze)) return { error: 'snooze: YYYY-MM-DD' };
-    const ms = Date.parse(snooze + 'T00:00:00Z') - Date.parse(nowIso);
+    const ilToday = new Date(Date.parse(nowIso)).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+    const ms = Date.parse(snooze + 'T00:00:00Z') - Date.parse(ilToday + 'T00:00:00Z');
     if (ms <= 0 || ms > OPEN_SNOOZE_MAX_DAYS * 86400000) return { error: 'snooze: a day from tomorrow up to ' + OPEN_SNOOZE_MAX_DAYS + ' days' };
-    if (OPEN_SAFETY_RE.test(x.what + ' ' + (x.src || ''))) return { error: 'a safety item, an accident or a hazard is not snoozed: it comes back every day' };
+    if (OPEN_SAFETY_RE.test(safetyText(x.what + ' ' + (x.src || '') + ' ' + (x.who || '')))) return { error: 'a safety item, an accident or a hazard is not snoozed: it comes back every day' };
   }
   if (to === 'closed' && seen.length < 5) return { error: 'seen: where it was seen done in the source (closed only when seen)' };
   if (due && !dayOk(due)) return { error: 'due: YYYY-MM-DD' };

@@ -8,7 +8,7 @@ let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const NOW = '2026-12-14T08:00:00.000Z', NOWMS = Date.parse(NOW), D = (n) => new Date(NOWMS - n * 86400000).toISOString();
 const A = 'routine-wa-assistant';
-const a = openAdd('[]', { agent: A, state: 'other', who: 'ספק הגלאים', what: 'הצעת מחיר על גלאי גז', src: 'מייל' }, D(10));
+const a = openAdd('[]', { agent: A, state: 'other', who: 'ספק הריהוט', what: 'הצעת מחיר על כיסאות למשרד', src: 'מייל' }, D(10));
 const id = a.id, raw = JSON.stringify(a.list);
 check('before: quiet 10 days = stale', openLists(raw, NOWMS, '2026-12-14').other[0].stale === true);
 const s1 = openSet(raw, { agent: A, id, snooze: '2026-12-20' }, NOW);
@@ -25,6 +25,12 @@ check('snooze: a hazard / safety item is refused (comes back every day)', /safet
 const ac = openAdd('[]', { agent: A, what: 'לשלוח דוח תאונה לביטוח', src: 'מייל' }, NOW);
 check('snooze: an accident item is refused', !!openSet(JSON.stringify(ac.list), { agent: A, id: ac.id, snooze: '2026-12-20' }, NOW).error);
 
+const SAFE = ['עובד נפצע ביד', 'פגיעה בעובד', 'ריח גז במחסן', 'שפך כימיקלים', 'נפילה מגובה', 'עבודה בגובה בלי רתמה', 'חומ״ס במחסן', 'חומר מסוכן', 'דליקה קטנה', 'פיצוץ בצנרת', 'התחשמלות', 'מטף פג תוקף', 'גהות תעסוקתית', 'סקר סיכונים', 'פינוי לבית חולים', 'מד"א הגיע', 'ב"ל 250', 'בְּטִיחוּת המפעל', 'ב\u200dטיחות', 'gas leak', 'near miss report', 'safety audit'];
+const blocked = SAFE.filter((w) => { const o = openAdd('[]', { agent: A, what: 'לטפל: ' + w, src: 'מייל' }, NOW); return !!openSet(JSON.stringify(o.list), { agent: A, id: o.id, snooze: '2026-12-20' }, NOW).error; });
+check('snooze: every realistic safety phrasing from the security review is refused (' + SAFE.length + ')', blocked.length === SAFE.length, SAFE.filter((w) => blocked.indexOf(w) < 0));
+const ord = openAdd('[]', { agent: A, what: 'לשלוח לאילנה חשבונית של ספק המשרד', src: 'מייל' }, NOW);
+check('snooze: an ordinary item still snoozes', !openSet(JSON.stringify(ord.list), { agent: A, id: ord.id, snooze: '2026-12-20' }, NOW).error);
+check('snooze: tomorrow by the Israel day works at 23:30 Israel time', !openSet(raw, { agent: A, id, snooze: '2026-12-15' }, '2026-12-14T21:30:00.000Z').error && !!openSet(raw, { agent: A, id, snooze: '2026-12-15' }, '2026-12-14T22:30:00.000Z').error);
 // today tab
 const me = openAdd('[]', { agent: A, what: 'לחתום על היתר העבודה', src: 'מייל' }, NOW);
 const sn = openSet(JSON.stringify(me.list), { agent: A, id: me.id, snooze: '2026-12-16' }, NOW);
