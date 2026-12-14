@@ -124,6 +124,6 @@ export async function onRequest(context, deps) {
   }
   await fetch(SB + '/rest/v1/notifications_log', { method: 'POST', headers: sbH(k, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
     body: JSON.stringify([{ id: 'dh' + now.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date(now).toISOString(), event_type: DH_EVENT, channel: 'email',
-      payload: { title: dhSubject(plan.send.length), n: plan.send.length, wamids: plan.send.map((x) => x.wamid) } }]) }).catch(() => null);
+      payload: { title: dhSubject(plan.send.length), n: plan.send.length, wamids: plan.send.map((x) => x.wamid) } }]), signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null);
   return word('delivery mailed', 200);
 }
