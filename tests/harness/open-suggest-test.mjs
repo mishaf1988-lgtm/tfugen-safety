@@ -79,6 +79,9 @@ check('ref: no ref = null', openSugRefOf('', { ref: 'brief' }) === null && openS
 const prev = { ref: 'opensug:osabc123', text: bt.text, at: NOW };
 check('route: "1 3" right after the message', JSON.stringify(fastRoute({ text: '1 3' }, '', prev)) === JSON.stringify({ kind: 'open_sug', id: 'osabc123', text: '1 3' }));
 check('route: a tap on "הכל"', fastRoute({ text: 'הכל', choice: 1, tapped: bt.text }, '', prev).kind === 'open_sug');
+check('route: a tap on "לא" of an older question (/chat, no about) is not a pick', (fastRoute({ text: 'לא', choice: 2, tapped: 'האם לשלוח את הזימון לפגישה מחר?' }, '', prev) || {}).kind !== 'open_sug');
+check('route: a tap with no tapped text is not a pick', (fastRoute({ text: 'הכל', choice: 1 }, '', prev) || {}).kind !== 'open_sug');
+check('suggest: a number at the start of the text is removed', S('[]', { what: '2. לשלוח את הטופס לאילנה', src: 'מייל' }).list[0].what === 'לשלוח את הטופס לאילנה');
 check('route: "1 3" after another message is not a pick', (fastRoute({ text: '1 3' }, '', { ref: 'brief', text: 'x', at: NOW }) || {}).kind !== 'open_sug');
 check('route: a sentence after the message goes to the assistant', (fastRoute({ text: 'מה זה הפריט השלישי?' }, '', prev) || {}).kind !== 'open_sug');
 

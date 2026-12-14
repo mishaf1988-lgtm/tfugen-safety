@@ -125,6 +125,8 @@ export function openSuggest(raw, b, nowIso) {
   const t = openAdd('[]', Object.assign({}, b, { state: want }), nowIso);
   if (t.error) return t;
   const e = t.list[0], list = parse(raw);
+  e.what = e.what.replace(/^\s*\d{1,2}[.)]\s*/, ''); // a number at the start would read as one of the numbered lines
+  if (e.what.length < 5) return { error: 'what: the item in one sentence, 5-160 characters' };
   const same = list.find((x) => x && (e.ref ? x.ref === e.ref : ((OPEN_LIVE.indexOf(x.state) >= 0 || x.state === 'sug') && x.what === e.what)));
   if (same) return { list, id: same.id, dup: true, state: same.state };
   const nowMs = Date.parse(nowIso);

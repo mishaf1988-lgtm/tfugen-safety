@@ -600,9 +600,10 @@ export function fastRoute(m, about, prev) {
   const mid = calMoveRefOf(about, prev);
   if (mid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_move', id: mid, yes }; }
   // 14/12/2026 ("open items suggested from the sources"): an answer to the numbered message (routine-db open_sug_ask),
-  // "1 3" / "all" / "none", a reply to it or right after it. Applied here, in the server: the assistant cannot pick for him.
+  // "1 3" / "all" / "none", a reply to it or right after it; a tap counts only on that very message (security review
+  // 14/12/2026: a "no" tapped on an older question must not drop the batch). Applied here: the assistant cannot pick for him.
   const osid = openSugRefOf(about, prev);
-  if (osid && openSugPick(raw, OPEN_SUG_SHOW)) return { kind: 'open_sug', id: osid, text: raw };
+  if (osid && (about || m.choice === undefined || m.choice === null || tapIsPrev(m, prev)) && openSugPick(raw, OPEN_SUG_SHOW)) return { kind: 'open_sug', id: osid, text: raw };
   // 16/11/2026 (contractor link stage 2, _ctrok.js): an answer to "approve the contractor?" counts only as a tap on that
   // very question or a reply to it, like a delete; the reason after "no" is any text right after the reason question.
   const ca = ctrRefOf('ctra', about, prev);
