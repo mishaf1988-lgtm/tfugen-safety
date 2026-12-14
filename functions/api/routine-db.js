@@ -267,7 +267,7 @@ import { stateCas } from '../_cas.js';
 import { mailIdShape } from '../_mailid.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
-import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY } from '../_open.js';
+import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY, openLoad } from '../_open.js';
 import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow } from '../_claudelog.js';
 import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
@@ -5724,6 +5724,15 @@ async function routineDbHandle(context) {
       const it = r.item;
       return jsonResp(Object.assign({ ok: true, id: r.id || (it && it.id) || null, state: r.state || (it && it.state) || null, dup: !!r.dup },
         r.already ? { already: r.already } : {}, body.op === 'open_set' ? { changed: !!r.changed } : {}), 200, {});
+    }
+    // open_load (14/12/2026, "a load measure" in the Thursday summary): numbers only, read only
+    if (body.op === 'open_load') {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const g = await fetch(url + '/rest/v1/server_state?key=in.(' + OPEN_KEY + ',' + LEARN_KEY + ')&select=key,value', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+      const rows = g && g.ok ? await g.json() : null;
+      if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read ' + (g ? g.status : 'network') }, 200, {});
+      const val = (k) => { const r = rows.find((x) => x && x.key === k); return r ? r.value : '[]'; };
+      return jsonResp(Object.assign({ ok: true, today }, openLoad(val(OPEN_KEY), val(LEARN_KEY), Date.now(), today)), 200, {});
     }
     // open_suggest (14/12/2026, "open items suggested from the sources"): an agent that found something Michael owes or waits
     // for (the mail scan, the protocol, Sent Items) suggests it; it joins no list until Michael picks it (open_sug_ask, wa-hook).

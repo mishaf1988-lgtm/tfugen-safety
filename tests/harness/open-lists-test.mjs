@@ -49,7 +49,7 @@ const l = openLists(L, NOWMS, '2026-12-14');
 check('lists: me holds me and work, overdue first', l.me.map((x) => x.id).join() === 'o-1,o-2' && l.me[0].overdue === true && l.me[1].label === 'בעבודה', l.me);
 check('lists: other holds other only, nearest due first, a closed item is left out', l.other.map((x) => x.id).join() === 'o-4,o-3', l.other);
 check('lists: an "other" item quiet for 7 days is stale', l.other.find((x) => x.id === 'o-3').stale === true && !l.other.find((x) => x.id === 'o-4').stale);
-check('lists: counts', JSON.stringify(l.counts) === JSON.stringify({ work: 1, me: 1, other: 2, overdue: 1, stale: 1 }), l.counts);
+check('lists: counts', JSON.stringify(l.counts) === JSON.stringify({ work: 1, me: 1, other: 2, overdue: 1, stale: 1, snoozed: 0 }), l.counts);
 check('lists: an empty or broken record gives empty lists, not a crash', openLists('not json', NOWMS, '2026-12-14').me.length === 0);
 
 // ---- the today tab: me and work join "wait", with no tap; other stays out
