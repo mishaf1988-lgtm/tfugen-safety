@@ -10,14 +10,14 @@ export const LC_KEY = 'learn_check_ask', LC_MS = 72 * 3600e3, LC_EVERY_MS = 6 * 
 
 const parse = (raw) => { let l = []; try { l = typeof raw === 'string' ? JSON.parse(raw || '[]') : (raw || []); } catch (e) { l = []; } return Array.isArray(l) ? l : []; };
 const dmy = (iso) => { const d = String(iso || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; };
-const one = (t, n) => String(t || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().slice(0, n);
+const one = (t, n) => String(t || '').replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().slice(0, n);
 
 // The lines to ask about: open (status new), inferred, not asked before; oldest first. None = null. Pure.
 export function learnCheckBatch(raw, nowIso) {
   const s = parse(raw).filter((x) => x && x.status === 'new' && x.origin === 'inferred' && x.text && !x.checked_at)
     .sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, LC_SHOW);
   if (!s.length) return null;
-  const lines = s.map((x, i) => (i + 1) + '. ' + one(x.text, 200).replace(/^\d{1,2}[.)]\s*/, '') + (x.topic ? ' (' + one(x.topic, 30) + ')' : ''));
+  const lines = s.map((x, i) => (i + 1) + '. ' + one(x.text, 200).replace(/^\d{1,2}[.)]\s*/, '').replace(/(\s)\d{1,2}[.)](?=\s)/g, '$1') + (x.topic ? ' (' + one(x.topic, 30) + ')' : ''));
   const text = '\u05d4\u05d1\u05e0\u05ea\u05d9 \u05e0\u05db\u05d5\u05df? ' + (s.length === 1 ? '\u05d0\u05ea \u05d6\u05d4 \u05d4\u05e1\u05e7\u05ea\u05d9' : '\u05d0\u05ea \u05d0\u05dc\u05d4 \u05d4\u05e1\u05e7\u05ea\u05d9') + ' \u05de\u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d0\u05d9\u05ea\u05da, \u05d5\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e4\u05d5\u05e2\u05dc \u05dc\u05e4\u05d9' + (s.length === 1 ? '\u05d5' : '\u05d4\u05dd') + ':\n' + lines.join('\n')
     + '\n\u05db\u05ea\u05d5\u05d1 \u05d0\u05ea \u05d4\u05de\u05e1\u05e4\u05e8\u05d9\u05dd \u05e9\u05dc \u05de\u05d4 \u05e9\u05e0\u05db\u05d5\u05df (\u05dc\u05de\u05e9\u05dc 1 3), "\u05d4\u05db\u05dc" \u05d0\u05d5 "\u05d0\u05e3 \u05d0\u05d7\u05d3". \u05e0\u05db\u05d5\u05df = \u05d0\u05e4\u05e2\u05dc \u05dc\u05e4\u05d9\u05d5 \u05de\u05e2\u05db\u05e9\u05d9\u05d5; \u05dc\u05d0 \u05e0\u05db\u05d5\u05df = \u05e0\u05de\u05d7\u05e7.';
   return { ids: s.map((x) => x.id), text };

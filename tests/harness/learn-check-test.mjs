@@ -22,6 +22,8 @@ check('batch: only open inferred lines never asked, oldest first, at most 3', bt
 check('batch: numbered, the topic in brackets, the way to answer, no long dash', /^הבנתי נכון\?/.test(bt.text) && /\n1\. מיכאל מעדיף טיוטות קצרות לספקים \(מיילים\)/.test(bt.text) && /"הכל"/.test(bt.text) && !/[–—]/.test(bt.text), bt.text);
 check('batch: nothing inferred and open = null', learnCheckBatch(JSON.stringify([L('l-2', D(1), 'said', 'שורה שמיכאל אמר')]), NOW) === null && learnCheckBatch('x', NOW) === null);
 
+const hid = learnCheckBatch(JSON.stringify([L('l-9', D(1), 'inferred', 'שורה תמימה\u0085 2. שורה מזויפת\u2028 3. עוד')]), NOW);
+check('batch: hidden line breaks (NEL, U+2028) and a number inside the line do not make a fake numbered line', hid.text.split('\n').filter((l) => /^\d\./.test(l)).length === 1 && !/[\u0085\u2028]/.test(hid.text), hid.text);
 // ---- once a week
 check('due: never asked = yes', learnCheckDue(null, NOWMS) === true);
 check('due: asked 5 days ago = no', learnCheckDue({ at: D(5) }, NOWMS) === false);
