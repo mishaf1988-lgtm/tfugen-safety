@@ -30,6 +30,8 @@ check('three overlapping = three pairs', r4.clashes.length === 3, r4);
 check('an all-day event never clashes', calClashes([E('חג', '2026-12-16T00:00', '2026-12-17T00:00', { isAllDay: true }), E('ב', '2026-12-16T09:00', '2026-12-16T10:00')]).clashes.length === 0);
 check('end before start is skipped, not a crash', calClashes([E('שגוי', '2026-12-16T10:00', '2026-12-16T09:00')]).skipped === 1);
 check('a plain string time works too', calClashes([{ subject: 'א', start: '2026-12-16T09:00', end: '2026-12-16T10:00' }, { subject: 'ב', start: '2026-12-16T09:30', end: '2026-12-16T10:30' }]).clashes.length === 1);
+const odd = calClashes([{ subject: { toString: 1 }, start: { dateTime: { toString: 1 } }, end: '2026-12-16T10:00' }, E('א', '2026-12-16T09:00', '2026-12-16T10:00', { calendarOwnerResponse: 'x'.repeat(100000), showAs: { a: 1 } }), E('ב', '2026-12-16T09:30', '2026-12-16T10:30')]);
+check('objects instead of strings do not throw; an unknown answer becomes empty', odd.skipped === 1 && odd.clashes.length === 1 && odd.clashes[0].a.answer === '', odd);
 check('not a list = error', !!calClashes('x').error);
 check('more than the cap = error, ask for a shorter range', !!calClashes(new Array(CLASH_MAX_EVENTS + 1).fill(E('א', '2026-12-16T09:00', '2026-12-16T10:00'))).error);
 check('a long dash in a subject becomes a plain one', !/[–—]/.test(calClashes([E('א — ב', '2026-12-16T09:00', '2026-12-16T10:00'), E('ג', '2026-12-16T09:00', '2026-12-16T10:00')]).clashes[0].a.subject));
