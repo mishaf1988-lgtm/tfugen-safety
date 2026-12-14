@@ -4125,6 +4125,8 @@ const callIn = async (body) => {
     check('incPDone: marked again = same, nothing written', incPDone(r.p, 'guard behind the workers.', '2026-12-14').same === true);
     check('incPDone: an action with no parentheses gets them', /no owner here \(\u05d1\u05d5\u05e6\u05e2 14\/12\/2026\)$/.test(incPDone(P, 'no owner here', '2026-12-14').p || ''));
     check('incPDone: not there, or in two places = error', !!incPDone(P, 'missing action', '2026-12-14').error && !!incPDone(P + ' | guard behind the workers. again', 'guard behind the workers.', '2026-12-14').error);
+    check('incPDone: a few characters from the middle of an action do not match (security review)', !!incPDone(P, 'behind the workers.', '2026-12-14').error);
+    check('incPDone: an action after "\u05d4\u05de\u05dc\u05e6\u05d4:" matches', !!incPDone('x (a) | \u05d4\u05de\u05dc\u05e6\u05d4: rec one. (b, 1.1.27)', 'rec one.', '2026-12-14').p);
     check('incPDone: bad day = error', !!incPDone(P, 'no owner here', '14/12/2026').error);
     const closed = '\u05e1\u05d2\u05d5\u05e8';
     check('incActionOf: only closed + investigation', JSON.stringify(incActionOf({ s: closed, src: 'investigation', src_ref: 'a261210-7897e4|guard x.' })) === '{"inc":"a261210-7897e4","action":"guard x."}' && incActionOf({ s: '\u05e4\u05ea\u05d5\u05d7', src: 'investigation', src_ref: 'a1|guard x.' }) === null && incActionOf({ s: closed, src: 'committee', src_ref: 'm1|guard x.' }) === null);

@@ -3926,7 +3926,8 @@ export function incPDone(p, action, day) {
   if (a.length < 3) return { error: 'no action' };
   if (!isDay(day)) return { error: 'day: YYYY-MM-DD' };
   const segs = String(p || '').split(' | ');
-  const hits = segs.map((x, i) => (x.replace(/\s+/g, ' ').indexOf(a) >= 0 ? i : -1)).filter((i) => i >= 0);
+  // security review 14/12/2026: the action opens its segment (after an optional "\u05d4\u05de\u05dc\u05e6\u05d4:"), not any 3 characters inside one
+  const hits = segs.map((x, i) => (x.replace(/\s+/g, ' ').trim().replace(/^\u05d4\u05de\u05dc\u05e6\u05d4:\s*/, '').indexOf(a) === 0 ? i : -1)).filter((i) => i >= 0);
   if (hits.length !== 1) return { error: hits.length ? 'the action is in ' + hits.length + ' places in inc.p' : 'the action is not in inc.p' };
   const seg = segs[hits[0]];
   const tail = /\(([^()]*)\)\s*$/.exec(seg);
@@ -3948,6 +3949,7 @@ export async function incPDoneWrite(get, ia, day) {
   if (rows.length !== 1) return { error: 'no such accident' };
   const c = incPDone(rows[0].p, ia.action, day);
   if (c.error || c.same) return c;
+  if (encodeURIComponent(rows[0].p).length > 12000) return { error: 'inc.p too long to guard in the URL: Michael marks it in the app' };
   const w = await get('inc?id=eq.' + encodeURIComponent(ia.inc) + '&p=eq.' + encodeURIComponent(rows[0].p), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ p: c.p }) });
   if (!Array.isArray(w) || w.length !== 1) return { error: 'changed meanwhile, send again' };
   return { changed: true, p: c.p };
