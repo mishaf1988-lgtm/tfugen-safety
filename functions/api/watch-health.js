@@ -10,7 +10,7 @@ import { sbFrom } from '../_shared.js';
 
 export const STALE_MIN = 20;          // four missed ticks of the */5 cron
 const CACHE_MS = 60000, TIMEOUT_MS = 8000;
-let cache = null;
+let cache = null, pending = null;  // pending: one read in flight for calls that arrive together (security review 14/12/2026, as db-health)
 
 export function verdict(stamp, nowMs) {
   const t = Date.parse(String(stamp || ''));
@@ -32,14 +32,15 @@ async function read(env) {
   }
 }
 
-export function resetCache() { cache = null; }
+export function resetCache() { cache = null; pending = null; }
 
 export async function onRequest(context) {
   const { request, env } = context;
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('method', { status: 405 });
   const now = Date.now();
   if (!cache || now - cache.at > CACHE_MS) {
-    const r = await read(env);
+    if (!pending) pending = read(env).finally(() => { pending = null; });
+    const r = await pending;
     cache = { at: now, word: r.ok ? verdict(r.value, now) : 'watch unknown' };
   }
   return new Response(cache.word, { status: cache.word === 'watch ok' ? 200 : 503, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });

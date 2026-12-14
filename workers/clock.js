@@ -104,8 +104,15 @@ export function stateOf(r) {
 // Returns { send: one of MSG's keys or null, store: the state to keep }.
 export function decide(prev, cur, ms) {
   const ST = ['up', 'site', 'db', 'watch'];
-  const known = ST.indexOf(prev) >= 0;
+  const known = ST.indexOf(prev) >= 0 || prev === 'watch1';
   if (ST.indexOf(cur) < 0) return { send: null, store: known ? prev : null };
+  // security review 14/12/2026: the watch is told only on the second stale probe in a row ('watch1' = one seen), and a
+  // stale watch right after the site or the database came back is that fall's tail (the watch could not stamp while
+  // the database was down): the "back" of that fall, not a new alert.
+  if (cur === 'watch' && (prev === 'site' || prev === 'db')) return { send: prev + '_back', store: 'up' };
+  if (cur === 'watch' && prev === 'up') return { send: null, store: 'watch1' };
+  if (cur === 'watch' && prev === 'watch1') return { send: 'watch_down', store: 'watch' };
+  if (prev === 'watch1') return { send: cur === 'up' ? null : cur + '_down', store: cur };
   if (!known) {
     // no memory: a "down" only on the first probe of the hour (minute 0-4, one */5 tick), never a "back"
     if (cur === 'up') return { send: null, store: cur };
@@ -195,11 +202,20 @@ async function kvGet(env) {
   try { v = await env.CLOCK_STATE.get(STATE_KEY); } catch (e) { return { state: 'up', failed: true }; }
   let st = 'up';
   try { st = v ? JSON.parse(v).state : 'up'; } catch (e) { st = 'up'; }
-  return { state: ['up', 'site', 'db', 'watch'].indexOf(st) >= 0 ? st : 'up', failed: false };
+  let sent = {};
+  try { const o = v ? JSON.parse(v).sent : null; if (o && typeof o === 'object' && !Array.isArray(o)) sent = o; } catch (e) { sent = {}; }
+  return { state: ['up', 'site', 'db', 'watch', 'watch1'].indexOf(st) >= 0 ? st : 'up', failed: false, sent };
 }
-async function kvPut(env, state, ms) {
+async function kvPut(env, state, ms, sent) {
   if (!env.CLOCK_STATE || !state) return;
-  try { await env.CLOCK_STATE.put(STATE_KEY, JSON.stringify({ state, at: new Date(ms).toISOString() })); } catch (e) { /* next run retries */ }
+  try { await env.CLOCK_STATE.put(STATE_KEY, JSON.stringify({ state, at: new Date(ms).toISOString(), sent: sent || {} })); } catch (e) { /* next run retries */ }
+}
+// security review 14/12/2026: the probe now runs every 5 minutes, so a site that flaps could send 12 messages an hour.
+// One message of each kind an hour at most (the time of the last one sent is kept in KV); a skipped one still moves the state.
+export const SEND_GAP_MS = 3600000;
+export function capped(sent, kind, ms) {
+  const t = sent && Number(sent[kind]);
+  return Number.isFinite(t) && ms - t >= 0 && ms - t < SEND_GAP_MS;
 }
 
 export async function runProbe(env, ms, counter) {
@@ -207,11 +223,14 @@ export async function runProbe(env, ms, counter) {
   const kv = await kvGet(env);
   const prev = kv.state;
   const d = decide(prev, p.state, ms);
-  const wa = d.send ? await sendWa(env, d.send, counter) : null;
+  const sent = Object.assign({}, kv.sent || {});
+  const skip = !!d.send && capped(sent, d.send, ms);
+  const wa = d.send && !skip ? await sendWa(env, d.send, counter) : null;
+  if (wa && wa.sent) sent[d.send] = ms;
   // a message that was not delivered keeps the old state, so the next probe sends it again (refutation 28/11/2026: the state moved on and the alert was lost)
   // a failed KV read writes nothing: the stored state is unknown here and must not be overwritten
-  if (!kv.failed) await kvPut(env, d.send && wa && !wa.sent && env.CLOCK_STATE ? prev : d.store, ms);
-  return { job: 'probe', state: p.state, prev, send: d.send, wa, detail: p.detail };
+  if (!kv.failed) await kvPut(env, d.send && wa && !wa.sent && env.CLOCK_STATE ? prev : d.store, ms, sent);
+  return { job: 'probe', state: p.state, prev, send: skip ? null : d.send, capped: skip ? d.send : null, wa, detail: p.detail };
 }
 
 export async function runWa(env, job, counter) {
