@@ -13,6 +13,9 @@ import { stripInternalIds } from './_wa.js';
 
 export const OPEN_KEY = 'open_items', OPEN_MAX = 120, OPEN_SHOW = 20, OPEN_STALE_DAYS = 7;
 export const OPEN_STATES = ['work', 'me', 'other', 'closed'];
+export const OPEN_SNOOZE_MAX_DAYS = 60;
+// a safety item, an accident, a hazard, a leak, a fire, a near miss: never snoozed (Michael 14/12/2026, the choice text)
+export const OPEN_SAFETY_RE = /\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea|\u05ea\u05d0\u05d5\u05e0|\u05d0\u05d9\u05e8\u05d5\u05e2|\u05de\u05e4\u05d2\u05e2|\u05d3\u05dc\u05d9\u05e4|\u05e9\u05e8\u05d9\u05e4|\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2|\u05e0\u05e4\u05d2\u05e2|\u05e4\u05e6\u05d9\u05e2|\u05d7\u05d5\u05de"\u05e1|\u05d7\u05d5\u05de\u05e8\u05d9\u05dd \u05de\u05e1\u05d5\u05db\u05e0\u05d9\u05dd/;
 export const OPEN_LABEL = { work: '\u05d1\u05e2\u05d1\u05d5\u05d3\u05d4', me: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d9', other: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d7\u05e8', closed: '\u05e0\u05e1\u05d2\u05e8' };
 
 const clean = (x, n) => stripInternalIds(String(x === undefined || x === null ? '' : x)).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/[\u2013\u2014\u05be]/g, '-').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -69,17 +72,28 @@ export function openSet(raw, b, nowIso) {
   const to = b.state === undefined || b.state === '' ? x.state : String(b.state);
   if (OPEN_STATES.indexOf(to) < 0) return { error: 'state: ' + OPEN_STATES.join(' | ') };
   const seen = clean(b.seen, 160), who = b.who === undefined ? null : clean(b.who, 60), due = b.due === undefined ? null : String(b.due || '');
+  // "not yet, until DD/MM" (14/12/2026, Michael in the questionnaire: "do it: 'not yet' with a date"): the item stays on its
+  // list but does not come back every morning (no stale, not in the today tab) until that day. Never for a safety item, an
+  // accident or a hazard (they come back every day). snooze '' = back now.
+  const snooze = b.snooze === undefined ? null : String(b.snooze || '');
+  if (snooze) {
+    if (!dayOk(snooze)) return { error: 'snooze: YYYY-MM-DD' };
+    const ms = Date.parse(snooze + 'T00:00:00Z') - Date.parse(nowIso);
+    if (ms <= 0 || ms > OPEN_SNOOZE_MAX_DAYS * 86400000) return { error: 'snooze: a day from tomorrow up to ' + OPEN_SNOOZE_MAX_DAYS + ' days' };
+    if (OPEN_SAFETY_RE.test(x.what + ' ' + (x.src || ''))) return { error: 'a safety item, an accident or a hazard is not snoozed: it comes back every day' };
+  }
   if (to === 'closed' && seen.length < 5) return { error: 'seen: where it was seen done in the source (closed only when seen)' };
   if (due && !dayOk(due)) return { error: 'due: YYYY-MM-DD' };
   if (to === 'other' && !(who || x.who)) return { error: 'who: whom Michael waits for' };
   const from = x.state;
   if (who !== null) { if (who) x.who = who; else delete x.who; }
   if (due !== null) { if (due) x.due = due; else delete x.due; }
+  if (snooze !== null) { if (snooze) x.snooze = snooze; else delete x.snooze; }
   x.state = to;
   if (to === 'closed') { x.seen = seen; x.done_at = nowIso; }
   if (b.note) x.note = clean(b.note, 200);
   x.hist = (Array.isArray(x.hist) ? x.hist : []).concat([{ at: nowIso, from, to, by }]).slice(-HIST_MAX);
-  return { list, item: x, changed: from !== to };
+  return { list, item: x, changed: from !== to || snooze !== null };
 }
 
 const days = (at, nowMs) => { const t = Date.parse(at); return isNaN(t) ? null : Math.max(0, Math.floor((nowMs - t) / 86400000)); };
@@ -96,13 +110,15 @@ export function openLists(raw, nowMs, todayIso) {
     if (x.who) r.who = x.who;
     if (x.due) { r.due = x.due; r.overdue = !!todayIso && x.due < todayIso; }
     if (x.ref) r.ref = x.ref;
-    if (x.state === 'other' && r.days !== null && r.days >= OPEN_STALE_DAYS) r.stale = true;
+    const sn = x.snooze && todayIso && x.snooze > todayIso ? x.snooze : '';
+    if (sn) r.snooze = sn;
+    if (!sn && x.state === 'other' && r.days !== null && r.days >= OPEN_STALE_DAYS) r.stale = true;
     return r;
   };
   const order = (a, b) => (!!b.overdue - !!a.overdue) || ((a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : 0) || (Date.parse(a.since) - Date.parse(b.since));
   const me = open.filter((x) => x.state === 'me' || x.state === 'work').map(row).sort(order);
   const other = open.filter((x) => x.state === 'other').map(row).sort(order);
-  return { me: me.slice(0, OPEN_SHOW), other: other.slice(0, OPEN_SHOW), counts: { work: open.filter((x) => x.state === 'work').length, me: open.filter((x) => x.state === 'me').length, other: other.length, overdue: me.concat(other).filter((x) => x.overdue).length, stale: other.filter((x) => x.stale).length } };
+  return { me: me.slice(0, OPEN_SHOW), other: other.slice(0, OPEN_SHOW), counts: { work: open.filter((x) => x.state === 'work').length, me: open.filter((x) => x.state === 'me').length, other: other.length, overdue: me.concat(other).filter((x) => x.overdue).length, stale: other.filter((x) => x.stale).length, snoozed: me.concat(other).filter((x) => x.snooze).length } };
 }
 
 // ---- Suggested open items (14/12/2026, Michael in the questionnaire via the main chat: "do it: open items suggested from
@@ -204,4 +220,17 @@ export const OPEN_SUG_GONE = '\u05d4\u05e8\u05e9\u05d9\u05de\u05d4 \u05d4\u05d6\
 export function openSugDoneText(r) {
   if (!r.added.length) return '\u05d1\u05e1\u05d3\u05e8, \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05e0\u05e8\u05e9\u05dd' + (r.dropped ? ', \u05d5' + (r.dropped === 1 ? '\u05d4\u05e4\u05e8\u05d9\u05d8 \u05dc\u05d0 \u05d9\u05d5\u05e6\u05e2' : r.dropped + ' \u05d4\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05dc\u05d0 \u05d9\u05d5\u05e6\u05e2\u05d5') + ' \u05e9\u05d5\u05d1.' : '.');
   return '\u05e0\u05e8\u05e9\u05dd \u05d1\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd: ' + r.added.map((w) => w.slice(0, 60)).join('; ') + '.' + (r.dropped ? ' ' + (r.dropped === 1 ? '\u05d4\u05e9\u05d0\u05e8' : '\u05d4\u05e9\u05d0\u05e8 (' + r.dropped + ')') + ' \u05dc\u05d0 \u05e0\u05e8\u05e9\u05dd \u05d5\u05dc\u05d0 \u05d9\u05d5\u05e6\u05e2 \u05e9\u05d5\u05d1.' : '');
+}
+
+// The load line of the Thursday summary (14/12/2026, Michael in the questionnaire: "... and a load measure"): how many live
+// items are old (OPEN_OLD_DAYS in their state, snoozed ones apart), how many are live, and how many corrections Michael
+// made this week (learning notebook lines of kind correction in the last 7 days). Numbers only. Pure.
+export const OPEN_OLD_DAYS = 14;
+export function openLoad(openRaw, learnRaw, nowMs, todayIso) {
+  const all = parse(openRaw).filter((x) => x && OPEN_LIVE.indexOf(x.state) >= 0 && x.what);
+  const sinceOf = (x) => { const h = Array.isArray(x.hist) ? x.hist : []; return Date.parse(h.length ? h[h.length - 1].at : x.at); };
+  const snoozed = all.filter((x) => x.snooze && todayIso && x.snooze > todayIso);
+  const old = all.filter((x) => snoozed.indexOf(x) < 0 && nowMs - sinceOf(x) >= OPEN_OLD_DAYS * 86400000);
+  const corr = parse(learnRaw).filter((x) => x && x.kind === 'correction' && nowMs - Date.parse(x.at) < 7 * 86400000);
+  return { live: all.length, old: old.length, snoozed: snoozed.length, corrections_week: corr.length };
 }

@@ -58,7 +58,7 @@ const ageH = (at, nowMs) => { const t = Date.parse(at); return isNaN(t) ? null :
 export function todayBuild(waitingRaw, promisesRaw, agentRows, nowMs, openRaw) {
   const items = [];
   // security review 14/12/2026: at most OPEN_TODAY open items, so old ones cannot push tappable lines off the tab
-  parse(openRaw).filter((x) => x && (x.state === 'me' || x.state === 'work') && x.what).slice(-OPEN_TODAY).forEach((x) => { items.push({ id: x.id, kind: x.state === 'work' ? 'open_work' : 'open', title: x.what + (x.due ? ' (' + x.due.split('-').reverse().join('/') + ')' : ''), src: x.src || '', at: x.at, tap: false }); });
+  parse(openRaw).filter((x) => x && (x.state === 'me' || x.state === 'work') && x.what && !(x.snooze && x.snooze > new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }))).slice(-OPEN_TODAY).forEach((x) => { items.push({ id: x.id, kind: x.state === 'work' ? 'open_work' : 'open', title: x.what + (x.due ? ' (' + x.due.split('-').reverse().join('/') + ')' : ''), src: x.src || '', at: x.at, tap: false }); });
   parse(waitingRaw).forEach((x) => { if (x && x.state === 'open' && x.title) items.push({ id: x.id, kind: x.kind, title: x.title, src: x.agent, at: x.at, tap: TAP_KINDS.indexOf(x.kind) >= 0 }); });
   const proms = parse(promisesRaw).filter((x) => x && x.status === 'open' && x.text);
   proms.forEach((x) => items.push({ id: x.id, kind: 'promise', title: String(x.text), src: x.agent || '', at: x.at, tap: true }));
