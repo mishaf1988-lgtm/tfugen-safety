@@ -10,6 +10,7 @@ import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_
 
 import { sameTopic, autoSupersedeHits, autoSupersedeStep, AUTO_SUP_MS, draftFileCheck } from './_build/routine-db.mjs';
 import { smallApproval, pdfAgainGate } from './_build/routine-db.mjs';
+import { incPDone, incActionOf, incPDoneWrite } from './_build/routine-db.mjs';
 import { draftStatusCheck, draftStatusPick, draftStatusRow, DRAFT_STATUS_MAX } from './_build/routine-db.mjs';
 import { docReadCheck, docReadSensitive, docReadText, docReadPage, docReadGuard, docReadMed, DOC_READ_CUT, DOC_READ_CHARS, DOC_READ_OFFSET_MAX } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
@@ -663,7 +664,9 @@ const callIn = async (body) => {
     // 29/11/2026: talk_publish, one annual / quality draft to published with Michael's trainer signature, only on his own ask
     // 01/12/2026: inc_reported (reported false -> true on one accident)
     // 11/12/2026: task_edit, the owner, the day or the text of one task that is not closed (Michael: "בצע: הקטנים קודם")
-    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע")', dels.length === 1 && patches.length === 15 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
+    // 14/12/2026: incPDoneWrite (before the ops, so its owner is ''), inc.p of one accident, only the action of a closed
+    // investigation hazard marked done, guarded by p as read (inc_action_done and wa-hook fastTourClose)
+    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p)', dels.length === 1 && patches.length === 16 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
   }
 
   console.log('\n4b. agent_report: append-only run log');
@@ -4114,6 +4117,31 @@ const callIn = async (body) => {
     const made = [{ at: '2026-12-13T09:36:11Z', to: 'x@y', subject: 's47', reply: true, file: F('982e2730725487c8') }, { at: '2026-12-13T09:45:00Z', to: 'x@y', subject: 's48', file: F('1111111111111111') }, { at: '2026-12-11T09:00:00Z', to: 'x@y', subject: 'old', file: F('2222222222222222') }];
     check('draftStatusPick: the last day by default, the named files when given', draftStatusPick(made, null, now).length === 2 && draftStatusPick(made, [F('2222222222222222')], now)[0].subject === 'old');
     check('draftStatusRow: no report after 16 minutes = late, after 5 = waiting, a report = made, a failed read = unknown', draftStatusRow(made[0], 'no', now).state === 'late' && draftStatusRow(made[1], 'no', now).state === 'waiting' && draftStatusRow(made[0], 'yes', now).state === 'made' && draftStatusRow(made[0], 'unknown', now).state === 'unknown' && draftStatusRow(made[0], 'no', now).minutes === 16);
+  }
+  { // inc_action_done (14/12/2026): a closed hazard from an investigation marks its action done in inc.p
+    const P = 'A1 one. (\u05de\u05e0\u05d4\u05dc, \u05d1\u05d5\u05e6\u05e2 \u05d1\u05de\u05d9\u05d9\u05d3\u05d9) | guard behind the workers. (\u05de\u05e0\u05d4\u05dc \u05d0\u05d7\u05d6\u05e7\u05d4, 11.12.26) | no owner here';
+    const r = incPDone(P, 'guard behind the workers.', '2026-12-14');
+    check('incPDone: the owner and due stay, done + DD/MM/YYYY inside the parentheses, the other actions untouched', r.p === P.replace('11.12.26)', '11.12.26, \u05d1\u05d5\u05e6\u05e2 14/12/2026)'), r);
+    check('incPDone: marked again = same, nothing written', incPDone(r.p, 'guard behind the workers.', '2026-12-14').same === true);
+    check('incPDone: an action with no parentheses gets them', /no owner here \(\u05d1\u05d5\u05e6\u05e2 14\/12\/2026\)$/.test(incPDone(P, 'no owner here', '2026-12-14').p || ''));
+    check('incPDone: not there, or in two places = error', !!incPDone(P, 'missing action', '2026-12-14').error && !!incPDone(P + ' | guard behind the workers. again', 'guard behind the workers.', '2026-12-14').error);
+    check('incPDone: a few characters from the middle of an action do not match (security review)', !!incPDone(P, 'behind the workers.', '2026-12-14').error);
+    check('incPDone: an action after "\u05d4\u05de\u05dc\u05e6\u05d4:" matches', !!incPDone('x (a) | \u05d4\u05de\u05dc\u05e6\u05d4: rec one. (b, 1.1.27)', 'rec one.', '2026-12-14').p);
+    { // pairs (lessons-gate, 02/11/2026): 3 that must match, 3 that must not, on the real inc.p of the accident of 10/12/2026
+      const REAL = '\u05e0\u05e1\u05d9\u05e2\u05ea \u05de\u05dc\u05d2\u05d6\u05d4 \u05d1\u05d0\u05d6\u05d5\u05e8 \u05d4\u05d0\u05e8\u05d9\u05d6\u05d4. (\u05de\u05e0\u05d4\u05dc \u05ea\u05d5\u05e6"\u05d2, \u05d1\u05d5\u05e6\u05e2 \u05d1\u05de\u05d9\u05d9\u05d3\u05d9) | \u05d4\u05de\u05dc\u05e6\u05d4: \u05d4\u05de\u05dc\u05d2\u05d6\u05df \u05de\u05d1\u05d9\u05d0 \u05d0\u05ea \u05d4\u05d3\u05d5\u05dc\u05d1. (\u05de\u05e0\u05d4\u05dc \u05d9\u05d9\u05e6\u05d5\u05e8, 24.12.26) | \u05d4\u05ea\u05e7\u05e0\u05ea \u05de\u05d2\u05df \u05e4\u05d9\u05d6\u05d9 \u05de\u05d0\u05d7\u05d5\u05e8\u05d9 \u05e2\u05d5\u05d1\u05d3\u05d9 \u05d4\u05d0\u05e8\u05d9\u05d6\u05d4. (\u05de\u05e0\u05d4\u05dc \u05d0\u05d7\u05d6\u05e7\u05d4, 11.12.26) | \u05e1\u05e7\u05e8 \u05d1\u05de\u05e4\u05e2\u05dc. (\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea, 24.12.26)';
+      const yes = ['\u05d4\u05ea\u05e7\u05e0\u05ea \u05de\u05d2\u05df \u05e4\u05d9\u05d6\u05d9 \u05de\u05d0\u05d7\u05d5\u05e8\u05d9 \u05e2\u05d5\u05d1\u05d3\u05d9 \u05d4\u05d0\u05e8\u05d9\u05d6\u05d4.', '\u05d4\u05de\u05dc\u05d2\u05d6\u05df \u05de\u05d1\u05d9\u05d0 \u05d0\u05ea \u05d4\u05d3\u05d5\u05dc\u05d1.', '\u05e1\u05e7\u05e8 \u05d1\u05de\u05e4\u05e2\u05dc.'];
+      const no = ['\u05de\u05d2\u05df \u05e4\u05d9\u05d6\u05d9', '\u05d1\u05e6\u05e2', '\u05d4\u05ea\u05e7\u05e0\u05ea \u05de\u05e8\u05d0\u05d5\u05ea'];
+      check('incPDone pairs: 3 actions of the real accident are marked, 3 fragments are not', yes.every((a) => (incPDone(REAL, a, '2026-12-14').p || '').indexOf('\u05d1\u05d5\u05e6\u05e2 14/12/2026') > 0) && no.every((a) => !!incPDone(REAL, a, '2026-12-14').error));
+    }
+    check('incPDone: bad day = error', !!incPDone(P, 'no owner here', '14/12/2026').error);
+    const closed = '\u05e1\u05d2\u05d5\u05e8';
+    check('incActionOf: only closed + investigation', JSON.stringify(incActionOf({ s: closed, src: 'investigation', src_ref: 'a261210-7897e4|guard x.' })) === '{"inc":"a261210-7897e4","action":"guard x."}' && incActionOf({ s: '\u05e4\u05ea\u05d5\u05d7', src: 'investigation', src_ref: 'a1|guard x.' }) === null && incActionOf({ s: closed, src: 'committee', src_ref: 'm1|guard x.' }) === null);
+    const seen = [];
+    const get = async (path, o) => { seen.push([path, o && o.method]); return o ? [{ id: 'a1' }] : [{ id: 'a1', p: P }]; };
+    const w = await incPDoneWrite(get, { inc: 'a1', action: 'guard behind the workers.' }, '2026-12-14');
+    check('incPDoneWrite: one PATCH, only if inc.p is still what was read', w.changed === true && seen.length === 2 && seen[1][1] === 'PATCH' && seen[1][0].indexOf('&p=eq.') > 0);
+    const w2 = await incPDoneWrite(async (path, o) => (o ? [] : [{ id: 'a1', p: P }]), { inc: 'a1', action: 'guard behind the workers.' }, '2026-12-14');
+    check('incPDoneWrite: changed meanwhile = error, not changed', !!w2.error && !w2.changed);
   }
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

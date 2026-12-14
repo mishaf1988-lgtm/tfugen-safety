@@ -23,7 +23,7 @@ import { TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, WORKS_COND_ASK_KEY, WO
 import { worksCondApprove } from './works.js';
 import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
 import { OPEN_KEY, OPEN_SUG_KEY, OPEN_SUG_MS, OPEN_SUG_SHOW, OPEN_SUG_GONE, openSugRefOf, openSugPick, openSugApply, openSugDoneText } from '../_open.js';
-import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, tourRefOf, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
+import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
 
 export const FAIL_TEXT = '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05e2\u05d5\u05d6\u05e8. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.';
@@ -721,8 +721,13 @@ async function fastTourClose(env, r) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   const after = await sbJson(env, 'tour_hazards?id=eq.' + encodeURIComponent(r.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN), { method: 'PATCH', headers: { Prefer: 'return=representation' },
     body: JSON.stringify({ s: TOUR_CLOSED, closed_d: today, closed_by: '\u05de\u05d9\u05db\u05d0\u05dc', close_note: String(st.note || '').slice(0, 300) }) });
-  return Array.isArray(after) && after.length === 1 ? tourClosedText(after[0]) : null;
+  if (!Array.isArray(after) || after.length !== 1) return null;
+  // 14/12/2026: a hazard from an investigation also marks its action done in the accident (inc.p); a failure there does not undo the close
+  const ia = incActionOf(after[0]);
+  const ir = ia ? await incPDoneWrite((path, o) => sbJson(env, path, o).catch(() => null), ia, today).catch(() => null) : null;
+  return tourClosedText(after[0]) + (ir && (ir.changed || ir.same) ? INC_DONE_TAIL : '');
 }
+export const INC_DONE_TAIL = ' \u05d4\u05e4\u05e2\u05d5\u05dc\u05d4 \u05e1\u05d5\u05de\u05e0\u05d4 \u05db\u05d1\u05d5\u05e6\u05e2\u05d4 \u05d2\u05dd \u05d1\u05ea\u05d0\u05d5\u05e0\u05d4.';
 export const CAL_INVITE_NO = '\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7. \u05d4\u05d6\u05d9\u05de\u05d5\u05df \u05d1\u05d5\u05d8\u05dc.', CAL_INVITE_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05dc\u05d6\u05d9\u05de\u05d5\u05df \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1.';
 export function calInviteSentText(j) { if (j.draft) return '\u05d4\u05e4\u05d2\u05d9\u05e9\u05d4 \u05ea\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-5 \u05d3\u05e7\u05d5\u05ea, \u05d1\u05dc\u05d9 \u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd. \u05d1\u05e9\u05d5\u05e8\u05d4 \u05d4\u05e8\u05d0\u05e9\u05d5\u05e0\u05d4 \u05d1\u05d2\u05d5\u05e3 \u05d4\u05db\u05ea\u05d5\u05d1\u05d5\u05ea: \u05dc\u05d4\u05e2\u05ea\u05d9\u05e7 \u05dc\u05e9\u05d3\u05d4 \u05d4\u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd, \u05dc\u05de\u05d7\u05d5\u05e7 \u05e2\u05d3 \u05d4\u05e7\u05d5, \u05d5\u05dc\u05e9\u05dc\u05d5\u05d7.'; return '\u05d4\u05d6\u05d9\u05de\u05d5\u05df \u05e0\u05e9\u05dc\u05d7 \u05dc\u05d9\u05e6\u05d9\u05e8\u05d4 (' + j.attendees + ' \u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd). \u05d4\u05d5\u05d0 \u05d9\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-5 \u05d3\u05e7\u05d5\u05ea, \u05d5\u05d0\u05d6 \u05d4\u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd \u05de\u05e7\u05d1\u05dc\u05d9\u05dd \u05d0\u05d5\u05ea\u05d5.'; }
 // 14/12/2026: Michael's pick on the numbered message of suggested open items. Only the batch that message named, for
