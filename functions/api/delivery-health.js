@@ -22,7 +22,10 @@ import { failMailHtml, failUrgent, weekendIL } from '../_wa.js';
 export const DH_KEY_HASH = 'delivery_key_hash', DH_LAST = 'delivery_alert_last';
 export const DH_WINDOW_MIN = 30, DH_AGE_MIN = 15, DH_MIN = 2, DH_GAP_MIN = 60;
 export const DH_EVENT = 'delivery_alert_mail';
-const TIMEOUT_MS = 8000;
+const TIMEOUT_MS = 8000, HASH_CACHE_MS = 60000;
+// the hash, kept a minute in memory (security review 14/12/2026: a stranger with a long header made one database read per call)
+let hashCache = null;
+export function resetCache() { hashCache = null; }
 const sbH = (k, extra) => Object.assign(String(k).startsWith('sb_secret_') ? { apikey: k } : { apikey: k, Authorization: 'Bearer ' + k }, extra || {});
 const word = (w, status) => new Response(w, { status, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
 
@@ -74,14 +77,18 @@ export async function onRequest(context, deps) {
   const k = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!k) return word('delivery off', 503);
   const SB = sbFrom(env), now = Date.now();
-  let st;
-  try {
-    const r = await fetch(SB + '/rest/v1/server_state?select=key,value&key=in.(' + DH_KEY_HASH + ',' + DH_LAST + ')', { headers: sbH(k), signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!r.ok) return word('delivery off', 503);
-    st = await r.json();
-  } catch (e) { return word('delivery off', 503); }
-  const val = (key) => ((Array.isArray(st) ? st : []).find((x) => x && x.key === key) || {}).value;
-  const hash = val(DH_KEY_HASH);
+  const read = async (key) => {
+    const r = await fetch(SB + '/rest/v1/server_state?select=value&key=eq.' + key, { headers: sbH(k), signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!r.ok) throw new Error(String(r.status));
+    const rows = await r.json();
+    return Array.isArray(rows) && rows[0] ? rows[0].value : null;
+  };
+  let hash;
+  if (hashCache && now - hashCache.at < HASH_CACHE_MS) hash = hashCache.v;
+  else {
+    try { hash = await read(DH_KEY_HASH); } catch (e) { return word('delivery off', 503); }
+    hashCache = { at: now, v: hash };
+  }
   if (!/^[0-9a-f]{64}$/i.test(String(hash || '').trim())) return word('delivery off', 503);
   if (!sameHex(await sha256Hex(given), String(hash).trim())) return word('forbidden', 403);
   const since = new Date(now - DH_WINDOW_MIN * 60000).toISOString();
@@ -93,7 +100,9 @@ export async function onRequest(context, deps) {
       q('select=ts,payload&event_type=eq.wa_fail_mail&ts=gte.' + encodeURIComponent(new Date(now - 2 * DH_WINDOW_MIN * 60000).toISOString()) + '&limit=50'),
     ]);
   } catch (e) { return word('delivery off', 503); }
-  const lastMs = Date.parse(String(val(DH_LAST) || '').replace(/^"|"$/g, '')) || 0;
+  let lastRaw;
+  try { lastRaw = await read(DH_LAST); } catch (e) { return word('delivery off', 503); }
+  const lastMs = Date.parse(String(lastRaw || '').replace(/^"|"$/g, '')) || 0;
   const plan = dhPlan(fails, mails, lastMs, now);
   if (!plan.send.length) return word(plan.word, 200);
   // the hour is taken before the mail (compare-and-swap), so two calls at once send one mail; given back when the mail fails

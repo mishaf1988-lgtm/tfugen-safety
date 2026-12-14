@@ -1,7 +1,7 @@
 // /api/delivery-health (14/12/2026, Michael: "do it: a mail from the outside guard when delivery failures pile up").
 // The key: only its SHA-256 in server_state; 2+ failed messages to Michael (15-30 minutes old) that no fail mail covered = one
 // mail to his own mailbox, at most once an hour. A stranger touches nothing.
-import { onRequest, dhPlan, sha256Hex, sameHex, dhSubject, DH_KEY_HASH, DH_LAST, DH_EVENT, DH_MIN } from './_build/delivery-health.mjs';
+import { onRequest, resetCache, dhPlan, sha256Hex, sameHex, dhSubject, DH_KEY_HASH, DH_LAST, DH_EVENT, DH_MIN } from './_build/delivery-health.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -47,10 +47,11 @@ const world = (o) => {
   globalThis.fetch = async (u, init) => {
     const m = (init && init.method) || 'GET';
     calls.touched.push(m + ' ' + u);
-    if (u.includes('/rest/v1/server_state?select=key,value&key=in.')) return { ok: true, json: async () => Object.entries(st).map(([key, value]) => ({ key, value })) };
+    if (u.includes('/rest/v1/server_state?select=value&key=eq.' + DH_KEY_HASH)) return { ok: true, json: async () => (st[DH_KEY_HASH] !== undefined ? [{ value: st[DH_KEY_HASH] }] : []) };
     if (u.includes('/rest/v1/server_state')) {
       if (m === 'PATCH' || m === 'POST') { const b = JSON.parse(init.body); const row = Array.isArray(b) ? b[0] : b; if (row && row.value !== undefined) st[DH_LAST] = row.value; calls.writes.push(row); return { ok: true, status: 200, json: async () => [{}], text: async () => '' }; }
-      const v = o.casLast !== undefined ? o.casLast : st[DH_LAST];
+      // casLast: what the compare-and-swap read sees (select=value,updated_at), not the first plain read: a race
+      const v = o.casLast !== undefined && u.includes('select=value,updated_at') ? o.casLast : st[DH_LAST];
       return { ok: true, json: async () => (v !== undefined ? [{ value: v, updated_at: 'u' }] : []) };
     }
     if (u.includes('event_type=eq.wa_delivery')) return { ok: true, json: async () => o.fails || [] };
@@ -63,7 +64,7 @@ const world = (o) => {
 const mailed = [];
 const deps = { accessToken: async () => ({ token: 't', email: 'owner@x.test' }), sendMailTo: async (t, to, cc, subj, html) => { mailed.push({ to, subj, html }); } };
 const req = (key, method = 'POST') => ({ request: { method, headers: { get: (h) => (h === 'x-delivery-key' ? key : null) } }, env });
-const go = async (key, o, method) => { const w = world(o || {}); const r = await onRequest(req(key, method), deps); return { status: r.status, word: await r.text(), w }; };
+const go = async (key, o, method) => { resetCache(); const w = world(o || {}); const r = await onRequest(req(key, method), deps); return { status: r.status, word: await r.text(), w }; };
 let r = await go(null);
 check('no key: 403, nothing read', r.status === 403 && r.w.calls.touched.length === 0, r);
 r = await go('x'.repeat(40));
@@ -78,10 +79,11 @@ r = await go(KEY, { fails: [fr(1, 20), fr(2, 18)] });
 check('two failures: one mail to the owner\'s own box, logged', r.word === 'delivery mailed' && mailed.length === 1 && mailed[0].to[0] === 'owner@x.test' && r.w.calls.logs.length === 1 && r.w.calls.logs[0].event_type === DH_EVENT, { r, mailed });
 check('the mail shows the message text, escaped', /hello 1/.test(mailed[0].html));
 const after = r.w.st[DH_LAST];
-r = await (async () => { const w = world({ fails: [fr(1, 20), fr(2, 18)], state: { [DH_LAST]: after } }); const x = await onRequest(req(KEY), deps); return { word: await x.text() }; })();
+r = await (async () => { resetCache(); const w = world({ fails: [fr(1, 20), fr(2, 18)], state: { [DH_LAST]: after } }); const x = await onRequest(req(KEY), deps); return { word: await x.text() }; })();
 check('a second call within the hour: no second mail', r.word === 'delivery covered' && mailed.length === 1, r);
 mailed.length = 0;
 const bad = { accessToken: async () => ({ token: 't', email: 'owner@x.test' }), sendMailTo: async () => { throw new Error('graph 500'); } };
+resetCache();
 const w2 = world({ fails: [fr(1, 20), fr(2, 18)] });
 const x2 = await onRequest(req(KEY), bad);
 check('a mail that failed: 502, and the hour is given back', x2.status === 502 && Date.parse(w2.st[DH_LAST]) < NOW - 3600e3, w2.st[DH_LAST]);
@@ -89,6 +91,12 @@ check('a mail that failed: 502, and the hour is given back', x2.status === 502 &
 mailed.length = 0;
 r = await go(KEY, { fails: [fr(1, 20), fr(2, 18)], casLast: new Date(NOW - 60000).toISOString() });
 check('a race: another call took the hour between the read and the claim = no mail', r.word === 'delivery covered' && mailed.length === 0, r);
+
+resetCache();
+await go('y'.repeat(40));
+const w3 = world({});
+for (let i = 0; i < 5; i++) await onRequest(req('z'.repeat(40)), deps);
+check('five wrong-key calls within a minute: no database read (the hash is cached)', w3.calls.touched.length === 0, w3.calls.touched);
 
 console.log('\n4. wired in');
 const mw = fs.readFileSync(new URL('../../functions/_middleware.js', import.meta.url), 'utf8');
