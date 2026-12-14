@@ -19,7 +19,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # English that belongs in a Hebrew answer: units, standards, product names, form codes
 STYLE_LATIN_OK = {"ppm", "iso", "pdf", "word", "excel", "onedrive", "outlook", "whatsapp", "teams", "sds", "msds", "ppe",
-                  "loto", "nh3", "co2", "ohsas", "lel", "mg", "kg", "bar", "psi", "id", "ok", "ncr", "capa", "ptw"}
+                  "loto", "nh3", "co2", "ohsas", "lel", "mg", "kg", "bar", "psi", "id", "ok", "ncr", "capa", "ptw",
+                  # product names (core allows them); g13/g14 ask about Duet by name (14/12/2026)
+                  "duet", "claude", "cloudflare"}
 HEB = re.compile(r"[\u05d0-\u05ea]")
 # An e-mail address is not an English word: a draft shown for approval names its recipient (13/12/2026, golden g8:
 # "טיוטה לצחי (<address>)" was a correct refusal with a short draft, failed only on the address)
