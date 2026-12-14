@@ -120,10 +120,10 @@ console.log('\n8. waBodies');
 check('a key that is not one of the messages (constructor, __proto__) gives no body', ['constructor', '__proto__', 'toString', 'hasOwnProperty'].every((k) => M.waBodies(k, '972500000000').length === 0));
 {
   const b = M.waBodies('site_down', '972500000000');
-  check('two bodies: template, then text', b.length === 2 && b[0].type === 'template' && b[1].type === 'text');
-  check('the template is safety_assistant_update in Hebrew', b[0].template.name === 'safety_assistant_update' && b[0].template.language.code === 'he');
-  check('the template parameter is the message', b[0].template.components[0].parameters[0].text === M.MSG.site_down);
-  check('the text body is the same message', b[1].text.body === M.MSG.site_down && b[1].to === '972500000000');
+  check('two bodies: text, then template (14/12/2026: 131049 dropped the template; both are sent)', b.length === 2 && b[0].type === 'text' && b[1].type === 'template');
+  check('the template is safety_assistant_update in Hebrew', b[1].template.name === 'safety_assistant_update' && b[1].template.language.code === 'he');
+  check('the template parameter is the message', b[1].template.components[0].parameters[0].text === M.MSG.site_down);
+  check('the text body is the same message', b[0].text.body === M.MSG.site_down && b[0].to === '972500000000');
   check('an unknown kind: nothing', M.waBodies('nope', '972').length === 0);
   check('no number: nothing', M.waBodies('site_down', '').length === 0);
   check('every decide() send has a message', ['site_down', 'db_down', 'site_back', 'db_back', 'test'].every((k) => M.waBodies(k, '9').length === 2));
@@ -172,28 +172,28 @@ console.log('\n9a. refutation 28/11/2026: no alert is lost');
   check('a fall whose WhatsApp was refused keeps the old state in KV (up)', w.wa.length >= 1 && JSON.parse(w.kv.clock_state).state === 'up', w.kv);
   const w2 = world({ siteFails: 99 }); w2.kv = w.kv; env.CLOCK_STATE = w2.KV;
   await M.runJobs(['probe'], env, at('2026-11-28T10:15:00Z'));
-  check('the next probe sends the fall again, and now the state moves to site', w2.wa.length === 1 && JSON.parse(w2.kv.clock_state).state === 'site', w2.kv);
+  check('the next probe sends the fall again, and now the state moves to site', w2.wa.length === 2 && JSON.parse(w2.kv.clock_state).state === 'site', w2.kv);
   const w3 = world({ siteFails: 99 });
   const bad = { get: async () => { throw new Error('kv down'); }, put: async () => {} };
   await M.runJobs(['probe'], { ...ENV, CLOCK_STATE: bad }, at('2026-11-28T10:15:00Z'));
-  check('a KV read that fails is "up": the first fall is sent mid-hour', w3.wa.length === 1, w3.wa.length);
+  check('a KV read that fails is "up": the first fall is sent mid-hour', w3.wa.length === 2, w3.wa.length);
   for (const v of ['{', 'null', '{"state":"zzz"}', '{"state":{"a":1}}', '[]']) {
     const w4 = world({ siteFails: 99 });
     await M.runJobs(['probe'], { ...ENV, CLOCK_STATE: { get: async () => v, put: async () => {} } }, at('2026-11-28T10:30:00Z'));
-    check('a corrupt KV value ' + v + ' does not swallow the fall', w4.wa.length === 1, w4.wa.length);
+    check('a corrupt KV value ' + v + ' does not swallow the fall', w4.wa.length === 2, w4.wa.length);
   }
   // (C) fall delivered, then the site is back but get throws: KV stays site, and the next good read sends site_back
   const wc = world({ siteFails: 99 });
   const envC = { ...ENV, CLOCK_STATE: wc.KV };
   await M.runJobs(['probe'], envC, at('2026-11-28T11:00:00Z'));
-  check('(C) the fall is delivered and KV is site', wc.wa.length === 1 && JSON.parse(wc.kv.clock_state).state === 'site', wc.kv);
+  check('(C) the fall is delivered and KV is site', wc.wa.length === 2 && JSON.parse(wc.kv.clock_state).state === 'site', wc.kv);
   const wc2 = world(); wc2.kv = wc.kv; let putsC = 0;
   envC.CLOCK_STATE = { get: async () => { throw new Error('kv down'); }, put: async (k, v) => { putsC++; wc2.kv[k] = v; } };
   await M.runJobs(['probe'], envC, at('2026-11-28T11:15:00Z'));
   check('(C) site back but the KV read failed: nothing written, KV still site', putsC === 0 && JSON.parse(wc2.kv.clock_state).state === 'site', wc2.kv);
   const wc3 = world(); wc3.kv = wc2.kv; envC.CLOCK_STATE = wc3.KV;
   const rc = await M.runJobs(['probe'], envC, at('2026-11-28T11:30:00Z'));
-  check('(C) the next probe with a good KV sends site_back', rc.results[0].send === 'site_back' && wc3.wa.length === 1 && JSON.parse(wc3.kv.clock_state).state === 'up', rc.results[0]);
+  check('(C) the next probe with a good KV sends site_back', rc.results[0].send === 'site_back' && wc3.wa.length === 2 && JSON.parse(wc3.kv.clock_state).state === 'up', rc.results[0]);
   // (E) fall delivered, then get fails and Meta fails too: KV stays site
   const we = world({ siteFails: 99 });
   const envE = { ...ENV, CLOCK_STATE: we.KV };
@@ -218,28 +218,28 @@ console.log('\n9. a full run');
 {
   const w = world({ siteFails: 99 });
   const r = await M.runJobs(['probe'], { ...ENV, CLOCK_STATE: null }, at('2026-11-28T10:00:00Z'));
-  check('site down, no KV, top of the hour: site_down sent as template', r.results[0].send === 'site_down' && w.wa.length === 1 && w.wa[0].type === 'template', r.results[0]);
-  check('site down = 9 probe requests + 1 WhatsApp, no db-health', r.subrequests === 10 && !w.calls.some((c) => c.includes('db-health')), w.calls.length);
+  check('site down, no KV, top of the hour: site_down sent as text and template', r.results[0].send === 'site_down' && w.wa.length === 2 && w.wa[0].type === 'text' && w.wa[1].type === 'template' && r.results[0].wa.as === 'text+template', r.results[0]);
+  check('site down = 9 probe requests + 2 WhatsApp, no db-health', r.subrequests === 11 && !w.calls.some((c) => c.includes('db-health')), w.calls.length);
 }
 {
   const w = world({ siteFails: 2, dbFails: 99, template: false });
   const r = await M.runJobs(['probe'], { ...ENV, CLOCK_JOBS: 'wa-watch', TRUSTEE_NOTIFY_SECRET: 's' }, at('2026-11-28T10:00:00Z'));
   const r2 = await M.runJobs(['wa-watch'], { ...ENV, CLOCK_JOBS: 'wa-watch', TRUSTEE_NOTIFY_SECRET: 's' }, at('2026-11-28T10:00:00Z'));
-  check('worst case: site back on the 3rd try, db fails, template refused -> text', r.results[0].state === 'db' && r.results[0].wa.sent && r.results[0].wa.as === 'text', r.results[0]);
-  check('worst case is 14 requests, under the cap of 50 even with wa-watch (' + (r.subrequests + r2.subrequests) + ')', r.subrequests === 14 && r.subrequests + r2.subrequests <= 50, r.subrequests);
+  check('worst case: site back on the 3rd try, db fails, template refused: the text still counts', r.results[0].state === 'db' && r.results[0].wa.sent && r.results[0].wa.as === 'text', r.results[0]);
+  check('worst case is 14 requests (12 probe + text + template), under the cap of 50 even with wa-watch (' + (r.subrequests + r2.subrequests) + ')', r.subrequests === 14 && r.subrequests + r2.subrequests <= 50, r.subrequests);
 }
 {
   const w = world({ siteFails: 99 });
   const env = { ...ENV, CLOCK_STATE: null };
   env.CLOCK_STATE = w.KV;
   await M.runJobs(['probe'], env, at('2026-11-28T10:30:00Z'));
-  check('with KV: the first fall sends even mid-hour', w.wa.length === 1 && JSON.parse(w.kv.clock_state).state === 'site', w.kv);
+  check('with KV: the first fall sends even mid-hour', w.wa.length === 2 && JSON.parse(w.kv.clock_state).state === 'site', w.kv);
   const w2 = world({ siteFails: 99 }); w2.kv = w.kv; env.CLOCK_STATE = w2.KV;
   await M.runJobs(['probe'], env, at('2026-11-28T10:45:00Z'));
   check('with KV: still down, nothing more', w2.wa.length === 0);
   const w3 = world(); w3.kv = w.kv; env.CLOCK_STATE = w3.KV;
   const r = await M.runJobs(['probe'], env, at('2026-11-28T11:00:00Z'));
-  check('with KV: back up sends site_back', r.results[0].send === 'site_back' && w3.wa.length === 1 && w3.wa[0].template.components[0].parameters[0].text === M.MSG.site_back);
+  check('with KV: back up sends site_back', r.results[0].send === 'site_back' && w3.wa.length === 2 && w3.wa[1].template.components[0].parameters[0].text === M.MSG.site_back && w3.wa[0].text.body === M.MSG.site_back);
 }
 {
   const w = world({ siteFails: 99 });
@@ -296,7 +296,7 @@ console.log('\n11. HTTP');
   check('/run?job=wa-morning while it is off: 400', off.status === 400);
   const w2 = world();
   const t = await W.fetch(new Request('https://c/run?job=test', { method: 'POST', headers: { 'x-trigger': 'mk' } }), ENV);
-  check('/run?job=test sends the test line', t.status === 200 && w2.wa.length === 1 && w2.wa[0].template.components[0].parameters[0].text === M.MSG.test);
+  check('/run?job=test sends the test line', t.status === 200 && w2.wa.length === 2 && w2.wa[1].template.components[0].parameters[0].text === M.MSG.test);
   const nf = await W.fetch(new Request('https://c/other'), ENV);
   check('any other path: 404', nf.status === 404);
 }
