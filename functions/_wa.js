@@ -99,8 +99,12 @@ export function learnedLine(raw, max) {
   if (!Array.isArray(list)) return '';
   const out = [];
   let n = 0;
-  list.filter((x) => x && x.status === 'new' && x.text).sort((a, b) => String(b.at).localeCompare(String(a.at))).forEach((x) => {
-    const t = String(x.at || '').slice(0, 10) + ' ' + x.kind + ': ' + String(x.text).replace(/\s+/g, ' ') + (x.source ? ' (' + String(x.source).replace(/\s+/g, ' ') + ')' : '');
+  // what Michael said comes before what was inferred, so a full line cuts the guesses first
+  list.filter((x) => x && x.status === 'new' && x.text).sort((a, b) => ((a.origin === 'inferred') - (b.origin === 'inferred')) || String(b.at).localeCompare(String(a.at))).forEach((x) => {
+    // 14/12/2026 (method.md 8): [said] = Michael's words, acts now; [inferred] = the assistant's guess, does NOT act until he
+    // confirms (learn_confirm). A line with neither field (all lines before 14/12/2026) prints exactly as before.
+    const tag = x.origin === 'inferred' ? '[\u05d4\u05d5\u05e1\u05e7, \u05dc\u05d0 \u05dc\u05e4\u05e2\u05d5\u05dc \u05e2\u05d3 \u05d0\u05d9\u05e9\u05d5\u05e8] ' : x.origin === 'said' ? '[\u05d0\u05de\u05e8] ' : '';
+    const t = String(x.at || '').slice(0, 10) + ' ' + tag + x.kind + (x.topic ? ' #' + String(x.topic) : '') + ': ' + String(x.text).replace(/\s+/g, ' ') + (x.source ? ' (' + String(x.source).replace(/\s+/g, ' ') + ')' : '');
     if (n + t.length + 3 > (max || 1200)) return;
     out.push(t); n += t.length + 3;
   });
