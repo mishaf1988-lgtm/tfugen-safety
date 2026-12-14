@@ -38,9 +38,10 @@ const DEFAULT_ALLOWED = 'IL';
 // its own authentication and does not become weaker for being reachable.
 // /api/trustee-log (2026-09-27) is the same kind of caller: the trustee_reports
 // statement trigger, rebuilding the OneDrive log, with the same secret.
-const MACHINE_PATHS = ['/api/trustee-notify', '/api/trustee-log', '/api/mail-inbox', '/api/hazard-file', '/api/od-read', '/api/meeting-data', '/api/hazard-deck', '/api/weekly-digest', '/api/backup-od', '/api/od-scan', '/api/xlsx-gaps', '/api/routine-db', '/api/weather', '/api/registry', '/api/wa-hook', '/api/wa-morning', '/api/db-health', '/api/duet-mcp'];
+const MACHINE_PATHS = ['/api/trustee-notify', '/api/trustee-log', '/api/mail-inbox', '/api/hazard-file', '/api/od-read', '/api/meeting-data', '/api/hazard-deck', '/api/weekly-digest', '/api/backup-od', '/api/od-scan', '/api/xlsx-gaps', '/api/routine-db', '/api/weather', '/api/registry', '/api/wa-hook', '/api/wa-morning', '/api/db-health', '/api/watch-health', '/api/duet-mcp'];
 // /api/duet-mcp (13/12/2026, Michael: Duet with the assistant's tools): Duet's connector calls from Anthropic's servers
 // abroad. The endpoint itself refuses any call without its token (404), like routine-db with its key.
+// /api/watch-health (14/12/2026, the outside guard): like db-health, GET only, no input, one word (watch ok / stale / unknown).
 // /api/db-health (24/11/2026, Michael: "do it: build a mail alert"): site-up.yml checks from GitHub that the server
 // still reaches the database. GET only, no input, answers one word (db ok / db fail).
 // /api/wa-morning (20/10/2026): pg_cron's morning update on WhatsApp, with the Vault secret like /api/weather.

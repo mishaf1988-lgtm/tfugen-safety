@@ -1,0 +1,30 @@
+// /api/watch-health (14/12/2026, Michael in the questionnaire via the main chat: "do it: an outside guard as a backup"): the
+// tapugan-clock Worker asks it whether the 5-minute watch inside the server still runs. One word out; fetch is mocked.
+import fs from 'fs';
+import { onRequest, verdict, resetCache, STALE_MIN } from './_build/watch-health.mjs';
+let pass = 0, fail = 0;
+const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
+const NOW = Date.parse('2026-12-14T10:00:00Z'), ago = (m) => new Date(NOW - m * 60000).toISOString();
+check('fresh stamp = ok', verdict(ago(4), NOW) === 'watch ok');
+check('exactly ' + STALE_MIN + ' minutes = ok, a minute more = stale', verdict(ago(STALE_MIN), NOW) === 'watch ok' && verdict(ago(STALE_MIN + 1), NOW) === 'watch stale');
+check('no stamp or garbage = stale', verdict(null, NOW) === 'watch stale' && verdict('x', NOW) === 'watch stale');
+const env = { SUPABASE_SERVICE_ROLE_KEY: 'eyJ.test.key', SUPABASE_URL: 'https://sb.test' };
+const run = async (f, m = 'GET') => { resetCache(); globalThis.fetch = f; const r = await onRequest({ request: new Request('https://x/api/watch-health', { method: m }), env }); return { s: r.status, t: await r.text() }; };
+let urls = [];
+const a = await run(async (u) => { urls.push(String(u)); return new Response(JSON.stringify([{ value: new Date(Date.now() - 60000).toISOString() }]), { status: 200 }); });
+check('running watch: 200 "watch ok"', a.s === 200 && a.t === 'watch ok', a);
+check('reads only the stamp key', urls.length === 1 && /key=eq\.wa_watch_ran&select=value$/.test(urls[0]), urls);
+const b = await run(async () => new Response(JSON.stringify([{ value: new Date(Date.now() - 3600000).toISOString() }]), { status: 200 }));
+check('stopped watch: 503 "watch stale"', b.s === 503 && b.t === 'watch stale', b);
+const c = await run(async () => new Response('{}', { status: 401 }));
+check('database refused: 503 "watch unknown" (not stale: the Worker does not alert on it)', c.s === 503 && c.t === 'watch unknown', c);
+const d = await run(async () => { throw new Error('net'); });
+check('network error: "watch unknown"', d.t === 'watch unknown', d);
+check('POST = 405', (await run(async () => new Response('[]'), 'POST')).s === 405);
+check('one word, never the stamp itself', [a.t, b.t, c.t].every((t) => /^watch (ok|stale|unknown)$/.test(t)));
+const mw = fs.readFileSync(new URL('../../functions/_middleware.js', import.meta.url), 'utf8');
+check('a machine path (the Worker calls from outside the country gate)', /MACHINE_PATHS = \[[^\]]*'\/api\/watch-health'/.test(mw));
+const wm = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');
+check('the watch stamps the key in part 1', /WATCH_RAN_KEY = 'wa_watch_ran'/.test(wm) && /if \(inPart\(part, 1\)\) await stateSet\(env, WATCH_RAN_KEY/.test(wm));
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

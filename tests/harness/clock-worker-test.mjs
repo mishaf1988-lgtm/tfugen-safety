@@ -58,22 +58,22 @@ console.log('\n4. probeDue');
 check('minute 0 is due', M.probeDue(at('2026-11-28T10:00:00Z')));
 check('minute 15 is due', M.probeDue(at('2026-11-28T10:15:00Z')));
 check('minute 45 with seconds is due', M.probeDue(at('2026-11-28T10:45:37Z')));
-check('minute 5 is not', !M.probeDue(at('2026-11-28T10:05:00Z')));
-check('minute 50 is not', !M.probeDue(at('2026-11-28T10:50:00Z')));
+check('minute 5 is due too (every 5 minutes, 14/12/2026)', M.probeDue(at('2026-11-28T10:05:00Z')));
+check('minute 50 is due too', M.probeDue(at('2026-11-28T10:50:00Z')));
 check('an invalid time is not', !M.probeDue(NaN));
 {
   let n = 0;
   for (let m = 0; m < 60; m += 5) if (M.probeDue(at('2026-11-28T10:' + String(m).padStart(2, '0') + ':00Z'))) n++;
-  check('4 probes an hour on the */5 tick (like site-up every 15)', n === 4, n);
+  check('12 probes an hour on the */5 tick (Michael 14/12/2026: every 5 minutes)', n === 12, n);
 }
 
 console.log('\n5. jobsFor');
 {
   const t0 = at('2026-11-28T10:00:00Z'), t5 = at('2026-11-28T10:05:00Z');
   check('*/5 at :00, nothing enabled: probe only', JSON.stringify(M.jobsFor(M.CRON_EVERY5, {}, t0)) === '["probe"]');
-  check('*/5 at :05, nothing enabled: nothing', M.jobsFor(M.CRON_EVERY5, {}, t5).length === 0);
+  check('*/5 at :05, nothing enabled: probe', JSON.stringify(M.jobsFor(M.CRON_EVERY5, {}, t5)) === '["probe"]');
   check('*/5 with wa-watch on: probe and wa-watch', JSON.stringify(M.jobsFor(M.CRON_EVERY5, { CLOCK_JOBS: 'wa-watch' }, t0)) === '["probe","wa-watch"]');
-  check('*/5 at :05 with wa-watch on: wa-watch only', JSON.stringify(M.jobsFor(M.CRON_EVERY5, { CLOCK_JOBS: 'wa-watch' }, t5)) === '["wa-watch"]');
+  check('*/5 at :05 with wa-watch on: probe and wa-watch', JSON.stringify(M.jobsFor(M.CRON_EVERY5, { CLOCK_JOBS: 'wa-watch' }, t5)) === '["probe","wa-watch"]');
   check('morning cron, off by default: nothing', M.jobsFor(M.CRON_MORNING, {}, t0).length === 0);
   check('morning cron with wa-morning on', JSON.stringify(M.jobsFor(M.CRON_MORNING, { CLOCK_JOBS: ' WA-Morning , wa-watch' }, t0)) === '["wa-morning"]');
   check('wa-morning on does not add it to */5', JSON.stringify(M.jobsFor(M.CRON_EVERY5, { CLOCK_JOBS: 'wa-morning' }, t0)) === '["probe"]');
@@ -146,6 +146,7 @@ function world(o) {
     }
     const p = new URL(u).pathname;
     if (p === '/api/wa-morning') { w.waMorning = { secret: init.headers['x-notify-secret'], body: init.body }; return new Response('{}', { status: 200 }); }
+    if (p === '/api/watch-health') return o.watch === undefined ? new Response('watch ok', { status: 200 }) : new Response(o.watch, { status: o.watch === 'watch ok' ? 200 : 503 });
     if (p === '/api/db-health') {
       if (dbFails > 0) { dbFails--; return new Response('db fail', { status: 503 }); }
       return new Response('db ok', { status: 200 });
@@ -211,7 +212,7 @@ console.log('\n9. a full run');
   const w = world();
   const r = await M.runJobs(['probe'], ENV, at('2026-11-28T10:00:00Z'));
   check('site up: state up, nothing sent', r.results[0].state === 'up' && r.results[0].send === null && w.wa.length === 0, r.results[0]);
-  check('up = 4 requests (wa-hook GET, POST, logo, db-health)', r.subrequests === 4 && w.calls.length === 4, w.calls);
+  check('up = 5 requests (wa-hook GET, POST, logo, db-health, watch-health)', r.subrequests === 5 && w.calls.length === 5 && w.calls[4].endsWith('/api/watch-health'), w.calls);
   check('the POST to the webhook carries no signature', !w.calls.some((c) => /x-hub/.test(c)));
 }
 {
@@ -263,10 +264,10 @@ console.log('\n10. scheduled()');
   const waits = [];
   await W.scheduled({ cron: M.CRON_EVERY5, scheduledTime: at('2026-11-28T10:05:00Z') }, ENV, { waitUntil: (p) => waits.push(p) });
   await Promise.all(waits);
-  check('*/5 at :05 with nothing enabled: no request', w.calls.length === 0);
+  check('*/5 at :05: the probe ran (every 5 minutes)', w.calls.length === 5, w.calls);
   await W.scheduled({ cron: M.CRON_EVERY5, scheduledTime: at('2026-11-28T10:15:00Z') }, ENV, { waitUntil: (p) => waits.push(p) });
   await Promise.all(waits);
-  check('*/5 at :15: the probe ran', w.calls.length === 4, w.calls);
+  check('*/5 at :15: the probe ran again', w.calls.length === 10, w.calls);
   const w2 = world();
   await W.scheduled({ cron: M.CRON_MORNING, scheduledTime: at('2026-11-29T04:47:00Z') }, ENV, {});
   check('morning cron with wa-morning off: no request (pg_cron keeps it)', w2.calls.length === 0);
@@ -300,5 +301,46 @@ console.log('\n11. HTTP');
   check('any other path: 404', nf.status === 404);
 }
 
+
+console.log('\n12. the in-server watch (14/12/2026, the outside guard)');
+{
+  check('stateOf: site and db up, watch stale = watch', M.stateOf({ fnGet: { status: 403, body: 'forbidden' }, fnPost: { status: 403, body: 'forbidden' }, logo: { status: 200 }, db: { status: 200, body: 'db ok' }, watch: { status: 503, body: 'watch stale' } }) === 'watch');
+  const base = { fnGet: { status: 403, body: 'forbidden' }, fnPost: { status: 403, body: 'forbidden' }, logo: { status: 200 }, db: { status: 200, body: 'db ok' } };
+  check('stateOf: watch unknown, 404 or no answer = up (never a false alarm)', ['watch unknown', '?'].every((b) => M.stateOf({ ...base, watch: { status: b === '?' ? 404 : 503, body: b } }) === 'up') && M.stateOf({ ...base, watch: null }) === 'up' && M.stateOf(base) === 'up');
+  check('decide: up -> watch = nothing yet (watch1); watch1 -> watch = watch_down; watch -> up = watch_back; watch -> watch = nothing', M.decide('up', 'watch', 0).send === null && M.decide('up', 'watch', 0).store === 'watch1' && M.decide('watch1', 'watch', 0).send === 'watch_down' && M.decide('watch', 'up', 0).send === 'watch_back' && M.decide('watch', 'watch', 0).send === null);
+  check('decide: watch1 -> up = nothing (one stale probe is not told)', M.decide('watch1', 'up', 0).send === null && M.decide('watch1', 'up', 0).store === 'up');
+  check('review: db -> watch = db_back (the tail of the fall), stored up', M.decide('db', 'watch', 0).send === 'db_back' && M.decide('db', 'watch', 0).store === 'up' && M.decide('site', 'watch', 0).send === 'site_back');
+  check('cap: same kind within the hour is skipped, after it sent', M.capped({ db_down: 0 }, 'db_down', 30 * 60000) && !M.capped({ db_down: 0 }, 'db_down', 61 * 60000) && !M.capped({}, 'db_down', 0) && !M.capped({ db_down: 0 }, 'site_down', 1));
+  check('decide: watch -> db = db_down', M.decide('watch', 'db', 0).send === 'db_down');
+  check('the two messages exist, keyboard only', ['watch_down', 'watch_back'].every((k) => M.MSG[k] && !/[\u2013\u2014\u05be]/.test(M.MSG[k])));
+  const w = world({ watch: 'watch stale' }); w.kv.clock_state = JSON.stringify({ state: 'up' });
+  await M.runJobs(['probe'], { ...ENV, CLOCK_STATE: w.KV }, at('2026-11-28T10:15:00Z'));
+  check('full run: the first stale probe sends nothing (watch1)', w.wa.length === 0 && JSON.parse(w.kv.clock_state).state === 'watch1', w.kv);
+  const r = await M.runJobs(['probe'], { ...ENV, CLOCK_STATE: w.KV }, at('2026-11-28T10:20:00Z'));
+  check('full run: the second sends one WhatsApp and keeps "watch"', r.results[0].state === 'watch' && w.wa.length >= 1 && JSON.parse(w.kv.clock_state).state === 'watch', r.results[0]);
+  w.wa.length = 0;
+  await M.runJobs(['probe'], { ...ENV, CLOCK_STATE: w.KV }, at('2026-11-28T10:25:00Z'));
+  check('the next tick, still stale: nothing more', w.wa.length === 0, w.wa);
+  const w2 = world({ watch: 'watch stale' });
+  await M.runJobs(['probe'], ENV, at('2026-11-28T10:05:00Z'));
+  check('no KV: a "down" only at minute 0-4 of the hour (not every 5 minutes)', w2.wa.length === 0);
+  await M.runJobs(['probe'], ENV, at('2026-11-28T11:00:00Z'));
+  check('no KV: minute 0 sends', w2.wa.length >= 1);
+}
+
+{
+  // flapping: site down, back, down again within the hour = the second "down" is skipped (security review 14/12/2026)
+  const w = world({ siteFails: 3 }); w.kv.clock_state = JSON.stringify({ state: 'up' });
+  const E = { ...ENV, CLOCK_STATE: w.KV };
+  await M.runJobs(['probe'], E, at('2026-11-28T10:00:00Z'));
+  const n1 = w.wa.length;
+  await M.runJobs(['probe'], E, at('2026-11-28T10:05:00Z'));
+  world({ siteFails: 3 });  // the site falls again (a new fetch mock; the KV of w stays)
+  const r = await M.runJobs(['probe'], E, at('2026-11-28T10:10:00Z'));
+  check('flap: first down sent, the second down within the hour skipped (state still moves)', n1 >= 1 && r.results[0].capped === 'site_down' && r.results[0].send === null && JSON.parse(w.kv.clock_state).state === 'site', r.results[0]);
+  const w3 = world(); w3.kv.clock_state = JSON.stringify({ state: 'site' });
+  const r3 = await M.runJobs(['probe'], { ...ENV, CLOCK_STATE: w3.KV }, at('2026-11-28T11:15:00Z'));
+  check('an old KV without "sent" still sends the back', r3.results[0].send === 'site_back' && w3.wa.length >= 1, r3.results[0]);
+}
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

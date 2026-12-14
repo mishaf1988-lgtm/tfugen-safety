@@ -46,7 +46,7 @@ export const TEMPLATE = 'safety_assistant_update';
 export const CRON_EVERY5 = '*/5 * * * *';
 export const CRON_MORNING = '47 4,5 * * SUN-THU';
 export const OPTIONAL_JOBS = ['wa-watch', 'wa-morning'];
-export const CALLED_PATHS = ['/api/wa-hook', '/logo.jpg', '/api/db-health', '/api/wa-morning'];
+export const CALLED_PATHS = ['/api/wa-hook', '/logo.jpg', '/api/db-health', '/api/watch-health', '/api/wa-morning'];
 export const TRIES = 3;
 export const STATE_KEY = 'clock_state';
 
@@ -55,6 +55,8 @@ export const MSG = {
   db_down: '\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05e6\u05dc\u05d9\u05d7 \u05dc\u05d4\u05d2\u05d9\u05e2 \u05dc\u05de\u05e1\u05d3 \u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05db\u05d1\u05e8 \u05db\u05de\u05d4 \u05d3\u05e7\u05d5\u05ea (\u05d1\u05d3\u05d9\u05e7\u05d4 \u05de-Cloudflare). \u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05dc\u05d0 \u05d9\u05e2\u05e0\u05d4, \u05d5\u05d4\u05d5\u05d3\u05e2\u05d5\u05ea \u05d0\u05dc\u05d9\u05d5 \u05dc\u05d0 \u05d9\u05d9\u05e9\u05de\u05e8\u05d5. \u05d4\u05e1\u05d9\u05d1\u05d4 \u05d4\u05e9\u05db\u05d9\u05d7\u05d4: \u05de\u05e4\u05ea\u05d7 \u05d4\u05de\u05e1\u05d3 \u05d1-Cloudflare (SUPABASE_SERVICE_ROLE_KEY \u05d1-Production).',
   site_back: '\u05d4\u05d0\u05ea\u05e8 tapugan-safety.pages.dev \u05d7\u05d6\u05e8 \u05dc\u05e2\u05e0\u05d5\u05ea (\u05d1\u05d3\u05d9\u05e7\u05d4 \u05de-Cloudflare).',
   db_back: '\u05d4\u05e9\u05e8\u05ea \u05e9\u05d5\u05d1 \u05de\u05d2\u05d9\u05e2 \u05dc\u05de\u05e1\u05d3 \u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd, \u05d5\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d7\u05d6\u05e8 \u05dc\u05e2\u05d1\u05d5\u05d3 (\u05d1\u05d3\u05d9\u05e7\u05d4 \u05de-Cloudflare). \u05d4\u05d5\u05d3\u05e2\u05d5\u05ea \u05e9\u05e9\u05dc\u05d7\u05ea \u05dc\u05d5 \u05d1\u05d6\u05de\u05df \u05d4\u05ea\u05e7\u05dc\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d5: \u05dc\u05e9\u05dc\u05d5\u05d7 \u05e9\u05d5\u05d1.',
+  watch_down: '\u05d4\u05e9\u05d5\u05de\u05e8 \u05d4\u05e4\u05e0\u05d9\u05de\u05d9 (\u05d4\u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05dc \u05db\u05dc 5 \u05d3\u05e7\u05d5\u05ea \u05d1\u05ea\u05d5\u05da \u05d4\u05e9\u05e8\u05ea) \u05dc\u05d0 \u05e8\u05e5 \u05d9\u05d5\u05ea\u05e8 \u05de-20 \u05d3\u05e7\u05d5\u05ea (\u05d1\u05d3\u05d9\u05e7\u05d4 \u05de-Cloudflare). \u05d1\u05d6\u05de\u05df \u05d4\u05d6\u05d4 \u05d0\u05d9\u05df \u05d4\u05ea\u05e8\u05d0\u05d4 \u05db\u05e9\u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05d0 \u05e2\u05d5\u05e0\u05d4, \u05d5\u05d0\u05d9\u05df \u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea. \u05d4\u05e1\u05d9\u05d1\u05d4 \u05d4\u05e9\u05db\u05d9\u05d7\u05d4: \u05d4\u05ea\u05d6\u05de\u05d5\u05df \u05d1\u05de\u05e1\u05d3 (pg_cron) \u05e0\u05e2\u05e6\u05e8.',
+  watch_back: '\u05d4\u05e9\u05d5\u05de\u05e8 \u05d4\u05e4\u05e0\u05d9\u05de\u05d9 \u05d7\u05d6\u05e8 \u05dc\u05e8\u05d5\u05e5 (\u05d1\u05d3\u05d9\u05e7\u05d4 \u05de-Cloudflare).',
   test: '\u05d1\u05d3\u05d9\u05e7\u05d4: \u05d4\u05d4\u05ea\u05e8\u05d0\u05d4 \u05de-Cloudflare \u05db\u05e9\u05d4\u05d0\u05ea\u05e8 \u05dc\u05d0 \u05e2\u05d5\u05e0\u05d4 \u05de\u05d7\u05d5\u05d1\u05e8\u05ea \u05dc\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05e9\u05dc\u05da. \u05d0\u05d9\u05df \u05e6\u05d5\u05e8\u05da \u05dc\u05e2\u05e0\u05d5\u05ea.',
 };
 
@@ -66,11 +68,11 @@ export function enabledJobs(env) {
   return OPTIONAL_JOBS.filter((j) => raw.indexOf(j) >= 0);
 }
 
-// The probe runs on the */5 tick whose minute is 0, 15, 30 or 45 (any second inside that minute).
+// 14/12/2026 (Michael in the questionnaire via the main chat: "do it: an outside guard as a backup, every 5 minutes"): the
+// probe runs on every */5 tick (it was minute 0/15/30/45 only).
 export function probeDue(ms) {
   const d = new Date(ms);
-  if (isNaN(d.getTime())) return false;
-  return d.getUTCMinutes() % 15 === 0;
+  return !isNaN(d.getTime());
 }
 
 // Which jobs one cron tick runs. An unknown cron runs nothing.
@@ -93,23 +95,32 @@ export function stateOf(r) {
   const is = (x, st, body) => !!x && x.status === st && (body === undefined || String(x.body || '').trim() === body);
   const site = is(r.fnGet, 403, 'forbidden') && is(r.fnPost, 403, 'forbidden') && is(r.logo, 200);
   if (!site) return 'site';
-  return is(r.db, 200, 'db ok') ? 'up' : 'db';
+  if (!is(r.db, 200, 'db ok')) return 'db';
+  // 14/12/2026: the in-server watch stopped. Only the explicit word counts: no answer, 404 (an older site) or "watch unknown" = up.
+  return is(r.watch, 503, 'watch stale') ? 'watch' : 'up';
 }
 
 // What to send, from the previous state (null = unknown, no KV) and the current one.
 // Returns { send: one of MSG's keys or null, store: the state to keep }.
 export function decide(prev, cur, ms) {
-  const known = prev === 'up' || prev === 'site' || prev === 'db';
-  if (cur !== 'up' && cur !== 'site' && cur !== 'db') return { send: null, store: known ? prev : null };
+  const ST = ['up', 'site', 'db', 'watch'];
+  const known = ST.indexOf(prev) >= 0 || prev === 'watch1';
+  if (ST.indexOf(cur) < 0) return { send: null, store: known ? prev : null };
+  // security review 14/12/2026: the watch is told only on the second stale probe in a row ('watch1' = one seen), and a
+  // stale watch right after the site or the database came back is that fall's tail (the watch could not stamp while
+  // the database was down): the "back" of that fall, not a new alert.
+  if (cur === 'watch' && (prev === 'site' || prev === 'db')) return { send: prev + '_back', store: 'up' };
+  if (cur === 'watch' && prev === 'up') return { send: null, store: 'watch1' };
+  if (cur === 'watch' && prev === 'watch1') return { send: 'watch_down', store: 'watch' };
+  if (prev === 'watch1') return { send: cur === 'up' ? null : cur + '_down', store: cur };
   if (!known) {
-    // no memory: a "down" only on the first probe of the hour, never a "back"
+    // no memory: a "down" only on the first probe of the hour (minute 0-4, one */5 tick), never a "back"
     if (cur === 'up') return { send: null, store: cur };
-    return { send: new Date(ms).getUTCMinutes() < 15 ? cur + '_down' : null, store: cur };
+    return { send: new Date(ms).getUTCMinutes() < 5 ? cur + '_down' : null, store: cur };
   }
   if (cur === prev) return { send: null, store: cur };
-  if (cur === 'site') return { send: 'site_down', store: cur };
-  if (cur === 'db') return { send: 'db_down', store: cur };
-  return { send: prev + '_back', store: cur };
+  if (cur === 'up') return { send: prev + '_back', store: cur };
+  return { send: cur + '_down', store: cur };
 }
 
 // The two WhatsApp bodies for one message: the approved template, then a plain text if Meta refuses it.
@@ -162,7 +173,10 @@ export async function probe(env, counter) {
     st = stateOf(r);
     if (st === 'up') break;
   }
-  return { state: st, detail: r };
+  if (st !== 'up') return { state: st, detail: r };
+  // 14/12/2026: one call (the watch stamp is minutes old by design; a retry 30 seconds later says the same)
+  r.watch = await call(site + '/api/watch-health', { method: 'GET' }, counter);
+  return { state: stateOf(r), detail: r };
 }
 
 export async function sendWa(env, kind, counter) {
@@ -188,11 +202,20 @@ async function kvGet(env) {
   try { v = await env.CLOCK_STATE.get(STATE_KEY); } catch (e) { return { state: 'up', failed: true }; }
   let st = 'up';
   try { st = v ? JSON.parse(v).state : 'up'; } catch (e) { st = 'up'; }
-  return { state: st === 'up' || st === 'site' || st === 'db' ? st : 'up', failed: false };
+  let sent = {};
+  try { const o = v ? JSON.parse(v).sent : null; if (o && typeof o === 'object' && !Array.isArray(o)) sent = o; } catch (e) { sent = {}; }
+  return { state: ['up', 'site', 'db', 'watch', 'watch1'].indexOf(st) >= 0 ? st : 'up', failed: false, sent };
 }
-async function kvPut(env, state, ms) {
+async function kvPut(env, state, ms, sent) {
   if (!env.CLOCK_STATE || !state) return;
-  try { await env.CLOCK_STATE.put(STATE_KEY, JSON.stringify({ state, at: new Date(ms).toISOString() })); } catch (e) { /* next run retries */ }
+  try { await env.CLOCK_STATE.put(STATE_KEY, JSON.stringify({ state, at: new Date(ms).toISOString(), sent: sent || {} })); } catch (e) { /* next run retries */ }
+}
+// security review 14/12/2026: the probe now runs every 5 minutes, so a site that flaps could send 12 messages an hour.
+// One message of each kind an hour at most (the time of the last one sent is kept in KV); a skipped one still moves the state.
+export const SEND_GAP_MS = 3600000;
+export function capped(sent, kind, ms) {
+  const t = sent && Number(sent[kind]);
+  return Number.isFinite(t) && ms - t >= 0 && ms - t < SEND_GAP_MS;
 }
 
 export async function runProbe(env, ms, counter) {
@@ -200,11 +223,14 @@ export async function runProbe(env, ms, counter) {
   const kv = await kvGet(env);
   const prev = kv.state;
   const d = decide(prev, p.state, ms);
-  const wa = d.send ? await sendWa(env, d.send, counter) : null;
+  const sent = Object.assign({}, kv.sent || {});
+  const skip = !!d.send && capped(sent, d.send, ms);
+  const wa = d.send && !skip ? await sendWa(env, d.send, counter) : null;
+  if (wa && wa.sent) sent[d.send] = ms;
   // a message that was not delivered keeps the old state, so the next probe sends it again (refutation 28/11/2026: the state moved on and the alert was lost)
   // a failed KV read writes nothing: the stored state is unknown here and must not be overwritten
-  if (!kv.failed) await kvPut(env, d.send && wa && !wa.sent && env.CLOCK_STATE ? prev : d.store, ms);
-  return { job: 'probe', state: p.state, prev, send: d.send, wa, detail: p.detail };
+  if (!kv.failed) await kvPut(env, d.send && wa && !wa.sent && env.CLOCK_STATE ? prev : d.store, ms, sent);
+  return { job: 'probe', state: p.state, prev, send: skip ? null : d.send, capped: skip ? d.send : null, wa, detail: p.detail };
 }
 
 export async function runWa(env, job, counter) {
