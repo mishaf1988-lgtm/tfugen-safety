@@ -35,7 +35,7 @@ console.log('\n2. clock.toml');
   check('days by name (Cloudflare 1 = Sunday), no numeric 0-4', /SUN-THU/.test(crons) && !/0-4/.test(crons));
   check('name tapugan-clock, main clock.js', /^name = "tapugan-clock"/m.test(toml) && /^main = "clock.js"/m.test(toml));
   check('CLOCK_JOBS is empty by default (wa-* stay on pg_cron)', /^CLOCK_JOBS = ""/m.test(toml));
-  check('the KV binding is a comment (optional)', /^# \[\[kv_namespaces\]\]/m.test(toml) && !/^\[\[kv_namespaces\]\]/m.test(toml));
+  check('the KV binding is set (14/12/2026, created in the dashboard): CLOCK_STATE with a real id', /^\[\[kv_namespaces\]\]\nbinding = "CLOCK_STATE"\nid = "[0-9a-f]{32}"/m.test(toml));
   check('3 of 5 free crons with the backup Worker', crons.split(',').length + 1 <= 5);
 }
 

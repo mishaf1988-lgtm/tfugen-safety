@@ -1,7 +1,7 @@
 # Cloudflare Worker config: tapugan-clock, the site watch from inside Cloudflare (28/11/2026).
 # The code and what it does: clock.js. Tests: tests/harness/clock-worker-test.mjs.
 #
-# Not deployed yet (STATUS "Cloudflare improvements" (2)). To deploy: npx wrangler deploy -c workers/clock.toml
+# Deployed 14/12/2026 (https://tapugan-clock.mishaf1988.workers.dev/health). To redeploy: npx wrangler deploy -c workers/clock.toml
 #
 # Crons (UTC). Cloudflare counts days of the week 1 = Sunday, unlike pg_cron's 0 = Sunday, so the days are
 # written by name. 2 of the account's 5 free cron triggers (the backup Worker uses one more).
@@ -31,6 +31,7 @@ CLOCK_JOBS = ""
 
 # Optional: memory between runs, for the "back" message and for "down" only once per fall.
 # Without it: no "back", and "down" at most once an hour. Create with: npx wrangler kv namespace create CLOCK_STATE
-# [[kv_namespaces]]
-# binding = "CLOCK_STATE"
-# id = "<the id wrangler prints>"
+# 14/12/2026: created in the dashboard (C97) as tapugan-clock-CLOCK_STATE. Keep this block, or the next deploy from code drops the binding.
+[[kv_namespaces]]
+binding = "CLOCK_STATE"
+id = "ebd7b2cf71604d8b9e88946b4669e46c"
