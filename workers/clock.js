@@ -37,7 +37,7 @@
 // WhatsApp line; /run?job=wa-watch or wa-morning only when CLOCK_JOBS names it.
 //
 // Secrets (set in Cloudflare, never in this file): META_ACCESS_TOKEN, WA_TO (only Michael has the values),
-// MANUAL_KEY (random), TRUSTEE_NOTIFY_SECRET (only when a wa-* job is on). Plain vars: CLOCK_JOBS, SITE,
+// MANUAL_KEY (random), DELIVERY_KEY (random, 14/12/2026: its SHA-256 in server_state delivery_key_hash; /api/delivery-health), TRUSTEE_NOTIFY_SECRET (only when a wa-* job is on). Plain vars: CLOCK_JOBS, SITE,
 // META_PHONE_NUMBER_ID, RETRY_MS. Hebrew text is \uXXXX only.
 
 export const SITE = 'https://tapugan-safety.pages.dev';
@@ -46,7 +46,7 @@ export const TEMPLATE = 'safety_assistant_update';
 export const CRON_EVERY5 = '*/5 * * * *';
 export const CRON_MORNING = '47 4,5 * * SUN-THU';
 export const OPTIONAL_JOBS = ['wa-watch', 'wa-morning'];
-export const CALLED_PATHS = ['/api/wa-hook', '/logo.jpg', '/api/db-health', '/api/watch-health', '/api/wa-morning'];
+export const CALLED_PATHS = ['/api/wa-hook', '/logo.jpg', '/api/db-health', '/api/watch-health', '/api/wa-morning', '/api/delivery-health'];
 export const TRIES = 3;
 export const STATE_KEY = 'clock_state';
 
@@ -224,6 +224,10 @@ export function capped(sent, kind, ms) {
 
 export async function runProbe(env, ms, counter) {
   const p = await probe(env, counter);
+  // 14/12/2026 (Michael: "do it: a mail from the outside guard when delivery failures pile up"): with the site up, one call to
+  // /api/delivery-health; the server counts the failed WhatsApp messages to Michael and mails him (Outlook) when they pile up.
+  // The secret DELIVERY_KEY goes in a header, never in the URL. No key = no call (nothing else changes).
+  const dlv = p.state === 'up' && env.DELIVERY_KEY ? await call(siteOf(env) + '/api/delivery-health', { method: 'POST', headers: { 'x-delivery-key': env.DELIVERY_KEY } }, counter) : null;
   const kv = await kvGet(env);
   const prev = kv.state;
   const d = decide(prev, p.state, ms);
@@ -234,7 +238,7 @@ export async function runProbe(env, ms, counter) {
   // a message that was not delivered keeps the old state, so the next probe sends it again (refutation 28/11/2026: the state moved on and the alert was lost)
   // a failed KV read writes nothing: the stored state is unknown here and must not be overwritten
   if (!kv.failed) await kvPut(env, d.send && wa && !wa.sent && env.CLOCK_STATE ? prev : d.store, ms, sent);
-  return { job: 'probe', state: p.state, prev, send: skip ? null : d.send, capped: skip ? d.send : null, wa, detail: p.detail };
+  return { job: 'probe', state: p.state, prev, send: skip ? null : d.send, capped: skip ? d.send : null, wa, detail: p.detail, delivery: dlv ? dlv.status + ' ' + String(dlv.body || '').slice(0, 40) : null };
 }
 
 export async function runWa(env, job, counter) {
