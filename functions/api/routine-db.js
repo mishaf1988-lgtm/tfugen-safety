@@ -3916,6 +3916,42 @@ export function tourRefOf(about, prev) {
   const r = /^tourclose:(th-[0-9a-z]{1,24})$/.exec(String((prev && prev.ref) || ''));
   return r ? r[1] : null;
 }
+// 14/12/2026 (Michael: "close the defect and fix all the parameters", the guard of the accident of 10/12/2026): a tour hazard
+// opened from an investigation (src 'investigation', src_ref "<inc id>|<action>") that is closed marks that same action done in
+// inc.p, where the actions are " | " separated and each ends "(<owner>, <due>)". Exactly one segment must hold the action.
+// Pure: { p } the new text, { same } already marked, or { error }. day = YYYY-MM-DD.
+export const INC_DONE_WORD = '\u05d1\u05d5\u05e6\u05e2';
+export function incPDone(p, action, day) {
+  const a = String(action || '').replace(/\s+/g, ' ').trim();
+  if (a.length < 3) return { error: 'no action' };
+  if (!isDay(day)) return { error: 'day: YYYY-MM-DD' };
+  const segs = String(p || '').split(' | ');
+  const hits = segs.map((x, i) => (x.replace(/\s+/g, ' ').indexOf(a) >= 0 ? i : -1)).filter((i) => i >= 0);
+  if (hits.length !== 1) return { error: hits.length ? 'the action is in ' + hits.length + ' places in inc.p' : 'the action is not in inc.p' };
+  const seg = segs[hits[0]];
+  const tail = /\(([^()]*)\)\s*$/.exec(seg);
+  if (tail && tail[1].indexOf(INC_DONE_WORD) >= 0) return { same: true };
+  const dd = day.slice(8, 10) + '/' + day.slice(5, 7) + '/' + day.slice(0, 4);
+  segs[hits[0]] = tail ? seg.slice(0, tail.index) + '(' + tail[1].trim() + ', ' + INC_DONE_WORD + ' ' + dd + ')' + seg.slice(tail.index + tail[0].length) : seg.replace(/\s+$/, '') + ' (' + INC_DONE_WORD + ' ' + dd + ')';
+  return { p: segs.join(' | ') };
+}
+// The inc id and the action of a closed tour hazard from an investigation, or null.
+export function incActionOf(row) {
+  if (!row || row.src !== 'investigation' || row.s !== TOUR_CLOSED) return null;
+  const m = /^([A-Za-z0-9._:-]{2,60})\|([\s\S]{3,300})$/.exec(String(row.src_ref || ''));
+  return m ? { inc: m[1], action: m[2] } : null;
+}
+// Reads inc.p, marks the action, writes only if inc.p is still what was read. get(path, opts) -> parsed JSON or null.
+export async function incPDoneWrite(get, ia, day) {
+  const rows = await get('inc?id=eq.' + encodeURIComponent(ia.inc) + '&select=id,p');
+  if (!Array.isArray(rows)) return { error: 'read inc' };
+  if (rows.length !== 1) return { error: 'no such accident' };
+  const c = incPDone(rows[0].p, ia.action, day);
+  if (c.error || c.same) return c;
+  const w = await get('inc?id=eq.' + encodeURIComponent(ia.inc) + '&p=eq.' + encodeURIComponent(rows[0].p), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ p: c.p }) });
+  if (!Array.isArray(w) || w.length !== 1) return { error: 'changed meanwhile, send again' };
+  return { changed: true, p: c.p };
+}
 export function tourCloseAskText(row, note) {
   return '\u05dc\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05dc\u05d9\u05e7\u05d5\u05d9 \u05d4\u05e1\u05d9\u05d5\u05e8 ' + (row.n || '') + ': ' + String(row.descr || '').replace(/\s+/g, ' ').slice(0, 120) + (row.loc ? ' (' + String(row.loc).slice(0, 60) + ')' : '') + '?\n\u05d4\u05e2\u05e8\u05ea \u05e1\u05d2\u05d9\u05e8\u05d4: ' + String(note).slice(0, 300);
 }
@@ -7818,6 +7854,23 @@ async function routineDbHandle(context) {
       const k = 'lc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       askPending = { key: LC_KEY, value: JSON.stringify({ k, ids: bt.ids, at: new Date().toISOString() }) }; // written after the question went out
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: bt.text, choices: ['\u05d4\u05db\u05dc', '\u05d0\u05e3 \u05d0\u05d7\u05d3'], ref: 'learnchk:' + k };
+    }
+    // 14/12/2026: inc_action_done marks in inc.p the action of a tour hazard from an investigation that is already closed
+    // (Michael's "\u05d1\u05e6\u05e2" on tour_close_ask, or the app). The server does it by itself on that "\u05d1\u05e6\u05e2" (wa-hook fastTourClose);
+    // this op is for a hazard closed before 14/12/2026 or in the app. Only the closing words, never anything else in the row.
+    if (body.op === 'inc_action_done') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const id = String(body.id || '');
+      if (!TOUR_ID.test(id)) return jsonResp({ ok: false, error: 'id: a tour_hazards id like th-12' }, 400, {});
+      const rr = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&select=id,s,src,src_ref,closed_d', { headers: h, signal: tmo(SB_MS) });
+      if (!rr.ok) return jsonResp({ ok: false, error: 'read ' + rr.status }, 200, {});
+      const row = (await rr.json().catch(() => []))[0] || null;
+      if (!row) return jsonResp({ ok: false, error: 'no such tour finding' }, 400, {});
+      const ia = incActionOf(row);
+      if (!ia) return jsonResp({ ok: false, error: 'only a closed hazard from an investigation (s closed, src investigation); close it first with tour_close_ask' }, 200, {});
+      const day = isDay(row.closed_d) ? row.closed_d : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const r = await incPDoneWrite((path, o) => fetch(url + '/rest/v1/' + path, { ...(o || {}), headers: { ...h, ...((o && o.headers) || {}) }, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null), ia, day);
+      return jsonResp(Object.assign({ ok: !r.error, inc: ia.inc }, r), 200, {});
     }
     if (body.op === 'tour_close_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'note', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
