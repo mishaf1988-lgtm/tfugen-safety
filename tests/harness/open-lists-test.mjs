@@ -55,6 +55,10 @@ check('lists: an empty or broken record gives empty lists, not a crash', openLis
 // ---- the today tab: me and work join "wait", with no tap; other stays out
 const t = todayBuild('[]', '[]', [], NOWMS, L);
 check('today: me and work items in wait, no tap, the due in DD/MM/YYYY', t.wait.map((x) => x.id).sort().join() === 'o-1,o-2' && t.wait.every((x) => x.tap === false) && /13\/12\/2026/.test(t.wait.find((x) => x.id === 'o-1').title), t.wait);
+let many = []; for (let i = 0; i < 40; i++) many.push({ id: 'o-m' + i, at: D(40 - i), state: 'me', what: 'פריט ישן מספר ' + i, src: 'מייל' });
+const tm = todayBuild(JSON.stringify([{ id: 'w-new', at: NOW, agent: 'x1', kind: 'decision', title: 'החלטה שאפשר לסגור', state: 'open' }]), '[]', [], NOWMS, JSON.stringify(many));
+check('today: at most 10 open items, so a tappable line still shows', tm.wait.filter((x) => x.kind === 'open').length === 10 && tm.wait.some((x) => x.id === 'w-new'), tm.wait.length);
+check('add: hidden direction marks are removed', openAdd('[]', { agent: A, what: 'פריט \u202eהפוך\u202c עם סימנים', src: 'מייל' }, NOW).list[0].what.indexOf('\u202e') < 0);
 check('today: without the open record nothing changes', todayBuild('[]', '[]', [], NOWMS).wait.length === 0);
 
 // ---- routine-db, with a server_state in memory

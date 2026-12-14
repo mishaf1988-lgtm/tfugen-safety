@@ -6,7 +6,7 @@
 // Microsoft 365, so a kind that needs one of those (approval) opens the chat instead (DECISIONS 06/12/2026, CLAUDE.md rule 9).
 import { stripInternalIds } from './_wa.js';
 
-export const WAITING_KEY = 'waiting', WAITING_MAX = 60, TODAY_SHOW = 30;
+export const WAITING_KEY = 'waiting', WAITING_MAX = 60, TODAY_SHOW = 30, OPEN_TODAY = 10;
 // kinds a tap may close. 'approval' = anything that ends in mail, deletion, Microsoft 365 or money: chat only.
 export const WAITING_KINDS = ['decision', 'approval', 'idea', 'chrome', 'other'];
 export const TAP_KINDS = ['decision', 'idea', 'chrome', 'other'];
@@ -57,7 +57,8 @@ const ageH = (at, nowMs) => { const t = Date.parse(at); return isNaN(t) ? null :
 // source, so it goes through the chat); the "other" list stays in the assistant's lists on WhatsApp.
 export function todayBuild(waitingRaw, promisesRaw, agentRows, nowMs, openRaw) {
   const items = [];
-  parse(openRaw).forEach((x) => { if (x && (x.state === 'me' || x.state === 'work') && x.what) items.push({ id: x.id, kind: x.state === 'work' ? 'open_work' : 'open', title: x.what + (x.due ? ' (' + x.due.split('-').reverse().join('/') + ')' : ''), src: x.src || '', at: x.at, tap: false }); });
+  // security review 14/12/2026: at most OPEN_TODAY open items, so old ones cannot push tappable lines off the tab
+  parse(openRaw).filter((x) => x && (x.state === 'me' || x.state === 'work') && x.what).slice(-OPEN_TODAY).forEach((x) => { items.push({ id: x.id, kind: x.state === 'work' ? 'open_work' : 'open', title: x.what + (x.due ? ' (' + x.due.split('-').reverse().join('/') + ')' : ''), src: x.src || '', at: x.at, tap: false }); });
   parse(waitingRaw).forEach((x) => { if (x && x.state === 'open' && x.title) items.push({ id: x.id, kind: x.kind, title: x.title, src: x.agent, at: x.at, tap: TAP_KINDS.indexOf(x.kind) >= 0 }); });
   const proms = parse(promisesRaw).filter((x) => x && x.status === 'open' && x.text);
   proms.forEach((x) => items.push({ id: x.id, kind: 'promise', title: String(x.text), src: x.agent || '', at: x.at, tap: true }));
