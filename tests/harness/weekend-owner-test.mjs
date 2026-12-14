@@ -10,7 +10,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { sendToOwner, sendDocToOwner, weekendHold, holdForWeekend, weekendAdd, weekendList, weekendIL, OWNER_NOW_KINDS, OWNER_HELD_KINDS, OWNER_KINDS, WEEKEND_KEY, WEEKEND_MAX, WEEKEND_SHOW } from './_build/_wa.mjs';
+import { sendToOwner, sendDocToOwner, weekendHold, holdForWeekend, weekendAdd, weekendList, weekendIL, nightIL, quietIL, OWNER_NOW_KINDS, OWNER_HELD_KINDS, OWNER_KINDS, WEEKEND_KEY, WEEKEND_MAX, WEEKEND_SHOW } from './_build/_wa.mjs';
 import { weekendText } from './_build/wa-morning.mjs';
 import { waMeKind, WA_ME_URGENT, STATE_READ } from './_build/routine-db.mjs';
 
@@ -55,16 +55,23 @@ check('a held send is not noted as the last message (Michael would answer one he
 // ---------- 2. the rule ----------
 console.log('\n2. Friday and Saturday only, held kinds only');
 const IL = (s) => Date.parse(s); // UTC stamps; Israel is +2 in November
-const THU = IL('2026-11-05T12:00:00Z'), FRI_EARLY = IL('2026-11-05T22:30:00Z'), FRI = IL('2026-11-06T09:00:00Z'), SAT = IL('2026-11-07T15:00:00Z'), SAT_LATE = IL('2026-11-07T21:30:00Z'), SUN = IL('2026-11-07T22:30:00Z');
+const THU = IL('2026-11-05T12:00:00Z'), FRI_EARLY = IL('2026-11-05T22:30:00Z'), FRI = IL('2026-11-06T09:00:00Z'), SAT = IL('2026-11-07T15:00:00Z'), SAT_LATE = IL('2026-11-07T21:30:00Z'), SUN = IL('2026-11-07T22:30:00Z'), SUN_DAY = IL('2026-11-08T10:00:00Z');
 check('weekendIL: Thursday no, Friday 00:30 Israel yes, Saturday yes, Saturday 23:30 yes, Sunday 00:30 no',
   !weekendIL(THU) && weekendIL(FRI_EARLY) && weekendIL(FRI) && weekendIL(SAT) && weekendIL(SAT_LATE) && !weekendIL(SUN));
+// night (13/12/2026): 22:00-06:59 Israel, every day. Winter +2: 19:59Z = 21:59, 20:00Z = 22:00; 04:59Z = 06:59, 05:00Z = 07:00. Summer +3: 18:59Z = 21:59.
+const N = (s) => nightIL(IL(s));
+check('nightIL: 21:59 no, 22:00 yes, 06:59 yes, 07:00 no (winter); 21:59 no, 22:00 yes (summer)', !N('2026-12-10T19:59:00Z') && N('2026-12-10T20:00:00Z') && N('2026-12-11T04:59:00Z') && !N('2026-12-11T05:00:00Z') && !N('2026-07-10T18:59:00Z') && N('2026-07-10T19:00:00Z'));
+check('nightIL: noon no, midnight yes; quietIL = weekend or night', !N('2026-12-10T10:00:00Z') && N('2026-12-09T22:00:00Z') && quietIL(SAT) && quietIL(SUN) && !quietIL(THU) && !quietIL(SUN_DAY));
+const WED_NIGHT = IL('2026-12-09T21:00:00Z'), WED_NOON = IL('2026-12-09T10:00:00Z');
+check('a held kind at night waits, a NOW kind and unknown go, a reply within the hour goes', OWNER_HELD_KINDS.every((k) => holdForWeekend(k, WED_NIGHT, 0)) && OWNER_NOW_KINDS.every((k) => !holdForWeekend(k, WED_NIGHT, 0)) && !holdForWeekend('xyz', WED_NIGHT, 0) && !holdForWeekend('agent', WED_NIGHT, WED_NIGHT - 20 * 60000) && holdForWeekend('agent', WED_NIGHT, WED_NIGHT - 2 * 3600000));
+check('by day on a weekday nothing waits', OWNER_HELD_KINDS.every((k) => !holdForWeekend(k, WED_NOON, 0)));
 check('every held kind waits on Saturday when Michael has not written', OWNER_HELD_KINDS.every((k) => holdForWeekend(k, SAT, 0)));
 check('every NOW kind goes on Saturday', OWNER_NOW_KINDS.every((k) => !holdForWeekend(k, SAT, 0)));
 check('an unknown or missing kind goes (an urgent message is never stuck)', !holdForWeekend(undefined, SAT, 0) && !holdForWeekend('xyz', SAT, 0));
 check('a held kind 30 minutes after a message of his goes (a reply)', !holdForWeekend('agent', SAT, SAT - 30 * 60000));
 check('a held kind 2 hours after his message waits', holdForWeekend('agent', SAT, SAT - 2 * 3600000));
 check('lesson 210: his message stamped 5 ms after our now is still a reply (goes); one 2 minutes ahead is not trusted (waits)', !holdForWeekend('agent', SAT, SAT + 5) && holdForWeekend('agent', SAT, SAT + 120000));
-check('Sunday to Thursday nothing waits', OWNER_HELD_KINDS.every((k) => !holdForWeekend(k, THU, 0) && !holdForWeekend(k, SUN, 0)));
+check('Sunday to Thursday nothing waits', OWNER_HELD_KINDS.every((k) => !holdForWeekend(k, THU, 0) && !holdForWeekend(k, SUN_DAY, 0)));
 check('wa_me: urgent hazard / incident / watchdog by name, anything else is agent', waMeKind({ urgent: 'incident' }) === 'incident' && waMeKind({ urgent: 'hazard' }) === 'hazard'
   && waMeKind({ urgent: 'watchdog' }) === 'watchdog' && waMeKind({ urgent: 'reply' }) === 'agent' && waMeKind({}) === 'agent' && WA_ME_URGENT.every((k) => OWNER_NOW_KINDS.indexOf(k) >= 0));
 check('the assistant can read the held list ("what was held")', STATE_READ.indexOf('weekend_held') >= 0 && STATE_READ.indexOf('weekend_held_last') >= 0);
@@ -178,8 +185,27 @@ const at = (ms) => { Date.now = () => ms; };
     r = await sendToOwner(ENV, '9725', 'a Thursday reminder goes as always', { kind: 'reminder', windowOpen: true });
     check('Thursday, a reminder: sent, no extra reads', r.ok && !r.held && meta() === 1 && !calls.some((c) => c.u.indexOf('owner_in') >= 0), r);
     check('WEEKEND_QUIET=off (Cloudflare env): nothing kept, no reads', (await weekendHold(Object.assign({}, ENV, { WEEKEND_QUIET: 'off' }), 'reminder', 'x', null, SAT)) === null);
-    const evN = weekendHold(ENV, 'reminder', 'x', null, SUN);
-    check('Sunday 00:30: weekendHold keeps nothing', (await evN) === null);
+    const evN = weekendHold(ENV, 'reminder', 'x', null, SUN_DAY);
+    check('Sunday 13:00: weekendHold keeps nothing', (await evN) === null);
+    // night (13/12/2026)
+    calls = []; state = null; at(WED_NIGHT);
+    r = await sendToOwner(ENV, '9725', 'a night report from an agent', { kind: 'agent', windowOpen: true });
+    const nk = JSON.parse(state || '[]');
+    check('Wednesday 23:00, an agent line: kept (q n), nothing to Meta', r.ok && r.held && meta() === 0 && nk.length === 1 && nk[0].q === 'n', r);
+    calls = [];
+    r = await sendToOwner(ENV, '9725', 'a hazard at night', { kind: 'hazard', windowOpen: true });
+    check('Wednesday 23:00, a hazard: sent at once', r.ok && !r.held && meta() === 1, r);
+    calls = []; state = null; at(SAT);
+    await sendToOwner(ENV, '9725', 'a weekend agent line', { kind: 'agent', windowOpen: true });
+    check('Saturday: a line is q w', JSON.parse(state)[0].q === 'w');
+    calls = []; state = null; at(WED_NIGHT);
+    check('NIGHT_QUIET=off: no night hold, nothing read', (await weekendHold(Object.assign({}, ENV, { NIGHT_QUIET: 'off' }), 'agent', 'x', null, WED_NIGHT)) === null && state === null);
+    check('NIGHT_QUIET=off does not touch the weekend', !!(await weekendHold(Object.assign({}, ENV, { NIGHT_QUIET: 'off' }), 'agent', 'weekend line', null, SAT)));
+    check('WEEKEND_QUIET=off turns off the night too', (await weekendHold(Object.assign({}, ENV, { WEEKEND_QUIET: 'off' }), 'agent', 'x', null, WED_NIGHT)) === null);
+    const nl = weekendList(JSON.stringify([{ text: 'n1', kind: 'agent', q: 'n' }, { text: 'n2', kind: 'agent', q: 'n' }]), '[]', '[]');
+    const ml = weekendList(JSON.stringify([{ text: 'n1', kind: 'agent', q: 'n' }, { text: 'w1', kind: 'agent', q: 'w' }]), '[]', '[]');
+    const ol = weekendList(JSON.stringify([{ text: 'old line, no q', kind: 'agent' }]), '[]', '[]');
+    check('the heading: only night lines = "from the night"; mixed or old lines = "from the weekend"', /\u05de\u05d4\u05dc\u05d9\u05dc\u05d4 \(2\)/.test(weekendText(nl, false)) && /\u05de\u05e1\u05d5\u05e3 \u05d4\u05e9\u05d1\u05d5\u05e2 \(2\)/.test(weekendText(ml, false)) && /\u05de\u05e1\u05d5\u05e3 \u05d4\u05e9\u05d1\u05d5\u05e2 \(1\)/.test(weekendText(ol, false)));
   } finally { Date.now = realNow; }
   console.log('\nweekend-owner-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

@@ -683,9 +683,16 @@ export const OWNER_KINDS = OWNER_NOW_KINDS.concat(OWNER_HELD_KINDS);
 export const WEEKEND_KEY = 'weekend_held', WEEKEND_LAST_KEY = 'weekend_held_last', WEEKEND_MAX = 60, WEEKEND_REPLY_MS = 3600000, WEEKEND_SHOW = 10;
 const IL_WD = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' });
 export function weekendIL(nowMs) { const d = IL_WD.format(new Date(nowMs || Date.now())); return d === 'Fri' || d === 'Sat'; }
+// 13/12/2026 (Michael, questionnaire: "do it: night 22:00-07:00 + weekend"): the same quiet every night, Israel time. A HELD kind
+// sent from 22:00 to 06:59 is kept like on Friday and Saturday and comes with the 07:xx update (wa-morning.js weekendStep).
+// NIGHT_QUIET=off (Cloudflare env) turns off only the night; WEEKEND_QUIET=off turns off both.
+export const NIGHT_FROM = 22, NIGHT_TO = 7;
+const IL_HR = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23' });
+export function nightIL(nowMs) { const h = Number(IL_HR.format(new Date(nowMs || Date.now()))); return h >= NIGHT_FROM || h < NIGHT_TO; }
+export function quietIL(nowMs) { return weekendIL(nowMs) || nightIL(nowMs); }
 // Pure: hold this send? lastInMs = Michael's last message (0 = none or unknown).
 export function holdForWeekend(kind, nowMs, lastInMs) {
-  if (OWNER_HELD_KINDS.indexOf(kind) < 0 || !weekendIL(nowMs)) return false;
+  if (OWNER_HELD_KINDS.indexOf(kind) < 0 || !quietIL(nowMs)) return false;
   // lesson 210: his message stamped a moment after our now (the clock of another Worker instance) is still "just now", up to a minute ahead
   return !(lastInMs && nowMs - lastInMs >= -60000 && nowMs - lastInMs < WEEKEND_REPLY_MS);
 }
@@ -710,7 +717,8 @@ export function weekendList(raw, promisesRaw, devRaw) {
     return !(ps.every((id) => closed(id, pr)) && ds.every((id) => closed(id, dv)));
   });
   const lines = live.slice(0, WEEKEND_SHOW).map((x) => waOneLine(stripInternalIds(x.text), 140)).filter(Boolean);
-  return { lines, more: Math.max(0, live.length - WEEKEND_SHOW), total: live.length, dropped: plist(raw).length - live.length };
+  // night: every kept line is from a weekday night (q 'n'), so the update calls the list "from the night", not "from the weekend"
+  return { lines, more: Math.max(0, live.length - WEEKEND_SHOW), total: live.length, dropped: plist(raw).length - live.length, night: live.length > 0 && live.every((x) => x.q === 'n') };
 }
 async function lastOwnerIn(env, sbUrl) {
   const k = env.SUPABASE_SERVICE_ROLE_KEY;
@@ -724,12 +732,13 @@ async function lastOwnerIn(env, sbUrl) {
 export async function weekendHold(env, kind, text, ref, nowMs) {
   const now = nowMs || Date.now();
   // WEEKEND_QUIET=off (Cloudflare env) turns it off: everything goes as before
-  if (OWNER_HELD_KINDS.indexOf(kind) < 0 || !weekendIL(now) || !env || !env.SUPABASE_SERVICE_ROLE_KEY || env.WEEKEND_QUIET === 'off') return null;
+  const wkd = weekendIL(now);
+  if (OWNER_HELD_KINDS.indexOf(kind) < 0 || !(wkd || (nightIL(now) && env && env.NIGHT_QUIET !== 'off')) || !env || !env.SUPABASE_SERVICE_ROLE_KEY || env.WEEKEND_QUIET === 'off') return null;
   const sbUrl = env.SUPABASE_URL || SB_LIVE, k = env.SUPABASE_SERVICE_ROLE_KEY;
   try {
     if (!holdForWeekend(kind, now, await lastOwnerIn(env, sbUrl))) return null;
     // compare-and-swap (review 06/11/2026): two sends held at the same moment must not overwrite each other
-    const e = { at: new Date(now).toISOString(), kind, text: String(text).trim().slice(0, 600), ref: ref ? String(ref).slice(0, 200) : null };
+    const e = { at: new Date(now).toISOString(), q: wkd ? 'w' : 'n', kind, text: String(text).trim().slice(0, 600), ref: ref ? String(ref).slice(0, 200) : null };
     const w = await stateCas(sbUrl, { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, WEEKEND_KEY,
       (raw) => ({ value: JSON.stringify(weekendAdd(raw, e)) }), () => tmo(SB_TIMEOUT_MS));
     return w.written ? { ok: true, via: 'held', held: true, push: 0 } : null;

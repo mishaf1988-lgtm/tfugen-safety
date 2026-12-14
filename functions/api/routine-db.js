@@ -7798,7 +7798,7 @@ async function routineDbHandle(context) {
       if (!to) return jsonResp({ ok: false, error: 'no owner number in notification_prefs' }, 200, {});
       const r = await sendToOwner(env, to, body.text, { kind: waMeKind(body), ref: body.ref, noTemplate: body.no_template === true, windowOpen: await ownerWindowOpen(env, url), choices: Array.isArray(body.choices) ? body.choices : null });
       if (r.duplicate) return jsonResp({ ok: true, duplicate: true, note: 'the same text went out in the last 10 minutes; not sent again' }, 200, {});
-      if (r.held) r.note = 'Friday/Saturday: not sent, kept for the Sunday 07:00 morning list (Michael is off). Urgent (a hazard, a safety event or accident, the assistant down) = send again with "urgent": "hazard" | "incident" | "watchdog"';
+      if (r.held) r.note = 'Friday/Saturday or night 22:00-07:00: not sent, kept for the next 07:00 morning list (Michael is off or asleep). Urgent (a hazard, a safety event or accident, the assistant down) = send again with "urgent": "hazard" | "incident" | "watchdog"';
       let pendingLost = false;
       if (askPending && r.ok && !r.held && Array.isArray(body.choices) && body.choices.length) {
         const pw = await fetch(url + '/rest/v1/server_state?on_conflict=key', { /* cas-ok: one pending question per kind, the newest replaces it (the tap checks k), nothing read first */ method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates,return=minimal' }, signal: tmo(SB_MS),
