@@ -127,10 +127,14 @@ export function decide(prev, cur, ms) {
 export function waBodies(kind, to) {
   const text = Object.hasOwn(MSG, kind) ? MSG[kind] : '';
   if (!text || !to) return [];
+  // 14/12/2026 (Michael in the questionnaire: "do it: text first"): the test template was dropped by Meta after a 200
+  // (131049, "healthy ecosystem engagement", seen by mail only). A plain text reaches Michael when he wrote within 24 hours;
+  // Meta also answers 200 for a text outside that window and drops it later (131047). Neither 200 proves delivery, so
+  // sendWa sends BOTH: the text, then the template. Two lines when both arrive beats none (the hour cap keeps it rare).
   return [
+    { messaging_product: 'whatsapp', to: String(to), type: 'text', text: { body: text } },
     { messaging_product: 'whatsapp', to: String(to), type: 'template',
       template: { name: TEMPLATE, language: { code: 'he' }, components: [{ type: 'body', parameters: [{ type: 'text', text }] }] } },
-    { messaging_product: 'whatsapp', to: String(to), type: 'text', text: { body: text } },
   ];
 }
 
@@ -184,13 +188,13 @@ export async function sendWa(env, kind, counter) {
   if (!bodies.length || !env.META_ACCESS_TOKEN) return { sent: false, why: 'no WhatsApp secrets' };
   const url = 'https://graph.facebook.com/v25.0/' + (env.META_PHONE_NUMBER_ID || PHONE_ID) + '/messages';
   const head = { Authorization: 'Bearer ' + env.META_ACCESS_TOKEN, 'Content-Type': 'application/json' };
-  const codes = [];
+  const codes = [], as = [];
   for (const b of bodies) {
     const r = await call(url, { method: 'POST', headers: head, body: JSON.stringify(b) }, counter);
     codes.push(r ? r.status : 0);
-    if (r && r.status === 200) return { sent: true, as: b.type, codes };
+    if (r && r.status === 200) as.push(b.type);
   }
-  return { sent: false, why: 'WhatsApp refused', codes };
+  return as.length ? { sent: true, as: as.join('+'), codes } : { sent: false, why: 'WhatsApp refused', codes };
 }
 
 async function kvGet(env) {
