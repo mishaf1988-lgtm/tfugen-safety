@@ -662,7 +662,7 @@ export function devFaultSiblings(list, x, nowIso) {
 export const LEARN_MAX = 80;
 export function learnAdd(raw, b, nowIso) {
   const agent = String(b.agent || ''), kind = String(b.kind || '');
-  const text = String(b.text || '').replace(/\s+/g, ' ').trim(), source = String(b.source || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const text = String(b.text || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\[(\u05d0\u05de\u05e8|\u05d4\u05d5\u05e1\u05e7)[^\]]*\]/g, '').replace(/\s+/g, ' ').trim(), source = String(b.source || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (!/^[a-z0-9-]{2,40}$/.test(agent)) return { error: 'bad agent name' };
   if (LEARN_KINDS.indexOf(kind) < 0) return { error: 'kind: ' + LEARN_KINDS.join(' | ') };
   if (text.length < 10 || text.length > 400) return { error: 'text 10-400 characters' };
@@ -670,7 +670,8 @@ export function learnAdd(raw, b, nowIso) {
   // 14/12/2026 (method.md 8, DECISIONS 14/12/2026 "memory by topic"): origin said = Michael's words; inferred = the
   // assistant's guess (acts only after learn_confirm). A correction is always his words. topic = a short subject word.
   const origin = b.origin === undefined || b.origin === null || b.origin === '' ? '' : String(b.origin);
-  const topic = String(b.topic || '').replace(/[#\s]+/g, ' ').trim();
+  // security review 14/12/2026: no brackets, slash, colon or hidden direction marks, so a topic cannot fake a line border or a tag
+  const topic = String(b.topic || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[#\s\[\]\/:]+/g, ' ').trim();
   if (origin && LEARN_ORIGINS.indexOf(origin) < 0) return { error: 'origin: ' + LEARN_ORIGINS.join(' | ') };
   if (origin === 'inferred' && kind === 'correction') return { error: 'a correction is Michael\'s words: origin said' };
   if (topic && (topic.length < 2 || topic.length > 30)) return { error: 'topic: one short subject, 2-30 characters' };
