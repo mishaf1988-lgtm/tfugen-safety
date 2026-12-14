@@ -32,6 +32,8 @@ STATE_PRIVATE = [
     'small_ok_used',
     # what waits for Michael: free-text titles an agent wrote; agents add and close through waiting_add / waiting_done, he reads them in /chat (06/12/2026)
     'waiting',
+    # Michael's open items, two lists with a state: free text from mail and meetings; agents read them through open_list (14/12/2026)
+    'open_items',
     # the Graph upload session of od_put_video: its URL writes into OneDrive without a token (30/11/2026)
     'od_vid_up',
     # locks and 'run again' marks of leased jobs (runLeased, stateLock)

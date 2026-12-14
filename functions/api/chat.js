@@ -16,6 +16,7 @@ import { ttsUpstream, sayParts, speechText } from './talk.js';
 import { vapidKeys, pushSubOk, pushSave, sendPush, pushPayload } from '../_push.js';
 import { domainLine } from '../_domains.js';
 import { WAITING_KEY, todayBuild, waitingClose } from '../_today.js';
+import { OPEN_KEY } from '../_open.js';
 import { PROMISE_KEY, promiseDone } from '../_wa.js';
 import { stateCas } from '../_cas.js';
 import { MEET_SEATS, MEET_Q_MAX, MEET_AUDIO_MAX, MEET_ACT_ANSWER, MEET_PII_ANSWER, MEET_FAIL_ANSWER, meetBrief, meetRoute, meetIsAction, meetPii, meetPrompt, meetGateFacts, meetAnswer, meetLivePrompt, MEET_LIVE_MIN, MEET_LIVE_DAILY } from '../_meet.js';
@@ -157,11 +158,11 @@ export async function onRequest(context) {
   if (request.method === 'GET' && u.searchParams.get('today') === '1') {
     const since = new Date(Date.now() - 24 * 3600000).toISOString();
     const [st, ag] = await Promise.all([
-      fetch(url + '/rest/v1/server_state?key=in.(' + WAITING_KEY + ',' + PROMISE_KEY + ')&select=key,value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null),
+      fetch(url + '/rest/v1/server_state?key=in.(' + WAITING_KEY + ',' + PROMISE_KEY + ',' + OPEN_KEY + ')&select=key,value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null),
       fetch(url + '/rest/v1/notifications_log?select=payload&event_type=eq.agent_report&ts=gt.' + encodeURIComponent(since) + '&order=ts.desc&limit=400', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null)]);
     if (!st || !ag) return jsonResp({ ok: false, error: 'read failed' }, 200, cors);
     const val = (k) => { const r = st.find((x) => x && x.key === k); return r ? r.value : '[]'; };
-    return jsonResp(Object.assign({ ok: true, now: new Date().toISOString() }, todayBuild(val(WAITING_KEY), val(PROMISE_KEY), ag.map((x) => x && x.payload).filter(Boolean), Date.now())), 200, cors);
+    return jsonResp(Object.assign({ ok: true, now: new Date().toISOString() }, todayBuild(val(WAITING_KEY), val(PROMISE_KEY), ag.map((x) => x && x.payload).filter(Boolean), Date.now(), val(OPEN_KEY))), 200, cors);
   }
   // ?meet=1 (11/12/2026): the agents' meeting. GET = the seats and today's openings (kept at 07:00 by wa-morning, else read now).
   // Only the openings and the seats go to the page; the facts stay on the server for the answers.
