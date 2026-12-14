@@ -5736,7 +5736,9 @@ async function routineDbHandle(context) {
     }
     // actlog (14/12/2026, Michael through the main chat: "a daily action log"): the writes of one Israel day from the Claude Log
     // queue, numbered, read only. day = YYYY-MM-DD, or none for yesterday. partial = the queue is full and may have dropped some.
+    // security review 14/12/2026: the assistant only (it answers Michael); the details hold OneDrive paths and recipients
     if (body.op === 'actlog') {
+      if (['routine-wa-assistant', 'routine-wa-core'].indexOf(body.agent) < 0) return jsonResp({ ok: false, error: 'actlog: the assistant only' }, 403, {});
       const now = Date.now();
       const day = typeof body.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day) ? body.day
         : new Date(now - 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });

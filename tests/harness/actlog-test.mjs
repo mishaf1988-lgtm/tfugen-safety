@@ -1,6 +1,6 @@
 // The daily action log (14/12/2026, Michael through the main chat: "a daily action log"): yesterday's writes counted in the
 // morning update, and op actlog gives the numbered list for the word "log". Read only; the queue is the Claude Log queue.
-import { logDay, logBriefLine, logList, LOG_Q_MAX, CLAUDE_LOG_Q } from './_build/_claudelog.mjs';
+import { logDay, logBriefLine, logList, LOG_Q_MAX, CLAUDE_LOG_Q, LOG_OPS, LOG_FIX, LOG_FIX_OP } from './_build/_claudelog.mjs';
 import { buildBrief } from './_build/wa-morning.mjs';
 import { onRequest } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
@@ -47,6 +47,11 @@ check('op actlog without a day = yesterday in Israel', c2.j && c2.j.ok && /^\d{4
 const c3 = await call({ op: 'actlog', agent: 'routine-wa-assistant', day: "2026-12-13' or 1=1" });
 check('a bad day is ignored (yesterday), never put in a query', c3.j && c3.j.ok && c3.j.day !== "2026-12-13' or 1=1", c3);
 check('read only: no write at all', writes === 0, writes);
+const c5 = await call({ op: 'actlog', agent: 'routine-mail-triage', day: '2026-12-13' });
+check('another agent = 403 (security review)', c5.s === 403 && c5.j && c5.j.ok === false, c5);
+check('every write op has a "fix by hand" line', Object.keys(LOG_OPS).every((o) => LOG_FIX[LOG_FIX_OP[o]]), Object.keys(LOG_OPS).filter((o) => !LOG_FIX[LOG_FIX_OP[o]]));
+const lf = logList([['13/12/2026 10:00', 'a', LOG_OPS.mail_draft, 'x', 'y'], ['13/12/2026 10:01', 'a', LOG_OPS.works_mail_now, 'x', 'y'], ['13/12/2026 10:02', 'a', 'unknown', 'x', 'y']]);
+check('the list carries the fix: draft, sent mail, unknown = empty', lf[0].fix === LOG_FIX.draft && lf[1].fix === LOG_FIX.mail && lf[2].fix === '', lf);
 readFails = true;
 const c4 = await call({ op: 'actlog', agent: 'routine-wa-assistant', day: '2026-12-13' });
 check('a failed read = ok:false, not "nothing written"', c4.j && c4.j.ok === false, c4);
