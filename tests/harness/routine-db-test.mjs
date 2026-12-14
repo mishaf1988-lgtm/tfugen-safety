@@ -621,7 +621,7 @@ const callIn = async (body) => {
       && !!odTrashCheck({ agent: 'dev', why: 'a test', path: '18_x/a.txt' }).error && !!odTrashCheck({ agent: 'dev', why: 'a test', path: OD_OCR_DIR + '/sub/a.txt' }).error
       && !!odTrashCheck({ agent: 'dev', why: 'a test', path: OD_OCR_DIR + '/a.js' }).error;
   })());
-  check('the write list is exactly the thirteen keys (agents_registry 31/10/2026; mail_filing, validity_run 11/10/2026; iso_tasks 24/10/2026; mail_triage 25/10/2026; quality_run 27/10/2026; live_note 31/10/2026; ctr_instructions 15/11/2026; doc_specs 14/12/2026)', STATE_WRITE.join() === 'quote_track,nevo_versions,od_raw_token,od_raw_exp,mail_filing,validity_run,iso_tasks,mail_triage,quality_run,live_note,agents_registry,ctr_instructions,doc_specs');
+  check('the write list is exactly the thirteen keys (agents_registry 31/10/2026; mail_filing, validity_run 11/10/2026; iso_tasks 24/10/2026; mail_triage 25/10/2026; quality_run 27/10/2026; live_note 31/10/2026; ctr_instructions 15/11/2026; doc_specs 14/12/2026)', STATE_WRITE.join() === 'quote_track,nevo_versions,od_raw_token,od_raw_exp,mail_filing,validity_run,iso_tasks,mail_triage,quality_run,live_note,doc_specs,agents_registry,ctr_instructions');
   check('doc_specs: readable, capped at 80000 (14/12/2026)', STATE_READ.includes('doc_specs') && DOC_SPECS_MAX === 80000);
   check('agents_registry: the server stamps its time and it is readable by state_get', STAMP_AT.includes('agents_registry') && STATE_READ.includes('agents_registry'));
   check('live_note: the server stamps its time, it is readable, and its size is capped at 4000', STAMP_AT.includes('live_note') && STATE_READ.includes('live_note') && LIVE_NOTE_MAX === 4000);
