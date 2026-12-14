@@ -34,6 +34,8 @@ STATE_PRIVATE = [
     'waiting',
     # Michael's open items, two lists with a state: free text from mail and meetings; agents read them through open_list (14/12/2026)
     'open_items',
+    # the numbered message of suggested open items waiting for Michael's answer: ids only, the text is in open_items (14/12/2026)
+    'open_sug_ask',
     # the Graph upload session of od_put_video: its URL writes into OneDrive without a token (30/11/2026)
     'od_vid_up',
     # locks and 'run again' marks of leased jobs (runLeased, stateLock)
@@ -95,7 +97,7 @@ DYNAMIC = {
     ('functions/api/codes.js', 'key'): ['induction_code', 'trustee_code'],
     ('functions/api/routine-db.js', 'body.key'): '@STATE_WRITE',
     # the question that waits for Michael's tap: one key per kind (askPending = { key: ... } in routine-db.js)
-    ('functions/api/routine-db.js', 'askPending.key'): ['cal_move_ask', 'cal_invite_ask', 'del_ask', 'undo_ask', 'tour_close_ask'],
+    ('functions/api/routine-db.js', 'askPending.key'): ['cal_move_ask', 'cal_invite_ask', 'del_ask', 'undo_ask', 'tour_close_ask', 'open_sug_ask'],
 }
 
 files = sorted(glob.glob(os.path.join(ROOT, 'functions', '**', '*.js'), recursive=True))

@@ -21,6 +21,7 @@ import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
 import { worksCondApprove } from './works.js';
+import { OPEN_KEY, OPEN_SUG_KEY, OPEN_SUG_MS, OPEN_SUG_SHOW, OPEN_SUG_GONE, openSugRefOf, openSugPick, openSugApply, openSugDoneText } from '../_open.js';
 import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, tourRefOf, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
 
@@ -598,6 +599,10 @@ export function fastRoute(m, about, prev) {
   // 26/10/2026 retro: an answer to "move it?" (routine-db cal_move_ask); same rule
   const mid = calMoveRefOf(about, prev);
   if (mid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_move', id: mid, yes }; }
+  // 14/12/2026 ("open items suggested from the sources"): an answer to the numbered message (routine-db open_sug_ask),
+  // "1 3" / "all" / "none", a reply to it or right after it. Applied here, in the server: the assistant cannot pick for him.
+  const osid = openSugRefOf(about, prev);
+  if (osid && openSugPick(raw, OPEN_SUG_SHOW)) return { kind: 'open_sug', id: osid, text: raw };
   // 16/11/2026 (contractor link stage 2, _ctrok.js): an answer to "approve the contractor?" counts only as a tap on that
   // very question or a reply to it, like a delete; the reason after "no" is any text right after the reason question.
   const ca = ctrRefOf('ctra', about, prev);
@@ -714,6 +719,24 @@ async function fastTourClose(env, r) {
 }
 export const CAL_INVITE_NO = '\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7. \u05d4\u05d6\u05d9\u05de\u05d5\u05df \u05d1\u05d5\u05d8\u05dc.', CAL_INVITE_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05dc\u05d6\u05d9\u05de\u05d5\u05df \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1.';
 export function calInviteSentText(j) { if (j.draft) return '\u05d4\u05e4\u05d2\u05d9\u05e9\u05d4 \u05ea\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-5 \u05d3\u05e7\u05d5\u05ea, \u05d1\u05dc\u05d9 \u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd. \u05d1\u05e9\u05d5\u05e8\u05d4 \u05d4\u05e8\u05d0\u05e9\u05d5\u05e0\u05d4 \u05d1\u05d2\u05d5\u05e3 \u05d4\u05db\u05ea\u05d5\u05d1\u05d5\u05ea: \u05dc\u05d4\u05e2\u05ea\u05d9\u05e7 \u05dc\u05e9\u05d3\u05d4 \u05d4\u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd, \u05dc\u05de\u05d7\u05d5\u05e7 \u05e2\u05d3 \u05d4\u05e7\u05d5, \u05d5\u05dc\u05e9\u05dc\u05d5\u05d7.'; return '\u05d4\u05d6\u05d9\u05de\u05d5\u05df \u05e0\u05e9\u05dc\u05d7 \u05dc\u05d9\u05e6\u05d9\u05e8\u05d4 (' + j.attendees + ' \u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd). \u05d4\u05d5\u05d0 \u05d9\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-5 \u05d3\u05e7\u05d5\u05ea, \u05d5\u05d0\u05d6 \u05d4\u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd \u05de\u05e7\u05d1\u05dc\u05d9\u05dd \u05d0\u05d5\u05ea\u05d5.'; }
+// 14/12/2026: Michael's pick on the numbered message of suggested open items. Only the batch that message named, for
+// OPEN_SUG_MS; the numbers are checked against its size; the request is removed only after open_items was written.
+export const OPEN_SUG_RANGE = (n) => '\u05d4\u05de\u05e1\u05e4\u05e8\u05d9\u05dd \u05d1\u05e8\u05e9\u05d9\u05de\u05d4 \u05d4\u05dd 1 \u05e2\u05d3 ' + n + '. \u05db\u05ea\u05d5\u05d1 \u05e9\u05d5\u05d1, \u05dc\u05de\u05e9\u05dc "1 3", \u05d0\u05d5 "\u05d4\u05db\u05dc" / "\u05d0\u05e3 \u05d0\u05d7\u05d3". \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05e0\u05e8\u05e9\u05dd.';
+async function fastOpenSug(env, r) {
+  const rows = await sbJson(env, 'server_state?key=eq.' + OPEN_SUG_KEY + '&select=value');
+  let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
+  if (!st || st.k !== r.id || !Array.isArray(st.ids) || !st.ids.length || Date.now() - Date.parse(st.at) > OPEN_SUG_MS) return OPEN_SUG_GONE;
+  const pick = openSugPick(r.text, st.ids.length);
+  if (!pick) return OPEN_SUG_RANGE(st.ids.length);
+  let out = null;
+  const w = await stateCasEnv(env, OPEN_KEY, (raw) => {
+    out = openSugApply(raw === undefined ? '[]' : raw, st.ids, pick, new Date().toISOString());
+    return out.added.length || out.dropped ? { value: JSON.stringify(out.list) } : { write: false };
+  });
+  if (!out || ((out.added.length || out.dropped) && !(w && w.written))) return null;
+  await sbJson(env, 'server_state?key=eq.' + OPEN_SUG_KEY, { method: 'DELETE' });
+  return openSugDoneText(out);
+}
 async function fastCalInvite(env, r) {
   const rows = await sbJson(env, 'server_state?key=eq.' + CAL_INVITE_ASK_KEY + '&select=value');
   let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
@@ -1187,6 +1210,7 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'tour_close') { ans = await fastTourClose(env, fr0); ref = 'tourclose-done'; }
     else if (fr0.kind === 'cal_invite') { ans = await fastCalInvite(env, fr0); ref = 'calinvite-done'; }
     else if (fr0.kind === 'cal_move') { ans = await fastCalMove(env, fr0); ref = 'calmove-done'; }
+    else if (fr0.kind === 'open_sug') { ans = await fastOpenSug(env, fr0); ref = 'opensug-done'; }
     else if (fr0.kind === 'talk_pub') { ans = await fastTalkPub(env, fr0); ref = 'talkpub-done'; }
     else if (fr0.kind === 'works_cond') { ans = await fastWorksCond(env, fr0); ref = 'workscond-done'; }
     else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason') {

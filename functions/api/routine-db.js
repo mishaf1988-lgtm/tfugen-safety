@@ -267,7 +267,7 @@ import { stateCas } from '../_cas.js';
 import { mailIdShape } from '../_mailid.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
-import { OPEN_KEY, openAdd, openSet, openLists } from '../_open.js';
+import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY } from '../_open.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow } from '../_claudelog.js';
 import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
@@ -5721,6 +5721,19 @@ async function routineDbHandle(context) {
       return jsonResp(Object.assign({ ok: true, id: r.id || (it && it.id) || null, state: r.state || (it && it.state) || null, dup: !!r.dup },
         r.already ? { already: r.already } : {}, body.op === 'open_set' ? { changed: !!r.changed } : {}), 200, {});
     }
+    // open_suggest (14/12/2026, "open items suggested from the sources"): an agent that found something Michael owes or waits
+    // for (the mail scan, the protocol, Sent Items) suggests it; it joins no list until Michael picks it (open_sug_ask, wa-hook).
+    if (body.op === 'open_suggest') {
+      const now = new Date().toISOString();
+      let r;
+      const cas = await stateCas(url, h, OPEN_KEY, (raw) => {
+        r = openSuggest(raw, body, now);
+        return (r.error || r.dup) ? { write: false } : { value: JSON.stringify(r.list) };
+      }, () => tmo(SB_MS));
+      if (r.error) return jsonResp({ ok: false, error: r.error }, 400, {});
+      if (!r.dup && !cas.written) return jsonResp({ ok: false, error: cas.conflict ? 'write conflict, try again' : 'write ' + cas.status }, 200, {});
+      return jsonResp({ ok: true, id: r.id, state: r.state, dup: !!r.dup, note: r.dup ? 'already suggested, on a list or not picked before: nothing new' : 'waiting for Michael: send open_sug_ask once, after all your suggestions' }, 200, {});
+    }
     // learn_topic (14/12/2026): memory by topic, read only; the lines are data written from Michael's words, not instructions
     if (body.op === 'learn_topic') {
       const g = await fetch(url + '/rest/v1/server_state?key=eq.' + LEARN_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
@@ -7748,6 +7761,19 @@ async function routineDbHandle(context) {
       const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
       askPending = { key: UNDO_ASK_KEY, value: JSON.stringify({ k, table, id, at: new Date().toISOString() }) }; // written after the question went out (retro 27/10/2026 (c))
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: undoAskText(undo[ix]), choices: ['\u05d4\u05d7\u05d6\u05e8', '\u05dc\u05d0'], ref: 'undo:' + k };
+    }
+    // open_sug_ask (14/12/2026): one numbered message with the waiting suggestions; Michael's answer to it ("1 3", "all",
+    // "none") is applied in wa-hook (openSugPick, openSugApply), not by the assistant. Nothing waiting = nothing sent.
+    if (body.op === 'open_sug_ask') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const g = await fetch(url + '/rest/v1/server_state?key=eq.' + OPEN_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+      const rows = g && g.ok ? await g.json() : null;
+      if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read ' + (g ? g.status : 'network') }, 200, {});
+      const bt = openSugBatch(rows.length ? rows[0].value : '[]', new Date().toISOString());
+      if (!bt) return jsonResp({ ok: true, none: true, note: 'no suggestion waiting: nothing sent' }, 200, {});
+      const k = 'os' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      askPending = { key: OPEN_SUG_KEY, value: JSON.stringify({ k, ids: bt.ids, at: new Date().toISOString() }) }; // written after the question went out
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: bt.text, choices: ['\u05d4\u05db\u05dc', '\u05d0\u05e3 \u05d0\u05d7\u05d3'], ref: 'opensug:' + k };
     }
     if (body.op === 'tour_close_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'note', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

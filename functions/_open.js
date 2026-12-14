@@ -19,6 +19,10 @@ const clean = (x, n) => stripInternalIds(String(x === undefined || x === null ? 
 const parse = (raw) => { let l = []; try { l = typeof raw === 'string' ? JSON.parse(raw || '[]') : (raw || []); } catch (e) { l = []; } return Array.isArray(l) ? l : []; };
 const dayOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + 'T00:00:00Z'));
 const HIST_MAX = 12;
+// Live = on one of Michael's two lists. 'sug' (an agent's suggestion waiting for Michael) and 'no' (a suggestion he did not
+// pick, kept so the same mail is not suggested again) are on neither list. 'no' and 'closed' are dropped first at the cap.
+const OPEN_LIVE = ['work', 'me', 'other'];
+const gone = (x) => !!x && (x.state === 'closed' || x.state === 'no');
 
 // Adds one item. The same ref (or the same text) still open = the old item stays, nothing new. Pure.
 //   b: agent, what (5-160), state work|me|other (default me), who (other: required), src (where it came from, required),
@@ -35,16 +39,16 @@ export function openAdd(raw, b, nowIso) {
   if (due && !dayOk(due)) return { error: 'due: YYYY-MM-DD' };
   if (ref && !/^[A-Za-z0-9_.:-]{1,80}$/.test(ref)) return { error: 'bad ref' };
   const list = parse(raw);
-  const same = list.find((x) => x && x.state !== 'closed' && (ref ? x.ref === ref : x.what === what));
+  const same = list.find((x) => x && OPEN_LIVE.indexOf(x.state) >= 0 && (ref ? x.ref === ref : x.what === what));
   if (same) return { list, id: same.id, dup: true, state: same.state };
-  if (list.length >= OPEN_MAX && !list.some((x) => x && x.state === 'closed')) return { error: 'too many open items' };
+  if (list.length >= OPEN_MAX && !list.some(gone)) return { error: 'too many open items' };
   const id = 'o-' + String(nowIso).replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
   const e = { id, at: nowIso, agent, state, what, src, hist: [{ at: nowIso, to: state, by: agent }] };
   if (who) e.who = who;
   if (due) e.due = due;
   if (ref) e.ref = ref;
   list.push(e);
-  while (list.length > OPEN_MAX) { const i = list.findIndex((x) => x && x.state === 'closed'); list.splice(i >= 0 ? i : 0, 1); }
+  while (list.length > OPEN_MAX) { const i = list.findIndex(gone); list.splice(i >= 0 ? i : 0, 1); }
   return { list, id, state };
 }
 
@@ -60,6 +64,8 @@ export function openSet(raw, b, nowIso) {
   const x = list.find((y) => y && (id ? y.id === id : (y.ref === ref && y.state !== 'closed')));
   if (!x) return { error: 'no item with this id or ref' };
   if (x.state === 'closed') return { list, item: x, already: 'closed' };
+  // a suggestion becomes an item only by Michael's own answer to the numbered message (wa-hook, openSugApply), never here
+  if (x.state === 'sug' || x.state === 'no') return { error: 'a suggestion moves only by Michael\'s answer to the numbered message' };
   const to = b.state === undefined || b.state === '' ? x.state : String(b.state);
   if (OPEN_STATES.indexOf(to) < 0) return { error: 'state: ' + OPEN_STATES.join(' | ') };
   const seen = clean(b.seen, 160), who = b.who === undefined ? null : clean(b.who, 60), due = b.due === undefined ? null : String(b.due || '');
@@ -83,7 +89,7 @@ const days = (at, nowMs) => { const t = Date.parse(at); return isNaN(t) ? null :
 // moved for OPEN_STALE_DAYS (section 9: "an item that went quiet and matters now: raise it, with a draft to push").
 // Order: overdue first, then nearest due, then oldest. Pure.
 export function openLists(raw, nowMs, todayIso) {
-  const open = parse(raw).filter((x) => x && x.state && x.state !== 'closed' && x.what);
+  const open = parse(raw).filter((x) => x && OPEN_LIVE.indexOf(x.state) >= 0 && x.what);
   const row = (x) => {
     const h = Array.isArray(x.hist) ? x.hist : [], last = h.length ? h[h.length - 1].at : x.at;
     const r = { id: x.id, state: x.state, label: OPEN_LABEL[x.state] || x.state, what: x.what, src: x.src || '', since: x.at, days: days(last, nowMs) };
@@ -97,4 +103,101 @@ export function openLists(raw, nowMs, todayIso) {
   const me = open.filter((x) => x.state === 'me' || x.state === 'work').map(row).sort(order);
   const other = open.filter((x) => x.state === 'other').map(row).sort(order);
   return { me: me.slice(0, OPEN_SHOW), other: other.slice(0, OPEN_SHOW), counts: { work: open.filter((x) => x.state === 'work').length, me: open.filter((x) => x.state === 'me').length, other: other.length, overdue: me.concat(other).filter((x) => x.overdue).length, stale: other.filter((x) => x.stale).length } };
+}
+
+// ---- Suggested open items (14/12/2026, Michael in the questionnaire via the main chat: "do it: open items suggested from
+// the sources"). The daily mail scan, the protocol from a recording and Sent Items find something Michael owes or waits for;
+// the agent does not add it, it suggests it (open_suggest, state 'sug', on neither list). The server sends Michael one
+// numbered message (open_sug_ask), and his own answer to that message ("1 3", "all", "none") is applied in the server
+// (wa-hook, openSugPick + openSugApply): what he picked joins his list, the rest becomes 'no' and is not suggested again.
+// The assistant cannot pick for him: openSet refuses a suggestion, and there is no op that applies a pick.
+export const OPEN_SUG_KEY = 'open_sug_ask', OPEN_SUG_MS = 48 * 3600e3, OPEN_SUG_SHOW = 7, OPEN_SUG_MAX = 30, OPEN_SUG_DAYS = 14;
+export const OPEN_SUG_KINDS = ['mail', 'sent', 'protocol', 'wa'];
+
+// Adds one suggestion. The same ref already anywhere in the record (open, suggested, not picked, closed), or the same text
+// open or suggested = nothing new. Pure.
+//   b: agent, what, want me|other, who (other: required), src (required), kind mail|sent|protocol|wa, ref (optional), due
+export function openSuggest(raw, b, nowIso) {
+  b = b || {};
+  const want = String(b.want || 'me'), kind = String(b.kind || '');
+  if (['me', 'other'].indexOf(want) < 0) return { error: 'want: me | other' };
+  if (OPEN_SUG_KINDS.indexOf(kind) < 0) return { error: 'kind: ' + OPEN_SUG_KINDS.join(' | ') };
+  const t = openAdd('[]', Object.assign({}, b, { state: want }), nowIso);
+  if (t.error) return t;
+  const e = t.list[0], list = parse(raw);
+  const same = list.find((x) => x && (e.ref ? x.ref === e.ref : ((OPEN_LIVE.indexOf(x.state) >= 0 || x.state === 'sug') && x.what === e.what)));
+  if (same) return { list, id: same.id, dup: true, state: same.state };
+  const nowMs = Date.parse(nowIso);
+  const waiting = list.filter((x) => x && x.state === 'sug' && nowMs - Date.parse(x.at) < OPEN_SUG_DAYS * 86400000);
+  if (waiting.length >= OPEN_SUG_MAX) return { error: 'too many suggestions waiting for Michael' };
+  if (list.length >= OPEN_MAX && !list.some(gone)) return { error: 'too many open items' };
+  e.id = e.id.replace(/^o-/, 's-');
+  e.state = 'sug'; e.want = want; e.kind = kind;
+  e.hist = [{ at: nowIso, to: 'sug', by: e.agent }];
+  list.push(e);
+  while (list.length > OPEN_MAX) { const i = list.findIndex(gone); list.splice(i >= 0 ? i : 0, 1); }
+  return { list, id: e.id, state: 'sug' };
+}
+
+const KIND_HE = { mail: '\u05de\u05d9\u05d9\u05dc', sent: '\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5', protocol: '\u05e4\u05e8\u05d5\u05d8\u05d5\u05e7\u05d5\u05dc', wa: '\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4' };
+const dmy = (d) => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
+// The numbered message: the oldest waiting suggestions first, at most OPEN_SUG_SHOW. Older than OPEN_SUG_DAYS = not shown
+// (the source is stale by then). None = null. Pure.
+export function openSugBatch(raw, nowIso) {
+  const nowMs = Date.parse(nowIso);
+  const s = parse(raw).filter((x) => x && x.state === 'sug' && x.what && nowMs - Date.parse(x.at) < OPEN_SUG_DAYS * 86400000)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, OPEN_SUG_SHOW);
+  if (!s.length) return null;
+  const lines = s.map((x, i) => (i + 1) + '. ' + x.what + ' (' + (x.want === 'other' ? '\u05de\u05d7\u05db\u05d4 \u05dc' + (x.who || '\u05d0\u05d7\u05e8') : '\u05de\u05d7\u05db\u05d4 \u05dc\u05da')
+    + (x.due && dayOk(x.due) ? ', \u05e2\u05d3 ' + dmy(x.due) : '') + '; ' + (KIND_HE[x.kind] || '\u05de\u05e7\u05d5\u05e8') + ': ' + x.src + ')');
+  const text = '\u05de\u05e6\u05d0\u05ea\u05d9 ' + (s.length === 1 ? '\u05e4\u05e8\u05d9\u05d8 \u05d0\u05d7\u05d3 \u05e9\u05d0\u05d5\u05dc\u05d9 \u05db\u05d3\u05d0\u05d9 \u05dc\u05e8\u05e9\u05d5\u05dd' : s.length + ' \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05d0\u05d5\u05dc\u05d9 \u05db\u05d3\u05d0\u05d9 \u05dc\u05e8\u05e9\u05d5\u05dd') + ' \u05d1\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd:\n' + lines.join('\n')
+    + '\n\u05dc\u05e8\u05e9\u05d5\u05dd: \u05db\u05ea\u05d5\u05d1 \u05d0\u05ea \u05d4\u05de\u05e1\u05e4\u05e8\u05d9\u05dd (\u05dc\u05de\u05e9\u05dc 1 3), "\u05d4\u05db\u05dc" \u05d0\u05d5 "\u05d0\u05e3 \u05d0\u05d7\u05d3". \u05de\u05d4 \u05e9\u05dc\u05d0 \u05ea\u05d1\u05d7\u05e8 \u05dc\u05d0 \u05e0\u05e8\u05e9\u05dd \u05d5\u05dc\u05d0 \u05d9\u05d5\u05e6\u05e2 \u05e9\u05d5\u05d1.';
+  return { ids: s.map((x) => x.id), text };
+}
+
+// Michael's answer to the numbered message. "1 3", "1,3", "1 \u05d5-3", "\u05e8\u05e7 2" = those numbers; "\u05d4\u05db\u05dc" / "\u05db\u05d5\u05dc\u05dd" = all;
+// "\u05d0\u05e3 \u05d0\u05d7\u05d3" / "\u05db\u05dc\u05d5\u05dd" / "\u05dc\u05d0" / "0" = none. Anything else (a question, a sentence) = null, and it goes to the assistant. Pure.
+export function openSugPick(text, size) {
+  const w = String(text || '').trim().replace(/[.!,،;]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!w || w.length > 40) return null;
+  if (/^(\u05d0\u05ea )?(\u05d4\u05db\u05dc|\u05d4\u05db\u05d5\u05dc|\u05db\u05d5\u05dc\u05dd|\u05db\u05dc \u05d4(\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd|\u05de\u05e1\u05e4\u05e8\u05d9\u05dd))$/.test(w)) return { all: true };
+  if (/^(\u05d0\u05e3 \u05d0\u05d7\u05d3|\u05d0\u05e3 \u05dc\u05d0 \u05d0\u05d7\u05d3|\u05db\u05dc\u05d5\u05dd|\u05dc\u05d0|\u05dc\u05d0 \u05ea\u05d5\u05d3\u05d4|0|\u05e9\u05d5\u05dd \u05d3\u05d1\u05e8)$/.test(w)) return { none: true };
+  const m = /^(\u05e8\u05e7 |\u05dc\u05e8\u05e9\u05d5\u05dd |\u05ea\u05e8\u05e9\u05d5\u05dd )?([1-9](?: ?(?:\u05d5-?|-)? ?[1-9])*)$/.exec(w.replace(/([1-9])\s*-?\s*\u05d5\s*-?\s*(?=[1-9])/g, '$1 ').replace(/\s+/g, ' ').trim());
+  if (!m) return null;
+  const nums = m[2].split(/[^1-9]+/).filter(Boolean).map(Number);
+  if (!nums.length || nums.some((n) => n < 1 || n > (size || OPEN_SUG_SHOW))) return null;
+  return { nums: Array.from(new Set(nums)).sort((a, b) => a - b) };
+}
+
+// Applies Michael's pick to the batch (the ids in the order they were numbered). Picked = moves to its 'want' state, the
+// history says Michael picked it; not picked = 'no'. A suggestion that is no longer waiting (applied by an earlier
+// answer) is skipped; one whose text is already live on a list becomes 'no' (no second copy). Pure.
+export function openSugApply(raw, ids, pick, nowIso) {
+  const list = parse(raw), out = { list, added: [], dropped: 0, skipped: 0 };
+  (ids || []).forEach((id, i) => {
+    const x = list.find((y) => y && y.id === id);
+    if (!x || x.state !== 'sug') { out.skipped++; return; }
+    const yes = pick.all || (pick.nums || []).indexOf(i + 1) >= 0;
+    const twin = yes && list.find((y) => y && y !== x && OPEN_LIVE.indexOf(y.state) >= 0 && (x.ref ? y.ref === x.ref : y.what === x.what));
+    const to = yes && !twin ? (x.want === 'other' ? 'other' : 'me') : 'no';
+    x.hist = (Array.isArray(x.hist) ? x.hist : []).concat([{ at: nowIso, from: 'sug', to, by: 'michael' }]).slice(-HIST_MAX);
+    x.state = to;
+    if (to === 'no') { x.done_at = nowIso; out.dropped++; } else { x.at = nowIso; out.added.push(x.what); }
+  });
+  return out;
+}
+
+// Which numbered message Michael answers: a reply to it (about carries its ref) or the newest message the server sent
+// (prev.ref). Same rule as tourRefOf in routine-db.js. Pure.
+export function openSugRefOf(about, prev) {
+  const a = String(about || '');
+  if (a) { const m = /\| ref opensug:(os[0-9a-z]{4,20}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
+  const r = /^opensug:(os[0-9a-z]{4,20})$/.exec(String((prev && prev.ref) || ''));
+  return r ? r[1] : null;
+}
+// What the server answers him, in words (Hebrew as escapes after heb.py). Pure.
+export const OPEN_SUG_GONE = '\u05d4\u05e8\u05e9\u05d9\u05de\u05d4 \u05d4\u05d6\u05d5 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3 (\u05e2\u05d1\u05e8\u05d5 48 \u05e9\u05e2\u05d5\u05ea \u05d0\u05d5 \u05e9\u05e0\u05e9\u05dc\u05d7\u05d4 \u05d7\u05d3\u05e9\u05d4). \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05e0\u05e8\u05e9\u05dd.';
+export function openSugDoneText(r) {
+  if (!r.added.length) return '\u05d1\u05e1\u05d3\u05e8, \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05e0\u05e8\u05e9\u05dd' + (r.dropped ? ', \u05d5' + (r.dropped === 1 ? '\u05d4\u05e4\u05e8\u05d9\u05d8 \u05dc\u05d0 \u05d9\u05d5\u05e6\u05e2' : r.dropped + ' \u05d4\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05dc\u05d0 \u05d9\u05d5\u05e6\u05e2\u05d5') + ' \u05e9\u05d5\u05d1.' : '.');
+  return '\u05e0\u05e8\u05e9\u05dd \u05d1\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd: ' + r.added.map((w) => w.slice(0, 60)).join('; ') + '.' + (r.dropped ? ' ' + (r.dropped === 1 ? '\u05d4\u05e9\u05d0\u05e8' : '\u05d4\u05e9\u05d0\u05e8 (' + r.dropped + ')') + ' \u05dc\u05d0 \u05e0\u05e8\u05e9\u05dd \u05d5\u05dc\u05d0 \u05d9\u05d5\u05e6\u05e2 \u05e9\u05d5\u05d1.' : '');
 }
