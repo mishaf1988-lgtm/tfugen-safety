@@ -30,6 +30,7 @@ const PUBLIC = {
   'trustee-gate': ['the trustee kiosk code is checked here; it is the gate itself', /TRUSTEE_CODE/],
   'self-recovery': ['"forgot password": queues a request, generic 200, rate limited, admin approves', /RATE_LIMIT_SECONDS/],
   'db-health': ['GitHub checks from outside that the server reaches the database (24/11/2026, site-up.yml): GET only, no input, one word out, one read a minute', /'db ok' : 'db fail'/],
+  'watch-health': ['the outside guard (tapugan-clock) checks the 5-minute watch still runs (14/12/2026): GET only, no input, one word out, one read a minute', /'watch unknown'/],
   'wa-templates': ['GET needs a signed-in user (BACKLOG 13.10); POST needs admin or manager', /requireRole\(request, env, \['admin', 'manager'\]\)/],
 };
 
