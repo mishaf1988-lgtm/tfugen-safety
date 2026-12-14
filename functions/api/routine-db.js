@@ -269,7 +269,7 @@ import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
 import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY, openLoad } from '../_open.js';
 import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
-import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow } from '../_claudelog.js';
+import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow, logDay, logList } from '../_claudelog.js';
 import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
@@ -5733,6 +5733,20 @@ async function routineDbHandle(context) {
       if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read ' + (g ? g.status : 'network') }, 200, {});
       const val = (k) => { const r = rows.find((x) => x && x.key === k); return r ? r.value : '[]'; };
       return jsonResp(Object.assign({ ok: true, today }, openLoad(val(OPEN_KEY), val(LEARN_KEY), Date.now(), today)), 200, {});
+    }
+    // actlog (14/12/2026, Michael through the main chat: "a daily action log"): the writes of one Israel day from the Claude Log
+    // queue, numbered, read only. day = YYYY-MM-DD, or none for yesterday. partial = the queue is full and may have dropped some.
+    // security review 14/12/2026: the assistant only (it answers Michael); the details hold OneDrive paths and recipients
+    if (body.op === 'actlog') {
+      if (['routine-wa-assistant', 'routine-wa-core'].indexOf(body.agent) < 0) return jsonResp({ ok: false, error: 'actlog: the assistant only' }, 403, {});
+      const now = Date.now();
+      const day = typeof body.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day) ? body.day
+        : new Date(now - 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const g = await fetch(url + '/rest/v1/server_state?key=eq.' + CLAUDE_LOG_Q + '&select=value', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+      const rows = g && g.ok ? await g.json() : null;
+      if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read ' + (g ? g.status : 'network') }, 200, {});
+      const d = logDay(rows[0] ? rows[0].value : '[]', day);
+      return jsonResp({ ok: true, day, n: d.n, partial: d.partial, list: logList(d.rows, 30), more: Math.max(0, d.n - 30) }, 200, {});
     }
     // open_suggest (14/12/2026, "open items suggested from the sources"): an agent that found something Michael owes or waits
     // for (the mail scan, the protocol, Sent Items) suggests it; it joins no list until Michael picks it (open_sug_ask, wa-hook).

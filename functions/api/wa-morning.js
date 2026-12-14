@@ -20,6 +20,7 @@
 // The same run writes calendar requests for upcoming expiries (calendarStep, below).
 import { meetPrepare } from '../_meet.js';
 import { OPEN_KEY, openLists } from '../_open.js';
+import { CLAUDE_LOG_Q, logDay, logBriefLine } from '../_claudelog.js';
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, tmo, SITE, secretOk } from '../_shared.js';
 import { ownerWa, sendToOwner, ownerWindowOpen, noteLastOut, stripInternalIds, WEEKEND_KEY, WEEKEND_LAST_KEY, weekendList, PROMISE_KEY, promiseDue, promiseRemindText, promiseToCheck, promiseRetryCand, promiseRunAlive, promiseRetrySet, eveningAdd, isoWeekAdd, promiseCheckDue, promiseCheckFireText, assistantFire, assistantFireNow } from '../_wa.js';
 import { odConfigured, accessToken, putFile, sendMailTo } from '../_onedrive.js';
@@ -186,7 +187,7 @@ export function staleLine(list) {
   return '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d7\u05e8 \u05de\u05e2\u05dc 7 \u05d9\u05de\u05d9\u05dd: ' + st.map((x, i) => (i + 1) + '. ' + clip(x.what, 60) + (x.who ? ' (' + clip(x.who, 30) + (dm(x.since) ? ', \u05de-' + dm(x.since) : '') + ')' : '')).join('; ')
     + '. \u05d8\u05d9\u05d5\u05d8\u05ea \u05d3\u05d7\u05d9\u05e4\u05d4? \u05e2\u05e0\u05d4 "<\u05de\u05e1\u05e4\u05e8> \u05d1\u05e6\u05e2".';
 }
-export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale) {
+export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale, actlog) {
   contra = urgent ? [] : (contra || []);
   const contraLine = contra.length ? '\u05e9\u05d5\u05e8\u05d4 \u05e1\u05d5\u05ea\u05e8\u05ea \u05d1\u05de\u05e1\u05d3 (\u05d4\u05de\u05e6\u05d1 \u05ea\u05e7\u05d9\u05df \u05d5\u05d4\u05d4\u05e2\u05e8\u05d4 \u05d0\u05d5\u05de\u05e8\u05ea \u05e9\u05e0\u05e4\u05e1\u05dc): ' + contra.slice(0, 3).map((n) => clip(n, 40)).join('; ') + (contra.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (contra.length - 3) : '') + '. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d5\u05dc\u05ea\u05e7\u05df.' : '';
   waiting = waiting || []; disq = disq || [];
@@ -207,7 +208,8 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   // 22/10/2026 (Michael: "approve the upgrade"): the assistant's notebook is folded into its rules by the daily retro
   // (retro-prompt.md 7b). More than LEARN_ALERT open entries = the retro is not folding them; one line says so.
   const nb = Number.isInteger(learnOpen) && learnOpen > LEARN_ALERT ? '\u05d4\u05de\u05d7\u05d1\u05e8\u05ea \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8: ' + learnOpen + ' \u05d3\u05d1\u05e8\u05d9\u05dd \u05e9\u05dc\u05de\u05d3 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05db\u05e0\u05e1\u05d5 \u05dc\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05e9\u05dc\u05d5.' : '';
-  const dev = [urgent ? '' : overdueLine(overdue), devLine, nb].filter(Boolean).join(' ');
+  // 14/12/2026 (Michael through the main chat: "a daily action log"): yesterday's writes, counted (_claudelog.js logDay)
+  const dev = [urgent ? '' : overdueLine(overdue), devLine, nb, urgent ? '' : logBriefLine(actlog)].filter(Boolean).join(' ');
   if (compact) {
     const parts = [];
     if (wx) parts.push(wx);
@@ -352,7 +354,9 @@ export async function gather(env, now) {
   try { silent = silentAgents(log, now); } catch (e) { silent = []; }
   let stale = [];
   try { stale = openLists((await stateGet(env, OPEN_KEY)) || '[]', now.getTime(), today).other.filter((x) => x.stale); } catch (e) { stale = []; }
-  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale };
+  let actlog = null;
+  try { actlog = logDay((await stateGet(env, CLAUDE_LOG_Q)) || '[]', ilDay(new Date(now.getTime() - 86400000))); } catch (e) { actlog = null; }
+  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog };
 }
 // Pure: requests in dev_inbox closed (done_at) on the Israel day before today. A Sunday counts Saturday only.
 export function devClosedYesterday(list, today) {
@@ -919,7 +923,7 @@ export async function run(env, now, body) {
   const open = await ownerWindowOpen(env, sbFrom(env), now.getTime());
   // 06/11/2026 (weekend quiet, _wa.js weekendHold): what was kept on Friday and Saturday comes with this update
   const wk = await weekendStep(env);
-  const brief = buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale);
+  const brief = buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog);
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total };

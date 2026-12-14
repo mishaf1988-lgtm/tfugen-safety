@@ -166,3 +166,82 @@ export function queuePending(raw, seen) {
   const take = all.slice(0, LOG_RUN_MAX);
   return { rows: take.map((x) => x.row), last: take.length ? take[take.length - 1].id : seen || '', more: all.length - take.length };
 }
+
+// 14/12/2026 (Michael in the questionnaire via the main chat: "do it: a log, and undo only where possible"): none of these
+// writes can be undone by the assistant (undo exists only for a deleted database row, undo_ask). Each line of the log says
+// how to fix it by hand. Every op of LOG_OPS has a group (actlog-test checks it).
+export const LOG_FIX = {
+  trash: '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05de\u05d7\u05e7\u05d5 \u05d1-Outlook: \u05dc\u05d4\u05d7\u05d6\u05d9\u05e8 \u05de\u05e9\u05dd',
+  file: '\u05dc\u05ea\u05e7\u05df \u05d1\u05d9\u05d3 \u05d1-OneDrive (\u05dc\u05d4\u05d7\u05d6\u05d9\u05e8 \u05d0\u05d5 \u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05ea \u05d4\u05e7\u05d5\u05d1\u05e5)',
+  draft: '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7\u05d4: \u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05d5\u05ea\u05d4 \u05d1-Outlook',
+  mail: '\u05d4\u05de\u05d9\u05d9\u05dc \u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7 \u05d5\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05d8\u05dc: \u05dc\u05e9\u05dc\u05d5\u05d7 \u05ea\u05d9\u05e7\u05d5\u05df',
+  cal: '\u05dc\u05ea\u05e7\u05df \u05d1\u05d9\u05d3 \u05d1\u05d9\u05d5\u05de\u05df \u05d1-Outlook',
+  db: '\u05dc\u05ea\u05e7\u05df \u05d0\u05d5 \u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05ea \u05d4\u05e8\u05e9\u05d5\u05de\u05d4 \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4',
+  sign: '\u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05d1\u05e7\u05d5\u05d1\u05e5: \u05dc\u05d4\u05d7\u05dc\u05d9\u05e3 \u05d0\u05ea \u05d4\u05e7\u05d5\u05d1\u05e5 \u05d1-OneDrive',
+};
+export const LOG_FIX_OP = {
+  od_put_pdf: 'file',
+  od_put_video: 'file',
+  od_pdf: 'file',
+  od_pull: 'file',
+  hazard_rcpt: 'file',
+  od_mkdir: 'file',
+  od_move: 'file',
+  od_archive: 'file',
+  od_expire: 'file',
+  od_trash: 'file',
+  od_dedupe: 'file',
+  od_swap: 'file',
+  iso_up: 'file',
+  ocr_txt: 'file',
+  ocr_cross: 'file',
+  mail_request: 'file',
+  form_probe: 'file',
+  mail_draft: 'draft',
+  mail_forward: 'draft',
+  mail_bundle: 'draft',
+  draft_trash: 'trash',
+  mail_probe: 'mail',
+  works_try_mail: 'mail',
+  works_mail_now: 'mail',
+  works_approve_mail: 'mail',
+  works_permit: 'mail',
+  ind_refile: 'mail',
+  ctr_extend: 'mail',
+  talk_file0801: 'mail',
+  cal_move: 'cal',
+  cal_invite: 'cal',
+  ctr_add: 'db',
+  nm_add: 'db',
+  ppe_add: 'db',
+  tr_add: 'db',
+  task_edit: 'db',
+  equip_add: 'db',
+  docs_add: 'db',
+  sign_now: 'sign',
+};
+const FIX_BY_LABEL = {};
+Object.keys(LOG_FIX_OP).forEach((op) => { if (LOG_OPS[op]) FIX_BY_LABEL[LOG_OPS[op]] = LOG_FIX[LOG_FIX_OP[op]]; });
+// 14/12/2026 (Michael through the main chat: "a daily action log"): the writes of one day, read back from the same queue.
+// row[0] is the Israel time "DD/MM/YYYY HH:MM", so the day is matched on it. The queue keeps LOG_Q_MAX lines only: when it
+// is full and its oldest line is from that day or later, lines of that day may have dropped, so `partial` says "at least".
+export function logDay(raw, dayIso) {
+  const m = String(dayIso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return { n: 0, rows: [], partial: false };
+  const dmy = m[3] + '/' + m[2] + '/' + m[1];
+  const q = parse(raw).filter((x) => x && x.id && Array.isArray(x.row)).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const rows = q.filter((x) => String(x.row[0] || '').substring(0, 10) === dmy).map((x) => x.row);
+  const key = (s) => { const d = String(s || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/); return d ? d[3] + '-' + d[2] + '-' + d[1] : ''; };
+  const partial = q.length >= LOG_Q_MAX && !!rows.length && key(q[0].row[0]) >= dayIso.substring(0, 10);
+  return { n: rows.length, rows, partial };
+}
+// The morning line: how many writes yesterday, and the word that brings the list. Nothing written = no line.
+export function logBriefLine(d) {
+  if (!d || !Number.isInteger(d.n) || d.n < 1) return '';
+  return '\u05e4\u05e2\u05d5\u05dc\u05d5\u05ea \u05db\u05ea\u05d9\u05d1\u05d4 \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8 \u05d5\u05d4\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05d0\u05ea\u05de\u05d5\u05dc: ' + (d.partial ? '\u05dc\u05e4\u05d7\u05d5\u05ea ' : '') + d.n
+    + '. \u05dc\u05e4\u05d9\u05e8\u05d5\u05d8 \u05db\u05ea\u05d1\u05d5 "\u05d9\u05d5\u05de\u05df".';
+}
+// The numbered list the assistant sends for the word "log": time, who, what, details, outcome.
+export function logList(rows, max) {
+  return (rows || []).slice(0, max || 30).map((r, i) => ({ i: i + 1, at: String(r[0] || '').substring(11, 16), who: short(r[1], 60), what: short(r[2], 80), details: short(r[3], 160), outcome: short(r[4], 60), fix: FIX_BY_LABEL[r[2]] || '' }));
+}
