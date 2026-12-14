@@ -51,6 +51,7 @@ const KNOWN_SITES = {
   'api/hazard-report.js': 2, 'api/weekly-digest.js': 2, 'api/works.js': 1, 'api/mail-inbox.js': 1, 'api/codes.js': 1,
   'api/trustee-gate.js': 1, 'api/talk.js': 6, 'api/ctr-link.js': 1, 'api/ctr-req.js': 1, '_ctrok.js': 1, 'api/trustee-notify.js': 1, 'api/close-hazard.js': 1, '_watchdog.js': 1,
   '_wa.js': 1, // 07/11/2026: a WhatsApp message to Michael that Meta reported failed, to his own mailbox (failMailHtml, rendered below)
+  'api/delivery-health.js': 1, // 14/12/2026: the outside guard's delivery alert, the same failMailHtml (rendered below), to his own mailbox
 };
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith('.js') ? [path.join(dir, e.name)] : []));
 const files = walk(FN), found = {};
