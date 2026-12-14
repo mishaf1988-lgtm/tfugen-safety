@@ -267,7 +267,7 @@ import { stateCas } from '../_cas.js';
 import { mailIdShape } from '../_mailid.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
-import { OPEN_KEY, openAdd, openSet, openLists } from '../_open.js';
+import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY } from '../_open.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow } from '../_claudelog.js';
 import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
@@ -5144,6 +5144,9 @@ async function routineDbHandle(context) {
         body: JSON.stringify([{ id: 'wd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(),
           event_type: 'assistant', channel: ok.length ? 'whatsapp' : 'whatsapp_error',
           payload: { title: ('[' + ok.length + '/' + sent.length + ' files] ' + sent.map((x) => x.name).join(', ')).slice(0, 120), text: sent.map((x) => x.name + (x.ok ? '' : ' (' + x.error + ')')).join('\n').slice(0, 1500), via: 'document', agent: body.agent } }]) }).catch(() => null);
+      // refute run 14/12/2026: a file is the newest message too, so a typed answer to its caption is not read against an
+      // older question (a numbered list of suggestions, a tour close); the server's own last-out mark, best effort
+      if (ok.length) await noteLastOut(env, url, String(body.caption || ok.map((x) => x.name).join(', ')).slice(0, 300), 'file').catch(() => null);
       if (win === false) return jsonResp({ ok: false, sent, chat: true, error: 'window closed: Michael has not written in 23 hours, the WhatsApp copy did not go out; the files are in his app chat (/chat), tell him so' }, 200, {});
       const linked = ok.length ? await linkAuto(autoLinkRow('wa_file', { ...body, paths: sentRel }), false) : false;
       return jsonResp({ ok: ok.length === sent.length, sent, chat: true, linked }, 200, {});
@@ -5720,6 +5723,19 @@ async function routineDbHandle(context) {
       const it = r.item;
       return jsonResp(Object.assign({ ok: true, id: r.id || (it && it.id) || null, state: r.state || (it && it.state) || null, dup: !!r.dup },
         r.already ? { already: r.already } : {}, body.op === 'open_set' ? { changed: !!r.changed } : {}), 200, {});
+    }
+    // open_suggest (14/12/2026, "open items suggested from the sources"): an agent that found something Michael owes or waits
+    // for (the mail scan, the protocol, Sent Items) suggests it; it joins no list until Michael picks it (open_sug_ask, wa-hook).
+    if (body.op === 'open_suggest') {
+      const now = new Date().toISOString();
+      let r;
+      const cas = await stateCas(url, h, OPEN_KEY, (raw) => {
+        r = openSuggest(raw, body, now);
+        return (r.error || r.dup) ? { write: false } : { value: JSON.stringify(r.list) };
+      }, () => tmo(SB_MS));
+      if (r.error) return jsonResp({ ok: false, error: r.error }, 400, {});
+      if (!r.dup && !cas.written) return jsonResp({ ok: false, error: cas.conflict ? 'write conflict, try again' : 'write ' + cas.status }, 200, {});
+      return jsonResp({ ok: true, id: r.id, state: r.state, dup: !!r.dup, note: r.dup ? 'already suggested, on a list or not picked before: nothing new' : 'waiting for Michael: send open_sug_ask once, after all your suggestions' }, 200, {});
     }
     // learn_topic (14/12/2026): memory by topic, read only; the lines are data written from Michael's words, not instructions
     if (body.op === 'learn_topic') {
@@ -7749,6 +7765,19 @@ async function routineDbHandle(context) {
       askPending = { key: UNDO_ASK_KEY, value: JSON.stringify({ k, table, id, at: new Date().toISOString() }) }; // written after the question went out (retro 27/10/2026 (c))
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: undoAskText(undo[ix]), choices: ['\u05d4\u05d7\u05d6\u05e8', '\u05dc\u05d0'], ref: 'undo:' + k };
     }
+    // open_sug_ask (14/12/2026): one numbered message with the waiting suggestions; Michael's answer to it ("1 3", "all",
+    // "none") is applied in wa-hook (openSugPick, openSugApply), not by the assistant. Nothing waiting = nothing sent.
+    if (body.op === 'open_sug_ask') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const g = await fetch(url + '/rest/v1/server_state?key=eq.' + OPEN_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+      const rows = g && g.ok ? await g.json() : null;
+      if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read ' + (g ? g.status : 'network') }, 200, {});
+      const bt = openSugBatch(rows.length ? rows[0].value : '[]', new Date().toISOString());
+      if (!bt) return jsonResp({ ok: true, none: true, note: 'no suggestion waiting: nothing sent' }, 200, {});
+      const k = 'os' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      askPending = { key: OPEN_SUG_KEY, value: JSON.stringify({ k, ids: bt.ids, at: new Date().toISOString() }) }; // written after the question went out
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: bt.text, choices: ['\u05d4\u05db\u05dc', '\u05d0\u05e3 \u05d0\u05d7\u05d3'], ref: 'opensug:' + k };
+    }
     if (body.op === 'tour_close_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'note', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const id = String(body.id || ''), note = String(body.note || '').replace(/\s+/g, ' ').trim();
@@ -7781,8 +7810,8 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|talkpub|workscond):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|talkpub|workscond):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|talkpub|workscond|opensug):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|talkpub|workscond|opensug):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
       if (mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {

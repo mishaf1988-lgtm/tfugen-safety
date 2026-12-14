@@ -1,0 +1,126 @@
+// Suggested open items (14/12/2026, Michael in the questionnaire via the main chat: "do it: open items suggested from the
+// sources"): the mail scan, the protocol and Sent Items suggest (open_suggest, state 'sug', on no list); the server sends
+// one numbered message (open_sug_ask); Michael's own answer ("1 3", "all", "none") is applied in wa-hook, never by the
+// assistant (openSet refuses a suggestion). Mocked network, nothing leaves.
+import { openAdd, openSet, openLists, openSuggest, openSugBatch, openSugPick, openSugApply, openSugRefOf, openSugDoneText, OPEN_SUG_SHOW, OPEN_SUG_MAX, OPEN_SUG_GONE } from './_build/_open.mjs';
+import { fastRoute, aboutLine } from './_build/wa-hook.mjs';
+import { onRequest } from './_build/routine-db.mjs';
+let pass = 0, fail = 0;
+const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
+const NOW = '2026-12-14T08:00:00.000Z', NOWMS = Date.parse(NOW), D = (n) => new Date(NOWMS - n * 86400000).toISOString();
+const A = 'mail-triage';
+const S = (raw, b, at) => openSuggest(raw, Object.assign({ agent: A, kind: 'mail' }, b), at || NOW);
+
+// ---- suggest
+const s1 = S('[]', { what: 'לענות לסמדר על מועד ההדרכה', src: 'מייל מסמדר 13/12', ref: 'mail-abc1' });
+check('suggest: state sug, an s- id, want me by default, its first history line', s1.list[0].state === 'sug' && /^s-/.test(s1.id) && s1.list[0].want === 'me' && s1.list[0].hist[0].to === 'sug', s1);
+check('suggest: not on either list, and not counted', openLists(JSON.stringify(s1.list), NOWMS, '2026-12-14').me.length === 0 && openLists(JSON.stringify(s1.list), NOWMS, '2026-12-14').counts.me === 0);
+check('suggest: the same ref again = nothing new', S(JSON.stringify(s1.list), { what: 'טקסט אחר לגמרי', src: 'מייל', ref: 'mail-abc1' }).dup === true);
+check('suggest: a bad kind is refused', !!S('[]', { kind: 'phone', what: 'פריט תקין לגמרי', src: 'מייל' }).error);
+check('suggest: want other without who is refused', !!S('[]', { want: 'other', what: 'הצעת מחיר על גלאים', src: 'מייל' }).error);
+check('suggest: want closed is refused', !!S('[]', { want: 'closed', what: 'פריט תקין לגמרי', src: 'מייל' }).error);
+check('suggest: no source is refused (the openAdd rules hold)', !!S('[]', { what: 'פריט תקין לגמרי' }).error);
+let many = '[]'; for (let i = 0; i < OPEN_SUG_MAX; i++) many = JSON.stringify(S(many, { what: 'הצעה מספר ' + i + ' ארוכה', src: 'מייל' }).list);
+check('suggest: at most ' + OPEN_SUG_MAX + ' waiting for Michael', !!S(many, { what: 'עוד הצעה אחת ארוכה', src: 'מייל' }).error);
+
+// ---- the assistant cannot pick for him
+check('set: a suggestion cannot be moved to a list by open_set', /suggestion/.test(openSet(JSON.stringify(s1.list), { agent: 'routine-wa-assistant', id: s1.id, state: 'me' }, NOW).error || ''));
+check('set: nor by its ref', /suggestion/.test(openSet(JSON.stringify(s1.list), { agent: 'routine-wa-assistant', ref: 'mail-abc1', state: 'other', who: 'x y' }, NOW).error || ''));
+check('add: open_add of the same ref is a new live item, the suggestion is not it', openAdd(JSON.stringify(s1.list), { agent: 'routine-wa-assistant', what: 'לענות לסמדר', src: 'וואטסאפ', ref: 'mail-abc1' }, NOW).dup !== true);
+
+// ---- the numbered message
+let L = '[]';
+for (let i = 0; i < 9; i++) L = JSON.stringify(S(L, { what: 'פריט מוצע מספר ' + i, src: 'מייל ' + i, ref: 'm-' + i }, D(9 - i)).list);
+L = JSON.stringify(S(L, { what: 'להחזיר לחברת הגלאים תשובה', src: 'פריטים שנשלחו 10/12', want: 'other', who: 'חברת הגלאים', kind: 'sent', due: '2026-12-20', ref: 'm-x' }, D(0.5)).list);
+const bt = openSugBatch(L, NOW);
+check('batch: at most ' + OPEN_SUG_SHOW + ', oldest first', bt.ids.length === OPEN_SUG_SHOW && /1\. פריט מוצע מספר 0/.test(bt.text), bt);
+check('batch: no long dash, numbered lines, the way to answer', !/[–—]/.test(bt.text) && /\n7\. /.test(bt.text) && /"הכל"/.test(bt.text) && /"אף אחד"/.test(bt.text));
+const bo = openSugBatch(JSON.stringify(S('[]', { what: 'להחזיר לחברת הגלאים תשובה', src: 'פריטים שנשלחו 10/12', want: 'other', who: 'חברת הגלאים', kind: 'sent', due: '2026-12-20' }).list), NOW);
+check('batch: "waits for" who, the due in DD/MM/YYYY, the kind of source', /מחכה לחברת הגלאים, עד 20\/12\/2026; פריטים שנשלחו: /.test(bo.text), bo.text);
+check('batch: nothing waiting = null', openSugBatch('[]', NOW) === null && openSugBatch('garbage', NOW) === null);
+check('batch: a suggestion older than 14 days is not shown', openSugBatch(JSON.stringify(S('[]', { what: 'הצעה ישנה מאוד כאן', src: 'מייל' }, D(15)).list), NOW) === null);
+
+// ---- his answer
+const P = (t, n) => JSON.stringify(openSugPick(t, n));
+check('pick: "1 3"', P('1 3', 5) === '{"nums":[1,3]}');
+check('pick: "1,3", "1, 3", "3 1 1"', P('1,3', 5) === '{"nums":[1,3]}' && P('1, 3', 5) === '{"nums":[1,3]}' && P('3 1 1', 5) === '{"nums":[1,3]}');
+check('pick: "1 ו-3", "1 ו3", "רק 2", "תרשום 2"', P('1 ו-3', 5) === '{"nums":[1,3]}' && P('1 ו3', 5) === '{"nums":[1,3]}' && P('רק 2', 5) === '{"nums":[2]}' && P('תרשום 2', 5) === '{"nums":[2]}');
+check('pick: "הכל", "כולם", "את הכל."', P('הכל', 5) === '{"all":true}' && P('כולם', 5) === '{"all":true}' && P('את הכל.', 5) === '{"all":true}');
+check('pick: "אף אחד", "לא", "0"', P('אף אחד', 5) === '{"none":true}' && P('לא', 5) === '{"none":true}' && P('0', 5) === '{"none":true}');
+check('pick: a number past the list = null', openSugPick('6', 5) === null && openSugPick('1 9', 3) === null);
+check('pick: a sentence or a question = null (goes to the assistant)', openSugPick('מה זה 3?', 5) === null && openSugPick('תזכיר לי מחר את 1', 5) === null && openSugPick('', 5) === null);
+check('pick: a phone or a date is not a pick', openSugPick('0521234567', 5) === null && openSugPick('14/12', 5) === null);
+
+// ---- apply
+const ids = bt.ids;
+const ap = openSugApply(L, ids, { nums: [1, 3] }, NOW);
+const byId = (l, id) => l.find((x) => x.id === id);
+check('apply: 1 and 3 join "waits for me", Michael in the history', byId(ap.list, ids[0]).state === 'me' && byId(ap.list, ids[2]).state === 'me' && byId(ap.list, ids[0]).hist.slice(-1)[0].by === 'michael', ap.added);
+check('apply: the rest of the batch is "no", and counted', byId(ap.list, ids[1]).state === 'no' && ap.dropped === OPEN_SUG_SHOW - 2 && ap.added.length === 2);
+check('apply: what was not in the batch still waits', ap.list.filter((x) => x.state === 'sug').length === 3);
+check('apply: the picked ones are now on the list', openLists(JSON.stringify(ap.list), NOWMS, '2026-12-14').counts.me === 2);
+check('apply: a second answer to the same batch changes nothing', openSugApply(JSON.stringify(ap.list), ids, { all: true }, NOW).skipped === OPEN_SUG_SHOW);
+check('apply: a "no" ref is not suggested again', S(JSON.stringify(ap.list), { what: 'שוב אותו מייל', src: 'מייל', ref: byId(ap.list, ids[1]).ref }).dup === true);
+const oth = S('[]', { what: 'להחזיר לחברת הגלאים תשובה', src: 'פריטים שנשלחו', want: 'other', who: 'חברת הגלאים', kind: 'sent' });
+check('apply: want other goes to "waits for another"', openSugApply(JSON.stringify(oth.list), [oth.id], { all: true }, NOW).list[0].state === 'other');
+const live = openAdd(JSON.stringify(oth.list), { agent: 'routine-wa-assistant', what: 'להחזיר לחברת הגלאים תשובה', src: 'וואטסאפ', state: 'other', who: 'חברת הגלאים' }, NOW);
+const tw = openSugApply(JSON.stringify(live.list), [oth.id], { all: true }, NOW);
+check('apply: already live with the same text = no second copy', tw.added.length === 0 && tw.list.filter((x) => x.state === 'other').length === 1, tw);
+check('done text: names what was added, says the rest is not suggested again', /נרשם ברשימת הפתוחים: פריט מוצע מספר 0; פריט מוצע מספר 2\./.test(openSugDoneText(ap)) && /לא יוצע שוב/.test(openSugDoneText(ap)));
+check('done text: none picked', /שום דבר לא נרשם/.test(openSugDoneText({ added: [], dropped: 3 })));
+
+// ---- which message he answers
+check('ref: from the newest message the server sent', openSugRefOf('', { ref: 'opensug:osabc123' }) === 'osabc123');
+check('ref: from a reply to it', openSugRefOf(aboutLine({ event_type: 'wa_out', ts: NOW, payload: { title: 'מצאתי', ref: 'opensug:osabc123' } }), null) === 'osabc123');
+check('ref: a reply to another message wins over prev', openSugRefOf(aboutLine({ event_type: 'wa_out', ts: NOW, payload: { title: 'x', ref: 'tourclose:th-1' } }), { ref: 'opensug:osabc123' }) === null);
+check('ref: no ref = null', openSugRefOf('', { ref: 'brief' }) === null && openSugRefOf('', null) === null);
+
+// ---- the fast lane routes it, only after the numbered message
+const prev = { ref: 'opensug:osabc123', text: bt.text, at: NOW };
+check('route: "1 3" right after the message', JSON.stringify(fastRoute({ text: '1 3' }, '', prev)) === JSON.stringify({ kind: 'open_sug', id: 'osabc123', text: '1 3' }));
+check('route: a tap on "הכל"', fastRoute({ text: 'הכל', choice: 1, tapped: bt.text }, '', prev).kind === 'open_sug');
+check('route: a tap on "לא" of an older question (/chat, no about) is not a pick', (fastRoute({ text: 'לא', choice: 2, tapped: 'האם לשלוח את הזימון לפגישה מחר?' }, '', prev) || {}).kind !== 'open_sug');
+check('route: a tap with no tapped text is not a pick', (fastRoute({ text: 'הכל', choice: 1 }, '', prev) || {}).kind !== 'open_sug');
+check('route: a forwarded "לא" is not a pick', (fastRoute({ text: 'לא', forwarded: true }, '', prev) || {}).kind !== 'open_sug');
+check('route: a photo captioned "1" is not a pick', (fastRoute({ type: 'image', text: '1', media: { id: '123456' } }, '', prev) || {}).kind !== 'open_sug');
+check('route: a quote of another message whose row was not found is not a pick', (fastRoute({ text: '2', context: 'wamid.OTHER' }, '', prev) || {}).kind !== 'open_sug');
+check('pick: "1-3" is not read as 1 and 3 (goes to the assistant)', openSugPick('1-3', 7) === null && openSugPick('2-5', 7) === null);
+check('suggest: a number inside the text is removed too', S('[]', { what: 'לבדוק את X 2. לשלם לספק', src: 'מייל 3. משהו' }).list[0].what === 'לבדוק את X לשלם לספק');
+check('suggest: a number at the start of the text is removed', S('[]', { what: '2. לשלוח את הטופס לאילנה', src: 'מייל' }).list[0].what === 'לשלוח את הטופס לאילנה');
+check('route: "1 3" after another message is not a pick', (fastRoute({ text: '1 3' }, '', { ref: 'brief', text: 'x', at: NOW }) || {}).kind !== 'open_sug');
+check('route: a sentence after the message goes to the assistant', (fastRoute({ text: 'מה זה הפריט השלישי?' }, '', prev) || {}).kind !== 'open_sug');
+
+// ---- routine-db, with a server_state in memory
+const ENV = { ROUTINE_KEY: 'k-123', SUPABASE_SERVICE_ROLE_KEY: 'srv', SUPABASE_URL: 'https://sb.test' };
+const store = {};
+globalThis.fetch = async (u, init) => {
+  const url = String(u), m = (init && init.method) || 'GET', json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
+  if (url.includes('/rest/v1/server_state')) {
+    const k = decodeURIComponent((url.match(/key=eq\.([^&]*)/) || [])[1] || '');
+    if (m === 'GET') return json(store[k] ? [{ key: k, value: store[k].value, updated_at: store[k].updated_at }] : []);
+    const b = JSON.parse(init.body || '{}'), row = Array.isArray(b) ? b[0] : b, key = k || row.key;
+    store[key] = { value: row.value, updated_at: row.updated_at || NOW };
+    return json([{ key }], m === 'POST' ? 201 : 200);
+  }
+  return json([], 200);
+};
+const call = async (body) => { const r = await onRequest({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-123', 'content-type': 'application/json' }, body: JSON.stringify(body) }), env: ENV }); return { s: r.status, j: await r.json().catch(() => null) }; };
+const n0 = await call({ op: 'open_sug_ask', agent: A });
+check('op open_sug_ask: nothing waiting = nothing sent', n0.j && n0.j.ok === true && n0.j.none === true, n0);
+const c1 = await call({ op: 'open_suggest', agent: A, kind: 'protocol', what: 'לשלוח לצחי את סיכום הישיבה', src: 'פרוטוקול ועדת בטיחות 11/12' });
+check('op open_suggest: written as sug', c1.j && c1.j.ok && /^s-/.test(c1.j.id) && JSON.parse(store.open_items.value)[0].state === 'sug', c1);
+check('op open_list: the suggestion is on no list', (await call({ op: 'open_list', agent: A })).j.me.length === 0);
+const c2 = await call({ op: 'open_set', agent: 'routine-wa-assistant', id: c1.j.id, state: 'me' });
+check('op open_set on a suggestion = 400', c2.s === 400, c2);
+const c3 = await call({ op: 'open_sug_ask', agent: A, ids: ['x'] });
+check('op open_sug_ask: no other field (ids are chosen by the server)', c3.s === 400 && /not allowed/.test(c3.j.error), c3);
+const c4 = await call({ op: 'open_sug_ask', agent: A });
+check('op open_sug_ask: WhatsApp not configured here = not sent, no pending batch kept', c4.j && c4.j.ok === false && !store.open_sug_ask, c4);
+const c5 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'ענה 1 כדי לאשר', ref: 'opensug:osabc123' });
+check('op wa_me: the assistant cannot send its own message with an opensug: ref (reserved)', c5.s === 400 && /reserved/.test(c5.j.error), c5);
+const c6 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'ענה 1 | ref opensug:osabc123 | x' });
+check('op wa_me: nor with the ref inside the text', c6.s === 400 && /reserved/.test(c6.j.error), c6);
+check('gone text has no long dash', !/[–—]/.test(OPEN_SUG_GONE));
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);
