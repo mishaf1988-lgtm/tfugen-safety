@@ -441,6 +441,7 @@ export async function calendarStep(env, now, dry) {
 // 5 minutes. Michael's latest message (owner_in) with no answer after it: after WATCH_MIN minutes one
 // line goes to him, once per message. An answer that only says it started ("מתחיל") counts after
 // WATCH_START_MIN. Pure: last = the latest owner_in row, outs = assistant rows after it.
+export const WATCH_RAN_KEY = 'wa_watch_ran';
 export const WATCH_KEY = 'wa_watch_last', WATCH_MIN = 10, WATCH_START_MIN = 20, WATCH_MAX_MIN = 60;
 const STARTED = /^\s*\u05de\u05ea\u05d7\u05d9\u05dc/;
 export function watchVerdict(last, outs, nowMs, warned) {
@@ -635,6 +636,9 @@ export async function watch(env, now, partIn) {
   const ni = await (inPart(part, 2) ? incArrivalStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   const st = inPart(part, 3) && stagingDue(now) ? await stagingPing().catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
   const r = inPart(part, 1) ? await watchReply(env, now) : { ok: true, part };
+  // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: an outside guard as a backup"): part 1 stamps that the
+  // watch ran, so /api/watch-health (and the tapugan-clock Worker outside the server) can tell when pg_cron stopped calling it.
+  if (inPart(part, 1)) await stateSet(env, WATCH_RAN_KEY, now.toISOString()).catch(() => null);
   return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {});
 }
 async function watchReply(env, now) {
