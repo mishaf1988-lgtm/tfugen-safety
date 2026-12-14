@@ -601,9 +601,10 @@ export function fastRoute(m, about, prev) {
   if (mid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_move', id: mid, yes }; }
   // 14/12/2026 ("open items suggested from the sources"): an answer to the numbered message (routine-db open_sug_ask),
   // "1 3" / "all" / "none", a reply to it or right after it; a tap counts only on that very message (security review
-  // 14/12/2026: a "no" tapped on an older question must not drop the batch). Applied here: the assistant cannot pick for him.
+  // 14/12/2026: a "no" tapped on an older question must not drop the batch). Never a forwarded message, a caption of a
+  // photo or file, or a quote of another message whose row was not found (refute run 14/12/2026). Applied here, in the server.
   const osid = openSugRefOf(about, prev);
-  if (osid && (about || m.choice === undefined || m.choice === null || tapIsPrev(m, prev)) && openSugPick(raw, OPEN_SUG_SHOW)) return { kind: 'open_sug', id: osid, text: raw };
+  if (osid && !m.forwarded && !m.media && (about || (!m.context && (m.choice === undefined || m.choice === null)) || tapIsPrev(m, prev)) && openSugPick(raw, OPEN_SUG_SHOW)) return { kind: 'open_sug', id: osid, text: raw };
   // 16/11/2026 (contractor link stage 2, _ctrok.js): an answer to "approve the contractor?" counts only as a tap on that
   // very question or a reply to it, like a delete; the reason after "no" is any text right after the reason question.
   const ca = ctrRefOf('ctra', about, prev);

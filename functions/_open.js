@@ -125,7 +125,9 @@ export function openSuggest(raw, b, nowIso) {
   const t = openAdd('[]', Object.assign({}, b, { state: want }), nowIso);
   if (t.error) return t;
   const e = t.list[0], list = parse(raw);
-  e.what = e.what.replace(/^\s*\d{1,2}[.)]\s*/, ''); // a number at the start would read as one of the numbered lines
+  // a number at the start or inside ("... 2. pay the supplier") would read as one of the numbered lines (refute run 14/12/2026)
+  const unnum = (t) => String(t || '').replace(/^\s*\d{1,2}[.)]\s*/, '').replace(/(\s)\d{1,2}[.)](?=\s)/g, '$1').replace(/\s+/g, ' ').trim();
+  e.what = unnum(e.what); e.src = unnum(e.src); if (e.who) e.who = unnum(e.who);
   if (e.what.length < 5) return { error: 'what: the item in one sentence, 5-160 characters' };
   const same = list.find((x) => x && (e.ref ? x.ref === e.ref : ((OPEN_LIVE.indexOf(x.state) >= 0 || x.state === 'sug') && x.what === e.what)));
   if (same) return { list, id: same.id, dup: true, state: same.state };
@@ -164,7 +166,7 @@ export function openSugPick(text, size) {
   if (!w || w.length > 40) return null;
   if (/^(\u05d0\u05ea )?(\u05d4\u05db\u05dc|\u05d4\u05db\u05d5\u05dc|\u05db\u05d5\u05dc\u05dd|\u05db\u05dc \u05d4(\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd|\u05de\u05e1\u05e4\u05e8\u05d9\u05dd))$/.test(w)) return { all: true };
   if (/^(\u05d0\u05e3 \u05d0\u05d7\u05d3|\u05d0\u05e3 \u05dc\u05d0 \u05d0\u05d7\u05d3|\u05db\u05dc\u05d5\u05dd|\u05dc\u05d0|\u05dc\u05d0 \u05ea\u05d5\u05d3\u05d4|0|\u05e9\u05d5\u05dd \u05d3\u05d1\u05e8)$/.test(w)) return { none: true };
-  const m = /^(\u05e8\u05e7 |\u05dc\u05e8\u05e9\u05d5\u05dd |\u05ea\u05e8\u05e9\u05d5\u05dd )?([1-9](?: ?(?:\u05d5-?|-)? ?[1-9])*)$/.exec(w.replace(/([1-9])\s*-?\s*\u05d5\s*-?\s*(?=[1-9])/g, '$1 ').replace(/\s+/g, ' ').trim());
+  const m = /^(\u05e8\u05e7 |\u05dc\u05e8\u05e9\u05d5\u05dd |\u05ea\u05e8\u05e9\u05d5\u05dd )?([1-9](?: ?[1-9])*)$/.exec(w.replace(/([1-9])\s*-?\s*\u05d5\s*-?\s*(?=[1-9])/g, '$1 ').replace(/\s+/g, ' ').trim());
   if (!m) return null;
   const nums = m[2].split(/[^1-9]+/).filter(Boolean).map(Number);
   if (!nums.length || nums.some((n) => n < 1 || n > (size || OPEN_SUG_SHOW))) return null;

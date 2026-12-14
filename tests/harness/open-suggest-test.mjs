@@ -81,6 +81,11 @@ check('route: "1 3" right after the message', JSON.stringify(fastRoute({ text: '
 check('route: a tap on "הכל"', fastRoute({ text: 'הכל', choice: 1, tapped: bt.text }, '', prev).kind === 'open_sug');
 check('route: a tap on "לא" of an older question (/chat, no about) is not a pick', (fastRoute({ text: 'לא', choice: 2, tapped: 'האם לשלוח את הזימון לפגישה מחר?' }, '', prev) || {}).kind !== 'open_sug');
 check('route: a tap with no tapped text is not a pick', (fastRoute({ text: 'הכל', choice: 1 }, '', prev) || {}).kind !== 'open_sug');
+check('route: a forwarded "לא" is not a pick', (fastRoute({ text: 'לא', forwarded: true }, '', prev) || {}).kind !== 'open_sug');
+check('route: a photo captioned "1" is not a pick', (fastRoute({ type: 'image', text: '1', media: { id: '123456' } }, '', prev) || {}).kind !== 'open_sug');
+check('route: a quote of another message whose row was not found is not a pick', (fastRoute({ text: '2', context: 'wamid.OTHER' }, '', prev) || {}).kind !== 'open_sug');
+check('pick: "1-3" is not read as 1 and 3 (goes to the assistant)', openSugPick('1-3', 7) === null && openSugPick('2-5', 7) === null);
+check('suggest: a number inside the text is removed too', S('[]', { what: 'לבדוק את X 2. לשלם לספק', src: 'מייל 3. משהו' }).list[0].what === 'לבדוק את X לשלם לספק');
 check('suggest: a number at the start of the text is removed', S('[]', { what: '2. לשלוח את הטופס לאילנה', src: 'מייל' }).list[0].what === 'לשלוח את הטופס לאילנה');
 check('route: "1 3" after another message is not a pick', (fastRoute({ text: '1 3' }, '', { ref: 'brief', text: 'x', at: NOW }) || {}).kind !== 'open_sug');
 check('route: a sentence after the message goes to the assistant', (fastRoute({ text: 'מה זה הפריט השלישי?' }, '', prev) || {}).kind !== 'open_sug');

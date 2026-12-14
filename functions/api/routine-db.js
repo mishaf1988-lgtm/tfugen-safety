@@ -5144,6 +5144,9 @@ async function routineDbHandle(context) {
         body: JSON.stringify([{ id: 'wd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(),
           event_type: 'assistant', channel: ok.length ? 'whatsapp' : 'whatsapp_error',
           payload: { title: ('[' + ok.length + '/' + sent.length + ' files] ' + sent.map((x) => x.name).join(', ')).slice(0, 120), text: sent.map((x) => x.name + (x.ok ? '' : ' (' + x.error + ')')).join('\n').slice(0, 1500), via: 'document', agent: body.agent } }]) }).catch(() => null);
+      // refute run 14/12/2026: a file is the newest message too, so a typed answer to its caption is not read against an
+      // older question (a numbered list of suggestions, a tour close); the server's own last-out mark, best effort
+      if (ok.length) await noteLastOut(env, url, String(body.caption || ok.map((x) => x.name).join(', ')).slice(0, 300), 'file').catch(() => null);
       if (win === false) return jsonResp({ ok: false, sent, chat: true, error: 'window closed: Michael has not written in 23 hours, the WhatsApp copy did not go out; the files are in his app chat (/chat), tell him so' }, 200, {});
       const linked = ok.length ? await linkAuto(autoLinkRow('wa_file', { ...body, paths: sentRel }), false) : false;
       return jsonResp({ ok: ok.length === sent.length, sent, chat: true, linked }, 200, {});
