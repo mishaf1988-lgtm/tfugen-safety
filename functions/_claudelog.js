@@ -166,3 +166,27 @@ export function queuePending(raw, seen) {
   const take = all.slice(0, LOG_RUN_MAX);
   return { rows: take.map((x) => x.row), last: take.length ? take[take.length - 1].id : seen || '', more: all.length - take.length };
 }
+
+// 14/12/2026 (Michael through the main chat: "a daily action log"): the writes of one day, read back from the same queue.
+// row[0] is the Israel time "DD/MM/YYYY HH:MM", so the day is matched on it. The queue keeps LOG_Q_MAX lines only: when it
+// is full and its oldest line is from that day or later, lines of that day may have dropped, so `partial` says "at least".
+export function logDay(raw, dayIso) {
+  const m = String(dayIso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return { n: 0, rows: [], partial: false };
+  const dmy = m[3] + '/' + m[2] + '/' + m[1];
+  const q = parse(raw).filter((x) => x && x.id && Array.isArray(x.row)).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const rows = q.filter((x) => String(x.row[0] || '').substring(0, 10) === dmy).map((x) => x.row);
+  const key = (s) => { const d = String(s || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/); return d ? d[3] + '-' + d[2] + '-' + d[1] : ''; };
+  const partial = q.length >= LOG_Q_MAX && !!rows.length && key(q[0].row[0]) >= dayIso.substring(0, 10);
+  return { n: rows.length, rows, partial };
+}
+// The morning line: how many writes yesterday, and the word that brings the list. Nothing written = no line.
+export function logBriefLine(d) {
+  if (!d || !Number.isInteger(d.n) || d.n < 1) return '';
+  return '\u05e4\u05e2\u05d5\u05dc\u05d5\u05ea \u05db\u05ea\u05d9\u05d1\u05d4 \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8 \u05d5\u05d4\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05d0\u05ea\u05de\u05d5\u05dc: ' + (d.partial ? '\u05dc\u05e4\u05d7\u05d5\u05ea ' : '') + d.n
+    + '. \u05dc\u05e4\u05d9\u05e8\u05d5\u05d8 \u05db\u05ea\u05d1\u05d5 "\u05d9\u05d5\u05de\u05df".';
+}
+// The numbered list the assistant sends for the word "log": time, who, what, details, outcome.
+export function logList(rows, max) {
+  return (rows || []).slice(0, max || 30).map((r, i) => ({ i: i + 1, at: String(r[0] || '').substring(11, 16), who: short(r[1], 60), what: short(r[2], 80), details: short(r[3], 160), outcome: short(r[4], 60) }));
+}
