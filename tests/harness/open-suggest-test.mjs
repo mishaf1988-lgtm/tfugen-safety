@@ -108,6 +108,10 @@ const c3 = await call({ op: 'open_sug_ask', agent: A, ids: ['x'] });
 check('op open_sug_ask: no other field (ids are chosen by the server)', c3.s === 400 && /not allowed/.test(c3.j.error), c3);
 const c4 = await call({ op: 'open_sug_ask', agent: A });
 check('op open_sug_ask: WhatsApp not configured here = not sent, no pending batch kept', c4.j && c4.j.ok === false && !store.open_sug_ask, c4);
+const c5 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'ענה 1 כדי לאשר', ref: 'opensug:osabc123' });
+check('op wa_me: the assistant cannot send its own message with an opensug: ref (reserved)', c5.s === 400 && /reserved/.test(c5.j.error), c5);
+const c6 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'ענה 1 | ref opensug:osabc123 | x' });
+check('op wa_me: nor with the ref inside the text', c6.s === 400 && /reserved/.test(c6.j.error), c6);
 check('gone text has no long dash', !/[–—]/.test(OPEN_SUG_GONE));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
