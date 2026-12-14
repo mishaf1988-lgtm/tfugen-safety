@@ -19,6 +19,7 @@
 //   body {watch: true}  the watchdog for a stuck run, every 5 minutes (watchVerdict)
 // The same run writes calendar requests for upcoming expiries (calendarStep, below).
 import { meetPrepare } from '../_meet.js';
+import { OPEN_KEY, openLists } from '../_open.js';
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, tmo, SITE, secretOk } from '../_shared.js';
 import { ownerWa, sendToOwner, ownerWindowOpen, noteLastOut, stripInternalIds, WEEKEND_KEY, WEEKEND_LAST_KEY, weekendList, PROMISE_KEY, promiseDue, promiseRemindText, promiseToCheck, promiseRetryCand, promiseRunAlive, promiseRetrySet, eveningAdd, isoWeekAdd, promiseCheckDue, promiseCheckFireText, assistantFire, assistantFireNow } from '../_wa.js';
 import { odConfigured, accessToken, putFile, sendMailTo } from '../_onedrive.js';
@@ -175,7 +176,17 @@ export function overdueSummary(hazards, tasks, today) {
   return { h: h.length, t: t.length, oldest };
 }
 export const overdueLine = (o) => o && (o.h || o.t) ? '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: ' + o.h + ' \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, ' + o.t + ' \u05de\u05e9\u05d9\u05de\u05d5\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.' : '';
-export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent) {
+// 14/12/2026 (Fable report, the main chat: a completion of what Michael approved; method.md 9 "an item that went quiet and
+// matters now: raise it with a draft to push"): "waiting for another" items (_open.js) that did not move for 7 days, up to 3,
+// numbered, in one line; "<n> \u05d1\u05e6\u05e2" makes the assistant prepare a DRAFT to push (never a send, CLAUDE.md rule 9). Pure.
+export function staleLine(list) {
+  const st = (list || []).filter((x) => x && x.stale && x.what).slice(0, 3);
+  if (!st.length) return '';
+  const dm = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] : ''; };
+  return '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d7\u05e8 \u05de\u05e2\u05dc 7 \u05d9\u05de\u05d9\u05dd: ' + st.map((x, i) => (i + 1) + '. ' + clip(x.what, 60) + (x.who ? ' (' + clip(x.who, 30) + (dm(x.since) ? ', \u05de-' + dm(x.since) : '') + ')' : '')).join('; ')
+    + '. \u05d8\u05d9\u05d5\u05d8\u05ea \u05d3\u05d7\u05d9\u05e4\u05d4? \u05e2\u05e0\u05d4 "<\u05de\u05e1\u05e4\u05e8> \u05d1\u05e6\u05e2".';
+}
+export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale) {
   contra = urgent ? [] : (contra || []);
   const contraLine = contra.length ? '\u05e9\u05d5\u05e8\u05d4 \u05e1\u05d5\u05ea\u05e8\u05ea \u05d1\u05de\u05e1\u05d3 (\u05d4\u05de\u05e6\u05d1 \u05ea\u05e7\u05d9\u05df \u05d5\u05d4\u05d4\u05e2\u05e8\u05d4 \u05d0\u05d5\u05de\u05e8\u05ea \u05e9\u05e0\u05e4\u05e1\u05dc): ' + contra.slice(0, 3).map((n) => clip(n, 40)).join('; ') + (contra.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (contra.length - 3) : '') + '. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d5\u05dc\u05ea\u05e7\u05df.' : '';
   waiting = waiting || []; disq = disq || [];
@@ -183,6 +194,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   const disqLine = disq.length ? '\u05e4\u05e1\u05d5\u05dc, \u05de\u05d7\u05db\u05d4 \u05dc\u05d4\u05d7\u05dc\u05e4\u05d4: ' + disq.slice(0, 3).map((x) => clip(x.n, 40)).join('; ') + (disq.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (disq.length - 3) : '') + '.' : '';
   if (urgent) { notes = []; weather = null; devDone = null; learnOpen = null; }
   const quietLine = urgent ? '' : silentLine(silent);
+  const staleL = urgent ? '' : staleLine(stale);
   const wx = weatherLine(weather, today);
   failed = failed.map(agentName);
   // A worker's note goes out as written, so an internal id is cut out here (21/10/2026, hasInternalId).
@@ -207,6 +219,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
     if (contraLine) parts.push(contraLine);
     if (failed.length) parts.push('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc: ' + failed.slice(0, 5).join(', ') + '.');
     if (quietLine) parts.push(quietLine);
+    if (staleL) parts.push(staleL);
     if (wx && parts.length === 1) parts.push('\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.');
     const body = parts.length ? parts.join(SEP) : '\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.';
     return dev ? body.slice(0, MAX_CHARS - dev.length - SEP.length) + SEP + dev : body.slice(0, MAX_CHARS);
@@ -227,6 +240,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   }
   if (failed.length) lines.push('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc \u05d1-24 \u05d4\u05e9\u05e2\u05d5\u05ea \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d5\u05ea: ' + failed.slice(0, 5).join(', ') + '.');
   if (quietLine) lines.push(quietLine);
+  if (staleL) lines.push(staleL);
   if (urgent && !lines.length) return '\u05d0\u05d9\u05df \u05e2\u05db\u05e9\u05d9\u05d5 \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05d3\u05d7\u05d5\u05e3.';
   if (urgent) return ['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3:'].concat(lines).join('\n').slice(0, MAX_CHARS);
   if (!lines.length) return '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1, \u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.' + (dev ? '\n' + dev : '');
@@ -336,7 +350,9 @@ export async function gather(env, now) {
   } catch (e) { overdue = null; }
   let silent = [];
   try { silent = silentAgents(log, now); } catch (e) { silent = []; }
-  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue };
+  let stale = [];
+  try { stale = openLists((await stateGet(env, OPEN_KEY)) || '[]', now.getTime(), today).other.filter((x) => x.stale); } catch (e) { stale = []; }
+  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale };
 }
 // Pure: requests in dev_inbox closed (done_at) on the Israel day before today. A Sunday counts Saturday only.
 export function devClosedYesterday(list, today) {
@@ -899,7 +915,7 @@ export async function run(env, now, body) {
   const open = await ownerWindowOpen(env, sbFrom(env), now.getTime());
   // 06/11/2026 (weekend quiet, _wa.js weekendHold): what was kept on Friday and Saturday comes with this update
   const wk = await weekendStep(env);
-  const brief = buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent);
+  const brief = buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale);
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total };
