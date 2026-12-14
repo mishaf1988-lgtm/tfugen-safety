@@ -80,6 +80,7 @@ cp ../../functions/_aigw.js _build/_aigw.mjs; sed -i -e "s#'\.\./_aigw\.js'#'./_
 cp ../../functions/_today.js _build/_today.mjs; sed -i -e "s#'\.\./_today\.js'#'./_today.mjs'#" -e "s#'\./_today\.js'#'./_today.mjs'#" _build/*.mjs; sed -i "s#'./_wa.js'#'./_wa.mjs'#" _build/_today.mjs  # the today tab's lines (06/12/2026)
 cp ../../functions/_calclash.js _build/_calclash.mjs; sed -i -e "s#'\.\./_calclash\.js'#'./_calclash.mjs'#" _build/*.mjs  # calendar clashes (14/12/2026)
 cp ../../functions/_open.js _build/_open.mjs; sed -i -e "s#'\.\./_open\.js'#'./_open.mjs'#" -e "s#'\./_open\.js'#'./_open.mjs'#" _build/*.mjs; sed -i "s#'./_wa.js'#'./_wa.mjs'#" _build/_open.mjs  # Michael's two open lists (14/12/2026)
+cp ../../functions/_learncheck.js _build/_learncheck.mjs; sed -i -e "s#'\.\./_learncheck\.js'#'./_learncheck.mjs'#" -e "s#'\./_open\.js'#'./_open.mjs'#" _build/*.mjs  # "did I understand right?" once a week (14/12/2026)
 cp ../../functions/_site.js _build/_site.mjs; cp ../../functions/_site.js _build/_site.js  # also for tests that copy _shared.js into _build themselves
 # /chat (24/10/2026): the page itself, at the root of functions/
 sed "s#'./api/talk.js'#'./talk.mjs'#" ../../functions/chat.js > _build/chat-page.mjs

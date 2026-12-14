@@ -21,6 +21,7 @@ import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
 import { worksCondApprove } from './works.js';
+import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
 import { OPEN_KEY, OPEN_SUG_KEY, OPEN_SUG_MS, OPEN_SUG_SHOW, OPEN_SUG_GONE, openSugRefOf, openSugPick, openSugApply, openSugDoneText } from '../_open.js';
 import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, tourRefOf, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
@@ -605,6 +606,9 @@ export function fastRoute(m, about, prev) {
   // photo or file, or a quote of another message whose row was not found (refute run 14/12/2026). Applied here, in the server.
   const osid = openSugRefOf(about, prev);
   if (osid && !m.forwarded && !m.media && (about || (!m.context && (m.choice === undefined || m.choice === null)) || tapIsPrev(m, prev)) && openSugPick(raw, OPEN_SUG_SHOW)) return { kind: 'open_sug', id: osid, text: raw };
+  // 14/12/2026: an answer to "did I understand right?" (routine-db learn_check_ask), the same rule as the open items above
+  const lcid = learnCheckRefOf(about, prev);
+  if (lcid && !m.forwarded && !m.media && (about || (!m.context && (m.choice === undefined || m.choice === null)) || tapIsPrev(m, prev)) && learnCheckPick(raw, LC_SHOW)) return { kind: 'learn_check', id: lcid, text: raw };
   // 16/11/2026 (contractor link stage 2, _ctrok.js): an answer to "approve the contractor?" counts only as a tap on that
   // very question or a reply to it, like a delete; the reason after "no" is any text right after the reason question.
   const ca = ctrRefOf('ctra', about, prev);
@@ -738,6 +742,23 @@ async function fastOpenSug(env, r) {
   if (!out || ((out.added.length || out.dropped) && !(w && w.written))) return null;
   await sbJson(env, 'server_state?key=eq.' + OPEN_SUG_KEY, { method: 'DELETE' });
   return openSugDoneText(out);
+}
+// 14/12/2026: Michael's answer to "did I understand right?". The batch stays stored (marked answered), so the weekly
+// limit still counts from when it was asked.
+async function fastLearnCheck(env, r) {
+  const rows = await sbJson(env, 'server_state?key=eq.' + LC_KEY + '&select=value');
+  let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
+  if (!st || st.done || st.k !== r.id || !Array.isArray(st.ids) || !st.ids.length || Date.now() - Date.parse(st.at) > LC_MS) return LC_GONE;
+  const pick = learnCheckPick(r.text, st.ids.length);
+  if (!pick) return OPEN_SUG_RANGE(st.ids.length);
+  let out = null;
+  const w = await stateCasEnv(env, LEARN_KEY, (raw) => {
+    out = learnCheckApply(raw === undefined ? '[]' : raw, st.ids, pick, new Date().toISOString());
+    return out.right.length || out.wrong ? { value: JSON.stringify(out.list) } : { write: false };
+  });
+  if (!out || ((out.right.length || out.wrong) && !(w && w.written))) return null;
+  await stateCasEnv(env, LC_KEY, () => ({ value: JSON.stringify(Object.assign({}, st, { done: new Date().toISOString() })) }));
+  return learnCheckDoneText(out);
 }
 async function fastCalInvite(env, r) {
   const rows = await sbJson(env, 'server_state?key=eq.' + CAL_INVITE_ASK_KEY + '&select=value');
@@ -1212,6 +1233,7 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'tour_close') { ans = await fastTourClose(env, fr0); ref = 'tourclose-done'; }
     else if (fr0.kind === 'cal_invite') { ans = await fastCalInvite(env, fr0); ref = 'calinvite-done'; }
     else if (fr0.kind === 'cal_move') { ans = await fastCalMove(env, fr0); ref = 'calmove-done'; }
+    else if (fr0.kind === 'learn_check') { ans = await fastLearnCheck(env, fr0); ref = 'learnchk-done'; }
     else if (fr0.kind === 'open_sug') { ans = await fastOpenSug(env, fr0); ref = 'opensug-done'; }
     else if (fr0.kind === 'talk_pub') { ans = await fastTalkPub(env, fr0); ref = 'talkpub-done'; }
     else if (fr0.kind === 'works_cond') { ans = await fastWorksCond(env, fr0); ref = 'workscond-done'; }
