@@ -268,6 +268,7 @@ import { mailIdShape } from '../_mailid.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
 import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY } from '../_open.js';
+import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow } from '../_claudelog.js';
 import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
@@ -7778,6 +7779,23 @@ async function routineDbHandle(context) {
       askPending = { key: OPEN_SUG_KEY, value: JSON.stringify({ k, ids: bt.ids, at: new Date().toISOString() }) }; // written after the question went out
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: bt.text, choices: ['\u05d4\u05db\u05dc', '\u05d0\u05e3 \u05d0\u05d7\u05d3'], ref: 'opensug:' + k };
     }
+    // learn_check_ask (14/12/2026, "did I understand right?" once a week): after the Thursday weekly summary, up to 3 open
+    // inferred notebook lines, numbered; Michael's answer is applied in wa-hook (_learncheck.js), not by the assistant.
+    // At most once in 6 days; nothing inferred and open = nothing sent.
+    if (body.op === 'learn_check_ask') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const g = await fetch(url + '/rest/v1/server_state?key=in.(' + LC_KEY + ',' + LEARN_KEY + ')&select=key,value', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+      const rows = g && g.ok ? await g.json() : null;
+      if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read ' + (g ? g.status : 'network') }, 200, {});
+      const val = (k) => { const r = rows.find((x) => x && x.key === k); return r ? r.value : null; };
+      let last = null; try { last = JSON.parse(val(LC_KEY) || 'null'); } catch (x) { last = null; }
+      if (!learnCheckDue(last, Date.now())) return jsonResp({ ok: true, skip: true, note: 'asked in the last 6 days: not again this week' }, 200, {});
+      const bt = learnCheckBatch(val(LEARN_KEY) || '[]', new Date().toISOString());
+      if (!bt) return jsonResp({ ok: true, none: true, note: 'no open inferred line: nothing sent' }, 200, {});
+      const k = 'lc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      askPending = { key: LC_KEY, value: JSON.stringify({ k, ids: bt.ids, at: new Date().toISOString() }) }; // written after the question went out
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: bt.text, choices: ['\u05d4\u05db\u05dc', '\u05d0\u05e3 \u05d0\u05d7\u05d3'], ref: 'learnchk:' + k };
+    }
     if (body.op === 'tour_close_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'note', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const id = String(body.id || ''), note = String(body.note || '').replace(/\s+/g, ' ').trim();
@@ -7810,8 +7828,8 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|talkpub|workscond|opensug):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|talkpub|workscond|opensug):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|talkpub|workscond|opensug|learnchk):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|talkpub|workscond|opensug|learnchk):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
       if (mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {

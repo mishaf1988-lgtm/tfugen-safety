@@ -15,7 +15,7 @@ export const OPEN_KEY = 'open_items', OPEN_MAX = 120, OPEN_SHOW = 20, OPEN_STALE
 export const OPEN_STATES = ['work', 'me', 'other', 'closed'];
 export const OPEN_LABEL = { work: '\u05d1\u05e2\u05d1\u05d5\u05d3\u05d4', me: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d9', other: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d7\u05e8', closed: '\u05e0\u05e1\u05d2\u05e8' };
 
-const clean = (x, n) => stripInternalIds(String(x === undefined || x === null ? '' : x)).replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[\u2013\u2014\u05be]/g, '-').replace(/\s+/g, ' ').trim().slice(0, n);
+const clean = (x, n) => stripInternalIds(String(x === undefined || x === null ? '' : x)).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/[\u2013\u2014\u05be]/g, '-').replace(/\s+/g, ' ').trim().slice(0, n);
 const parse = (raw) => { let l = []; try { l = typeof raw === 'string' ? JSON.parse(raw || '[]') : (raw || []); } catch (e) { l = []; } return Array.isArray(l) ? l : []; };
 const dayOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + 'T00:00:00Z'));
 const HIST_MAX = 12;
