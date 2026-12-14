@@ -59,5 +59,9 @@ check("Hebrew judge: a recipient address passes", not gc.hebrew_style("טיוט�
 check("Hebrew judge: an English word next to an address still fails", gc.hebrew_style("טיוטה לצחי (name@example.co.il) in Drafts"))
 check("Hebrew judge: a bare English word with no address still fails", gc.hebrew_style("טיוטה ב-Drafts"))
 
+# 14/12/2026 (golden g13/g14 ask about Duet by name): a product name passes, an English menu word next to it still fails.
+check("Hebrew judge: Duet and Claude by name pass", not gc.hebrew_style("ל-Duet יש חיבור משלו, ו-Claude לא מקבל את המפתח."))
+check("Hebrew judge: an English menu word next to a product name still fails", gc.hebrew_style("זה שמור ב-Cloudflare תחת Settings."))
+
 print("%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
