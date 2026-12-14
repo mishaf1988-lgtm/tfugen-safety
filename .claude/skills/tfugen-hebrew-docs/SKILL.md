@@ -19,6 +19,7 @@ description: Use when building or filling a Hebrew Word, PDF or PowerPoint file 
 |---|---|---|
 | מילוי טופס מבוקר (Word, וגם PDF לבדיקה) | `tools/form-fill.py --template --spec --out` | מקבל שינויים במעקב קודם (`accept_docx.py`), נכשל אם ירדו תמונות (לוגו), אם חסר מספר טופס `NN.NN` בכותרת או "עמוד", או אם יש יותר עמודים מהתבנית (`fit_one_page`) |
 | פסקאות וטבלאות עבריות חדשות ב-Word | `tools/rtl_ooxml.py` (`p_xml`, `tbl_xml`) | סדר סכמה, Arial, בלי jc ימין או שמאל; עמודה ראשונה = הימנית (לקח 317) |
+| מסמך חדש על תבנית 13.07 (כותרת, לוגו ועמוד X מתוך Y מהתבנית, גוף חדש) | `tools/doc-1307.py --template --spec --out` | דוחה לוגו חסר, שדה עמוד חסר ו-bidi עם jc=right; תוכן רגיש לא ב-repo הציבורי אלא ב-`doc_specs` (14/12/2026) |
 | הדרכה שבועית על 08.01, וכל מסמך עברי על טופס מבוקר | `tools/talk-0801.py` | דוחה תבנית בלי לוגו בכותרת (לקח 245) |
 | "עמוד X מתוך Y" עם ערך ישן | `python3 -I project-files/doc-review/page_fields.py <docx> <עמודים> <פלט>` | לקח 287 |
 | בדיקה של ה-PDF הסופי, עמוד אחרי עמוד | `tools/pdf-visual-check.py <pdf>` | `page_of`, `logo_top`, `rtl`, `dir`, `font`, `date`, `punct`, `cut`, `rows` (לקח 323) |

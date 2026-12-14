@@ -312,7 +312,7 @@ export const TABLES = ['docs', 'equip_inspections', 'tr', 'med', 'ppe', 'hearing
   // and more): the rest of the app's registers, read only, each with a column list in COLUMNS (no phone, no signer names).
   'ptw', 'hzm', 'train_plan', 'wst', 'auds', 'drl', 'rsk', 'env', 'ins'];
 export const CARD_INV_N = 5;
-export const STATE_READ = ['topic_facts', 'golden_auto', 'second_gate', 'agents_registry', 'quote_track', 'nevo_versions', 'od_scan', 'vendor_contacts', 'agent_log', 'mail_filing', 'validity_run', 'wa_hook_last', 'wa_last_out', 'dev_inbox', 'worker_jobs', LEARN_KEY, 'assistant_ratings', PROMISE_KEY, 'iso_tasks', 'od_deleted', 'mail_triage', 'quality_run', 'cal_moved', 'cal_invited', 'cal_invite_ask', 'cal_move_ask', 'drafts_made', 'drafts_trashed', 'drafts_text', 'drafts_id_live', 'quota_mode', 'live_note', 'agents_pause', 'assistant_account', 'works_permit_err', 'weekend_held', 'weekend_held_last', 'wa_fail_mail_last', 'michael_checks', 'usage_month', 'inv_month', 'ctr_links', 'ctr_instructions', 'ctr_renew', 'ctr_reqs', 'ctr_board_last', 'ctr_remind_mode', 'form_probe',
+export const STATE_READ = ['topic_facts', 'doc_specs', 'golden_auto', 'second_gate', 'agents_registry', 'quote_track', 'nevo_versions', 'od_scan', 'vendor_contacts', 'agent_log', 'mail_filing', 'validity_run', 'wa_hook_last', 'wa_last_out', 'dev_inbox', 'worker_jobs', LEARN_KEY, 'assistant_ratings', PROMISE_KEY, 'iso_tasks', 'od_deleted', 'mail_triage', 'quality_run', 'cal_moved', 'cal_invited', 'cal_invite_ask', 'cal_move_ask', 'drafts_made', 'drafts_trashed', 'drafts_text', 'drafts_id_live', 'quota_mode', 'live_note', 'agents_pause', 'assistant_account', 'works_permit_err', 'weekend_held', 'weekend_held_last', 'wa_fail_mail_last', 'michael_checks', 'usage_month', 'inv_month', 'ctr_links', 'ctr_instructions', 'ctr_renew', 'ctr_reqs', 'ctr_board_last', 'ctr_remind_mode', 'form_probe',
   // 21/11/2026 (Michael in the questionnaire: "do it: open the four"): results of the server's own nightly jobs, system data with
   // no personal details, so the assistant can answer "what is the weather tomorrow", "did the backup run", "is there an open fault",
   // "what does the control board say". Read only: none of them is in STATE_WRITE.
@@ -840,7 +840,7 @@ export function waPhoneBody(step, b, pin) {
   if (!/^[0-9]{6}$/.test(p)) return { error: 'pin: 6 digits (the secret WA_PIN or pin in the request)' };
   return { body: { messaging_product: 'whatsapp', pin: p } };
 }
-export const STATE_WRITE = ['quote_track', 'nevo_versions', 'od_raw_token', 'od_raw_exp', 'mail_filing', 'validity_run', 'iso_tasks', 'mail_triage', 'quality_run', 'live_note', 'agents_registry', 'ctr_instructions'];
+export const STATE_WRITE = ['quote_track', 'nevo_versions', 'od_raw_token', 'od_raw_exp', 'mail_filing', 'validity_run', 'iso_tasks', 'mail_triage', 'quality_run', 'live_note', 'doc_specs', 'agents_registry', 'ctr_instructions'];
 // Run reports whose "at" the server stamps (11/10/2026): a Routine wrote a guessed time 11 minutes off,
 // and the next run reads mail from that time. mail_filing: the last entry of the list; validity_run: the object.
 export const STAMP_AT = ['mail_filing', 'validity_run', 'live_note', 'agents_registry'];
@@ -848,6 +848,10 @@ export const STAMP_AT = ['mail_filing', 'validity_run', 'live_note', 'agents_reg
 // live_note (31/10/2026, Michael: "transfer between accounts as if I talked to it a minute ago"): a short note a Stop hook writes
 // at the end of every reply, read at the start of every conversation in either account. Capped so it stays a note.
 export const LIVE_NOTE_MAX = 4000;
+// doc_specs (14/12/2026, dev-20261214050231-jg4q): the content of documents built on template 13.07 (tools/doc-1307.py) that
+// must not sit in the public repo (the factory's cyber gaps). {<name>: {header, blocks}}; the whole object is written at once,
+// so a writer reads it first and keeps the other names. Capped, an object only.
+export const DOC_SPECS_MAX = 80000;
 export function stampAt(v, nowIso) {
   if (Array.isArray(v)) {
     const last = v[v.length - 1];
@@ -4912,6 +4916,7 @@ async function routineDbHandle(context) {
       if (STATE_WRITE.indexOf(body.key) < 0) return jsonResp({ ok: false, error: 'key not allowed' }, 400, {});
       if (STAMP_AT.indexOf(body.key) >= 0 && body.value && typeof body.value === 'object') stampAt(body.value, new Date().toISOString());
       if (body.key === 'live_note' && JSON.stringify(body.value || '').length > LIVE_NOTE_MAX) return jsonResp({ ok: false, error: 'live_note: over ' + LIVE_NOTE_MAX + ' characters' }, 400, {});
+      if (body.key === 'doc_specs' && (!body.value || typeof body.value !== 'object' || Array.isArray(body.value) || JSON.stringify(body.value).length > DOC_SPECS_MAX)) return jsonResp({ ok: false, error: 'doc_specs: an object {name: spec} of at most ' + DOC_SPECS_MAX + ' characters' }, 400, {});
       // 15/11/2026: the contractor safety instructions (form 146.03), the text each contractor's worker reads and signs
       if (body.key === 'ctr_instructions' && (typeof body.value !== 'string' || body.value.trim().length < 20 || body.value.length > 20000)) return jsonResp({ ok: false, error: 'ctr_instructions: a text of 20 to 20000 characters' }, 400, {});
       if (body.key === 'ctr_instructions' && NOT_KEYBOARD.test(body.value)) return jsonResp({ ok: false, error: 'ctr_instructions: keyboard characters only (no long dash, curly quotes, arrows)' }, 400, {});
