@@ -9,7 +9,7 @@
 3. **בקשה מצ'אט "עבודה על העוזר"** (השיחה הנוכחית `session_01HFfaw9uvt49KY98SMwyCTN` מ-30/11/2026, ה-handoff: `project-files/handoffs/handoff-30-11-2026-14.05-assistant.md`; לפניה `session_01HFfaw8G72Sefn6jWM3SAL6` (handoff 29/11/2026 08.32), ולפניה `session_01HFfaw9uFTAEzcXx74t6BbV`, ולפניה `session_01HFfaw7irLHKEB8TMsQ3dN7`, ולפניה `session_01HFfaw92pqQVgJ9q7Q1T5Wy`, ולפניה `session_01HFfaw6qacVLagPiui7iX9Z`, ולפניה `session_01HFfaw7CRFM6K69rPSQE7m9`, ולפניה `session_01HFfaw79pyFSeVZFACgUqVj`; הקודמים `session_01HFfaw9oVgixetQ2C7DQiCs`, `session_01HFfaw8ZyZGqzvj9PF67i9K` ו-`session_01HFfaw8agDoZHqLpa6o84Ji`): נרשמת ב-STATUS לפני הביצוע, ובסוף `send_message` חזרה עם מה נבדק.
 4. **זרימה חדשה או שינוי בזרימה:** תיעוד ב-`project-files/power-automate-mail.md` (מספר זרימה, מפעיל, מה כותבת), שורה ב-`ACCOUNT-INVENTORY.md` סעיף 2, ומפת המערכת (`build-map.py`). זרימה רצה בשם מיכאל, בלי מנהל מערכת (CLAUDE.md חוק 5).
 5. **ניסוי בעוזר:** "קריאה בלבד, אל תכתוב ב-365 ואל תחתום" (`tfugen-sessions`, ניסוי בעוזר משיחה אחרת).
-6. **אחרי מיזוג שמשנה הוראות או מודל של העוזר:** שאלות הזהב (`project-files/assistant-golden.md`, `tools/golden-check.py`), והתוצאה `זהב: X/10` ב-STATUS (02/11/2026).
+6. **אחרי מיזוג שמשנה הוראות או מודל של העוזר:** שאלות הזהב (`project-files/assistant-golden.md`, `tools/golden-check.py`), והתוצאה `זהב: X/19` ב-STATUS (02/11/2026).
 
 ## תיקיות (בתוך `שולחן העבודה/ניהול בטיחות/`)
 - `_אוטומציה/`: תיקייה לכל זרימה (`_טיוטות למייל`, `_בקשות מהמייל`, `_תורים ליומן`, `_הזזות ביומן`, `_טיוטות למחיקה`, `_זימונים`, `_החלפות iso`, `_העברות מייל`). לא נוגעים בקבצים שם ביד (DECISIONS 26/10/2026).
