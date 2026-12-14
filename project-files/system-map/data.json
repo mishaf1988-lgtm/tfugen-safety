@@ -254,7 +254,7 @@
   {
    "zone": "assistant",
    "name": "מחברת הלמידה",
-   "what": "תיקונים והעדפות של מיכאל"
+   "what": "תיקונים והעדפות של מיכאל; כל שורה [אמר] או [הוסק] ונושא, והוסק לא פועל עד אישור"
   },
   {
    "zone": "assistant",
@@ -285,6 +285,16 @@
    "zone": "assistant",
    "name": "הבטחות ומעקב",
    "what": "בדיקה חוזרת בשעה שקבע"
+  },
+  {
+   "zone": "assistant",
+   "name": "Teams והתנגשויות ביומן",
+   "what": "קריאה בלבד: מה מחכה למיכאל ב-Teams, והשרת משווה שעות ביומן (cal_clash)"
+  },
+  {
+   "zone": "assistant",
+   "name": "פתוחים עם מצב",
+   "what": "שתי רשימות: מחכה לי ומחכה לאחר, עם בעבודה ונסגר; נסגר רק כשנראה במקור"
   },
   {
    "zone": "assistant",
@@ -449,7 +459,7 @@
   {
    "zone": "server",
    "name": "routine-db",
-   "what": "130 פעולות שהסוכנים מותרים בהן: agent_log_since, agent_report, agents_pause, agents_resume, assistant_account, cal_invite, cal_invite_ask, cal_move, cal_move_ask, claim, claims, client_errors, coach_prep, ctr_add, ctr_batch, ctr_close, ctr_extend, ctr_link, ctr_probe, ctr_remind, ctr_req_link, ctr_req_off, ctr_revoke, ctr_tpl, data_gaps, deck_run, del_ask, dev_done, dev_request, doc_read, docs_add, draft_status, draft_trash, drill_ask, emp_names, equip_add, equip_folders, expiry_set, fact_get, fact_set, filing_prep, form_probe, forms_check, gemini_ask, hazard_choice, hazard_photo_probe, hazard_rcpt, inc_add, inc_reported, inc_similar, ind_refile, invoice_find, invoice_set, iso_up, item_card, learn, learn_done, link_add, mail_bundle, mail_draft, mail_forward, mail_got, mail_probe, mail_request, nm_add, ocr_cross, ocr_probe, ocr_txt, od_archive, od_dedupe, od_expire, od_mkdir, od_move, od_pdf, od_pull, od_put_pdf, od_put_video, od_swap, od_trash, office_ask, out_log, partial_check, pdf_read, ppe_add, promise, promise_done, quota_set, relay_fire, resp_check, select, sign_now, sign_offer, sign_request, skill_read, source_read, staging_pw, state_get, state_set, stt, talk_field, talk_publish, talk_publish_ask, talk_sign_link, talk_video_draft, talk_video_wide, task_add, task_done, task_edit, thz_add, tour_close_ask, tr_add, tts_probe, undo_ask, wa_chat, wa_check, wa_file, wa_me, wa_media, wa_phone, wa_review, wa_tpl, waiting_add, waiting_done, worker_done, worker_now, works_approve_mail, works_cond_ask, works_mail_now, works_permit, works_try_mail"
+   "what": "136 פעולות שהסוכנים מותרים בהן: agent_log_since, agent_report, agents_pause, agents_resume, assistant_account, cal_clash, cal_invite, cal_invite_ask, cal_move, cal_move_ask, claim, claims, client_errors, coach_prep, ctr_add, ctr_batch, ctr_close, ctr_extend, ctr_link, ctr_probe, ctr_remind, ctr_req_link, ctr_req_off, ctr_revoke, ctr_tpl, data_gaps, deck_run, del_ask, dev_done, dev_request, doc_read, docs_add, draft_status, draft_trash, drill_ask, emp_names, equip_add, equip_folders, expiry_set, fact_get, fact_set, filing_prep, form_probe, forms_check, gemini_ask, hazard_choice, hazard_photo_probe, hazard_rcpt, inc_add, inc_reported, inc_similar, ind_refile, invoice_find, invoice_set, iso_up, item_card, learn, learn_confirm, learn_done, learn_topic, link_add, mail_bundle, mail_draft, mail_forward, mail_got, mail_probe, mail_request, nm_add, ocr_cross, ocr_probe, ocr_txt, od_archive, od_dedupe, od_expire, od_mkdir, od_move, od_pdf, od_pull, od_put_pdf, od_put_video, od_swap, od_trash, office_ask, open_add, open_list, open_set, out_log, partial_check, pdf_read, ppe_add, promise, promise_done, quota_set, relay_fire, resp_check, select, sign_now, sign_offer, sign_request, skill_read, source_read, staging_pw, state_get, state_set, stt, talk_field, talk_publish, talk_publish_ask, talk_sign_link, talk_video_draft, talk_video_wide, task_add, task_done, task_edit, thz_add, tour_close_ask, tr_add, tts_probe, undo_ask, wa_chat, wa_check, wa_file, wa_me, wa_media, wa_phone, wa_review, wa_tpl, waiting_add, waiting_done, worker_done, worker_now, works_approve_mail, works_cond_ask, works_mail_now, works_permit, works_try_mail"
   },
   {
    "zone": "db",
@@ -881,6 +891,7 @@
     "agent_report",
     "claim",
     "learn",
+    "learn_confirm",
     "learn_done",
     "state_get",
     "wa_review"
@@ -902,6 +913,7 @@
     "agent_report",
     "claim",
     "learn",
+    "learn_confirm",
     "learn_done",
     "state_get",
     "wa_review"
@@ -1395,6 +1407,7 @@
    "ops": [
     "agent_log_since",
     "agent_report",
+    "cal_clash",
     "cal_invite",
     "cal_invite_ask",
     "cal_move",
@@ -1420,7 +1433,9 @@
     "iso_up",
     "item_card",
     "learn",
+    "learn_confirm",
     "learn_done",
+    "learn_topic",
     "link_add",
     "mail_draft",
     "mail_forward",
@@ -1440,6 +1455,9 @@
     "od_swap",
     "od_trash",
     "office_ask",
+    "open_add",
+    "open_list",
+    "open_set",
     "pdf_read",
     "ppe_add",
     "promise",
@@ -1468,6 +1486,7 @@
     "wa_me",
     "wa_media",
     "wa_review",
+    "waiting_add",
     "worker_done",
     "worker_now",
     "works_cond_ask"
@@ -1513,6 +1532,9 @@
     "od_swap",
     "od_trash",
     "office_ask",
+    "open_add",
+    "open_list",
+    "open_set",
     "ppe_add",
     "promise",
     "promise_done",
@@ -1547,6 +1569,7 @@
    "ops": [
     "agent_log_since",
     "agent_report",
+    "cal_clash",
     "cal_invite",
     "cal_invite_ask",
     "cal_move",
@@ -1572,7 +1595,9 @@
     "iso_up",
     "item_card",
     "learn",
+    "learn_confirm",
     "learn_done",
+    "learn_topic",
     "link_add",
     "mail_draft",
     "mail_forward",
@@ -1592,6 +1617,9 @@
     "od_swap",
     "od_trash",
     "office_ask",
+    "open_add",
+    "open_list",
+    "open_set",
     "pdf_read",
     "ppe_add",
     "promise",
@@ -1620,6 +1648,7 @@
     "wa_me",
     "wa_media",
     "wa_review",
+    "waiting_add",
     "worker_done",
     "worker_now",
     "works_cond_ask"

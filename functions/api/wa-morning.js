@@ -867,13 +867,13 @@ export async function weekendStep(env) {
 }
 export function weekendText(wk, compact, room) {
   if (!wk || !wk.lines || (!wk.lines.length && !wk.head)) return '';
-  const head = '\u05de\u05e1\u05d5\u05e3 \u05d4\u05e9\u05d1\u05d5\u05e2 (' + wk.total + ')';
+  const head = (wk.night ? '\u05de\u05d4\u05dc\u05d9\u05dc\u05d4' : '\u05de\u05e1\u05d5\u05e3 \u05d4\u05e9\u05d1\u05d5\u05e2') + ' (' + wk.total + ')';
   // lines that do not fit in the room left are counted in "and N more" instead of being cut by WhatsApp
   if (room != null) {
     const all = wk.lines;
     for (let n = all.length; n >= 0; n--) {
-      const t = weekendText({ lines: all.slice(0, n), more: (wk.more || 0) + all.length - n, total: wk.total }, compact);
-      if (t.length <= room || n === 0) return n ? t : weekendText({ lines: [], more: wk.total, total: wk.total, head: true }, compact);
+      const t = weekendText({ lines: all.slice(0, n), more: (wk.more || 0) + all.length - n, total: wk.total, night: wk.night }, compact);
+      if (t.length <= room || n === 0) return n ? t : weekendText({ lines: [], more: wk.total, total: wk.total, head: true, night: wk.night }, compact);
     }
   }
   if (wk.head) return compact ? SEP + head + ': \u05dc\u05db\u05ea\u05d5\u05d1 "\u05de\u05d4 \u05e0\u05d3\u05d7\u05d4" \u05d5\u05d0\u05e9\u05dc\u05d7.' : '\n\n' + head + ': \u05dc\u05db\u05ea\u05d5\u05d1 "\u05de\u05d4 \u05e0\u05d3\u05d7\u05d4" \u05d5\u05d0\u05e9\u05dc\u05d7.';

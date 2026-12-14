@@ -55,7 +55,7 @@ export async function incArrivalStep(env, nowMs, deps) {
   if (!sr.ok) return { error: 'state ' + sr.status };
   const raw = ((await sr.json())[0] || {}).value;
   const n = incArriveNew(raw, rows, now);
-  if (!n.ids.length) return null;
+  if (!n.ids.length && !n.first) return null; // first run with an empty table still creates the key (retro 14/12/2026)
   const mark = () => stateCas(SB, H, INC_ARRIVE_KEY, (cur) => ({ value: incArriveMark(cur, n.ids) }));
   if (n.first || !n.fresh.length) { await mark(); return { marked: n.ids.length, sent: false }; }
   if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return { error: 'whatsapp not configured' };

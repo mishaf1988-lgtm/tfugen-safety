@@ -40,6 +40,10 @@ globalThis.fetch = async (url, init) => {
 };
 const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', META_PHONE_NUMBER_ID: '1', META_ACCESS_TOKEN: 't' };
 const deps = { ownerWa: async () => '972500000000', ownerWindowOpen: async () => true, sendToOwner: async (e, to, text, o) => { w.sent.push({ text, o }); return w.sendOk ? { ok: true } : { ok: false, error: 'meta' }; } };
+w.rows = [];
+let r0 = await incArrivalStep(ENV, NOW, deps);
+check('empty table on first run still creates the key (so the first incident is sent, not marked silently)', r0 && r0.sent === false && w.st.has(INC_ARRIVE_KEY) && w.sent.length === 0, r0);
+w.st.delete(INC_ARRIVE_KEY);
 w.rows = [row('a', 5000), row('b', 9000)];
 let r = await incArrivalStep(ENV, NOW, deps);
 check('first run: marked, nothing sent', r && r.sent === false && w.sent.length === 0 && w.st.has(INC_ARRIVE_KEY), r);
