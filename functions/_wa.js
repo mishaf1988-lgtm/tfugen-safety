@@ -165,13 +165,20 @@ export function promiseInternal(t) {
 // doneInternal: the same check on a whole message that starts "\u05d1\u05d5\u05e6\u05e2: " (wa_me refuses it).
 export const DONE_HEAD = '\u05d1\u05d5\u05e6\u05e2:';
 // Invisible marks, a leading emoji and a space before the colon do not get around it (security review 15/12/2026).
+// ownerText (15/12/2026, STATUS 8, Michael: "\u05d1\u05e6\u05e2"): one gate for every text that reaches Michael. The leads a done message
+// can start with (done, fixed, not fixed, an update from development) all get the same check, in sendToOwner itself, so a path that
+// skips wa_me (a promise note, devDoneLead, a server send) cannot carry an internal task title to him.
+export const OWNER_LEADS = [DONE_HEAD, '\u05ea\u05d5\u05e7\u05df:', '\u05dc\u05d0 \u05ea\u05d5\u05e7\u05df:', '\u05e2\u05d3\u05db\u05d5\u05df \u05de\u05d4\u05e4\u05d9\u05ea\u05d5\u05d7:'];
 export function doneInternal(t) {
   const s = String(t || '').replace(/[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\u00ad\u034f\ufeff]/g, '').replace(/[\u05c3\ufe55\uff1a]/g, ':').replace(/[\u0591-\u05c7]/g, '').replace(/\u00a0/g, ' ')
-    .replace(/[*~`]/g, '').replace(/(^|[\s:])_+|_+(?=[\s:]|$)/g, '$1').replace(/^[^\u05d0-\u05eaA-Za-z]+/, '').replace(/^(\u05d1\u05d5\u05e6\u05e2)\s+:/, '$1:');
-  return s.indexOf(DONE_HEAD) === 0 && promiseInternal(s.slice(DONE_HEAD.length));
+    .replace(/[*~`]/g, '').replace(/(^|[\s:])_+|_+(?=[\s:]|$)/g, '$1').replace(/^[^\u05d0-\u05eaA-Za-z]+/, '').replace(/^(\u05d1\u05d5\u05e6\u05e2|\u05ea\u05d5\u05e7\u05df|\u05dc\u05d0 \u05ea\u05d5\u05e7\u05df|\u05e2\u05d3\u05db\u05d5\u05df \u05de\u05d4\u05e4\u05d9\u05ea\u05d5\u05d7)\s+:/, '$1:');
+  const lead = OWNER_LEADS.find((h) => s.indexOf(h) === 0);
+  return !!lead && promiseInternal(s.slice(lead.length));
 }
 export function promiseDoneText(closed, note, fixed) {
-  const n = ptext(note, 400), lead = fixed === false ? '\u05dc\u05d0 \u05ea\u05d5\u05e7\u05df: ' : '\u05d1\u05d5\u05e6\u05e2: ';
+  let n = ptext(note, 400);
+  if (n && promiseInternal(n)) n = ''; // a note is a text for Michael too (STATUS 8)
+  const lead = fixed === false ? '\u05dc\u05d0 \u05ea\u05d5\u05e7\u05df: ' : '\u05d1\u05d5\u05e6\u05e2: ';
   closed = (Array.isArray(closed) ? closed : []).filter((x) => x && x.text && !promiseInternal(x.text));
   if (!closed.length) return n ? lead + n : '';
   return lead + closed.map((x) => x.text).join('; ') + (n ? '. ' + n : '.');
@@ -771,6 +778,7 @@ export async function weekendHold(env, kind, text, ref, nowMs) {
 // opts.repeat (06/11/2026, retro 27/10/2026 (b)): every send is its own event (a trustee report), never a duplicate.
 export async function sendToOwner(env, to, text, opts) {
   if (!String(text || '').trim()) return { ok: false, error: 'empty text' };
+  if (doneInternal(text)) return { ok: false, error: 'internal-note: a done/fixed message that is a task title (an op name, an infinitive, Michael in the third person) is not sent to him' };
   const held = await weekendHold(env, opts && opts.kind, ilTimes(String(text).trim()), opts && opts.ref);
   if (held) return held;
   // a question with buttons is never dropped as a duplicate: its pending action is keyed to this very send (27/10/2026 retro)

@@ -192,6 +192,14 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
       check('15/12/2026 internal-note: promiseDoneText drops an internal promise; alone with no note = nothing, with a plain one = only the plain one, with a note = the note',
         promiseDoneText([{ text: bad }], '') === '' && promiseDoneText([{ text: bad }, { text: ok }], '') === 'בוצע: ' + ok + '.' && promiseDoneText([{ text: bad }], 'נסגר') === 'בוצע: נסגר');
     }
+    {
+      const { doneInternal: di, promiseDoneText: pd, devDoneLead: _x, sendToOwner: so } = await import('./_build/_wa.mjs');
+      const bad = '\u05dc\u05e2\u05d3\u05db\u05df \u05d0\u05ea deck_run';
+      const r = await so({}, '972500000000', '\u05ea\u05d5\u05e7\u05df: ' + bad, { kind: 'reply' });
+      check('15/12/2026 owner gate: every done lead (done, fixed, not fixed, dev update) is checked, a note that is a task title is dropped, and sendToOwner refuses it before sending',
+        ['\u05ea\u05d5\u05e7\u05df: ', '\u05dc\u05d0 \u05ea\u05d5\u05e7\u05df: ', '\u05e2\u05d3\u05db\u05d5\u05df \u05de\u05d4\u05e4\u05d9\u05ea\u05d5\u05d7: '].every((h) => di(h + bad) && !di(h + '\u05dc\u05d9\u05e7\u05d5\u05d9 75 \u05e0\u05e1\u05d2\u05e8'))
+        && pd([{ text: 'x' }], bad) === '\u05d1\u05d5\u05e6\u05e2: x.' && pd([{ text: bad }], bad) === '' && r.ok === false && /internal-note/.test(r.error), r);
+    }
     check('promise_done text: a dev request closed as not fixed (fixed:false, no note) says not fixed, not done (11/11/2026, finding c)', promiseDoneText([{ text: 'x' }], '', false) === '\u05dc\u05d0 \u05ea\u05d5\u05e7\u05df: x.' && promiseDoneText([{ text: 'x' }], '', true) === '\u05d1\u05d5\u05e6\u05e2: x.' && promiseDoneText([{ text: 'x' }], '') === '\u05d1\u05d5\u05e6\u05e2: x.');
     check('promise_done text: done, what, note', promiseDoneText(d.closed, 'fixed') === '\u05d1\u05d5\u05e6\u05e2: the six labels. fixed' && d.list[0].status === 'done');
     check('promise text: internal ids cut, long dash made keyboard', promiseAdd('[]', { agent: 'a-b', text: 'x \u2014 y dev-20261021075805-mq3v' }, 'now').list[0].text === 'x - y');
