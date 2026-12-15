@@ -184,7 +184,8 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
       const bad = 'אחרי שמיכאל סוגר את ליקוי המגן (מפגע 75): לעדכן את המצגת השבועית (deck_run) ולוודא בה';
       const ok = 'ליקוי 75 נסגר';
       check('15/12/2026 internal-note: the 14/12 promise (Michael in the third person, infinitive, deck_run) is internal; "ליקוי 75 נסגר" is not',
-        promiseInternal(bad) && !promiseInternal(ok) && doneInternal('בוצע: ' + bad) && !doneInternal('בוצע: ' + ok) && !doneInternal(bad));
+        promiseInternal(bad) && !promiseInternal(ok) && doneInternal('בוצע: ' + bad) && !doneInternal('בוצע: ' + ok) && !doneInternal(bad)
+          && ['\u200f\u05d1\u05d5\u05e6\u05e2: ' + bad, ' \u05d1\u05d5\u05e6\u05e2 : ' + bad, '\u2705 \u05d1\u05d5\u05e6\u05e2: ' + bad].every(doneInternal) && promiseDoneText([{ text: null }], '') === '');
       check('15/12/2026 internal-note: each sign alone - an op name, an infinitive at the start or after a colon, "אחרי שמיכאל"; a file path, a mail and a plain noun pass',
         promiseInternal('המצגת עודכנה ב-deck_run') && promiseInternal('לוודא שהטיוטה הופיעה') && promiseInternal('מעקב: לעדכן את הקובץ')
           && !promiseInternal('הקובץ נשמר ב-13_סיורי מפגעים/2026') && !promiseInternal('מייל ל-a_b@x.co.il') && !promiseInternal('מעקב: טיוטה לצחי (חוזה שירות)') && !promiseInternal('עדכון הקבצים של תאונת 10/12/2026'));

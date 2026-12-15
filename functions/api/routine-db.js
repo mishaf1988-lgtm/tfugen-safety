@@ -5703,6 +5703,8 @@ async function routineDbHandle(context) {
       let r;
       const cas = await stateCas(url, h, PROMISE_KEY, (raw) => {
         r = body.op === 'promise' ? promiseAdd(raw, body, now) : promiseDone(raw, { id: body.id, ref: body.ref }, body.note, now);
+        // 15/12/2026 (internal-note, security review): an internal promise closed with no note is not closed in silence; it asks for a note
+        if (body.op === 'promise_done' && !r.error && r.closed.length && body.quiet !== true && !promiseDoneText(r.closed, body.note)) r.error = 'internal-note: the promise text is an internal task (an infinitive, Michael in the third person, or an op name) and would reach Michael as is. Send promise_done again with "note": what is done for him, in the second person, or with "quiet":true if he already knows';
         return (r.error || (body.op === 'promise_done' && !r.closed.length)) ? { write: false } : { value: JSON.stringify(r.list) };
       }, () => tmo(SB_MS));
       if (r.error) return jsonResp({ ok: false, error: r.error }, 400, {});
@@ -5713,16 +5715,11 @@ async function routineDbHandle(context) {
       if (body.op === 'promise_done' && body.quiet !== true && env.META_PHONE_NUMBER_ID && env.META_ACCESS_TOKEN) {
         try {
           const to = await ownerWa(env, url), text = promiseDoneText(r.closed, body.note);
-          // 15/12/2026 (quality check internal-note): a closed promise that is an internal task is not quoted; with no note nothing goes out
-          if (!text) wa = 'internal';
-          else {
-            const s = to ? await sendToOwner(env, to, text, { kind: 'done', windowOpen: await ownerWindowOpen(env, url) }) : { ok: false, error: 'no owner' };
-            if (s.ok && !s.held) await noteLastOut(env, url, text, 'promise');
-            wa = s.ok ? (s.via || 'sent') : (s.error || 'failed');
-          }
+          const s = to ? await sendToOwner(env, to, text, { kind: 'done', windowOpen: await ownerWindowOpen(env, url) }) : { ok: false, error: 'no owner' };
+          if (s.ok && !s.held) await noteLastOut(env, url, text, 'promise');
+          wa = s.ok ? (s.via || 'sent') : (s.error || 'failed');
         } catch (x) { wa = 'failed'; }
       }
-      if (wa === 'internal') return jsonResp({ ok: true, id: r.closed.map((x) => x.id).join(','), open: r.list.filter((x) => x.status === 'open').length, wa, hint: 'closed; the promise text is an internal task (op name or infinitive), so Michael got nothing. If he should hear, wa_me in the second person: what changed for him' }, 200, {});
       return jsonResp(Object.assign({ ok: true, id: r.id || (r.closed && r.closed.map((x) => x.id).join(',')), open: r.list.filter((x) => x.status === 'open').length, wa, check_at: r.check_at || null }, r.similar ? { similar: r.similar, hint: r.hint } : {}), 200, {});
     }
     // waiting_add / waiting_done (06/12/2026, the "today" tab of /chat): what waits for Michael, one shared row. An agent adds a
