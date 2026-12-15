@@ -7884,8 +7884,13 @@ async function routineDbHandle(context) {
     // of an OPEN tour finding after Michael asked for it. `note` quotes what he asked, it goes to the finding's notes with the date. The deck is
     // not rebuilt here: the answer says to run deck_run and read slide 1 (lesson 374).
     if (body.op === 'tour_sev_set') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'sev', 'note'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
-      const id = String(body.id || ''), sev = String(body.sev || ''), note = String(body.note || '').replace(/\s+/g, ' ').trim();
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'sev', 'note', 'approved'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      // security review 15/12/2026: the same gate as the small writes (task_edit): Michael's own typed "\u05d1\u05e2\u05e6" in owner_in, used once, before any other call
+      const apErr = smallApprovedErr(body);
+      if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const id = String(body.id || ''), sev = String(body.sev || ''), note = String(body.note || '').replace(/[\u00a0\u00ad\u061c\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\ufeff]|[\u{e0000}-\u{e007f}]/gu, ' ').replace(/\s+/g, ' ').trim();
       if (!TOUR_ID.test(id)) return jsonResp({ ok: false, error: 'id: a tour_hazards id like th-12' }, 400, {});
       if (TOUR_SEVS.indexOf(sev) < 0) return jsonResp({ ok: false, error: 'sev: one of ' + TOUR_SEVS.join(', ') }, 400, {});
       if (note.length < 5 || note.length > 300) return jsonResp({ ok: false, error: 'note: what Michael asked, quoted, 5-300 characters' }, 400, {});
@@ -7898,7 +7903,9 @@ async function routineDbHandle(context) {
       const day = new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Jerusalem' });
       const line = day + ': \u05d4\u05d7\u05d5\u05de\u05e8\u05d4 \u05e9\u05d5\u05e0\u05ea\u05d4 \u05de-' + (row.sev || '-') + ' \u05dc-' + sev + ' \u05d1\u05d1\u05e7\u05e9\u05ea \u05de\u05d9\u05db\u05d0\u05dc. ' + note;
       const notes = (row.notes ? String(row.notes) + '\n' : '') + line;
-      const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ sev, notes }), signal: tmo(SB_MS) }).catch(() => null);
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      // the write only if the row is still as read (security review 15/12/2026: a save from the app between the read and the write is not overwritten)
+      const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + '&sev=' + (row.sev ? 'eq.' + encodeURIComponent(row.sev) : 'is.null'), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ sev, notes }), signal: tmo(SB_MS) }).catch(() => null);
       const back = w && w.ok ? await w.json().catch(() => []) : [];
       if (!back.length || back[0].sev !== sev) return jsonResp({ ok: false, error: 'the change was not written (read it back: select tour_hazards)' }, 200, {});
       return jsonResp({ ok: true, changed: true, n: row.n, from: row.sev, sev, next: 'deck_run, then read slide 1 of the deck and check the finding is in the red card (high) before you tell Michael it is updated (lesson 374)' }, 200, {});
