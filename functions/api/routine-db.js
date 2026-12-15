@@ -1608,7 +1608,7 @@ export function docsAddRow(b, today, rand) {
 // change, never `ncr`. Each one needs Michael's "בצע" (smallBase): his words in `approved`, AND a real non-voice "בצע" of his
 // in owner_in in the last SMALL_OK_MS (smallOwnerOk), the same proof mail_draft asks for "a new mail". No exception.
 export const SMALL_OK_MS = 2 * 60 * 60 * 1000;
-export const SMALL_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit'];
+export const SMALL_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set'];
 const SMALL_BAD = /[\u0000-\u001f\u007f\u0085\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}<>]/u; // soft hyphen, word joiner, NEL, ALM, the tag block too (security review 11/12/2026)
 const SMALL_DO = /(^|[^\u05d0-\u05ea])\u05d1\u05e6\u05e2([^\u05d0-\u05ea]|$)/;
 const smallPlus = (today, y) => String(Number(today.slice(0, 4)) + y) + today.slice(4);
