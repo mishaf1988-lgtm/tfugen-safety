@@ -924,6 +924,14 @@ const callIn = async (body) => {
         ['האישור שהגיע ב-02/12/2026', 'וכשבוצע ב-03/12/2026', 'הקובץ ששלחתי ב-01/12/2026', 'כתוב במכתב מ-30/12/2026', 'המייל מ-30/12/2026', 'המייל נשלח ב-03/12/2026'].every((l) => !!pastDateGate(l, T)));
       const rq = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'מכתב הספק מ-30/04/2099 כבר בתיק.' });
       check('wa_me: a past event dated in the future is refused before anything is sent', rq.status === 400 && /date in the future/.test(rq.json.error), rq.json); }
+    { // 15/12/2026 (quality check internal-note, 14/12 13:56): a done message that is a task title is refused; a plain one is not
+      const bad = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'בוצע: אחרי שמיכאל סוגר את ליקוי המגן (מפגע 75): לעדכן את המצגת השבועית (deck_run)' });
+      const op = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'בוצע: המצגת עודכנה ב-deck_run' });
+      const good = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'בוצע: ליקוי 75 נסגר' });
+      check('wa_me: "בוצע:" + an infinitive task or an op name is refused (internal-note), "בוצע: ליקוי 75 נסגר" is not',
+        bad.status === 400 && /internal-note/.test(bad.json.error) && op.status === 400 && /internal-note/.test(op.json.error) && !/internal-note/.test(String(good.json && good.json.error || '')), [bad.json, op.json, good.json]);
+      const { devDoneWaText } = await import('./_build/routine-db.mjs');
+      check('dev_done with no note does not quote an internal promise as done (15/12/2026)', devDoneWaText('', true, [{ text: 'לוודא שהטיוטה הופיעה' }]) === '' && devDoneWaText('', true, [{ text: 'ליקוי 75 נסגר' }]) === 'בוצע: ליקוי 75 נסגר.'); }
     { const { claimGate } = await import('./_build/routine-db.mjs');
       { const { draftThreadGate } = await import('./_build/routine-db.mjs');
         const base = { agent: 'routine-wa-assistant', to: 'shlomi@tapugan.co.il' };

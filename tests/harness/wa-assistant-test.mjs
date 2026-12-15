@@ -538,6 +538,15 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
     const d1 = await call({ op: 'promise_done', ref: 'h-20261021-0900-wa', note: '\u05d4\u05e7\u05d5\u05d1\u05e5 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4 07' });
     const sent = JSON.stringify(metas[metas.length - 1] || {});
     check('promise_done: closed, and Michael gets "done: <what was promised>. <note>" at once', d1.ok && metas.length === nm + 1 && /\u05d1\u05d5\u05e6\u05e2: \u05d4\u05e1\u05de\u05db\u05d5\u05ea/.test(sent) && /\u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4 07/.test(sent) && P().find((x) => x.id === p1.id).status === 'done', { d1, sent });
+    { // 15/12/2026 (internal-note, security review): an internal promise with no note is refused and stays open; with a note Michael gets only the note
+      const bad = 'לעדכן את המצגת (deck_run) ולוודא בה';
+      await call({ op: 'promise', agent: 'routine-wa-assistant', text: bad, ref: 'int-1512' });
+      const m0 = metas.length, r0 = await call({ op: 'promise_done', ref: 'int-1512' });
+      check('promise_done: an internal promise with no note is refused, stays open, nothing sent', r0.ok === false && /internal-note/.test(r0.error) && metas.length === m0 && P().some((x) => x.ref === 'int-1512' && x.status === 'open'), r0);
+      const r1 = await call({ op: 'promise_done', ref: 'int-1512', note: 'המצגת עודכנה' });
+      const s1 = JSON.stringify(metas[metas.length - 1] || {});
+      check('...with a note: closed, Michael gets only the note, not the task title', r1.ok && metas.length === m0 + 1 && /בוצע: המצגת עודכנה/.test(s1) && s1.indexOf('deck_run') < 0, s1);
+    }
     const dr = await call({ op: 'dev_request', agent: 'routine-wa-assistant', text: 'change the label on the six', promise: '\u05ea\u05d9\u05e7\u05d5\u05df \u05d4\u05ea\u05d5\u05d5\u05d9\u05ea \u05d1-6 \u05d4\u05ea\u05e1\u05e7\u05d9\u05e8\u05d9\u05dd' });
     check('dev_request: makes a promise with its own words and who = development', P().some((x) => x.ref === dr.id && x.status === 'open' && /\u05d4\u05ea\u05d5\u05d5\u05d9\u05ea/.test(x.text)), P());
     const nm2 = metas.length;
