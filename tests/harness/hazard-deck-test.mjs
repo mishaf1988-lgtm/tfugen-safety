@@ -3,7 +3,7 @@
 // runs (a bold 3200 number run, "dept" + " - text" item runs, the closures
 // section inside HighSevPanel), and the real chart XML (stacked bar with a
 // hidden "Totals" series and a fixed axis max; a literal line chart).
-import { patchPara, setList, patchDeck, deckContent, FIXED_YEARS, setBars, catName } from './_build/_deckpatch.mjs';
+import { patchPara, setList, setShape, patchDeck, deckContent, FIXED_YEARS, setBars, catName } from './_build/_deckpatch.mjs';
 import { meetingHazards, meetingAccidents, meetingMinor, whatHappened } from './_build/_meeting.mjs';
 import { readZip, writeZip, entryText } from './_build/_xlsxpatch.mjs';
 import { readFileSync } from 'fs';
@@ -518,6 +518,17 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
       base('אחזקה', 'חצר'), base('אחזקה', 'שפכים + חצר · x'), base('ייצור טוגנים', 'אריזה')]);
     check('deck, 3 that must match: "חומר גלם + שפכים", "שפכים + חומר גלם", "מעצבים + חצר" count under the first chart department', out[0][3] === 'חומר גלם' && out[1][3] === 'חומר גלם' && out[2][3] === 'מעצבים', [out[0][3], out[1][3], out[2][3]]);
     check('deck, 3 that must not match: maintenance alone (yard), two maintenance areas, and a chart department row stay as they are', out[3][3] === 'אחזקה' && out[4][3] === 'אחזקה' && out[5][3] === 'ייצור טוגנים', [out[3][3], out[4][3], out[5][3]]);
+  }
+
+  // 15/12/2026: the live red card ended with an empty paragraph with no run; the fourth high-severity line was written into it and stayed empty.
+  {
+    const runP = (t) => '<a:p><a:pPr algn="r"/>' + '<a:r><a:rPr lang="he-IL" sz="1200"/><a:t>' + t + '</a:t></a:r></a:p>';
+    const sh = '<p:sp><p:nvSpPr><p:cNvPr id="9" name="OpenNote"/></p:nvSpPr><p:txBody><a:bodyPr/>' + runP('a') + runP('b') + runP('c') + '<a:p><a:endParaRPr lang="he-IL" sz="1200"/></a:p></p:txBody></p:sp>';
+    const L = ['1', '2', '3', '4', '5'];
+    Object.assign(L, { exact: true });
+    const out = setShape('<p:spTree>' + sh + '</p:spTree>', 'OpenNote', L, []);
+    const texts = (out.match(/<a:p>[\s\S]*?<\/a:p>/g) || []).map((p) => (p.match(/<a:t>([^<]*)<\/a:t>/g) || []).map((t) => t.replace(/<[^>]+>/g, '')).join(''));
+    check('exact list over a shape that ends with an empty (run-less) paragraph: every line has its text, five lines', JSON.stringify(texts) === JSON.stringify(['1', '2', '3', '4', '5']), texts);
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

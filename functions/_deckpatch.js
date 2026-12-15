@@ -82,8 +82,11 @@ export function setShape(xml, name, list, report) {
   // list.exact (07/10/2026): exactly list.length lines, extra ones cloned from the last;
   // list.sz: a font size per line (hundredths of a point), so three lines fit the card.
   if (list.exact) {
-    const last = sp.paras[sp.paras.length - 1];
-    paras = list.map((it, i) => (i < sp.paras.length ? paras[i] : patchPara(last, it)));
+    // 15/12/2026 (Michael: "4 in high severity" over three lines): the live card ended with an empty paragraph (no run), where
+    // patchPara cannot put text, so the fourth line stayed empty. A line whose paragraph has no run is cloned from the last paragraph that has one.
+    const withRun = (p) => /<a:r>/.test(p);
+    const last = sp.paras.slice().reverse().find(withRun) || sp.paras[sp.paras.length - 1];
+    paras = list.map((it, i) => (i < sp.paras.length && withRun(sp.paras[i]) ? paras[i] : patchPara(last, it)));
   }
   // list.algn {from, val} (13/12/2026): paragraphs from index `from` aligned val ('r', 'l', 'ctr'), the first ones keep the card's centre.
   if (list.algn) paras = paras.map((p, i) => (i >= list.algn.from ? p.replace(/(<a:pPr\b[^>]*?\balgn=")[a-z]+"/, '$1' + list.algn.val + '"') : p));
