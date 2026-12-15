@@ -84,6 +84,13 @@ async function deckInputs(env, s3Now) {
   return { st, val, today, date, m, rows, nearMiss, committee, s3Month, repMonth, actionOnly };
 }
 
+// 15/12/2026 (Michael: the assistant said "the deck is up to date" on "unchanged", and the slide had missed a closure): every answer of a run
+// carries what slide 1 counts as closed this week and how many are open, so a caller compares it with what it expected instead of trusting
+// "unchanged" (lesson 374). Same rows the slide is built from.
+export function deckShows(m) {
+  const h = (m && m.hazards) || {};
+  return { closed_this_week: (h.closedThisWeek || []).map((x) => ({ id: x.id, dept: x.dept })), open_now: h.summary ? h.summary.openNow : null };
+}
 export async function runDeck(env, force, s3Now, opt) {
   // The deck lives next to the year's file and moves with it (upgrade review 24).
   const FOLDER = folderFor(ilYear((opt && opt.now) || Date.now()));
@@ -99,7 +106,7 @@ export async function runDeck(env, force, s3Now, opt) {
     // A run that failed (timeout, 423) leaves deck_err; the next run that finds nothing to do is a success and clears it.
     // A chart error (deck_err_kind 'chart') is a state of the deck itself and stays until a run writes the deck again (retro 20/10/2026).
     const clearRunErr = () => (val('deck_err_kind') === 'run' ? stateSet(env, { deck_err: '', deck_err_kind: '' }).catch(() => {}) : null);
-    if (!force && val('deck_sig') === sig && val('deck_ctag') === meta.cTag) { await clearRunErr(); return { ok: true, pushed: false, reason: 'unchanged', date }; }
+    if (!force && val('deck_sig') === sig && val('deck_ctag') === meta.cTag) { await clearRunErr(); return { ok: true, pushed: false, reason: 'unchanged', date, shows: deckShows(m) }; }
     const dl = await fetch(meta['@microsoft.graph.downloadUrl'], { signal: AbortSignal.timeout(FILE_MS) });   // 14.5
     if (!dl.ok) throw new Error('download failed (' + dl.status + ')');
     const orig = new Uint8Array(await dl.arrayBuffer());
@@ -110,7 +117,7 @@ export async function runDeck(env, force, s3Now, opt) {
     if (!changed.length && !force) {
       await stateSet(env, { deck_sig: sig, deck_ctag: meta.cTag || '', deck_week: date, deck_ver: String(DECK_VERSION), ...(s3Month && !s3Now ? { deck_s3_month: s3Month } : {}) });
       await clearRunErr();
-      return { ok: true, pushed: false, reason: 'already up to date', date, report };
+      return { ok: true, pushed: false, reason: 'already up to date', date, report, shows: deckShows(m) };
     }
     let kept = null;
     // A new meeting date, or a new version of what the code writes (06/10/2026: the look
@@ -125,7 +132,7 @@ export async function runDeck(env, force, s3Now, opt) {
     const chartErr = unmatched.length ? '\u05d1\u05ea\u05e8\u05e9\u05d9\u05dd \u05d1\u05de\u05e6\u05d2\u05ea \u05d9\u05e9 \u05de\u05d7\u05dc\u05e7\u05d4 \u05e9\u05dc\u05d0 \u05d6\u05d5\u05d4\u05ea\u05d4, \u05d5\u05d4\u05e2\u05de\u05d5\u05d3\u05d4 \u05e9\u05dc\u05d4 \u05e0\u05db\u05ea\u05d1\u05d4 0: ' + [...new Set(unmatched)].join(', ') : '';
     const put = await graphPut(token, FOLDER, DECK.name, bytes, DECK.type);
     await stateSet(env, { ...(report.indexOf('committee slide added') >= 0 ? { deck_s5: '1' } : {}), deck_sig: sig, deck_ctag: put.cTag || '', deck_week: date, deck_ver: String(DECK_VERSION), deck_at: now, ...(s3Month && !s3Now ? { deck_s3_month: s3Month } : {}), deck_err: chartErr, deck_err_kind: chartErr ? 'chart' : '', ...(chartErr ? { deck_err_at: now } : {}), deck_report: report.join('; '), deck_url: put.webUrl || meta.webUrl || '' });
-    return { ok: true, pushed: true, date, kept, report, webUrl: put.webUrl || null };
+    return { ok: true, pushed: true, date, kept, report, webUrl: put.webUrl || null, shows: deckShows(m) };
   } catch (e) {
     const msg = e && e.code === 'not_connected' ? 'not connected'
       : e && e.status === 423 ? '\u05d4\u05de\u05e6\u05d2\u05ea \u05e4\u05ea\u05d5\u05d7\u05d4. \u05ea\u05e2\u05d5\u05d3\u05db\u05df \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05ea \u05d0\u05d7\u05e8\u05d9 \u05e9\u05ea\u05d9\u05e1\u05d2\u05e8 (\u05d1\u05d3\u05d9\u05e7\u05d4 \u05db\u05dc 15 \u05d3\u05e7\u05d5\u05ea).'
