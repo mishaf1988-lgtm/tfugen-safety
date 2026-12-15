@@ -5043,6 +5043,9 @@ async function routineDbHandle(context) {
       // 28/10/2026: the note goes to Michael as is; 27/10 13:40 it said scans stop without API credit (they run on ocr_txt).
       if (body.op === 'dev_done' && asksApiCredit(body.note)) return jsonResp({ ok: false, error: 'note: API credit is not loaded (Michael decided no); a scan is read with ocr_txt. Drop that line' }, 400, {});
       if (body.op === 'dev_done' && devNoteForAssistant(body.note)) return jsonResp({ ok: false, error: 'note: it goes to Michael as is, in the second person; an action left for the assistant goes in "next", not in the note' }, 400, {});
+      // 15/12/2026 (security review of the owner-text gate): the gate in sendToOwner refuses an internal line AFTER the request is closed, so the fix
+      // note was lost; refused here, before the close, like the line below
+      if (body.op === 'dev_done' && String(body.note || '').trim() && doneInternal(devDoneWaText(body.note, body.fixed, []))) return jsonResp({ ok: false, error: 'note: an op name, an infinitive task or Michael in the third person; write what was fixed for him, in the second person' }, 400, {});
       if (body.op === 'dev_done' && body.next !== undefined && (typeof body.next !== 'string' || body.next.trim().length < 5 || body.next.length > NEXT_MAX)) return jsonResp({ ok: false, error: 'next: 5-' + NEXT_MAX + ' characters, for the assistant' }, 400, {});
       const fn = body.op === 'dev_done' ? factGate(body.note, body.checked) : null;
       if (fn) return jsonResp({ ok: false, error: 'note: ' + fn }, 400, {});
