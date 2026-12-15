@@ -340,6 +340,7 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
   w = world({ file: written, state: s1st, cTag: 'c-ours-2' });
   r = await runDeck(ENV, false);
   check('nothing changed since: one metadata read, nothing written', !r.pushed && r.reason === 'unchanged' && !w.puts.length, r);
+  check('every answer of a run says what slide 1 counts (15/12/2026, lesson 374): shows.closed_this_week is a list of {id, dept} and open_now a number', Array.isArray(r.shows && r.shows.closed_this_week) && typeof r.shows.open_now === 'number' && r.shows.closed_this_week.every((x) => 'id' in x && 'dept' in x), r.shows);
   // retro 20/10/2026: a failed run's error is cleared by the next run that finds nothing to do; a chart error is not
   w = world({ file: written, state: Object.assign({}, s1st, { deck_err: 'timeout', deck_err_kind: 'run', deck_err_at: '2026-10-20T01:00:00Z' }), cTag: 'c-ours-2' });
   r = await runDeck(ENV, false);
