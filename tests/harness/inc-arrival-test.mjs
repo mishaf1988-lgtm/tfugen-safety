@@ -22,6 +22,13 @@ check('text has type, place, DD/MM/YYYY and severity', /תאונה עם פציע
 check('text has no description and no name', !/דני|כהן|נפצע|123456789/.test(t), t);
 check('several rows: first 3 and "more"', /ועוד 2/.test(incArriveText([1, 2, 3, 4, 5].map((i) => row('r' + i, i)))));
 check('no rows = no text', incArriveText([]) === null);
+// 15/12/2026 (retro 14/12): a key that is there but broken or wiped is not "no key"; the next accident must not be marked seen in silence
+for (const [label, raw] of [['broken JSON', 'x{'], ['wiped to {}', '{}'], ['ids not a list', '{"ids":"a"}']]) {
+  const k = incArriveNew(raw, [row('new', 60000), row('old', 3 * 86400000)], NOW);
+  check('a key that is ' + label + ': not the first run, the row of the last day is alerted, the old one is marked silently, corrupt:true', !k.first && k.corrupt === true && k.fresh.length === 1 && k.fresh[0].id === 'new' && k.ids.length === 2, k);
+}
+check('no key, null, undefined or empty string = the first run (nothing sent)', [undefined, null, '', '  '].every((r) => incArriveNew(r, [row('a', 1000)], NOW).first === true));
+check('a good key is not corrupt', incArriveNew(seen, [row('c', 60000)], NOW).corrupt === false);
 
 console.log('\n2. the step, with fetch mocked');
 const w = { st: new Map(), rows: [], sent: [], sendOk: true };

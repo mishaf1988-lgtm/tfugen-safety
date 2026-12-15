@@ -1,7 +1,7 @@
 // "Not yet, until DD/MM" and the load line (14/12/2026, Michael in the questionnaire via the main chat: "do it: 'not yet'
 // with a date and a load measure"): a snoozed open item stays on its list but does not come back every morning (no stale,
 // not in the today tab) until that day; never a safety item. open_load gives the numbers for the Thursday summary.
-import { openAdd, openSet, openLists, openLoad, OPEN_SNOOZE_MAX_DAYS } from './_build/_open.mjs';
+import { openAdd, openSet, openLists, openLoad, OPEN_SNOOZE_MAX_DAYS, OPEN_SAFETY_RE, safetyText } from './_build/_open.mjs';
 import { todayBuild } from './_build/_today.mjs';
 import { onRequest } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
@@ -69,6 +69,14 @@ const c1 = await call({ op: 'open_load', agent: A });
 check('op open_load: the numbers', c1.j && c1.j.ok && c1.j.live === 3 && typeof c1.j.old === 'number', c1);
 const c2 = await call({ op: 'open_set', agent: A, id: 'o-1', snooze: '2099-01-01' });
 check('op open_set with a far snooze = 400', c2.s === 400, c2);
+
+// pairs (lessons-gate, retro 15/12/2026): the English words and the Hebrew gas match whole words only
+{
+  const yes = ['gas leak in line 3', 'PPE issued to the new worker', 'a near miss at the dock', 'דליפת גז בצנרת', 'בדיקת הגז השנתית', 'fire drill on Sunday'];
+  const no = ['what will happen next', 'Vegas trip', 'לקנות גזר לקפיטריה', 'fallback plan', 'firefox update', 'לדבר על ההדרכה'];
+  check('OPEN_SAFETY_RE pairs: 6 safety lines match (gas, PPE, near miss, Hebrew gas with and without a prefix, fire)', yes.every((x) => OPEN_SAFETY_RE.test(safetyText(x))), yes.filter((x) => !OPEN_SAFETY_RE.test(safetyText(x))));
+  check('OPEN_SAFETY_RE pairs: happen, Vegas, carrot (\u05d2\u05d6\u05e8), fallback, firefox and a plain line do not', no.every((x) => !OPEN_SAFETY_RE.test(safetyText(x))), no.filter((x) => OPEN_SAFETY_RE.test(safetyText(x))));
+}
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

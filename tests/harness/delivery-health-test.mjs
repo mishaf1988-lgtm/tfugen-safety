@@ -1,7 +1,7 @@
 // /api/delivery-health (14/12/2026, Michael: "do it: a mail from the outside guard when delivery failures pile up").
 // The key: only its SHA-256 in server_state; 2+ failed messages to Michael (15-30 minutes old) that no fail mail covered = one
 // mail to his own mailbox, at most once an hour. A stranger touches nothing.
-import { onRequest, resetCache, dhPlan, sha256Hex, sameHex, dhSubject, DH_KEY_HASH, DH_LAST, DH_EVENT, DH_MIN } from './_build/delivery-health.mjs';
+import { onRequest, resetCache, dhPlan, sha256Hex, sameHex, dhSubject, DH_KEY_HASH, DH_LAST, DH_EVENT, DH_MIN, DH_WINDOW_MIN, DH_GAP_MIN } from './_build/delivery-health.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -109,6 +109,8 @@ check('the hash key is not readable by agents (not in STATE_READ)', sr.length > 
 const src = fs.readFileSync(new URL('../../functions/api/delivery-health.js', import.meta.url), 'utf8');
 check('no raw Hebrew in the source', !/[֐-׿]/.test(src));
 
+// 15/12/2026 (retro): dhPlan avoids a second mail for the same failures only because the gap is longer than the window; lock the ratio so a change of one cannot bring back double mails
+check('DH_GAP_MIN is longer than DH_WINDOW_MIN: a failure is inside the window for less time than the gap that blocks a second mail (no double mail for the same failure)', DH_GAP_MIN > DH_WINDOW_MIN, { DH_GAP_MIN, DH_WINDOW_MIN });
 Date.now = realNow;
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);
