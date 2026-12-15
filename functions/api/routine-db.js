@@ -3930,7 +3930,10 @@ export function incPDone(p, action, day) {
   if (!isDay(day)) return { error: 'day: YYYY-MM-DD' };
   const segs = String(p || '').split(' | ');
   // security review 14/12/2026: the action opens its segment (after an optional "\u05d4\u05de\u05dc\u05e6\u05d4:"), not any 3 characters inside one
-  const hits = segs.map((x, i) => (x.replace(/\s+/g, ' ').trim().replace(/^\u05d4\u05de\u05dc\u05e6\u05d4:\s*/, '').indexOf(a) === 0 ? i : -1)).filter((i) => i >= 0);
+  // 15/12/2026 (retro): "opens its segment" matched an action that is only the START of another ("check engine" against "check another electric engine"). The segment, without its
+  // "\u05d4\u05de\u05dc\u05e6\u05d4:" and without its closing "(owner, due)", must BE the action.
+  const own = (x) => x.replace(/\s+/g, ' ').trim().replace(/^\u05d4\u05de\u05dc\u05e6\u05d4:\s*/, '');
+  const hits = segs.map((x, i) => { const t = own(x); return t === a || t.replace(/\s*\([^()]*\)\s*$/, '').trim() === a ? i : -1; }).filter((i) => i >= 0);
   if (hits.length !== 1) return { error: hits.length ? 'the action is in ' + hits.length + ' places in inc.p' : 'the action is not in inc.p' };
   const seg = segs[hits[0]];
   const tail = /\(([^()]*)\)\s*$/.exec(seg);

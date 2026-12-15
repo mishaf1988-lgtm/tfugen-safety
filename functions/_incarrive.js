@@ -14,15 +14,21 @@ const IL_DATE = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', d
 const parseSeen = (raw) => { let v = null; try { v = JSON.parse(raw || 'null'); } catch (e) { v = null; } return v && Array.isArray(v.ids) ? v.ids.map(String) : null; };
 // Pure: rows = the newest `inc` rows [{id, created_at, ...}]. first = no key yet: everything is marked, nothing is sent.
 // fresh = new rows created within a day (oldest first); all = every new id (to mark seen once the message went out).
+// 15/12/2026 (retro 14/12): a key that is THERE but broken or wiped to {} used to read as "no key", so the next accident was marked seen in silence.
+// Only a missing key (null, undefined, empty) is the first run. A broken one starts from an empty list: every row of the last day is alerted once (an extra alert
+// beats a missed accident), the older ones are marked silently, and the answer says corrupt:true.
 export function incArriveNew(raw, rows, nowMs) {
-  const seen = parseSeen(raw);
+  const missing = raw === undefined || raw === null || String(raw).trim() === '';
+  let seen = parseSeen(raw);
   const list = (Array.isArray(rows) ? rows : []).filter((r) => r && r.id);
-  if (!seen) return { first: true, fresh: [], ids: list.map((r) => String(r.id)) };
+  if (!seen && missing) return { first: true, fresh: [], ids: list.map((r) => String(r.id)) };
+  const corrupt = !seen;
+  if (!seen) seen = [];
   const have = new Set(seen);
   const neu = list.filter((r) => !have.has(String(r.id)));
   const fresh = neu.filter((r) => nowMs - Date.parse(r.created_at) < INC_ARRIVE_FRESH_MS)
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
-  return { first: false, fresh, ids: neu.map((r) => String(r.id)) };
+  return { first: false, fresh, ids: neu.map((r) => String(r.id)), corrupt };
 }
 // Pure: the new list of seen ids (the newest INC_ARRIVE_KEEP).
 export const incArriveMark = (raw, ids) => JSON.stringify({ ids: (parseSeen(raw) || []).concat(ids.map(String)).filter((x, i, a) => a.indexOf(x) === i).slice(-INC_ARRIVE_KEEP) });
@@ -57,7 +63,7 @@ export async function incArrivalStep(env, nowMs, deps) {
   const n = incArriveNew(raw, rows, now);
   if (!n.ids.length && !n.first) return null; // first run with an empty table still creates the key (retro 14/12/2026)
   const mark = () => stateCas(SB, H, INC_ARRIVE_KEY, (cur) => ({ value: incArriveMark(cur, n.ids) }));
-  if (n.first || !n.fresh.length) { await mark(); return { marked: n.ids.length, sent: false }; }
+  if (n.first || !n.fresh.length) { await mark(); return { marked: n.ids.length, sent: false, corrupt: n.corrupt || undefined }; }
   if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return { error: 'whatsapp not configured' };
   const to = await d.ownerWa(env, SB);
   if (!to) return { error: 'no owner number' };
