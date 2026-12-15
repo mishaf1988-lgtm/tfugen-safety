@@ -166,7 +166,8 @@ export function promiseInternal(t) {
 export const DONE_HEAD = '\u05d1\u05d5\u05e6\u05e2:';
 // Invisible marks, a leading emoji and a space before the colon do not get around it (security review 15/12/2026).
 export function doneInternal(t) {
-  const s = String(t || '').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/^[^\u05d0-\u05eaA-Za-z]+/, '').replace(/^(\u05d1\u05d5\u05e6\u05e2)\s+:/, '$1:').replace(/[*~]/g, '');
+  const s = String(t || '').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[\u0591-\u05c7]/g, '').replace(/\uff1a/g, ':').replace(/\u00a0/g, ' ')
+    .replace(/[*~`]/g, '').replace(/(^|[\s:])_+|_+(?=[\s:]|$)/g, '$1').replace(/^[^\u05d0-\u05eaA-Za-z]+/, '').replace(/^(\u05d1\u05d5\u05e6\u05e2)\s+:/, '$1:');
   return s.indexOf(DONE_HEAD) === 0 && promiseInternal(s.slice(DONE_HEAD.length));
 }
 export function promiseDoneText(closed, note, fixed) {
