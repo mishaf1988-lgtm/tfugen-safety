@@ -3,7 +3,7 @@
 // runs (a bold 3200 number run, "dept" + " - text" item runs, the closures
 // section inside HighSevPanel), and the real chart XML (stacked bar with a
 // hidden "Totals" series and a fixed axis max; a literal line chart).
-import { patchPara, setList, patchDeck, deckContent, FIXED_YEARS, setBars, catName } from './_build/_deckpatch.mjs';
+import { patchPara, setList, setShape, patchDeck, deckContent, FIXED_YEARS, setBars, catName } from './_build/_deckpatch.mjs';
 import { meetingHazards, meetingAccidents, meetingMinor, whatHappened } from './_build/_meeting.mjs';
 import { readZip, writeZip, entryText } from './_build/_xlsxpatch.mjs';
 import { readFileSync } from 'fs';
@@ -246,6 +246,14 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
   const on = c2x.s1.OpenNote;
   // 13/12/2026 (Michael: "3 more in high severity that you do not show", "show them all"): the red card is a panel: the total,
   // where they are, "N בחומרה גבוהה:" and a line "dept: hazard" for every one (up to 8, then "ועוד N"), 12pt, the deck's own spacing.
+  { // 15/12/2026 (live slide 1: "4 in high severity" and three lines; the 7th paragraph was an empty line with no run)
+    const R = (t) => '<a:p><a:pPr algn="r" rtl="1"/><a:r><a:rPr lang="he-IL" sz="1200"/><a:t>' + t + '</a:t></a:r></a:p>';
+    const E = '<a:p><a:pPr algn="r" rtl="1"/><a:endParaRPr lang="he-IL" sz="1200"/></a:p>';
+    const X = '<p:sld><p:sp><p:nvSpPr><p:cNvPr id="9" name="OpenNote"/></p:nvSpPr><p:txBody><a:bodyPr/>' + R('a') + R('b') + E + '</p:txBody></p:sp></p:sld>';
+    const out = setShape(X, 'OpenNote', Object.assign(['A', 'B', 'C', 'D'], { exact: true }), []);
+    const texts = [...out.matchAll(/<a:p>[\s\S]*?<\/a:p>/g)].map((m) => [...m[0].matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((x) => x[1]).join(''));
+    check('setShape exact: an empty paragraph with no run gets its line (cloned from the last line with a run), and an extra line too', texts.join() === 'A,B,C,D', texts);
+  }
   check('two high-severity hazards: total, where, "2 בחומרה גבוהה:" and a line each (dept: hazard), oldest first', on.length === 5 && on[0] === '2 מפגעים פתוחים' && on[2] === '2 בחומרה גבוהה:' && on[3] === '1. מעצבים: מחסן החומרים עמוס' && on[4].startsWith('2. מעצבים: נקודות צביטה חשופות') && on.exact && on.tight === false && on.sz.join() === '2000,1400,1400,1200,1200', on);
   const cardOf = async (bytes) => { const x = await partText(bytes, 'ppt/slides/slide1.xml'); const i = x.indexOf('name="OpenNote"'); return x.substring(x.lastIndexOf('<p:sp>', i), x.indexOf('</p:sp>', i)); };
   const twoH = await patchDeck(await deck(), c2x), card2 = await cardOf(twoH.bytes);

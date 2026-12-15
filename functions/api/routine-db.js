@@ -221,6 +221,8 @@
 //              invite?" with buttons; only his tap runs cal_invite (wa-hook, fastCalInvite). CAL_INVITE_ASK_KEY.
 //   del_ask  (28/10/2026) {table, id, why}: asks Michael "delete this row?" with buttons; only his tap on that
 //              message deletes it (wa-hook, fastDel), after the full row is kept in undo_log. DEL_TABLES only. ctr from 01/12/2026.
+//   tour_sev_set  (15/12/2026) {id, sev, note?, why, approved}: the severity of one open tour finding, after Michael's
+//              "\u05d1\u05e6\u05e2" (SMALL_OPS gate); the old one kept in notes, the target date untouched.
 //   tour_close_ask  (26/10/2026) {id, note}: asks Michael "close tour finding <n>?" with buttons; only his "do it" on
 //              that message closes it (wa-hook, fastTourClose). TOUR_CLOSE_KEY holds the one open request.
 //   draft_trash  (26/10/2026, Michael in the questionnaire: "to the recycle bin, automatic") {id, subject, to}:
@@ -1606,7 +1608,7 @@ export function docsAddRow(b, today, rand) {
 // change, never `ncr`. Each one needs Michael's "בצע" (smallBase): his words in `approved`, AND a real non-voice "בצע" of his
 // in owner_in in the last SMALL_OK_MS (smallOwnerOk), the same proof mail_draft asks for "a new mail". No exception.
 export const SMALL_OK_MS = 2 * 60 * 60 * 1000;
-export const SMALL_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit'];
+export const SMALL_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set'];
 const SMALL_BAD = /[\u0000-\u001f\u007f\u0085\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}<>]/u; // soft hyphen, word joiner, NEL, ALM, the tag block too (security review 11/12/2026)
 const SMALL_DO = /(^|[^\u05d0-\u05ea])\u05d1\u05e6\u05e2([^\u05d0-\u05ea]|$)/;
 const smallPlus = (today, y) => String(Number(today.slice(0, 4)) + y) + today.slice(4);
@@ -1729,6 +1731,31 @@ export function taskEditDiff(cur, patch, b, today) {
   const line = ddmm(today) + ' Claude (' + b.agent + ') \u05e2\u05e8\u05d9\u05db\u05d4: ' + parts.join(', ') + '. ' + short(b.why, 150); // "edit"
   diff.notes = (cur.notes ? cur.notes + ' | ' : '') + line;
   return { diff };
+}
+// tour_sev_set (15/12/2026, Michael by voice: hazard 53 near the robot, forklifts and walkers, is high, but it sat at "medium" and so
+// missed the red card of slide 1): the severity of ONE open tour hazard, and one line added to its notes (the old severity kept there).
+// Only after Michael's "\u05d1\u05e6\u05e2" (smallBase, the same gate as task_edit). The target date stays: he did not ask to move it. Pure.
+export const TOUR_NOTES_MAX = 2000;
+export function tourSevCheck(b) {
+  const base = smallBase(b, ['id', 'sev', 'note']); if (base.error) return base;
+  const id = String(b.id || '');
+  if (!TOUR_ID.test(id)) return { error: 'id: a tour_hazards id like th-12' };
+  if (!Object.prototype.hasOwnProperty.call(THZ_SEV_DAYS, b.sev)) return { error: 'sev: ' + Object.keys(THZ_SEV_DAYS).join(', ') };
+  const n = smallStr(b, 'note', 5, 400); if (n.error) return n;
+  return { id, sev: b.sev, note: n.v || '', why: base.why };
+}
+// row = { sev, s, notes } as it is now. { diff } with sev and notes (notes only when the severity is already that), { same } when
+// nothing is left to write, or { error }.
+export function tourSevDiff(row, c, b, today) {
+  if (!row) return { error: 'no such tour finding' };
+  if (row.s !== TOUR_OPEN) return { error: 'the finding is not open (s=' + row.s + '): Michael changes it in the app' };
+  // the severity already right (set in the app first): the note alone is added, once
+  const same = row.sev === c.sev;
+  if (same && (!c.note || String(row.notes || '').indexOf(c.note) >= 0)) return { same: true };
+  const line = ddmm(today) + ' Claude (' + b.agent + ') ' + (same ? '' : '\u05d7\u05d5\u05de\u05e8\u05d4: ' + c.sev + ' (\u05d1\u05de\u05e7\u05d5\u05dd ' + (row.sev || '-') + '). ') + (c.note || short(c.why, 150)); // "severity: X (instead of Y)"
+  const notes = (row.notes ? row.notes + ' | ' : '') + line;
+  if (notes.length > TOUR_NOTES_MAX) return { error: 'notes would pass ' + TOUR_NOTES_MAX + ' characters: Michael edits it in the app' };
+  return { diff: same ? { notes } : { sev: c.sev, notes } };
 }
 // The two reads the small write ops share (11/12/2026). Michael's own "בצע" of the last SMALL_OK_MS, text and button taps,
 // from his channels only (whatsapp, chat); a voice message never counts (a transcription slip could read as "בצע").
@@ -6248,6 +6275,26 @@ async function routineDbHandle(context) {
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
       return jsonResp({ ok: true, changed: true, id: c.id, table: 'tasks', fields: Object.keys(d.diff).filter((k) => k !== 'notes') }, 200, {});
+    }
+    if (body.op === 'tour_sev_set') {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const c = tourSevCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const g = await fetch(url + '/rest/v1/tour_hazards?select=id,n,sev,s,notes&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
+      // the PATCH below is guarded by s, sev and notes as read: a note written in the app meanwhile is never overwritten (security review 15/12/2026)
+      const cur = g.ok ? await g.json() : null;
+      if (!Array.isArray(cur)) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
+      const d = tourSevDiff(cur[0] || null, c, body, today);
+      if (d.error) return jsonResp({ ok: false, error: d.error }, 200, {});
+      if (d.same) return jsonResp({ ok: true, changed: false, id: c.id, n: cur[0].n, sev: c.sev }, 200, {}); // a "same" never spends the \u05d1\u05e6\u05e2
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(c.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + '&sev=' + (cur[0].sev == null ? 'is.null' : 'eq.' + encodeURIComponent(cur[0].sev)) + '&notes=' + (cur[0].notes == null ? 'is.null' : 'eq.' + encodeURIComponent(cur[0].notes)), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(d.diff), signal: tmo(SB_MS) });
+      if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
+      const after = await w.json();
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
+      return jsonResp({ ok: true, changed: true, id: c.id, n: after[0].n, sev: after[0].sev, next: 'deck_run, then check slide 1 shows it' }, 200, {});
     }
     if (body.op === 'inc_add') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'w', 'day', 'time', 'l', 'dept', 'd', 'r', 'p', 'rc', 'src', 'dy', 'reported', 'file_url'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

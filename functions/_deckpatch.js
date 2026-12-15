@@ -81,9 +81,13 @@ export function setShape(xml, name, list, report) {
   let paras = sp.paras.map((p, i) => (list[i] === undefined ? p : patchPara(p, list[i])));
   // list.exact (07/10/2026): exactly list.length lines, extra ones cloned from the last;
   // list.sz: a font size per line (hundredths of a point), so three lines fit the card.
+  // 15/12/2026 (slide 1 said "4 in high severity" and showed 3): a paragraph with no run (PowerPoint's empty line, only an
+  // endParaRPr) took no text, so the 4th line stayed blank. Such a line, and every extra one, is cloned from the last line
+  // that has a run.
   if (list.exact) {
-    const last = sp.paras[sp.paras.length - 1];
-    paras = list.map((it, i) => (i < sp.paras.length ? paras[i] : patchPara(last, it)));
+    const hasRun = (p) => /<a:r>/.test(p);
+    const tmpl = sp.paras.filter(hasRun).pop() || sp.paras[sp.paras.length - 1];
+    paras = list.map((it, i) => (i < sp.paras.length && (hasRun(sp.paras[i]) || it === undefined) ? paras[i] : patchPara(tmpl, it)));
   }
   // list.algn {from, val} (13/12/2026): paragraphs from index `from` aligned val ('r', 'l', 'ctr'), the first ones keep the card's centre.
   if (list.algn) paras = paras.map((p, i) => (i >= list.algn.from ? p.replace(/(<a:pPr\b[^>]*?\balgn=")[a-z]+"/, '$1' + list.algn.val + '"') : p));

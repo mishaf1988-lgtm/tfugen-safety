@@ -37,3 +37,9 @@ description: Use when a slide of the weekly or monthly safety meeting deck (func
 הכלל: שינוי בכל מה ש-`_deckpatch.js` כותב למצגת מגדיל `DECK_VERSION` ב-`hazard-deck.js` באותו PR (שלב 7 למעלה); אחרי המיזוג מורידים את המצגת ובודקים.
 נאכף: טקסט (אין דרך בקוד: הבדיקה לא יודעת מה נחשב שינוי תצוגה).
 חזר: 0.
+
+**375. שורה ריקה בתבנית לא קיבלה טקסט, ושקף 1 הראה 3 מתוך 4 (15/12/2026, dev-20261215094222-4ymn).**
+מה קרה: הכרטיס האדום כתב "4 בחומרה גבוהה:" ואחריו 3 שורות. הפסקה השביעית בתבנית הייתה שורה ריקה של PowerPoint (רק `endParaRPr`, בלי `<a:r>`), ו-`patchPara` מחזיר פסקה בלי run כמו שהיא. הבדיקות עברו כי הן בודקות את רשימת השורות (`panelLines`), לא את ה-XML שנכתב.
+הכלל: אחרי `deck_run` על שינוי בכרטיס, לספור את השורות ב-XML של השקף מול המספר שבכותרת, לא רק את הפלט של `deckContent`. ב-`setShape` עם `exact`, פסקה בלי run משוכפלת מהשורה האחרונה שיש בה run.
+נאכף: `hazard-deck-test.mjs` ("setShape exact: an empty paragraph with no run gets its line").
+חזר: 0.
