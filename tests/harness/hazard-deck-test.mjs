@@ -513,10 +513,10 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
   // 15/12/2026: a finding on two areas whose department is maintenance (area "שפכים") counts under its first chart department in the deck.
   {
     const base = (dept, loc) => ['נ-5', '2026-09-30', 4, dept, loc, 'x', 'בינונית', 'אחזקה', '', null, 'פתוח', null, ''];
-    const out = deckDeptRows([base('אחזקה', 'חומר גלם + שפכים · משרד שפכים'), base('אחזקה', 'חצר'), base('אחזקה', 'שפכים + חצר · x'), base('ייצור טוגנים', 'אריזה')]);
-    check('deck: "חומר גלם + שפכים" counts under חומר גלם (the register keeps אחזקה)', out[0][3] === 'חומר גלם', out[0]);
-    check('deck: maintenance alone (yard) and two maintenance areas stay אחזקה', out[1][3] === 'אחזקה' && out[2][3] === 'אחזקה', [out[1][3], out[2][3]]);
-    check('deck: a row of a chart department is left as it is', out[3][3] === 'ייצור טוגנים');
+    const out = deckDeptRows([base('אחזקה', 'חומר גלם + שפכים · משרד שפכים'), base('אחזקה', 'שפכים + חומר גלם · רחבה'), base('אחזקה', 'מעצבים + חצר · y'),
+      base('אחזקה', 'חצר'), base('אחזקה', 'שפכים + חצר · x'), base('ייצור טוגנים', 'אריזה')]);
+    check('deck, 3 that must match: "חומר גלם + שפכים", "שפכים + חומר גלם", "מעצבים + חצר" count under the first chart department', out[0][3] === 'חומר גלם' && out[1][3] === 'חומר גלם' && out[2][3] === 'מעצבים', [out[0][3], out[1][3], out[2][3]]);
+    check('deck, 3 that must not match: maintenance alone (yard), two maintenance areas, and a chart department row stay as they are', out[3][3] === 'אחזקה' && out[4][3] === 'אחזקה' && out[5][3] === 'ייצור טוגנים', [out[3][3], out[4][3], out[5][3]]);
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
