@@ -39,6 +39,12 @@ const row = (n, date, dept, sev, due, s, closed) => [n, d(date), 1, dept, '', '�
   check('of the new in the week: closed 2, still open 2', h.summary.newClosed === 2 && h.summary.newStillOpen === 2, h.summary);
   check('the department that stands out (closed / new / open)', h.standout.closedThisWeek === 'חומר גלם' && h.standout.newThisWeek === 'ייצור טוגנים' && h.standout.open === 'ייצור טוגנים', h.standout);
   check('lists of the week: id, department, short description', h.closedThisWeek.map((x) => x.id).join() === '1,4,נ-1' && h.openedThisWeek.map((x) => x.id).join() === '1,2,6,נ-1', [h.closedThisWeek, h.openedThisWeek]);
+  // 15/12/2026: a closure on the meeting day is counted by that meeting (the window is the 7 days ending on it), and only by it.
+  const cl = [row(11, '2026-12-01', 'מעצבים', 'גבוהה', null, 'סגור', '2026-12-15'), row(12, '2026-12-01', 'ייצור טוגנים', 'גבוהה', null, 'סגור', '2026-12-14'),
+    row(13, '2026-12-01', 'ייצור טוגנים', 'גבוהה', null, 'סגור', '2026-12-08'), row(14, '2026-12-01', 'תוצג', 'גבוהה', null, 'סגור', '2026-12-09')];
+  const hc = meetingHazards(cl, '2026-12-15'), hn = meetingHazards(cl, '2026-12-22');
+  check('meeting day 15.12: closures of 15.12, 14.12 and 09.12 are this week, 08.12 belongs to the previous meeting', hc.total.closedThisWeek === 3 && hc.closedThisWeek.map((x) => x.id).join() === '11,12,14', hc.closedThisWeek);
+  check('the next meeting (22.12) starts the day after: nothing counted twice', hn.total.closedThisWeek === 0, hn.total);
   check('the month and the month before', h.month.month === '2026-09' && h.month.openedThisMonth === 7 && h.month.prevMonth === '2026-08' && h.month.openedPrevMonth === 0, h.month);
   // committee metrics (upgrade review 26): late, closed on time, days to close
   check('late per department = open with a target before the meeting (as pastDue)', by('חומר גלם').late === 1 && by('תוצג').late === 1 && by('ייצור טוגנים').late === 0 && h.total.late === h.summary.pastDue, [by('חומר גלם'), h.total]);

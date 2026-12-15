@@ -7,7 +7,7 @@ import { patchPara, setList, patchDeck, deckContent, FIXED_YEARS, setBars, catNa
 import { meetingHazards, meetingAccidents, meetingMinor, whatHappened } from './_build/_meeting.mjs';
 import { readZip, writeZip, entryText } from './_build/_xlsxpatch.mjs';
 import { readFileSync } from 'fs';
-import { onRequest, runDeck, defaultMeeting, meetingDate, deckGaps, deckGapText, checkDeck, checkAndFixDeck, DECK_VERSION } from './_build/hazard-deck.mjs';
+import { onRequest, runDeck, defaultMeeting, meetingDate, deckGaps, deckGapText, checkDeck, checkAndFixDeck, DECK_VERSION, deckDeptRows } from './_build/hazard-deck.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 500) : '')); } };
@@ -508,6 +508,15 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
     w = world({ file: src, state: okState, missing: true });
     c = await checkDeck(ENV);
     check('checkDeck: no deck in the folder is a gap, not a crash', !c.ok && /404/.test(c.gaps[0]), c.gaps);
+  }
+
+  // 15/12/2026: a finding on two areas whose department is maintenance (area "שפכים") counts under its first chart department in the deck.
+  {
+    const base = (dept, loc) => ['נ-5', '2026-09-30', 4, dept, loc, 'x', 'בינונית', 'אחזקה', '', null, 'פתוח', null, ''];
+    const out = deckDeptRows([base('אחזקה', 'חומר גלם + שפכים · משרד שפכים'), base('אחזקה', 'שפכים + חומר גלם · רחבה'), base('אחזקה', 'מעצבים + חצר · y'),
+      base('אחזקה', 'חצר'), base('אחזקה', 'שפכים + חצר · x'), base('ייצור טוגנים', 'אריזה')]);
+    check('deck, 3 that must match: "חומר גלם + שפכים", "שפכים + חומר גלם", "מעצבים + חצר" count under the first chart department', out[0][3] === 'חומר גלם' && out[1][3] === 'חומר גלם' && out[2][3] === 'מעצבים', [out[0][3], out[1][3], out[2][3]]);
+    check('deck, 3 that must not match: maintenance alone (yard), two maintenance areas, and a chart department row stay as they are', out[3][3] === 'אחזקה' && out[4][3] === 'אחזקה' && out[5][3] === 'ייצור טוגנים', [out[3][3], out[4][3], out[5][3]]);
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

@@ -12,7 +12,7 @@
 // {op:'setDate', date}, {force:true} (admin/manager session).
 import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, secretOk } from '../_shared.js';
 import { odConfigured, accessToken, stateGet, stateSet, runLeased } from '../_onedrive.js';
-import { G, seg, graphPut, stampName, buildRegister, readAll, TASKS_Q, ilYear, folderFor, yearItem, FILE_MS } from './hazard-file.js';
+import { G, seg, graphPut, stampName, buildRegister, readAll, TASKS_Q, ilYear, folderFor, yearItem, FILE_MS, deptOf, DEPTS, MAINT } from './hazard-file.js';
 import { meetingHazards, meetingAccidents, meetingMinor } from '../_meeting.js';
 import { deckContent, patchDeck } from '../_deckpatch.js';
 
@@ -38,6 +38,18 @@ async function sha(s) {
 }
 
 // What the deck is built from, read once (runDeck writes it, checkDeck compares the file with it).
+// 15/12/2026 (Michael: "22 hazards, 21 in the chart and 1 maintenance: it all has to sit under one category"): the deck's chart
+// has five columns, and a trustee finding on two areas ("חומר גלם + שפכים") is maintenance's in the register (DECISIONS 30/09/2026,
+// kept there and in the department report). For the deck only, such a row is counted under the first of its areas that is one of the
+// five departments. A row of maintenance alone (yard, waste water, infrastructure) stays outside the chart, named on the card.
+export function deckDeptRows(rows) {
+  return (rows || []).map((r) => {
+    const head = String(r[4] || '').split('\u00b7')[0];
+    if (r[3] !== MAINT || !/\+/.test(head)) return r;
+    const d = head.split(/\s*\+\s*/).map((x) => deptOf(x.trim())).find((x) => x && DEPTS.indexOf(x) >= 0);
+    return d ? Object.assign(r.slice(), { 3: d }) : r;
+  });
+}
 async function deckInputs(env, s3Now) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   const st = await stateGet(env, ['deck_sig', 'deck_ctag', 'deck_week', 'deck_meeting_date', 'deck_s3_month', 'deck_ver', 'deck_err_kind', 'deck_err', 'deck_s5', 'minor_injuries']).catch(() => ({}));
@@ -50,7 +62,7 @@ async function deckInputs(env, s3Now) {
     readAll(env, 'inc?select=id,dt,d,l,dept,reported,r,ty&order=dt.asc'),
     readAll(env, 'near_miss?select=id,d,area,descr,s&order=d.asc'),
   ]);
-  const rows = buildRegister(hazards, reports, tasks).rows;
+  const rows = deckDeptRows(buildRegister(hazards, reports, tasks).rows);
   let minorList = []; try { minorList = JSON.parse(val('minor_injuries') || '[]'); } catch (e) { minorList = []; }
   const m = { hazards: meetingHazards(rows, date), accidents: meetingAccidents(inc, date), minor: (() => { try { return meetingMinor(minorList, date); } catch (e) { return { week: [], year: 0 }; } })() };
   // Slide 5 (29/10/2026): the open actions that came from an investigation or the committee itself.
