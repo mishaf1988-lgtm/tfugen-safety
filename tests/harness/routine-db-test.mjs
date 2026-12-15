@@ -666,7 +666,7 @@ const callIn = async (body) => {
     // 11/12/2026: task_edit, the owner, the day or the text of one task that is not closed (Michael: "בצע: הקטנים קודם")
     // 14/12/2026: incPDoneWrite (before the ops, so its owner is ''), inc.p of one accident, only the action of a closed
     // investigation hazard marked done, guarded by p as read (inc_action_done and wa-hook fastTourClose)
-    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p)', dels.length === 1 && patches.length === 16 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
+    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p), and tour_sev_set (15/12/2026: severity and notes of one OPEN tour finding, after Michael asked)', dels.length === 1 && patches.length === 17 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,tour_sev_set,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
   }
 
   console.log('\n4b. agent_report: append-only run log');
@@ -2461,6 +2461,19 @@ const callIn = async (body) => {
       { op: 'works_permit', agent: 'a-b', id: 'wk-2026-11-06-1', closed: 'yes' }, { op: 'works_permit', agent: 'a-b' }].map((b) => call(b)));
     check('works_permit: a bad id, an extra field (no recipients from the caller), a closed that is not true/false = 400', bad.every((x) => x.status === 400 && x.json.ok === false), bad.map((x) => x.json));
     check('works_permit_err is readable by state_get', STATE_READ.indexOf('works_permit_err') >= 0);
+  }
+
+  console.log('\n4e5b. tour_sev_set (15/12/2026, Michael: "define it as high")');
+  {
+    rows.tour_hazards = [{ id: 'th-53', n: 53, sev: 'בינונית', s: 'פתוח', notes: null }, { id: 'th-3', n: 3, sev: 'בינונית', s: 'סגור', notes: null }];
+    const ok = await call({ op: 'tour_sev_set', agent: 'routine-wa-assistant', id: 'th-53', sev: 'גבוהה', note: 'מיכאל בהודעה קולית: סיכון גבוה, מלגזות והולכי רגל ליד הרובוט' });
+    check('tour_sev_set: an open finding gets the new severity, and the notes carry the date, from and to, and Michael\'s words; the answer says to run deck_run and read the slide',
+      ok.json.ok === true && ok.json.changed === true && rows.tour_hazards[0].sev === 'גבוהה' && /בינונית/.test(rows.tour_hazards[0].notes) && /גבוהה/.test(rows.tour_hazards[0].notes) && /הרובוט/.test(rows.tour_hazards[0].notes) && /deck_run/.test(ok.json.next), { ok: ok.json, row: rows.tour_hazards[0] });
+    const again = await call({ op: 'tour_sev_set', agent: 'routine-wa-assistant', id: 'th-53', sev: 'גבוהה', note: 'מיכאל ביקש שוב' });
+    const closed = await call({ op: 'tour_sev_set', agent: 'routine-wa-assistant', id: 'th-3', sev: 'גבוהה', note: 'מיכאל ביקש גבוהה' });
+    check('tour_sev_set: the same severity changes nothing and writes no second note; a closed finding is not changed', again.json.changed === false && rows.tour_hazards[0].notes.split('\n').length === 1 && !closed.json.ok && rows.tour_hazards[1].sev === 'בינונית', { again: again.json, closed: closed.json });
+    const bad = await Promise.all([{ id: '12', sev: 'גבוהה', note: 'מיכאל ביקש' }, { id: 'th-53', sev: 'קריטית', note: 'מיכאל ביקש' }, { id: 'th-53', sev: 'גבוהה', note: 'x' }, { id: 'th-53', sev: 'נמוכה', note: 'מיכאל ביקש', s: 'סגור' }].map((b) => call(Object.assign({ op: 'tour_sev_set', agent: 'routine-wa-assistant' }, b))));
+    check('tour_sev_set: a bad id, a severity that is not one of the three, a short note, an extra field = 400; nothing written', bad.every((x) => x.status === 400) && rows.tour_hazards[0].sev === 'גבוהה', bad.map((x) => x.json));
   }
 
   console.log('\n4e5. tour_close_ask (26/10/2026, Michael: "do it: only after my do-it")');

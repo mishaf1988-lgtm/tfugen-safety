@@ -221,6 +221,8 @@
 //              invite?" with buttons; only his tap runs cal_invite (wa-hook, fastCalInvite). CAL_INVITE_ASK_KEY.
 //   del_ask  (28/10/2026) {table, id, why}: asks Michael "delete this row?" with buttons; only his tap on that
 //              message deletes it (wa-hook, fastDel), after the full row is kept in undo_log. DEL_TABLES only. ctr from 01/12/2026.
+//   tour_sev_set  (15/12/2026) {id, sev, note}: sets the severity of one OPEN tour finding after Michael asked; the date, from, to and his words go
+//              to the finding's notes. Then deck_run and read slide 1.
 //   tour_close_ask  (26/10/2026) {id, note}: asks Michael "close tour finding <n>?" with buttons; only his "do it" on
 //              that message closes it (wa-hook, fastTourClose). TOUR_CLOSE_KEY holds the one open request.
 //   draft_trash  (26/10/2026, Michael in the questionnaire: "to the recycle bin, automatic") {id, subject, to}:
@@ -3906,6 +3908,7 @@ export const DRAFT_READY_RE = /\u05d4\u05db\u05e0\u05ea\u05d9[^.\n]{0,14}\u05d8\
 // 26/10/2026 (Michael in the questionnaire: "do it: only after my do-it"): a tour finding (tour_hazards) the
 // assistant may close. It asks with tour_close_ask; the server keeps the request in TOUR_CLOSE_KEY and sends the
 // question with ref tourclose:<id>; only Michael's "\u05d1\u05e6\u05e2" on that very message closes it (wa-hook fastRoute).
+export const TOUR_SEVS = ['\u05d2\u05d1\u05d5\u05d4\u05d4', '\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea', '\u05e0\u05de\u05d5\u05db\u05d4'];
 export const TOUR_CLOSE_KEY = 'tour_close_ask', TOUR_CLOSE_MS = 24 * 3600e3, TOUR_OPEN = '\u05e4\u05ea\u05d5\u05d7', TOUR_CLOSED = '\u05e1\u05d2\u05d5\u05e8';
 // 03/11/2026: thz_add makes th-<8 hex> and the app th-<base36 time + 4>, so the id is th- and 1-24 lowercase letters
 // or digits (was th-<digits> only: tour_close_ask refused a row thz_add itself had made).
@@ -7875,6 +7878,30 @@ async function routineDbHandle(context) {
       const day = isDay(row.closed_d) ? row.closed_d : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const r = await incPDoneWrite((path, o) => fetch(url + '/rest/v1/' + path, { ...(o || {}), headers: { ...h, ...((o && o.headers) || {}) }, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null), ia, day);
       return jsonResp(Object.assign({ ok: !r.error, inc: ia.inc }, r), 200, {});
+    }
+    // 15/12/2026 (Michael, voice message: "that forklift and pedestrian risk by the robot is a high risk: is it in the deck? if not, define it as high";
+    // the assistant had no op and passed it to development, while the dev session did it too: "no double work"): the assistant sets the severity
+    // of an OPEN tour finding after Michael asked for it. `note` quotes what he asked, it goes to the finding's notes with the date. The deck is
+    // not rebuilt here: the answer says to run deck_run and read slide 1 (lesson 374).
+    if (body.op === 'tour_sev_set') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'sev', 'note'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const id = String(body.id || ''), sev = String(body.sev || ''), note = String(body.note || '').replace(/\s+/g, ' ').trim();
+      if (!TOUR_ID.test(id)) return jsonResp({ ok: false, error: 'id: a tour_hazards id like th-12' }, 400, {});
+      if (TOUR_SEVS.indexOf(sev) < 0) return jsonResp({ ok: false, error: 'sev: one of ' + TOUR_SEVS.join(', ') }, 400, {});
+      if (note.length < 5 || note.length > 300) return jsonResp({ ok: false, error: 'note: what Michael asked, quoted, 5-300 characters' }, 400, {});
+      if (hasInternalId(note) || hasPersonalNo(note)) return jsonResp({ ok: false, error: 'no ids or personal numbers in the note' }, 400, {});
+      const rr = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&select=id,n,sev,s,notes', { headers: h, signal: tmo(SB_MS) });
+      const row = rr.ok ? ((await rr.json().catch(() => []))[0] || null) : null;
+      if (!row) return jsonResp({ ok: false, error: 'no such tour finding' }, 400, {});
+      if (row.s !== TOUR_OPEN) return jsonResp({ ok: false, error: 'closed (s=' + row.s + '): only an open finding changes severity' }, 200, {});
+      if (row.sev === sev) return jsonResp({ ok: true, changed: false, sev, note: 'already ' + sev + ': nothing to do; run deck_run only if the deck was not rebuilt after this' }, 200, {});
+      const day = new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Jerusalem' });
+      const line = day + ': \u05d4\u05d7\u05d5\u05de\u05e8\u05d4 \u05e9\u05d5\u05e0\u05ea\u05d4 \u05de-' + (row.sev || '-') + ' \u05dc-' + sev + ' \u05d1\u05d1\u05e7\u05e9\u05ea \u05de\u05d9\u05db\u05d0\u05dc. ' + note;
+      const notes = (row.notes ? String(row.notes) + '\n' : '') + line;
+      const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ sev, notes }), signal: tmo(SB_MS) }).catch(() => null);
+      const back = w && w.ok ? await w.json().catch(() => []) : [];
+      if (!back.length || back[0].sev !== sev) return jsonResp({ ok: false, error: 'the change was not written (read it back: select tour_hazards)' }, 200, {});
+      return jsonResp({ ok: true, changed: true, n: row.n, from: row.sev, sev, next: 'deck_run, then read slide 1 of the deck and check the finding is in the red card (high) before you tell Michael it is updated (lesson 374)' }, 200, {});
     }
     if (body.op === 'tour_close_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'note', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
