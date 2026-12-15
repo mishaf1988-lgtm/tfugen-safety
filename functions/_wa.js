@@ -151,8 +151,26 @@ export function promiseDone(raw, key, note, nowIso) {
 }
 // fixed === false (11/11/2026, finding c of the wide trial): a dev request closed as not fixed, with no note, said
 // "\u05d1\u05d5\u05e6\u05e2:" on the promise it kept; it now says "\u05dc\u05d0 \u05ea\u05d5\u05e7\u05df:" (as devDoneLead).
+// promiseInternal (15/12/2026, quality check internal-note): on 14/12/2026 13:56 Michael got "\u05d1\u05d5\u05e6\u05e2: \u05d0\u05d7\u05e8\u05d9 \u05e9\u05de\u05d9\u05db\u05d0\u05dc \u05e1\u05d5\u05d2\u05e8 \u05d0\u05ea
+// \u05dc\u05d9\u05e7\u05d5\u05d9 \u05d4\u05de\u05d2\u05df (\u05de\u05e4\u05d2\u05e2 75): \u05dc\u05e2\u05d3\u05db\u05df \u05d0\u05ea \u05d4\u05de\u05e6\u05d2\u05ea \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea (deck_run) \u05d5\u05dc\u05d5\u05d5\u05d3\u05d0..." - the title of the assistant's own task, with an op name, quoted
+// as a done message. A promise text is internal when it names an op (snake_case), speaks of Michael in the third person
+// ("\u05d0\u05d7\u05e8\u05d9 \u05e9\u05de\u05d9\u05db\u05d0\u05dc"), or is a task in the infinitive ("\u05dc\u05e2\u05d3\u05db\u05df", "\u05dc\u05d5\u05d5\u05d3\u05d0") at its start or after a colon. Such a text is not quoted
+// to Michael; "\u05d1\u05d5\u05e6\u05e2: \u05dc\u05d9\u05e7\u05d5\u05d9 75 \u05e0\u05e1\u05d2\u05e8" passes. Pure.
+export const OP_NAME = /(^|[^A-Za-z0-9_.\/@])[a-z]+_[a-z0-9_]+(?![A-Za-z0-9_.\/@])/;
+export const TASK_INF = /(^|[:;]\s*)(\u05dc\u05e2\u05d3\u05db\u05df|\u05dc\u05d5\u05d5\u05d3\u05d0|\u05dc\u05d1\u05d3\u05d5\u05e7|\u05dc\u05d4\u05e8\u05d9\u05e5|\u05dc\u05e9\u05dc\u05d5\u05d7|\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8|\u05dc\u05e1\u05d2\u05d5\u05e8|\u05dc\u05ea\u05e7\u05df|\u05dc\u05d4\u05d5\u05e1\u05d9\u05e3|\u05dc\u05d1\u05e0\u05d5\u05ea|\u05dc\u05e8\u05e9\u05d5\u05dd)(\s|$)|\u05d0\u05d7\u05e8\u05d9 \u05e9\u05de\u05d9\u05db\u05d0\u05dc/;
+export function promiseInternal(t) {
+  const s = String(t || '').trim();
+  return OP_NAME.test(s) || TASK_INF.test(s);
+}
+// doneInternal: the same check on a whole message that starts "\u05d1\u05d5\u05e6\u05e2: " (wa_me refuses it).
+export const DONE_HEAD = '\u05d1\u05d5\u05e6\u05e2:';
+export function doneInternal(t) {
+  const s = String(t || '').trim();
+  return s.indexOf(DONE_HEAD) === 0 && promiseInternal(s.slice(DONE_HEAD.length));
+}
 export function promiseDoneText(closed, note, fixed) {
   const n = ptext(note, 400), lead = fixed === false ? '\u05dc\u05d0 \u05ea\u05d5\u05e7\u05df: ' : '\u05d1\u05d5\u05e6\u05e2: ';
+  closed = (Array.isArray(closed) ? closed : []).filter((x) => x && !promiseInternal(x.text));
   if (!closed.length) return n ? lead + n : '';
   return lead + closed.map((x) => x.text).join('; ') + (n ? '. ' + n : '.');
 }

@@ -304,7 +304,7 @@ export function voiceAsked(rows, answers) {
   return hit ? String(hit.ts) : null;
 }
 import { PDFDocument } from '../_pdflib.js';
-import { DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY } from '../_wa.js';
+import { DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, doneInternal, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY } from '../_wa.js';
 
 export const TABLES = ['docs', 'equip_inspections', 'tr', 'med', 'ppe', 'hearing_tests', 'ctr', 'tasks', 'leg',
   'tour_hazards', 'trustee_reports', 'inc', 'near_miss', 'ncr', 'toolbox_talks', 'toolbox_reads',
@@ -5713,11 +5713,16 @@ async function routineDbHandle(context) {
       if (body.op === 'promise_done' && body.quiet !== true && env.META_PHONE_NUMBER_ID && env.META_ACCESS_TOKEN) {
         try {
           const to = await ownerWa(env, url), text = promiseDoneText(r.closed, body.note);
-          const s = to ? await sendToOwner(env, to, text, { kind: 'done', windowOpen: await ownerWindowOpen(env, url) }) : { ok: false, error: 'no owner' };
-          if (s.ok && !s.held) await noteLastOut(env, url, text, 'promise');
-          wa = s.ok ? (s.via || 'sent') : (s.error || 'failed');
+          // 15/12/2026 (quality check internal-note): a closed promise that is an internal task is not quoted; with no note nothing goes out
+          if (!text) wa = 'internal';
+          else {
+            const s = to ? await sendToOwner(env, to, text, { kind: 'done', windowOpen: await ownerWindowOpen(env, url) }) : { ok: false, error: 'no owner' };
+            if (s.ok && !s.held) await noteLastOut(env, url, text, 'promise');
+            wa = s.ok ? (s.via || 'sent') : (s.error || 'failed');
+          }
         } catch (x) { wa = 'failed'; }
       }
+      if (wa === 'internal') return jsonResp({ ok: true, id: r.closed.map((x) => x.id).join(','), open: r.list.filter((x) => x.status === 'open').length, wa, hint: 'closed; the promise text is an internal task (op name or infinitive), so Michael got nothing. If he should hear, wa_me in the second person: what changed for him' }, 200, {});
       return jsonResp(Object.assign({ ok: true, id: r.id || (r.closed && r.closed.map((x) => x.id).join(',')), open: r.list.filter((x) => x.status === 'open').length, wa, check_at: r.check_at || null }, r.similar ? { similar: r.similar, hint: r.hint } : {}), 200, {});
     }
     // waiting_add / waiting_done (06/12/2026, the "today" tab of /chat): what waits for Michael, one shared row. An agent adds a
@@ -7891,6 +7896,7 @@ async function routineDbHandle(context) {
       body.text = addYear(body.text, Date.now());
       if (hasPersonalNo(body.text)) return jsonResp({ ok: false, error: 'passport or Israeli ID number in text: write "4 workers from the list", no ids (20/10/2026; Israeli ID 02/11/2026)' }, 400, {});
       if (asksApiCredit(body.text)) return jsonResp({ ok: false, error: 'mentions API credit: Michael decided no credit (22/10, 26/10/2026). Read the PDF with ocr_txt (paths) and its txt, and go on with the task; do not tell him about credit (01/11/2026)' }, 400, {});
+      if (doneInternal(body.text)) return jsonResp({ ok: false, error: 'internal-note: a "\u05d1\u05d5\u05e6\u05e2:" message that is a task title (an infinitive like \u05dc\u05e2\u05d3\u05db\u05df/\u05dc\u05d5\u05d5\u05d3\u05d0, Michael in the third person, or an op name): write what is done for him, in the second person, with no op names (15/12/2026)' }, 400, {});
       if (asksRepoSetup(body.text)) return jsonResp({ ok: false, error: 'asks Michael to add a repository or edit a Routine: no such choice (C32); say the dev runner builds it at its next wake (07:17-19:17 every 2 hours) (21/10/2026)' }, 400, {});
       // 25/10/2026 (Michael in the questionnaire: "do it: block"): the assistant asked for "\u05d1\u05e6\u05e2" with no buttons, and fixed it only when he said so.
       if (asksApprovalNoButtons(body.text, body.choices)) return jsonResp({ ok: false, error: 'asks for \u05d1\u05e6\u05e2 with no buttons: send it again with "choices", e.g. ["\u05d1\u05e6\u05e2","\u05dc\u05d0"]' }, 400, {});
