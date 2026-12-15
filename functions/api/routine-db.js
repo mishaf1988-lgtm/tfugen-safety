@@ -3102,7 +3102,28 @@ export const OD_MOVE_INBOX_ONLY = /\.(zip|dwg|dwfx|dwf|dxf)$/i;
 // under the same name; into a document folder only OD_EXT.
 // The same name may carry the reason in parentheses before the extension, "x (invoice).pdf"
 // (13/10/2026, Michael: "on the file name, in parentheses, why it was not filed").
+// 15/12/2026 (dev-20261215155638-s2ea, the filing agent: a quote named "2026-09-08 1703 - <RLM><RLM>..." stayed in the inbox after
+// 4 tries): a source name with hidden direction marks may get a clean name. The base is compared without the marks, and also as
+// filing_prep shows it (each mark a space), so the agent can copy either; the new name itself stays clean (checked by the caller).
+export const odStripCf = (x) => String(x).replace(/\p{Cf}/gu, '');
 export function skipNameOk(from, name) {
+  if (skipNameOk1(from, name)) return true;
+  if (/\p{Cf}/u.test(name)) return false;
+  // the agent may copy the source as filing_prep shows it (a space for each mark): marks dropped, runs of spaces count as one
+  if (!/\p{Cf}/u.test(from) && from.indexOf('  ') < 0) return false;
+  const i = from.lastIndexOf('.');
+  const ext = i > 0 ? from.slice(i) : '', nn = name.replace(/ {2,}/g, ' ');
+  // review 15/12/2026: both forms, marks dropped ("a\u200fb" = "ab") and marks as spaces ("a b"), as filing_prep shows it
+  return [odStripCf, filingVisible].some((f) => {
+    const N = (x) => f(x).replace(/ {2,}/g, ' ');
+    const nb = N(i > 0 ? from.slice(0, i) : from).trimEnd();
+    if (nn === N(from) || nn === nb + ext) return true;
+    if (!nn.startsWith(nb + ' (') || !nn.endsWith(')' + ext)) return false;
+    const why = nn.slice(nb.length + 2, nn.length - ext.length - 1);
+    return why.trim().length >= 2 && why.length <= 60 && !/[()]/.test(why);
+  });
+}
+function skipNameOk1(from, name) {
   if (name === from) return true;
   const i = from.lastIndexOf('.');
   const ext = i > 0 ? from.slice(i) : '', base = i > 0 ? from.slice(0, i) : from;
@@ -3111,6 +3132,22 @@ export function skipNameOk(from, name) {
   return why.trim().length >= 2 && why.length <= 60 && !/[()]/.test(why);
 }
 const OD_BAD = /[<>:"|?*\\\u0000-\u001f]/;
+// 15/12/2026 (dev-20261215155638-s2ea): filing_prep gives a name with hidden marks as "exact", the marks written \uXXXX. An agent
+// that pastes it as text sends a backslash, refused as a bad character. Only escapes of format characters (\p{Cf}) become the
+// character; any other backslash stays and is refused as before.
+export function odExactUnescape(x) {
+  if (typeof x !== 'string' || x.indexOf('\\') < 0) return x;
+  return x.replace(/\\u([0-9a-fA-F]{4})/g, (m, h) => { const ch = String.fromCharCode(parseInt(h, 16)); return /\p{Cf}/u.test(ch) ? ch : m; });
+}
+// 15/12/2026 (same request): the inbox file the agent named without its hidden marks (or with each mark shown as a space, as
+// filing_prep shows it). The one inbox name that matches, or '' when none or more than one does (never a guess between two).
+export function odInboxMatch(names, want) {
+  const sp = (x) => String(x).replace(/ {2,}/g, ' ');
+  const w = sp(String(want || ''));
+  if (!w) return '';
+  const hits = (names || []).filter((n) => typeof n === 'string' && /\p{Cf}/u.test(n) && (sp(odStripCf(n)) === w || sp(filingVisible(n)) === w));
+  return hits.length === 1 ? hits[0] : '';
+}
 // right-to-left / left-to-right marks at the very start of a folder name (Windows "New folder" in Hebrew)
 export const OD_LEAD_MARKS = /^[\u200e\u200f]{1,4}/;
 // { from, toDir, name } as Graph paths under the drive root, or { error }.
@@ -3119,7 +3156,7 @@ export function odMoveCheck(b) {
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
   const clean = (x) => String(x === undefined || x === null ? '' : x).split('/').filter(Boolean);
   const bad = (parts) => parts.some((x) => x === '.' || x === '..' || OD_BAD.test(x) || x.length > 180);
-  const from = clean(b.from), dir = clean(b.to_dir), name = String(b.name || '');
+  const from = clean(odExactUnescape(b.from)), dir = clean(b.to_dir), name = String(b.name || '');
   const skipTo = dir.length === 2 && dir[0] === OD_INBOX && dir[1] === OD_SKIP;
   // A file already in "not filed" may only get its reason added, in place (13/10/2026, Michael:
   // "גם הקבצים הקיימים עדכן"). Not recorded in skip_moved: the 30 days count from the first move.
@@ -3127,7 +3164,7 @@ export function odMoveCheck(b) {
     // A reason already in the name may be replaced (13/10/2026: "סריקה בלי טקסט" read as "empty").
     const had = /^(.*) \(([^()]{2,60})\)(\.[^.\/]*)?$/.exec(from[1]);
     const orig = had ? had[1] + (had[3] || '') : from[1];
-    if (!skipTo || bad(from) || name === from[1] || name.indexOf('/') >= 0 || OD_BAD.test(name) || name.length > 180 || !skipNameOk(orig, name)) return { error: 'bad rename in not filed' };
+    if (!skipTo || bad(from) || /\p{Cf}/u.test(name) || name === from[1] || name.indexOf('/') >= 0 || OD_BAD.test(name) || name.length > 180 || !skipNameOk(orig, name)) return { error: 'bad rename in not filed' };
     return { from: OD_ROOT + OD_INBOX + '/' + OD_SKIP + '/' + from[1], toDir: OD_ROOT + dir.join('/'), name, skip: false };
   }
   // from_dir (17/11/2026, Michael in the questionnaire: "\u05d1\u05e6\u05e2: \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d5\u05dc\u05d4\u05d5\u05e1\u05d9\u05e3 \u05db\u05dc\u05dc"): a file filed in the wrong folder (wastewater certificates in the
@@ -3169,7 +3206,7 @@ export function odMoveCheck(b) {
   // a year near today only (security review 15/11/2026: no 1,200 empty month folders)
   const yr = new Date().getUTCFullYear(), invYr = dir.length === 2 ? Number(dir[1].substring(0, 4)) : 0;
   const invMonth = dir.length === 2 && dir[0] === OD_INV_TOP && OD_INV_MONTH.test(dir[1]) && invYr >= yr - 1 && invYr <= yr + 1 ? dir[1] : '';
-  return { from: OD_ROOT + OD_INBOX + '/' + from[0], toDir: OD_ROOT + dir.join('/'), name, skip: skipTo, invMonth };
+  return { from: OD_ROOT + OD_INBOX + '/' + from[0], toDir: OD_ROOT + dir.join('/'), name, skip: skipTo, invMonth, inbox: from[0] };
 }
 // 15/11/2026 (Michael in the questionnaire: "\u05d1\u05e6\u05e2: Excel + \u05e7\u05d5\u05d1\u05e6\u05d9 \u05d4\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea (\u05de\u05d5\u05de\u05dc\u05e5)"; DECISIONS): the invoice folder, same name as
 // INV_TOP in xlsx-gaps.js (the ledger lives there), and a month folder per invoice.
@@ -7674,7 +7711,16 @@ async function routineDbHandle(context) {
       const gh = { Authorization: 'Bearer ' + at.token, 'Content-Type': 'application/json' };
       const G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
       const enc = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
-      const src = await fetch(G + enc(c.from) + '?select=id,name,size,file', { headers: gh, signal: tmo(GRAPH_MS) });
+      let src = await fetch(G + enc(c.from) + '?select=id,name,size,file', { headers: gh, signal: tmo(GRAPH_MS) });
+      // 15/12/2026 (dev-20261215155638-s2ea): an inbox file named without its hidden direction marks is found by the one inbox
+      // name that matches it (odInboxMatch); two that match, or none = the 404 stays.
+      if (src.status === 404 && c.inbox && !/\p{Cf}/u.test(c.inbox)) {
+        const ls = await fetch(G + enc(OD_ROOT + OD_INBOX) + ':/children?$select=name&$top=200', { headers: gh, signal: tmo(GRAPH_MS) });
+        const lj = ls.ok ? await ls.json().catch(() => ({})) : {};
+        // review 15/12/2026: a second page could hold a second match, so more than one page = no guess
+        const real = ls.ok && !lj['@odata.nextLink'] ? odInboxMatch((lj.value || []).map((x) => x && x.name), c.inbox) : '';
+        if (real) src = await fetch(G + enc(OD_ROOT + OD_INBOX + '/' + real) + '?select=id,name,size,file', { headers: gh, signal: tmo(GRAPH_MS) });
+      }
       if (!src.ok) return jsonResp({ ok: false, error: 'source ' + src.status }, 200, {});
       const sj = await src.json();
       if (!sj.file) return jsonResp({ ok: false, error: 'source is not a file' }, 200, {});
