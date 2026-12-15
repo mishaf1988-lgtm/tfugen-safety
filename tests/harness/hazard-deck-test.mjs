@@ -7,7 +7,7 @@ import { patchPara, setList, patchDeck, deckContent, FIXED_YEARS, setBars, catNa
 import { meetingHazards, meetingAccidents, meetingMinor, whatHappened } from './_build/_meeting.mjs';
 import { readZip, writeZip, entryText } from './_build/_xlsxpatch.mjs';
 import { readFileSync } from 'fs';
-import { onRequest, runDeck, defaultMeeting, meetingDate, deckGaps, deckGapText, checkDeck, checkAndFixDeck, DECK_VERSION } from './_build/hazard-deck.mjs';
+import { onRequest, runDeck, defaultMeeting, meetingDate, deckGaps, deckGapText, checkDeck, checkAndFixDeck, DECK_VERSION, deckDeptRows } from './_build/hazard-deck.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 500) : '')); } };
@@ -508,6 +508,15 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
     w = world({ file: src, state: okState, missing: true });
     c = await checkDeck(ENV);
     check('checkDeck: no deck in the folder is a gap, not a crash', !c.ok && /404/.test(c.gaps[0]), c.gaps);
+  }
+
+  // 15/12/2026: a finding on two areas whose department is maintenance (area "שפכים") counts under its first chart department in the deck.
+  {
+    const base = (dept, loc) => ['נ-5', '2026-09-30', 4, dept, loc, 'x', 'בינונית', 'אחזקה', '', null, 'פתוח', null, ''];
+    const out = deckDeptRows([base('אחזקה', 'חומר גלם + שפכים · משרד שפכים'), base('אחזקה', 'חצר'), base('אחזקה', 'שפכים + חצר · x'), base('ייצור טוגנים', 'אריזה')]);
+    check('deck: "חומר גלם + שפכים" counts under חומר גלם (the register keeps אחזקה)', out[0][3] === 'חומר גלם', out[0]);
+    check('deck: maintenance alone (yard) and two maintenance areas stay אחזקה', out[1][3] === 'אחזקה' && out[2][3] === 'אחזקה', [out[1][3], out[2][3]]);
+    check('deck: a row of a chart department is left as it is', out[3][3] === 'ייצור טוגנים');
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

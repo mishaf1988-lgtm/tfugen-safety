@@ -64,13 +64,17 @@ export function meetingHazards(rows, ref) {
   const month = ref.substring(0, 7);
   const prevMonth = addDays(month + '-01', -1).substring(0, 7);
   const inMonth = (v, m) => d10(v).substring(0, 7) === m;
+  // 15/12/2026 (Michael: two hazards closed on the meeting day itself were missing from "closed this week"): closures count
+  // up to and including the meeting day. The window is the 7 days ending on the meeting day (ref-6 to ref), so a closure
+  // on a meeting day is counted by that meeting only and the next one starts the day after.
+  const inClosed = (v) => { const x = d10(v); return !!x && x >= addDays(ref, -6) && x <= ref; };
   const isNew = (r) => inWk(r[1]);
   const line = (dept, mine) => ({
       dept,
       closed: mine.filter((r) => r[10] === S_DONE).length,
       open: mine.filter((r) => r[10] !== S_DONE).length,
       newThisWeek: mine.filter(isNew).length,
-      closedThisWeek: mine.filter((r) => inWk(r[11])).length,
+      closedThisWeek: mine.filter((r) => inClosed(r[11])).length,
       total: mine.length,
       newClosed: mine.filter((r) => isNew(r) && r[10] === S_DONE).length,
       openPrior: mine.filter((r) => r[10] !== S_DONE && !isNew(r)).length,
@@ -100,7 +104,7 @@ export function meetingHazards(rows, ref) {
       month, openedThisMonth: rows.filter((r) => inMonth(r[1], month)).length, closedThisMonth: rows.filter((r) => inMonth(r[11], month)).length,
       prevMonth, openedPrevMonth: rows.filter((r) => inMonth(r[1], prevMonth)).length, closedPrevMonth: rows.filter((r) => inMonth(r[11], prevMonth)).length,
     },
-    closedThisWeek: rows.filter((r) => inWk(r[11])).map(item),
+    closedThisWeek: rows.filter((r) => inClosed(r[11])).map(item),
     openedThisWeek: rows.filter((r) => inWk(r[1])).map(item),
     check: byDept.concat([total]).every((x) => x.closed + x.open === x.total),
     meta: { totalAllTime: rows.length },
