@@ -778,7 +778,7 @@ export async function weekendHold(env, kind, text, ref, nowMs) {
 // opts.repeat (06/11/2026, retro 27/10/2026 (b)): every send is its own event (a trustee report), never a duplicate.
 export async function sendToOwner(env, to, text, opts) {
   if (!String(text || '').trim()) return { ok: false, error: 'empty text' };
-  if (doneInternal(text)) return { ok: false, error: 'internal-note: a done/fixed message that is a task title (an op name, an infinitive, Michael in the third person) is not sent to him' };
+  if (doneInternal(text)) return { ok: false, error: 'internal-note' }; // STATUS 8, ownerText gate
   const held = await weekendHold(env, opts && opts.kind, ilTimes(String(text).trim()), opts && opts.ref);
   if (held) return held;
   // a question with buttons is never dropped as a duplicate: its pending action is keyed to this very send (27/10/2026 retro)
