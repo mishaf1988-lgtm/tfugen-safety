@@ -69,7 +69,7 @@
 - `project-files/COWORKER-EXEC.md`: הוספת Mail.Send ב-Azure (היסטורי).
 - `project-files/COWORKER-GUIDE.md`: מדריך מאוחד למיילים האוטומטיים (היסטורי).
 - `project-files/COWORKER-MAIL-SETUP.md`: הרשאת Mail.Send (היסטורי).
-- `project-files/IT-REQUEST-DNS.md`: רשומות DNS להתראות במייל.
+- IT-REQUEST-DNS (רשומות DNS להתראות במייל): הועבר ב-16/12/2026 לריפו הפרטי `tfugen-internal` (project-files), לא בציבורי.
 - `project-files/MAIL_SETUP.md`: הגדרת שליחת מיילים מ-Outlook (היסטורי).
 - `project-files/lessons-archive.md`: לקחים שכבר נאכפים בקוד.
 - `tools/vm-notifier/README.md`: סקריפט מייל על ליקוי נאמן מהמחשב הווירטואלי.

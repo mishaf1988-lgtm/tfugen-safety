@@ -43,7 +43,7 @@
 - `project-files/CLAUDE-detail.md`: הגרסה הארוכה של CLAUDE.md עם הנימוקים.
 - `project-files/HANDOFF-2026-09-19.md`: העברת הקשר אחרי בניית פלטפורמת הנאמנים.
 - `project-files/ONEDRIVE-SERVER-SETUP.md`: חיבור OneDrive לשרת ליומן הנאמנים.
-- `project-files/PENTEST-2026-09-24.md`: בדיקת חדירה ותיקונים.
+- PENTEST-2026-09-24 (בדיקת חדירה ותיקונים): הועבר ב-16/12/2026 לריפו הפרטי `tfugen-internal` (project-files), לא בציבורי.
 - `project-files/SPEC-trustees-2026-09-18.md`: מפרט פלטפורמת הנאמנים: טבלה, משימות, ניקוד, מסכים.
 - `project-files/VITRE-API.md`: תמצית ה-API של Vitre.
 - `project-files/VITRE-QUESTIONS.md`: שאלות לספק Vitre ומה עושים עם כל תשובה.
