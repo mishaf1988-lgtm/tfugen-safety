@@ -1621,12 +1621,15 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   if (isClosed(t)) return { error: 'closed' };
   const sg = await sigsOf(env, t, reads);
   const html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig);
-  const again = await readsOf(env, id);
-  if (again && again.length > reads.length) return { error: 'newer signature', skipped: true };
   const defer = !!(opts && opts.defer);
-  const out = await fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name), { defer });
+  // Deep review 16/12/2026: the "newer signature" check runs right before the form goes into the folder (gate), not
+  // before the PDF: a slow signer's job (5 signers) used to pass it, convert, and then trash the faster signer's form
+  // (6 signers, same file name), and the deferred mail attached the 5. A failed read files as before.
+  const gate = async () => { const again = await readsOf(env, id); return !!(again && again.length > reads.length); };
+  const out = await fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name), { defer, gate });
+  if (out.skipped) return { error: 'newer signature', skipped: true };
   if (defer && out.name) {
-    try { await f0801Queue(env, t, out); } catch (e) { out.queueErr = String((e && e.message) || e).substring(0, 120); }
+    try { if (await f0801Queue(env, t, out)) out.queueHeld = true; } catch (e) { out.queueErr = String((e && e.message) || e).substring(0, 120); }
   }
   if (!defer) await f0801SettleSafe(env, t, reads.length, nowMs, out);
   return out;
@@ -1654,10 +1657,16 @@ export function f0801QueueWrite(cur, n) {
   if (c.sent && cn >= n) return false;
   return true;
 }
+// Deep review 16/12/2026: a note held back on purpose (a faster signer's newer note, or one already sent) is not an error:
+// returns true and Michael gets no "the mail will not be sent" alert (that mail does go out, with everyone). Only a real
+// failed write (a status, or still a conflict after the tries) throws and reaches queueErr.
 async function f0801Queue(env, talk, out) {
   const value = JSON.stringify({ id: talk.id, folder: out.folder, name: out.name, n: out.n, miss: out.miss || 0, url: out.url || null });
-  const w = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), f0801MailKey(talk.id), (cur) => f0801QueueWrite(cur, out.n) ? { value } : { write: false });
-  if (!w.written) throw new Error('queue ' + (w.status || 'conflict'));
+  let held = false;
+  const w = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), f0801MailKey(talk.id), (cur) => { held = !f0801QueueWrite(cur, out.n); return held ? { write: false } : { value }; });
+  if (w.written) return false;
+  if (held && !w.status && !w.conflict) return true;
+  throw new Error('queue ' + (w.status || 'conflict'));
 }
 // Deep review 09/12/2026: a mail sent at once (routine-db talk_file0801) left the signature's note unsent, and ten quiet
 // minutes later the watch mailed the same form again. A mail at once with n signers settles a note of n or fewer
@@ -1789,6 +1798,8 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names, opts) {
     if (pdf) { bytes = pdf; name = base + '.pdf'; type = 'application/pdf'; out.pdf = true; }
   } catch (e) { /* the HTML is filed instead */ }
   out.name = name;
+  // A newer signature came in while this form was built: its own job files the fuller form; this one stops here.
+  if (opts && opts.gate && await opts.gate()) { out.skipped = true; return out; }
   const folder = f0801Folder(talk, day);
   // Filed again after a reopen (05/11/2026, DECISIONS "\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05e0\u05e4\u05ea\u05d7\u05d4 \u05de\u05d7\u05d3\u05e9"): the new form, with everyone who signed,
   // takes the name, and the one filed before goes to the to-delete folder. If that move fails, both stay (rename):

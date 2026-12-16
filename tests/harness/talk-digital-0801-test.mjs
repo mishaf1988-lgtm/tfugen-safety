@@ -69,9 +69,17 @@ const post = async (id) => { const k = await makeTalkToken(ENV, id); const fd = 
   { // a signature arrived while this form was built: this older form is not filed
     const one = [{ id: 'r1', emp_name: 'x', sig_url: null, read_at: '2026-12-01T08:00:00Z' }], two = one.concat([{ id: 'r2', emp_name: 'y', sig_url: null, read_at: '2026-12-01T08:00:05Z' }]);
     let calls = 0; const orig = globalThis.fetch;
-    globalThis.fetch = async (u, i) => { if (/select=id,emp_name,dept,id_no,sig_url,read_at/.test(String(u))) { calls++; return new Response(JSON.stringify(calls === 1 ? one : two), { status: 200 }); } return orig(u, i); };
+    // deep review 16/12/2026: the check now runs right before the folder put (after the PDF), so OneDrive is reached here
+    const folderPut = []; const ok = (o) => new Response(JSON.stringify(o), { status: 200 });
+    globalThis.fetch = async (u, i) => { u = String(u); const m = (i && i.method) || 'GET';
+      if (/select=id,emp_name,dept,id_no,sig_url,read_at/.test(u)) { calls++; return ok(calls === 1 ? one : two); }
+      if (u.includes('/rest/v1/oauth_tokens')) return ok([{ user_email: 'me@x.co', refresh_token: 'r', access_token: 'tok', expires_at: '2099-01-01T00:00:00Z', scope: 'Mail.Send' }]);
+      if (u.includes('graph.microsoft.com') && m === 'PUT') { folderPut.push(decodeURIComponent(u)); return ok({ webUrl: 'https://od/f' }); }
+      if (u.includes('graph.microsoft.com')) return new Response('{}', { status: 500 });
+      return orig(u, i); };
     const o = await fileDigital0801(ENV, 'a1'); globalThis.fetch = orig;
     check('a newer signature came in: the older form is skipped, the newer job files the fuller one', o.skipped === true && o.error === 'newer signature', o);
+    check('the skipped form reached only the PDF source folder, never the training folder (one PUT)', folderPut.length === 1, folderPut);
   }
   check('no video: refused', /not a published digital training/.test((await fileDigital0801(ENV, 'a2')).error || ''));
   w.graph = 0;
