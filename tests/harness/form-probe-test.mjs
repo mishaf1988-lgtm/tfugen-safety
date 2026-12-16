@@ -39,7 +39,7 @@ const TPL = await writeZip([
 const puts = [];
 const deps = (pdf) => ({ accessToken: async () => ({ token: 'gt' }), formTemplate: async () => ({ name: 't.docx', bytes: TPL }),
   putFile: async (token, folder, name, bytes, type, conflict) => { puts.push({ folder, name, conflict, bytes }); return { webUrl: 'x' }; }, graphPdf: async () => pdf });
-const latinPdf = async () => { const d = await PDFDocument.create(); const p = d.addPage(); p.drawText('hello 2026.11.22', { x: 50, y: 700, size: 12, font: await d.embedFont(StandardFonts.Helvetica) }); return new Uint8Array(await d.save()); };
+const latinPdf = async () => { const d = await PDFDocument.create(); const p = d.addPage(); p.drawText('hello 2026/11/22', { x: 50, y: 700, size: 12, font: await d.embedFont(StandardFonts.Helvetica) }); return new Uint8Array(await d.save()); };
 
 (async () => {
   console.log('\n1. when');
@@ -49,13 +49,13 @@ const latinPdf = async () => { const d = await PDFDocument.create(); const p = d
 
   console.log('\n2. what counts as a failure');
   const day = '2026-11-22';
-  const all = (extra) => (n) => (extra && Object.prototype.hasOwnProperty.call(extra, n) ? extra[n] : (/^\d{4}\./.test(n) ? 0 : 1));
+  const all = (extra) => (n) => (extra && Object.prototype.hasOwnProperty.call(extra, n) ? extra[n] : (/^\d{4}\//.test(n) ? 0 : 1));
   check('all there, nothing reversed = no failure', probeFails(all(), day).length === 0, probeFails(all(), day));
-  check('a date reversed by Word is a failure', probeFails(all({ '2026.11.22': 1 }), day).some((b) => b.indexOf('הפוך') >= 0));
-  check('a missing date is a failure', probeFails(all({ '22.11.2026': 0 }), day).some((b) => b.indexOf('22.11.2026') >= 0));
+  check('a date reversed by Word is a failure', probeFails(all({ '2026/11/22': 1 }), day).some((b) => b.indexOf('הפוך') >= 0));
+  check('a missing date is a failure', probeFails(all({ '22/11/2026': 0 }), day).some((b) => b.indexOf('22/11/2026') >= 0));
   check('a missing worker is a failure', probeFails(all({ [PROBE_WORKERS[1]]: 0 }), day).some((b) => b.indexOf(PROBE_WORKERS[1]) >= 0));
-  check('the job dates in the form are DD.MM.YYYY', probeData(day).d.job.indexOf('22.11.2026 עד 25.11.2026') === 0, probeData(day).d.job);
-  const t = probeText(['התאריך 22.11.2026 יצא הפוך (2026.11.22)']);
+  check('the job dates in the form are DD/MM/YYYY, each in its own left-to-right embedding', probeData(day).d.job.indexOf('\u202a22/11/2026\u202c עד \u202a25/11/2026\u202c') === 0, probeData(day).d.job);
+  const t = probeText(['התאריך 22/11/2026 יצא הפוך (2026/11/22)']);
   check('the message: what failed and where the file is, keyboard only', t.indexOf('הפוך') >= 0 && t.indexOf(PROBE_NAME) >= 0 && !BAD.test(t), t);
 
   console.log('\n3. the run (Graph mocked)');

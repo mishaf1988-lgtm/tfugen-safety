@@ -11,8 +11,8 @@ const viaGo = (u) => { const m = /^(https:\/\/[^/]+)\/go\/(\w+)\/(.+)$/.exec(Str
 import fs from 'fs';
 import vm from 'vm';
 import { onRequest, ctrDeps, makeCtrToken, readCtrToken, ctrLinkCheck, ctrLinkCreate, ctrLinkText, checkCtrForm, checkWorkers, mailHtml, summaryHtml, formHtml,
-  pickAttach, MAIL_BUDGET, CTR_MAX_FILES, workLabel, MAIL_SUBJECT, ROW_HTML, buildForm, dotDay } from './_build/ctr-link.mjs';
-import { fillCtrForm, pickTemplate, FORM_ROWS, SPARE_ROWS, repeatHead, rtlJc } from './_build/_ctrform.mjs';
+  pickAttach, MAIL_BUDGET, CTR_MAX_FILES, workLabel, MAIL_SUBJECT, ROW_HTML, buildForm, ltrDay } from './_build/ctr-link.mjs';
+import { fillCtrForm, pickTemplate, FORM_ROWS, SPARE_ROWS, repeatHead, rtlJc, keepHeads, WORKER_SIG_CM, HGT_MARK } from './_build/_ctrform.mjs';
 import { readZip, writeZip, entryText } from './_build/_xlsxpatch.mjs';
 import { KIND_CTR, CTR_PREFIX, CTR_STATE, CTR_WORKS, CTR_DOCS, CTR_DOC_L, requiredDocs, optionalDocs, missingDocs, missingMsg, ctrLinkId, parseCtrLinkId, linkTtlDays, workerTtlDays,
   safeName, ctrFolder, CTR_DIR, stateAdd, statePatch, stateList, CTR_STATE_MAX, INSTR_MISSING, isInstrMissing, CTR_OK, CTR_SIGN_MAX, isStuck, canSend, CTR_STUCK_MS } from './_build/_ctr.mjs';
@@ -563,7 +563,14 @@ console.log('\n10. form 146.03 filled (functions/_ctrform.js)');
   check('no bidi paragraph keeps jc="right" after the fill (the Hebrew lines stay on the right side)', !/<w:pPr>(?:(?!<\/w:pPr>)[\s\S])*<w:bidi\/>(?:(?!<\/w:pPr>)[\s\S])*<w:jc w:val="right"\/>/.test(x) && x.indexOf('<w:bidi/>') > 0, (x.match(/<w:jc w:val="right"\/>/g) || []).length);
   check('rtlJc: drops right from a bidi paragraph only; centre, both, and a non-bidi paragraph are left alone',
     rtlJc('<w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr>') === '<w:pPr><w:bidi/></w:pPr>' && rtlJc('<w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>') === '<w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>' && rtlJc('<w:pPr><w:bidi/><w:jc w:val="both"/></w:pPr>') === '<w:pPr><w:bidi/><w:jc w:val="both"/></w:pPr>' && rtlJc('<w:pPr><w:jc w:val="right"/></w:pPr>') === '<w:pPr><w:jc w:val="right"/></w:pPr>' && rtlJc('<w:pPr><w:bidi w:val="0"/><w:jc w:val="right"/></w:pPr>') === '<w:pPr><w:bidi w:val="0"/><w:jc w:val="right"/></w:pPr>');
-  check('dates in the form with dots, as the form writes its own (slashes reversed in Word, 16/11/2026)', dotDay('2026-11-17') === '17.11.2026');
+  check('dates in the form as DD/MM/YYYY like the summary, each in its own left-to-right embedding (16/12/2026; dots were the 16/11 workaround for Word reversing the digits)', ltrDay('2026-11-17') === '\u202a17/11/2026\u202c' && !/\d\.\d{2}\.\d{4}/.test(ltrDay('2026-11-17')));
+  const hg = await docXml((await fillCtrForm(TPL, { company: 'c', sid: '023456789', signer: 's', hgtOn: true, workers: [{ n: 'דן', id: '1', sig: SIGB(), hgt: true }, { n: 'רן', id: '2', sig: SIGB(), hgt: false }] })).bytes);
+  check('a worker at height is marked in his name cell, the other is not; the signer\'s ID says it is the signer\'s', hg.indexOf('דן' + HGT_MARK) > 0 && hg.indexOf('רן' + HGT_MARK) < 0 && hg.indexOf('ת.ז.: 023456789 (החותם)') > 0);
+  check('no mark at all when the request has no height question', (await docXml((await fillCtrForm(TPL, { company: 'c', workers: [{ n: 'דן', id: '1', sig: SIGB(), hgt: true }] })).bytes)).indexOf(HGT_MARK) < 0);
+  check('worker signatures are bigger than 1 cm (16/12/2026)', WORKER_SIG_CM[1] >= 1.5 && /<wp:extent cx="\d+" cy="\d+"/.test(hg));
+  const kh = keepHeads('<w:p><w:pPr><w:pStyle w:val="a"/><w:bidi/></w:pPr><w:r><w:t>14.6 כותרת</w:t></w:r></w:p><w:p><w:r><w:t>14.7</w:t></w:r></w:p><w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:t>14.8 x</w:t></w:r></w:p><w:p><w:r><w:t>14.9 ' + 'ארוך '.repeat(30) + '</w:t></w:r></w:p><w:p><w:r><w:t>גוף 3.5 ללא מספר</w:t></w:r></w:p>');
+  check('keepHeads: keepNext after pStyle on a numbered heading, a new pPr on a bare one, not twice, not on a long paragraph or plain text',
+    kh.indexOf('<w:pStyle w:val="a"/><w:keepNext/><w:bidi/>') > 0 && kh.indexOf('<w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:t>14.7') > 0 && (kh.match(/<w:keepNext\/>/g) || []).length === 3, kh);
   check('the workers\' rows in the order typed', t2.indexOf('עובד 1<') < t2.indexOf('עובד 2<'));
   await check('not a docx: refused', await fillCtrForm(new Uint8Array([1, 2, 3]), {}).then(() => false, () => true));
   check('the template: the newest .docx whose name starts with "טופס 146.03"', pickTemplate([{ name: 'טופס 146.03 - a - 14.07.2024.docx', lastModifiedDateTime: '2024-07-14T00:00:00Z' }, { name: 'טופס 146.03 - b - 16.10.2026.docx', lastModifiedDateTime: '2026-10-16T00:00:00Z' }, { name: 'טופס 146.03 - c.pdf', lastModifiedDateTime: '2027-01-01T00:00:00Z' }, { name: 'x.docx' }]) === 'טופס 146.03 - b - 16.10.2026.docx' && pickTemplate([]) === null);

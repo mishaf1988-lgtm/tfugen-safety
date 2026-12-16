@@ -29,6 +29,11 @@ const L_COMPANY = '\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05df:', L_ID = '\u05ea
 const DECL = '\u05e7\u05e8\u05d0\u05ea\u05d9 \u05d0\u05ea \u05d4\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea';
 const WORKER_HEAD = '\u05e9\u05dd \u05d4\u05e2\u05d5\u05d1\u05d3';
 export const SPARE_ROWS = 1;   // empty rows kept under the filled workers
+// Signature sizes, width x height in cm (16/12/2026, Michael's review: the signatures came out about 1 cm tall, hard to read).
+export const WORKER_SIG_CM = [5, 1.8];
+export const MGR_SIG_CM = [5.5, 2];
+// A worker at height is marked in his name cell (the template has no column for it): " (\u05e2\u05d5\u05d1\u05d3 \u05d1\u05d2\u05d5\u05d1\u05d4)".
+export const HGT_MARK = ' (\u05e2\u05d5\u05d1\u05d3 \u05d1\u05d2\u05d5\u05d1\u05d4)';
 export const FORM_ROWS = 8;   // the empty rows of the template's workers table; more workers = more rows
 
 // A picture run: the signature inside a table cell, at most maxW x maxH centimetres, its own proportions kept.
@@ -121,6 +126,18 @@ function linesAfter(xml, start, lines) {
 export function rtlJc(xml) {
   return String(xml).replace(/<w:pPr>[\s\S]*?<\/w:pPr>/g, (m) => (/<w:bidi\b(?![^>]*w:val="(?:0|false)")/.test(m) ? m.replace(/<w:jc w:val="right"\/>/g, '') : m));
 }
+// A numbered clause heading ("14.6 ...", a short paragraph that starts with the number) kept with the paragraph after it, so it
+// never stands alone at the bottom of a page (16/12/2026: 14.6 alone at the end of page 1). keepNext goes right after pStyle,
+// before every other pPr child (schema order); a paragraph that has it already is left alone. Pure.
+export function keepHeads(xml) {
+  return String(xml).replace(/<w:p>((?:<w:pPr>[\s\S]*?<\/w:pPr>)?)([\s\S]*?)<\/w:p>/g, (m, ppr, rest) => {
+    const t = textOf(rest).trim();
+    if (t.length > 100 || !/^\d{1,2}\.\d{1,2}\.?(?:\s|$)/.test(t) || /<w:keepNext\b/.test(ppr)) return m;
+    if (!ppr) return '<w:p><w:pPr><w:keepNext/></w:pPr>' + rest + '</w:p>';
+    const st = /^<w:pPr><w:pStyle\b[^>]*\/>/.exec(ppr);
+    return '<w:p>' + (st ? st[0] + '<w:keepNext/>' + ppr.slice(st[0].length) : '<w:pPr><w:keepNext/>' + ppr.slice(7)) + rest + '</w:p>';
+  });
+}
 export async function fillCtrForm(bytes, d) {
   if (!bytes || bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error('template is not a docx');
   const entries = readZip(bytes);
@@ -139,8 +156,8 @@ export async function fillCtrForm(bytes, d) {
   const t1 = tableWith(xml, '>' + L_COMPANY + '<');
   if (t1) {
     let x = t1.x, r;
-    for (const [l, v] of [[L_COMPANY, d.company], [L_ID, d.sid], [L_CNUM, d.cnum], [L_DATE, d.date]]) { r = afterLabel(x, l, v); x = r.xml; if (!r.ok) missing.push(l); }
-    if (d.mgrSig) { r = runAfterLabel(x, L_SIG, pic(d.mgrSig, 4.5, 1.3)); x = r.xml; if (!r.ok) missing.push(L_SIG); }
+    for (const [l, v] of [[L_COMPANY, d.company], [L_ID, d.sid ? d.sid + ' (\u05d4\u05d7\u05d5\u05ea\u05dd)' : d.sid], [L_CNUM, d.cnum], [L_DATE, d.date]]) { r = afterLabel(x, l, v); x = r.xml; if (!r.ok) missing.push(l); }
+    if (d.mgrSig) { r = runAfterLabel(x, L_SIG, pic(d.mgrSig, MGR_SIG_CM[0], MGR_SIG_CM[1])); x = r.xml; if (!r.ok) missing.push(L_SIG); }
     xml = xml.slice(0, t1.s) + x + xml.slice(t1.e);
   } else missing.push('declaration table');
   // the job's lines after the declaration sentence
@@ -163,7 +180,7 @@ export async function fillCtrForm(bytes, d) {
       const tpl = empty[0][0], ws = d.workers || [];
       // 16/12/2026 (review of the trial run): seven empty rows stood on page 3 under two workers; now the workers plus one spare row
       const n = Math.min(empty.length, ws.length + SPARE_ROWS) < ws.length ? ws.length : Math.min(empty.length, ws.length + SPARE_ROWS);
-      const body = Array.from({ length: n }, (u, i) => (ws[i] ? fillCells(tpl, [ws[i].n, ws[i].id], ws[i].sig ? pic(ws[i].sig, 4.2, 1.0) : '') : tpl)).join('');
+      const body = Array.from({ length: n }, (u, i) => (ws[i] ? fillCells(tpl, [ws[i].n + (d.hgtOn && ws[i].hgt ? HGT_MARK : ''), ws[i].id], ws[i].sig ? pic(ws[i].sig, WORKER_SIG_CM[0], WORKER_SIG_CM[1]) : '') : tpl)).join('');
       filled = ws.length;
       const first = empty[0].index, last = empty[empty.length - 1];
       const x = t2.x.slice(0, first) + body + t2.x.slice(last.index + last[0].length);
@@ -175,7 +192,7 @@ export async function fillCtrForm(bytes, d) {
     const add = pics.map((p) => '<Relationship Id="' + p.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="' + p.target + '"/>').join('');
     rels = rels.replace('</Relationships>', add + '</Relationships>');
   }
-  xml = rtlJc(xml);
+  xml = keepHeads(rtlJc(xml));
   const out = entries.map((e) => (e === docE ? { name: e.name, flags: e.flags, text: xml } : e === relE ? { name: e.name, flags: e.flags, text: rels } : e));
   // a .png part needs its content type; the template states it as a Default (checked, added when missing)
   const ctE = entries.find((e) => e.name === '[Content_Types].xml');

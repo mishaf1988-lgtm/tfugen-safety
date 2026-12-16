@@ -11,7 +11,7 @@ import { fillCtrForm } from './_ctrform.js';
 import { accessToken, putFile } from './_onedrive.js';
 import { sendToOwner, ownerWa, ownerWindowOpen } from './_wa.js';
 import { sbFrom, tmo, SB_TIMEOUT_MS } from './_shared.js';
-import { formTemplate, dotDay } from './api/ctr-link.js';
+import { formTemplate, ltrDay } from './api/ctr-link.js';
 import { graphPdf } from './api/talk.js';
 
 export const PROBE_KEY = 'form_probe';
@@ -23,15 +23,17 @@ export const PROBE_HEAD = '\u05e9\u05dd \u05d4\u05e2\u05d5\u05d1\u05d3';
 // a 1x1 PNG: the signatures (their look is not what is checked)
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
 const addDays = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-const revDot = (ymd) => ymd.slice(0, 4) + '.' + ymd.slice(5, 7) + '.' + ymd.slice(8, 10);
+// the date as the form shows it (DD/MM/YYYY), and the way Word's right-to-left line once reversed it (YYYY/MM/DD, 16/11/2026)
+const slashDay = (ymd) => ymd.slice(8, 10) + '/' + ymd.slice(5, 7) + '/' + ymd.slice(0, 4);
+const revDot = (ymd) => ymd.slice(0, 4) + '/' + ymd.slice(5, 7) + '/' + ymd.slice(8, 10);
 
 // Due: Sunday, from 06:00 Israel, once that day. dow/hour/day in Israel time; last = the day it last ran.
 export const probeDue = (dow, hour, day, last) => dow === 0 && hour >= 6 && hour < 12 && day !== last;
 // The made-up send for a day (YYYY-MM-DD).
 export function probeData(day) {
   const ds = day, de = addDays(day, 3);
-  return { ds, de, d: { company: PROBE_COMPANY, cnum: '000000000', signer: PROBE_WORKERS[0], sid: '000000018', contact: '0500000000', date: dotDay(day),
-    works: '\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4', desc: '\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05ea \u05e9\u05dc \u05d4\u05d8\u05d5\u05e4\u05e1, \u05dc\u05d0 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d0\u05de\u05d9\u05ea\u05d9\u05ea', job: dotDay(ds) + ' \u05e2\u05d3 ' + dotDay(de) + ', \u05d1\u05d3\u05d9\u05e7\u05d4', mgrSig: PNG,
+  return { ds, de, d: { company: PROBE_COMPANY, cnum: '000000000', signer: PROBE_WORKERS[0], sid: '000000018', contact: '0500000000', date: ltrDay(day),
+    works: '\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4', desc: '\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05ea \u05e9\u05dc \u05d4\u05d8\u05d5\u05e4\u05e1, \u05dc\u05d0 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d0\u05de\u05d9\u05ea\u05d9\u05ea', job: ltrDay(ds) + ' \u05e2\u05d3 ' + ltrDay(de) + ', \u05d1\u05d3\u05d9\u05e7\u05d4', mgrSig: PNG,
     workers: [{ n: PROBE_WORKERS[0], id: '000000018', sig: PNG }, { n: PROBE_WORKERS[1], id: '000000026', sig: PNG }] } };
 }
 // Pure: what is wrong in the PDF's text. count(needle) = how many times it is there. [] = all well.
@@ -41,8 +43,8 @@ export function probeFails(count, day) {
   for (const w of PROBE_WORKERS) if (count(w) < 1) bad.push('\u05e9\u05dd \u05d4\u05e2\u05d5\u05d1\u05d3 ' + w + ' \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0');
   if (count(PROBE_HEAD) < 1) bad.push('\u05db\u05d5\u05ea\u05e8\u05ea \u05d8\u05d1\u05dc\u05ea \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4');
   for (const d of [day, p.de]) {
-    if (count(dotDay(d)) < 1) bad.push('\u05d4\u05ea\u05d0\u05e8\u05d9\u05da ' + dotDay(d) + ' \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0');
-    if (count(revDot(d)) > 0) bad.push('\u05d4\u05ea\u05d0\u05e8\u05d9\u05da ' + dotDay(d) + ' \u05d9\u05e6\u05d0 \u05d4\u05e4\u05d5\u05da (' + revDot(d) + ')');
+    if (count(slashDay(d)) < 1) bad.push('\u05d4\u05ea\u05d0\u05e8\u05d9\u05da ' + slashDay(d) + ' \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0');
+    if (count(revDot(d)) > 0) bad.push('\u05d4\u05ea\u05d0\u05e8\u05d9\u05da ' + slashDay(d) + ' \u05d9\u05e6\u05d0 \u05d4\u05e4\u05d5\u05da (' + revDot(d) + ')');
   }
   return bad;
 }
