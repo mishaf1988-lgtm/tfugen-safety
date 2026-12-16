@@ -1394,12 +1394,12 @@
    "reports": null
   },
   {
-   "id": "trig_012h1gP93X724u2eCVXYArXM",
+   "id": "trig_01Q1knYgZWnfZh8pUYvC15tV",
    "zone": "routines",
    "name": "מנהל השיווק",
-   "what": "מנהל השיווק: פעמיים בשבוע (קו העסק)",
-   "when": "א' ו-ד' 08:53",
-   "when_full": "א' ו-ד' 08:53 (ראשונה 21/10/2026)",
+   "what": "מנהל השיווק: פעם בשבוע (קו העסק)",
+   "when": "א' 08:53",
+   "when_full": "א' 08:53 (מ-16/12/2026; קודם א' ו-ד', מיכאל בשאלון: \"בצע: להוריד לפעם בשבוע (מומלץ)\")",
    "doc": "marketing/routine-marketing.md ב-safety-platform",
    "key": "marketing",
    "family": "דוחות ותוכן",
