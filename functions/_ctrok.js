@@ -36,7 +36,7 @@ export const CTR_TEST_CHOICE = '\u05e0\u05d9\u05e1\u05d9\u05d5\u05df, \u05dc\u05
 // (security review 17/11/2026: "החתימה לא אמיתית", "רק ניסיון של חודש בגובה" are reasons). The button is the sure way.
 const TEST_SENT = /^(((\u05d6\u05d4|\u05d6\u05d5|\u05d6\u05d0\u05ea) )?((\u05d4\u05d9\u05d4|\u05d4\u05d9\u05d9\u05ea\u05d4|\u05e2\u05d3\u05d9\u05d9\u05df) )?(\u05e8\u05e7 )?(\u05e0\u05d9\u05e1\u05d9\u05d5\u05df|\u05e0\u05e1\u05d9\u05d5\u05df|\u05e0\u05d9\u05e1\u05d5\u05d9|\u05d1\u05d3\u05d9\u05e7\u05d4|\u05d8\u05e1\u05d8)( \u05d1\u05dc\u05d1\u05d3)?|\u05e1\u05d9\u05d9\u05de\u05e0\u05d5 \u05e2\u05dd (\u05d4)?(\u05e0\u05d9\u05e1\u05d9\u05d5\u05e0\u05d5\u05ea|\u05e0\u05e1\u05d9\u05d5\u05e0\u05d5\u05ea|\u05e0\u05d9\u05e1\u05d5\u05d9\u05d9\u05dd|\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea)|\u05dc\u05e1\u05d2\u05d5\u05e8 \u05d1\u05dc\u05d9 \u05de\u05d9\u05d9\u05dc|\u05e0\u05d9\u05e1\u05d9\u05d5\u05df, \u05dc\u05e1\u05d2\u05d5\u05e8 \u05d1\u05dc\u05d9 \u05de\u05d9\u05d9\u05dc)$/;
 export const ctrIsTest = (s) => String(s || '').split(/[.!\n]+/).map((x) => x.replace(/\s+/g, ' ').trim()).some((x) => x && TEST_SENT.test(x));
-export const CTR_TRAINED = '\u05d4\u05d5\u05db\u05e9\u05e8', CTR_ACTIVE = '\u05e4\u05e2\u05d9\u05dc';
+export const CTR_TRAINED = '\u05d4\u05d5\u05db\u05e9\u05e8', CTR_ACTIVE = '\u05e4\u05e2\u05d9\u05dc', CTR_INACTIVE = '\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc';
 const KIND_TY = { perm: '\u05e7\u05d1\u05d5\u05e2', temp: '\u05d6\u05de\u05e0\u05d9' };
 const RID = 'c[0-9a-z]{6,16}';
 
@@ -63,11 +63,18 @@ export function ctrEnd(e, nowMs) {
 }
 // The document that cut the approval short, for the question and the answer ('' when none did).
 const firstNote = (e, nowMs) => (e && e.first_e && ctrEnd(e, nowMs) === e.first_e && e.first_doc ? ' (\u05d4\u05de\u05e1\u05de\u05da \u05e9\u05e4\u05d2 \u05e8\u05d0\u05e9\u05d5\u05df: ' + one(e.first_doc, 60) + ')' : '');
+// 16/12/2026 (process gaps): a worker's ID that fails the Israeli check digit is a warning for Michael, never a block (a passport
+// may be all digits too). Rows by their place in the form, no names (WhatsApp). e.idwarn = [1-based row numbers] from ctr-link.
+export const idWarnLine = (e) => {
+  const w = Array.isArray(e && e.idwarn) ? e.idwarn.filter((x) => Number.isInteger(x) && x > 0).slice(0, 10) : [];
+  return w.length ? '\u05e9\u05d9\u05dd \u05dc\u05d1: \u05d0\u05e6\u05dc \u05e2\u05d5\u05d1\u05d3 ' + w.join(', ') + ' \u05de\u05e1\u05e4\u05e8 \u05d4\u05d6\u05d4\u05d5\u05ea \u05dc\u05d0 \u05e2\u05d1\u05e8 \u05d1\u05d3\u05d9\u05e7\u05ea \u05e1\u05e4\u05e8\u05ea \u05d1\u05d9\u05e7\u05d5\u05e8\u05ea. \u05d0\u05dd \u05d6\u05d4 \u05d3\u05e8\u05db\u05d5\u05df, \u05d6\u05d4 \u05d1\u05e1\u05d3\u05e8, \u05d5\u05d0\u05dd \u05dc\u05d0, \u05db\u05d3\u05d0\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05de\u05d5\u05dc \u05d4\u05e7\u05d1\u05dc\u05df.' + '\n' : '';
+};
 export function ctrAskText(e, nowMs) {
   const works = Array.isArray(e.works) ? e.works.map(workLabel).join(', ') : '';
   return '\u05e7\u05d1\u05dc\u05df \u05e9\u05dc\u05d7 \u05d0\u05ea \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8: ' + one(e.company, 80) + ' (' + (e.kind === 'temp' ? '\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea' : '\u05e7\u05d1\u05dc\u05df \u05e7\u05d1\u05d5\u05e2') + ').\n'
     + (works ? '\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea: ' + works + '.\n' : '')
     + (Number(e.workers) || 0) + ' \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05d7\u05ea\u05de\u05d5 \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea, ' + (Number(e.files) || 0) + ' \u05e7\u05d1\u05e6\u05d9\u05dd. \u05d4\u05db\u05dc \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05e7\u05d1\u05dc\u05df \u05d5\u05d1\u05de\u05d9\u05d9\u05dc \u05e9\u05dc\u05da.\n'
+    + idWarnLine(e)
     + '\u05dc\u05d0\u05e9\u05e8 \u05d5\u05dc\u05d4\u05db\u05e0\u05d9\u05e1 \u05dc\u05de\u05e8\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e2\u05d3 ' + dmy(ctrEnd(e, nowMs)) + firstNote(e, nowMs) + '?';
 }
 // A company name for comparing: no quotes, no "בע\"מ", no punctuation, one space, lower case.
@@ -120,7 +127,7 @@ export function renewDue(rows, today, done) {
   const lim = ilDay(Date.parse(today + 'T12:00:00Z') + CTR_RENEW_DAYS * 864e5);
   const d = done && typeof done === 'object' ? done : {};
   return (Array.isArray(rows) ? rows : []).filter((r) => r && r.id && String(r.ty || '').indexOf(KIND_TY.perm) === 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(r.e || ''))
-    && r.e >= today && r.e <= lim && r.s !== '\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc' && d[r.id] !== r.e);
+    && r.e >= today && r.e <= lim && r.s !== CTR_INACTIVE && d[r.id] !== r.e);
 }
 export function ctrDraftBody(e, reason, link, expDay) {
   return '\u05d1\u05d3\u05e7\u05e0\u05d5 \u05d0\u05ea \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df \u05e9\u05e9\u05dc\u05d7\u05ea\u05dd \u05e2\u05d1\u05d5\u05e8 ' + one(e.company, 80) + ', \u05d5\u05d9\u05e9 \u05e6\u05d5\u05e8\u05da \u05d1\u05ea\u05d9\u05e7\u05d5\u05df:\n' + one(reason, 600) + '\n\n'
@@ -229,7 +236,7 @@ export async function ctrWorkerSend(env, e, nowMs, deps) {
     drafted = !!(d && d.ok);
   }
   await ctrPatch(env, e.id, { wlink: drafted ? 'draft' : 'said', wlink_at: new Date(nowMs).toISOString() }, CTR_S_OK).catch(() => null);
-  return { line: drafted ? '\u05d4\u05db\u05e0\u05ea\u05d9 \u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05e7\u05d1\u05dc\u05df \u05e2\u05dd \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9. \u05d4\u05d9\u05d0 \u05ea\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05d1-Outlook, \u05d5\u05d0\u05ea\u05d4 \u05e9\u05d5\u05dc\u05d7.' : '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9, \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e7\u05d1\u05dc\u05df:\n' + link };
+  return { line: drafted ? '\u05e9\u05dc\u05d7\u05ea\u05d9 \u05d1\u05e7\u05e9\u05d4 \u05dc\u05d4\u05db\u05e0\u05ea \u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05e7\u05d1\u05dc\u05df \u05e2\u05dd \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9. \u05d4\u05d9\u05d0 \u05d0\u05de\u05d5\u05e8\u05d4 \u05dc\u05d4\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05d1-Outlook \u05ea\u05d5\u05da \u05db\u05de\u05d4 \u05d3\u05e7\u05d5\u05ea, \u05d5\u05d0\u05e0\u05d9 \u05dc\u05d0 \u05e8\u05d5\u05d0\u05d4 \u05d0\u05dd \u05e0\u05d5\u05e6\u05e8\u05d4 \u05d1\u05e4\u05d5\u05e2\u05dc. \u05d0\u05dd \u05dc\u05d0 \u05d4\u05d5\u05e4\u05d9\u05e2\u05d4, \u05db\u05ea\u05d5\u05d1 \u05dc\u05d9 \u05d5\u05d0\u05e9\u05dc\u05d7 \u05dc\u05da \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8. \u05d0\u05ea\u05d4 \u05e9\u05d5\u05dc\u05d7.' : '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9, \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e7\u05d1\u05dc\u05df:\n' + link };
 }
 
 const GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05d4\u05d6\u05d5 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05ea. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d7\u05d3\u05e9 \u05dc\u05e7\u05d1\u05dc\u05df.';
@@ -276,7 +283,7 @@ export async function ctrRegister(env, e, force) {
       await sb(env, 'ctr?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([Object.assign({ id }, ctrNewRow(e))]) });
     }
     await ctrPatch(env, e.id, { reg: id, reg_ask: null }, CTR_S_OK);
-    return { text: '\u05d0\u05d5\u05e9\u05e8. ' + rowName + (m.id ? ' \u05e2\u05d5\u05d3\u05db\u05df' : ' \u05e0\u05d5\u05e1\u05e3') + ' \u05d1\u05de\u05e8\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd, \u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(e.until) + firstNote(e, Date.parse(e.ok_at || '') || Date.now()) + (insDay(e) ? ', \u05d4\u05d1\u05d9\u05d8\u05d5\u05d7 \u05e2\u05d3 ' + dmy(insDay(e)) : '') + ', \u05d5\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05d7\u05ea\u05de\u05d5 \u05e1\u05d5\u05de\u05e0\u05d5 "\u05d4\u05d5\u05db\u05e9\u05e8".'
+    return { text: '\u05d0\u05d5\u05e9\u05e8. ' + rowName + (m.id ? ' \u05e2\u05d5\u05d3\u05db\u05df' : ' \u05e0\u05d5\u05e1\u05e3') + ' \u05d1\u05de\u05e8\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd, \u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(e.until) + firstNote(e, Date.parse(e.ok_at || '') || Date.now()) + (insDay(e) ? ', \u05d4\u05d1\u05d9\u05d8\u05d5\u05d7 \u05e2\u05d3 ' + dmy(insDay(e)) : '') + '. \u05d4\u05e7\u05d1\u05dc\u05df \u05e1\u05d5\u05de\u05df "\u05d4\u05d5\u05db\u05e9\u05e8" \u05d1\u05de\u05e8\u05e9\u05dd. \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05d7\u05ea\u05de\u05d5 \u05e0\u05e9\u05de\u05e8\u05d9\u05dd \u05d1\u05d8\u05d5\u05e4\u05e1 \u05d4\u05d7\u05ea\u05d5\u05dd \u05d5\u05d1\u05de\u05e1\u05da \u05d4\u05e7\u05d1\u05dc\u05df, \u05d5\u05dc\u05d0 \u05de\u05e1\u05d5\u05de\u05df \u05db\u05dc \u05e2\u05d5\u05d1\u05d3 \u05d1\u05e0\u05e4\u05e8\u05d3.'
       + (e.kind === 'temp' ? '' : ' 30 \u05d9\u05d5\u05dd \u05dc\u05e4\u05e0\u05d9 \u05d4\u05e1\u05d5\u05e3 \u05ea\u05e7\u05d1\u05dc \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d7\u05d3\u05e9 \u05de\u05d5\u05db\u05df \u05dc\u05e9\u05dc\u05d9\u05d7\u05d4.'), ref: 'ctr-done' };
   } catch (x) {
     return { text: '\u05d0\u05d5\u05e9\u05e8, \u05d0\u05d1\u05dc \u05d4\u05db\u05ea\u05d9\u05d1\u05d4 \u05dc\u05de\u05e8\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e0\u05db\u05e9\u05dc\u05d4 (' + one(x && x.message, 60) + '). \u05d0\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1 \u05de\u05d7\u05e8 \u05d1\u05e2\u05d3\u05db\u05d5\u05df \u05d4\u05d1\u05d5\u05e7\u05e8.', ref: 'ctr-reg-fail' };
@@ -316,7 +323,7 @@ export async function fastCtrReason(env, fr, nowMs, deps) {
     drafted = !!(d && d.ok);
   }
   return drafted
-    ? { text: '\u05d4\u05db\u05e0\u05ea\u05d9 \u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05e7\u05d1\u05dc\u05df ' + one(e.company, 60) + ' \u05e2\u05dd \u05d4\u05e1\u05d9\u05d1\u05d4 \u05d5\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df (\u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(expDay) + '). \u05d4\u05d9\u05d0 \u05ea\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05d1-Outlook \u05d1\u05ea\u05d5\u05da \u05db\u05de\u05d4 \u05d3\u05e7\u05d5\u05ea, \u05d5\u05d0\u05ea\u05d4 \u05e9\u05d5\u05dc\u05d7.', ref: 'ctr-rej' }
+    ? { text: '\u05e9\u05dc\u05d7\u05ea\u05d9 \u05d1\u05e7\u05e9\u05d4 \u05dc\u05d4\u05db\u05e0\u05ea \u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05e7\u05d1\u05dc\u05df ' + one(e.company, 60) + ' \u05e2\u05dd \u05d4\u05e1\u05d9\u05d1\u05d4 \u05d5\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df (\u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(expDay) + '). \u05d4\u05d9\u05d0 \u05d0\u05de\u05d5\u05e8\u05d4 \u05dc\u05d4\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05d1-Outlook \u05d1\u05ea\u05d5\u05da \u05db\u05de\u05d4 \u05d3\u05e7\u05d5\u05ea, \u05d5\u05d0\u05e0\u05d9 \u05dc\u05d0 \u05e8\u05d5\u05d0\u05d4 \u05d0\u05dd \u05e0\u05d5\u05e6\u05e8\u05d4 \u05d1\u05e4\u05d5\u05e2\u05dc. \u05d0\u05dd \u05dc\u05d0 \u05d4\u05d5\u05e4\u05d9\u05e2\u05d4, \u05db\u05ea\u05d5\u05d1 \u05dc\u05d9 \u05d5\u05d0\u05e9\u05dc\u05d7 \u05dc\u05da \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8. \u05d0\u05ea\u05d4 \u05e9\u05d5\u05dc\u05d7.', ref: 'ctr-rej' }
     : { text: '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05db\u05d9\u05df \u05d8\u05d9\u05d5\u05d8\u05d4' + (EMAIL_RE.test(String(e.email || '')) ? '' : ' (\u05d0\u05d9\u05df \u05de\u05d9\u05d9\u05dc \u05ea\u05e7\u05d9\u05df \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df)') + '. \u05d6\u05d4 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df, \u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(expDay) + ', \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e7\u05d1\u05dc\u05df:\n' + link, ref: 'ctr-rej' };
 }
 
@@ -363,6 +370,11 @@ export async function ctrMorning(env, now) {
     m[id] = val;
     return { value: JSON.stringify(m) };
   }, () => tmo(SB_TIMEOUT_MS)).catch(() => null);
+  // 16/12/2026 (process gaps): a temporary job past its last day is no longer active in the register (a permanent contractor is
+  // renewed above, not closed; a new approval of the same contractor makes it active again, ctrUpdate)
+  for (const r of (Array.isArray(rows) ? rows : []).filter((x) => x && x.id && String(x.ty || '').indexOf(KIND_TY.temp) === 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(x.e || '')) && x.e < today && x.s !== CTR_INACTIVE).slice(0, CTR_MORNING_MAX)) {
+    try { await sb(env, 'ctr?id=eq.' + encodeURIComponent(r.id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ s: CTR_INACTIVE }) }); out.inactive = (out.inactive || 0) + 1; r.s = CTR_INACTIVE; } catch (x) { out.inactive_err = one(x && x.message, 80); }
+  }
   for (const r of renewDue(rows, today, done).slice(0, CTR_MORNING_MAX)) {
     // a link made on an earlier morning whose message did not go out is sent again, not made again (security review 16/11/2026)
     const kept = done[r.id] && typeof done[r.id] === 'object' && done[r.id].e === r.e ? done[r.id] : null;

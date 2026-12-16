@@ -160,6 +160,16 @@ export function stateAdd(raw, entry, nowMs) {
   for (let i = list.length - 1; list.length > CTR_STATE_MAX && i > 0; i--) if (stateDone(list[i], now)) list.splice(i, 1);
   return list.length > CTR_STATE_MAX ? null : list;
 }
+// 16/12/2026: an Israeli ID has 9 digits, the last a check digit (8 digits = a dropped leading zero). true = it fails the check.
+// A warning for Michael only, never a refusal: a foreign passport may be all digits too. Not digits (a passport with letters) = false.
+export function idCheckFails(id) {
+  const s = String(id || '');
+  if (!/^\d{8,9}$/.test(s)) return false;
+  const d = s.padStart(9, '0');
+  let sum = 0;
+  for (let i = 0; i < 9; i++) { const x = Number(d[i]) * ((i % 2) + 1); sum += x > 9 ? x - 9 : x; }
+  return sum % 10 !== 0;
+}
 // Patch one entry; when = the status it must have now (else {error:'state'}); {error:'missing'} when it is not there.
 // when may also be a function(entry, i.e. its row) -> true when the patch may go.
 export function statePatch(raw, id, patch, when) {
