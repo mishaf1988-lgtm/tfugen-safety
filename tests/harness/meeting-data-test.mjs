@@ -57,6 +57,13 @@ const row = (n, date, dept, sev, due, s, closed) => [n, d(date), 1, dept, '', '�
   check('total row = sum of the departments, a row outside them does not change it', outside.total.late === outside.byDept.reduce((a, x) => a + x.late, 0) && outside.total.late === 2 && outside.total.closedWithDue === 3, outside.total);
   check('"אחר" row for rows outside the five: named, counted, with its own metrics', outside.other && outside.other.dept === 'אחר (אחזקה)' && outside.other.total === 1 && outside.other.open === 1 && outside.other.late === 1 && outside.total.total === 8, outside.other);
   check('no rows outside the five: no "אחר" row', h.other === null, h.other);
+  // 16/12/2026 (retro, the checker and the challenger): the summary counts the five departments only, like the total row
+  check('summary.openNow, pastDue, severity and month count the five only (outside row: not in them)', outside.summary.openNow === h.summary.openNow && outside.summary.pastDue === h.summary.pastDue && JSON.stringify(outside.summary.bySeverity) === JSON.stringify(h.summary.bySeverity) && outside.summary.openNow === outside.total.open && outside.month.openedThisMonth === h.month.openedThisMonth && outside.openedThisWeek.length === h.openedThisWeek.length, [outside.summary, h.summary, outside.total.open]);
+  const closedOutside = meetingHazards(rows.concat([['נ-6', d('2026-09-10'), '', 'אחזקה', '', 'x', 'בינונית', '', '', '', 'סגור', d('2026-09-18'), '']]), '2026-09-20');
+  check('a closed row outside the five is not in closedThisWeek or closedThisMonth either', closedOutside.closedThisWeek.length === h.closedThisWeek.length && closedOutside.month.closedThisMonth === h.month.closedThisMonth, [closedOutside.closedThisWeek.length, h.closedThisWeek.length]);
+  // an open row that carries a closing date is not "closed this week"
+  const openWithDate = meetingHazards(rows.concat([['נ-7', d('2026-09-10'), '', 'ייצור טוגנים', '', 'x', 'בינונית', '', '', '', 'פתוח', d('2026-09-18'), '']]), '2026-09-20');
+  check('an open row with a closing date in the week is not counted as closed this week', openWithDate.total.closedThisWeek === h.total.closedThisWeek && openWithDate.closedThisWeek.length === h.closedThisWeek.length, [openWithDate.total.closedThisWeek, h.total.closedThisWeek]);
   const none = meetingHazards([], '2026-09-22');
   check('nothing at all: no department stands out', none.standout.open === null && none.total.total === 0);
 

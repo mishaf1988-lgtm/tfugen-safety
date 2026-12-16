@@ -67,14 +67,17 @@ export function meetingHazards(rows, ref) {
   // 15/12/2026 (Michael: two hazards closed on the meeting day itself were missing from "closed this week"): closures count
   // up to and including the meeting day. The window is the 7 days ending on the meeting day (ref-6 to ref), so a closure
   // on a meeting day is counted by that meeting only and the next one starts the day after.
+  // 16/12/2026 (retro, the checker and the challenger): a row counts as closed this week only when its status is closed too (an open
+  // row with a closing date was counted as closed)
   const inClosed = (v) => { const x = d10(v); return !!x && x >= addDays(ref, -6) && x <= ref; };
+  const closedNow = (r) => r[10] === S_DONE && inClosed(r[11]);
   const isNew = (r) => inWk(r[1]);
   const line = (dept, mine) => ({
       dept,
       closed: mine.filter((r) => r[10] === S_DONE).length,
       open: mine.filter((r) => r[10] !== S_DONE).length,
       newThisWeek: mine.filter(isNew).length,
-      closedThisWeek: mine.filter((r) => inClosed(r[11])).length,
+      closedThisWeek: mine.filter(closedNow).length,
       total: mine.length,
       newClosed: mine.filter((r) => isNew(r) && r[10] === S_DONE).length,
       openPrior: mine.filter((r) => r[10] !== S_DONE && !isNew(r)).length,
@@ -88,7 +91,10 @@ export function meetingHazards(rows, ref) {
   const other = rest.length ? line('\u05d0\u05d7\u05e8 (' + [...new Set(rest.map((r) => r[3] || '-'))].join(', ') + ')', rest) : null;
   const sum = (k) => byDept.reduce((s, x) => s + x[k], 0);
   const total = { dept: '\u05e1\u05d4"\u05db', closed: sum('closed'), open: sum('open'), newThisWeek: sum('newThisWeek'), closedThisWeek: sum('closedThisWeek'), total: sum('total'), newClosed: sum('newClosed'), openPrior: sum('openPrior'), ...closing(rows.filter((r) => DEPTS.includes(r[3])), ref) };
-  const open = rows.filter((r) => r[10] !== S_DONE);
+  // 16/12/2026 (retro): the summary, the month and the lists count the five departments only, like the total row (a row outside them
+  // is shown in "other" alone; openNow 2 against total.open 1 was seen). meta.totalAllTime stays all rows.
+  const inDepts = rows.filter((r) => DEPTS.includes(r[3]));
+  const open = inDepts.filter((r) => r[10] !== S_DONE);
   const item = (r) => ({ id: r[0], dept: r[3], shortDescription: String(r[5] || '').replace(/\s+/g, ' ').substring(0, 80) });
   return {
     week: { start: wk.start, end: wk.end, reference: ref },
@@ -101,11 +107,11 @@ export function meetingHazards(rows, ref) {
     byDept, total, other,
     standout: { closedThisWeek: standout(byDept, 'closedThisWeek'), newThisWeek: standout(byDept, 'newThisWeek'), open: standout(byDept, 'open') },
     month: {
-      month, openedThisMonth: rows.filter((r) => inMonth(r[1], month)).length, closedThisMonth: rows.filter((r) => inMonth(r[11], month)).length,
-      prevMonth, openedPrevMonth: rows.filter((r) => inMonth(r[1], prevMonth)).length, closedPrevMonth: rows.filter((r) => inMonth(r[11], prevMonth)).length,
+      month, openedThisMonth: inDepts.filter((r) => inMonth(r[1], month)).length, closedThisMonth: inDepts.filter((r) => inMonth(r[11], month)).length,
+      prevMonth, openedPrevMonth: inDepts.filter((r) => inMonth(r[1], prevMonth)).length, closedPrevMonth: inDepts.filter((r) => inMonth(r[11], prevMonth)).length,
     },
-    closedThisWeek: rows.filter((r) => inClosed(r[11])).map(item),
-    openedThisWeek: rows.filter((r) => inWk(r[1])).map(item),
+    closedThisWeek: inDepts.filter(closedNow).map(item),
+    openedThisWeek: inDepts.filter((r) => inWk(r[1])).map(item),
     check: byDept.concat([total]).every((x) => x.closed + x.open === x.total),
     meta: { totalAllTime: rows.length },
   };
