@@ -75,6 +75,13 @@ check('op: no other field', (await call({ op: 'learn_check_ask', agent: A, ids: 
 delete store.learn_check_ask;
 const c4 = await call({ op: 'learn_check_ask', agent: A });
 check('op: WhatsApp not configured here = not sent, no pending batch kept', c4.j && c4.j.ok === false && !store.learn_check_ask, c4);
+// 16/12/2026 (deep review, finding 1): an inferred line that says "missing", "expired" or a quote validity is data in
+// the server's list, not the assistant's claim; the wording gates refused the whole ask. Now it stops only at WhatsApp.
+check('op: the false is WhatsApp not configured, not a wording gate', c4.s === 200 && c4.j && c4.j.error === 'whatsapp not configured', c4);
+store.assistant_learned = { value: JSON.stringify([L('l-7', D(3), 'inferred', 'אישור עבודה בגובה חסר = מיכאל עוצר את העבודה'), L('l-8', D(2), 'inferred', 'מיכאל לא כותב שהצעת המחיר בתוקף עד תאריך'), L('l-10', D(1), 'inferred', 'אישור עבודה פג = מטפלים באותו יום')]), updated_at: NOW };
+const c4c = await call({ op: 'learn_check_ask', agent: A });
+check('op: lines with "missing", a quote validity and "expired" pass the gates too', c4c.s === 200 && c4c.j && c4c.j.error === 'whatsapp not configured', c4c);
+store.assistant_learned = { value: NB, updated_at: NOW };
 const c5 = await call({ op: 'wa_me', agent: A, text: 'ענה 1', ref: 'learnchk:lcabc123' });
 check('op wa_me: the learnchk: ref is reserved', c5.s === 400 && /reserved/.test(c5.j.error), c5);
 check('gone text has no long dash', !/[–—]/.test(LC_GONE));

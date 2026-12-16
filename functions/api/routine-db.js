@@ -4803,6 +4803,11 @@ async function routineDbHandle(context) {
   // 06/11/2026 (retro 27/10/2026 (c)): a *_ask op wrote its pending action before wa_me's gates (stale, overlap, claimGate)
   // ran, so a question that was never sent replaced the one Michael could still tap. It is written only after the send.
   let askPending = null;
+  // 16/12/2026 (deep review, finding 1): open_sug_ask and learn_check_ask send a list the server built from stored rows
+  // (suggestions, inferred notebook lines). Each line of it may say "waits for you", "missing" or a quote validity, as
+  // data, not as the assistant's claim, so the wording gates below (claimGate, quote validity, asks to delete...) skip it.
+  // Never set from the body: a local, so a caller cannot turn it on.
+  let serverText = false;
   const url = env.SUPABASE_URL || SB_DEFAULT, k = env.SUPABASE_SERVICE_ROLE_KEY;
   const h = { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' };
   const stateRead = async (keys) => {
@@ -5840,6 +5845,13 @@ async function routineDbHandle(context) {
     // open_suggest (14/12/2026, "open items suggested from the sources"): an agent that found something Michael owes or waits
     // for (the mail scan, the protocol, Sent Items) suggests it; it joins no list until Michael picks it (open_sug_ask, wa-hook).
     if (body.op === 'open_suggest') {
+      // 16/12/2026 (security review of the deep review fix): open_sug_ask skips the wa_me wording gates for the list it
+      // builds, so what a suggestion says is checked here, when it is written: no "I sent a mail", no quote validity date,
+      // no ID number or internal id (one such line used to block the whole ask for 14 days).
+      const sugTxt = [body.what, body.who, body.src].map((x) => String(x || '')).join('\n');
+      if (SENT_RE.test(sugTxt)) return jsonResp({ ok: false, error: 'the suggestion says a mail was sent: you only make drafts; write what Michael owes or waits for' }, 400, {});
+      if (mentionsQuoteValidity(sugTxt)) return jsonResp({ ok: false, error: 'the suggestion gives a quote validity date: drop it (Michael 26/10 and 27/10/2026)' }, 400, {});
+      if (hasPersonalNo(sugTxt) || hasInternalId(sugTxt)) return jsonResp({ ok: false, error: 'no ID number and no internal id (dev-..., trig_, session_, h-...) in a suggestion' }, 400, {});
       const now = new Date().toISOString();
       let r;
       const cas = await stateCas(url, h, OPEN_KEY, (raw) => {
@@ -7898,6 +7910,7 @@ async function routineDbHandle(context) {
       if (!bt) return jsonResp({ ok: true, none: true, note: 'no suggestion waiting: nothing sent' }, 200, {});
       const k = 'os' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       askPending = { key: OPEN_SUG_KEY, value: JSON.stringify({ k, ids: bt.ids, at: new Date().toISOString() }) }; // written after the question went out
+      serverText = true;
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: bt.text, choices: ['\u05d4\u05db\u05dc', '\u05d0\u05e3 \u05d0\u05d7\u05d3'], ref: 'opensug:' + k };
     }
     // learn_check_ask (14/12/2026, "did I understand right?" once a week): after the Thursday weekly summary, up to 3 open
@@ -7915,6 +7928,7 @@ async function routineDbHandle(context) {
       if (!bt) return jsonResp({ ok: true, none: true, note: 'no open inferred line: nothing sent' }, 200, {});
       const k = 'lc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       askPending = { key: LC_KEY, value: JSON.stringify({ k, ids: bt.ids, at: new Date().toISOString() }) }; // written after the question went out
+      serverText = true;
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: bt.text, choices: ['\u05d4\u05db\u05dc', '\u05d0\u05e3 \u05d0\u05d7\u05d3'], ref: 'learnchk:' + k };
     }
     // 14/12/2026: inc_action_done marks in inc.p the action of a tour hazard from an investigation that is already closed
@@ -7981,14 +7995,14 @@ async function routineDbHandle(context) {
     if (body.op === 'wa_me') {
       body.text = addYear(body.text, Date.now());
       if (hasPersonalNo(body.text)) return jsonResp({ ok: false, error: 'passport or Israeli ID number in text: write "4 workers from the list", no ids (20/10/2026; Israeli ID 02/11/2026)' }, 400, {});
-      if (asksApiCredit(body.text)) return jsonResp({ ok: false, error: 'mentions API credit: Michael decided no credit (22/10, 26/10/2026). Read the PDF with ocr_txt (paths) and its txt, and go on with the task; do not tell him about credit (01/11/2026)' }, 400, {});
-      if (doneInternal(body.text)) return jsonResp({ ok: false, error: 'internal-note: a "\u05d1\u05d5\u05e6\u05e2:" message that is a task title (an infinitive like \u05dc\u05e2\u05d3\u05db\u05df/\u05dc\u05d5\u05d5\u05d3\u05d0, Michael in the third person, or an op name): write what is done for him, in the second person, with no op names (15/12/2026)' }, 400, {});
-      if (asksRepoSetup(body.text)) return jsonResp({ ok: false, error: 'asks Michael to add a repository or edit a Routine: no such choice (C32); say the dev runner builds it at its next wake (07:17-19:17 every 2 hours) (21/10/2026)' }, 400, {});
+      if (!serverText && asksApiCredit(body.text)) return jsonResp({ ok: false, error: 'mentions API credit: Michael decided no credit (22/10, 26/10/2026). Read the PDF with ocr_txt (paths) and its txt, and go on with the task; do not tell him about credit (01/11/2026)' }, 400, {});
+      if (!serverText && doneInternal(body.text)) return jsonResp({ ok: false, error: 'internal-note: a "\u05d1\u05d5\u05e6\u05e2:" message that is a task title (an infinitive like \u05dc\u05e2\u05d3\u05db\u05df/\u05dc\u05d5\u05d5\u05d3\u05d0, Michael in the third person, or an op name): write what is done for him, in the second person, with no op names (15/12/2026)' }, 400, {});
+      if (!serverText && asksRepoSetup(body.text)) return jsonResp({ ok: false, error: 'asks Michael to add a repository or edit a Routine: no such choice (C32); say the dev runner builds it at its next wake (07:17-19:17 every 2 hours) (21/10/2026)' }, 400, {});
       // 25/10/2026 (Michael in the questionnaire: "do it: block"): the assistant asked for "\u05d1\u05e6\u05e2" with no buttons, and fixed it only when he said so.
       if (asksApprovalNoButtons(body.text, body.choices)) return jsonResp({ ok: false, error: 'asks for \u05d1\u05e6\u05e2 with no buttons: send it again with "choices", e.g. ["\u05d1\u05e6\u05e2","\u05dc\u05d0"]' }, 400, {});
-      if (asksOwnerToAttach(body.text)) return jsonResp({ ok: false, error: 'asks Michael to attach a file: attach it yourself, mail_request on the mail that has it, then about a minute later mail_draft with attach (files-scans.md; 29/10/2026)' }, 400, {});
-      if (refusesWithoutFlow(body.text)) return jsonResp({ ok: false, error: 'says it cannot / no permission with no automation: name the flow that does it (power-automate-mail.md; routine-wa-assistant.md 0b4), or say a new flow would and send dev_request, or write why no automation helps ("\u05d0\u05d5\u05d8\u05d5\u05de\u05e6\u05d9\u05d4 \u05dc\u05d0 \u05ea\u05e2\u05d6\u05d5\u05e8 \u05db\u05d0\u05df: ...") (31/10/2026, Michael: a law)' }, 400, {});
-      if (asksOwnerToDelete(body.text)) return jsonResp({ ok: false, error: 'asks Michael to delete: a file you made goes to od_trash yourself; a draft you replaced: draft_trash it yourself (26/10/2026)' }, 400, {});
+      if (!serverText && asksOwnerToAttach(body.text)) return jsonResp({ ok: false, error: 'asks Michael to attach a file: attach it yourself, mail_request on the mail that has it, then about a minute later mail_draft with attach (files-scans.md; 29/10/2026)' }, 400, {});
+      if (!serverText && refusesWithoutFlow(body.text)) return jsonResp({ ok: false, error: 'says it cannot / no permission with no automation: name the flow that does it (power-automate-mail.md; routine-wa-assistant.md 0b4), or say a new flow would and send dev_request, or write why no automation helps ("\u05d0\u05d5\u05d8\u05d5\u05de\u05e6\u05d9\u05d4 \u05dc\u05d0 \u05ea\u05e2\u05d6\u05d5\u05e8 \u05db\u05d0\u05df: ...") (31/10/2026, Michael: a law)' }, 400, {});
+      if (!serverText && asksOwnerToDelete(body.text)) return jsonResp({ ok: false, error: 'asks Michael to delete: a file you made goes to od_trash yourself; a draft you replaced: draft_trash it yourself (26/10/2026)' }, 400, {});
       // 26/10/2026 (load test: an answer ended "\u05d1\u05d5\u05d3\u05e7 \u05e9\u05e0\u05d9: \u05de\u05d0\u05d5\u05e9\u05e8."): the second checker's verdict is for you, not for Michael.
       if (/\u05d1\u05d5\u05d3\u05e7 \u05e9\u05e0\u05d9\s*:/.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the second checker\'s verdict is internal: drop the "\u05d1\u05d5\u05d3\u05e7 \u05e9\u05e0\u05d9:" line and send the answer itself (26/10/2026)' }, 400, {});
       if (hasInternalId(body.text)) return jsonResp({ ok: false, error: 'internal id in text (dev-..., trig_, session_, cse_, h-...): say what was done, not its id (21/10/2026)' }, 400, {});
@@ -8000,7 +8014,7 @@ async function routineDbHandle(context) {
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
       if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|talkpub|workscond|opensug|learnchk):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
       if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|talkpub|workscond|opensug|learnchk):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
-      if (mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
+      if (!serverText && mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {
         const er = await fetch(url + '/rest/v1/equip_inspections?select=code,report_number,previous_report_number&limit=2000', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
@@ -8024,9 +8038,9 @@ async function routineDbHandle(context) {
       }
       const tg = triageGate(body);
       if (tg) return jsonResp({ ok: false, error: tg }, 400, {});
-      const cg = claimGate(body.text, body.checked);
+      const cg = serverText ? null : claimGate(body.text, body.checked);
       if (cg) return jsonResp({ ok: false, error: cg }, 400, {});
-      const pg = pastDateGate(body.text, new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()));
+      const pg = serverText ? null : pastDateGate(body.text, new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()));
       if (pg) return jsonResp({ ok: false, error: pg }, 400, {});
       // the assistant only: another agent's summary ("3 files filed in the folder") names many files, not one it saved
       if (String(body.agent || '') === 'routine-wa-assistant' && body.askInternal !== true && savedNeeded(body.text)) {
