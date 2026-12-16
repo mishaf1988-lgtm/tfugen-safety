@@ -30,7 +30,7 @@ import { CATS, fileType, MAX_FILE, clean, page, dmy } from './works.js';
 import { makePermToken, talkMailUrl, sigBytes, idOf, graphPdf, PAD_JS, ctrName, textHash, BUCKET } from './talk.js';
 import { KIND_CTR, CTR_PREFIX, CTR_STATE, CTR_INSTR, CTR_KIND_L, CTR_S_SENT, CTR_S_FILLED, CTR_WORKS, FRK_L, CTR_DOCS, CTR_DOC_L, requiredDocs, optionalDocs, CTR_OPT,
   missingDocs, CTR_S_APPROVED, CTR_HGT_JOB, jobEndMs, missingMsg, RID_RE, ctrLinkId, parseCtrLinkId, linkTtlDays, workerTtlDays, addDays, ctrFolder, safeName, stateList, stateAdd, statePatch,
-  instrText, canSend, CTR_STATE_MAX, CTR_TITLE, CTR_COMMIT, CTR_OK, CTR_SIGN_MAX, DESC_MAX } from '../_ctr.js';
+  instrText, canSend, CTR_STATE_MAX, CTR_TITLE, CTR_COMMIT, CTR_OK, CTR_SIGN_MAX, DESC_MAX, idCheckFails } from '../_ctr.js';
 import { fillCtrForm, pickTemplate, FORM_DIR, FORM_MAX } from '../_ctrform.js';
 import { ctrAsk } from '../_ctrok.js';
 import { goUrl } from '../_golink.js';
@@ -641,7 +641,8 @@ async function submit(env, request, nowMs, deps) {
   // claim: sent -> filled, once (a second send at the same moment finds it filled)
   const atIso = new Date(nowMs).toISOString();
   const claim = { status: CTR_S_FILLED, at: atIso, company: v.company, cnum: v.cnum, contact: v.contact, mobile: v.mobile, email: v.email, works: v.works, place: v.place || null, desc: v.desc, signer: v.signer, workers: v.workers.length,
-    doc_e: v.docE, first_e: v.firstE ? v.firstE.e : null, first_doc: v.firstE ? v.firstE.label : null, ins_e: v.docE.ins || null };
+    doc_e: v.docE, first_e: v.firstE ? v.firstE.e : null, first_doc: v.firstE ? v.firstE.label : null, ins_e: v.docE.ins || null,
+    idwarn: (() => { const w = v.workers.map((o, i) => (idCheckFails(o.id) ? i + 1 : 0)).filter(Boolean); return w.length ? w : null; })() };
   let gone = false;
   const cw = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), CTR_STATE, (cur) => {
     const p = statePatch(cur, t.rid, claim, (e) => canSend(e, nowMs));

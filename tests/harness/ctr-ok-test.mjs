@@ -5,10 +5,10 @@
 // The morning update asks again what is still waiting and makes a new link 30 days before a permanent year ends.
 // Mocked network, nothing leaves.
 import { ctrExtendMail, ctrRefOf, ctrEnd, ctrAskText, normName, matchCtr, ctrNewRow, ctrUpdate, renewDue, ctrDraftBody, fastCtrOk, fastCtrMatch, fastCtrReason, ctrIsTest, CTR_TEST_CHOICE, ctrAsk, ctrMorning, nagDue, endedDue, ctrTestName, ctrWorkerBody, ctrExtend, ctrExtendCheck, HHMM_RE,
-  CTR_S_OK, CTR_S_REJ, CTR_RENEW_KEY, CTR_TRAINED } from './_build/_ctrok.mjs';
+  CTR_S_OK, CTR_S_REJ, CTR_RENEW_KEY, CTR_TRAINED, idWarnLine, ctrRegister } from './_build/_ctrok.mjs';
 import { fastRoute, aboutLine } from './_build/wa-hook.mjs';
 import { formHtml, readCtrToken, ctrDeps, workerLink } from './_build/ctr-link.mjs';
-import { CTR_STATE, canSend } from './_build/_ctr.mjs';
+import { CTR_STATE, canSend, idCheckFails } from './_build/_ctr.mjs';
 import { ATTACH_SAID_RE } from './_build/routine-db.mjs';
 
 let pass = 0, fail = 0;
@@ -344,6 +344,27 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   reset(); put([xtmp()]); db.ctr = [{ id: 'ctr26-t1', n: 'אלקטרו', ty: 'קבוע', e: addD(today, 200), s: 'פעיל' }];
   await ctrExtend(ENV, { id: 'cabc1234', de: addD(today, 1), why: 'register has a longer year' }, NOW);
   check('ctr_extend: a register row with a later end is not shortened', db.ctr[0].e === addD(today, 200), db.ctr);
+
+  // ---- 16/12/2026: process gaps ----
+  reset(); put([filled({ status: CTR_S_OK, until: addD(today, 365), ok_at: new Date(NOW).toISOString() })]); db.ctr = [];
+  const rg = await ctrRegister(ENV, ent('cabc1234'), null);
+  check('gap 1: the answer says the contractor is marked trained, not every worker', db.ctr[0].tr === CTR_TRAINED && /הקבלן סומן "הוכשר"/.test(rg.text) && /לא מסומן כל עובד בנפרד/.test(rg.text) && !/והעובדים שחתמו סומנו/.test(rg.text), rg.text);
+  reset(); put([filled({ status: CTR_S_REJ, rej_at: new Date(NOW - 60e3).toISOString() })]);
+  const dr2 = await fastCtrReason(ENV, { id: 'cabc1234', text: 'חסר ביטוח' }, NOW, { draft: async () => ({ ok: true }) });
+  check('gap 2: "draft" is a request, the server does not claim it exists', /שלחתי בקשה להכנת טיוטה/.test(dr2.text) && /לא רואה אם נוצרה/.test(dr2.text) && !/^הכנתי טיוטה/.test(dr2.text) && !BAD.test(dr2.text), dr2.text);
+  check('gap 3: 307504896 fails the check digit, 039337423 and a passport do not, 8 digits pad', idCheckFails('307504896') && !idCheckFails('039337423') && !idCheckFails('A1234567') && !idCheckFails('12345') && idCheckFails('30750489'));
+  const aw = ctrAskText(filled({ idwarn: [2] }), NOW);
+  check('gap 3: the question warns by row number, no names, not a block', /אצל עובד 2 /.test(aw) && !/דני/.test(aw.split('אצל עובד')[1] || '') && aw.indexOf('לאשר') > aw.indexOf('אצל עובד') && !BAD.test(aw) && idWarnLine(filled()) === '' && ctrAskText(filled(), NOW).indexOf('ספרת ביקורת') < 0, aw);
+  reset(); put([]); db.ctr = [
+    { id: 'ctr26-a', n: 'א', ty: 'זמני: עבודות חשמל', e: addD(today, -1), s: 'פעיל' },
+    { id: 'ctr26-b', n: 'ב', ty: 'זמני', e: today, s: 'פעיל' },
+    { id: 'ctr26-c', n: 'ג', ty: 'קבוע', e: addD(today, -5), s: 'פעיל' },
+    { id: 'ctr26-d', n: 'ד', ty: 'זמני', e: addD(today, -9), s: 'לא פעיל' }];
+  mo = await ctrMorning(WA, new Date(NOW));
+  const sOf = (id) => db.ctr.find((x) => x.id === id).s;
+  check('gap 4: a temporary job past its last day becomes inactive; today, a permanent one and the already inactive do not change', mo.inactive === 1 && sOf('ctr26-a') === 'לא פעיל' && sOf('ctr26-b') === 'פעיל' && sOf('ctr26-c') === 'פעיל', mo);
+  mo = await ctrMorning(WA, new Date(NOW));
+  check('gap 4: a second morning changes nothing', !mo.inactive, mo);
 
   console.log(`\nctr-ok-test.mjs            ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
