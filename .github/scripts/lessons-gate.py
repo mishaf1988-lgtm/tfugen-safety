@@ -122,7 +122,9 @@ REFUTE = re.compile(r"^\s*(refute|הפרכה)\s*:\s*(\S.{4,})$", re.I | re.M)
 # 28/11/2026 (Michael in the questionnaire: "בצע: merge-gate ידרוש הרצה בשורת הפרכה"): the refute line names a real run
 # (hostile input in node, a command, a test) or says there was no confirmed finding to disprove; a line that only
 # says "checked" or "held" is not a refutation.
-REFUTE_RUN = re.compile(r"הרצ|הורצ|הרץ|node|\bran\b|\brun\b|executed|אין ממצא מאושר|no confirmed finding", re.I)
+# 16/12/2026 (retro 29/11/2026): tightened, a lecture ("הרצאה"), node_modules, nodejs and run-time are not a run; "הריצו" (a run, with a
+# yod) is. tests/harness/refute-corpus.txt holds real lines that must pass (+) and must not (-).
+REFUTE_RUN = re.compile(r"הרצ(?!אה|אות)|הורצ|הרץ|הרי[צץ]|(?<![A-Za-z0-9_])node(?![A-Za-z0-9_.\-/])|(?<![A-Za-z0-9_])ran(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])run(?![A-Za-z0-9_-])|executed|אין ממצא מאושר|no confirmed finding", re.I)
 # 29/11/2026 (retro): a line that says there was NO run ("לא הורצה", "did not run") is not a refutation.
 REFUTE_NO_RUN = re.compile(r"לא\s+(?:\S+\s+)?(?:הרצ|הורצ|הרץ)|בלי\s+הרצ|(?:did\s*n.t|not|never|without)\s+(?:\w+\s+)?(?:ran|run|running|executed)|no\s+runs?\b", re.I)
 # 31/10/2026 (Michael: "מאשר", the upgrade ideas after Ponytail; DECISIONS 31/10/2026): a PR that changes server code
