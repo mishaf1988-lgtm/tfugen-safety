@@ -34,6 +34,7 @@ import { KIND_CTR, CTR_PREFIX, CTR_STATE, CTR_INSTR, CTR_KIND_L, CTR_S_SENT, CTR
 import { fillCtrForm, pickTemplate, FORM_DIR, FORM_MAX } from '../_ctrform.js';
 import { ctrAsk } from '../_ctrok.js';
 import { goUrl } from '../_golink.js';
+import { LOGO_JPG } from '../_logo.js';
 
 let SB = SB_LIVE; // set from env in onRequest (sbFrom)
 export const FETCH_MS = 15000;
@@ -482,6 +483,7 @@ export function summaryHtml(t, v, when, sigB64, saved) {
   const cell = (k, x) => '<tr><td style="padding:3px 8px;font-weight:bold;white-space:nowrap;vertical-align:top">' + esc(k) + '</td><td style="padding:3px 8px">' + x + '</td></tr>';
   return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><title>' + esc('\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df: ' + v.company) + '</title></head>'
     + '<body style="font-family:Arial,sans-serif;font-size:13px;direction:rtl;text-align:right;margin:24px">'
+    + '<table style="border-collapse:collapse;width:100%;margin-bottom:8px"><tr><td style="vertical-align:middle"><img alt="" style="height:56px" src="data:image/jpeg;base64,' + LOGO_JPG + '"></td><td style="text-align:left;vertical-align:middle;color:#555;font-size:12px">\u05e0\u05dc\u05d5\u05d5\u05d4 \u05dc\u05d8\u05d5\u05e4\u05e1 146.03</td></tr></table>'
     + '<h2 style="margin:0 0 4px">\u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df: ' + esc(v.company) + '</h2><div style="color:#555;margin-bottom:10px">' + esc(SITE.company) + ', ' + esc(CTR_KIND_L[t.kind]) + '</div>'
     + '<table style="border-collapse:collapse;margin-bottom:10px">'
     + cell('\u05de\u05e1\u05e4\u05e8 \u05d4\u05d7\u05d1\u05e8\u05d4', esc(v.cnum)) + cell('\u05d0\u05d9\u05e9 \u05d4\u05e7\u05e9\u05e8', esc(v.contact)) + cell('\u05e0\u05d9\u05d9\u05d3', esc(v.mobile)) + cell('\u05de\u05d9\u05d9\u05dc', esc(v.email))
@@ -491,7 +493,7 @@ export function summaryHtml(t, v, when, sigB64, saved) {
     + cell('\u05de\u05e1\u05de\u05db\u05d9\u05dd \u05e9\u05e6\u05d5\u05e8\u05e4\u05d5', saved.length ? saved.map((x) => esc(CTR_DOC_L[x.doc] + ': ' + x.name + (x.e ? ' (\u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(x.e) + ')' : ''))).join('<br>') : '-')
     + cell('\u05dc\u05d0 \u05e6\u05d5\u05e8\u05e3 (\u05dc\u05d0 \u05d7\u05d5\u05d1\u05d4)', v.optMissing.length ? esc(v.optMissing.map((k) => CTR_DOC_L[k]).join(', ')) : '-')
     + cell('\u05e0\u05e9\u05dc\u05d7', esc(dmy(when.day) + ' ' + when.hm)) + '</table>'
-    + (v.workers && v.workers.length ? '<h3 style="margin:8px 0 4px">\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05e7\u05e8\u05d0\u05d5 \u05d0\u05ea \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d5\u05d7\u05ea\u05de\u05d5</h3><table style="border-collapse:collapse">' + v.workers.map((w, i) => '<tr><td style="padding:2px 8px">' + (i + 1) + '</td><td style="padding:2px 8px">' + esc(w.n) + '</td><td style="padding:2px 8px;direction:ltr">' + esc(w.id) + '</td>' + (v.hgtOn ? '<td style="padding:2px 8px">' + (w.hgt ? '\u05e2\u05d5\u05d1\u05d3 \u05d1\u05d2\u05d5\u05d1\u05d4' : '\u05dc\u05d0 \u05d1\u05d2\u05d5\u05d1\u05d4') + '</td>' : '') + '<td style="padding:2px 8px">' + (w.sig ? '<img alt="" style="max-width:160px;max-height:50px" src="data:image/png;base64,' + b64(w.sig) + '">' : '') + '</td></tr>').join('') + '</table><p>' + esc(CTR_OK) + '</p>' : '')
+    + (v.workers && v.workers.length ? '<h3 style="margin:8px 0 4px">\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05e7\u05e8\u05d0\u05d5 \u05d0\u05ea \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d5\u05d7\u05ea\u05de\u05d5</h3><table style="border-collapse:collapse">' + v.workers.map((w, i) => '<tr><td style="padding:2px 8px">' + (i + 1) + '</td><td style="padding:2px 8px">' + esc(w.n) + '</td><td style="padding:2px 8px;direction:ltr">' + esc(w.id) + '</td>' + (v.hgtOn ? '<td style="padding:2px 8px">' + (w.hgt ? '\u05e2\u05d5\u05d1\u05d3 \u05d1\u05d2\u05d5\u05d1\u05d4' : '\u05dc\u05d0 \u05d1\u05d2\u05d5\u05d1\u05d4') + '</td>' : '') + '<td style="padding:2px 8px">' + (w.sig ? '<img alt="" style="max-width:220px;max-height:80px" src="data:image/png;base64,' + b64(w.sig) + '">' : '') + '</td></tr>').join('') + '</table><p>' + esc(CTR_OK) + '</p>' : '')
     + '<p style="font-weight:bold;margin-top:12px">' + esc(CTR_COMMIT) + '</p>'
     + '<div>\u05e9\u05dd: ' + esc(v.signer) + (v.sid ? ', \u05ea.\u05d6. ' + esc(v.sid) : '') + '</div><div>\u05d7\u05ea\u05d9\u05de\u05d4:</div><img alt="" style="max-width:320px;max-height:120px;border-bottom:1px solid #333" src="data:image/png;base64,' + sigB64 + '">'
     + '</body></html>';
@@ -544,14 +546,16 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 // Form 146.03 filled (functions/_ctrform.js): the Word file and its PDF (Microsoft renders it, as Word prints it) in the
 // contractor's folder, under one name. { name, url, bytes, type } of the PDF (the Word file when no PDF came), or
 // { err } when the form could not be made. Never throws: the summary already holds the names and signatures.
-// A date in the form as the form writes its own (16.10.2026): with slashes, Word's right-to-left line reversed the
-// digits of "17/11/2026 \u05e2\u05d3 19/11/2026" in the live PDF of 16/11/2026 ("2026/11/17").
-export const dotDay = (ymd) => dmy(ymd).replace(/\//g, '.');
+// A date in the form as DD/MM/YYYY like everywhere else (16/12/2026, Michael: dots in the form, slashes in the summary).
+// Word's right-to-left line reversed the digits of "17/11/2026 \u05e2\u05d3 19/11/2026" in the live PDF of 16/11/2026
+// ("2026/11/17"), which is why the form had dots; each date now sits in its own left-to-right embedding (LRE ... PDF), so the
+// slashes stay and the digits keep their order.
+export const ltrDay = (ymd) => '\u202a' + dmy(ymd) + '\u202c';
 export async function buildForm(deps, token, folder, t, v, mgrSig, when) {
   try {
     const tp = await deps.formTemplate(token);
-    const fl = await fillCtrForm(tp.bytes, { company: v.company, cnum: v.cnum, signer: v.signer, sid: v.sid, contact: v.mobile, date: dotDay(when.day),
-      works: v.works.map(workLabel).join(', '), desc: v.desc, job: t.kind === 'temp' ? dotDay(t.ds) + ' \u05e2\u05d3 ' + dotDay(t.de) + ', ' + v.place : '', mgrSig, workers: v.workers });
+    const fl = await fillCtrForm(tp.bytes, { company: v.company, cnum: v.cnum, signer: v.signer, sid: v.sid, contact: v.mobile, date: ltrDay(when.day),
+      works: v.works.map(workLabel).join(', '), desc: v.desc, job: t.kind === 'temp' ? ltrDay(t.ds) + ' \u05e2\u05d3 ' + ltrDay(t.de) + ', ' + v.place : '', mgrSig, workers: v.workers, hgtOn: !!v.hgtOn });
     // the hour in the name: a second send of the same company on the same day never meets the first (rename would
     // give the file another name, and the PDF would be made from the older one)
     const base = when.stamp + ' ' + when.hm.replace(':', '-') + ' - \u05d8\u05d5\u05e4\u05e1 146.03 \u05d7\u05ea\u05d5\u05dd - ' + safeName(v.company, 40);
