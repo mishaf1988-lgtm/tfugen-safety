@@ -4232,12 +4232,15 @@ export function waitClean(x) {
 // file waits" and "version 0 waits" stay waits). "Not" does not negate here.
 const WAIT_PLURAL = /^(?:\u05de\u05de\u05ea\u05d9\u05e0\u05d9\u05dd|\u05de\u05de\u05ea\u05d9\u05e0\u05d5\u05ea|\u05de\u05d7\u05db\u05d9\u05dd|\u05de\u05d7\u05db\u05d5\u05ea)$/;
 const WAIT_MID_NEG = /(?:^|\s)\u05d5?(?:0|\u05d0\u05d9\u05df)\s+(?:\S+\s+)?$/;
+const WAIT_IDIOM = /^(?:(?:\u05d5\u05d2\u05dd|\u05d0\u05d1\u05dc|\u05d0\u05da)\s+)?\u05d5?\u05d0\u05d9\u05df\s+(?:\u05dc\u05d9\s+)?(?:\u05e1\u05e4\u05e7|\u05d1\u05e2\u05d9\u05d4|\u05e6\u05d5\u05e8\u05da|\u05e1\u05d9\u05d1\u05d4)(?=\s|$)/;
 function waitPartMichael(t) {
   const m = WAIT_SEP.exec(t);
   const head = (m ? t.slice(0, m.index) : t).trim();
   // an opener "no" / 0 negates the whole part, except a clause that starts again with a vav before the verb ("no answer and
   // waiting for a decision"): that clause is judged alone (28/11/2026, refutation)
-  let h = head;
+  // 16/12/2026 (retro 29/11/2026, leftWaits): an idiom that opens with "no" is not a negation of the wait ("no doubt that files wait",
+  // "no problem, files wait", "no reason to worry and the files wait"): the idiom is dropped and the rest is judged alone
+  let h = head.replace(WAIT_IDIOM, '').trim();
   if (h && WAIT_NEG.test(h)) { const k = h.search(/\s\u05d5(?=\u05de\u05de\u05ea|\u05de\u05d7\u05db)/); h = k < 0 ? '' : h.slice(k + 1); }
   if (h && waitParse(h, true).some((w) => w.to === 'michael')) return true;
   return m ? waitPartMichael(t.slice(m.index + m[0].length)) : false;
