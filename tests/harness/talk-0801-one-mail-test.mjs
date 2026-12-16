@@ -19,7 +19,7 @@ globalThis.fetch = async (url, init) => {
   if (u.startsWith(SB + '/rest/v1/emp')) return m === 'PATCH' ? new Response(null, { status: 204 }) : json([{ id: 'e1', n: 'אחמד כהן', dep: 'ייצור', eid: '7777777' }]);
   if (u.startsWith(SB + '/rest/v1/toolbox_reads')) {
     if (m === 'POST') { w.reads.push({ id: 'r' + w.reads.length, emp_name: 'עובד ' + w.reads.length, sig_url: null, read_at: new Date().toISOString() }); return new Response(null, { status: 201 }); }
-    if (/select=id,emp_name/.test(u)) return w.readsFail ? json({ error: 'down' }, 500) : json(w.reads);
+    if (/select=id,emp_name/.test(u)) { if (w.readsFail) return json({ error: 'down' }, 500); const out = json(w.reads); if (w.growAfter !== undefined && --w.growAfter < 0) { w.growAfter = undefined; w.reads.push({ id: 'r' + w.reads.length, emp_name: 'עובד ' + w.reads.length, sig_url: null, read_at: new Date().toISOString() }); } return out; }
     return json([]);
   }
   if (u.startsWith(SB + '/storage/v1/object/')) return json({ Key: 'x' });
@@ -147,6 +147,29 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
   check('server-built button: no second mail from the watch', (await digital0801MailStep(ENV)) === null && w.mails.length === 1, w.mails.length);
   check('browser-built button (form0801Upload) settles the note after its mail', /export async function form0801Upload[\s\S]{0,2500}await fileForm0801\(env, t, hb[^\n]*\n\s*await f0801SettleSafe\(env, t, reads\.length, undefined, out\);/.test(talk));
   check('settle only after the mail went out, only a digital training', /if \(!out \|\| !out\.mailed \|\| !talk \|\| !talk\.id \|\| !isDigital\(talk\)\) return;/.test(talk));
+
+  console.log('\n8. two signers almost together: no false alert, no older form over the newer one (deep review 16/12/2026)');
+  w.st.clear(); w.reads = []; w.mails = [];
+  for (let i = 0; i < 5; i++) w.reads.push({ id: 'r' + i, emp_name: 'עובד ' + i, sig_url: null, read_at: new Date().toISOString() });
+  w.st.set('talk_0801_mail_a1', { value: JSON.stringify({ id: 'a1', folder: 'f', name: 'n', n: 6 }), at: new Date().toISOString() });
+  const h5 = await fileDigital0801(ENV, 'a1', undefined, { defer: true });
+  check('the slow signer (5) meets a note of 6: held on purpose, not a queue error', !h5.queueErr && h5.queueHeld === true, h5);
+  check('the note of 6 stays', JSON.parse(w.st.get('talk_0801_mail_a1').value).n === 6);
+  check('no WhatsApp alert to Michael (the mail with 6 does go out)', digital0801AlertText(T, h5) === null, digital0801AlertText(T, h5));
+  w.st.set('talk_0801_mail_a1', { value: JSON.stringify({ id: 'a1', folder: 'f', name: 'n', n: 5, sent: 'X' }), at: new Date().toISOString() });
+  const hs = await fileDigital0801(ENV, 'a1', undefined, { defer: true });
+  check('a note of 5 already sent: held, no alert', !hs.queueErr && hs.queueHeld && digital0801AlertText(T, hs) === null, hs);
+  w.st.set('talk_0801_mail_a1', { value: JSON.stringify({ id: 'a1', folder: 'f', name: 'n', n: 4 }), at: new Date().toISOString() });
+  w.stFail = true;
+  const hf = await fileDigital0801(ENV, 'a1', undefined, { defer: true });
+  w.stFail = false;
+  check('a real failed write is still a queue error and an alert', /queue 500/.test(hf.queueErr || '') && !hf.queueHeld && !!digital0801AlertText(T, hf), hf);
+  const folderPuts = () => w.puts.filter((p) => /הדרכה שנתית/.test(p)).length;
+  const fp0 = folderPuts(); w.growAfter = 0;
+  const hg = await fileDigital0801(ENV, 'a1', undefined, { defer: true });
+  check('a signature arrives while the form is built: this (older) form is not put in the folder', hg.skipped && hg.error === 'newer signature' && folderPuts() === fp0, [hg, folderPuts(), fp0]);
+  check('and no alert for it', digital0801AlertText(T, hg) === null);
+  check('the newer-signature check sits right before the folder put (after the PDF)', /if \(opts && opts\.gate && await opts\.gate\(\)\) \{ out\.skipped = true; return out; \}\n\s*const folder = f0801Folder/.test(fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8')));
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
