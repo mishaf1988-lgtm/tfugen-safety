@@ -109,6 +109,12 @@ const n0 = await call({ op: 'open_sug_ask', agent: A });
 check('op open_sug_ask: nothing waiting = nothing sent', n0.j && n0.j.ok === true && n0.j.none === true, n0);
 const c1 = await call({ op: 'open_suggest', agent: A, kind: 'protocol', what: 'לשלוח לצחי את סיכום הישיבה', src: 'פרוטוקול ועדת בטיחות 11/12' });
 check('op open_suggest: written as sug', c1.j && c1.j.ok && /^s-/.test(c1.j.id) && JSON.parse(store.open_items.value)[0].state === 'sug', c1);
+const c1b = await call({ op: 'open_suggest', agent: A, kind: 'mail', what: 'הצעת המחיר של הספק בתוקף עד 01/01/2027', src: 'מייל מהספק' });
+check('op open_suggest: a quote validity date is refused when written (the ask skips the wa_me gates)', c1b.s === 400 && /quote validity/.test(c1b.j.error), c1b);
+const c1c = await call({ op: 'open_suggest', agent: A, kind: 'sent', what: 'שלחתי לו את הבקשה, לחכות לתשובה מהספק', src: 'פריטים שנשלחו' });
+check('op open_suggest: "I sent" is refused when written', c1c.s === 400 && /sent/.test(c1c.j.error), c1c);
+const c1d = await call({ op: 'open_suggest', agent: A, kind: 'mail', what: 'לבדוק את בקשה dev-20261216103310-el1k', src: 'מייל' });
+check('op open_suggest: an internal id is refused when written', c1d.s === 400 && /internal id/.test(c1d.j.error) && JSON.parse(store.open_items.value).length === 1, c1d);
 check('op open_list: the suggestion is on no list', (await call({ op: 'open_list', agent: A })).j.me.length === 0);
 const c2 = await call({ op: 'open_set', agent: 'routine-wa-assistant', id: c1.j.id, state: 'me' });
 check('op open_set on a suggestion = 400', c2.s === 400, c2);
@@ -116,6 +122,13 @@ const c3 = await call({ op: 'open_sug_ask', agent: A, ids: ['x'] });
 check('op open_sug_ask: no other field (ids are chosen by the server)', c3.s === 400 && /not allowed/.test(c3.j.error), c3);
 const c4 = await call({ op: 'open_sug_ask', agent: A });
 check('op open_sug_ask: WhatsApp not configured here = not sent, no pending batch kept', c4.j && c4.j.ok === false && !store.open_sug_ask, c4);
+// 16/12/2026 (deep review, finding 1): the default suggestion says "waits for you" in the server's own text; the wording
+// gates (claimGate wants "checked", which the op cannot carry) refused every open_sug_ask. The false must come from
+// the missing WhatsApp keys, after every gate, not from a gate.
+check('op open_sug_ask: a "waits for you" suggestion passes every wording gate (stops only at WhatsApp not configured)', c4.s === 200 && c4.j && c4.j.error === 'whatsapp not configured', c4);
+check('op open_sug_ask: the server text really says "waits for you" (the case the gate refused)', /\u05de\u05d7\u05db\u05d4 \u05dc\u05da/.test(openSugBatch(store.open_items.value, new Date().toISOString()).text));
+const c4b = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'האישור חסר אצלך' });
+check('op wa_me: the assistant\'s own "missing" text still needs checked (the gate is skipped only for the server list)', c4b.s === 400 && /checked/.test(c4b.j.error), c4b);
 const c5 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'ענה 1 כדי לאשר', ref: 'opensug:osabc123' });
 check('op wa_me: the assistant cannot send its own message with an opensug: ref (reserved)', c5.s === 400 && /reserved/.test(c5.j.error), c5);
 const c6 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'ענה 1 | ref opensug:osabc123 | x' });
