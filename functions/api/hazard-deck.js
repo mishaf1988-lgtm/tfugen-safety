@@ -88,8 +88,11 @@ async function deckInputs(env, s3Now) {
 // carries what slide 1 counts as closed this week and how many are open, so a caller compares it with what it expected instead of trusting
 // "unchanged" (lesson 374). Same rows the slide is built from.
 export function deckShows(m) {
-  const h = (m && m.hazards) || {};
-  return { closed_this_week: (h.closedThisWeek || []).map((x) => ({ id: x.id, dept: x.dept })), open_now: h.summary ? h.summary.openNow : null };
+  // Unknown is null, never an empty list (retro 16/12/2026: [] reads as "nothing closed" when the data is missing).
+  if (!m || !m.hazards) return { closed_this_week: null, open_now: null };
+  const h = m.hazards;
+  // Only the five departments the slide counts (retro 16/12/2026: a closed finding of another area was listed here but not on the slide).
+  return { closed_this_week: (h.closedThisWeek || []).filter((x) => DEPTS.includes(x.dept)).map((x) => ({ id: x.id, dept: x.dept })), open_now: h.total ? h.total.open : null };
 }
 export async function runDeck(env, force, s3Now, opt) {
   // The deck lives next to the year's file and moves with it (upgrade review 24).

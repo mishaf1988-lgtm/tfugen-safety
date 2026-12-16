@@ -7,7 +7,7 @@ import { patchPara, setList, setShape, patchDeck, deckContent, FIXED_YEARS, setB
 import { meetingHazards, meetingAccidents, meetingMinor, whatHappened } from './_build/_meeting.mjs';
 import { readZip, writeZip, entryText } from './_build/_xlsxpatch.mjs';
 import { readFileSync } from 'fs';
-import { onRequest, runDeck, defaultMeeting, meetingDate, deckGaps, deckGapText, checkDeck, checkAndFixDeck, DECK_VERSION, deckDeptRows } from './_build/hazard-deck.mjs';
+import { onRequest, runDeck, defaultMeeting, meetingDate, deckGaps, deckGapText, checkDeck, checkAndFixDeck, DECK_VERSION, deckDeptRows, deckShows } from './_build/hazard-deck.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 500) : '')); } };
@@ -341,6 +341,12 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
   r = await runDeck(ENV, false);
   check('nothing changed since: one metadata read, nothing written', !r.pushed && r.reason === 'unchanged' && !w.puts.length, r);
   check('every answer of a run says what slide 1 counts (15/12/2026, lesson 374): shows.closed_this_week is a list of {id, dept} and open_now a number', Array.isArray(r.shows && r.shows.closed_this_week) && typeof r.shows.open_now === 'number' && r.shows.closed_this_week.every((x) => 'id' in x && 'dept' in x), r.shows);
+  { // retro 16/12/2026: shows lists only what slide 1 counts (the five departments), same as the slide's total
+    const rw = (id, d, st, cl) => { const x = new Array(13).fill(''); x[0] = id; x[1] = '2026-12-01'; x[3] = d; x[10] = st; x[11] = cl; return x; };
+    const hz = meetingHazards([rw(1, 'מעצבים', 'סגור', '2026-12-15'), rw(2, 'שפכים', 'סגור', '2026-12-15'), rw(3, 'שפכים', 'פתוח', '')], '2026-12-15');
+    const sh = deckShows({ hazards: hz });
+    check('shows with no data is null, not an empty list (retro 16/12/2026)', deckShows({}).closed_this_week === null && deckShows({}).open_now === null, deckShows({}));
+    check('shows.closed_this_week equals the slide total and leaves out a department outside the five (retro 16/12/2026)', sh.closed_this_week.length === hz.total.closedThisWeek && sh.closed_this_week.length === 1 && sh.open_now === hz.total.open, sh); }
   // retro 20/10/2026: a failed run's error is cleared by the next run that finds nothing to do; a chart error is not
   w = world({ file: written, state: Object.assign({}, s1st, { deck_err: 'timeout', deck_err_kind: 'run', deck_err_at: '2026-10-20T01:00:00Z' }), cTag: 'c-ours-2' });
   r = await runDeck(ENV, false);
