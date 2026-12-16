@@ -12,7 +12,7 @@ import fs from 'fs';
 import vm from 'vm';
 import { onRequest, ctrDeps, makeCtrToken, readCtrToken, ctrLinkCheck, ctrLinkCreate, ctrLinkText, checkCtrForm, checkWorkers, mailHtml, summaryHtml, formHtml,
   pickAttach, MAIL_BUDGET, CTR_MAX_FILES, workLabel, MAIL_SUBJECT, ROW_HTML, buildForm, dotDay } from './_build/ctr-link.mjs';
-import { fillCtrForm, pickTemplate, FORM_ROWS, repeatHead, rtlJc } from './_build/_ctrform.mjs';
+import { fillCtrForm, pickTemplate, FORM_ROWS, SPARE_ROWS, repeatHead, rtlJc } from './_build/_ctrform.mjs';
 import { readZip, writeZip, entryText } from './_build/_xlsxpatch.mjs';
 import { KIND_CTR, CTR_PREFIX, CTR_STATE, CTR_WORKS, CTR_DOCS, CTR_DOC_L, requiredDocs, optionalDocs, missingDocs, missingMsg, ctrLinkId, parseCtrLinkId, linkTtlDays, workerTtlDays,
   safeName, ctrFolder, CTR_DIR, stateAdd, statePatch, stateList, CTR_STATE_MAX, INSTR_MISSING, isInstrMissing, CTR_OK, CTR_SIGN_MAX, isStuck, canSend, CTR_STUCK_MS } from './_build/_ctr.mjs';
@@ -552,7 +552,7 @@ console.log('\n10. form 146.03 filled (functions/_ctrform.js)');
   const t2 = /<w:tbl>(?:(?!<w:tbl>)[\s\S])*?שם העובד[\s\S]*?<\/w:tbl>/.exec(x)[0];
   check('the workers table: a row per worker past the template\'s 8, each with name, ID and his picture', (t2.match(/<w:tr>/g) || []).length === 12 && t2.indexOf('עובד 11') > 0 && t2.indexOf('200000010') > 0 && (t2.match(/<wp:inline/g) || []).length === 11);
   const few = await docXml((await fillCtrForm(TPL, { company: 'c', workers: ws.slice(0, 2) })).bytes);
-  check('two workers: the template\'s 8 rows stay (6 empty)', (/<w:tbl>(?:(?!<w:tbl>)[\s\S])*?שם העובד[\s\S]*?<\/w:tbl>/.exec(few)[0].match(/<w:tr>/g) || []).length === 1 + FORM_ROWS);
+  check('two workers: only the workers and one spare row stay (no seven empty rows)', (/<w:tbl>(?:(?!<w:tbl>)[\s\S])*?שם העובד[\s\S]*?<\/w:tbl>/.exec(few)[0].match(/<w:tr>/g) || []).length === 1 + 2 + SPARE_ROWS);
   const rels = await entryText(z.find((e) => e.name === 'word/_rels/document.xml.rels'));
   check('the pictures: a part each, a relationship each, the template\'s own parts kept (the logo byte for byte)', z.filter((e) => /^word\/media\/ctrsig\d+\.png$/.test(e.name)).length === 12 && (rels.match(/rIdCtrSig\d+/g) || []).length === 12 && rels.indexOf('rId9') > 0 && z.some((e) => e.name === 'word/media/logo.png' && e.usize === 7));
   const ct = await entryText(z.find((e) => e.name === '[Content_Types].xml'));
