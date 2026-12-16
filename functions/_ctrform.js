@@ -111,6 +111,15 @@ function linesAfter(xml, start, lines) {
 // d = { company, cnum, signer, sid, date (DD/MM/YYYY), works (text), desc, job (text or ''), contact (text),
 //       mgrSig: PNG bytes, workers: [{ n, id, sig: PNG bytes }] }.
 // Returns { bytes, report: { filled: n, missing: [what was not found] } }. Throws on a file that is not a .docx.
+// 16/12/2026 (Michael: "the directions and the form do not look right, not like Hebrew should be"): a paragraph with <w:bidi/> AND
+// <w:jc w:val="right"/> is shown on the LEFT (in a right-to-left paragraph "right" means the end side). The controlled template
+// has 77 to 82 such paragraphs (the lines of the declaration, the headings, the changes table), so the live PDF had Hebrew lines
+// hugging the left margin and a clause number at the wrong end (pdf-visual-check: "Hebrew text aligned left", 14 + 16 + 5 lines).
+// The fix drops that jc and leaves the paragraph at its start side (the right); a centered or "both" paragraph is not touched.
+// Pure; the controlled Word file itself is not changed (M365 write needs Michael's "do it").
+export function rtlJc(xml) {
+  return String(xml).replace(/<w:pPr>[\s\S]*?<\/w:pPr>/g, (m) => (/<w:bidi\b(?![^>]*w:val="(?:0|false)")/.test(m) ? m.replace(/<w:jc w:val="right"\/>/g, '') : m));
+}
 export async function fillCtrForm(bytes, d) {
   if (!bytes || bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error('template is not a docx');
   const entries = readZip(bytes);
@@ -164,6 +173,7 @@ export async function fillCtrForm(bytes, d) {
     const add = pics.map((p) => '<Relationship Id="' + p.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="' + p.target + '"/>').join('');
     rels = rels.replace('</Relationships>', add + '</Relationships>');
   }
+  xml = rtlJc(xml);
   const out = entries.map((e) => (e === docE ? { name: e.name, flags: e.flags, text: xml } : e === relE ? { name: e.name, flags: e.flags, text: rels } : e));
   // a .png part needs its content type; the template states it as a Default (checked, added when missing)
   const ctE = entries.find((e) => e.name === '[Content_Types].xml');

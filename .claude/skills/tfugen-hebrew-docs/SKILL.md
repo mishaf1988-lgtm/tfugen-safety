@@ -28,6 +28,7 @@ description: Use when building or filling a Hebrew Word, PDF or PowerPoint file 
 
 ## RTL ב-Word (OOXML)
 - **`<w:bidi/>` יחד עם `<w:jc w:val="right"/>` = Word מציג משמאל.** להשמיט `jc` (או `both` לגוף) (`safety-committee-builder` סעיף 9; לקחים 317, 245).
+- **טופס 146.03 החי (16/12/2026, לקח 374):** התבנית בענן עם 77 עד 82 פסקאות `bidi` + `jc=right`; `fillCtrForm` מפעיל `rtlJc` (`functions/_ctrform.js`) על כל מילוי ומוריד את ה-`jc`. התבנית עצמה לא שונתה (כתיבה ב-365 מחכה ל"בצע"). בדיקת מסמך: `tools/pdf-visual-check.py` ועמודים ב-110 DPI.
 - **LibreOffice ו-PDF של Graph סולחים, Word לא:** תצוגה מקדימה שנראית תקינה אינה הוכחה. להשוות למסמך עברי שנכתב ב-Word אמיתי (לקח 317).
 - **סדר הילדים ב-`<w:pPr>`:** pStyle, keepNext, pageBreakBefore, numPr, pBdr, bidi, spacing, ind, contextualSpacing, jc, rPr. אלמנט שנוסף בסוף נבלע (`safety-committee-builder` סעיף 9). בטבלה `bidiVisual` ראשון ב-`tblPr` (`rtl_ooxml.py`).
 - **בלי מעבר עמוד מאולץ:** עמוד יתום. במקומו spacing ו-keepNext (`safety-committee-builder` סעיף 9).
@@ -67,6 +68,14 @@ description: Use when building or filling a Hebrew Word, PDF or PowerPoint file 
 2. מסמך שזז בו משהו נבדק גם על יותר מעמוד אחד (לקח 323).
 3. אחרי "נשמר": לקרוא את הקובץ שנשמר ולכתוב מה שונה (`claimGate`, `savedFresh`, `expiry.md` 4).
 4. **דוגמה לאישור לפני שינוי טופס חי** (06/12/2026, ההרשאה החדשה): גוף חדש בטבלאות על ה-Word של המפעל, הכותרת המקורית מוחלפת בטבלה (לוגו `rId1` כ-`wp:inline`, שם, מספר, `PAGE`/`NUMPAGES`) והתחתית נשמרת: `tools/permit-sample.py`. חתימה בתא משלה עם סמן לבן אחד, נמצא ב-`pdftotext -bbox`; פסקה ריקה צריכה `rFonts` Arial ב-`pPr` אחרת `font` נכשל. בריצה של "פיתוח מיידי" `od_put_pdf` נחסם במסווג: הדוגמה נשלחה ב-`SendUserFile` (תצוגת LibreOffice) ולא ב-`wa_file`.
+
+## לקחים בתחום
+
+**374. "הטופס נראה תקין" מתמונה קטנה, ומיכאל ראה שהכיוונים שגויים (16/12/2026).**
+מה קרה: טופס 146.03 נסקר ב-60 עד 90 DPI ונאמר "RTL תקין"; בפועל 77 עד 82 פסקאות בתבנית הן `<w:bidi/>` עם `<w:jc w:val="right"/>` (מוצגות משמאל), ו-`pdf-visual-check.py` נכשל על "טקסט עברי מיושר לשמאל". תבנית הבדיקה של המילוי לא הייתה עם `jc`, ולכן הבאג לא נתפס.
+הכלל: סקירת מסמך עברי = `tools/pdf-visual-check.py` על ה-PDF ועמוד אחרי עמוד ב-110 DPI לפחות; תבנית בדיקה מחקה את ה-`pPr` האמיתי של הטופס החי.
+נאכף: `ctr-link-test.mjs` (`rtlJc` בכל מילוי, תבנית מדומה עם `bidi` ו-`jc` ימין); השאר טקסט (אין דרך בקוד: מבט בעין על PDF חי).
+חזר: 1 (לקחים 245 ו-317 על אותה מלכודת).
 
 ## מה לא נמצא ב-repo
 - כלל ל-Excel עברי (כיוון גיליון RTL, כותרות) מעבר ל-`xlsx_add_rows.py` / `xlsx_update_row.py` ו"לא openpyxl" (`project-files/assistant/accidents.md`): לא נמצא ב-repo, להשלים.
