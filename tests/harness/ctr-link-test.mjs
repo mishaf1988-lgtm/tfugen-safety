@@ -12,7 +12,7 @@ import fs from 'fs';
 import vm from 'vm';
 import { onRequest, ctrDeps, makeCtrToken, readCtrToken, ctrLinkCheck, ctrLinkCreate, ctrLinkText, checkCtrForm, checkWorkers, mailHtml, summaryHtml, formHtml,
   pickAttach, MAIL_BUDGET, CTR_MAX_FILES, workLabel, MAIL_SUBJECT, ROW_HTML, buildForm, dotDay } from './_build/ctr-link.mjs';
-import { fillCtrForm, pickTemplate, FORM_ROWS, repeatHead } from './_build/_ctrform.mjs';
+import { fillCtrForm, pickTemplate, FORM_ROWS, repeatHead, rtlJc } from './_build/_ctrform.mjs';
 import { readZip, writeZip, entryText } from './_build/_xlsxpatch.mjs';
 import { KIND_CTR, CTR_PREFIX, CTR_STATE, CTR_WORKS, CTR_DOCS, CTR_DOC_L, requiredDocs, optionalDocs, missingDocs, missingMsg, ctrLinkId, parseCtrLinkId, linkTtlDays, workerTtlDays,
   safeName, ctrFolder, CTR_DIR, stateAdd, statePatch, stateList, CTR_STATE_MAX, INSTR_MISSING, isInstrMissing, CTR_OK, CTR_SIGN_MAX, isStuck, canSend, CTR_STUCK_MS } from './_build/_ctr.mjs';
@@ -83,7 +83,8 @@ globalThis.fetch = async (url, init) => {
 // A small form 146.03: the declaration sentence, the declaration table and the workers table with 8 empty rows (the live
 // template's structure, 16/11/2026; its text is the factory's, its parts are only these).
 const WNS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
-const XP = (t) => '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:b w:val="false"/><w:bCs w:val="false"/><w:rtl/></w:rPr><w:t xml:space="preserve">' + t + '</w:t></w:r></w:p>';
+// 16/12/2026: the live template's paragraphs are <w:bidi/> + <w:jc w:val="right"/> (Word shows those on the LEFT); the stand-in has the same pPr, so the fill is judged on it
+const XP = (t) => '<w:p><w:pPr><w:bidi/><w:spacing w:after="100" w:line="300"/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:b w:val="false"/><w:bCs w:val="false"/><w:rtl/></w:rPr><w:t xml:space="preserve">' + t + '</w:t></w:r></w:p>';
 const XR = (...c) => '<w:tr>' + c.map((t) => '<w:tc>' + XP(t) + '</w:tc>').join('') + '</w:tr>';
 const TPL_DOC = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + WNS + '><w:body>' + XP('הצהרת הקבלן') + XP('קראתי את ההוראות, הבנתי אותן, ואני מתחייב לקיים אותן ולהדריך בהן את עובדיי.')
   + '<w:tbl>' + XR('שם הקבלן:', 'ת.ז.:', 'ח.פ / עוסק מורשה:') + XR('תאריך:', 'חתימה:', '') + '</w:tbl>' + XP('עובדי הקבלן')
@@ -573,6 +574,10 @@ console.log('\n10. form 146.03 filled (functions/_ctrform.js)');
   check('a template without the png type gets it', /Extension="png"/.test(ct));
   check('the workers table\'s heading row repeats on each page (w:tblHeader), once', (t2.match(/<w:tblHeader\/>/g) || []).length === 1 && t2.indexOf('<w:tblHeader/>') < t2.indexOf('שם העובד'));
   check('repeatHead: into an existing trPr, or a new one; never twice', repeatHead('<w:tbl><w:tr><w:trPr><w:jc/></w:trPr></w:tr></w:tbl>') === '<w:tbl><w:tr><w:trPr><w:tblHeader/><w:jc/></w:trPr></w:tr></w:tbl>' && repeatHead('<w:tbl><w:tr><w:tc/></w:tr></w:tbl>') === '<w:tbl><w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc/></w:tr></w:tbl>' && repeatHead(repeatHead('<w:tbl><w:tr><w:tc/></w:tr></w:tbl>')) === repeatHead('<w:tbl><w:tr><w:tc/></w:tr></w:tbl>'));
+  // 16/12/2026 (Michael: the form's directions are wrong): no paragraph that is right-to-left keeps jc="right" (Word shows it on the left)
+  check('no bidi paragraph keeps jc="right" after the fill (the Hebrew lines stay on the right side)', !/<w:pPr>(?:(?!<\/w:pPr>)[\s\S])*<w:bidi\/>(?:(?!<\/w:pPr>)[\s\S])*<w:jc w:val="right"\/>/.test(x) && x.indexOf('<w:bidi/>') > 0, (x.match(/<w:jc w:val="right"\/>/g) || []).length);
+  check('rtlJc: drops right from a bidi paragraph only; centre, both, and a non-bidi paragraph are left alone',
+    rtlJc('<w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr>') === '<w:pPr><w:bidi/></w:pPr>' && rtlJc('<w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>') === '<w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>' && rtlJc('<w:pPr><w:bidi/><w:jc w:val="both"/></w:pPr>') === '<w:pPr><w:bidi/><w:jc w:val="both"/></w:pPr>' && rtlJc('<w:pPr><w:jc w:val="right"/></w:pPr>') === '<w:pPr><w:jc w:val="right"/></w:pPr>' && rtlJc('<w:pPr><w:bidi w:val="0"/><w:jc w:val="right"/></w:pPr>') === '<w:pPr><w:bidi w:val="0"/><w:jc w:val="right"/></w:pPr>');
   check('dates in the form with dots, as the form writes its own (slashes reversed in Word, 16/11/2026)', dotDay('2026-11-17') === '17.11.2026');
   check('the workers\' rows in the order typed', t2.indexOf('עובד 1<') < t2.indexOf('עובד 2<'));
   await check('not a docx: refused', await fillCtrForm(new Uint8Array([1, 2, 3]), {}).then(() => false, () => true));
