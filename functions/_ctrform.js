@@ -28,6 +28,7 @@ const textOf = (x) => [...String(x).matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)
 const L_COMPANY = '\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05df:', L_ID = '\u05ea.\u05d6.:', L_CNUM = '\u05d7.\u05e4 / \u05e2\u05d5\u05e1\u05e7 \u05de\u05d5\u05e8\u05e9\u05d4:', L_DATE = '\u05ea\u05d0\u05e8\u05d9\u05da:', L_SIG = '\u05d7\u05ea\u05d9\u05de\u05d4:';
 const DECL = '\u05e7\u05e8\u05d0\u05ea\u05d9 \u05d0\u05ea \u05d4\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea';
 const WORKER_HEAD = '\u05e9\u05dd \u05d4\u05e2\u05d5\u05d1\u05d3';
+export const SPARE_ROWS = 1;   // empty rows kept under the filled workers
 export const FORM_ROWS = 8;   // the empty rows of the template's workers table; more workers = more rows
 
 // A picture run: the signature inside a table cell, at most maxW x maxH centimetres, its own proportions kept.
@@ -160,7 +161,8 @@ export async function fillCtrForm(bytes, d) {
     const empty = rows.filter((m) => !textOf(m[0]).trim());
     if (rows.length && empty.length) {
       const tpl = empty[0][0], ws = d.workers || [];
-      const n = Math.max(empty.length, ws.length);
+      // 16/12/2026 (review of the trial run): seven empty rows stood on page 3 under two workers; now the workers plus one spare row
+      const n = Math.min(empty.length, ws.length + SPARE_ROWS) < ws.length ? ws.length : Math.min(empty.length, ws.length + SPARE_ROWS);
       const body = Array.from({ length: n }, (u, i) => (ws[i] ? fillCells(tpl, [ws[i].n, ws[i].id], ws[i].sig ? pic(ws[i].sig, 4.2, 1.0) : '') : tpl)).join('');
       filled = ws.length;
       const first = empty[0].index, last = empty[empty.length - 1];
