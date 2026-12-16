@@ -110,6 +110,12 @@ check('refute line with a real run in node: ok', raw('Codes screen', R + 'סקי
 check('refute line that only says "held": blocked (28/11/2026)', not raw('Codes screen', R + 'סקירה: סוכן נפרד בדק\nהפרכה: הכול החזיק, נבדק בעיון', ['functions/api/codes.js']))
 check('refute line that says nothing ran: blocked (29/11/2026)', not raw('Codes screen', R + 'סקירה: סוכן נפרד בדק\nהפרכה: לא הורצה שום הרצה, הכול נראה תקין', ['functions/api/codes.js']) and not raw('Codes screen', R + 'סקירה: סוכן נפרד בדק\nrefute: did not run anything, looks fine', ['functions/api/codes.js']))
 check('refute line with a real run and a "no further run" clause: passes (29/11/2026)', all(raw('Codes screen', R + 'סקירה: סוכן נפרד בדק\n' + t, ['functions/api/codes.js']) for t in ['הפרכה: הורצו 5 קלטים עוינים ב-node, לא הורצה שום בדיקה נוספת על הנתיב הישן', 'refute: ran node with hostile input; did not run in prod']))
+# 16/12/2026 (retro 29/11/2026, STATUS): REFUTE_RUN against a corpus of real lines: "+" must pass, "-" must not
+_corp = [l.rstrip('\n') for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'refute-corpus.txt'), encoding='utf-8') if l[:2] in ('+ ', '- ')]
+_run = lambda t: any(gate.REFUTE_RUN.search(c) and not gate.REFUTE_NO_RUN.search(c) for c in __import__('re').split(r"[,;.]", t))
+check('refute corpus: at least 6 lines that must pass and 6 that must not', sum(l[0] == '+' for l in _corp) >= 6 and sum(l[0] == '-' for l in _corp) >= 6, len(_corp))
+for _l in _corp:
+    check('refute corpus %s: %s' % ('passes' if _l[0] == '+' else 'blocked', _l[2:60]), _run(_l[2:]) == (_l[0] == '+'))
 check('refute line "no confirmed finding" still ok', raw('Codes screen', R + 'סקירה: סוכן נפרד בדק\nהפרכה: אין ממצא מאושר', ['functions/api/codes.js']))
 check('an ordinary server file: no review needed', raw('Morning brief', R, ['functions/api/wa-morning.js']))
 R0 = 'רטרו: אין\nskill: אין\n'
