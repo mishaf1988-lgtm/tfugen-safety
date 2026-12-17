@@ -1440,6 +1440,8 @@ const callIn = async (body) => {
       rows.equip_inspections.push({ id: 'q2', e: null, notes: null, file_url: null, d: null, report_number: '185999/226' });
       const dup = await call({ ...rq, doc: 'r.pdf', report_number: '185999/226' });
       check('report_number already on another row: refused, nothing written', !dup.json.ok && /already on q2/.test(dup.json.error) && rows.equip_inspections[0].report_number === '185998/226', dup.json);
+      const m6 = await call({ ...rq, doc: 'r.pdf', report_number: '11305/254965' });
+      check('report_number with 6 digits after the slash (Magen Engineering, 17/12/2026): written', m6.json.ok && rows.equip_inspections[0].report_number === '11305/254965' && rows.equip_inspections[0].previous_report_number === '185998/226', m6.json);
       rows.equip_inspections.pop();
     }
     { // 27/10/2026 (Michael: "do 1 and 2"): every report field equip_add writes, expiry_set can update on an existing row.
@@ -2924,6 +2926,10 @@ const callIn = async (body) => {
     check('equip_add: no doc, a future d, e before d or past 6 years, a bad report number, a file outside the drive, a lower-case code, or an extra field (s, id) = refused',
       [{ doc: '' }, { d: ['2026-10-25'] }, { file_url: FILE_URL_PREFIX + 'Documents/other/x.pdf' }, { file_url: equipFilePrefix() + 'a/../../x.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e/%2E%2E/x.pdf' }, { file_url: equipFilePrefix() + 'a/%zz.pdf' }, { file_url: equipFilePrefix() + 'a/%0a.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e%20/x.pdf' }, { file_url: equipFilePrefix() + 'a/x%E2%80%AE.pdf' }, { file_url: equipFilePrefix() + 'a./x.pdf' }, { file_url: equipFilePrefix() + 'a/x.docx' }, { d: '2026-11-01' }, { e: '2026-10-01' }, { e: '2033-01-01' }, { report_number: '186003' }, { file_url: 'https://evil.example/x.pdf' }, { code: 'chain' }, { n: 'x' }].every((o) => !!equipAddRow({ ...A, ...o }, T, 'abcdef123456').error)
       && !equipAddRow(A, T, 'abcdef123456').error && (await goG({ ...A, s: 'x' })).status === 400 && (await goG({ ...A, id: 'mine' })).status === 400 && rows.equip_inspections.length === 2);
+    { // report_number pairs (17/12/2026): real numbers from the register pass, the rest is refused
+      const ok = ['11305/254965', '186003/226', '184583/228'], bad = ['11305/2549650', '11305-254965', '11305/254965 '];
+      check('equip_add report_number pairs: 3 real numbers pass, 3 bad refused', ok.every((rn) => !equipAddRow({ ...A, report_number: rn }, T, 'abcdef123456').error) && bad.every((rn) => /report_number/.test(equipAddRow({ ...A, report_number: rn }, T, 'abcdef123456').error || '')));
+    }
     { // the gate (11/12/2026)
       const n0 = rows.equip_inspections.length;
       const eq = (c, rn) => ({ ...A, code: c, report_number: rn, file_url: F });
