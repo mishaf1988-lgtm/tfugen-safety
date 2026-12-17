@@ -1435,12 +1435,13 @@ const callIn = async (body) => {
       check('report_number without a document: refused', (await call({ ...rq, report_number: '185998/226' })).status === 400 && rows.equip_inspections[0].report_number === '182666/226');
       check('report_number in another format, or on docs: refused', (await call({ ...rq, doc: 'r.pdf', report_number: '185998' })).status === 400 && (await call({ ...rq, doc: 'r.pdf', report_number: ['185998/226'] })).status === 400 && (await call({ ...base, doc: 'r.pdf', report_number: '185998/226' })).status === 400);
       const z = await call({ ...rq, doc: 'r.pdf', report_number: '185998/226' });
-      check('report_number with 6 digits after the slash: not refused on format (17/12/2026)', !/like 186003/.test(JSON.stringify((await call({ ...rq, report_number: '11305/254965' })).json)));
       check('report_number with a document: written, the note has old -> new', z.json.ok && z.json.changed && rows.equip_inspections[0].report_number === '185998/226' && rows.equip_inspections[0].notes.indexOf('182666/226 -> 185998/226') > 0, z.json);
       check('report_number: the old number becomes previous_report_number (28/10/2026)', rows.equip_inspections[0].previous_report_number === '182666/226', rows.equip_inspections[0]);
       rows.equip_inspections.push({ id: 'q2', e: null, notes: null, file_url: null, d: null, report_number: '185999/226' });
       const dup = await call({ ...rq, doc: 'r.pdf', report_number: '185999/226' });
       check('report_number already on another row: refused, nothing written', !dup.json.ok && /already on q2/.test(dup.json.error) && rows.equip_inspections[0].report_number === '185998/226', dup.json);
+      const m6 = await call({ ...rq, doc: 'r.pdf', report_number: '11305/254965' });
+      check('report_number with 6 digits after the slash (Magen Engineering, 17/12/2026): written', m6.json.ok && rows.equip_inspections[0].report_number === '11305/254965' && rows.equip_inspections[0].previous_report_number === '185998/226', m6.json);
       rows.equip_inspections.pop();
     }
     { // 27/10/2026 (Michael: "do 1 and 2"): every report field equip_add writes, expiry_set can update on an existing row.
