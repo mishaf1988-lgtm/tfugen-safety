@@ -36,6 +36,7 @@ with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as oth
     check("a nested path keeps its parts", I.internal_path("project-files/domains/index.json", root, {"INTERNAL_DIR": other}) == os.path.join(other, "project-files", "domains", "index.json"))
     for env, want in [({}, os.path.join(root, ".internal")), ({"INTERNAL_DIR": other}, other), ({"INTERNAL_DIR": "docs"}, os.path.join(root, "docs"))]:
         check("bash and js agree with python for %r" % (env,), sh(root, env) == want and js(root, env) == want, (sh(root, env), js(root, env), want))
+    check("bash and js: blank INTERNAL_DIR is ignored like python", sh(root, {"INTERNAL_DIR": "  "}) == os.path.join(root, ".internal") and js(root, {"INTERNAL_DIR": "  "}) == os.path.join(root, ".internal"), (sh(root, {"INTERNAL_DIR": "  "}), js(root, {"INTERNAL_DIR": "  "})))
     os.rmdir(os.path.join(root, ".internal"))
     check("bash and js: no variable and no .internal/ = the repo root", sh(root, {}) == root and js(root, {}) == root, (sh(root, {}), js(root, {})))
 check("nobody calls the helpers yet (phase A changes no behaviour)", subprocess.run(

@@ -126,7 +126,7 @@ REFUTE = re.compile(r"^\s*(refute|הפרכה)\s*:\s*(\S.{4,})$", re.I | re.M)
 # yod) is. tests/harness/refute-corpus.txt holds real lines that must pass (+) and must not (-).
 REFUTE_RUN = re.compile(r"הרצ(?!אה|אות)|הורצ|הרץ|הרי[צץ]|(?<![A-Za-z0-9_])node(?![A-Za-z0-9_.\-/])|(?<![A-Za-z0-9_])ran(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])run(?![A-Za-z0-9_-])|executed|אין ממצא מאושר|no confirmed finding", re.I)
 # 29/11/2026 (retro): a line that says there was NO run ("לא הורצה", "did not run") is not a refutation.
-REFUTE_NO_RUN = re.compile(r"לא\s+(?:\S+\s+)?(?:הרצ|הורצ|הרץ)|בלי\s+הרצ|(?:did\s*n.t|not|never|without)\s+(?:\w+\s+)?(?:ran|run|running|executed)|no\s+runs?\b", re.I)
+REFUTE_NO_RUN = re.compile(r"לא\s+(?:(?!רק\b)\S+\s+)?(?:הרצ|הורצ|הרץ|הרי[צץ]|רצ(?:תי|נו|ו|ה|ים)?\b|ביצע\S*\s+(?:run|node))|(?:אי\s+אפשר|לא\s+ניתן|לא\s+הצלחתי)\s+(?:היה\s+)?(?:ל)?הרי?ץ|בלי\s+הרצ|(?:did\s*n.t|not|never|without)\s+(?:\w+\s+)?(?:ran|run|running|executed)|no\s+runs?\b", re.I)
 # 31/10/2026 (Michael: "מאשר", the upgrade ideas after Ponytail; DECISIONS 31/10/2026): a PR that changes server code
 # says what was not checked: skipped tests, an untried path, a risk Michael should know. "מה לא נבדק: אין" is valid.
 UNCHECKED = re.compile(r"^\s*(untested|unchecked|מה לא נבדק)\s*:\s*(\S.*)$", re.I | re.M)

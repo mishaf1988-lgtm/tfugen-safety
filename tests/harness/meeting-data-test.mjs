@@ -64,6 +64,7 @@ const row = (n, date, dept, sev, due, s, closed) => [n, d(date), 1, dept, '', '�
   // an open row that carries a closing date is not "closed this week"
   const openWithDate = meetingHazards(rows.concat([['נ-7', d('2026-09-10'), '', 'ייצור טוגנים', '', 'x', 'בינונית', '', '', '', 'פתוח', d('2026-09-18'), '']]), '2026-09-20');
   check('an open row with a closing date in the week is not counted as closed this week', openWithDate.total.closedThisWeek === h.total.closedThisWeek && openWithDate.closedThisWeek.length === h.closedThisWeek.length, [openWithDate.total.closedThisWeek, h.total.closedThisWeek]);
+  check('an open row with a closing date in the month is not counted in closedThisMonth either', openWithDate.month.closedThisMonth === h.month.closedThisMonth && openWithDate.month.closedPrevMonth === h.month.closedPrevMonth, [openWithDate.month, h.month]);
   const none = meetingHazards([], '2026-09-22');
   check('nothing at all: no department stands out', none.standout.open === null && none.total.total === 0);
 

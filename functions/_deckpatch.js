@@ -272,7 +272,7 @@ export function deckContent(m, rows, meetingDate, opts) {
     const room = Math.max(20, n - String(r[3] || '').length - 3), d = head(r[5]), l = r[4] ? head(r[4]) : '';
     return [r[3], ' - ' + short(l && (l + ': ' + d).length <= room ? l + ': ' + d : d, room)];
   };
-  const closedMonth = {}; rows.forEach((r) => { if (d10(r[11]).substring(0, 7) === month) closedMonth[r[3]] = (closedMonth[r[3]] || 0) + 1; });
+  const closedMonth = {}; rows.forEach((r) => { if (r[10] === '\u05e1\u05d2\u05d5\u05e8' && d10(r[11]).substring(0, 7) === month) closedMonth[r[3]] = (closedMonth[r[3]] || 0) + 1; });
   const closedList = Object.keys(closedMonth).sort((p, q) => closedMonth[q] - closedMonth[p]).map((d) => d + ': ' + (closedMonth[d] === 1 ? '\u05de\u05e4\u05d2\u05e2 \u05d0\u05d7\u05d3 \u05e0\u05e1\u05d2\u05e8' : closedMonth[d] + ' \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e0\u05e1\u05d2\u05e8\u05d5'));
   const nClosedMonth = Object.values(closedMonth).reduce((s, x) => s + x, 0);
   const maxTotal = h.byDept.reduce((s, d) => Math.max(s, d.total), 0);

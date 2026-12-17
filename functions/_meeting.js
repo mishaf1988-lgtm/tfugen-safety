@@ -107,8 +107,8 @@ export function meetingHazards(rows, ref) {
     byDept, total, other,
     standout: { closedThisWeek: standout(byDept, 'closedThisWeek'), newThisWeek: standout(byDept, 'newThisWeek'), open: standout(byDept, 'open') },
     month: {
-      month, openedThisMonth: inDepts.filter((r) => inMonth(r[1], month)).length, closedThisMonth: inDepts.filter((r) => inMonth(r[11], month)).length,
-      prevMonth, openedPrevMonth: inDepts.filter((r) => inMonth(r[1], prevMonth)).length, closedPrevMonth: inDepts.filter((r) => inMonth(r[11], prevMonth)).length,
+      month, openedThisMonth: inDepts.filter((r) => inMonth(r[1], month)).length, closedThisMonth: inDepts.filter((r) => r[10] === S_DONE && inMonth(r[11], month)).length,
+      prevMonth, openedPrevMonth: inDepts.filter((r) => inMonth(r[1], prevMonth)).length, closedPrevMonth: inDepts.filter((r) => r[10] === S_DONE && inMonth(r[11], prevMonth)).length,
     },
     closedThisWeek: inDepts.filter(closedNow).map(item),
     openedThisWeek: inDepts.filter((r) => inWk(r[1])).map(item),
