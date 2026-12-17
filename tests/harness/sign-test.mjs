@@ -269,7 +269,7 @@ console.log('\n9. the file Michael was sent is the file his yes signs (17/12/202
   check('his yes on an old request with no hash: signed as before, and the log has a line saying there was no hash', /^נחתם/.test(fl.text || '') && fl.calls.filter((x) => x.m === 'PUT').length === 1 && fl.calls.some((x) => x.u.indexOf('notifications_log') >= 0), { t: fl.text });
   // the server side: the hash is taken from the bytes sent in sign_request (a source check: the handler itself is not run here)
   const rsrc = (await import('node:fs')).readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
-  check('sign_request hashes the bytes it sends and saves the hash with the request (and renews it when sent again)', /sentSha = pdfBytes && pdfBytes\.length \? await sha256Hex\(pdfBytes\)/.test(rsrc) && /reply: rq\.reply, sha256: sentSha \}, now\)/.test(rsrc) && /prevE\.sha256 = sentSha/.test(rsrc));
+  check('sign_request hashes the bytes it sends and saves the hash with the request (renewed only after the document was delivered when sent again; no bytes read = nothing saved, no question)', /sentSha = pdfBytes && pdfBytes\.length \? await sha256Hex\(pdfBytes\)/.test(rsrc) && /reply: rq\.reply, sha256: sentSha \}, now\)/.test(rsrc) && /cur\.sha256 = sentSha/.test(rsrc) && /doc && doc\.ok && sentSha/.test(rsrc) && /if \(!sentSha\) \{ noFile = true/.test(rsrc));
   check('sign_now: the media hash still wins, else the one saved with a waiting request', /signRun\(env, url, at\.token, t\.req, nowMs, mediaSha \? \{ sha256: mediaSha \} : signHashOpts\(t\.req\)\)/.test(rsrc));
 }
 

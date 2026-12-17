@@ -4026,6 +4026,62 @@ const callIn = async (body) => {
     } finally { globalThis.fetch = f0; graph = g0; delete state.sign_requests; delete state.wa_owner_in_at; delete state.sign_pick; }
   }
 
+  // 17/12/2026 (security review of PR 3612): sign_request and the file hash. No bytes read = no question and nothing saved;
+  // sent again = the saved hash is renewed only after the document reached Michael.
+  {
+    console.log('\nsign_request: the hash of the bytes sent (17/12/2026)');
+    const E = { ...ENV, META_PHONE_NUMBER_ID: 'P', META_ACCESS_TOKEN: 'm' };
+    const f0 = globalThis.fetch, g0 = graph, metaSends = [];
+    const hx = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b))).map((x) => x.toString(16).padStart(2, '0')).join('');
+    const B1 = new Uint8Array([1, 2, 3]), B2 = new Uint8Array([9, 9, 9, 9]);
+    let content = null, metaOk = true; // content: the bytes Graph returns (null = the read fails)
+    graph = async (u) => {
+      if (/:\/content$/.test(u)) return content ? new Response(content, { status: 200 }) : new Response('{}', { status: 500 });
+      return new Response(JSON.stringify({ id: 'I1', file: {}, size: 3 }), { status: 200 });
+    };
+    globalThis.fetch = async (u, o = {}) => {
+      const su = String(u);
+      if (su.includes('server_state?key=eq.wa_owner_in_at')) return new Response(JSON.stringify([{ value: new Date().toISOString() }]), { status: 200 }); // Michael's window is open
+      if (su.startsWith(SB + '/rest/v1/notification_prefs')) return new Response(JSON.stringify([{ prefs: { trustee_hazard: { whatsapp_to: '972500000001' } } }]), { status: 200 });
+      if (su.startsWith('https://graph.facebook.com/v25.0/P/')) { metaSends.push({ u: su, b: String(o.body || '') }); return metaOk ? new Response(JSON.stringify({ id: 'MEDIA1', messages: [{ id: 'wamid.H' + metaSends.length }] }), { status: 200 }) : new Response(JSON.stringify({ error: { message: 'down' } }), { status: 500 }); }
+      if (su.startsWith(SB + '/rest/v1/notifications_log') && (o.method || 'GET') === 'POST') return new Response('', { status: 201 });
+      return f0(u, o);
+    };
+    try {
+      delete state.sign_requests; delete stateVer.sign_requests;
+      state.wa_owner_in_at = new Date().toISOString();
+      // (1) a new request whose file could not be read: no question, nothing saved, Michael is told
+      content = null; metaOk = true;
+      const a = await call({ op: 'sign_request', agent: 'wa-hook-sign', why: 'file unreadable', path: '06_x/h1.pdf' }, 'k-123', 'POST', E);
+      const sent = metaSends.map((m) => m.b).join('\n');
+      check('file not read: not ok, not sent, nothing saved in sign_requests', a.json.ok === false && a.json.sent === false && !JSON.parse(state.sign_requests || '[]').length, { a: a.json, st: state.sign_requests });
+      check('file not read: no signature question went out (no buttons, no ref sign:), only a note that the file was not sent', metaSends.length >= 1 && !/sign:s/.test(sent) && !/"buttons"|interactive/.test(sent) && a.json.told === true, { n: metaSends.length, told: a.json.told });
+      // (2) a good read: the hash of those bytes is saved with the request
+      content = B1; metaSends.length = 0;
+      const b = await call({ op: 'sign_request', agent: 'routine-wa-assistant', why: 'first', path: '06_x/h2.pdf' }, 'k-123', 'POST', E);
+      let cur = JSON.parse(state.sign_requests || '[]').find((x) => x && x.id === b.json.id);
+      check('a good read: the request keeps the SHA-256 of the bytes sent', b.json.sent === true && cur && cur.sha256 === await hx(B1), { b: b.json, cur });
+      // (3) sent again, the file replaced, but the document did NOT reach Michael: the earlier hash stays
+      content = B2; metaOk = false;
+      const st = JSON.parse(state.sign_requests); st[0].again_at = '2026-01-01T00:00:00Z'; state.sign_requests = JSON.stringify(st);
+      const c = await call({ op: 'sign_request', agent: 'wa-hook-sign', why: 'a tap on the offer, document fails', path: '06_x/h2.pdf' }, 'k-123', 'POST', E);
+      cur = JSON.parse(state.sign_requests).find((x) => x && x.id === b.json.id);
+      check('sent again, document failed: the earlier hash stays (his yes signs only the file he saw)', c.json.again === true && cur.sha256 === await hx(B1) && cur.status === 'pending', { c: c.json, cur });
+      // (4) sent again and the document reached him: the hash is the new bytes
+      metaOk = true; state.wa_owner_in_at = new Date().toISOString();
+      const st2 = JSON.parse(state.sign_requests); st2[0].again_at = '2026-01-01T00:00:00Z'; state.sign_requests = JSON.stringify(st2);
+      const d = await call({ op: 'sign_request', agent: 'wa-hook-sign', why: 'a tap on the offer, document delivered', path: '06_x/h2.pdf' }, 'k-123', 'POST', E);
+      cur = JSON.parse(state.sign_requests).find((x) => x && x.id === b.json.id);
+      check('sent again, document delivered: the hash is renewed to the bytes now sent', d.json.again === true && d.json.doc === 'sent' && cur.sha256 === await hx(B2), { d: d.json, cur });
+      // (5) sent again with the read failing: the earlier hash stays, the request is not unchecked
+      content = null;
+      const st3 = JSON.parse(state.sign_requests); st3[0].again_at = '2026-01-01T00:00:00Z'; state.sign_requests = JSON.stringify(st3);
+      await call({ op: 'sign_request', agent: 'wa-hook-sign', why: 'a tap on the offer, file unreadable', path: '06_x/h2.pdf' }, 'k-123', 'POST', E);
+      cur = JSON.parse(state.sign_requests).find((x) => x && x.id === b.json.id);
+      check('sent again, file unreadable: the saved hash is not dropped', cur.sha256 === await hx(B2), cur);
+    } finally { globalThis.fetch = f0; graph = g0; delete state.sign_requests; delete state.wa_owner_in_at; }
+  }
+
   // 02/11/2026 (Michael in the assistant's chat: "do it: yes, build it"; DECISIONS 02/11/2026): mail_forward
   {
     console.log('\nmail_forward: a forward draft with every attachment (flow 11)');
