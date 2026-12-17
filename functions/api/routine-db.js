@@ -272,7 +272,7 @@ import { calClashes } from '../_calclash.js';
 import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY, openLoad } from '../_open.js';
 import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow, logDay, logList } from '../_claudelog.js';
-import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
+import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun, signHashOpts, sha256Hex } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
@@ -7309,7 +7309,7 @@ async function routineDbHandle(context) {
       if (!t || t.error) return jsonResp({ ok: false, error: 'sign_now: ' + ((t && t.error) || 'state') }, 200, {});
       if (!cas.written) return jsonResp({ ok: false, error: cas.conflict ? 'save conflict, try again' : 'save ' + cas.status }, 200, {});
       let res;
-      try { res = await signRun(env, url, at.token, t.req, nowMs, mediaSha ? { sha256: mediaSha } : undefined); } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 120) }; }
+      try { res = await signRun(env, url, at.token, t.req, nowMs, mediaSha ? { sha256: mediaSha } : signHashOpts(t.req)); } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 120) }; }
       const mark = () => stateCas(url, h, SIGN_KEY, (raw) => ({ value: JSON.stringify(signMark(raw === undefined ? t.list : raw, t.req.id, res.ok ? 'signed' : 'failed', res.ok ? { signed: res.name } : { error: res.error })) }), () => tmo(SB_MS)).catch(() => ({ written: false }));
       // security review 24/11/2026: an approved request left unmarked is tried once more, and the answer says so
       let marked = await mark(); if (!marked.written) marked = await mark();
@@ -7363,9 +7363,11 @@ async function routineDbHandle(context) {
         }
       } catch (x) { spot = null; }
       const now = new Date().toISOString();
+      // 17/12/2026: the hash of the bytes sent to Michael below; his yes signs only a file with the same bytes (none read = an old-style request)
+      let sentSha; try { sentSha = pdfBytes && pdfBytes.length ? await sha256Hex(pdfBytes) : undefined; } catch (x) { sentSha = undefined; }
       let r, prevE = null, recent = false; // 30/10/2026 (ideas-lab 12): written only if the row is as it was read
       const cas = await stateCas(url, h, SIGN_KEY, (raw) => {
-        r = signAdd(raw === undefined ? '[]' : raw, { agent: body.agent, path: c.path, name: c.name, page: spot ? spot.page : c.page, x: spot ? spot.x : c.x, y: spot ? spot.y : c.y, w: spot && spot.w ? spot.w : c.w, reply: rq.reply }, now);
+        r = signAdd(raw === undefined ? '[]' : raw, { agent: body.agent, path: c.path, name: c.name, page: spot ? spot.page : c.page, x: spot ? spot.x : c.x, y: spot ? spot.y : c.y, w: spot && spot.w ? spot.w : c.w, reply: rq.reply, sha256: sentSha }, now);
         if (r.created) return { value: JSON.stringify(r.list) };
         // 24/11/2026 (security review): sent again at most once in SIGN_AGAIN_MS per request (the agent name is self-declared)
         prevE = r.list.find((x) => x && x.id === r.id) || null;
@@ -7375,6 +7377,7 @@ async function routineDbHandle(context) {
         if (addReply) prevE.reply = rq.reply;
         if (prevE.again_at && Date.parse(now) - Date.parse(prevE.again_at) < SIGN_AGAIN_MS) { recent = true; return addReply ? { value: JSON.stringify(r.list) } : { write: false }; }
         prevE.again_at = now;
+        if (sentSha) prevE.sha256 = sentSha; // sent again: the file he sees now is the one his yes signs
         // 24/11/2026: a new offer that carries the original mail adds it to a request saved without one (the Rotem note)
         if (rq.reply && !prevE.reply) prevE.reply = rq.reply;
         return { value: JSON.stringify(r.list) };
