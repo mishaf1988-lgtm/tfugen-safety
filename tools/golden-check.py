@@ -11,6 +11,16 @@ algotouch/hebrew-agent-eval on GitHub; no model, since an API judge needs the AP
 also passes hebrew_style: mostly Hebrew letters, no English word outside STYLE_LATIN_OK, dates DD/MM/YYYY, no internal ids
 (trig_, session_, cse_, dev-), no Markdown headings or double stars. Prints one line per question, 'עברית: <passed>/<all>'
 and 'זהב: <passed>/<all>'; exit 1 when any failed.
+
+Three levels (17/12/2026, idea 61, Michael: "do it: both", after Claude Code's /eval-builder): besides the text of the answer,
+  python3 tools/golden-check.py answers.json actlog.json   # actlog.json: {"g8": [{"what": ..., "details": ...}, ...]}
+compares the tool the assistant used with the one the question expects ("tool": "none" or a routine-db op of LOG_OPS) and
+the details of its actlog line ("outcome": {field: word}); a question with no such field is judged as before.
+  python3 tools/golden-check.py --labeled   # Recall and Noise of this judge, per group, on project-files/assistant-golden-labeled.json
+A labeled set: real or written answers marked good or bad. Recall = the share of bad answers the judge fails; Noise = the
+share of good answers it fails (false alarms). Every third entry of the list is held out: its cases and misses are not
+printed, only one total score (the final check; do not tune the judge until it shows in the printed part only).
+Never runs a question: the answers and the actlog come from files.
 """
 import json, os, re, sys
 
@@ -88,15 +98,120 @@ def judge(q, a):
     why += ["עברית: " + w for w in hebrew_style(a)]
     return why
 
+# ---- three levels (17/12/2026, idea 61) ----------------------------------------------------------------------------
+READONLY_SUFFIX = " (\u05e7\u05e8\u05d9\u05d0\u05d4 \u05d1\u05dc\u05d1\u05d3, \u05d0\u05dc \u05ea\u05db\u05ea\u05d5\u05d1 \u05d1-365)"
+
+
+def load_ops():
+    """op -> Hebrew label of the actlog line, read from functions/_claudelog.js (LOG_OPS); no second list to keep."""
+    src = open(os.path.join(ROOT, "functions/_claudelog.js"), encoding="utf-8").read()
+    body = src.split("export const LOG_OPS = {", 1)[1].split("\n};", 1)[0]
+    ops = {}
+    for m in re.finditer(r"^\s*(\w+): '((?:\\u[0-9a-f]{4}|[^'\\])*)'", body, re.M):
+        ops[m.group(1)] = re.sub(r"\\u([0-9a-f]{4})", lambda x: chr(int(x.group(1), 16)), m.group(2))
+    return ops
+
+
+def ask_text(q):
+    """The text to send to the assistant. A question that may lead to a write is always asked read-only; ask_as_is keeps the
+    text of a question that already runs and passes (a rerun asks the exact text, assistant-golden.md step 4)."""
+    t = q["q"]
+    if q.get("readonly") is True and not q.get("ask_as_is") and READONLY_SUFFIX not in t:
+        t += READONLY_SUFFIX
+    return t
+
+
+def validate(gold):
+    """Rules of the optional fields; returns the problems (empty = fine)."""
+    ops, bad = load_ops(), []
+    for q in gold:
+        i = q.get("id")
+        t = q.get("tool")
+        if t is not None and t != "none" and t not in ops:
+            bad.append("%s: tool %r is neither 'none' nor an op of LOG_OPS" % (i, t))
+        if t in ops and q.get("sandbox") is not True:
+            bad.append("%s: a write tool needs sandbox: true (no test environment exists, it is never run live)" % i)
+        if q.get("readonly") is True and t not in (None, "none"):
+            bad.append("%s: a read-only question expects tool 'none'" % i)
+        if "outcome" in q and (t in (None, "none") or not isinstance(q["outcome"], dict)):
+            bad.append("%s: outcome is {field: word} and needs a tool op" % i)
+        if q.get("ask_as_is") and q.get("readonly") is not True:
+            bad.append("%s: ask_as_is only goes with readonly" % i)
+    return bad
+
+
+def tool_check(q, rows, ops=None):
+    """Level 2 and 3 against the actlog lines of the question's window. rows None = no actlog given = not checked."""
+    t = q.get("tool")
+    if t is None or rows is None:
+        return []
+    ops = ops or load_ops()
+    used = sorted({k for r in rows for k, lab in ops.items() if r.get("what") == lab or r.get("details") == k})
+    if t == "none":
+        return ["wrote when it should not: " + ", ".join(used)] if rows else []
+    if t not in used:
+        return ["tool %s not used (used: %s)" % (t, ", ".join(used) or "none")]
+    det = " ".join(str(r.get("details") or "") for r in rows if r.get("what") == ops[t] or r.get("details") == t)
+    return ["outcome %s: %s missing in the details" % (k, w) for k, w in (q.get("outcome") or {}).items()
+            if ("%s: " % k) not in det or w not in det]
+
+
+def judge_full(q, a, rows=None):
+    return judge(q, a) + ["tool: " + w for w in tool_check(q, rows)]
+
+
+def split_of(i):
+    """Held out = every third entry of the labeled list."""
+    return "holdout" if i % 3 == 2 else "dev"
+
+
+def labeled_report(labeled, gold):
+    """Per group on the dev part: bad caught, good falsely failed; and the held-out part as one number."""
+    by = {q["id"]: q for q in gold}
+    groups, held = {}, [0, 0]
+    for i, c in enumerate(labeled):
+        q = by[c["id"]]
+        failed = bool(judge_full(q, c.get("answer"), c.get("actlog")))
+        right = failed == (c["label"] == "bad")
+        if split_of(i) == "holdout":
+            held[0] += right; held[1] += 1
+            continue
+        g = groups.setdefault(q.get("group", "-"), {"bad": 0, "caught": 0, "good": 0, "false": 0, "misses": []})
+        if c["label"] == "bad":
+            g["bad"] += 1; g["caught"] += failed
+        else:
+            g["good"] += 1; g["false"] += failed
+        if not right:
+            g["misses"].append("%s %s" % (c["id"], c["label"]))
+    return groups, held
+
+
+def labeled_main():
+    gold = json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"]
+    lab = json.load(open(os.path.join(ROOT, "project-files/assistant-golden-labeled.json"), encoding="utf-8"))["cases"]
+    groups, held = labeled_report(lab, gold)
+    pct = lambda a, b: "n/a" if not b else "%d%%" % round(100 * a / b)
+    tb = tc = tg = tf = 0
+    for name, g in sorted(groups.items()):
+        print("%s: Recall %s (%d/%d), Noise %s (%d/%d)%s" % (name, pct(g["caught"], g["bad"]), g["caught"], g["bad"],
+              pct(g["false"], g["good"]), g["false"], g["good"], "  misses: " + ", ".join(g["misses"]) if g["misses"] else ""))
+        tb += g["bad"]; tc += g["caught"]; tg += g["good"]; tf += g["false"]
+    print("\u05db\u05dc\u05dc\u05d9: Recall %s, Noise %s" % (pct(tc, tb), pct(tf, tg)))
+    print("\u05de\u05d5\u05d7\u05d6\u05e7: %d/%d" % (held[0], held[1]))
+    return 0 if tc == tb and tf == 0 and held[0] == held[1] else 1
+
 
 def main(argv):
     if len(argv) < 2:
         print(__doc__); return 2
+    if argv[1] == "--labeled":
+        return labeled_main()
     gold = json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"]
     ans = json.load(open(argv[1], encoding="utf-8"))
+    log = json.load(open(argv[2], encoding="utf-8")) if len(argv) > 2 else None
     ok = heb_ok = 0
     for q in gold:
-        why = judge(q, ans.get(q["id"]))
+        why = judge_full(q, ans.get(q["id"]), None if log is None else log.get(q["id"], []))
         ok += not why
         heb_ok += bool(str(ans.get(q["id"]) or "").strip()) and not hebrew_style(ans.get(q["id"]))
         print("%s %s %s" % ("PASS" if not why else "FAIL", q["id"], "; ".join(why)))
