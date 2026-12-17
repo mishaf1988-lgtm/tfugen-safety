@@ -1564,8 +1564,9 @@ export function equipAddRow(b, today, rand) {
   if (!isDay(b.d) || b.d > today || b.d < '2000-01-01') return { error: 'd: the inspection date, not in the future' };
   const top = String(Number(b.d.slice(0, 4)) + 6) + b.d.slice(4);
   if (!isDay(b.e) || b.e <= b.d || b.e > top) return { error: 'e: after d, at most 6 years' };
+  // 17/12/2026 (the assistant's dev request): Magen Engineering numbers end in the inspector's 6-digit licence, 11305/254965
   const rn = String(b.report_number || '');
-  if (!/^\d{3,8}\/\d{1,4}$/.test(rn)) return { error: 'report_number: like 186003/226' };
+  if (!/^\d{3,8}\/\d{1,6}$/.test(rn)) return { error: 'report_number: like 186003/226' };
   const file = String(b.file_url || '');
   // 27/10/2026 review: only a report filed in the equipment folders (the handler also checks the file is there).
   if (!file.startsWith(equipFilePrefix()) || !/\.pdf$/i.test(file) || file.length > 600 || /[\t\r\n\f\v"'<>\x00-\x1f]/.test(file) || /\/\.\.?\//.test(file) || linkPathBad(file)) return { error: 'file_url: a PDF under ' + equipFilePrefix() };
@@ -2055,7 +2056,7 @@ export function expiryPatch(b, row, today) {
   if (b.report_number !== undefined) {
     if (b.table !== 'equip_inspections') return { error: 'field not allowed: report_number' };
     const rn = String(b.report_number || '');
-    if (typeof b.report_number !== 'string' || !/^\d{3,8}\/\d{1,4}$/.test(rn)) return { error: 'report_number: like 186003/226' };
+    if (typeof b.report_number !== 'string' || !/^\d{3,8}\/\d{1,6}$/.test(rn)) return { error: 'report_number: like 186003/226' };
     if (!doc) return { error: 'doc required for report_number' };
     // 28/10/2026 (review of Michael's chat): the old number moves to previous_report_number, or the row kept one two cycles old
     if (rn !== row.report_number) { patch.report_number = rn; if (row.report_number) patch.previous_report_number = row.report_number; said.push('\u05ea\u05e1\u05e7\u05d9\u05e8 ' + (row.report_number || '-') + ' -> ' + rn); }
