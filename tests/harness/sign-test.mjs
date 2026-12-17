@@ -5,7 +5,7 @@ import { readFileSync } from 'fs';
 import { createHash } from 'crypto';
 import { PDFDocument, PDFName } from './_build/_pdflib.mjs';
 import { CAPTION_PNG_B64 } from './_build/_signcaption.mjs';
-import { signHashOpts, sha256Hex, signDoneText, signAdd, signTake, signMark, signRefOf, signAnswer, signedName, signAskText, stampPdf, signRun, ilDate, SIGN_TTL_MS, SIGN_KEY, SIGN_OBJ, signReplyCheck, SIGN_REPLY_TEXT } from './_build/_sign.mjs';
+import { SIGN_SHA_RE, signHashOpts, sha256Hex, signDoneText, signAdd, signTake, signMark, signRefOf, signAnswer, signedName, signAskText, stampPdf, signRun, ilDate, SIGN_TTL_MS, SIGN_KEY, SIGN_OBJ, signReplyCheck, SIGN_REPLY_TEXT } from './_build/_sign.mjs';
 import { fastRoute, fastSign, signReplyDraft } from './_build/wa-hook.mjs';
 import { signRequestCheck, OD_ROOT, draftRequest } from './_build/routine-db.mjs';
 
@@ -220,6 +220,9 @@ console.log('\n9. the file Michael was sent is the file his yes signs (17/12/202
   const hashed = signAdd('[]', { agent: 'wa-hook-sign', path: req.path, name: req.name, sha256: sent }, T0, 'hs01');
   check('the request keeps the hash of the bytes sent', hashed.list[0].sha256 === sent && signHashOpts(hashed.list[0]).sha256 === sent);
   check('a bad hash value is not stored (no half-checks)', !('sha256' in signAdd('[]', { agent: 'x', path: 'x/z.pdf', name: 'z.pdf', sha256: 'abc' }, T0, 'hs02').list[0]));
+  // pairs (17/12/2026): SIGN_SHA_RE, 3 real hashes that match and 3 values that must not
+  check('SIGN_SHA_RE: 3 real SHA-256 hex values match', [sent, await sha256Hex(swapped), await sha256Hex(new Uint8Array([7]))].every((x) => SIGN_SHA_RE.test(x)));
+  check('SIGN_SHA_RE: upper case, a 63-char value and a value with a trailing newline do not match', [sent.toUpperCase(), sent.slice(1), sent + '\n'].every((x) => !SIGN_SHA_RE.test(x)));
   check('a request with no hash (saved before 17/12/2026): no opts, as before', signHashOpts(signAdd('[]', { agent: 'x', path: 'x/z.pdf', name: 'z.pdf' }, T0, 'hs03').list[0]) === undefined);
   const mkOne = (bytes) => { const calls = []; const f = async (u, init) => { const m = (init && init.method) || 'GET', x = String(u); calls.push({ u: x, m });
     if (x.indexOf('/storage/v1/object/backups/owner-signature/sig.png') > 0) return new Response(sig, { status: 200 });
