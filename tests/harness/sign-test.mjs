@@ -5,7 +5,7 @@ import { readFileSync } from 'fs';
 import { createHash } from 'crypto';
 import { PDFDocument, PDFName } from './_build/_pdflib.mjs';
 import { CAPTION_PNG_B64 } from './_build/_signcaption.mjs';
-import { signAdd, signTake, signMark, signRefOf, signAnswer, signedName, signAskText, stampPdf, signRun, ilDate, SIGN_TTL_MS, SIGN_KEY, SIGN_OBJ, signReplyCheck, SIGN_REPLY_TEXT } from './_build/_sign.mjs';
+import { SIGN_SHA_RE, signHashOpts, sha256Hex, signDoneText, signAdd, signTake, signMark, signRefOf, signAnswer, signedName, signAskText, stampPdf, signRun, ilDate, SIGN_TTL_MS, SIGN_KEY, SIGN_OBJ, signReplyCheck, SIGN_REPLY_TEXT } from './_build/_sign.mjs';
 import { fastRoute, fastSign, signReplyDraft } from './_build/wa-hook.mjs';
 import { signRequestCheck, OD_ROOT, draftRequest } from './_build/routine-db.mjs';
 
@@ -210,6 +210,70 @@ console.log('\n8. after the signature: a reply draft to the original sender (24/
   const saved = globalThis.fetch; globalThis.fetch = async () => new Response('{}', { status: 500 });
   let line = ''; try { line = await signReplyDraft({ ROUTINE_KEY: 'k', SUPABASE_SERVICE_ROLE_KEY: 'k' }, r.reply, 'x/t - חתום.pdf'); } finally { globalThis.fetch = saved; }
   check('a draft that failed says so, and does not throw (the signature already happened)', /לא נוצרה/.test(line), line);
+}
+
+console.log('\n9. the file Michael was sent is the file his yes signs (17/12/2026, security review of 17/12/2026)');
+{
+  const sent = await sha256Hex(srcBytes);
+  const swapped = await (async () => { const d = await PDFDocument.load(srcBytes); d.setTitle('replaced after it was sent'); return d.save(); })();
+  check('the bytes are not the same file (test setup)', (await sha256Hex(swapped)) !== sent);
+  const hashed = signAdd('[]', { agent: 'wa-hook-sign', path: req.path, name: req.name, sha256: sent }, T0, 'hs01');
+  check('the request keeps the hash of the bytes sent', hashed.list[0].sha256 === sent && signHashOpts(hashed.list[0]).sha256 === sent);
+  check('a bad hash value is not stored (no half-checks)', !('sha256' in signAdd('[]', { agent: 'x', path: 'x/z.pdf', name: 'z.pdf', sha256: 'abc' }, T0, 'hs02').list[0]));
+  // pairs (17/12/2026): SIGN_SHA_RE, 3 real hashes that match and 3 values that must not
+  check('SIGN_SHA_RE: 3 real SHA-256 hex values match', [sent, await sha256Hex(swapped), await sha256Hex(new Uint8Array([7]))].every((x) => SIGN_SHA_RE.test(x)));
+  check('SIGN_SHA_RE: upper case, a 63-char value and a value with a trailing newline do not match', [sent.toUpperCase(), sent.slice(1), sent + '\n'].every((x) => !SIGN_SHA_RE.test(x)));
+  check('a request with no hash (saved before 17/12/2026): no opts, as before', signHashOpts(signAdd('[]', { agent: 'x', path: 'x/z.pdf', name: 'z.pdf' }, T0, 'hs03').list[0]) === undefined);
+  const mkOne = (bytes) => { const calls = []; const f = async (u, init) => { const m = (init && init.method) || 'GET', x = String(u); calls.push({ u: x, m });
+    if (x.indexOf('/storage/v1/object/backups/owner-signature/sig.png') > 0) return new Response(sig, { status: 200 });
+    if (m === 'PUT') return new Response(JSON.stringify({ webUrl: 'https://x/y', size: 1 }), { status: 201 });
+    if (/:\/content$/.test(x)) return new Response(bytes, { status: 200 });
+    if (x.indexOf('?select=id') > 0) return new Response('{}', { status: 404 });
+    return new Response('{}', { status: 500 }); }; return { f, calls }; };
+  // the file replaced after it was sent: refused, nothing written, and the answer to Michael says why
+  let m1 = mkOne(swapped); globalThis.fetch = m1.f;
+  let rr = await signRun(env, 'https://sb', 'tok', hashed.list[0], ms0, signHashOpts(hashed.list[0]));
+  check('file replaced after the send: not signed, no PUT', !rr.ok && rr.error === 'file changed since it was checked' && !m1.calls.some((x) => x.m === 'PUT'), rr);
+  const say = signDoneText(rr, hashed.list[0]);
+  check('and the answer is clear Hebrew: replaced since I sent it, not signed, ask again; keyboard characters only', /^לא נחתם: /.test(say) && /הקובץ הוחלף מאז ששלחתי לך/.test(say) && /לא חתמתי אותו/.test(say) && !/file changed/.test(say) && !/[—–־«»“”→·…]/.test(say), say);
+  // the file as it was sent: signed
+  m1 = mkOne(srcBytes); globalThis.fetch = m1.f;
+  rr = await signRun(env, 'https://sb', 'tok', hashed.list[0], ms0, signHashOpts(hashed.list[0]));
+  check('file not replaced: signed, one PUT', rr.ok && m1.calls.filter((x) => x.m === 'PUT').length === 1, rr);
+  // an old request with no hash: still signs (backward compatible)
+  m1 = mkOne(swapped); globalThis.fetch = m1.f;
+  const legacy = signAdd('[]', { agent: 'x', path: req.path, name: req.name }, T0, 'hs04').list[0];
+  rr = await signRun(env, 'https://sb', 'tok', legacy, ms0, signHashOpts(legacy));
+  check('request with no hash: signs as it did before', rr.ok && m1.calls.filter((x) => x.m === 'PUT').length === 1, rr);
+
+  // the real path: his yes through fastSign (wa-hook), Graph and the state mocked
+  const fsEnv = { SUPABASE_SERVICE_ROLE_KEY: 'k', SUPABASE_URL: 'https://sb' };
+  async function yesFlow(list, bytes) {
+    const calls = []; let saved = null, ver = 'v0';
+    globalThis.fetch = async (u, init) => { const x = String(u), m = (init && init.method) || 'GET'; calls.push({ u: x, m });
+      if (x.indexOf('oauth_tokens') >= 0) return new Response(JSON.stringify([{ user_email: 'o@x', refresh_token: 'r', access_token: 'tok', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite' }]), { status: 200 });
+      if (x.indexOf('server_state') >= 0 && x.indexOf('key=eq.' + SIGN_KEY) >= 0 && m === 'GET') return new Response(JSON.stringify([{ value: JSON.stringify(saved || list), updated_at: ver }]), { status: 200 });
+      if (x.indexOf('server_state') >= 0 && m === 'PATCH') { const b = JSON.parse(init.body); saved = JSON.parse(b.value); ver = b.updated_at; return new Response(JSON.stringify([{ key: SIGN_KEY }]), { status: 200 }); }
+      if (x.indexOf('notifications_log') >= 0) return new Response(null, { status: 201 });
+      if (x.indexOf('/storage/v1/object/backups/owner-signature/sig.png') > 0) return new Response(sig, { status: 200 });
+      if (m === 'PUT') return new Response(JSON.stringify({ webUrl: 'https://x/y', size: 1 }), { status: 201 });
+      if (/:\/content$/.test(x)) return new Response(bytes, { status: 200 });
+      if (x.indexOf('?select=id') > 0) return new Response('{}', { status: 404 });
+      return new Response('{}', { status: 500 }); };
+    const text = await fastSign(fsEnv, { id: list[0].id, yes: true }, 'wy');
+    return { text, calls, saved: () => saved };
+  }
+  const fresh2 = (extra) => signAdd('[]', Object.assign({ agent: 'wa-hook-sign', path: req.path, name: req.name }, extra), new Date().toISOString(), 'hs05').list;
+  let fl = await yesFlow(fresh2({ sha256: sent }), swapped);
+  check('his yes on a file replaced since the question: refused in Hebrew, nothing written to OneDrive, marked failed', /הקובץ הוחלף/.test(fl.text || '') && !fl.calls.some((x) => x.m === 'PUT') && fl.saved() && fl.saved()[0].status === 'failed', { t: fl.text, saved: fl.saved() });
+  fl = await yesFlow(fresh2({ sha256: sent }), srcBytes);
+  check('his yes on the file as sent: signed', /^נחתם/.test(fl.text || '') && fl.calls.filter((x) => x.m === 'PUT').length === 1 && fl.saved()[0].status === 'signed', { t: fl.text });
+  fl = await yesFlow(fresh2({}), swapped);
+  check('his yes on an old request with no hash: signed as before, and the log has a line saying there was no hash', /^נחתם/.test(fl.text || '') && fl.calls.filter((x) => x.m === 'PUT').length === 1 && fl.calls.some((x) => x.u.indexOf('notifications_log') >= 0), { t: fl.text });
+  // the server side: the hash is taken from the bytes sent in sign_request (a source check: the handler itself is not run here)
+  const rsrc = (await import('node:fs')).readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
+  check('sign_request hashes the bytes it sends and saves the hash with the request (renewed only after the document was delivered when sent again; no bytes read = nothing saved, no question)', /sentSha = pdfBytes && pdfBytes\.length \? await sha256Hex\(pdfBytes\)/.test(rsrc) && /reply: rq\.reply, sha256: sentSha \}, now\)/.test(rsrc) && /cur\.sha256 = sentSha/.test(rsrc) && /doc && doc\.ok && sentSha/.test(rsrc) && /if \(!sentSha\) \{ noFile = true/.test(rsrc));
+  check('sign_now: the media hash still wins, else the one saved with a waiting request', /signRun\(env, url, at\.token, t\.req, nowMs, mediaSha \? \{ sha256: mediaSha \} : signHashOpts\(t\.req\)\)/.test(rsrc));
 }
 
 console.log('\nsign-test: ' + pass + ' passed, ' + fail + ' failed');

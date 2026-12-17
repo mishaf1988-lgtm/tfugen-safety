@@ -272,7 +272,7 @@ import { calClashes } from '../_calclash.js';
 import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY, openLoad } from '../_open.js';
 import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow, logDay, logList } from '../_claudelog.js';
-import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun } from '../_sign.js';
+import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun, signHashOpts, sha256Hex } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
@@ -7309,7 +7309,7 @@ async function routineDbHandle(context) {
       if (!t || t.error) return jsonResp({ ok: false, error: 'sign_now: ' + ((t && t.error) || 'state') }, 200, {});
       if (!cas.written) return jsonResp({ ok: false, error: cas.conflict ? 'save conflict, try again' : 'save ' + cas.status }, 200, {});
       let res;
-      try { res = await signRun(env, url, at.token, t.req, nowMs, mediaSha ? { sha256: mediaSha } : undefined); } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 120) }; }
+      try { res = await signRun(env, url, at.token, t.req, nowMs, mediaSha ? { sha256: mediaSha } : signHashOpts(t.req)); } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 120) }; }
       const mark = () => stateCas(url, h, SIGN_KEY, (raw) => ({ value: JSON.stringify(signMark(raw === undefined ? t.list : raw, t.req.id, res.ok ? 'signed' : 'failed', res.ok ? { signed: res.name } : { error: res.error })) }), () => tmo(SB_MS)).catch(() => ({ written: false }));
       // security review 24/11/2026: an approved request left unmarked is tried once more, and the answer says so
       let marked = await mark(); if (!marked.written) marked = await mark();
@@ -7363,10 +7363,14 @@ async function routineDbHandle(context) {
         }
       } catch (x) { spot = null; }
       const now = new Date().toISOString();
-      let r, prevE = null, recent = false; // 30/10/2026 (ideas-lab 12): written only if the row is as it was read
+      // 17/12/2026: the hash of the bytes sent to Michael below; his yes signs only a file with the same bytes (none read = an old-style request)
+      let sentSha; try { sentSha = pdfBytes && pdfBytes.length ? await sha256Hex(pdfBytes) : undefined; } catch (x) { sentSha = undefined; }
+      let r, prevE = null, recent = false, noFile = false; // 30/10/2026 (ideas-lab 12): written only if the row is as it was read
       const cas = await stateCas(url, h, SIGN_KEY, (raw) => {
-        r = signAdd(raw === undefined ? '[]' : raw, { agent: body.agent, path: c.path, name: c.name, page: spot ? spot.page : c.page, x: spot ? spot.x : c.x, y: spot ? spot.y : c.y, w: spot && spot.w ? spot.w : c.w, reply: rq.reply }, now);
-        if (r.created) return { value: JSON.stringify(r.list) };
+        r = signAdd(raw === undefined ? '[]' : raw, { agent: body.agent, path: c.path, name: c.name, page: spot ? spot.page : c.page, x: spot ? spot.x : c.x, y: spot ? spot.y : c.y, w: spot && spot.w ? spot.w : c.w, reply: rq.reply, sha256: sentSha }, now);
+        // 17/12/2026 (security review): a new request with no bytes read (no hash) is not saved and no question goes out:
+        // his yes would sign whatever is at the path, unchecked
+        if (r.created) { if (!sentSha) { noFile = true; return { write: false }; } return { value: JSON.stringify(r.list) }; }
         // 24/11/2026 (security review): sent again at most once in SIGN_AGAIN_MS per request (the agent name is self-declared)
         prevE = r.list.find((x) => x && x.id === r.id) || null;
         if (body.agent !== 'wa-hook-sign' || !prevE) return { write: false };
@@ -7375,6 +7379,7 @@ async function routineDbHandle(context) {
         if (addReply) prevE.reply = rq.reply;
         if (prevE.again_at && Date.parse(now) - Date.parse(prevE.again_at) < SIGN_AGAIN_MS) { recent = true; return addReply ? { value: JSON.stringify(r.list) } : { write: false }; }
         prevE.again_at = now;
+        // sent again: the hash is renewed below, only after the document reached Michael (17/12/2026)
         // 24/11/2026: a new offer that carries the original mail adds it to a request saved without one (the Rotem note)
         if (rq.reply && !prevE.reply) prevE.reply = rq.reply;
         return { value: JSON.stringify(r.list) };
@@ -7382,6 +7387,12 @@ async function routineDbHandle(context) {
       // 24/11/2026 (dev-20261124130849-gd49): Michael's own ask (a tap on a sign_offer button, or a typed yes that the
       // server re-asks, agent wa-hook-sign) on a file already waiting gets the document and the question again, with
       // the same ref sign:<id>; before, it answered "sent" and he got nothing. Another agent's repeat still sends nothing.
+      if (noFile) {
+        // 17/12/2026: nothing was saved, nothing is pending; Michael is told he was not sent the file and can ask again
+        const nt = '\u05dc\u05d0 \u05e9\u05dc\u05d7\u05ea\u05d9 \u05dc\u05da \u05d0\u05ea \u05d4\u05e7\u05d5\u05d1\u05e5 ' + c.name + ' (\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05d5\u05ea\u05d5), \u05dc\u05db\u05df \u05dc\u05d0 \u05e9\u05d0\u05dc\u05ea\u05d9 \u05d0\u05d5\u05ea\u05da \u05dc\u05d7\u05ea\u05d5\u05dd. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05e9\u05d5\u05d1.';
+        let ns = { ok: false }; try { if (to) ns = await sendToOwner(env, to, nt, { kind: 'reply', windowOpen: await ownerWindowOpen(env, url) }); } catch (x) { ns = { ok: false }; }
+        return jsonResp({ ok: false, sent: false, created: false, error: 'file not read: no question sent, nothing saved', told: !!(ns && ns.ok) }, 200, {});
+      }
       const again = !r.created && body.agent === 'wa-hook-sign' && !!prevE;
       if (!r.created && !again) return jsonResp({ ok: true, id: r.id, created: false, note: 'already waiting for Michael on this file' }, 200, {});
       if (again && recent) return jsonResp({ ok: true, id: r.id, created: false, again: true, sent: true, recent: true, reply_saved: (prevE.reply && cas.written) || undefined }, 200, {});
@@ -7396,6 +7407,16 @@ async function routineDbHandle(context) {
       // the buttons stays his last message (its ref is what "1" answers). A failed document leaves the question as is.
       let doc = null;
       try { doc = pdfBytes ? await sendDocToOwner(env, to, pdfBytes, c.name, '', win, { kind: 'sign', path: c.path }) : { ok: false, error: 'read' }; } catch (x) { doc = { ok: false, error: 'document' }; }
+      // 17/12/2026 (security review): sent again: the saved hash is renewed only when the document reached Michael, else the earlier
+      // hash stays (his yes then signs only the file he saw before). A new request keeps its hash even when the document did not go out (a closed window still gets the question, as before).
+      if (again && doc && doc.ok && sentSha) {
+        try { await stateCas(url, h, SIGN_KEY, (raw) => {
+          let l = []; try { l = JSON.parse(raw || '[]'); } catch (e) { l = []; }
+          const cur = Array.isArray(l) ? l.find((x) => x && x.id === r.id) : null;
+          if (!cur || cur.status !== 'pending') return { write: false };
+          cur.sha256 = sentSha; return { value: JSON.stringify(l) };
+        }, () => tmo(SB_MS)); } catch (x) { /* the earlier hash stays */ }
+      }
       const s = await sendToOwner(env, to, text, { kind: 'sign', ref, windowOpen: win, choices: SIGN_CHOICES });
       // 22/10/2026 (retro): a question that did not go out must not stay pending: the next sign_request on the same
       // file would answer "already waiting" and Michael would never be asked.

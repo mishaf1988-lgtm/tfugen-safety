@@ -24,7 +24,7 @@ import { worksCondApprove } from './works.js';
 import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
 import { OPEN_KEY, OPEN_SUG_KEY, OPEN_SUG_MS, OPEN_SUG_SHOW, OPEN_SUG_GONE, openSugRefOf, openSugPick, openSugApply, openSugDoneText } from '../_open.js';
 import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
-import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
+import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signHashOpts, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
 
 export const FAIL_TEXT = '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05e2\u05d5\u05d6\u05e8. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.';
 // retro 29/10/2026 (c): a fire that took earlier messages along (fire_join) and then failed lost them too; FAIL_TEXT
@@ -915,9 +915,11 @@ export async function fastSign(env, r, wamid) {
   const base = { id: r.id, path: t.req.path, agent: t.req.agent, wamid };
   if (!r.yes) { await signLog(env, 'cancelled: ' + t.req.name, Object.assign({ result: 'cancelled' }, base)); return SIGN_CANCEL_TEXT; }
   let res;
-  try { const at = await accessToken(env); res = await signRun(env, sbFrom(env), at.token, t.req, now.getTime()); }
+  try { const at = await accessToken(env); res = await signRun(env, sbFrom(env), at.token, t.req, now.getTime(), signHashOpts(t.req)); }
   catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 120) }; }
   await stateCasEnv(env, SIGN_KEY, (raw) => ({ value: JSON.stringify(signMark(raw === undefined ? t.list : raw, r.id, res.ok ? 'signed' : 'failed', res.ok ? { signed: res.name } : { error: res.error })) })).catch(() => {});
+  // 17/12/2026: a request saved before the hash was kept is signed as it always was, and the log says so
+  if (!signHashOpts(t.req)) await signLog(env, 'sign without file hash (request saved before 17/12/2026): ' + t.req.name, Object.assign({ result: 'legacy_nohash' }, base)).catch(() => {});
   await signLog(env, (res.ok ? 'signed: ' + res.name : 'sign failed: ' + t.req.name), Object.assign({ result: res.ok ? 'signed' : 'failed', signed: res.name || null, webUrl: res.webUrl || null, error: res.error || null }, base));
   // 21/10/2026: the signed copy itself, as a document, ready to forward (the text answer follows it).
   if (res.ok && res.bytes) {

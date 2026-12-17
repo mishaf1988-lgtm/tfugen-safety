@@ -53,6 +53,16 @@ function readList(raw) {
   return Array.isArray(list) ? list : [];
 }
 
+// 17/12/2026: SHA-256 (hex) of the PDF bytes sent to Michael with the question; his yes signs only a file with the same bytes.
+export const SIGN_SHA_RE = /^[0-9a-f]{64}$/;
+export async function sha256Hex(bytes) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+// signRun's options for a saved request: its hash when it has one, else none (an old request, before 17/12/2026). Pure.
+export function signHashOpts(req) {
+  return req && SIGN_SHA_RE.test(String(req.sha256 || '')) ? { sha256: req.sha256 } : undefined;
+}
+
 // A new request, or the open one for the same file (no second message for one file). Pure.
 export function signAdd(raw, req, nowIso, rnd) {
   const list = readList(raw), now = Date.parse(nowIso);
@@ -61,6 +71,7 @@ export function signAdd(raw, req, nowIso, rnd) {
   const id = 's' + now.toString(36) + String(rnd || Math.random().toString(36).slice(2, 6)).replace(/[^a-z0-9]/g, '').slice(0, 4);
   const e = { id, at: nowIso, status: 'pending', agent: String(req.agent || ''), path: req.path, name: req.name, page: req.page || null, x: req.x === undefined ? null : req.x, y: req.y === undefined ? null : req.y, w: typeof req.w === 'number' ? req.w : null };
   if (req.reply) e.reply = req.reply;
+  if (SIGN_SHA_RE.test(String(req.sha256 || ''))) e.sha256 = req.sha256; // 17/12/2026: the bytes Michael was sent
   return { id, created: true, list: list.concat([e]).slice(-SIGN_MAX) };
 }
 
@@ -199,7 +210,7 @@ export async function signRun(env, sbUrl, token, req, nowMs, opts) {
   if (!pdf.length || pdf.length > SIGN_PDF_MAX) return { ok: false, error: 'size' };
   if (String.fromCharCode(...pdf.slice(0, 5)) !== '%PDF-') return { ok: false, error: 'not a pdf' };
   if (opts && opts.sha256 !== undefined) {
-    const hx = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', pdf))).map((b) => b.toString(16).padStart(2, '0')).join('');
+    const hx = await sha256Hex(pdf);
     if (hx !== opts.sha256) return { ok: false, error: 'file changed since it was checked' };
   }
   const k = env.SUPABASE_SERVICE_ROLE_KEY;
@@ -215,9 +226,11 @@ export async function signRun(env, sbUrl, token, req, nowMs, opts) {
 }
 
 // What Michael reads back. Keyboard characters only.
+// 17/12/2026: Hebrew, keyboard characters only: "the file was replaced since I sent it to you, nothing was signed, ask again and I will send the new one"
+const SIGN_CHANGED_WHY = '\u05d4\u05e7\u05d5\u05d1\u05e5 \u05d4\u05d5\u05d7\u05dc\u05e3 \u05de\u05d0\u05d6 \u05e9\u05e9\u05dc\u05d7\u05ea\u05d9 \u05dc\u05da, \u05dc\u05d0 \u05d7\u05ea\u05de\u05ea\u05d9 \u05d0\u05d5\u05ea\u05d5. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05e9\u05d5\u05d1 \u05d5\u05d0\u05e9\u05dc\u05d7 \u05d0\u05ea \u05d4\u05d2\u05e8\u05e1\u05d4 \u05d4\u05d7\u05d3\u05e9\u05d4';
 export function signDoneText(r, req) {
   if (r.ok) return '\u05e0\u05d7\u05ea\u05dd: ' + r.name + ' (\u05d1\u05d0\u05d5\u05ea\u05d4 \u05ea\u05d9\u05e7\u05d9\u05d9\u05d4, \u05d4\u05de\u05e7\u05d5\u05e8 \u05dc\u05d0 \u05d4\u05e9\u05ea\u05e0\u05d4).';
-  const why = { 'signed file exists': '\u05db\u05d1\u05e8 \u05d9\u05e9 \u05e7\u05d5\u05d1\u05e5 \u05d7\u05ea\u05d5\u05dd \u05d1\u05e9\u05dd \u05d4\u05d6\u05d4', 'no signature image': '\u05ea\u05de\u05d5\u05e0\u05ea \u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d4 \u05d1\u05e9\u05e8\u05ea', 'not a pdf': '\u05d4\u05e7\u05d5\u05d1\u05e5 \u05d0\u05d9\u05e0\u05d5 PDF', size: '\u05d4\u05e7\u05d5\u05d1\u05e5 \u05d2\u05d3\u05d5\u05dc \u05de\u05d3\u05d9' }[r.error] || r.error;
+  const why = { 'signed file exists': '\u05db\u05d1\u05e8 \u05d9\u05e9 \u05e7\u05d5\u05d1\u05e5 \u05d7\u05ea\u05d5\u05dd \u05d1\u05e9\u05dd \u05d4\u05d6\u05d4', 'no signature image': '\u05ea\u05de\u05d5\u05e0\u05ea \u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d4 \u05d1\u05e9\u05e8\u05ea', 'not a pdf': '\u05d4\u05e7\u05d5\u05d1\u05e5 \u05d0\u05d9\u05e0\u05d5 PDF', size: '\u05d4\u05e7\u05d5\u05d1\u05e5 \u05d2\u05d3\u05d5\u05dc \u05de\u05d3\u05d9', 'file changed since it was checked': SIGN_CHANGED_WHY }[r.error] || r.error;
   return '\u05dc\u05d0 \u05e0\u05d7\u05ea\u05dd: ' + (req ? req.name : '') + '. ' + why + '.';
 }
 export const SIGN_CANCEL_TEXT = '\u05d1\u05d5\u05d8\u05dc, \u05dc\u05d0 \u05e0\u05d7\u05ea\u05dd.';
