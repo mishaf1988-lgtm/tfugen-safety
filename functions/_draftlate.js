@@ -124,7 +124,7 @@ export async function draftLateStep(env, nowMs, deps) {
 // longer a draft = checked 'gone' (done); still a draft = ONE WhatsApp to Michael and checked 'left' (routine-db draftTrashAgain
 // then lets the assistant ask again). Another answer = unknown, read again next tick. Lines with no id (before 18/12/2026) are
 // not read. Quiet at night and on the weekend, like draftLateStep.
-export const DRAFT_TRASH_CONFIRM_MIN = 15, DRAFT_TRASH_CHECK_MS = 3 * 864e5, DRAFT_TRASH_READS = 5;
+export const DRAFT_TRASH_CONFIRM_MIN = 15, DRAFT_TRASH_CHECK_MS = 3 * 864e5, DRAFT_TRASH_READS = 5, DRAFT_TRASH_TRIES = 3;
 const TRASH_FILE_RE = /^\d{8}T\d{6}-[a-z0-9]{1,8}\.txt$/, MSG_ID_RE = /^[A-Za-z0-9_=+\/-]{40,400}$/;
 // Pure: the requested lines to ask the mailbox about now, the oldest first.
 export function draftTrashCheckPlan(trashed, nowMs) {
@@ -133,16 +133,29 @@ export function draftTrashCheckPlan(trashed, nowMs) {
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, DRAFT_TRASH_READS)
     .map((t) => ({ file: t.file, id: t.id, subject: String(t.subject || ''), at: t.at }));
 }
-// Pure. got = {file: {status, isDraft}}. gone = moved, sent or deleted; left = still a draft; anything else is unknown.
-export function draftTrashCheckDecide(read, got) {
+// Pure. got = {file: {status, isDraft, folder}}, drafts = the Drafts folder id. gone = sent, deleted, or in another folder (a draft
+// moved to Deleted Items is still isDraft, security review of PR 3642); left = a draft in Drafts; anything else is unknown
+// (also when the Drafts folder id could not be read).
+export function draftTrashCheckDecide(read, got, drafts) {
   const g = got || {};
   const st = (r) => g[r.file] || {};
-  return { gone: read.filter((r) => st(r).status === 404 || (st(r).status === 200 && st(r).isDraft === false)), left: read.filter((r) => st(r).status === 200 && st(r).isDraft === true) };
+  const d200 = (r) => st(r).status === 200 && st(r).isDraft === true && !!drafts && typeof st(r).folder === 'string';
+  const gone = read.filter((r) => st(r).status === 404 || (st(r).status === 200 && st(r).isDraft === false) || (d200(r) && st(r).folder !== drafts));
+  const left = read.filter((r) => d200(r) && st(r).folder === drafts);
+  return { gone, left, unknown: read.filter((r) => gone.indexOf(r) < 0 && left.indexOf(r) < 0) };
 }
 // Pure: drafts_trashed with the checked marks. A 'left' is marked only when its alert went out (or was kept), else read again.
+// An unknown answer counts a try; after DRAFT_TRASH_TRIES it is checked 'unknown' and not read again (security review of PR 3642:
+// a 403/500 read every 5 minutes for 3 days); routine-db draftTrashAgain still lets it be asked again.
 export function draftTrashCheckNext(trashed, dec, sentLeft, nowIso) {
-  const gone = new Set(dec.gone.map((r) => r.file)), left = new Set(sentLeft ? dec.left.map((r) => r.file) : []);
-  return parse(trashed).map((t) => (t && !t.checked && gone.has(t.file) ? Object.assign({}, t, { checked: 'gone', checked_at: nowIso }) : t && !t.checked && left.has(t.file) ? Object.assign({}, t, { checked: 'left', checked_at: nowIso }) : t));
+  const gone = new Set(dec.gone.map((r) => r.file)), left = new Set(sentLeft ? dec.left.map((r) => r.file) : []), unk = new Set((dec.unknown || []).map((r) => r.file));
+  return parse(trashed).map((t) => {
+    if (!t || t.checked) return t;
+    if (gone.has(t.file)) return Object.assign({}, t, { checked: 'gone', checked_at: nowIso });
+    if (left.has(t.file)) return Object.assign({}, t, { checked: 'left', checked_at: nowIso });
+    if (unk.has(t.file)) { const n = (Number(t.tries) || 0) + 1; return Object.assign({}, t, { tries: n }, n >= DRAFT_TRASH_TRIES ? { checked: 'unknown', checked_at: nowIso } : {}); }
+    return t;
+  });
 }
 export function draftTrashLeftText(left) {
   if (!Array.isArray(left) || !left.length) return null;
@@ -164,20 +177,24 @@ export async function draftTrashCheckStep(env, nowMs, deps) {
   const read = draftTrashCheckPlan(((rows || [])[0] || {}).value, now);
   if (!read.length) return null;
   const od = await d.accessToken(env);
+  const GH = { Authorization: 'Bearer ' + od.token };
+  const fr = await d.fetch('https://graph.microsoft.com/v1.0/me/mailFolders/drafts?$select=id', { headers: GH, signal: AbortSignal.timeout(15000) }).catch(() => null);
+  const fj = fr && fr.ok ? await fr.json().catch(() => null) : null;
+  const drafts = fj && typeof fj.id === 'string' ? fj.id : '';
   const got = {};
   for (const x of read) {
-    const m = await d.fetch('https://graph.microsoft.com/v1.0/me/messages/' + encodeURIComponent(x.id) + '?$select=isDraft', { headers: { Authorization: 'Bearer ' + od.token }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+    const m = await d.fetch('https://graph.microsoft.com/v1.0/me/messages/' + encodeURIComponent(x.id) + '?$select=isDraft,parentFolderId', { headers: GH, signal: AbortSignal.timeout(15000) }).catch(() => null);
     const j = m && m.ok ? await m.json().catch(() => null) : null;
-    got[x.file] = { status: m ? (m.ok && !j ? 0 : m.status) : 0, isDraft: j ? j.isDraft : undefined };
+    got[x.file] = { status: m ? (m.ok && !j ? 0 : m.status) : 0, isDraft: j ? j.isDraft : undefined, folder: j ? j.parentFolderId : undefined };
   }
-  const dec = draftTrashCheckDecide(read, got);
+  const dec = draftTrashCheckDecide(read, got, drafts);
   let sl = null;
   if (dec.left.length) sl = await d.alert(env, draftTrashLeftText(dec.left), 'draft-trash-left ' + dec.left.map((x) => x.file).join(' ').slice(0, 120), now, { key: 'draft_trash_left_sent', ms: 30 * 60000 });
   const okL = !!(sl && sl.ok);
   let writeErr = null;
-  if (dec.gone.length || okL) {
+  if (dec.gone.length || okL || dec.unknown.length) {
     const w = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), 'drafts_trashed', (cur) => ({ value: JSON.stringify(draftTrashCheckNext(cur, dec, okL, new Date(now).toISOString())) })).catch((e) => ({ written: false, error: String((e && e.message) || e).slice(0, 120) }));
     if (!w || !w.written) writeErr = (w && w.error) || 'write failed';
   }
-  return { read: read.length, gone: dec.gone.length, left: dec.left.length, alerted: okL, ...(writeErr ? { writeError: writeErr } : {}) };
+  return { read: read.length, gone: dec.gone.length, left: dec.left.length, unknown: dec.unknown.length, alerted: okL, ...(writeErr ? { writeError: writeErr } : {}) };
 }

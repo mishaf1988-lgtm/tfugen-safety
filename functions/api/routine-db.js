@@ -6955,7 +6955,7 @@ async function routineDbHandle(context) {
       await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, name, JSON.stringify({ id: step.id, subject: step.subject }), 'text/plain');
       // id (18/12/2026): the watch asks the mailbox for it after DRAFT_TRASH_CONFIRM_MIN (draftTrashCheckStep); requested, not done
       await stateCas(url, h, DRAFTS_TRASHED_KEY, (raw) => ({ value: JSON.stringify([Object.assign({ at: now, subject: m.subject, file: name, made: c.file, id: step.id, agent: body.agent, why: String(body.why).slice(0, 200) }, retry ? { retry: true } : {})].concat(draftsArr(raw)).slice(0, 100)) }), () => tmo(SB_MS)).catch(() => null);
-      return jsonResp({ ok: true, requested: true, file: OD_DRAFT_TRASH + '/' + name, subject: step.subject, retry, note: 'requested: the flow moves it to Deleted Items within about 5 minutes; the server checks Drafts after ' + DRAFT_TRASH_CONFIRM_MIN + ' minutes and alerts Michael if it is still there' }, 200, {});
+      return jsonResp({ ok: true, requested: true, file: OD_DRAFT_TRASH + '/' + name, subject: m.subject, retry, note: 'requested: the flow moves it to Deleted Items within about 5 minutes; the server checks Drafts after ' + DRAFT_TRASH_CONFIRM_MIN + ' minutes and alerts Michael if it is still there' }, 200, {});
     }
     if (body.op === 'draft_trash') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'subject', 'to', 'file'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
