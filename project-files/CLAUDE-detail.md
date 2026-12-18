@@ -20,10 +20,12 @@ Claude Code loads this file automatically at the start of every session in this 
 
 ## Architecture (אל תשנה ללא סיבה)
 
+עבר לכאן מ-CLAUDE.md ב-18/12/2026 (מיכאל בשאלון: "בצע: להוציא את פסקת הארכיטקטורה מ-CLAUDE.md"). שרת: `functions/api/*.js` (Cloudflare Pages Functions).
+
 | שכבה | טכנולוגיה |
 |---|---|
-| UI | **single-file** `index.html` (~20,500 lines) - אין build step, אין framework |
-| Backend | **Supabase** - 35+ טבלאות, REST API, `znhjtpcltrxxyfjczgvw.supabase.co` |
+| UI | **single-file** `index.html` (כ-28,900 שורות ב-18/12/2026) - אין build step, אין framework, אין קבצי HTML נוספים חוץ מ-`/chat` (`functions/chat.js`) |
+| Backend | **Supabase** `znhjtpcltrxxyfjczgvw` - 35+ טבלאות, REST API; קריאה וכתיבה מהשיחה ב-MCP `mcp__Supabase__*`, skill `tfugen-db` |
 | AI | Cloudflare Pages Function `functions/api/claude.js` → Claude API (streaming) |
 | Deploy | **Cloudflare Pages** auto-deploy מ-`main` (project: `tapugan-safety`) |
 

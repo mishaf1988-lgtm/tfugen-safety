@@ -22,7 +22,7 @@
 
 ## ארכיטקטורה (לא לשנות בלי סיבה)
 
-`index.html` אחד (כ-20,500 שורות, בלי build, בלי framework, בלי קבצי HTML נוספים חוץ מ-`/chat`). Supabase `znhjtpcltrxxyfjczgvw` (35+ טבלאות, MCP `mcp__Supabase__*` לקריאה וכתיבה, skill `tfugen-db`). שרת: `functions/api/*.js` (Cloudflare Pages Functions).
+`index.html` אחד, Supabase ו-`functions/api/*.js`; הפירוט ב-`project-files/CLAUDE-detail.md`, סעיף "Architecture".
 
 ## בכל שיחה
 
