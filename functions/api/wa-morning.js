@@ -31,7 +31,7 @@ import { eventBoard, remindTick } from './ctr-req.js';
 import { formProbe } from '../_formprobe.js';
 import { digital0801MailStep, inductionArrivalStep, equipAlert } from './talk.js';
 import { incArrivalStep } from '../_incarrive.js';
-import { draftLateStep } from '../_draftlate.js';
+import { draftLateStep, draftTrashCheckStep } from '../_draftlate.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
 import { OCR_ROOT, OCR_INBOX, OCR_AUTO_KEY, OCR_AUTO_GAP_MS, OCR_DONE_MAX, OCR_MAX_PAGES, OCR_MODELS, ocrAutoPick, ocrOne } from '../_ocr.js';
 
@@ -691,12 +691,15 @@ export async function watch(env, now, partIn) {
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: build it with tests"): a draft request flow 3 did not report
   // in 15 minutes = one WhatsApp, and one more when the report arrives; quiet at night and on the weekend (functions/_draftlate.js)
   const dl = await (inPart(part, 3) ? draftLateStep(env, now.getTime(), { alert: equipAlert }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 18/12/2026 (two draft_trash requests recorded as done and still in Drafts): a request flow 8 did not carry out in 15 minutes
+  // = one WhatsApp, and the line is marked so the assistant may ask again (functions/_draftlate.js draftTrashCheckStep)
+  const dt = await (inPart(part, 3) ? draftTrashCheckStep(env, now.getTime(), { alert: equipAlert }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   const st = inPart(part, 3) && stagingDue(now) ? await stagingPing().catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
   const r = inPart(part, 1) ? await watchReply(env, now) : { ok: true, part };
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: an outside guard as a backup"): part 1 stamps that the
   // watch ran, so /api/watch-health (and the tapugan-clock Worker outside the server) can tell when pg_cron stopped calling it.
   if (inPart(part, 1)) await stateSet(env, WATCH_RAN_KEY, now.toISOString()).catch(() => null);
-  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, dl ? { draftLate: dl } : {});
+  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {});
 }
 async function watchReply(env, now) {
   const rows = await sb(env, 'notifications_log?select=ts,payload&event_type=eq.owner_in&order=ts.desc&limit=1').catch(() => []);

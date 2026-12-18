@@ -1,6 +1,7 @@
 // Drafts flow late alert (14/12/2026, Michael in the questionnaire via the main chat: "do it: build it with tests").
 // A draft request flow 3 did not report in 15 minutes = one WhatsApp; one more when the report arrives. No false alarms:
 // night and weekend quiet, a request taken back, an unreadable report, a request a day old.
+import { draftTrashCheckPlan, draftTrashCheckDecide, draftTrashCheckNext, draftTrashLeftText, draftTrashCheckStep, DRAFT_TRASH_CONFIRM_MIN } from './_build/_draftlate.mjs';
 import { draftLatePlan, draftLateDecide, draftLateNext, draftLateText, draftBackText, dlReported, dlQuiet, draftLateStep,
   DL_ROOT, DL_DONE_DIR, DL_DONE_HEAD, DRAFT_LATE_KEY, DRAFT_LATE_READS } from './_build/_draftlate.mjs';
 import { OD_ROOT, OD_DRAFT_DONE, DRAFT_DONE_HEAD } from './_build/routine-db.mjs';
@@ -130,6 +131,58 @@ const wm = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.m
 check('wa-morning part 3 calls draftLateStep with equipAlert', /inPart\(part, 3\) \? draftLateStep\(env, now\.getTime\(\), \{ alert: equipAlert \}\)/.test(wm));
 const src = fs.readFileSync(new URL('../../functions/_draftlate.js', import.meta.url), 'utf8');
 check('no raw Hebrew in the source', !/[֐-׿]/.test(src));
+
+console.log('\n8. draft trash confirmation (18/12/2026: two requests recorded as done, still in Drafts, nobody told)');
+const TID = (n) => 'AAMkADNmMjhj' + 'x'.repeat(50) + n + 'AAA=';
+const tl = (n, minAgo, x) => Object.assign({ at: new Date(NOW - minAgo * 60000).toISOString(), subject: 'RE: הדפסת חוזה ' + n, file: '20261214T1' + String(n).padStart(5, '0') + '-abc' + n + '.txt', made: F(n), id: TID(n) }, x || {});
+let tp = draftTrashCheckPlan([tl(1, 5), tl(2, 20), tl(3, 60 * 24 * 4), tl(4, 30, { id: undefined }), tl(5, 30, { checked: 'gone' }), tl(6, 30, { file: undefined })], NOW);
+check('plan: only a requested line (request file and id) ' + DRAFT_TRASH_CONFIRM_MIN + ' minutes old and under 3 days, not checked yet', tp.length === 1 && tp[0].file === tl(2, 20).file && tp[0].id === TID(2), tp);
+let td = draftTrashCheckDecide([tl(1, 20), tl(2, 20), tl(3, 20), tl(4, 20)], { [tl(1, 20).file]: { status: 404 }, [tl(2, 20).file]: { status: 200, isDraft: false }, [tl(3, 20).file]: { status: 200, isDraft: true }, [tl(4, 20).file]: { status: 500 } });
+check('decide: 404 or not a draft = gone; still a draft = left; another answer = unknown (neither)', td.gone.length === 2 && td.left.length === 1 && td.left[0].file === tl(3, 20).file, td);
+let tn = draftTrashCheckNext([tl(1, 20), tl(3, 20), tl(4, 20)], td, false, 'T');
+check('next: gone marked even when no alert went out; left not marked when the alert failed (read again)', tn[0].checked === 'gone' && !tn[1].checked && !tn[2].checked, tn);
+tn = draftTrashCheckNext([tl(3, 20)], td, true, 'T');
+check('next: left marked once its alert went out', tn[0].checked === 'left' && tn[0].checked_at === 'T', tn);
+check('text: the subject without RE:, keyboard only', /^טיוטה שביקשתי/.test(draftTrashLeftText([tl(3, 20)])) && !/RE:/.test(draftTrashLeftText([tl(3, 20)])) && /זרימה 8/.test(draftTrashLeftText([tl(3, 20)])) && draftTrashLeftText([]) === null);
+const tworld = (st, msg) => {
+  const calls = { graph: [], writes: 0 };
+  const f = async (u, init) => {
+    if (u.startsWith('https://sb.test/rest/v1/server_state?select=key,value')) return { ok: true, json: async () => [{ key: 'drafts_trashed', value: st.v }] };
+    if (u.startsWith('https://sb.test/rest/v1/server_state')) {
+      if (init && init.method === 'PATCH') { calls.writes++; st.v = JSON.parse(init.body).value; return { ok: true, json: async () => [{}] }; }
+      return { ok: true, json: async () => [{ value: st.v, updated_at: '2026-12-14T00:00:00Z' }] };
+    }
+    if (u.startsWith('https://graph.microsoft.com/v1.0/me/messages/')) {
+      calls.graph.push(decodeURIComponent(u));
+      const r = msg[Object.keys(msg).find((k) => decodeURIComponent(u).includes(k))];
+      if (!r) return { ok: false, status: 404 };
+      return r === 500 ? { ok: false, status: 500 } : { ok: true, status: 200, json: async () => r };
+    }
+    return { ok: false, status: 599 };
+  };
+  globalThis.fetch = f;
+  return { f, calls };
+};
+sent.length = 0;
+let ts = { v: JSON.stringify([tl(1, 20), tl(2, 20), tl(3, 20)]) };
+let tw = tworld(ts, { [TID(2)]: { isDraft: true }, [TID(3)]: 500 });
+res = await draftTrashCheckStep(env, NOW, { alert, fetch: tw.f, accessToken: async () => ({ token: 't' }) });
+let tv = JSON.parse(ts.v);
+check('step: one gone (404), one still a draft = one WhatsApp, one unknown (500) left for the next tick', res && res.gone === 1 && res.left === 1 && sent.length === 1 && /טיוטה שביקשתי/.test(sent[0].text) && sent[0].key === 'draft_trash_left_sent', { res, sent });
+check('step: drafts_trashed marked gone and left; the unknown one not marked', tv[0].checked === 'gone' && tv[1].checked === 'left' && !tv[2].checked, tv);
+check('step: the mailbox is asked by the id sent to flow 8', tw.calls.graph.some((u) => u.includes('/me/messages/' + TID(2) + '?$select=isDraft')), tw.calls.graph);
+sent.length = 0;
+tw = tworld(ts, { [TID(2)]: { isDraft: true }, [TID(3)]: 500 });
+res = await draftTrashCheckStep(env, NOW + 60000, { alert, fetch: tw.f, accessToken: async () => ({ token: 't' }) });
+check('step again: the marked lines are not read again, no second message', sent.length === 0 && tw.calls.graph.length === 1 && tw.calls.graph[0].includes(TID(3)), { sent, g: tw.calls.graph });
+ts = { v: JSON.stringify([tl(7, 20)]) };
+tw = tworld(ts, { [TID(7)]: { isDraft: true } });
+await draftTrashCheckStep(env, NOW, { alert: failAlert, fetch: tw.f, accessToken: async () => ({ token: 't' }) });
+check('step: a send that failed is not marked left (the next tick tries again)', !JSON.parse(ts.v)[0].checked, ts.v);
+tw = tworld(ts, { [TID(7)]: { isDraft: true } });
+res = await draftTrashCheckStep(env, Date.parse('2026-12-14T21:30:00Z'), { alert, fetch: tw.f, accessToken: async () => ({ token: 't' }) });
+check('step at night: nothing read, nothing sent', res === null && tw.calls.graph.length === 0);
+check('wa-morning part 3 calls draftTrashCheckStep with equipAlert', /inPart\(part, 3\) \? draftTrashCheckStep\(env, now\.getTime\(\), \{ alert: equipAlert \}\)/.test(wm));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);
