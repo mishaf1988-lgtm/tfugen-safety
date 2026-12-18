@@ -50,7 +50,7 @@ description: Use for every task in the tfugen-safety repo, alongside tfugen-dev.
 
 - `grep -o` עם תבנית צרה במקום לקרוא קובץ שלם. `index.html` הוא 20,000+ שורות
   ו-`Read` עליו הוא בזבוז של אלפי טוקנים.
-- **skill `tfugen-ref` לפני grep ב-`index.html`.** הטבלאות, העזרים ומספרי השורות
+- **skill `tfugen-ref` לפני grep ב-`index.html`.** הטבלאות, העזרים ופקודת החיפוש שלהם
   כבר כתובים שם. grep שמתחיל בלי לדעת מה מחפשים לוקח שלושה-ארבעה סיבובים.
 - **חיפוש רחב = סוכן משנה על Haiku** (`Agent` עם `model: haiku`, סוג `Explore`).
   הוא קורא את הקטעים אצלו ומחזיר רק מיקומים ומסקנה. הוא **מוצא**; להחליט, לערוך

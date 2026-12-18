@@ -1,6 +1,6 @@
 ---
 name: tfugen-ref
-description: Reference sheet for TFUGEN Safety (tfugen-safety repo). Load this BEFORE grepping index.html for tables, helper functions, or Hebrew strings. Contains all 21 table schemas, helper function line numbers, pre-converted Hebrew-to-\\uXXXX dictionary, and copy-paste skeletons for new views/modals/saves. Trigger whenever editing index.html or adding a new module, table, view, or Hebrew UI string.
+description: Reference sheet for TFUGEN Safety (tfugen-safety repo). Load this BEFORE grepping index.html for tables, helper functions, or Hebrew strings. Contains all 21 table schemas, helper function names (find them with grep), pre-converted Hebrew-to-\\uXXXX dictionary, and copy-paste skeletons for new views/modals/saves. Trigger whenever editing index.html or adding a new module, table, view, or Hebrew UI string.
 ---
 
 # TFUGEN Safety - Quick Reference (token-saver)
@@ -52,57 +52,57 @@ Stored as `DB.{name}[]` in localStorage key `tfgn2`. `var DB=` is at line 3318 o
 - Empty dates → `null` (never `''`).
 - Boolean checklist items in `rounds`: true/false.
 
-## Helper functions - line numbers in index.html
+## Helper functions in index.html
 
-Line numbers measured 02/10/2026 with `grep -n`; they drift with every PR, so `grep -n` before relying on one.
+No line numbers here: they drift with every PR (on 18/12/2026 all 27 were wrong, Michael: "remove them"). Find one with `grep -n -E "function NAME\b|(const|let|var) NAME *=|window\.NAME *=" index.html` (a name written `window.x=` can be wrapped twice: check every hit).
 
-| Function | Line | Purpose |
-|---|---|---|
-| `g(id)` | 3321 | `document.getElementById` shortcut |
-| `gv(id)` | 3322 | trimmed input `.value` |
-| `gi(id)` | 3323 | int input |
-| `gf(id)` | 3324 | float input |
-| `gid()` | 3325 | unique id generator |
-| `fd(d)` | 3328 | date → `DD/MM/YYYY` (empty → `-`) |
-| `du(d)` | 3329 | days until expiry (negative = past, empty → 9999) |
-| `eb(d)` | 3330 | expiry badge HTML (green/yellow/red) |
-| `toast(msg,opts)` | 3334 | fading toast |
-| `addLog(msg)` | 3344 | push to `DB.hist` |
-| `sdb()` | 3372 | save DB → localStorage `tfgn2` (debounced 250ms, the write is in `window._sdbFlush=` 3350, `setItem` at 3357) |
-| `ldb()` | 3380 | load DB from localStorage |
-| `_obPush/_obDrain` | 3563/3725 | outbox queue |
-| `sbIns/sbUpd/sbDel` | ~4330 | queue Supabase ops (`sbIns`/`sbUpd` are wrapped again by the OneDrive hook, `window.sbIns=` / `window.sbUpd=` ~27650: a new argument must be forwarded there too, 16/10/2026 the pin of 14.2 was swallowed). `sbUpd(tbl,row,pin)`: `pin` = the version the form was opened at (`_editPin`/`_editPinTake`) |
-| `sbSync(silent)` | 3882 | pull all tables → DB |
-| `askDel(tbl,id)` | 4256 | delete with confirm |
-| `_aiThin(t)` / `_aiFwNone(t)` | grep | AI buttons: description only a label or under 8 chars / 5-Why answer "not enough". With `_AI_THIN_MSG`, `_AI_THIN_ANS`, `_AI_THIN_RULE`, `_AI_FW_RULE` |
-| `goPage(id)` | 4399 | show page (wrapped again by `window.goPage=` 25039 and `_g=goPage;window.goPage=` 25180) |
-| `rPage()` | 4747 | re-render current page |
-| `openModal(id)` | 4940 | show modal |
-| `closeModal(id)` | 5057 | hide modal |
-| `rDash()` | 6401 | dashboard render |
-| `_expCollect()` | 7421 | collect expiries from 7 tables (`docs`,`ppe`,`med`,`tr`,`ctr`,`equip_inspections`,`hearing_tests`) plus `_drlNext`/`_audNext`/`_mrNext`/`_legNext`/`_thzRecheck` |
-| `_expOff(r)` | grep | `s` starting "לא רלוונטי" = taken out of tracking on purpose: skipped by `_expCollect` and `_expNoDate`, and by `xlsx-gaps.js` (`OFF`: left out of the Excel control board it rebuilds every night since 28/10/2026). Also `weekly-digest.js` (`EXP_OFF`) and, since 03/11/2026, the morning update and the calendar in `wa-morning.js` (`expOff`, after a disqualified extender with `e` still set read as urgent). A new expiry scanner checks it too, and selects `s` (BACKLOG 12.11, 10/10/2026) |
-| `<script id="app-main">` / `/app.js` (`functions/_appjs.js`, `app.js.js`) | 3246 | the main script is served as `/app.js?v=<deploy>` (10/10/2026, DECISIONS): keep the `id` on the tag and never write `</script>` inside it. Tests still load index.html inline; `app-split-test.mjs` covers the split. A new helper module in `functions/` imported by an api file needs the copy+sed in `run.sh` |
-| `PUBLIC_PATHS` (`functions/_middleware.js`) | - | the only non-`/api/` URLs the site serves (10/10/2026, security scan): every other path is 404. A new static file the app needs (icon, page) goes into the list, or it 404s on the live site; `geo-gate-test.mjs` section 9 |
-| `SPEAK` / `speakScript(lang)` (`functions/api/talk.js`) | - | "read aloud" on the weekly-talk page: `speechSynthesis`, shown only when the phone has a voice in the page language (`he`/`iw`, `ar`, `ru`, `am`); `talk-speak-test.mjs` |
-| `_heFold(s)` / `_heMatch(q,texts)` | - | spelling-tolerant Hebrew search (12/10/2026): drops א/ו/י, niqqud, final forms and punctuation on both sides; a query of only א/ו/י falls back to plain substring. Used by the expiry page box `#exp-q` (`expSearch`). Reuse it for any new search box instead of `toLowerCase().indexOf` |
-| `_lockWipeSensitive()` / `_LOCK_WIPE` | - | called first thing in `_lockNow` (12/10/2026): empties `emp`, `med`, `hearing_tests` in DB and deletes them from the `tfgn2` blob in place. Never write `tfgn2` from DB inside the lock: at startup DB is still empty. A new sensitive table goes into `_LOCK_WIPE` |
-| `_signIcon(emoji)` / `_SIGN_MAP` / `_SIGN_GLYPH` | - | redesign phase 2 (12/10/2026): an emoji to an inline ISO 7010-style sign (warn triangle, must circle, safe square, fire square); unknown emoji escaped as is. Used by the Today rows; reuse it when phase 3 replaces emoji elsewhere. Sign tokens: `--s-yellow/red/green/blue/ink`, fonts `--f-sign/--f-plex/--f-mono` |
-| phase 3 CSS block | - | redesign phase 3 (13/10/2026): the last block before the first `</style>` ("Phase 3 of the redesign") sets the sign look for shared components; a new component rule goes above it or it loses on order. `#pg-dash` rules stay (higher specificity). Tests that compare colours: expect `--s-*` values (`sign-app-test.js`). |
-| `_tabOpen(t)` / `_TAB_OF` / `_sheetBtnTab(b)` / `_tabMark(id)` | - | redesign phase 4 (13/10/2026): `#tabbar` under the top bar; `today` goes to dash, `field`/`reg`/`mgmt` open `m-modules-sheet` filtered by `sheet.dataset.tab` (in `_modulesSheetFilter`, frequent group last, deduped). A new page needs a `_TAB_OF` entry or `tabs-nav-test.js` fails. |
-| phase 5 register row CSS | - | redesign phase 5 (13/10/2026): under 600px every `.tbl-wrap` row (except `#tb-eqi`, `#tb-trustees`) orders cells: first labelled = name (1), cells with a `.b` badge (2), other labelled = small "label:" facts (3), unlabelled = buttons (9) after a `tr::after` rule. A table that needs its own layout gets a `tbody:not(#tb-x)` exclusion. Test reads `data-label` one tick after render (TBL-1 observer). |
-| `_SHORT_FORMS` / `_shortForm(id)` | - | redesign phase 5c (13/10/2026): per modal, the ids of the secondary fields; `openModal` moves their `.field` into `details.more-f` once (ids and handlers unchanged) and counts the filled ones in the summary. Never list a starred field, an expiry `*-e` or a file area (`short-forms-test.js`). |
-| `_lgWait(p,ms,step)` / `_lgMark` / `_lgMsg` / `_LG_WAIT_MS` | - | sign-in (15/10/2026): any step that waits on a server goes through `_lgWait` (rejects `timeout:<step>` after `_LG_WAIT_MS`, 20s) and its error goes through `_lgMsg` with `_loginErr(msg,true)` (sticky; the plain one clears after 2.5s). Step times per sign-in in localStorage `tfgn_login_times` (last 10), shown by `_sysChkLogin` in the system screen. A new step without a limit fails `login-wait-test.js` |
-| `VIEW_CONFIG` | 14558 | view field map |
-| `showView(tbl,id)` | 14652 | generic detail view |
-| `_PHOTO_BUCKET` | 22556 | `'incidents-photos'` |
-| `_imgCompress` | 22557 | canvas-based image resize |
-| `_attachUrls` | 22693 | keyed by areaId - save `photo_url` from here |
-| `_fileUpload` | 24852 | upload to Storage |
-| `_attachPick(areaId,prefix)` | 24887 | file picker + upload |
-| `_eqiQrLib(cb)` / `_eqiQrSvg(text,size)` | 8435 / 8448 | load qrcode-generator once (global `qrcode`), then any text as inline SVG QR. Used by equipment stickers and the weekly talk link (`m-tbt-link`); in a harness the CDN is blocked, so stub `window.qrcode` |
-| `_tbtLinkEnd(r)` / `_tbtLinkErr(st,er)` / `_empTalksSection(e)` | - | weekly talk: the link runs out `toolbox_talks.link_at` (written by `talk.js` on each link) + 14 days, Israel's day; Hebrew text for `/api/talk` link errors by status; the employee card section (👁 on an employee) listing every published talk since `emp.s` (start date), signed or not, an outside signature counted by `id_no` = `eid`. The weekly mail warns when the link runs out within 7 days and under 80% signed (`talkLine`) |
-| `hebrewName(env,raw)` / `heName(t)` (`functions/_ai.js`) | - | a name typed in any language to Hebrew letters (Gemini; Hebrew input kept as is; output accepted only if Hebrew letters, max 60). `toolbox_reads.emp_id` = `x:<ID or passport>:<name as typed>` = signed from outside the employee list; one signature per number per talk |
+| Function | Purpose |
+|---|---|
+| `g(id)` | `document.getElementById` shortcut |
+| `gv(id)` | trimmed input `.value` |
+| `gi(id)` | int input |
+| `gf(id)` | float input |
+| `gid()` | unique id generator |
+| `fd(d)` | date → `DD/MM/YYYY` (empty → `-`) |
+| `du(d)` | days until expiry (negative = past, empty → 9999) |
+| `eb(d)` | expiry badge HTML (green/yellow/red) |
+| `toast(msg,opts)` | fading toast |
+| `addLog(msg)` | push to `DB.hist` |
+| `sdb()` | save DB → localStorage `tfgn2` (debounced 250ms, the write is in `window._sdbFlush=`) |
+| `ldb()` | load DB from localStorage |
+| `_obPush/_obDrain` | outbox queue |
+| `sbIns/sbUpd/sbDel` | queue Supabase ops (`sbIns`/`sbUpd` are wrapped again by the OneDrive hook, `window.sbIns=` / `window.sbUpd=`: a new argument must be forwarded there too, 16/10/2026 the pin of 14.2 was swallowed). `sbUpd(tbl,row,pin)`: `pin` = the version the form was opened at (`_editPin`/`_editPinTake`) |
+| `sbSync(silent)` | pull all tables → DB |
+| `askDel(tbl,id)` | delete with confirm |
+| `_aiThin(t)` / `_aiFwNone(t)` | AI buttons: description only a label or under 8 chars / 5-Why answer "not enough". With `_AI_THIN_MSG`, `_AI_THIN_ANS`, `_AI_THIN_RULE`, `_AI_FW_RULE` |
+| `goPage(id)` | show page (wrapped again by `window.goPage=` and `_g=goPage;window.goPage=`) |
+| `rPage()` | re-render current page |
+| `openModal(id)` | show modal |
+| `closeModal(id)` | hide modal |
+| `rDash()` | dashboard render |
+| `_expCollect()` | collect expiries from 7 tables (`docs`,`ppe`,`med`,`tr`,`ctr`,`equip_inspections`,`hearing_tests`) plus `_drlNext`/`_audNext`/`_mrNext`/`_legNext`/`_thzRecheck` |
+| `_expOff(r)` | `s` starting "לא רלוונטי" = taken out of tracking on purpose: skipped by `_expCollect` and `_expNoDate`, and by `xlsx-gaps.js` (`OFF`: left out of the Excel control board it rebuilds every night since 28/10/2026). Also `weekly-digest.js` (`EXP_OFF`) and, since 03/11/2026, the morning update and the calendar in `wa-morning.js` (`expOff`, after a disqualified extender with `e` still set read as urgent). A new expiry scanner checks it too, and selects `s` (BACKLOG 12.11, 10/10/2026) |
+| `<script id="app-main">` / `/app.js` (`functions/_appjs.js`, `app.js.js`) | the main script is served as `/app.js?v=<deploy>` (10/10/2026, DECISIONS): keep the `id` on the tag and never write `</script>` inside it. Tests still load index.html inline; `app-split-test.mjs` covers the split. A new helper module in `functions/` imported by an api file needs the copy+sed in `run.sh` |
+| `PUBLIC_PATHS` (`functions/_middleware.js`) | the only non-`/api/` URLs the site serves (10/10/2026, security scan): every other path is 404. A new static file the app needs (icon, page) goes into the list, or it 404s on the live site; `geo-gate-test.mjs` section 9 |
+| `SPEAK` / `speakScript(lang)` (`functions/api/talk.js`) | "read aloud" on the weekly-talk page: `speechSynthesis`, shown only when the phone has a voice in the page language (`he`/`iw`, `ar`, `ru`, `am`); `talk-speak-test.mjs` |
+| `_heFold(s)` / `_heMatch(q,texts)` | spelling-tolerant Hebrew search (12/10/2026): drops א/ו/י, niqqud, final forms and punctuation on both sides; a query of only א/ו/י falls back to plain substring. Used by the expiry page box `#exp-q` (`expSearch`). Reuse it for any new search box instead of `toLowerCase().indexOf` |
+| `_lockWipeSensitive()` / `_LOCK_WIPE` | called first thing in `_lockNow` (12/10/2026): empties `emp`, `med`, `hearing_tests` in DB and deletes them from the `tfgn2` blob in place. Never write `tfgn2` from DB inside the lock: at startup DB is still empty. A new sensitive table goes into `_LOCK_WIPE` |
+| `_signIcon(emoji)` / `_SIGN_MAP` / `_SIGN_GLYPH` | redesign phase 2 (12/10/2026): an emoji to an inline ISO 7010-style sign (warn triangle, must circle, safe square, fire square); unknown emoji escaped as is. Used by the Today rows; reuse it when phase 3 replaces emoji elsewhere. Sign tokens: `--s-yellow/red/green/blue/ink`, fonts `--f-sign/--f-plex/--f-mono` |
+| phase 3 CSS block | redesign phase 3 (13/10/2026): the last block before the first `</style>` ("Phase 3 of the redesign") sets the sign look for shared components; a new component rule goes above it or it loses on order. `#pg-dash` rules stay (higher specificity). Tests that compare colours: expect `--s-*` values (`sign-app-test.js`). |
+| `_tabOpen(t)` / `_TAB_OF` / `_sheetBtnTab(b)` / `_tabMark(id)` | redesign phase 4 (13/10/2026): `#tabbar` under the top bar; `today` goes to dash, `field`/`reg`/`mgmt` open `m-modules-sheet` filtered by `sheet.dataset.tab` (in `_modulesSheetFilter`, frequent group last, deduped). A new page needs a `_TAB_OF` entry or `tabs-nav-test.js` fails. |
+| phase 5 register row CSS | redesign phase 5 (13/10/2026): under 600px every `.tbl-wrap` row (except `#tb-eqi`, `#tb-trustees`) orders cells: first labelled = name (1), cells with a `.b` badge (2), other labelled = small "label:" facts (3), unlabelled = buttons (9) after a `tr::after` rule. A table that needs its own layout gets a `tbody:not(#tb-x)` exclusion. Test reads `data-label` one tick after render (TBL-1 observer). |
+| `_SHORT_FORMS` / `_shortForm(id)` | redesign phase 5c (13/10/2026): per modal, the ids of the secondary fields; `openModal` moves their `.field` into `details.more-f` once (ids and handlers unchanged) and counts the filled ones in the summary. Never list a starred field, an expiry `*-e` or a file area (`short-forms-test.js`). |
+| `_lgWait(p,ms,step)` / `_lgMark` / `_lgMsg` / `_LG_WAIT_MS` | sign-in (15/10/2026): any step that waits on a server goes through `_lgWait` (rejects `timeout:<step>` after `_LG_WAIT_MS`, 20s) and its error goes through `_lgMsg` with `_loginErr(msg,true)` (sticky; the plain one clears after 2.5s). Step times per sign-in in localStorage `tfgn_login_times` (last 10), shown by `_sysChkLogin` in the system screen. A new step without a limit fails `login-wait-test.js` |
+| `VIEW_CONFIG` | view field map |
+| `showView(tbl,id)` | generic detail view |
+| `_PHOTO_BUCKET` | `'incidents-photos'` |
+| `_imgCompress` | canvas-based image resize |
+| `_attachUrls` | keyed by areaId - save `photo_url` from here |
+| `_fileUpload` | upload to Storage |
+| `_attachPick(areaId,prefix)` | file picker + upload |
+| `_eqiQrLib(cb)` / `_eqiQrSvg(text,size)` | load qrcode-generator once (global `qrcode`), then any text as inline SVG QR. Used by equipment stickers and the weekly talk link (`m-tbt-link`); in a harness the CDN is blocked, so stub `window.qrcode` |
+| `_tbtLinkEnd(r)` / `_tbtLinkErr(st,er)` / `_empTalksSection(e)` | weekly talk: the link runs out `toolbox_talks.link_at` (written by `talk.js` on each link) + 14 days, Israel's day; Hebrew text for `/api/talk` link errors by status; the employee card section (👁 on an employee) listing every published talk since `emp.s` (start date), signed or not, an outside signature counted by `id_no` = `eid`. The weekly mail warns when the link runs out within 7 days and under 80% signed (`talkLine`) |
+| `hebrewName(env,raw)` / `heName(t)` (`functions/_ai.js`) | a name typed in any language to Hebrew letters (Gemini; Hebrew input kept as is; output accepted only if Hebrew letters, max 60). `toolbox_reads.emp_id` = `x:<ID or passport>:<name as typed>` = signed from outside the employee list; one signature per number per talk |
 
 ## Hebrew → \\uXXXX dictionary
 
