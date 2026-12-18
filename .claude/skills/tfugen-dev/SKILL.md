@@ -6,10 +6,7 @@ description: Use when developing features for the TFUGEN Safety Management Syste
 # TFUGEN Safety - Development Skill
 
 ## פרויקט Overview
-- **Repo**: `mishaf1988-lgtm/tfugen-safety`
-- **Live**: https://tapugan-safety.pages.dev (Cloudflare Pages מ-`main`, אין Vercel)
-- **Architecture**: Single-file HTML app (`index.html`) + Cloudflare Pages Functions (`functions/api/*.js`) + Supabase backend (35+ tables)
-- **Language**: JavaScript vanilla, no build step, no framework
+- repo, כתובת חיה (Cloudflare Pages מ-`main`, אין Vercel) וארכיטקטורה: CLAUDE.md, השורה הראשונה וסעיף "ארכיטקטורה".
 
 ## חוקי פיתוח קריטיים (Critical Dev Rules)
 
