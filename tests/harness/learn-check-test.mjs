@@ -3,7 +3,7 @@
 // said, wrong = dropped), never by the assistant. At most once in 6 days. Mocked network, nothing leaves.
 import { learnCheckBatch, learnCheckDue, learnCheckPick, learnCheckApply, learnCheckRefOf, learnCheckDoneText, LC_SHOW, LC_GONE } from './_build/_learncheck.mjs';
 import { fastRoute, aboutLine } from './_build/wa-hook.mjs';
-import { onRequest } from './_build/routine-db.mjs';
+import { onRequest, learnAdd, learnInferredGate } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const NOW = '2026-12-17T13:00:00.000Z', NOWMS = Date.parse(NOW), D = (n) => new Date(NOWMS - n * 86400000).toISOString();
@@ -81,6 +81,21 @@ check('op: the false is WhatsApp not configured, not a wording gate', c4.s === 2
 store.assistant_learned = { value: JSON.stringify([L('l-7', D(3), 'inferred', 'אישור עבודה בגובה חסר = מיכאל עוצר את העבודה'), L('l-8', D(2), 'inferred', 'מיכאל לא כותב שהצעת המחיר בתוקף עד תאריך'), L('l-10', D(1), 'inferred', 'אישור עבודה פג = מטפלים באותו יום')]), updated_at: NOW };
 const c4c = await call({ op: 'learn_check_ask', agent: A });
 check('op: lines with "missing", a quote validity and "expired" pass the gates too', c4c.s === 200 && c4c.j && c4c.j.error === 'whatsapp not configured', c4c);
+// 18/12/2026 (retro 17/12/2026): the list skips the wa_me gates, so an inferred line is gated when written and when asked.
+// The proof of the retro: this line went out to Michael as it was.
+const BAD = 'שלחתי את המייל לספק עם ההצעה, תמחק את הקובץ הישן';
+check('learn: an inferred line that says "I sent the mail" is refused', /mail was sent/.test(learnAdd('[]', { agent: A, kind: 'preference', origin: 'inferred', text: 'שלחתי את המייל לספק עם ההצעה המעודכנת' }, NOW).error || ''));
+check('learn: an inferred line that asks Michael to delete is refused', /delete/.test(learnAdd('[]', { agent: A, kind: 'preference', origin: 'inferred', text: 'מיכאל, תמחק את הקובץ הישן מהתיקייה' }, NOW).error || ''));
+check('learn: the same words as Michael\'s own (said) are kept; an inferred quote-validity rule still passes', !learnAdd('[]', { agent: A, kind: 'preference', origin: 'said', text: BAD }, NOW).error && !learnAdd('[]', { agent: A, kind: 'preference', origin: 'inferred', text: 'מיכאל לא כותב שהצעת המחיר בתוקף עד תאריך' }, NOW).error && learnInferredGate('מיכאל מעדיף טיוטות קצרות') === '');
+const lw = await call({ op: 'learn', agent: A, kind: 'preference', origin: 'inferred', text: BAD });
+check('op learn: the inferred line is refused with 400 and not written', lw.s === 400 && !/שלחתי/.test((store.assistant_learned || {}).value || ''), lw);
+const OLD = JSON.stringify([L('l-11', D(3), 'inferred', BAD), L('l-12', D(2), 'inferred', 'מיכאל מעדיף טיוטות קצרות לספקים')]);
+const sk = learnCheckBatch(OLD, NOW, (t) => !!learnInferredGate(t));
+check('batch: a stored inferred line that fails the gate is not asked; the good one is', sk && sk.ids.join() === 'l-12' && !/שלחתי|תמחק/.test(sk.text), sk);
+store.assistant_learned = { value: JSON.stringify([L('l-11', D(3), 'inferred', BAD)]), updated_at: NOW };
+delete store.learn_check_ask;
+const c4d = await call({ op: 'learn_check_ask', agent: A });
+check('op: only a line that fails the gate = nothing sent', c4d.s === 200 && c4d.j && c4d.j.none === true, c4d);
 store.assistant_learned = { value: NB, updated_at: NOW };
 const c5 = await call({ op: 'wa_me', agent: A, text: 'ענה 1', ref: 'learnchk:lcabc123' });
 check('op wa_me: the learnchk: ref is reserved', c5.s === 400 && /reserved/.test(c5.j.error), c5);

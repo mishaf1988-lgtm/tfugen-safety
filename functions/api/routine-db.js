@@ -680,6 +680,7 @@ export function learnAdd(raw, b, nowIso) {
   if (origin && LEARN_ORIGINS.indexOf(origin) < 0) return { error: 'origin: ' + LEARN_ORIGINS.join(' | ') };
   if (origin === 'inferred' && kind === 'correction') return { error: 'a correction is Michael\'s words: origin said' };
   if (topic && (topic.length < 2 || topic.length > 30)) return { error: 'topic: one short subject, 2-30 characters' };
+  if (origin === 'inferred') { const g = learnInferredGate(text); if (g) return { error: g }; }
   let list = [];
   try { list = JSON.parse(raw || '[]'); } catch (e) { list = []; }
   if (!Array.isArray(list)) list = [];
@@ -713,6 +714,17 @@ export function learnAdd(raw, b, nowIso) {
   return replaced ? { list, id, replaced } : { list, id };
 }
 export const LEARN_ORIGINS = ['said', 'inferred'];
+// 18/12/2026 (retro 17/12/2026): learn_check_ask sends the open inferred lines to Michael as server text, past the wa_me
+// wording gates (serverText, PR 3598), so a line that says "I sent the mail" or asks him to delete went out as it was. As
+// open_suggest does for a suggestion, an inferred line is checked when written (learnAdd) and skipped by the ask
+// (learnCheckBatch). Only the two claims that are never data: a quote validity, "missing" or "expired" stay allowed, a
+// line may state that rule ("Michael does not write a quote validity", learn-check-test). '' = passes. Pure.
+export function learnInferredGate(t) {
+  const s = String(t || '');
+  if (SENT_RE.test(s)) return 'an inferred line says a mail was sent: you only make drafts; write what you learned about how Michael works';
+  if (asksOwnerToDelete(s)) return 'an inferred line asks Michael to delete: a file you made goes to od_trash yourself; write what you learned, not a request';
+  return '';
+}
 // learn_confirm (14/12/2026): Michael confirmed an inferred line on WhatsApp -> it becomes said (acts from now), with when
 // and his words. Only an open inferred line of the same agent. Pure.
 export function learnConfirm(raw, id, agent, words, nowIso) {
@@ -7946,7 +7958,7 @@ async function routineDbHandle(context) {
       const val = (k) => { const r = rows.find((x) => x && x.key === k); return r ? r.value : null; };
       let last = null; try { last = JSON.parse(val(LC_KEY) || 'null'); } catch (x) { last = null; }
       if (!learnCheckDue(last, Date.now())) return jsonResp({ ok: true, skip: true, note: 'asked in the last 6 days: not again this week' }, 200, {});
-      const bt = learnCheckBatch(val(LEARN_KEY) || '[]', new Date().toISOString());
+      const bt = learnCheckBatch(val(LEARN_KEY) || '[]', new Date().toISOString(), (t) => !!learnInferredGate(t));
       if (!bt) return jsonResp({ ok: true, none: true, note: 'no open inferred line: nothing sent' }, 200, {});
       const k = 'lc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       askPending = { key: LC_KEY, value: JSON.stringify({ k, ids: bt.ids, at: new Date().toISOString() }) }; // written after the question went out
