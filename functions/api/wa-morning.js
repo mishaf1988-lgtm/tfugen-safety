@@ -68,16 +68,45 @@ export const unDot = (s) => (/\.\.\.$/.test(s) ? s : String(s).replace(/[.;\s]+$
 export const listEnd = (arr) => { const j = arr.map(unDot).join('; '); return /\.\.\.$/.test(j) ? j : j + '.'; };
 // 18/12/2026 (research on the assistant's messages, Michael: "do it"): a note that cleaning left with no letter or digit would
 // print the "from the workers" heading over an empty line; and the hard cut to MAX_CHARS stopped mid-sentence. Pure.
-export const hasWord = (t) => /[\p{L}\p{N}]/u.test(String(t || ''));
+// 18/12/2026 (two blind reviews of PR 3635): a note that is only a sign (a warning emoji, a thumbs up, "?") says something
+// and stays; only a note with no letter, digit, emoji, "?" or "!" is dropped.
+export const hasWord = (t) => /[\p{L}\p{N}\p{Extended_Pictographic}?!]/u.test(String(t || ''));
+// 18/12/2026 (two blind reviews of PR 3635, run on real text: a 420-character first line and then "- crane 3, report expired"
+// came back as 429 characters with no crane and no "..."): a cut always ends in "...", so a dropped line is never silent;
+// the result is never longer than n (also when n < 4); it steps back off half a surrogate pair, an emoji joiner or a mark;
+// "No." or "19.12." (up to 3 letters, or digit.digit, before the dot) is not a sentence end; a link that crosses the cut
+// keeps its head; and a cut on a boundary never drops more than half. Pure.
+const abbrev = (w) => /^\p{L}{1,3}$/u.test(w) || /\d\.\d/.test(w);
+const MARK_RE = /[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0300-\u036f\u20e3\ufe0f\u200d]/;
+const safeEnd = (t, c) => {
+  while (c > 0) {
+    const x = t.charCodeAt(c), nx = t.charCodeAt(c + 1);
+    const low = x >= 0xdc00 && x <= 0xdfff, tone = x === 0xd83c && nx >= 0xdffb && nx <= 0xdfff;
+    if (low || tone || MARK_RE.test(t[c] || '') || t.charCodeAt(c - 1) === 0x200d) c--; else break;
+  }
+  return c;
+};
 export const cutText = (t, n) => {
   t = String(t == null ? '' : t);
+  n = Math.max(0, Math.floor(Number(n) || 0));
   if (t.length <= n) return t;
-  const h = t.slice(0, n + 1); let end = -1;
-  h.replace(/[.!?](?=\s|$)|\n| \| /g, (m, i) => { if (i < n) end = i + (m === '\n' || m === ' | ' ? 0 : 1); return m; });
-  if (end >= n * 0.5) return t.slice(0, end).replace(/[\s|]+$/, '');
-  let c = t.slice(0, n - 3); const sp = c.lastIndexOf(' ');
-  if (sp > n * 0.5) c = c.slice(0, sp);
-  return c.replace(/[\s,;:.\-|]+$/, '') + '...';
+  if (n < 4) return '...'.slice(0, n);
+  const room = n - 3, half = n * 0.5;
+  let end = -1;
+  t.slice(0, room + 1).replace(/[.!?](?=\s|$)|\n| \| /g, (m, i) => {
+    if (m === '.' && abbrev(t.slice(0, i).split(/\s/).pop())) return m;
+    const c = m === '\n' || m === ' | ' ? i : i + 1;
+    if (c <= room) end = c;
+    return m;
+  });
+  const ws = Math.max(t.lastIndexOf(' ', room - 1), t.lastIndexOf('\n', room - 1)) + 1;
+  const we = t.slice(ws).search(/\s/);
+  const link = (we < 0 || ws + we > room) && /^(https?:\/\/|www\.)/i.test(t.slice(ws));
+  let c;
+  if (link) c = room;
+  else if (end >= half) c = end;
+  else { const sp = t.lastIndexOf(' ', room); c = sp > half ? sp : room; }
+  return t.slice(0, safeEnd(t, c)).replace(/[\s,;:.\-|]+$/, '') + '...';
 };
 // The parts of the compact update are set apart by " | " (one line in the template, 20/10/2026).
 export const SEP = ' | ';
@@ -85,7 +114,8 @@ export const SEP = ' | ';
 export const AGENT_NAMES = { 'routine-coach': '\u05d4\u05de\u05d0\u05de\u05df \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8', 'routine-coa': '\u05e1\u05d9\u05d3\u05d5\u05e8 \u05ea\u05e2\u05d5\u05d3\u05d5\u05ea COA', 'routine-compliance': '\u05d3\u05d5\u05d7 \u05d4\u05e6\u05d9\u05d5\u05ea', 'routine-factory-trends': '\u05de\u05d2\u05de\u05d5\u05ea \u05d4\u05de\u05e4\u05e2\u05dc',
   'routine-inspector': '\u05d4\u05de\u05e4\u05e7\u05d7 \u05d4\u05de\u05d3\u05d5\u05de\u05d4', 'routine-inventor': '\u05d7\u05d5\u05e7\u05e8 \u05d4\u05d4\u05de\u05e6\u05d0\u05d5\u05ea', 'routine-mail-filing': '\u05ea\u05d9\u05d5\u05e7 \u05de\u05d4\u05de\u05d9\u05d9\u05dc', 'routine-nevo-versions': '\u05de\u05e2\u05e7\u05d1 \u05e0\u05d1\u05d5',
   'routine-od-scan': '\u05e1\u05e8\u05d9\u05e7\u05ea \u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', 'routine-preferences': '\u05de\u05d5\u05d3\u05dc \u05d4\u05d4\u05e2\u05d3\u05e4\u05d5\u05ea', 'routine-quality': '\u05d1\u05d5\u05d3\u05e7 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea', 'routine-quotes': '\u05de\u05e2\u05e7\u05d1 \u05d4\u05e6\u05e2\u05d5\u05ea \u05de\u05d7\u05d9\u05e8', 'routine-radar-learn': '\u05d4\u05e8\u05d3\u05d0\u05e8',
-  'routine-researcher': '\u05d7\u05d5\u05e7\u05e8 \u05d4\u05e2\u05d5\u05d6\u05e8', 'routine-talk-field': '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea', 'routine-validity': '\u05d1\u05d5\u05d3\u05e7 \u05d4\u05ea\u05d5\u05e7\u05e3', 'routine-wa-assistant': '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4', 'dev': '\u05e4\u05d9\u05ea\u05d5\u05d7',
+  'routine-researcher': '\u05d7\u05d5\u05e7\u05e8 \u05d4\u05e2\u05d5\u05d6\u05e8', 'routine-talk-field': '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea', 'routine-validity': '\u05d1\u05d5\u05d3\u05e7 \u05d4\u05ea\u05d5\u05e7\u05e3', 'routine-wa-assistant': '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4',
+  'routine-wa-core': '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4', 'wa-core': '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4', 'wa-assistant': '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4', 'dev': '\u05e4\u05d9\u05ea\u05d5\u05d7',
   'retro': '\u05d4\u05e8\u05d8\u05e8\u05d5 \u05d4\u05d9\u05d5\u05de\u05d9',
   'deep-review': '\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e7\u05d5\u05d3 \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea',
   'staging-e2e': '\u05d1\u05d3\u05d9\u05e7\u05ea \u05d4\u05e0\u05d9\u05e1\u05d5\u05d9 \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea',
@@ -213,7 +243,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   const wx = weatherLine(weather, today);
   failed = failed.map(agentName);
   // A worker's note goes out as written, so an internal id is cut out here (21/10/2026, hasInternalId).
-  notes = notesOpen(notes).map((x) => ({ agent: x.agent, text: stripPrRefs(stripInternalIds(x.text)) })).filter((x) => hasWord(clip(x.text, 160))).slice(0, 3);
+  notes = notesOpen(notes).map((x) => ({ agent: x.agent, text: stripPrRefs(stripInternalIds(x.text)) })).filter((x) => hasWord(clip(x.text, 160)));
   // compact (20/10/2026, Michael's screenshot): outside the 24 hour window the template carries one
   // line between its own "update from the assistant:" and "to answer, write here", so no heading, no
   // closing line, and items joined by "; " instead of new lines that would turn into " | ".
@@ -224,48 +254,54 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   const nb = Number.isInteger(learnOpen) && learnOpen > LEARN_ALERT ? '\u05d4\u05de\u05d7\u05d1\u05e8\u05ea \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8: ' + learnOpen + ' \u05d3\u05d1\u05e8\u05d9\u05dd \u05e9\u05dc\u05de\u05d3 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05db\u05e0\u05e1\u05d5 \u05dc\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05e9\u05dc\u05d5.' : '';
   // 14/12/2026 (Michael through the main chat: "a daily action log"): yesterday's writes, counted (_claudelog.js logDay)
   const dev = [urgent ? '' : overdueLine(overdue), devLine, nb, urgent ? '' : logBriefLine(actlog)].filter(Boolean).join(' ');
+  // 18/12/2026 (two blind reviews of PR 3635): the workers' notes came before the urgent expiries, and the loop that dropped
+  // lines from the end dropped the failed agent and then the expiries. Now the safety items come first (urgent expiries,
+  // disqualified, waiting for the report), then the failed agent and the rest, the notes last; when the text is too long
+  // the notes are shortened, then dropped with "and N more", and only then is the text cut, with "...".
+  const WORKERS = '\u05de\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd:', MORE = '\u05d5\u05e2\u05d5\u05d3 ';
+  const fit = (bodyOf, glue) => {
+    for (let k = Math.min(3, notes.length); k >= 0; k--) {
+      for (const L of (k ? [160, 100, 60] : [0])) { const t = glue(bodyOf(k, L)); if (t.length <= MAX_CHARS) return t; }
+    }
+    return null;
+  };
+  const failedLine = (lbl) => failed.length ? lbl + failed.slice(0, 5).join(', ') + '.' : '';
   if (compact) {
-    const parts = [];
-    if (wx) parts.push(wx);
-    if (notes.length) parts.push('\u05de\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd: ' + listEnd(notes.map((x) => agentName(x.agent) + ': ' + clip(x.text, 160))));
-    if (items.length) parts.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea: ' + items.slice(0, 3).map((x) => clip(itemName(x.n), 50) + due(x, today)).join('; ')
+    const safe = [];
+    if (wx) safe.push(wx);
+    if (items.length) safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea: ' + items.slice(0, 3).map((x) => clip(itemName(x.n), 50) + due(x, today)).join('; ')
       + (items.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (items.length - 3) : '') + '.');
-    if (waitLine) parts.push(waitLine);
-    if (disqLine) parts.push(disqLine);
-    if (contraLine) parts.push(contraLine);
-    if (failed.length) parts.push('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc: ' + failed.slice(0, 5).join(', ') + '.');
-    if (quietLine) parts.push(quietLine);
-    if (staleL) parts.push(staleL);
-    if (wx && parts.length === 1) parts.push('\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.');
-    const body = parts.length ? parts.join(SEP) : '\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.';
+    [disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
+    const notesPart = (k, L) => !notes.length ? [] : k ? [WORKERS + ' ' + listEnd(notes.slice(0, k).map((x) => agentName(x.agent) + ': ' + clip(x.text, L)).concat(k < notes.length ? [MORE + (notes.length - k)] : []))] : [WORKERS + ' ' + MORE + notes.length + '.'];
+    const bodyOf = (k, L) => {
+      const parts = safe.concat(notesPart(k, L));
+      if (wx && parts.length === 1) parts.push('\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.');
+      return parts.length ? parts.join(SEP) : '\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.';
+    };
+    const fitted = fit(bodyOf, (body) => (dev ? body + SEP + dev : body));
+    if (fitted) return fitted;
+    const body = bodyOf(0, 0);
     return dev ? cutText(body, MAX_CHARS - dev.length - SEP.length) + SEP + dev : cutText(body, MAX_CHARS);
   }
-  const lines = [];
-  if (wx) lines.push(wx);
+  const safe = [];
+  if (wx) safe.push(wx);
   if (items.length) {
-    lines.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea:');
-    items.slice(0, 3).forEach((x) => lines.push('- ' + clip(itemName(x.n), 60) + due(x, today)));
-    if (items.length > 3) lines.push('\u05d5\u05e2\u05d5\u05d3 ' + (items.length - 3) + ' \u05d1\u05de\u05e1\u05da \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.');
+    safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea:');
+    items.slice(0, 3).forEach((x) => safe.push('- ' + clip(itemName(x.n), 60) + due(x, today)));
+    if (items.length > 3) safe.push('\u05d5\u05e2\u05d5\u05d3 ' + (items.length - 3) + ' \u05d1\u05de\u05e1\u05da \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.');
   }
-  if (waitLine) lines.push(waitLine);
-  if (disqLine) lines.push(disqLine);
-  if (contraLine) lines.push(contraLine);
-  if (notes.length) {
-    lines.push('\u05de\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd:');
-    notes.forEach((x) => lines.push('- ' + agentName(x.agent) + ': ' + clip(x.text, 160)));
-  }
-  if (failed.length) lines.push('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc \u05d1-24 \u05d4\u05e9\u05e2\u05d5\u05ea \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d5\u05ea: ' + failed.slice(0, 5).join(', ') + '.');
-  if (quietLine) lines.push(quietLine);
-  if (staleL) lines.push(staleL);
-  if (urgent && !lines.length) return '\u05d0\u05d9\u05df \u05e2\u05db\u05e9\u05d9\u05d5 \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05d3\u05d7\u05d5\u05e3.';
-  if (urgent) return cutText(['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3:'].concat(lines).join('\n'), MAX_CHARS);
-  if (!lines.length) return '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1, \u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.' + (dev ? '\n' + dev : '');
+  [disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc \u05d1-24 \u05d4\u05e9\u05e2\u05d5\u05ea \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d5\u05ea: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
+  const noteLines = (k, L) => !notes.length ? [] : k ? [WORKERS].concat(notes.slice(0, k).map((x) => '- ' + agentName(x.agent) + ': ' + clip(x.text, L)), k < notes.length ? ['- ' + MORE + (notes.length - k) + '.'] : []) : [WORKERS + ' ' + MORE + notes.length + '.'];
+  if (urgent && !safe.length) return '\u05d0\u05d9\u05df \u05e2\u05db\u05e9\u05d9\u05d5 \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05d3\u05d7\u05d5\u05e3.';
+  if (urgent) return cutText(['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3:'].concat(safe).join('\n'), MAX_CHARS);
+  if (!safe.length && !notes.length) return '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1, \u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.' + (dev ? '\n' + dev : '');
   const head = '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1. \u05e2\u05d3\u05db\u05d5\u05df ' + dmy(today) + ':';
   const tail = '\u05de\u05d4 \u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d1\u05de\u05e9\u05e8\u05d3: \u05db\u05ea\u05d5\u05d1 \u05dc\u05d9 "\u05de\u05d4 \u05d4\u05de\u05e6\u05d1?".';
-  const end = dev ? [tail, dev] : [tail];
-  let text = [head].concat(lines, end).join('\n');
-  while (text.length > MAX_CHARS && lines.length > 1) { lines.pop(); text = [head].concat(lines, end).join('\n'); }
-  return cutText(text, MAX_CHARS);
+  const end = (dev ? [tail, dev] : [tail]).join('\n');
+  const glue = (body) => head + '\n' + body + '\n' + end;
+  const fitted = fit((k, L) => safe.concat(noteLines(k, L)).join('\n'), glue);
+  if (fitted) return fitted;
+  return glue(cutText(safe.concat(noteLines(0, 0)).join('\n'), MAX_CHARS - head.length - end.length - 2));
 }
 
 async function sb(env, path, init) {
