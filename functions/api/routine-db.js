@@ -2867,13 +2867,15 @@ export function autoSupersedeStep(m, ids, status, j) {
   // For a reply, the subject the mailbox has for the id flow 3 reported; with no readable subject it is left (an alert), not guessed.
   if (status === 200 && j && j.isDraft === true && m.reply) return typeof j.subject === 'string' && j.subject.trim() ? { act: 'move', id, subject: j.subject } : { act: 'left', why: 'reply draft with no subject' };
   if (status === 200 && j && j.isDraft === true) return { act: 'move', id, subject: String(m.subject || '') };
-  if (status === 403) return m.reply ? { act: 'left', why: 'reply draft, the mailbox cannot be read (403)' } : { act: 'move', id, subject: String(m.subject || '') };
+  if (status === 403) return m.reply ? { act: 'left', why: 'reply draft: the server may not read mail (403), so it cannot know the subject Outlook gave it. Use draft_trash with id, subject exactly as outlook_email_search (folderName Drafts) shows it, and to' } : { act: 'move', id, subject: String(m.subject || '') };
   return { act: 'left', why: 'status ' + status };
 }
 // 18/12/2026 (two requests of 16/12/2026 recorded as done, flow 8 skipped them, and the server then refused a retry as
 // "already moved"): a line with a request file is "requested", not "done". Done = a line with no request file (the mailbox
 // said it is gone) or checked 'gone' by the watch (functions/_draftlate.js draftTrashCheckStep). A request younger than
 // DRAFT_TRASH_CONFIRM_MIN waits for flow 8; an older one may be asked again, and the mailbox check decides. Pure: an error or null.
+// 18/12/2026 (live: the server got 403 on /me/messages, it may not read mail): the confirmation is the caller's own Drafts search
+export const DRAFT_TRASH_NOTE = 'requested, not done: flow 8 moves it to Deleted Items within about 5 minutes. Search Drafts (outlook_email_search folderName Drafts) after 5-15 minutes; still there = ask again (draft_trash is allowed again after ' + DRAFT_TRASH_CONFIRM_MIN + ' minutes) and, if it fails again, dev_request with the request file';
 export function draftTrashAgain(trashed, file, nowMs) {
   const ls = (Array.isArray(trashed) ? trashed : []).filter((t) => t && t.made === file);
   if (!ls.length) return null;
@@ -6955,7 +6957,7 @@ async function routineDbHandle(context) {
       await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, name, JSON.stringify({ id: step.id, subject: step.subject }), 'text/plain');
       // id (18/12/2026): the watch asks the mailbox for it after DRAFT_TRASH_CONFIRM_MIN (draftTrashCheckStep); requested, not done
       await stateCas(url, h, DRAFTS_TRASHED_KEY, (raw) => ({ value: JSON.stringify([Object.assign({ at: now, subject: m.subject, file: name, made: c.file, id: step.id, agent: body.agent, why: String(body.why).slice(0, 200) }, retry ? { retry: true } : {})].concat(draftsArr(raw)).slice(0, 100)) }), () => tmo(SB_MS)).catch(() => null);
-      return jsonResp({ ok: true, requested: true, file: OD_DRAFT_TRASH + '/' + name, subject: m.subject, retry, note: 'requested: the flow moves it to Deleted Items within about 5 minutes; the server checks Drafts after ' + DRAFT_TRASH_CONFIRM_MIN + ' minutes and alerts Michael if it is still there' }, 200, {});
+      return jsonResp({ ok: true, requested: true, file: OD_DRAFT_TRASH + '/' + name, subject: m.subject, retry, note: DRAFT_TRASH_NOTE }, 200, {});
     }
     if (body.op === 'draft_trash') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'subject', 'to', 'file'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
@@ -6970,7 +6972,7 @@ async function routineDbHandle(context) {
       const line = { at: new Date().toISOString(), subject: c.subject, file: name, id: c.id, agent: body.agent, why: String(body.why).slice(0, 200) };
       // stateCas (12/11/2026, ideas-lab 12): two drafts trashed at once kept only one line; now added on the list as it is
       await stateCas(url, h, DRAFTS_TRASHED_KEY, (raw) => ({ value: JSON.stringify([line].concat(draftsArr(raw)).slice(0, 100)) }), () => tmo(SB_MS)).catch(() => null);
-      return jsonResp({ ok: true, requested: true, file: OD_DRAFT_TRASH + '/' + name, exact: !!c.exact, note: 'requested: the flow moves it to Deleted Items within about 5 minutes (the OneDrive trigger); the server checks Drafts after ' + DRAFT_TRASH_CONFIRM_MIN + ' minutes and alerts Michael if it is still there' }, 200, {});
+      return jsonResp({ ok: true, requested: true, file: OD_DRAFT_TRASH + '/' + name, exact: !!c.exact, note: DRAFT_TRASH_NOTE }, 200, {});
     }
     if (body.op === 'mail_forward') {
       // no "approved" field: like mail_draft it only makes a draft, and Michael sends it himself from Outlook (lesson 169: an

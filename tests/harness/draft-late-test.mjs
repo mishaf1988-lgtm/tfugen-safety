@@ -164,7 +164,7 @@ const tworld = (st, msg) => {
       calls.graph.push(decodeURIComponent(u));
       const r = msg[Object.keys(msg).find((k) => decodeURIComponent(u).includes(k))];
       if (!r) return { ok: false, status: 404 };
-      return r === 500 ? { ok: false, status: 500 } : { ok: true, status: 200, json: async () => r };
+      return r === 500 || r === 403 ? { ok: false, status: r } : { ok: true, status: 200, json: async () => r };
     }
     return { ok: false, status: 599 };
   };
@@ -183,6 +183,11 @@ sent.length = 0;
 tw = tworld(ts, { [TID(2)]: { isDraft: true, parentFolderId: 'DR' }, [TID(3)]: 500 });
 res = await draftTrashCheckStep(env, NOW + 60000, { alert, fetch: tw.f, accessToken: async () => ({ token: 't' }) });
 check('step again: the marked lines are not read again, no second message', sent.length === 0 && tw.calls.graph.length === 1 && tw.calls.graph[0].includes(TID(3)), { sent, g: tw.calls.graph });
+ts = { v: JSON.stringify([tl(9, 20)]) };
+tw = tworld(ts, { [TID(9)]: 403 });
+sent.length = 0;
+res = await draftTrashCheckStep(env, NOW, { alert, fetch: tw.f, accessToken: async () => ({ token: 't' }) });
+check('step: 403 (the server may not read mail, as live on 18/12/2026) = marked no-mail-read after one read, no WhatsApp, not read again', res.noMailRead === 1 && sent.length === 0 && JSON.parse(ts.v)[0].checked === 'no-mail-read' && draftTrashCheckPlan(JSON.parse(ts.v), NOW).length === 0, { res, v: ts.v });
 ts = { v: JSON.stringify([tl(8, 20)]) };
 tw = tworld(ts, { [TID(8)]: { isDraft: true, parentFolderId: 'DELETED' } });
 sent.length = 0;
