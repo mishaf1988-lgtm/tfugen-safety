@@ -260,6 +260,7 @@ import { extractApp, rewriteApp, buildOf, appSrc, PARTS } from '../_appjs.js';
 import { accessToken, putFile, sendMailTo, runLeased } from '../_onedrive.js';
 import { runDeck } from './hazard-deck.js';
 import { sendFailLine } from '../_sendfail.js';
+import { DRAFT_TRASH_CONFIRM_MIN } from '../_draftlate.js';
 import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow, WEEK_COLS as WORKS_COLS, S_PEND as WORKS_S_PEND, rowToWork as worksRowToWork, condBuild as worksCondBuild, condSaid as worksCondSaid, itemSaid as worksItemSaid, fwSaid as worksFwSaid, fwMatch as worksFwMatch, condFp as worksCondFp, condAskText as worksCondAskText, BLK as WORKS_BLK } from './works.js';
 import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
 import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
@@ -2860,10 +2861,26 @@ export function autoSupersedeStep(m, ids, status, j) {
   if (status === 200 && j && j.isDraft === true && Date.parse(j.lastModifiedDateTime || '') - Date.parse(j.createdDateTime || '') > AUTO_SUP_EDIT_MS) return { act: 'kept' };
   // retro 10/12/2026: a 200 without both dates cannot show whether Michael edited it: left (an alert), never trashed on a guess (NaN > 60s is false)
   if (status === 200 && j && j.isDraft === true && !(Number.isFinite(Date.parse(j.lastModifiedDateTime || '')) && Number.isFinite(Date.parse(j.createdDateTime || '')))) return { act: 'left', why: 'no dates' };
-  // (1): the subject the server stored, never the mailbox's, so flow 8 still compares the draft with what was made
+  // (1): the subject the server stored, never the mailbox's, so flow 8 still compares the draft with what was made.
+  // 18/12/2026 (two reply drafts of 16/12/2026 recorded as moved and still in Drafts): a reply draft's subject is set by Outlook
+  // (createReply keeps the thread's "RE: ..."), never the one the server stored, so flow 8's subject check skipped it in silence.
+  // For a reply, the subject the mailbox has for the id flow 3 reported; with no readable subject it is left (an alert), not guessed.
+  if (status === 200 && j && j.isDraft === true && m.reply) return typeof j.subject === 'string' && j.subject.trim() ? { act: 'move', id, subject: j.subject } : { act: 'left', why: 'reply draft with no subject' };
   if (status === 200 && j && j.isDraft === true) return { act: 'move', id, subject: String(m.subject || '') };
-  if (status === 403) return { act: 'move', id, subject: String(m.subject || '') };
+  if (status === 403) return m.reply ? { act: 'left', why: 'reply draft, the mailbox cannot be read (403)' } : { act: 'move', id, subject: String(m.subject || '') };
   return { act: 'left', why: 'status ' + status };
+}
+// 18/12/2026 (two requests of 16/12/2026 recorded as done, flow 8 skipped them, and the server then refused a retry as
+// "already moved"): a line with a request file is "requested", not "done". Done = a line with no request file (the mailbox
+// said it is gone) or checked 'gone' by the watch (functions/_draftlate.js draftTrashCheckStep). A request younger than
+// DRAFT_TRASH_CONFIRM_MIN waits for flow 8; an older one may be asked again, and the mailbox check decides. Pure: an error or null.
+export function draftTrashAgain(trashed, file, nowMs) {
+  const ls = (Array.isArray(trashed) ? trashed : []).filter((t) => t && t.made === file);
+  if (!ls.length) return null;
+  if (ls.some((t) => !t.file || t.checked === 'gone')) return 'already moved or no longer a draft';
+  const last = Math.max(...ls.map((t) => Date.parse(t.at || '') || 0));
+  if (nowMs - last < DRAFT_TRASH_CONFIRM_MIN * 60000) return 'requested at ' + new Date(last).toISOString().slice(11, 16) + ' UTC: flow 8 takes about 5 minutes. Look in Drafts; ask again only after ' + DRAFT_TRASH_CONFIRM_MIN + ' minutes if it is still there';
+  return null;
 }
 // draft_trash by file (09/12/2026): the caller's fields only; the draft itself is found in drafts_made by the handler.
 export function draftFileCheck(b) {
@@ -6915,7 +6932,9 @@ async function routineDbHandle(context) {
       const av = (k) => draftsArr(((rows || []).find((x) => x && x.key === k) || {}).value);
       const m = av(DRAFTS_MADE_KEY).find((x) => x && x.file === c.file && Date.now() - Date.parse(x.at || '') <= DRAFT_TRASH_DAYS * 864e5);
       if (!m) return jsonResp({ ok: false, error: 'file: not a draft the server made in the last 30 days (state_get drafts_made)' }, 400, {});
-      if (av(DRAFTS_TRASHED_KEY).some((t) => t && t.made === c.file)) return jsonResp({ ok: false, error: 'already moved or no longer a draft' }, 400, {});
+      const again = draftTrashAgain(av(DRAFTS_TRASHED_KEY), c.file, Date.now());
+      if (again) return jsonResp({ ok: false, error: again }, 400, {});
+      const retry = av(DRAFTS_TRASHED_KEY).some((t) => t && t.made === c.file);
       const at = await accessToken(env);
       const ai = await draftIds(at, [c.file]);
       const idm = (ai.ids || {})[c.file];
@@ -6934,8 +6953,9 @@ async function routineDbHandle(context) {
       if (step.act === 'left') return jsonResp({ ok: false, error: 'cannot move: ' + step.why + (idm ? '' : ' (flow 3 has not reported the id for this file)') }, 200, {});
       const name = now.replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
       await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, name, JSON.stringify({ id: step.id, subject: step.subject }), 'text/plain');
-      await stateCas(url, h, DRAFTS_TRASHED_KEY, (raw) => ({ value: JSON.stringify([{ at: now, subject: m.subject, file: name, made: c.file, agent: body.agent, why: String(body.why).slice(0, 200) }].concat(draftsArr(raw)).slice(0, 100)) }), () => tmo(SB_MS)).catch(() => null);
-      return jsonResp({ ok: true, file: OD_DRAFT_TRASH + '/' + name, subject: m.subject, note: 'the flow moves it to Deleted Items within about 5 minutes; check Drafts after' }, 200, {});
+      // id (18/12/2026): the watch asks the mailbox for it after DRAFT_TRASH_CONFIRM_MIN (draftTrashCheckStep); requested, not done
+      await stateCas(url, h, DRAFTS_TRASHED_KEY, (raw) => ({ value: JSON.stringify([Object.assign({ at: now, subject: m.subject, file: name, made: c.file, id: step.id, agent: body.agent, why: String(body.why).slice(0, 200) }, retry ? { retry: true } : {})].concat(draftsArr(raw)).slice(0, 100)) }), () => tmo(SB_MS)).catch(() => null);
+      return jsonResp({ ok: true, requested: true, file: OD_DRAFT_TRASH + '/' + name, subject: m.subject, retry, note: 'requested: the flow moves it to Deleted Items within about 5 minutes; the server checks Drafts after ' + DRAFT_TRASH_CONFIRM_MIN + ' minutes and alerts Michael if it is still there' }, 200, {});
     }
     if (body.op === 'draft_trash') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'subject', 'to', 'file'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
@@ -6947,10 +6967,10 @@ async function routineDbHandle(context) {
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       const name = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
       await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, name, c.file, 'text/plain');
-      const line = { at: new Date().toISOString(), subject: c.subject, file: name, agent: body.agent, why: String(body.why).slice(0, 200) };
+      const line = { at: new Date().toISOString(), subject: c.subject, file: name, id: c.id, agent: body.agent, why: String(body.why).slice(0, 200) };
       // stateCas (12/11/2026, ideas-lab 12): two drafts trashed at once kept only one line; now added on the list as it is
       await stateCas(url, h, DRAFTS_TRASHED_KEY, (raw) => ({ value: JSON.stringify([line].concat(draftsArr(raw)).slice(0, 100)) }), () => tmo(SB_MS)).catch(() => null);
-      return jsonResp({ ok: true, file: OD_DRAFT_TRASH + '/' + name, exact: !!c.exact, note: 'the flow moves it to Deleted Items within about 5 minutes (the OneDrive trigger); check Drafts after' }, 200, {});
+      return jsonResp({ ok: true, requested: true, file: OD_DRAFT_TRASH + '/' + name, exact: !!c.exact, note: 'requested: the flow moves it to Deleted Items within about 5 minutes (the OneDrive trigger); the server checks Drafts after ' + DRAFT_TRASH_CONFIRM_MIN + ' minutes and alerts Michael if it is still there' }, 200, {});
     }
     if (body.op === 'mail_forward') {
       // no "approved" field: like mail_draft it only makes a draft, and Michael sends it himself from Outlook (lesson 169: an
@@ -7098,11 +7118,11 @@ async function routineDbHandle(context) {
       }
       for (const c of reps) {
         const tn = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
-        try { await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, tn, c.file, 'text/plain'); trashed.push(Object.assign({ subject: c.subject, file: tn }, c.made ? { made: c.made, auto: true } : {})); } catch (e) { trashed.push({ subject: c.subject, error: 'write' }); if (c.auto) autoLeft++; }
+        try { await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, tn, c.file, 'text/plain'); trashed.push(Object.assign({ subject: c.subject, file: tn, id: c.id }, c.made ? { made: c.made, auto: true } : {})); } catch (e) { trashed.push({ subject: c.subject, error: 'write' }); if (c.auto) autoLeft++; }
       }
       if (trashed.length) {
         const now = new Date().toISOString();
-        const add = trashed.filter((x) => x.file || x.gone).map((x) => Object.assign({ at: now, subject: x.subject, agent: body.agent, why: (x.gone ? 'no longer a draft, ' : '') + 'replaced by ' + String(body.subject || '').slice(0, 120) }, x.file ? { file: x.file } : {}, x.made ? { made: x.made } : {}));
+        const add = trashed.filter((x) => x.file || x.gone).map((x) => Object.assign({ at: now, subject: x.subject, agent: body.agent, why: (x.gone ? 'no longer a draft, ' : '') + 'replaced by ' + String(body.subject || '').slice(0, 120) }, x.file ? { file: x.file } : {}, x.id ? { id: x.id } : {}, x.made ? { made: x.made } : {}));
         await stateCas(url, h, DRAFTS_TRASHED_KEY, (raw) => ({ value: JSON.stringify(add.concat(draftsArr(raw)).slice(0, 100)) }), () => tmo(SB_MS)).catch(() => null);
       }
       if (autoLeft) await sendFailLine(env, 'draft-left');

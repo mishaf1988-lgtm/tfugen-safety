@@ -117,3 +117,84 @@ export async function draftLateStep(env, nowMs, deps) {
   }
   return { read: plan.read.length, ok: dec.ok.length, late: dec.late.length, back: dec.back.length, alerted: okL, backSent: okB, stale: plan.stale.length, ...(writeErr ? { writeError: writeErr } : {}) };
 }
+
+// Draft trash confirmation (18/12/2026; two requests of 16/12/2026 were recorded in drafts_trashed as done, flow 8 skipped
+// them in silence because a reply draft's subject in Outlook is not the stored one, and nobody was told). A draft_trash line with
+// a request file and an id is "requested"; DRAFT_TRASH_CONFIRM_MIN later the watch asks the mailbox for that id: 404 or no
+// longer a draft = checked 'gone' (done); still a draft = ONE WhatsApp to Michael and checked 'left' (routine-db draftTrashAgain
+// then lets the assistant ask again). Another answer = unknown, read again next tick. Lines with no id (before 18/12/2026) are
+// not read. Quiet at night and on the weekend, like draftLateStep.
+export const DRAFT_TRASH_CONFIRM_MIN = 15, DRAFT_TRASH_CHECK_MS = 3 * 864e5, DRAFT_TRASH_READS = 5, DRAFT_TRASH_TRIES = 3;
+const TRASH_FILE_RE = /^\d{8}T\d{6}-[a-z0-9]{1,8}\.txt$/, MSG_ID_RE = /^[A-Za-z0-9_=+\/-]{40,400}$/;
+// Pure: the requested lines to ask the mailbox about now, the oldest first.
+export function draftTrashCheckPlan(trashed, nowMs) {
+  const age = (t) => nowMs - Date.parse(t.at || '');
+  return parse(trashed).filter((t) => t && !t.checked && TRASH_FILE_RE.test(String(t.file || '')) && MSG_ID_RE.test(String(t.id || '')) && age(t) >= DRAFT_TRASH_CONFIRM_MIN * 60000 && age(t) < DRAFT_TRASH_CHECK_MS)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, DRAFT_TRASH_READS)
+    .map((t) => ({ file: t.file, id: t.id, subject: String(t.subject || ''), at: t.at }));
+}
+// Pure. got = {file: {status, isDraft, folder}}, drafts = the Drafts folder id. gone = sent, deleted, or in another folder (a draft
+// moved to Deleted Items is still isDraft, security review of PR 3642); left = a draft in Drafts; anything else is unknown
+// (also when the Drafts folder id could not be read).
+export function draftTrashCheckDecide(read, got, drafts) {
+  const g = got || {};
+  const st = (r) => g[r.file] || {};
+  const d200 = (r) => st(r).status === 200 && st(r).isDraft === true && !!drafts && typeof st(r).folder === 'string';
+  const gone = read.filter((r) => st(r).status === 404 || (st(r).status === 200 && st(r).isDraft === false) || (d200(r) && st(r).folder !== drafts));
+  const left = read.filter((r) => d200(r) && st(r).folder === drafts);
+  return { gone, left, unknown: read.filter((r) => gone.indexOf(r) < 0 && left.indexOf(r) < 0) };
+}
+// Pure: drafts_trashed with the checked marks. A 'left' is marked only when its alert went out (or was kept), else read again.
+// An unknown answer counts a try; after DRAFT_TRASH_TRIES it is checked 'unknown' and not read again (security review of PR 3642:
+// a 403/500 read every 5 minutes for 3 days); routine-db draftTrashAgain still lets it be asked again.
+export function draftTrashCheckNext(trashed, dec, sentLeft, nowIso) {
+  const gone = new Set(dec.gone.map((r) => r.file)), left = new Set(sentLeft ? dec.left.map((r) => r.file) : []), unk = new Set((dec.unknown || []).map((r) => r.file));
+  return parse(trashed).map((t) => {
+    if (!t || t.checked) return t;
+    if (gone.has(t.file)) return Object.assign({}, t, { checked: 'gone', checked_at: nowIso });
+    if (left.has(t.file)) return Object.assign({}, t, { checked: 'left', checked_at: nowIso });
+    if (unk.has(t.file)) { const n = (Number(t.tries) || 0) + 1; return Object.assign({}, t, { tries: n }, n >= DRAFT_TRASH_TRIES ? { checked: 'unknown', checked_at: nowIso } : {}); }
+    return t;
+  });
+}
+export function draftTrashLeftText(left) {
+  if (!Array.isArray(left) || !left.length) return null;
+  const lines = left.slice(0, 4).map((r) => '- "' + subj(r.subject) + '" (' + IL_HM.format(new Date(r.at)) + ')');
+  if (left.length > 4) lines.push('- \u05d5\u05e2\u05d5\u05d3 ' + (left.length - 4));
+  return (left.length === 1 ? '\u05d8\u05d9\u05d5\u05d8\u05d4 \u05e9\u05d1\u05d9\u05e7\u05e9\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e1\u05dc \u05e2\u05d3\u05d9\u05d9\u05df \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea:' : left.length + ' \u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05e9\u05d1\u05d9\u05e7\u05e9\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e1\u05dc \u05e2\u05d3\u05d9\u05d9\u05df \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea:') + '\n' + lines.join('\n') +
+    '\n\u05d6\u05e8\u05d9\u05de\u05d4 8 (\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05dc\u05de\u05d7\u05d9\u05e7\u05d4) \u05dc\u05d0 \u05d4\u05e2\u05d1\u05d9\u05e8\u05d4 \u05d0\u05d5\u05ea\u05df. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05e0\u05e1\u05d5\u05ea \u05e9\u05d5\u05d1, \u05d0\u05d5 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d0\u05ea \u05d4\u05d6\u05e8\u05d9\u05de\u05d4 \u05d1-Power Automate.';
+}
+// One tick. deps: {alert} (talk.js equipAlert, given by the caller), {accessToken, fetch} in tests.
+export async function draftTrashCheckStep(env, nowMs, deps) {
+  const now = nowMs || Date.now();
+  const d = Object.assign({ accessToken, fetch: (u, i) => fetch(u, i) }, deps || {});
+  if (typeof d.alert !== 'function') return { error: 'no alert' };
+  if (dlQuiet(now, env)) return null;
+  const SB = sbFrom(env);
+  const r = await d.fetch(SB + '/rest/v1/server_state?select=key,value&key=eq.drafts_trashed', { headers: sbH(env), signal: AbortSignal.timeout(15000) });
+  if (!r || !r.ok) return { error: 'read ' + (r && r.status) };
+  const rows = await r.json();
+  const read = draftTrashCheckPlan(((rows || [])[0] || {}).value, now);
+  if (!read.length) return null;
+  const od = await d.accessToken(env);
+  const GH = { Authorization: 'Bearer ' + od.token };
+  const fr = await d.fetch('https://graph.microsoft.com/v1.0/me/mailFolders/drafts?$select=id', { headers: GH, signal: AbortSignal.timeout(15000) }).catch(() => null);
+  const fj = fr && fr.ok ? await fr.json().catch(() => null) : null;
+  const drafts = fj && typeof fj.id === 'string' ? fj.id : '';
+  const got = {};
+  for (const x of read) {
+    const m = await d.fetch('https://graph.microsoft.com/v1.0/me/messages/' + encodeURIComponent(x.id) + '?$select=isDraft,parentFolderId', { headers: GH, signal: AbortSignal.timeout(15000) }).catch(() => null);
+    const j = m && m.ok ? await m.json().catch(() => null) : null;
+    got[x.file] = { status: m ? (m.ok && !j ? 0 : m.status) : 0, isDraft: j ? j.isDraft : undefined, folder: j ? j.parentFolderId : undefined };
+  }
+  const dec = draftTrashCheckDecide(read, got, drafts);
+  let sl = null;
+  if (dec.left.length) sl = await d.alert(env, draftTrashLeftText(dec.left), 'draft-trash-left ' + dec.left.map((x) => x.file).join(' ').slice(0, 120), now, { key: 'draft_trash_left_sent', ms: 30 * 60000 });
+  const okL = !!(sl && sl.ok);
+  let writeErr = null;
+  if (dec.gone.length || okL || dec.unknown.length) {
+    const w = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), 'drafts_trashed', (cur) => ({ value: JSON.stringify(draftTrashCheckNext(cur, dec, okL, new Date(now).toISOString())) })).catch((e) => ({ written: false, error: String((e && e.message) || e).slice(0, 120) }));
+    if (!w || !w.written) writeErr = (w && w.error) || 'write failed';
+  }
+  return { read: read.length, gone: dec.gone.length, left: dec.left.length, unknown: dec.unknown.length, alerted: okL, ...(writeErr ? { writeError: writeErr } : {}) };
+}

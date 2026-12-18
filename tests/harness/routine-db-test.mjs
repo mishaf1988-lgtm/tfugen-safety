@@ -8,7 +8,7 @@ import fs from 'fs';
 import { SITE } from './_build/_shared.mjs';
 import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_MAX, SECOND_GATE_MS, SECOND_GATE_KEY, secondCheckGate, languageGate, incAddRow, incReportedCheck, incReceiptInFolder, thzAddRow, THZ_SRC_FROM, THZ_TRAINING_RE, ilInstant, incFilePrefix, dataGaps, equipDups, equipFolderMatch, EQUIP_FOLDERS_CATS, GAP_INC_DAYS, delRefOf, delAskText, DEL_ASK_KEY, DEL_TABLES, ccittPng, calInviteRefOf, calInviteAskText, calInviteRuns, CAL_INVITE_DATES_MAX, CAL_INVITE_FIELDS, asksApiCredit, triageGate, mentionsQuoteValidity, cardQuery, cardLines, cardBefore, CARD_BEFORE_N, CARD_INV_N, linkRow, autoLinkRow, LINK_RELS, calMoveRefOf, calMoveAskText, calMoveRuns, calMoveManyAskText, CAL_MOVE_MAX, CAL_MOVE_ASK_TEXT_MAX, CAL_MOVE_ASK_KEY, CAL_SERVER_ONLY, CAL_INVITE_ASK_KEY, calInviteCheck, OD_CAL_INVITE, CAL_INVITED_KEY, devEta, TOUR_CLOSE_KEY, tourRefOf, OD_AUTO, OD_AUTO_DIRS, overlapReply, OVERLAP_MS, draftTrashCheck, draftTrashHits, draftDoneId, mailIdSame, OD_DRAFT_DONE, draftThreadGate, draftVsLastOut, draftSubj, draftMadeLine, draftsArr, scrubPii, agentEntry, agentArchive, leftWaits, quotaMode, quotaLive, agentsPause, PAUSE_KEY, PAUSE_MAX_DAYS, QUOTA_KEY, QUOTA_DRY_UNTIL, DRAFTS_TEXT_KEY, DRAFTS_TEXT_MAX, OD_DRAFT_TRASH, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY, draftSentGate, asksOwnerToDelete, asksOwnerToAttach, refusesWithoutFlow, staleRefuses, staleReply, STALE_GAP_MS, asksApprovalNoButtons, devInboxTold, DEV_REF, calMoveCheck, calLogAdd, factsApply, factsFind, FACTS_KEY, nameCheck, nameKnown, hasPassport, incSimilar, incWords, INC_SIM_N, OD_CAL_MOVE, CAL_MOVED_KEY, STATE_READ, odDedupeCheck, odDedupeVerdict, OD_TRIGGER_DIRS, sourceUrl, htmlText, skillPath, SKILL_BASE, onRequest, cleanQuery, keyOk, TABLES, COLUMNS, STATE_WRITE, STAMP_AT, LIVE_NOTE_MAX, DOC_SPECS_MAX, stampAt, AGENT_LOG_MAX, AGENT_LOG_KEEP, trimLog, expiryPatch, clientErrors, EXPIRY_TABLES, FILE_URL_PREFIX, odMoveCheck, odExactUnescape, odInboxMatch, OD_INV_TOP, addYear, odMkdirCheck, OD_MKDIR_DEPTH, skipNameOk, OD_ROOT, OD_INBOX, OD_SKIP, OD_REQ, OD_DRAFT, MAIL_REQ_ID, draftAttach, odPutPdfCheck, odPdfCheck, OD_PUT_MAX, odArchiveCheck, archiveStampName, OD_ARCHIVE_DIR, equipAddRow, EQUIP_FIT, equipFilePrefix, docsAddRow, docsFilePrefix, DOC_STATES, odExpireCheck, OD_VALID_DIR, OD_EXPIRED_DIR, devInboxAdd, devInboxDone, DEV_INBOX_MAX, POSTMAN_TRIGGER, RELAY_FIRE_GAP_S, skipMovedAdd, SKIP_MOVED_DAYS, SKIP_MOVED_MAX, CLAIM_KEY, CLAIM_HOURS, claimApply, claimItem, claimSession, pdfReadCheck, PDF_READ_MAX, waPhoneBody, WA_PHONE_STEPS, ocrTxtCheck, ocrTxtName, taskAddCheck, TASK_ADD_MAX, taskOpenDup, TASK_SOURCES, ocrLines, OD_OCR_DIR, pdfJpegs, pdfDct, ocrOne, pdfCcitt, g4Gray, grayPng, OCR_MODELS, odTrashCheck, OD_LEAD_MARKS, OD_TRASH_EXTRA, OD_TRASH_DIR, OD_REPORTS_DIR, OD_ROOT_BACKUP, odPullCheck, odSwapCheck, OD_DESKTOP, ISO_DRIVE, ISO_SWAP_ROOT, ISO_SWAP_ROOTS, ISO_FLOW_ROOTS, ISO_FLOW_MISSING, isoSwapRequest, isoUpCheck, OD_ISO_SWAP, ISO_SITE_URL, mailGotCheck, mailGotList, MAIL_GOT_MAX } from './_build/routine-db.mjs';
 
-import { sameTopic, autoSupersedeHits, autoSupersedeStep, AUTO_SUP_MS, draftFileCheck } from './_build/routine-db.mjs';
+import { sameTopic, autoSupersedeHits, autoSupersedeStep, AUTO_SUP_MS, draftFileCheck, draftTrashAgain } from './_build/routine-db.mjs';
 import { smallApproval, pdfAgainGate } from './_build/routine-db.mjs';
 import { incPDone, incActionOf, incPDoneWrite } from './_build/routine-db.mjs';
 import { draftStatusCheck, draftStatusPick, draftStatusRow, DRAFT_STATUS_MAX } from './_build/routine-db.mjs';
@@ -2368,7 +2368,7 @@ const callIn = async (body) => {
       // draft_trash by the request file (09/12/2026: five drafts refused as "id does not match" even after mailIdSame)
       const FA = '20261209-0123456789abcdef.txt', why = 'Michael sent the final mail';
       check('draftFileCheck: a request file name, an agent and a why; anything else refused', draftFileCheck({ agent: 'dev', why, file: FA }).file === FA && !!draftFileCheck({ agent: 'dev', why, file: '../x.txt' }).error && !!draftFileCheck({ agent: 'dev', why: 'x', file: FA }).error && !!draftFileCheck({ agent: 'BAD', why, file: FA }).error);
-      const runF = async (body, msgStatus, lastMod) => {
+      const runF = async (body, msgStatus, lastMod, pre) => {
         puts = [];
         const rep = {}; rep[OD_ROOT + OD_DRAFT_DONE + '/' + FA] = JSON.stringify({ id: ID, subject: S2 });
         graph = async (u, opt = {}) => {
@@ -2380,6 +2380,7 @@ const callIn = async (body) => {
           return k ? new Response(rep[k], { status: 200 }) : new Response('{}', { status: 404 });
         };
         state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S2 }, ago(1), FA)]); delete state[DRAFTS_TRASHED_KEY];
+        if (pre) pre();
         return call(Object.assign({ op: 'draft_trash', agent: 'dev', why, file: FA }, body));
       };
       let xf = await runF({}, 200);
@@ -2393,6 +2394,20 @@ const callIn = async (body) => {
       check('...already sent (404): ok gone, nothing written to the trash folder', xf.json.ok && xf.json.gone === true && !puts.some((p) => p.url.indexOf(OD_DRAFT_TRASH) >= 0), xf.json);
       xf = await runF({}, 200, '2026-12-09T10:30:00Z');
       check('...Michael edited it: not moved', !xf.json.ok && /edited/.test(xf.json.error) && !puts.length, xf.json);
+      // 18/12/2026: two reply drafts of 16/12/2026 recorded as moved, flow 8 skipped them (the Outlook subject is the thread's), and a retry was refused
+      const mR = draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S2, reply_to: 'X' }, ago(1), 'a.txt');
+      check('autoSupersedeStep: a reply draft = the subject the mailbox has for the reported id (Outlook keeps the thread subject; flow 8 compares it)', JSON.stringify(autoSupersedeStep(mR, idsA, 200, { isDraft: true, subject: 'RE: thread', createdDateTime: cr, lastModifiedDateTime: '2026-12-09T10:00:20Z' })) === JSON.stringify({ act: 'move', id: ID, subject: 'RE: thread' }));
+      check('autoSupersedeStep: a reply draft with no readable subject, or a 403, = left (an alert), never the stored subject', autoSupersedeStep(mR, idsA, 200, { isDraft: true, createdDateTime: cr, lastModifiedDateTime: cr }).act === 'left' && autoSupersedeStep(mR, idsA, 403, null).act === 'left');
+      const tNow = Date.now(), tAgo = (m) => new Date(tNow - m * 60000).toISOString();
+      check('draftTrashAgain: nothing before = go on; a line with no request file or checked gone = done (refused)', draftTrashAgain([], FA, tNow) === null && /already moved/.test(draftTrashAgain([{ made: FA, at: tAgo(60) }], FA, tNow)) && /already moved/.test(draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(60), checked: 'gone' }], FA, tNow)));
+      check('draftTrashAgain: a request under 15 minutes waits; older, or checked left, may be asked again (requested is not done)', /requested at/.test(draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(5) }], FA, tNow)) && draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(20) }], FA, tNow) === null && draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(20), checked: 'left' }], FA, tNow) === null && draftTrashAgain([{ made: 'other.txt', at: tAgo(1) }], FA, tNow) === null);
+      xf = await runF({}, 200, null, () => { state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S2, reply_to: 'X' }, ago(1), FA)]); state[DRAFTS_TRASHED_KEY] = JSON.stringify([{ at: tAgo(60), subject: S2, file: '20261216T122037-k7sbgo.txt', made: FA, agent: 'dev', why }]); });
+      const tr = puts.filter((p) => p.url.indexOf(OD_DRAFT_TRASH) >= 0), trLines = draftsArr(state[DRAFTS_TRASHED_KEY]);
+      check('draft_trash {file} again after a request an hour old that flow 8 skipped: a new request with the mailbox subject of the reply, marked retry, with the id for the watch', xf.json.ok && xf.json.requested && xf.json.retry === true && tr.length === 1 && JSON.parse(tr[0].body).subject === 'other' && JSON.parse(tr[0].body).id === ID && xf.json.subject === S2 && trLines[0].retry === true && trLines[0].id === ID, { j: xf.json, tr, trLines });
+      xf = await runF({}, 200, null, () => { state[DRAFTS_TRASHED_KEY] = JSON.stringify([{ at: tAgo(3), subject: S2, file: 'r.txt', made: FA, agent: 'dev', why }]); });
+      check('...a request 3 minutes old: 400 "requested at", nothing written', xf.status === 400 && /requested at/.test(xf.json.error) && !puts.length, xf.json);
+      xf = await runF({}, 200, null, () => { state[DRAFTS_TRASHED_KEY] = JSON.stringify([{ at: tAgo(60), subject: S2, made: FA, agent: 'dev', why: 'no longer a draft' }]); });
+      check('...already confirmed gone: 400 "already moved", nothing written', xf.status === 400 && /already moved/.test(xf.json.error) && !puts.length, xf.json);
     }
     delete state[DRAFTS_MADE_KEY]; delete state[DRAFTS_TRASHED_KEY]; delete state[DRAFTS_TEXT_KEY];
   }
