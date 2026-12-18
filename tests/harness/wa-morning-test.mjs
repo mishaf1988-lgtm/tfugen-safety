@@ -340,10 +340,60 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     const lc = long18(true);
     const cut = lc.lastIndexOf(' | בקשות פיתוח');
     check('cut: compact is within ' + MAX_CHARS + ', and the part before the dev line ends on a mark or "...", not mid-word', lc.length <= MAX_CHARS && cut > 0 && /(\.\.\.|[.!?])$/.test(lc.slice(0, cut)), lc.slice(Math.max(0, cut - 60), cut));
-    check('cutText: short text unchanged; a cut ends on a sentence; no sentence = a whole word with "..."', cutText('abc', 10) === 'abc' && cutText('aaaa bbbb. cccc dddd eeee ffff', 18) === 'aaaa bbbb.' && cutText('aaaa bbbb cccc dddd eeee ffff', 20) === 'aaaa bbbb cccc...', [cutText('aaaa bbbb. cccc dddd eeee ffff', 18), cutText('aaaa bbbb cccc dddd eeee ffff', 20)]);
+    check('cutText: short text unchanged; a cut ends on a sentence (with "..." since 18/12/2026); no sentence = a whole word with "..."', cutText('abc', 10) === 'abc' && cutText('aaaa bbbb. cccc dddd eeee ffff', 18) === 'aaaa bbbb...' && cutText('aaaa bbbb cccc dddd eeee ffff', 20) === 'aaaa bbbb cccc...', [cutText('aaaa bbbb. cccc dddd eeee ffff', 18), cutText('aaaa bbbb cccc dddd eeee ffff', 20)]);
     // (d) the action-count line: short, one person, tells him what to type
     const act = buildBrief([], [], T18, false, [], null, null, null, false, [], [], [], null, [], [], { n: 3 });
     check('action line: "פעולות כתיבה אתמול: 3." and "כתוב"; no "של העוזר והסוכנים", no "כתבו"', /פעולות כתיבה אתמול: 3\. לפירוט כתוב "יומן"\./.test(act) && !/העוזר והסוכנים|כתבו/.test(act), act);
+  }
+
+  // 18/12/2026 (two blind reviews of PR 3635, both ran the code): a cut that dropped an urgent line with no sign, notes before
+  // the expiries, a note of only an emoji dropped, "wa-core" in English
+  {
+    const T = '2026-12-18';
+    const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+    const first = Array.from({ length: 70 }, (_, i) => 'שורה' + (i % 10)).join(' ').slice(0, 420);
+    const crane = cutText(first + '\n- עגורן 3 פג תוקף תסקיר 10/12/2026', 429);
+    check('cut: a line that does not fit is never dropped silently: the result ends with "..." and is within n (the crane case)', crane.length <= 429 && /\.\.\.$/.test(crane), crane.slice(-40));
+    check('cut: the crane line fits = it is kept whole', cutText(first + '\n- עגורן 3 פג תוקף תסקיר', 500).includes('עגורן 3'));
+    check('cut: never longer than n, also for n under 4', [0, 1, 2, 3, 4, 5, 9].every((n) => cutText('abcdefghij klmnop', n).length <= n) && cutText('abcdef', 2) === '..' && cutText('abcdef', 0) === '', [0, 1, 2, 3, 4, 5].map((n) => cutText('abcdefghij', n)));
+    const abbr = cutText('הוזמנה בדיקה לעגורן מס. 4471 של הספק אצלנו במפעל היום בבוקר', 40);
+    check('cut: "מס." is not a sentence end (the number stays)', abbr.includes('4471') && /\.\.\.$/.test(abbr), abbr);
+    const dte = cutText('הבדיקה נקבעה ל-19.12. אצל הספק בחיפה ואחריה נשלח את הדוח למשרד', 45);
+    check('cut: "19.12." is not a sentence end', /\.\.\.$/.test(dte) && dte.length > 25 && dte.includes('אצל'), dte);
+    check('cut: an early sentence end is not taken when it drops more than half', cutText('אב. ' + 'מילה '.repeat(30), 50).length > 25, cutText('אב. ' + 'מילה '.repeat(30), 50));
+    const em = cutText('x'.repeat(16) + '😀😀😀😀', 20), wn = cutText('x'.repeat(17) + '⚠️yyyy', 21), zw = cutText('x'.repeat(16) + '👷‍♂️zz', 21);
+    check('cut: an emoji on the cut line is never split (surrogate pair, variation selector, joiner)', !lone.test(em) && !/\u26a0(?!\ufe0f)/.test(wn) && !/\u200d\.\.\.$|[\u200d\ufe0f]$/.test(zw.replace(/\.\.\.$/, '')) && !lone.test(zw) && [em, wn, zw].every((x) => /\.\.\.$/.test(x)), [em, wn, zw]);
+    const url = 'https://example.com/reports/' + 'a'.repeat(100);
+    const lk = cutText('מילה '.repeat(9) + url, 80);
+    check('cut: a long link crossing the cut keeps its head with "...", it is not thrown away', lk.includes('https://example.com/') && lk.length <= 80 && /\.\.\.$/.test(lk), lk);
+    check('cut: a link that ends before the cut stays whole', cutText('ראה https://x.co/a ' + 'מילה '.repeat(30), 60).includes('https://x.co/a'));
+    // the urgent answer, the full update and the compact one: the safety items stay, the notes give way
+    const items = [{ n: 'עגורן 3 תסקיר', e: '2026-12-10' }, { n: 'גלאי אמוניה חדר מכונות', e: '2026-12-12' }, { n: 'מטף 4471', e: '2026-12-20' }];
+    const disq = [{ n: 'סל הרמה 1.3', s: 'פסול' }];
+    const notes3 = [1, 2, 3].map((i) => ({ agent: 'routine-coa', text: ('פתק ' + i + ' ').repeat(28).slice(0, 140) }));
+    const keep = (x) => items.every((it) => x.includes(it.n)) && x.includes('סל הרמה 1.3') && x.includes('בודק התוקף');
+    for (const [label, compact, dev] of [['full, no closing count', false, null], ['full, with the closing count', false, 7], ['compact, no closing count', true, null], ['compact, with the closing count', true, 7]]) {
+      const b = buildBrief(items, ['routine-validity'], T, compact, notes3, null, dev, null, false, [], disq);
+      check('order (' + label + '): 3 notes of 140 chars do not push out the expiries, the disqualified item or the failed agent; within ' + MAX_CHARS, b.length <= MAX_CHARS && keep(b) && b.indexOf('עגורן 3') < b.indexOf('מהעובדים') && b.indexOf('בודק התוקף') < b.indexOf('מהעובדים') && (dev === null || b.endsWith('אתמול: 7.')), b);
+    }
+    const many = Array.from({ length: 6 }, (_, i) => ({ agent: 'routine-coa', text: ('הערה ' + i + ' ').repeat(40).slice(0, 150) }));
+    const bm = buildBrief(items, ['routine-validity'], T, false, many, null, 7, null, false, [], disq);
+    check('order: notes that do not fit are counted ("ועוד N"), never dropped silently', bm.length <= MAX_CHARS && keep(bm) && /ועוד \d/.test(bm.slice(bm.indexOf('מהעובדים'))), bm);
+    const longFail = Array.from({ length: 5 }, (_, i) => 'agent-' + i + '-' + 'z'.repeat(150));
+    const urg = buildBrief(items, longFail, T, false, [], null, null, null, true, [{ n: 'במה 2', d: '2026-12-15' }], disq);
+    check('urgent ("מה דחוף"): over ' + MAX_CHARS + ' it ends with "..." and keeps the expiries and the disqualified item', urg.length <= MAX_CHARS && /^מה דחוף:\n/.test(urg) && /\.\.\.$/.test(urg) && items.every((it) => urg.includes(it.n)) && urg.includes('סל הרמה 1.3'), urg.slice(-80));
+    const fl = buildBrief(items, longFail, T, false, [], null, 7, null, false, [], disq);
+    const flBody = fl.slice(0, fl.indexOf('\nמה מחכה לך'));
+    check('full: when the safety lines alone are over, the body ends with "..." and the closing lines stay', fl.length <= MAX_CHARS && /\.\.\.$/.test(flBody) && fl.endsWith('אתמול: 7.') && items.every((it) => fl.includes(it.n)) && fl.includes('סל הרמה 1.3'), fl.slice(-120));
+    const cp = buildBrief(items, longFail, T, true, [], null, 7, null, false, [], disq);
+    const cpBody = cp.slice(0, cp.lastIndexOf(' | '));
+    check('compact: when the safety lines alone are over, the part before the count ends with "..."', cp.length <= MAX_CHARS && /\.\.\.$/.test(cpBody) && /אתמול: 7\.$/.test(cp), cp.slice(-120));
+    const cp0 = buildBrief(items, longFail, T, true, [], null, null, null, false, [], disq);
+    check('compact without the count: within ' + MAX_CHARS + ' and ends with "..."', cp0.length <= MAX_CHARS && /\.\.\.$/.test(cp0), cp0.slice(-60));
+    check('hasWord: a note of only a sign stays (warning, check mark, thumbs up, "?", "!")', ['⚠️', '✅', '👍', '?', '!'].every(hasWord) && !hasWord('...') && !hasWord(' - '));
+    check('workers heading: a note of only "⚠️" is printed', /מהעובדים:\n- .*⚠️/.test(buildBrief(items, [], T, false, [{ agent: 'routine-coa', text: '⚠️' }])));
+    const wc = buildBrief(items, ['wa-core'], T, true, [{ agent: 'routine-wa-core', text: 'בדיקה' }]) + buildBrief(items, ['wa-core'], T, false);
+    check('agent names: "wa-core" reads as the assistant, no English name in the update', !/wa-core|routine-/.test(wc) && agentName('wa-core') === agentName('routine-wa-assistant'), wc);
   }
 
   // 25/10/2026: the guard for a dev request Michael never heard about
