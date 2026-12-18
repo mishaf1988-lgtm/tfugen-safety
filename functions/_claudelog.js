@@ -240,8 +240,8 @@ export function logDay(raw, dayIso) {
 // The morning line: how many writes yesterday, and the word that brings the list. Nothing written = no line.
 export function logBriefLine(d) {
   if (!d || !Number.isInteger(d.n) || d.n < 1) return '';
-  return '\u05e4\u05e2\u05d5\u05dc\u05d5\u05ea \u05db\u05ea\u05d9\u05d1\u05d4 \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8 \u05d5\u05d4\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05d0\u05ea\u05de\u05d5\u05dc: ' + (d.partial ? '\u05dc\u05e4\u05d7\u05d5\u05ea ' : '') + d.n
-    + '. \u05dc\u05e4\u05d9\u05e8\u05d5\u05d8 \u05db\u05ea\u05d1\u05d5 "\u05d9\u05d5\u05de\u05df".';
+  return '\u05e4\u05e2\u05d5\u05dc\u05d5\u05ea \u05db\u05ea\u05d9\u05d1\u05d4 \u05d0\u05ea\u05de\u05d5\u05dc: ' + (d.partial ? '\u05dc\u05e4\u05d7\u05d5\u05ea ' : '') + d.n
+    + '. \u05dc\u05e4\u05d9\u05e8\u05d5\u05d8 \u05db\u05ea\u05d5\u05d1 "\u05d9\u05d5\u05de\u05df".';
 }
 // The numbered list the assistant sends for the word "log": time, who, what, details, outcome.
 export function logList(rows, max) {

@@ -66,6 +66,19 @@ export const clip = (s, n) => {
 // and the list gets one "." unless it already ends with "...". Pure.
 export const unDot = (s) => (/\.\.\.$/.test(s) ? s : String(s).replace(/[.;\s]+$/, ''));
 export const listEnd = (arr) => { const j = arr.map(unDot).join('; '); return /\.\.\.$/.test(j) ? j : j + '.'; };
+// 18/12/2026 (research on the assistant's messages, Michael: "do it"): a note that cleaning left with no letter or digit would
+// print the "from the workers" heading over an empty line; and the hard cut to MAX_CHARS stopped mid-sentence. Pure.
+export const hasWord = (t) => /[\p{L}\p{N}]/u.test(String(t || ''));
+export const cutText = (t, n) => {
+  t = String(t == null ? '' : t);
+  if (t.length <= n) return t;
+  const h = t.slice(0, n + 1); let end = -1;
+  h.replace(/[.!?](?=\s|$)|\n| \| /g, (m, i) => { if (i < n) end = i + (m === '\n' || m === ' | ' ? 0 : 1); return m; });
+  if (end >= n * 0.5) return t.slice(0, end).replace(/[\s|]+$/, '');
+  let c = t.slice(0, n - 3); const sp = c.lastIndexOf(' ');
+  if (sp > n * 0.5) c = c.slice(0, sp);
+  return c.replace(/[\s,;:.\-|]+$/, '') + '...';
+};
 // The parts of the compact update are set apart by " | " (one line in the template, 20/10/2026).
 export const SEP = ' | ';
 // Agent names in agent_log are technical (routine-*); the update shows the office name.
@@ -200,7 +213,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   const wx = weatherLine(weather, today);
   failed = failed.map(agentName);
   // A worker's note goes out as written, so an internal id is cut out here (21/10/2026, hasInternalId).
-  notes = notesOpen(notes).map((x) => ({ agent: x.agent, text: stripPrRefs(stripInternalIds(x.text)) })).filter((x) => x.text).slice(0, 3);
+  notes = notesOpen(notes).map((x) => ({ agent: x.agent, text: stripPrRefs(stripInternalIds(x.text)) })).filter((x) => hasWord(clip(x.text, 160))).slice(0, 3);
   // compact (20/10/2026, Michael's screenshot): outside the 24 hour window the template carries one
   // line between its own "update from the assistant:" and "to answer, write here", so no heading, no
   // closing line, and items joined by "; " instead of new lines that would turn into " | ".
@@ -225,7 +238,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
     if (staleL) parts.push(staleL);
     if (wx && parts.length === 1) parts.push('\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.');
     const body = parts.length ? parts.join(SEP) : '\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.';
-    return dev ? body.slice(0, MAX_CHARS - dev.length - SEP.length) + SEP + dev : body.slice(0, MAX_CHARS);
+    return dev ? cutText(body, MAX_CHARS - dev.length - SEP.length) + SEP + dev : cutText(body, MAX_CHARS);
   }
   const lines = [];
   if (wx) lines.push(wx);
@@ -245,14 +258,14 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   if (quietLine) lines.push(quietLine);
   if (staleL) lines.push(staleL);
   if (urgent && !lines.length) return '\u05d0\u05d9\u05df \u05e2\u05db\u05e9\u05d9\u05d5 \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05d3\u05d7\u05d5\u05e3.';
-  if (urgent) return ['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3:'].concat(lines).join('\n').slice(0, MAX_CHARS);
+  if (urgent) return cutText(['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3:'].concat(lines).join('\n'), MAX_CHARS);
   if (!lines.length) return '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1, \u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.' + (dev ? '\n' + dev : '');
   const head = '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1. \u05e2\u05d3\u05db\u05d5\u05df ' + dmy(today) + ':';
-  const tail = '\u05de\u05d4 \u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d1\u05de\u05e9\u05e8\u05d3: \u05db\u05ea\u05d1\u05d5 \u05dc\u05d9 "\u05de\u05d4 \u05d4\u05de\u05e6\u05d1?".';
+  const tail = '\u05de\u05d4 \u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d1\u05de\u05e9\u05e8\u05d3: \u05db\u05ea\u05d5\u05d1 \u05dc\u05d9 "\u05de\u05d4 \u05d4\u05de\u05e6\u05d1?".';
   const end = dev ? [tail, dev] : [tail];
   let text = [head].concat(lines, end).join('\n');
   while (text.length > MAX_CHARS && lines.length > 1) { lines.pop(); text = [head].concat(lines, end).join('\n'); }
-  return text.slice(0, MAX_CHARS);
+  return cutText(text, MAX_CHARS);
 }
 
 async function sb(env, path, init) {

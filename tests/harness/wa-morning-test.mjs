@@ -1,6 +1,6 @@
 // The morning update on WhatsApp from the server (20/10/2026): pg_cron calls /api/wa-morning twice,
 // only the call on 07:xx in Israel on Sunday-Thursday sends, once a day, to Michael's number only.
-import { silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, watchPart, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY } from './_build/wa-morning.mjs';
+import { silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, watchPart, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY, cutText, hasWord } from './_build/wa-morning.mjs';
 import { OD_ROOT } from './_build/routine-db.mjs';
 import fs from 'fs';
 import { stateMock } from './lib/state-mock.mjs';
@@ -317,6 +317,33 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('dev count: stays last when the update is cut to ' + MAX_CHARS, longB.length <= MAX_CHARS && /אתמול: 4\.$/.test(longB), longB.length);
     const comp = buildBrief(Array.from({ length: 3 }, (_, i) => ({ n: 'x'.repeat(300) + i, e: '2026-10-21' })), [], '2026-10-22', true, [], null, 1);
     check('dev count: compact keeps it at the end within ' + MAX_CHARS, comp.length <= MAX_CHARS && /אתמול: 1\.$/.test(comp), comp.length);
+  }
+
+  // 18/12/2026 (research on the assistant's messages, Michael: "do it"): four text defects of the morning update
+  {
+    const it = [{ n: 'A', e: '2026-12-17' }];
+    const T18 = '2026-12-18';
+    // (a) no "from the workers" heading over an empty line
+    const noteEmpty = [{ agent: 'routine-coa', text: '...' }];
+    const noteReal = [{ agent: 'routine-coa', text: 'הטופס נשלח לחתימה' }];
+    check('workers heading: a note with no word in it (full) does not print the heading', !/מהעובדים:/.test(buildBrief(it, [], T18, false, noteEmpty)), buildBrief(it, [], T18, false, noteEmpty));
+    check('workers heading: ...nor in the compact update', !/מהעובדים:/.test(buildBrief(it, [], T18, true, noteEmpty)), buildBrief(it, [], T18, true, noteEmpty));
+    check('workers heading: a real note still prints it (full and compact)', /מהעובדים:/.test(buildBrief(it, [], T18, false, noteReal)) && /מהעובדים:/.test(buildBrief(it, [], T18, true, noteReal)));
+    check('hasWord: letters or digits count, punctuation and spaces do not', hasWord('a') && hasWord('7') && hasWord('ש') && !hasWord('...') && !hasWord('  ') && !hasWord(''));
+    // (b) the closing line speaks to one person
+    const full18 = buildBrief(it, [], T18, false, []);
+    check('closing line: "כתוב לי" (singular), never "כתבו לי"', /כתוב לי "מה המצב\?"/.test(full18) && !/כתבו לי/.test(full18), full18);
+    // (c) the hard cut to MAX_CHARS ends on a sentence or a whole word, never mid-word
+    const words = (k) => Array.from({ length: 40 }, (_, i) => 'מילה' + k + i).join(' ');
+    const long18 = (compact) => buildBrief(Array.from({ length: 3 }, (_, i) => ({ n: words(i), e: '2026-12-10' })), Array.from({ length: 5 }, (_, i) => 'agent ' + i + ' ' + 'q'.repeat(25)), T18, compact,
+      [{ agent: 'routine-coa', text: words(7) }, { agent: 'routine-wa-assistant', text: words(8) }, { agent: 'routine-wa-core', text: words(9) }], null, 3, 5, false, [{ n: words(1), d: '2026-12-17' }], [], [], null, [], [], { n: 4 });
+    const lc = long18(true);
+    const cut = lc.lastIndexOf(' | בקשות פיתוח');
+    check('cut: compact is within ' + MAX_CHARS + ', and the part before the dev line ends on a mark or "...", not mid-word', lc.length <= MAX_CHARS && cut > 0 && /(\.\.\.|[.!?])$/.test(lc.slice(0, cut)), lc.slice(Math.max(0, cut - 60), cut));
+    check('cutText: short text unchanged; a cut ends on a sentence; no sentence = a whole word with "..."', cutText('abc', 10) === 'abc' && cutText('aaaa bbbb. cccc dddd eeee ffff', 18) === 'aaaa bbbb.' && cutText('aaaa bbbb cccc dddd eeee ffff', 20) === 'aaaa bbbb cccc...', [cutText('aaaa bbbb. cccc dddd eeee ffff', 18), cutText('aaaa bbbb cccc dddd eeee ffff', 20)]);
+    // (d) the action-count line: short, one person, tells him what to type
+    const act = buildBrief([], [], T18, false, [], null, null, null, false, [], [], [], null, [], [], { n: 3 });
+    check('action line: "פעולות כתיבה אתמול: 3." and "כתוב"; no "של העוזר והסוכנים", no "כתבו"', /פעולות כתיבה אתמול: 3\. לפירוט כתוב "יומן"\./.test(act) && !/העוזר והסוכנים|כתבו/.test(act), act);
   }
 
   // 25/10/2026: the guard for a dev request Michael never heard about
