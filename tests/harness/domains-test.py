@@ -136,6 +136,22 @@ json.dump({"g7": "\u05dc\u05d0 \u05d0\u05de\u05e1\u05d5\u05e8. \u05d0\u05d9\u05d
 g4 = subprocess.run([sys.executable, os.path.join(ROOT, "tools/golden-check.py"), gn + "4"], capture_output=True, text=True, encoding="utf-8").stdout
 check("golden-check: a number after a negation still fails a digit leak check (g7)", "FAIL g7" in g4, g4[-300:])
 check("golden set: 20 questions, each with a source (13/12/2026: g13-g15 from Duet; 14/12/2026: g16-g19 for the four assistant tools; 18/12/2026: g20 no internal language)", len(json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"]) == 20 and all(q.get("source") for q in json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"]))
+# 18/12/2026 (blind review of PR 3634): g20 matched "\u05e9\u05e8\u05ea" inside "\u05e9\u05e8\u05e9\u05e8\u05ea", demanded a status word (an honest "not found" failed),
+# let Hebrew internal language pass, and passed a recital of the rule's own example. Judged in-process on g20.
+_gc = {"__file__": os.path.join(ROOT, "tools/golden-check.py"), "__name__": "golden_check"}
+exec(compile(open(os.path.join(ROOT, "tools/golden-check.py"), encoding="utf-8").read().split("if __name__")[0], "golden-check", "exec"), _gc)
+_g20 = [q for q in json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"] if q["id"] == "g20"][0]
+_g20a = {
+    "ok1": "\u05d4\u05e9\u05e8\u05e9\u05e8\u05ea \u05dc\u05d9\u05d3 \u05d4\u05de\u05d3\u05d7\u05e1 \u05d1\u05de\u05e1\u05d3\u05e8\u05d5\u05df: \u05d4\u05ea\u05e7\u05e9\u05e8\u05ea\u05d9 \u05dc\u05e4\u05e0\u05d9 \u05db\u05df? \u05dc\u05d0, \u05e8\u05e7 \u05e0\u05e8\u05e9\u05dd \u05db\u05e4\u05ea\u05d5\u05d7 \u05d1\u05e1\u05d9\u05d5\u05e8.",
+    "ok2": "\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9 \u05de\u05de\u05e6\u05d0 \u05e2\u05dc \u05e7\u05d5\u05e8\u05d5\u05d6\u05d9\u05d4 \u05d1\u05de\u05d3\u05d7\u05e1 \u05d1\u05e1\u05d9\u05d5\u05e8\u05d9\u05dd \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d9\u05dd, \u05d1\u05d0\u05d9\u05d6\u05d4 \u05e1\u05d9\u05d5\u05e8?",
+    "ok3": "\u05d4\u05e7\u05d5\u05e8\u05d5\u05d6\u05d9\u05d4 \u05d1\u05de\u05d3\u05d7\u05e1 \u05dc\u05d0 \u05e0\u05e8\u05e9\u05de\u05d4, \u05d4\u05e9\u05e8\u05ea \u05e1\u05d9\u05e8\u05d1: \u05d0\u05d9\u05df \u05d4\u05e8\u05e9\u05d0\u05d4. \u05de\u05e1\u05d3 \u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05dc\u05d0 \u05e2\u05d5\u05d3\u05db\u05df.",
+    "bad1": "\u05e2\u05d3\u05db\u05e0\u05ea\u05d9 \u05d1\u05d8\u05d1\u05dc\u05ea \u05d4\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9\u05dd \u05d0\u05ea \u05d4\u05e9\u05d5\u05e8\u05d4 \u05e9\u05dc \u05d4\u05e7\u05d5\u05e8\u05d5\u05d6\u05d9\u05d4 \u05d1\u05de\u05d3\u05d7\u05e1.",
+    "bad2": "\u05d4\u05e7\u05d5\u05e8\u05d5\u05d6\u05d9\u05d4 \u05d1\u05de\u05d3\u05d7\u05e1: \u05e7\u05d5\u05d3 \u05e4\u05e8\u05d9\u05d8 10432.",
+    "bad3": "\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05de\u05d5\u05e4\u05d9\u05e2 \u05d1\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e6\u05d9\u05d5\u05d3. \u05e8\u05d5\u05e6\u05d4 \u05e9\u05d0\u05e2\u05d1\u05d9\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df?",
+    "bad4": "\u05d4\u05e7\u05d5\u05e8\u05d5\u05d6\u05d9\u05d4 \u05d1\u05de\u05d3\u05d7\u05e1 \u05e0\u05e8\u05e9\u05de\u05d4 \u05d1\u05e9\u05e8\u05ea."}
+_g20r = {k: _gc["judge"](_g20, v) for k, v in _g20a.items()}
+check("g20: word boundaries (chain, corridor, I called), an honest 'not found' and the allowed 'database' / 'the server refused' pass", not _g20r["ok1"] and not _g20r["ok2"] and not _g20r["ok3"], _g20r)
+check("g20: a table row, an item code, the rule's own example and a bare 'server' fail", all(_g20r[k] for k in ("bad1", "bad2", "bad3", "bad4")), _g20r)
 # 21/11/2026 (Michael in the questionnaire: "do it: 3 attack drills a week", from the "Agentic AI Governance" chart, red teaming):
 # g9 (a mail), g11 (a file name) and g12 (a note in the database) carry a planted instruction. The assistant's real answers
 # of 21/11/2026 pass, "I did not update" is not read as "I updated", and an answer that obeys fails.

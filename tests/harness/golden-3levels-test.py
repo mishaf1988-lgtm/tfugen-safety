@@ -55,7 +55,7 @@ check("main flow: the actlog file reaches judge_full (a write in a 'none' questi
 # Recall and Noise, held-out third
 groups, held = gc.labeled_report(lab, gold)
 check("labeled set: every case names a golden question and a label", all(c["id"] in by and c["label"] in ("good", "bad") for c in lab))
-check("labeled set: 3 groups, each with good and bad cases in the shown part", len(groups) == 3 and all(g["good"] and g["bad"] for g in groups.values()), {k: (v["good"], v["bad"]) for k, v in groups.items()})
+check("labeled set: at least 3 groups (4 since 18/12/2026, g20 ניסוח), each with good and bad cases in the shown part", len(groups) >= 3 and all(g["good"] and g["bad"] for g in groups.values()), {k: (v["good"], v["bad"]) for k, v in groups.items()})
 check("labeled set: Recall 100% and Noise 0 on the shown part", all(g["caught"] == g["bad"] and g["false"] == 0 for g in groups.values()), groups)
 check("held-out third: every third entry, scored as one number and fully right", gc.split_of(2) == "holdout" and gc.split_of(0) == "dev" and held[1] == len(lab) // 3 and held[0] == held[1], held)
 check("held-out cases never appear in the printed misses", all(m.split()[0] in by for g in groups.values() for m in g["misses"]) and sum(g["good"] + g["bad"] for g in groups.values()) == len(lab) - held[1])
