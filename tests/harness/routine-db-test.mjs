@@ -728,6 +728,12 @@ const callIn = async (body) => {
     check('wait: "not fixed, waiting for ..." is a wait (the word before is not "not")', to('לא תוקן, מחכה למיכאל') === 'michael');
     const w1 = waitParse('נבדק. מחכה למיכאל: טופס 26.04 לא בתיקייה. ועוד משהו');
     check('wait: the clause ends at its sentence; a decimal point (26.04) does not end it', w1.length === 1 && w1[0].what === 'מחכה למיכאל: טופס 26.04 לא בתיקייה', w1);
+    // 18/12/2026 (handoff 17/12/2026): a wait inside brackets became the empty item "waiting for a decision)" in Michael's list
+    const w2 = waitParse('זהב: 17/19, עברית: 17/19, נכשלו: g13, g14 (לא תוקן, מחכה להחלטה)');
+    check('wait: inside brackets it ends at ")" and takes the words before "(" as its subject', w2.length === 1 && w2[0].to === 'michael' && w2[0].what === 'זהב: 17/19, עברית: 17/19, נכשלו: g13, g14 (מחכה להחלטה)', w2);
+    const w3 = waitParse('נבדק. נשארו 2 קבצים (מחכה להחלטה של מיכאל על הגרסה (ישנה או חדשה)) ועוד');
+    check('wait: the subject starts at its sentence; a bracket inside the wait stays', w3.length === 1 && w3[0].what === 'נשארו 2 קבצים (מחכה להחלטה של מיכאל על הגרסה (ישנה או חדשה))', w3);
+    check('wait: a wait outside brackets is as before', waitParse('מחכה למיכאל: לאשר הזמנה (26,500).')[0].what === 'מחכה למיכאל: לאשר הזמנה (26,500)');
     check('wait: the developer and the server requesters are not routed to themselves', !waitRoutable('dev-fire') && !waitRoutable('dev') && !waitRoutable('fault-alert') && waitRoutable('cowork-check') && waitRoutable('developer-x'));
     const k = waitParse('מחכה למיכאל: X')[0].key;
     check('wait: seen = the same agent\'s previous report had it; another agent\'s does not count', waitSeen([{ agent: 'a', wait: [{ key: k }] }, { agent: 'b' }], 'a', k) && !waitSeen([{ agent: 'a', wait: [{ key: k }] }, { agent: 'a' }], 'a', k) && !waitSeen([{ agent: 'b', wait: [{ key: k }] }], 'a', k));
