@@ -647,6 +647,25 @@ const callIn = async (body) => {
   check('state_set mail_filing: the server stamps "at" of the last entry, not a guessed one', r.json.ok && Math.abs(Date.parse(mf[1].at) - t0) < 60000 && mf[0].at === '2020-01-01T00:00:00Z', mf);
   r = await call({ op: 'state_set', key: 'validity_run', value: { at: 'x', checked: 3 } });
   check('state_set validity_run: "at" stamped by the server', r.json.ok && Math.abs(Date.parse(JSON.parse(state.validity_run).at) - t0) < 60000, state.validity_run);
+  { // 19/12/2026: the validity check reports only what is new; an item that comes back is a task, not a line
+    const m = await import('../../functions/api/routine-db.js');
+    const a1 = m.validitySeen(null, ['docs:d1', 'equip_inspections:eq-1', 'docs:d1'], '2026-12-19');
+    check('validitySeen: a first run, every key is fresh, a double key once', a1.fresh.join() === 'docs:d1,equip_inspections:eq-1' && a1.repeat.length === 0 && a1.seen['docs:d1'].first === '2026-12-19' && a1.seen['docs:d1'].n === 1, a1);
+    const a2 = m.validitySeen({ seen: a1.seen }, ['docs:d1', 'gap:inc:inc-7'], '2026-12-26');
+    check('validitySeen: the next week, the old key is a repeat with its first day, the new one fresh, the closed one dropped', a2.repeat.join() === 'docs:d1' && a2.fresh.join() === 'gap:inc:inc-7' && a2.seen['docs:d1'].first === '2026-12-19' && a2.seen['docs:d1'].n === 2 && !('equip_inspections:eq-1' in a2.seen), a2);
+    check('validitySeen: no keys = the previous seen carried on; a bad key, __proto__ or too many are refused', m.validitySeen({ seen: a2.seen }, undefined, 'x').seen === a2.seen && !!m.validitySeen(null, ['a b'], 'x').error && !!m.validitySeen(null, ['__proto__'], 'x').error && !!m.validitySeen(null, 'docs:d1', 'x').error && !!m.validitySeen(null, Array(m.VAL_KEYS_MAX + 1).fill('k'), 'x').error);
+    r = await call({ op: 'state_set', key: 'validity_run', value: { at: 'x', checked: 3, keys: ['docs:d1', 'docs:d2'] } });
+    const v1 = JSON.parse(state.validity_run);
+    check('state_set validity_run with keys: first run all fresh, keys not stored, seen stored', r.json.ok && v1.fresh.join() === 'docs:d1,docs:d2' && v1.repeat.length === 0 && v1.keys === undefined && v1.seen['docs:d2'].n === 1, state.validity_run);
+    r = await call({ op: 'state_set', key: 'validity_run', value: { at: 'x', procs: { 7: '2024-01-01' } } });
+    check('state_set validity_run without keys (the early save): seen carried on', r.json.ok && JSON.parse(state.validity_run).seen['docs:d1'].n === 1 && JSON.parse(state.validity_run).fresh === undefined, state.validity_run);
+    r = await call({ op: 'state_set', key: 'validity_run', value: { at: 'x', checked: 3, keys: ['docs:d1', 'docs:d3'] } });
+    const v2 = JSON.parse(state.validity_run);
+    check('state_set validity_run: the second run, d1 is a repeat, d3 fresh, d2 dropped', r.json.ok && v2.repeat.join() === 'docs:d1' && v2.fresh.join() === 'docs:d3' && v2.seen['docs:d1'].n === 2 && !('docs:d2' in v2.seen), state.validity_run);
+    check('state_set validity_run: a bad key is refused with 400', (await call({ op: 'state_set', key: 'validity_run', value: { keys: ['<x>'] } })).status === 400);
+    for (const good of ['docs:d1', 'ptw:7', 'ins.2026-12:a_b']) check('state_set validity_run key pair: ' + good + ' is accepted', (await call({ op: 'state_set', key: 'validity_run', value: { keys: [good] } })).json.ok);
+    for (const bad of ['__proto__', 'docs d1', 'docs:\u05d0']) check('state_set validity_run key pair: ' + JSON.stringify(bad) + ' is refused', (await call({ op: 'state_set', key: 'validity_run', value: { keys: [bad] } })).status === 400);
+  }
   r = await call({ op: 'state_set', key: 'quote_track', value: { at: 'keep' } });
   check('state_set of a key outside STAMP_AT: "at" kept as sent', JSON.parse(state.quote_track).at === 'keep' && STAMP_AT.join() === 'mail_filing,validity_run,live_note,agents_registry', state.quote_track);
   r = await call({ op: 'state_set', key: 'live_note', value: { at: 'x', last_user: 'שלום', last_reply: 'היי' } });
