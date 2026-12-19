@@ -106,8 +106,6 @@
 //              attach?: [up to 5 .pdf/.docx/.xlsx (08/12/2026: and .jpg/.png) paths in the safety folder, each checked to exist]}. Never sent.
 //              item?: {table, id} (11/11/2026): the draft belongs to that row, the server writes the item link (autoLinkRow);
 //              the same field on wa_file, and expiry_set with doc links by itself.
-//   relay_fire  (20/10/2026) wake the postman now, without text (its own session), at most once in 2 minutes;
-//              needs POSTMAN_FIRE_TOKEN. {agent, expect_session?} -> {fired, status, session, landed?}.
 //   od_put_pdf  (20/10/2026) ONE new file {agent, why, dir, name, b64} (PDF, Word, Excel, pptx, and from 29/10/2026
 //              jpg / png) into an existing folder of the safety folder; never
 //              replaces a file, never into the protected folders. odPutPdfCheck.
@@ -3291,9 +3289,6 @@ export function odMkdirCheck(b) {
 // 20/10/2026 (Michael: "you have a tool to make a draft, attach the unsigned draft"): files a draft may
 // carry, up to 5, each a .pdf/.docx/.xlsx path inside the safety folder and outside the protected
 // folders. The flow reads each by its full path ("/" + OD_ROOT + rel) and attaches it.
-// 21/11/2026: the postman moved to a new standing chat (trig_012tK3RCam5Zchoygqv9fZxw). The old trigger and its API token are gone,
-// so relay_fire needs a new POSTMAN_FIRE_TOKEN made by Michael for this trigger (routine-rotation.md, chrome-queue.md C27).
-export const POSTMAN_TRIGGER = 'trig_012tK3RCam5Zchoygqv9fZxw', RELAY_FIRE_KEY = 'relay_fire_at', RELAY_FIRE_GAP_S = 120;
 // fire_probe and fire_probe_trigger each open a real, billed assistant run. At most FIRE_PROBE_MAX a day (UTC),
 // counted in server_state as "YYYY-MM-DD:n" (STATUS retro 20/10/2026, done 31/10/2026): a Routine taken over by
 // text in a mail or a file cannot fire them in a loop.
@@ -3302,15 +3297,9 @@ export const FIRE_PROBE_KEY = 'fire_probe_day', FIRE_PROBE_MAX = 3;
 // a new request fires the Routine "immediate development" with the request (routine-dev-fire.md). A fire
 // always opens a new session (lesson 133), which is what this wants. Only with DEV_FIRE_TOKEN, once per request.
 export const DEV_TRIGGER = 'trig_0114iVUybrBb6vRqZt1EyoyL';
-// 22/10/2026 (Michael in the questionnaire: "do it: only when there is a request"): the dev runner
-// (routine-dev-runner.md) woke every two hours, mostly to an empty queue (07:17 that day: $1.91 for "no requests").
-// It was meant to wake the runner's standing session (repo, push) by an API fire without text. Measured the same day
-// (dev-20261022054056-cxum): the fire opened a NEW session, without the repo, as DECISIONS 20/10/2026 (C27, relay_fire
-// landed: false) had already recorded; an API fire never enters the standing session, with or without text. So the
-// runner path is off (RUNNER_RUNS = false) and the runner keeps its two-hourly clock; DEV_TRIGGER as before.
-export const RUNNER_TRIGGER = 'trig_019kyW1TMXvJeK38auAh1Bkt', RUNNER_RUNS = false; // 23/10/2026: a fresh session (the old trig_017p7... is off)
+// 19/12/2026 (Michael: remove the unused fire tokens): the dev runner path (RUNNER_RUNS, an API fire without text) is gone;
+// an API fire always opens a new session without the repo (22/10/2026), so only DEV_TRIGGER is fired.
 export function devFireTarget(env) {
-  if (RUNNER_RUNS && env.RUNNER_FIRE_TOKEN) return { url: fireUrlOf(RUNNER_TRIGGER), token: env.RUNNER_FIRE_TOKEN, body: {}, which: 'runner' };
   if (env.DEV_FIRE_TOKEN) return { url: fireUrlOf(DEV_TRIGGER), token: env.DEV_FIRE_TOKEN, body: null, which: 'dev' };
   return null;
 }
@@ -8337,30 +8326,6 @@ async function routineDbHandle(context) {
           if (body.expect_session) out.probe2_landed = sameSession(out.probe2_session, body.expect_session);
         }
       }
-      return jsonResp(out, 200, {});
-    }
-    // relay_fire (20/10/2026, Michael in the questionnaire: "בצע: טוקן לדוור"): the WhatsApp assistant runs in a
-    // session with no session tools (lesson 134), so after it writes a chat row with relay_now it asks the server
-    // to wake the postman now. The fire carries no text, so it lands in the postman's own session (lesson 133).
-    // At most once in RELAY_FIRE_GAP_S: a loop cannot wake it over and over (each run reads its whole context).
-    if (body.op === 'relay_fire') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'expect_session'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
-      if (!env.POSTMAN_FIRE_TOKEN) return jsonResp({ ok: false, error: 'no postman token', fired: false }, 200, {});
-      // 15/11/2026 (ideas-lab 12): the gap is taken through stateCas, so two calls at once fire once (before: both read
-      // the old time and both fired). A failed read or write fires nothing, as the gap could not be kept.
-      let ago = Infinity;
-      const rw = await stateCas(url, h, RELAY_FIRE_KEY, (raw) => { ago = raw ? (Date.now() - Date.parse(raw)) / 1000 : Infinity; return ago < RELAY_FIRE_GAP_S ? { write: false } : { value: new Date().toISOString() }; }, () => tmo(SB_MS)).catch(() => null);
-      if (ago < RELAY_FIRE_GAP_S) return jsonResp({ ok: true, fired: false, why: 'fired ' + Math.round(ago) + 's ago' }, 200, {});
-      if (!rw || !rw.written) return jsonResp({ ok: false, fired: false, error: 'state write failed' }, 200, {});
-      let fr = { status: 'network', j: {} };
-      try {
-        const r = await fetch(fireUrlOf(POSTMAN_TRIGGER), { method: 'POST', signal: tmo(GRAPH_MS),
-          headers: { Authorization: 'Bearer ' + env.POSTMAN_FIRE_TOKEN, 'anthropic-beta': 'experimental-cc-routine-2026-04-01', 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
-          body: JSON.stringify({}) });
-        fr = { status: r.status, j: await r.json().catch(() => ({})) };
-      } catch (e) { /* reported as network */ }
-      const out = { ok: fr.status === 200, fired: fr.status === 200, status: fr.status, session: (fr.j && fr.j.claude_code_session_id) || null };
-      if (body.expect_session) out.landed = sameSession(out.session, body.expect_session);
       return jsonResp(out, 200, {});
     }
     if (body.op === 'wa_tpl') {
