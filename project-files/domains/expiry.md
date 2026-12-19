@@ -56,4 +56,4 @@
 - שדה התוקף `e` (`YYYY-MM-DD`) ב-`equip_inspections`, `docs`, `ppe`, `med`, `ctr`, `tr`; גם `hearing_tests` (`.claude/rules/code.md` 3; `_expCollect`, `_expOff` ב-`tfugen-ref`). עזרים: `du`, `eb`, `fd`.
 - טבלאות `equip_inspections`, `equip_inspection_history`, `docs`, `ppe`, `med`, `hearing_tests`, `ctr`. מסכים `pg-eqi`, `pg-exp`, `pg-ctr`.
 - שרת: `expiry_set`, `item_card`, `od_move`, `ocr_txt` ב-`functions/api/routine-db.js`; לוח הבקרה ב-`xlsx-gaps.js`; תפוגות במייל השבועי (`weekly-digest.js`).
-- סוכנים: `routine-validity.md` (שבועי), `routine-mail-filing.md` (פעמיים ביום), `routine-supplier-followup.md`, `routine-compliance.md`.
+- סוכנים: `routine-validity.md` (שבועי), `routine-mail-filing.md` (פעם ביום, 17:52, מ-19/12/2026), `routine-supplier-followup.md`, `routine-compliance.md`.
