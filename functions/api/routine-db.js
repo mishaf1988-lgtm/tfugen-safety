@@ -4515,7 +4515,8 @@ export function checkedText(checked) { return checkedParse(checked).text; }
 // 19/12/2026 (security review of #3649): a double space, NBSP, a maqaf, ZWJ or RLM between the words passed the gate;
 // the text is folded the way waitClean folds it, and capped so the patterns stay linear.
 export function gateFold(text) {
-  return String(text || '').slice(0, 4000).replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '').replace(/[ \t\u00a0\u05be\u2000-\u200a\u202f\u3000]+/g, ' ');
+  return String(text || '').slice(0, 4000).replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '').replace(/[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]/g, '').replace(/[ \t\u00a0\u05be\-\u2010-\u2015\u2000-\u200a\u202f\u3000]+/g, ' ');
+  // 19/12/2026 (review of the promise_done gate): niqqud, a hyphen or an en dash between the words passed the gate (promiseDoneText turns a maqaf into "-")
 }
 export function searchGate(text, checked, nowIso) {
   const t = gateFold(text), c = checkedParse(checked), today = String(nowIso || new Date().toISOString()).slice(0, 10);
