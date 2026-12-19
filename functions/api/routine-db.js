@@ -4473,11 +4473,14 @@ export function pastDateGate(text, today) {
 // not a fixed 14 days. The money wording "(\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9 \u05d1\u05de\u05d9\u05d9\u05dc)" in brackets is not a claim. "moved to the bin / deleted" about a
 // draft or a mail is a claim too (draft_trash answers ok when the request file is written, not when the draft is gone):
 // it needs mail_drafts (or Drafts) in "checked", after searching Drafts; before that the wording is "I asked to move". Pure.
+// 'not searched in every source:' (Hebrew) before a wait that says not found without "checked"
+export const WAIT_UNSEARCHED = '\u05dc\u05d0 \u05e0\u05d1\u05d3\u05e7 \u05d1\u05db\u05dc \u05d4\u05de\u05e7\u05d5\u05e8\u05d5\u05ea: ';
+export const WAIT_UNSEARCHED_WARN = 'the wait for Michael says not found without a structured "checked": it went to him marked as not searched in every source. Search the sources and send "checked" next time';
 export const CHECK_SOURCES = ['mail_inbox', 'mail_sent', 'mail_deleted', 'mail_drafts', 'mail_shared', 'mail_staff', 'od_safety', 'od_archive', 'od_inbox', 'od_scans', 'od_scans_text', 'od_versions', 'od_expired', 'od_desktop', 'iso_site', 'db', 'teams', 'calendar'];
 export const NOTFOUND_MIN_SOURCES = 3;
 export const NOTFOUND_RE = /(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?(?:(?:\u05dc\u05d0 (?:\u05de\u05e6\u05d0\u05ea\u05d9|\u05de\u05e6\u05d0\u05e0\u05d5|\u05e0\u05de\u05e6\u05d0|\u05e0\u05de\u05e6\u05d0\u05d4|\u05e0\u05de\u05e6\u05d0\u05d5|\u05e0\u05de\u05e6\u05d0\u05d9\u05dd|\u05d0\u05d9\u05ea\u05e8\u05ea\u05d9|\u05d0\u05d5\u05ea\u05e8|\u05d0\u05d5\u05ea\u05e8\u05d4|\u05d0\u05d5\u05ea\u05e8\u05d5|\u05e7\u05d9\u05d9\u05dd|\u05e7\u05d9\u05d9\u05de\u05ea|\u05e7\u05d9\u05d9\u05de\u05d9\u05dd|\u05e7\u05d9\u05d9\u05de\u05d5\u05ea)|\u05d0\u05d9\u05df (?:\u05db\u05d6\u05d4|\u05db\u05d6\u05d0\u05ea|\u05db\u05d0\u05dc\u05d4|\u05de\u05e1\u05de\u05da|\u05e7\u05d5\u05d1\u05e5|\u05ea\u05d9\u05e2\u05d5\u05d3|\u05d0\u05d9\u05e9\u05d5\u05e8|\u05ea\u05e1\u05e7\u05d9\u05e8|\u05ea\u05e2\u05d5\u05d3\u05d4|\u05de\u05d9\u05d9\u05dc|\u05e8\u05d9\u05e9\u05d5\u05dd|\u05d6\u05db\u05e8|\u05e2\u05d5\u05ea\u05e7))(?![\u05d0-\u05ea])|\u05dc\u05d0 (?:\u05e2\u05dc\u05d4|\u05e2\u05dc\u05d5|\u05d4\u05d5\u05e4\u05d9\u05e2|\u05d4\u05d5\u05e4\u05d9\u05e2\u05d5) \u05d1\u05d7\u05d9\u05e4\u05d5\u05e9|\u05d0\u05d9\u05df \u05d1(?:\u05de\u05d9\u05d9\u05dc|\u05ea\u05d9\u05e7\u05d9|\u05d0\u05e8\u05db\u05d9\u05d5\u05df|\u05de\u05e1\u05d3|-?OneDrive))/i;
 const NOTFOUND_OK_RE = /\(\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9 \u05d1\u05de\u05d9\u05d9\u05dc\)/g;
-export const TRASHED_RE = /(?:\u05d4\u05d5\u05e2\u05d1\u05e8[\u05d0-\u05ea]*|\u05d4\u05e2\u05d1\u05e8\u05ea\u05d9|\u05e2\u05d1\u05e8[\u05d0-\u05ea]*)[^.\n]{0,25}(?:\u05dc\u05e1\u05dc|\u05dc\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05de\u05d7\u05e7\u05d5|Deleted Items)|(?<![\u05d0-\u05ea])(?:\u05e0\u05de\u05d7\u05e7|\u05e0\u05de\u05d7\u05e7\u05d4|\u05e0\u05de\u05d7\u05e7\u05d5|\u05de\u05d7\u05e7\u05ea\u05d9)(?![\u05d0-\u05ea])/i;
+export const TRASHED_RE = /(?:\u05d4\u05d5\u05e2\u05d1\u05e8[\u05d0-\u05ea]{0,6}|\u05d4\u05e2\u05d1\u05e8\u05ea\u05d9|\u05e2\u05d1\u05e8[\u05d0-\u05ea]{0,6})[^.\n]{0,25}(?:\u05dc\u05e1\u05dc|\u05dc\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05de\u05d7\u05e7\u05d5|Deleted Items)|(?<![\u05d0-\u05ea])(?:\u05e0\u05de\u05d7\u05e7|\u05e0\u05de\u05d7\u05e7\u05d4|\u05e0\u05de\u05d7\u05e7\u05d5|\u05de\u05d7\u05e7\u05ea\u05d9)(?![\u05d0-\u05ea])/i;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 // checked as the caller sent it (string, array of keys, or {sources, since, row_d, note}) -> {keys, bad, since, row_d, text}
 export function checkedParse(checked) {
@@ -4500,13 +4503,19 @@ export function checkedParse(checked) {
   return o;
 }
 export function checkedText(checked) { return checkedParse(checked).text; }
-export function searchGate(text, checked) {
-  const t = String(text || ''), c = checkedParse(checked);
+// 19/12/2026 (security review of #3649): a double space, NBSP, a maqaf, ZWJ or RLM between the words passed the gate;
+// the text is folded the way waitClean folds it, and capped so the patterns stay linear.
+export function gateFold(text) {
+  return String(text || '').slice(0, 4000).replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '').replace(/[ \t\u00a0\u05be\u2000-\u200a\u202f\u3000]+/g, ' ');
+}
+export function searchGate(text, checked, nowIso) {
+  const t = gateFold(text), c = checkedParse(checked), today = String(nowIso || new Date().toISOString()).slice(0, 10);
   if (NOTFOUND_RE.test(t.replace(NOTFOUND_OK_RE, ' '))) {
     const head = 'the text says not found / does not exist: ';
     if (c.bad.length) return head + '"checked" names a source that is not in the list: ' + c.bad.join(', ') + '. The list: ' + CHECK_SOURCES.join(', ');
     if (c.keys.length < NOTFOUND_MIN_SOURCES) return head + 'search every source first, then send with a structured "checked": {"sources":[...],"since":"YYYY-MM-DD","row_d":"YYYY-MM-DD"} naming at least ' + NOTFOUND_MIN_SOURCES + ' sources you really searched, from: ' + CHECK_SOURCES.join(', ') + '. Not searched yet = do not write "not found": write what was searched and what is still open (18/12/2026)';
     if (c.keys.some((k) => k.indexOf('mail_') === 0)) {
+      if (c.since && (c.since > today || c.since < '2015-01-01')) return head + '"since" ' + c.since + ' is not a real search date: the day the mail search started from, not after today';
       if (!c.since) return head + 'a mail source needs "since" (YYYY-MM-DD): how far back the mail was searched, by sender. From the date of the row (its last check), not a fixed 14 days';
       if (c.row_d && c.since > c.row_d) return head + 'the mail was searched since ' + c.since + ', but the row is from ' + c.row_d + ': search from the date of the row (or before it) and send again';
     }
@@ -4515,7 +4524,7 @@ export function searchGate(text, checked) {
   if (trashed && c.keys.indexOf('mail_drafts') < 0 && !/drafts|\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea/i.test(c.text)) return 'the text says a draft / mail was moved to the bin or deleted: draft_trash only asks (the flow moves it within about 5 minutes). Search Drafts first (outlook_email_search folderName "Drafts"), and send with "checked" naming mail_drafts and what you saw. Until then write "\u05d1\u05d9\u05e7\u05e9\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e1\u05dc" (18/12/2026)';
   return null;
 }
-export function claimGate(text, checkedIn) {
+export function claimGate(text, checkedIn, opt) {
   const t = String(text || ''), checked = checkedText(checkedIn);
   if (SENT_RE.test(t)) return 'the text says you sent a mail: you only make drafts. Write "\u05d4\u05db\u05e0\u05ea\u05d9 \u05d8\u05d9\u05d5\u05d8\u05d4" or "\u05e0\u05e9\u05dc\u05d7 \u05de\u05de\u05da \u05d1-<\u05e9\u05e2\u05d4>" (after Sent Items)';
   // 26/10/2026 (Michael: "not like its status"; at 13:01 the assistant wrote "I prepared 2 drafts" and none reached
@@ -4527,7 +4536,9 @@ export function claimGate(text, checkedIn) {
   // version needs "checked" naming the file and what changed in it, after reading it (read_resource, folder listing).
   if (SAVED_RE.test(t) && SAVED_FILE_RE.test(t) && !/(read_resource|\u05e7\u05e8\u05d0\u05ea\u05d9|\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4|od_put_pdf|\.pdf|\.docx|\.xlsx)/i.test(String(checked || ''))) return 'the text says a file was saved / fixed / a new version: read it first (read_resource on the file, or the folder listing for a new name), then send with "checked":"<file name>: <what changed in it>" (01/11/2026)';
   if (CLAIM_RE.test(t) && String(checked || '').trim().length < 8) return 'the text says missing / expired / waits for you: add "checked" with where you checked (outlook_email_search in Sent Items and the thread, the table and its row) (23/10/2026)';
-  const sg = searchGate(t, checkedIn);
+  // 19/12/2026 (review of #3649): a *_ask op (askInternal, set only by the server) asks Michael בצע / לא about a row
+  // whose own text may say "לא קיים" (a hazard); it is a question, not a search result, and it takes no "checked".
+  const sg = opt && opt.ask ? null : searchGate(t, checkedIn);
   if (sg) return sg;
   return factGate(t, checked);
 }
@@ -6083,19 +6094,25 @@ async function routineDbHandle(context) {
       const fm0 = e.for_michael;
       let devWaits = [];
       // retro 21/10/2026 (c): two reports at once lost one; the append goes through stateCas (ideas-lab 12)
-      let log = [];
+      let log = [], waitWarn = '';
       const cw = await stateCas(url, h, 'agent_log', (cur) => {
         try { log = JSON.parse(cur || '[]'); } catch (x) { log = []; }
         if (!Array.isArray(log)) log = [];
         // decided on the log as read on this try (mutate is pure: everything is reset first)
         if (fm0) e.for_michael = fm0; else delete e.for_michael;
+        waitWarn = '';
         const fresh = waits.filter((w) => !waitSeen(log, e.agent, w.key));
         const toMichael = fresh.filter((w) => w.to === 'michael');
         // the WhatsApp assistant already said it to Michael in the chat it answers
         if (!fm0 && toMichael.length && SECOND_CHECK_AGENTS.indexOf(e.agent) < 0) {
           const fmw = toMichael.map((w) => w.what).join('; ').slice(0, 300);
           // the same gates as a for_michael the agent wrote (security review 13/11/2026): one that fails is not copied
-          if (!asksApiCredit(fmw) && !searchGate(fmw, body.checked) && !factGate(fmw, body.checked)) e.for_michael = fmw;
+          // 19/12/2026 (review of #3649, confirmed in node): a wait that says "not found" without "checked" was dropped and
+          // waitSeen hid it for good. It reaches Michael marked as not searched everywhere, and the agent is told.
+          if (!asksApiCredit(fmw) && !factGate(fmw, body.checked)) {
+            if (!searchGate(fmw, body.checked)) e.for_michael = fmw;
+            else { e.for_michael = (WAIT_UNSEARCHED + fmw).slice(0, 300); waitWarn = WAIT_UNSEARCHED_WARN; }
+          }
         }
         devWaits = waitRoutable(e.agent) ? fresh.filter((w) => w.to === 'dev') : [];
         log.push(e);
@@ -6116,7 +6133,7 @@ async function routineDbHandle(context) {
       if (devWaits.length) {
         try { const d = await devRequestOpen(env, url, h, e.agent, waitDevText(e.agent), e.at); if (d && d.id) routed.push(d.id); } catch (x) { /* the report is written */ }
       }
-      return jsonResp({ ok: true, entry: e, kept: log.length, archived: arch, routed }, 200, {});
+      return jsonResp({ ok: true, entry: e, kept: log.length, archived: arch, routed, ...(waitWarn ? { warn: waitWarn } : {}) }, 200, {});
     }
     if (body.op === 'agent_log_since') {
       for (const k of Object.keys(body)) if (['op', 'since', 'agent', 'limit'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
@@ -8136,7 +8153,7 @@ async function routineDbHandle(context) {
       }
       const tg = triageGate(body);
       if (tg) return jsonResp({ ok: false, error: tg }, 400, {});
-      const cg = serverText ? null : claimGate(body.text, body.checked);
+      const cg = serverText ? null : claimGate(body.text, body.checked, { ask: body.askInternal === true });
       if (cg) return jsonResp({ ok: false, error: cg }, 400, {});
       const pg = serverText ? null : pastDateGate(body.text, new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()));
       if (pg) return jsonResp({ ok: false, error: pg }, 400, {});

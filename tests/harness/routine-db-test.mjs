@@ -1119,6 +1119,20 @@ const callIn = async (body) => {
       const a3 = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: 'x', for_michael: 'לא נמצא תסקיר למלגזה 4', checked: { sources: ['od_safety', 'od_archive', 'od_scans', 'mail_inbox'], since: '2026-07-26', row_d: '2026-07-26' } });
       check('agent_report: for_michael with "not found" or "moved to the bin" passes the same gate (400), and passes with the sources',
         a1.status === 400 && /for_michael: .*not found/.test(a1.json.error) && a2.status === 400 && /bin or deleted/.test(a2.json.error) && a3.status === 200 && a3.json.ok === true, [a1.json, a2.json, a3.json]); }
+    { // 19/12/2026 security review of #3649: hidden characters, a future "since", the *_ask questions, a wait never dropped, linear patterns
+      const { claimGate, searchGate, TRASHED_RE, WAIT_UNSEARCHED } = await import('./_build/routine-db.mjs');
+      const hid = ['\u05dc\u05d0  \u05de\u05e6\u05d0\u05ea\u05d9 \u05d0\u05ea \u05d4\u05ea\u05e1\u05e7\u05d9\u05e8', '\u05dc\u05d0\u00a0\u05e0\u05de\u05e6\u05d0', '\u05dc\u05d0\u200d \u05e0\u05de\u05e6\u05d0', '\u05dc\u05d0\u200f \u05e0\u05de\u05e6\u05d0', '\u05dc\u05d0\u05be\u05e0\u05de\u05e6\u05d0', '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05d4\u05d5\u05e2\u05d1\u05e8\u05d4\u200d \u05dc\u05e1\u05dc'];
+      check('search gate: a double space, NBSP, ZWJ, RLM or a maqaf between the words does not pass it', hid.every((x) => !!searchGate(x)), hid.map((x) => searchGate(x)));
+      check('search gate: "since" after today or before 2015 is not a search date', /not a real search date/.test(searchGate('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0', { sources: ['mail_inbox', 'od_safety', 'db'], since: '9999-12-31' }, '2026-12-19T08:00:00Z') || '')
+        && /not a real search date/.test(searchGate('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0', { sources: ['mail_inbox', 'od_safety', 'db'], since: '2001-01-01' }, '2026-12-19T08:00:00Z') || '')
+        && searchGate('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0', { sources: ['mail_inbox', 'od_safety', 'db'], since: '2026-12-01' }, '2026-12-19T08:00:00Z') === null);
+      check('claim gate: a *_ask question (server-set askInternal) about a row that says "\u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd" is not a search claim; a plain wa_me still is',
+        claimGate('\u05dc\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05d4\u05de\u05e4\u05d2\u05e2 "\u05de\u05d8\u05e3 \u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd \u05d1\u05e2\u05de\u05d3\u05d4"?', undefined, { ask: true }) === null && !!claimGate('\u05de\u05d8\u05e3 \u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd \u05d1\u05e2\u05de\u05d3\u05d4'));
+      const t0 = Date.now(); const big = '\u05d4\u05d5\u05e2\u05d1\u05e8'.repeat(6000); TRASHED_RE.test(big); searchGate(big + ' \u05d8\u05d9\u05d5\u05d8\u05d4'); const dt = Date.now() - t0;
+      check('search gate: 36K characters of repeated words take well under a second (was 13.7 s)', dt < 1000, dt);
+      const wr = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: '\u05e0\u05d1\u05d3\u05e7. \u05de\u05d7\u05db\u05d4 \u05dc\u05de\u05d9\u05db\u05d0\u05dc: \u05ea\u05e1\u05e7\u05d9\u05e8 \u05de\u05dc\u05d2\u05d6\u05d4 4 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4' });
+      check('agent_report: a wait for Michael that says "not found" without checked still reaches him, marked as not searched everywhere, and the agent gets a warn',
+        wr.status === 200 && wr.json.ok === true && String(wr.json.entry.for_michael || '').indexOf(WAIT_UNSEARCHED) === 0 && /\u05ea\u05e1\u05e7\u05d9\u05e8 \u05de\u05dc\u05d2\u05d6\u05d4 4/.test(wr.json.entry.for_michael) && /not searched in every source/.test(wr.json.warn || ''), wr.json); }
     // wa_file (22/10/2026): the paths follow draftAttach; nothing is read or sent before they pass
     { const before = calls.length;
       check('wa_file: a path out of the safety folder, a .exe, or too many: 400', (await call({ op: 'wa_file', agent: 'routine-wa-assistant', paths: ['../x.pdf'] })).status === 400
