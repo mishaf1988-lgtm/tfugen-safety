@@ -4228,6 +4228,9 @@ const WAIT_DEV = /^-?\s*(?:\u05d4|\u05e9\u05d9\u05d7\u05ea )?(?:\u05de\u05e4\u05
 const WAIT_MICHAEL = /^-?\s*(?:\u05de\u05d9\u05db\u05d0\u05dc|\u05da(?=[\s:,.;)]|$)|\u05d4\u05d7\u05dc\u05d8\u05d4|\u05d4\u05db\u05e8\u05e2\u05d4|(?:\u05d0\u05d9\u05e9\u05d5\u05e8|\u05ea\u05e9\u05d5\u05d1\u05d4|\u05ea\u05e9\u05d5\u05d1\u05ea)\s+(?:\u05e9\u05dc\s+|\u05de-?|\u05de\u05d0\u05ea\s+)?\u05de\u05d9\u05db\u05d0\u05dc)/;
 // Pure: the waits in one report line, [{to: 'dev' | 'michael' | 'other', what, key}], at most WAIT_MAX. what = the clause from
 // the verb to the end of its sentence (a decimal point as in 26.04 does not end it).
+// The index of the "(" still open at the end of t, or -1; the index of the first ")" in t that closes nothing opened in t, or -1.
+function waitOpenParen(t) { const st = []; for (let i = 0; i < t.length; i++) { if (t[i] === '(') st.push(i); else if (t[i] === ')') st.pop(); } return st.length ? st[st.length - 1] : -1; }
+function waitCloseParen(t) { let d = 0; for (let i = 0; i < t.length; i++) { if (t[i] === '(') d++; else if (t[i] === ')') { if (!d) return i; d--; } } return -1; }
 export function waitParse(line, midNeg) {
   // 28/11/2026: zero-width and direction marks and niqqud in a report line cut a verb in two (as in leftWaits below)
   const s = waitClean(line), out = [];
@@ -4239,7 +4242,20 @@ export function waitParse(line, midNeg) {
     if (midNeg && WAIT_PLURAL.test(m[2]) && WAIT_MID_NEG.test(s.slice(0, start))) continue;
     const rest = s.slice(m.index + m[0].length);
     const end = rest.search(/[.;|](?:\s|$)|\s\(\d\)\s/);
-    const what = (s.slice(start, m.index + m[0].length) + (end < 0 ? rest : rest.slice(0, end))).slice(0, 160).trim();
+    let what = (s.slice(start, m.index + m[0].length) + (end < 0 ? rest : rest.slice(0, end))).trim();
+    // 18/12/2026 (handoff 17/12/2026): "g13, g14 (not fixed, waiting for a decision)" gave the item "waiting for a decision)",
+    // with no subject and the closing bracket, in Michael's list. A wait inside brackets ends at its closing bracket and
+    // takes the words before the bracket (from the sentence start) as its subject.
+    const op = waitOpenParen(s.slice(0, start));
+    if (op >= 0) {
+      const cl = waitCloseParen(what);
+      if (cl >= 0) what = what.slice(0, cl).trim();
+      const pre = s.slice(0, op), br = Math.max(pre.lastIndexOf('. '), pre.lastIndexOf('; '), pre.lastIndexOf('| '));
+      let head = pre.slice(br >= 0 ? br + 2 : 0).trim();
+      if (head.length > 100) head = head.slice(head.indexOf(' ', head.length - 100) + 1);
+      if (head) what = head + ' (' + what + ')';
+    }
+    what = what.slice(0, 160).trim();
     const to = WAIT_DEV.test(rest) ? 'dev' : WAIT_MICHAEL.test(rest) ? 'michael' : 'other';
     out.push({ to, what, key: to + ':' + what.replace(/\s+/g, ' ').slice(0, 60) });
   }
