@@ -8,6 +8,7 @@
 # Branches without a merged PR are only counted, never deleted.
 # Phone flow (19/12/2026): run "report" first, read the group summary, then run
 # "delete" with a pattern (for example routine/*-2026-10-*) one group at a time.
+# The pattern and max only narrow what is deleted; every protection above is unchanged.
 name: cleanup-merged-branches
 
 # A second way to run it, for when the dropdown in the mobile Actions UI does
