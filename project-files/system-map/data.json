@@ -827,7 +827,7 @@
    "reports": true
   },
   {
-   "id": "trig_01VNJFuFh3j1imgFtGo6rzLo",
+   "id": "trig_01VNJFuFh3j1imgFtGo6rzLo` (**כבוי 19/12/2026**, אוחד לסוכן אחר, DECISIONS 19/12/2026 \"חלק ג של סקירת Fable\")",
    "zone": "routines",
    "name": "מעקב הצעות מחיר",
    "what": "",
@@ -1020,6 +1020,7 @@
    "key": "office",
    "family": "תקשורת ומשרד",
    "ops": [
+    "agent_report",
     "learn",
     "state_get"
    ],
@@ -1063,7 +1064,7 @@
    "reports": true
   },
   {
-   "id": "trig_01Xm5CpnxKyBzRMRnqh8QKHX",
+   "id": "trig_01Xm5CpnxKyBzRMRnqh8QKHX` (**כבוי 19/12/2026**, אוחד לסוכן אחר, DECISIONS 19/12/2026 \"חלק ג של סקירת Fable\")",
    "zone": "routines",
    "name": "בודק לתור המשימות למחשב",
    "what": "",
@@ -1120,6 +1121,7 @@
    "key": "rotation",
    "family": "תקשורת ומשרד",
    "ops": [
+    "agent_report",
     "relay_fire"
    ],
    "m365": false,
@@ -1317,7 +1319,7 @@
    "reports": true
   },
   {
-   "id": "trig_01JeSrrCNgCtEcvHxmRkZsSY",
+   "id": "trig_01JeSrrCNgCtEcvHxmRkZsSY` (**כבוי 19/12/2026**, אוחד לסוכן אחר, DECISIONS 19/12/2026 \"חלק ג של סקירת Fable\")",
    "zone": "routines",
    "name": "נורות המפה",
    "what": "נורות המפה: מעדכן את מצב הסוכנים במפת המערכת (https://claude.ai/code/artifact/957276a1-d1e7-4076-854f-cb1f50cebc45, מסמך `live/status`)",
