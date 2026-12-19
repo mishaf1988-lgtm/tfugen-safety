@@ -1137,7 +1137,24 @@ const callIn = async (body) => {
       const a2 = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: 'x', for_michael: 'הטיוטה לספק הועברה לסל' });
       const a3 = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: 'x', for_michael: 'לא נמצא תסקיר למלגזה 4', checked: { sources: ['od_safety', 'od_archive', 'od_scans', 'mail_inbox'], since: '2026-07-26', row_d: '2026-07-26' } });
       check('agent_report: for_michael with "not found" or "moved to the bin" passes the same gate (400), and passes with the sources',
-        a1.status === 400 && /for_michael: .*not found/.test(a1.json.error) && a2.status === 400 && /bin or deleted/.test(a2.json.error) && a3.status === 200 && a3.json.ok === true, [a1.json, a2.json, a3.json]); }
+        a1.status === 400 && /for_michael: .*not found/.test(a1.json.error) && a2.status === 400 && /bin or deleted/.test(a2.json.error) && a3.status === 200 && a3.json.ok === true, [a1.json, a2.json, a3.json]);
+      // 19/12/2026 (persist-agent review gap 18): promise_done reaches Michael like a wa_me, so it takes the same gate
+      delete state.promises; delete stateVer.promises;
+      const pa = await call({ op: 'promise', agent: 'wa-test', text: 'to look for the inspection report of forklift 4' });
+      const pb = await call({ op: 'promise', agent: 'wa-test', text: 'to look for the inspection report of crane 7' });
+      const pc = await call({ op: 'promise', agent: 'wa-test', text: 'to look for the inspection report of lift 9' });
+      const NF = '\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05ea\u05e1\u05e7\u05d9\u05e8 \u05dc\u05de\u05dc\u05d2\u05d6\u05d4 4';
+      const d1 = await call({ op: 'promise_done', id: pa.json.id, note: NF });
+      const open1 = JSON.parse(state.promises).find((x) => x.id === pa.json.id).status;
+      const d2 = await call({ op: 'promise_done', id: pa.json.id, note: NF, checked: { sources: ['od_safety', 'od_archive', 'od_scans'] } });
+      const d3 = await call({ op: 'promise_done', id: pb.json.id, note: NF, quiet: true });
+      const d4 = await call({ op: 'promise_done', id: pc.json.id, note: '\u05d4\u05d3\u05d5\u05d7 \u05de\u05d5\u05db\u05df \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4' });
+      // the reviewer's proven bypass: a hyphen, a maqaf turned into "-", or niqqud between the words passed the gate
+      const hy = ['\u05dc\u05d0-\u05e0\u05de\u05e6\u05d0', '\u05dc\u05d0\u05be\u05e0\u05de\u05e6\u05d0', '\u05dc\u05b9\u05d0 \u05e0\u05b4\u05de\u05b0\u05e6\u05b8\u05d0'];
+      check('search gate: a hyphen, a maqaf or niqqud inside "not found" does not pass it', hy.every((x) => !!searchGate(x)) && searchGate('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0', ['od_safety', 'od_archive', 'db']) === null
+        && ['\u05d4\u05d3\u05d5\u05d7 \u05de\u05d5\u05db\u05df \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4', '\u05d4\u05ea\u05e1\u05e7\u05d9\u05e8 \u05d4\u05d5\u05d0 \u05e9\u05dc \u05d9\u05d5\u05e0\u05d9-\u05d9\u05d5\u05dc\u05d9', '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05e0\u05e9\u05de\u05e8\u05d4 \u05d1\u05d9\u05d5\u05de\u05df'].every((x) => searchGate(x) === null), hy.map((x) => searchGate(x)));
+      check('promise_done: "not found" in the closing note without checked = 400 and the promise stays open; with the sources, a quiet close and a plain note pass',
+        d1.status === 400 && /at least 3/.test(d1.json.error) && open1 === 'open' && d2.status === 200 && d2.json.ok === true && d3.json.ok === true && d4.json.ok === true, [d1.json, open1, d2.json, d3.json, d4.json]); }
     { // 19/12/2026 security review of #3649: hidden characters, a future "since", the *_ask questions, a wait never dropped, linear patterns
       const { claimGate, searchGate, TRASHED_RE, WAIT_UNSEARCHED } = await import('./_build/routine-db.mjs');
       const hid = ['\u05dc\u05d0  \u05de\u05e6\u05d0\u05ea\u05d9 \u05d0\u05ea \u05d4\u05ea\u05e1\u05e7\u05d9\u05e8', '\u05dc\u05d0\u00a0\u05e0\u05de\u05e6\u05d0', '\u05dc\u05d0\u200d \u05e0\u05de\u05e6\u05d0', '\u05dc\u05d0\u200f \u05e0\u05de\u05e6\u05d0', '\u05dc\u05d0\u05be\u05e0\u05de\u05e6\u05d0', '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05d4\u05d5\u05e2\u05d1\u05e8\u05d4\u200d \u05dc\u05e1\u05dc'];
