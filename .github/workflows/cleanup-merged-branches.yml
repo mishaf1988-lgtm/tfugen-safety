@@ -6,6 +6,8 @@
 # it as head AND its last commit is older than min_age_days (so a branch that
 # got new commits after its PR merged, or was pushed minutes ago, stays).
 # Branches without a merged PR are only counted, never deleted.
+# Phone flow (19/12/2026): run "report" first, read the group summary, then run
+# "delete" with a pattern (for example routine/*-2026-10-*) one group at a time.
 name: cleanup-merged-branches
 
 # A second way to run it, for when the dropdown in the mobile Actions UI does
@@ -25,6 +27,12 @@ on:
       min_age_days:
         description: "skip branches whose last commit is younger than this"
         default: "2"
+      pattern:
+        description: "only branches matching this glob, e.g. routine/*-2026-10-* (default: all)"
+        default: "*"
+      max:
+        description: "delete at most this many branches in this run"
+        default: "3000"
 
 permissions:
   contents: write
@@ -49,6 +57,8 @@ jobs:
         env:
           INPUT_MODE: ${{ inputs.mode }}
           INPUT_AGE: ${{ inputs.min_age_days }}
+          INPUT_PATTERN: ${{ inputs.pattern }}
+          INPUT_MAX: ${{ inputs.max }}
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then
             m=$(head -n1 .github/branch-cleanup.txt 2>/dev/null | tr -d '[:space:]')
@@ -58,11 +68,15 @@ jobs:
           [ "$m" = "delete" ] || m="report"
           echo "mode=$m" >> "$GITHUB_OUTPUT"
           echo "min_age=${INPUT_AGE:-2}" >> "$GITHUB_OUTPUT"
+          echo "pattern=${INPUT_PATTERN:-*}" >> "$GITHUB_OUTPUT"
+          echo "max=${INPUT_MAX:-3000}" >> "$GITHUB_OUTPUT"
           echo "resolved mode: $m (event: ${{ github.event_name }})"
       - name: Decide
         env:
           MODE: ${{ steps.mode.outputs.mode }}
           MIN_AGE: ${{ steps.mode.outputs.min_age }}
+          PATTERN: ${{ steps.mode.outputs.pattern }}
+          MAX: ${{ steps.mode.outputs.max }}
         run: |
           now=$(date +%s); cutoff=$(( now - MIN_AGE*86400 ))
           : > delete.txt; : > young.txt; : > unmerged.txt
@@ -86,7 +100,21 @@ jobs:
               if git rev-parse -q --verify "refs/remotes/origin/$extra" >/dev/null && ! grep -qxF "$extra" delete.txt; then echo "$extra" >> delete.txt; echo "also: $extra"; fi
             done
           fi
-          echo "=== would delete (merged PR, older than $MIN_AGE days, plus 'also:' lines): $(wc -l < delete.txt)"
+          # Group summary (by first path segment and month) of everything that qualifies,
+          # so the choice of a pattern for the next run can be made from the report.
+          echo "--- groups that qualify (count, group) ---"
+          awk '{ split($0, a, "/"); m = "other"; if (match($0, /2026-[0-9][0-9]/)) m = substr($0, RSTART, RLENGTH); print a[1] " " m }' delete.txt | sort | uniq -c | sort -rn
+          # Pattern and cap (never main; the 'also:' lines are push mode only and stay as they are).
+          if [ "$PATTERN" != "*" ]; then
+            : > delete.filtered
+            while read -r b; do
+              [ -z "$b" ] && continue
+              case "$b" in $PATTERN) echo "$b" >> delete.filtered ;; esac
+            done < delete.txt
+            mv delete.filtered delete.txt
+          fi
+          head -n "$MAX" delete.txt > delete.capped && mv delete.capped delete.txt
+          echo "=== would delete (merged PR, older than $MIN_AGE days, pattern '$PATTERN', at most $MAX, plus 'also:' lines): $(wc -l < delete.txt)"
           echo "=== kept, merged but younger than $MIN_AGE days: $(wc -l < young.txt)"
           echo "=== kept, no merged PR: $(wc -l < unmerged.txt)"
           echo "--- no merged PR (kept) ---"; cat unmerged.txt
