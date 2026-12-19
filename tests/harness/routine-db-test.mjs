@@ -663,6 +663,8 @@ const callIn = async (body) => {
     const v2 = JSON.parse(state.validity_run);
     check('state_set validity_run: the second run, d1 is a repeat, d3 fresh, d2 dropped', r.json.ok && v2.repeat.join() === 'docs:d1' && v2.fresh.join() === 'docs:d3' && v2.seen['docs:d1'].n === 2 && !('docs:d2' in v2.seen), state.validity_run);
     check('state_set validity_run: a bad key is refused with 400', (await call({ op: 'state_set', key: 'validity_run', value: { keys: ['<x>'] } })).status === 400);
+    for (const good of ['docs:d1', 'ptw:7', 'ins.2026-12:a_b']) check('state_set validity_run key pair: ' + good + ' is accepted', (await call({ op: 'state_set', key: 'validity_run', value: { keys: [good] } })).json.ok);
+    for (const bad of ['__proto__', 'docs d1', 'docs:\u05d0']) check('state_set validity_run key pair: ' + JSON.stringify(bad) + ' is refused', (await call({ op: 'state_set', key: 'validity_run', value: { keys: [bad] } })).status === 400);
   }
   r = await call({ op: 'state_set', key: 'quote_track', value: { at: 'keep' } });
   check('state_set of a key outside STAMP_AT: "at" kept as sent', JSON.parse(state.quote_track).at === 'keep' && STAMP_AT.join() === 'mail_filing,validity_run,live_note,agents_registry', state.quote_track);
