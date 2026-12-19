@@ -75,6 +75,12 @@ description: Use for every task in the tfugen-safety repo, alongside tfugen-lean
 
 ## לפני טענה או ממצא
 
+**382. בדיקה בענן דרסה את `~/.claude/settings.json` האמיתי ושברה את כל הכלים (19/12/2026).**
+מה קרה: ב-`session-start-test.py` שתי הרצות של `session-start.py` רצו בלי `HOME` משלהן. בענן (`CLAUDE_CODE_REMOTE=true`) ה-hook כתב את נתיבי הריפו הזמני לקובץ ההגדרות האמיתי, הריפו נמחק, וכל כלי עם hook (Bash, Edit, Monitor, שאלון) נחסם. רק הפעלה מחדש של השיחה תיקנה.
+הכלל: בדיקה שמריצה קוד שכותב ל-`~` מגדירה `HOME` זמני לכל הקובץ, לא להרצה אחת. אחרי הרצת בדיקות בענן: `cmp` על `/root/.claude/settings.json` לפני ואחרי.
+נאכף: `session-start-test.py` מגדיר `os.environ["HOME"]` לתיקייה זמנית בראש הקובץ (נבדק: ההגדרות לא השתנו אחרי ההרצה).
+חזר: 0
+
 **381. "GitHub שבור" נקבע לפי `gh auth status` (19/12/2026, #3661).**
 מה קרה: `GH_TOKEN` בענן הוא ערך זמני שהפרוקסי מחליף, ולכן `gh auth status` כתב invalid ו-MCP נכשל, אבל REST עבד. מיכאל עשה ארבעה סבבים בטלפון לחינם.
 הכלל: לפני "אין חיבור": `gh api user --jq .login`. PR, תיאור, בדיקות ומיזוג ב-REST (`gh api .../pulls`, `-X PATCH`, `check-runs`, `-X PUT .../merge`), לא `gh pr` (GraphQL חסום).
