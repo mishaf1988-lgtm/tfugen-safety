@@ -2184,7 +2184,7 @@ export function draftSentGate(b) {
   if (String(b.agent || '') !== 'routine-wa-assistant') return null;
   const to = String(b.to || '').toLowerCase().split(/[;,]/).map((x) => x.trim()).filter(Boolean);
   if (to.length && to.every((x) => x === String(SITE.adminEmail || '').toLowerCase())) return null;
-  return /sent/i.test(String(b.checked || '')) ? null
+  return /sent/i.test(checkedText(b.checked)) ? null
     : 'checked required: search Sent Items for this thread right before the draft, and pass "checked":"Sent Items <subject>, HH:MM UTC" (26/10/2026: a draft duplicated a mail Michael had just sent)';
 }
 // 29/10/2026 (Michael in the questionnaire: "do it: an automatic thread check before every mail draft"; he corrected the
@@ -4078,7 +4078,7 @@ export function mentionsQuoteValidity(t) { return QUOTE_VALID_RE.test(String(t |
 export function triageGate(b) {
   if (String(b.ref || '') !== 'mail-triage') return null;
   const t = String(b.text || '');
-  if (/\u05d4\u05e6\u05e2\u05d4:/.test(t) && !/(thread|\u05e9\u05e8\u05e9\u05d5\u05e8)/i.test(String(b.checked || ''))) return 'mail-triage with a suggested reply: search Sent Items for the whole thread (conversation), not only after this mail arrived, and say so in "checked" ("Sent Items, all the thread <subject>, HH:MM UTC"); a question that is only in the quoted part was already answered (27/10/2026)';
+  if (/\u05d4\u05e6\u05e2\u05d4:/.test(t) && !/(thread|\u05e9\u05e8\u05e9\u05d5\u05e8)/i.test(checkedText(b.checked))) return 'mail-triage with a suggested reply: search Sent Items for the whole thread (conversation), not only after this mail arrived, and say so in "checked" ("Sent Items, all the thread <subject>, HH:MM UTC"); a question that is only in the quoted part was already answered (27/10/2026)';
   if (/(\u05e2\u05d3\u05db\u05e0\u05d9\u05ea|\u05de\u05e2\u05d5\u05d3\u05db\u05e0\u05ea|\u05de\u05ea\u05d5\u05e7\u05e0\u05ea)/.test(t) && !/\u05d4\u05e9\u05ea\u05e0\u05d4/.test(t)) return 'mail-triage mentions an updated quote: open the attachment and write what changed against the previous version (price, what is included, new clauses; never the validity date, Michael 26/10/2026) with "\u05d4\u05e9\u05ea\u05e0\u05d4:" (27/10/2026: the only change was 200 to 190 a ton, and an exclusivity clause)';
   return null;
 }
@@ -4464,8 +4464,59 @@ export function pastDateGate(text, today) {
   }
   return null;
 }
-export function claimGate(text, checked) {
-  const t = String(text || '');
+// 19/12/2026 (DECISIONS 18/12/2026 "the assistant that carries every request to the end", review gaps 3, 4, 5, 7): the
+// search that found 47 of 50 files only after Michael pushed. "not found" / "does not exist" / "there is no <document>" is a
+// claim like "missing", and a free text of 8 characters proved nothing. Such a text now carries a STRUCTURED "checked":
+// source keys from the closed list CHECK_SOURCES (an array, {sources, since, row_d, note}, or a string naming the keys),
+// at least NOTFOUND_MIN_SOURCES of them. With a mail source it also carries "since" (YYYY-MM-DD, how far back the mail was
+// searched), and with "row_d" (the row's own date: its last check) "since" may not be after it: the window is by the row,
+// not a fixed 14 days. The money wording "(\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9 \u05d1\u05de\u05d9\u05d9\u05dc)" in brackets is not a claim. "moved to the bin / deleted" about a
+// draft or a mail is a claim too (draft_trash answers ok when the request file is written, not when the draft is gone):
+// it needs mail_drafts (or Drafts) in "checked", after searching Drafts; before that the wording is "I asked to move". Pure.
+export const CHECK_SOURCES = ['mail_inbox', 'mail_sent', 'mail_deleted', 'mail_drafts', 'mail_shared', 'mail_staff', 'od_safety', 'od_archive', 'od_inbox', 'od_scans', 'od_scans_text', 'od_versions', 'od_expired', 'od_desktop', 'iso_site', 'db', 'teams', 'calendar'];
+export const NOTFOUND_MIN_SOURCES = 3;
+export const NOTFOUND_RE = /(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?(?:(?:\u05dc\u05d0 (?:\u05de\u05e6\u05d0\u05ea\u05d9|\u05de\u05e6\u05d0\u05e0\u05d5|\u05e0\u05de\u05e6\u05d0|\u05e0\u05de\u05e6\u05d0\u05d4|\u05e0\u05de\u05e6\u05d0\u05d5|\u05e0\u05de\u05e6\u05d0\u05d9\u05dd|\u05d0\u05d9\u05ea\u05e8\u05ea\u05d9|\u05d0\u05d5\u05ea\u05e8|\u05d0\u05d5\u05ea\u05e8\u05d4|\u05d0\u05d5\u05ea\u05e8\u05d5|\u05e7\u05d9\u05d9\u05dd|\u05e7\u05d9\u05d9\u05de\u05ea|\u05e7\u05d9\u05d9\u05de\u05d9\u05dd|\u05e7\u05d9\u05d9\u05de\u05d5\u05ea)|\u05d0\u05d9\u05df (?:\u05db\u05d6\u05d4|\u05db\u05d6\u05d0\u05ea|\u05db\u05d0\u05dc\u05d4|\u05de\u05e1\u05de\u05da|\u05e7\u05d5\u05d1\u05e5|\u05ea\u05d9\u05e2\u05d5\u05d3|\u05d0\u05d9\u05e9\u05d5\u05e8|\u05ea\u05e1\u05e7\u05d9\u05e8|\u05ea\u05e2\u05d5\u05d3\u05d4|\u05de\u05d9\u05d9\u05dc|\u05e8\u05d9\u05e9\u05d5\u05dd|\u05d6\u05db\u05e8|\u05e2\u05d5\u05ea\u05e7))(?![\u05d0-\u05ea])|\u05dc\u05d0 (?:\u05e2\u05dc\u05d4|\u05e2\u05dc\u05d5|\u05d4\u05d5\u05e4\u05d9\u05e2|\u05d4\u05d5\u05e4\u05d9\u05e2\u05d5) \u05d1\u05d7\u05d9\u05e4\u05d5\u05e9|\u05d0\u05d9\u05df \u05d1(?:\u05de\u05d9\u05d9\u05dc|\u05ea\u05d9\u05e7\u05d9|\u05d0\u05e8\u05db\u05d9\u05d5\u05df|\u05de\u05e1\u05d3|-?OneDrive))/i;
+const NOTFOUND_OK_RE = /\(\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9 \u05d1\u05de\u05d9\u05d9\u05dc\)/g;
+export const TRASHED_RE = /(?:\u05d4\u05d5\u05e2\u05d1\u05e8[\u05d0-\u05ea]*|\u05d4\u05e2\u05d1\u05e8\u05ea\u05d9|\u05e2\u05d1\u05e8[\u05d0-\u05ea]*)[^.\n]{0,25}(?:\u05dc\u05e1\u05dc|\u05dc\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05de\u05d7\u05e7\u05d5|Deleted Items)|(?<![\u05d0-\u05ea])(?:\u05e0\u05de\u05d7\u05e7|\u05e0\u05de\u05d7\u05e7\u05d4|\u05e0\u05de\u05d7\u05e7\u05d5|\u05de\u05d7\u05e7\u05ea\u05d9)(?![\u05d0-\u05ea])/i;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+// checked as the caller sent it (string, array of keys, or {sources, since, row_d, note}) -> {keys, bad, since, row_d, text}
+export function checkedParse(checked) {
+  const o = { keys: [], bad: [], since: '', row_d: '', text: '' };
+  const add = (k) => { const x = String(k || '').trim().toLowerCase(); if (!x) return; if (CHECK_SOURCES.indexOf(x) < 0) { if (o.bad.indexOf(x) < 0) o.bad.push(x.slice(0, 40)); } else if (o.keys.indexOf(x) < 0) o.keys.push(x); };
+  if (Array.isArray(checked)) { checked.slice(0, 40).forEach(add); o.text = o.keys.join(', '); return o; }
+  if (checked && typeof checked === 'object') {
+    (Array.isArray(checked.sources) ? checked.sources : String(checked.sources || '').split(/[\s,;]+/)).slice(0, 40).forEach(add);
+    if (ISO_DAY.test(String(checked.since || ''))) o.since = String(checked.since);
+    if (ISO_DAY.test(String(checked.row_d || ''))) o.row_d = String(checked.row_d);
+    o.text = ('sources: ' + o.keys.join(', ') + (o.since ? '; since ' + o.since : '') + (o.row_d ? '; row_d ' + o.row_d : '') + (checked.note ? '; ' + String(checked.note).slice(0, 300) : '')).trim();
+    return o;
+  }
+  o.text = String(checked || '');
+  // a string: only the known keys count, as whole words (free text around them stays free)
+  (o.text.toLowerCase().match(/[a-z]+(?:_[a-z]+)*/g) || []).forEach((w) => { if (CHECK_SOURCES.indexOf(w) >= 0 && o.keys.indexOf(w) < 0) o.keys.push(w); });
+  const sm = /(?:^|[^a-z_])since[\s:=]+(\d{4}-\d{2}-\d{2})/i.exec(o.text), rm = /row_d[\s:=]+(\d{4}-\d{2}-\d{2})/i.exec(o.text);
+  if (sm) o.since = sm[1];
+  if (rm) o.row_d = rm[1];
+  return o;
+}
+export function checkedText(checked) { return checkedParse(checked).text; }
+export function searchGate(text, checked) {
+  const t = String(text || ''), c = checkedParse(checked);
+  if (NOTFOUND_RE.test(t.replace(NOTFOUND_OK_RE, ' '))) {
+    const head = 'the text says not found / does not exist: ';
+    if (c.bad.length) return head + '"checked" names a source that is not in the list: ' + c.bad.join(', ') + '. The list: ' + CHECK_SOURCES.join(', ');
+    if (c.keys.length < NOTFOUND_MIN_SOURCES) return head + 'search every source first, then send with a structured "checked": {"sources":[...],"since":"YYYY-MM-DD","row_d":"YYYY-MM-DD"} naming at least ' + NOTFOUND_MIN_SOURCES + ' sources you really searched, from: ' + CHECK_SOURCES.join(', ') + '. Not searched yet = do not write "not found": write what was searched and what is still open (18/12/2026)';
+    if (c.keys.some((k) => k.indexOf('mail_') === 0)) {
+      if (!c.since) return head + 'a mail source needs "since" (YYYY-MM-DD): how far back the mail was searched, by sender. From the date of the row (its last check), not a fixed 14 days';
+      if (c.row_d && c.since > c.row_d) return head + 'the mail was searched since ' + c.since + ', but the row is from ' + c.row_d + ': search from the date of the row (or before it) and send again';
+    }
+  }
+  const trashed = t.split(/[.\n]/).some((x) => TRASHED_RE.test(x) && /\u05d8\u05d9\u05d5\u05d8|\u05de\u05d9\u05d9\u05dc|drafts/i.test(x) && !/\u05d1\u05d9\u05e7\u05e9\u05ea\u05d9|\u05d1\u05e7\u05e9\u05d4/.test(x));
+  if (trashed && c.keys.indexOf('mail_drafts') < 0 && !/drafts|\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea/i.test(c.text)) return 'the text says a draft / mail was moved to the bin or deleted: draft_trash only asks (the flow moves it within about 5 minutes). Search Drafts first (outlook_email_search folderName "Drafts"), and send with "checked" naming mail_drafts and what you saw. Until then write "\u05d1\u05d9\u05e7\u05e9\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e1\u05dc" (18/12/2026)';
+  return null;
+}
+export function claimGate(text, checkedIn) {
+  const t = String(text || ''), checked = checkedText(checkedIn);
   if (SENT_RE.test(t)) return 'the text says you sent a mail: you only make drafts. Write "\u05d4\u05db\u05e0\u05ea\u05d9 \u05d8\u05d9\u05d5\u05d8\u05d4" or "\u05e0\u05e9\u05dc\u05d7 \u05de\u05de\u05da \u05d1-<\u05e9\u05e2\u05d4>" (after Sent Items)';
   // 26/10/2026 (Michael: "not like its status"; at 13:01 the assistant wrote "I prepared 2 drafts" and none reached
   // Drafts, the request went to a folder no flow read): "prepared a draft" / "the draft is ready" needs "checked"
@@ -4476,6 +4527,8 @@ export function claimGate(text, checked) {
   // version needs "checked" naming the file and what changed in it, after reading it (read_resource, folder listing).
   if (SAVED_RE.test(t) && SAVED_FILE_RE.test(t) && !/(read_resource|\u05e7\u05e8\u05d0\u05ea\u05d9|\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4|od_put_pdf|\.pdf|\.docx|\.xlsx)/i.test(String(checked || ''))) return 'the text says a file was saved / fixed / a new version: read it first (read_resource on the file, or the folder listing for a new name), then send with "checked":"<file name>: <what changed in it>" (01/11/2026)';
   if (CLAIM_RE.test(t) && String(checked || '').trim().length < 8) return 'the text says missing / expired / waits for you: add "checked" with where you checked (outlook_email_search in Sent Items and the thread, the table and its row) (23/10/2026)';
+  const sg = searchGate(t, checkedIn);
+  if (sg) return sg;
   return factGate(t, checked);
 }
 // 28/10/2026 (quality routine, wrong-fact twice on 27/10/2026: "invoice 47000 ... \u05d1\u05d4\u05e6\u05e2\u05d4 4,788" took another supplier's
@@ -4484,7 +4537,7 @@ export function claimGate(text, checked) {
 export const QUOTE_CMP_RE = /\u05d1\u05d4\u05e6\u05e2\u05d4[^.\n]{0,30}\d/;
 export const ARRIVED_TODAY_RE = /(\u05d4\u05d2\u05d9\u05e2|\u05d4\u05d2\u05d9\u05e2\u05d5|\u05d4\u05d2\u05d9\u05e2\u05d4|\u05d4\u05ea\u05e7\u05d1\u05dc|\u05d4\u05ea\u05e7\u05d1\u05dc\u05d5|\u05d4\u05ea\u05e7\u05d1\u05dc\u05d4)\s+\u05d4\u05d9\u05d5\u05dd/;
 export function factGate(text, checked) {
-  const t = String(text || ''), ok = String(checked || '').trim().length >= 8;
+  const t = String(text || ''), ok = checkedText(checked).trim().length >= 8;
   if (QUOTE_CMP_RE.test(t) && !ok) return 'the text compares with a quote ("\u05d1\u05d4\u05e6\u05e2\u05d4 <number>"): add "checked" naming the quote file and its supplier, the same supplier as the invoice (28/10/2026)';
   if (ARRIVED_TODAY_RE.test(t) && !ok) return 'the text says something arrived today: add "checked" naming where you saw each one (the scan file and its page, the mail subject) (28/10/2026)';
   return null;
@@ -6018,7 +6071,8 @@ async function routineDbHandle(context) {
       if (!e) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
       e = languageGate(secondCheckGate(e));
       if (asksApiCredit(e.for_michael)) return jsonResp({ ok: false, error: 'for_michael asks to load API credit: Michael decided no (22/10 and 26/10/2026). A scan is read with ocr_txt (_\u05d8\u05e7\u05e1\u05d8 \u05e1\u05e8\u05d9\u05e7\u05d5\u05ea); drop that line' }, 400, {});
-      const fg = factGate(e.for_michael, body.checked);
+      // 19/12/2026: for_michael reaches Michael like a wa_me, so "not found" and "moved to the bin" pass the same gate (searchGate)
+      const fg = searchGate(e.for_michael, body.checked) || factGate(e.for_michael, body.checked);
       if (fg) return jsonResp({ ok: false, error: 'for_michael: ' + fg }, 400, {});
       // 21/10/2026: the WhatsApp assistant sent {status, did} three times; each became an empty ok:false row,
       // and a later run read them as "runs that fell midway". A report with nothing in it is refused.
@@ -6041,7 +6095,7 @@ async function routineDbHandle(context) {
         if (!fm0 && toMichael.length && SECOND_CHECK_AGENTS.indexOf(e.agent) < 0) {
           const fmw = toMichael.map((w) => w.what).join('; ').slice(0, 300);
           // the same gates as a for_michael the agent wrote (security review 13/11/2026): one that fails is not copied
-          if (!asksApiCredit(fmw) && !factGate(fmw, body.checked)) e.for_michael = fmw;
+          if (!asksApiCredit(fmw) && !searchGate(fmw, body.checked) && !factGate(fmw, body.checked)) e.for_michael = fmw;
         }
         devWaits = waitRoutable(e.agent) ? fresh.filter((w) => w.to === 'dev') : [];
         log.push(e);

@@ -1086,6 +1086,39 @@ const callIn = async (body) => {
         && claimGate('\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05ea 47000: 5,200, \u05d1\u05d4\u05e6\u05e2\u05d4 4,788', '\u05d4\u05e6\u05e2\u05ea \u05d2\u05f3\u05d5\u05e8\u05d2\u05f3 \u05e4\u05e8\u05d9\u05d3 2026-09.pdf') === null && claimGate('\u05d4\u05ea\u05e7\u05d1\u05dc\u05d5 \u05d4\u05d9\u05d5\u05dd 5 \u05ea\u05e1\u05e7\u05d9\u05e8\u05d9\u05dd', 'Mail_20261027144831.pdf p1-5') === null
         && claimGate('\u05d4\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05ea \u05e9\u05dc \u05d2\u05f3\u05d5\u05e8\u05d2\u05f3 \u05e4\u05e8\u05d9\u05d3 \u05ea\u05d5\u05d9\u05e7\u05d4, 5 \u05ea\u05e1\u05e7\u05d9\u05e8\u05d9\u05dd \u05d1\u05ea\u05d9\u05e7\u05d9\u05d5\u05ea') === null && claimGate('\u05d4\u05d4\u05e6\u05e2\u05d4 \u05de\u05e6\u05d5\u05e8\u05e4\u05ea, \u05d0\u05d9\u05df \u05e9\u05d9\u05e0\u05d5\u05d9 \u05d1\u05de\u05d7\u05d9\u05e8') === null && claimGate('\u05e0\u05d1\u05d3\u05e7 \u05d4\u05d9\u05d5\u05dd \u05d1\u05d1\u05d5\u05e7\u05e8') === null);
       check('claim gate: "I sent the mail" is refused even with checked; a draft found in Drafts is fine', !!claimGate('\u05e9\u05dc\u05d7\u05ea\u05d9 \u05d0\u05ea \u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0\u05d9\u05dc', 'Sent Items') && claimGate('\u05d4\u05db\u05e0\u05ea\u05d9 \u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05d0\u05d9\u05dc', 'Drafts \u05d2\u05d6 10:02') === null); }
+    { // 19/12/2026 (DECISIONS 18/12/2026 "עוזר שמקדם", review gaps 3, 4, 5, 7): "not found" needs a structured checked
+      const { claimGate, searchGate, checkedParse, CHECK_SOURCES, NOTFOUND_MIN_SOURCES } = await import('./_build/routine-db.mjs');
+      const S3 = { sources: ['od_safety', 'od_archive', 'od_scans'] };
+      const said = ['לא מצאתי את התסקיר של המלגזה.', 'התסקיר לא נמצא בתיקייה', 'לא איתרתי אישור כזה', 'הקובץ לא קיים', 'התעודה לא עלתה? לא עלה בחיפוש דבר', 'אין תסקיר למלגזה 4', 'אין במייל שום דבר מיורי', 'בדקתי ולא נמצאו קבצים', 'אין כזה'];
+      check('search gate: every "not found" wording is stopped with no checked, and with a free text checked (the old 8 characters)',
+        said.every((x) => /not found/.test(claimGate(x) || '')) && said.every((x) => /not found/.test(claimGate(x, 'חיפשתי בכל מקום אפשרי במייל') || '')), said.map((x) => claimGate(x)));
+      check('search gate: fewer than ' + NOTFOUND_MIN_SOURCES + ' sources, or a source that is not in the closed list, is refused',
+        /at least 3/.test(searchGate(said[0], { sources: ['od_safety', 'db'] }) || '') && /not in the list: google_drive/.test(searchGate(said[0], { sources: ['od_safety', 'db', 'od_archive', 'google_drive'] }) || '')
+        && /not in the list/.test(searchGate(said[0], ['od_safety', 'db', 'everywhere']) || '') && CHECK_SOURCES.indexOf('mail_deleted') >= 0 && CHECK_SOURCES.indexOf('od_archive') >= 0);
+      check('search gate: three sources from the list pass, as an object, an array, or a string naming the keys',
+        searchGate(said[0], S3) === null && claimGate(said[1], ['od_safety', 'od_archive', 'db']) === null && claimGate(said[2], 'od_safety, od_archive, od_scans: קראתי בעין 4 סריקות') === null);
+      check('search gate: a mail source needs "since", and "since" after the date of the row (row_d) is refused: the window is by the row, not 14 days',
+        /since/.test(searchGate(said[0], { sources: ['mail_inbox', 'mail_sent', 'od_safety'] }) || '')
+        && /row is from 2026-07-26/.test(searchGate(said[0], { sources: ['mail_inbox', 'mail_sent', 'od_safety'], since: '2026-12-05', row_d: '2026-07-26' }) || '')
+        && searchGate(said[0], { sources: ['mail_inbox', 'mail_sent', 'od_safety'], since: '2026-07-26', row_d: '2026-07-26' }) === null
+        && searchGate(said[0], { sources: ['mail_inbox', 'mail_staff', 'od_scans'], since: '2026-07-01' }) === null
+        && /row is from/.test(searchGate(said[0], 'mail_inbox mail_deleted od_archive since 2026-12-05 row_d 2026-07-26') || '')
+        && searchGate(said[0], 'mail_inbox mail_deleted od_archive since: 2026-07-20, row_d: 2026-07-26') === null);
+      check('search gate: words that only look alike pass (no change in price, found, the money wording in brackets, a plan)',
+        ['ההצעה מצורפת, אין שינוי במחיר', 'התסקיר נמצא בתיקייה', 'חשבונית 5,200 (לא מצאתי במייל)', 'אין לי שאלות נוספות', 'מצאתי 3 קבצים', 'המסמך קיים בתיק'].every((x) => searchGate(x) === null));
+      check('search gate: "moved to the bin / deleted" about a draft needs mail_drafts (or Drafts) in checked; "I asked to move" passes',
+        /bin or deleted/.test(claimGate('הטיוטה הועברה לסל') || '') && /bin or deleted/.test(claimGate('5 הטיוטות לשלומי נמחקו', 'draft_trash ok:true x5') || '') && /bin or deleted/.test(searchGate('מחקתי את הטיוטה הישנה') || '')
+        && claimGate('הטיוטה הועברה לסל', { sources: ['mail_drafts'], note: 'לא מופיעה 14:10' }) === null && claimGate('5 הטיוטות נמחקו', 'Drafts: אין שם אף אחת 14:10') === null
+        && claimGate('ביקשתי להעביר לסל את הטיוטה הישנה') === null && searchGate('חיפשתי גם בפריטים שנמחקו, המייל שם') === null && searchGate('הקובץ הועבר לסל') === null);
+      check('checkedParse: a structured checked still feeds the older gates as text (Drafts, 8 characters)',
+        checkedParse({ sources: ['mail_drafts', 'db'], since: '2026-07-26' }).text === 'sources: mail_drafts, db; since 2026-07-26' && claimGate('אישור הגז פג.', ['db', 'mail_sent', 'od_safety']) === null && !!claimGate('אישור הגז פג.', []));
+      const w1 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'לא מצאתי את התסקיר של המלגזה.', checked: 'בדקתי במייל ובתיקייה' });
+      check('wa_me: "לא מצאתי" with a free text checked is refused (400) before anything is sent', w1.status === 400 && /not found/.test(w1.json.error), w1.json);
+      const a1 = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: 'x', for_michael: 'לא נמצא תסקיר למלגזה 4' });
+      const a2 = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: 'x', for_michael: 'הטיוטה לספק הועברה לסל' });
+      const a3 = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: 'x', for_michael: 'לא נמצא תסקיר למלגזה 4', checked: { sources: ['od_safety', 'od_archive', 'od_scans', 'mail_inbox'], since: '2026-07-26', row_d: '2026-07-26' } });
+      check('agent_report: for_michael with "not found" or "moved to the bin" passes the same gate (400), and passes with the sources',
+        a1.status === 400 && /for_michael: .*not found/.test(a1.json.error) && a2.status === 400 && /bin or deleted/.test(a2.json.error) && a3.status === 200 && a3.json.ok === true, [a1.json, a2.json, a3.json]); }
     // wa_file (22/10/2026): the paths follow draftAttach; nothing is read or sent before they pass
     { const before = calls.length;
       check('wa_file: a path out of the safety folder, a .exe, or too many: 400', (await call({ op: 'wa_file', agent: 'routine-wa-assistant', paths: ['../x.pdf'] })).status === 400
