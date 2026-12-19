@@ -856,6 +856,26 @@ export const LIVE_NOTE_MAX = 4000;
 // must not sit in the public repo (the factory's cyber gaps). {<name>: {header, blocks}}; the whole object is written at once,
 // so a writer reads it first and keeps the other names. Capped, an object only.
 export const DOC_SPECS_MAX = 80000;
+// validity_run "seen" (19/12/2026, Michael: the weekly validity check reported the same 32 items every week): the run sends
+// "keys", one per item that still waits (for example equip_inspections:eq-1, gap:inc:inc-7). The server keeps per key the day it
+// was first reported and how many runs it came back, and answers which keys are new (fresh: a report line) and which came back
+// (repeat: a task with an owner in the title, not a report line). A key that is not sent this run is dropped: closed, and new again
+// if it returns. A run without "keys" (the early save after 8c) carries the previous "seen" on.
+export const VAL_KEYS_MAX = 400;
+export function validitySeen(prev, keys, today) {
+  const old = prev && typeof prev === 'object' && prev.seen && typeof prev.seen === 'object' && !Array.isArray(prev.seen) ? prev.seen : {};
+  if (keys === undefined) return { seen: old };
+  if (!Array.isArray(keys) || keys.length > VAL_KEYS_MAX) return { error: 'keys: a list of at most ' + VAL_KEYS_MAX };
+  const seen = {}, fresh = [], repeat = [];
+  for (const k of keys) {
+    if (typeof k !== 'string' || !/^[A-Za-z0-9_.:-]{1,100}$/.test(k) || ['__proto__', 'constructor', 'prototype'].indexOf(k) >= 0) return { error: 'keys: each one table:id, letters, digits and _ . : - only' };
+    if (Object.prototype.hasOwnProperty.call(seen, k)) continue;
+    const o = Object.prototype.hasOwnProperty.call(old, k) ? old[k] : null;
+    if (o && typeof o === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(o.first || ''))) { seen[k] = { first: o.first, n: (Number(o.n) || 1) + 1 }; repeat.push(k); }
+    else { seen[k] = { first: today, n: 1 }; fresh.push(k); }
+  }
+  return { seen, fresh, repeat };
+}
 export function stampAt(v, nowIso) {
   if (Array.isArray(v)) {
     const last = v[v.length - 1];
@@ -5094,6 +5114,15 @@ async function routineDbHandle(context) {
       // 15/11/2026: the contractor safety instructions (form 146.03), the text each contractor's worker reads and signs
       if (body.key === 'ctr_instructions' && (typeof body.value !== 'string' || body.value.trim().length < 20 || body.value.length > 20000)) return jsonResp({ ok: false, error: 'ctr_instructions: a text of 20 to 20000 characters' }, 400, {});
       if (body.key === 'ctr_instructions' && NOT_KEYBOARD.test(body.value)) return jsonResp({ ok: false, error: 'ctr_instructions: keyboard characters only (no long dash, curly quotes, arrows)' }, 400, {});
+      if (body.key === 'validity_run' && body.value && typeof body.value === 'object' && !Array.isArray(body.value)) { // 19/12/2026: new against returning items
+        const pr = await stateRead(['validity_run']);
+        if (!Array.isArray(pr)) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
+        let pv = null; try { pv = pr[0] && pr[0].value ? JSON.parse(pr[0].value) : null; } catch (e) { pv = null; }
+        const vs = validitySeen(pv, body.value.keys, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }));
+        if (vs.error) return jsonResp({ ok: false, error: vs.error }, 400, {});
+        delete body.value.keys; body.value.seen = vs.seen;
+        if (vs.fresh) { body.value.fresh = vs.fresh; body.value.repeat = vs.repeat; } else { delete body.value.fresh; delete body.value.repeat; } // the server's numbers only (security review 19/12/2026)
+      }
       const value = body.value === null || body.value === undefined ? null : (typeof body.value === 'string' ? body.value : JSON.stringify(body.value));
       const r = await fetch(url + '/rest/v1/server_state?on_conflict=key', { // cas-ok: state_set: whole value from the caller, nothing read first, the last write wins by design
         method: 'POST',
