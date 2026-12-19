@@ -5861,6 +5861,9 @@ async function routineDbHandle(context) {
         r = body.op === 'promise' ? promiseAdd(raw, body, now) : promiseDone(raw, { id: body.id, ref: body.ref }, body.note, now);
         // 15/12/2026 (internal-note, security review): an internal promise closed with no note is not closed in silence; it asks for a note
         if (body.op === 'promise_done' && !r.error && r.closed.length && body.quiet !== true && !promiseDoneText(r.closed, body.note)) r.error = 'internal-note: the promise text is an internal task (an infinitive, Michael in the third person, or an op name) and would reach Michael as is. Send promise_done again with "note": what is done for him, in the second person, or with "quiet":true if he already knows';
+        // 19/12/2026 (persist-agent review gap 18): the closing text goes to Michael like a wa_me, so "not found" and "moved to the bin"
+        // pass the same searchGate; a quiet close sends him nothing and is left alone
+        if (body.op === 'promise_done' && !r.error && r.closed.length && body.quiet !== true) { const sg = searchGate(promiseDoneText(r.closed, body.note), body.checked); if (sg) r.error = sg; }
         return (r.error || (body.op === 'promise_done' && !r.closed.length)) ? { write: false } : { value: JSON.stringify(r.list) };
       }, () => tmo(SB_MS));
       if (r.error) return jsonResp({ ok: false, error: r.error }, 400, {});
