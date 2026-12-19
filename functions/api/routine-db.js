@@ -5057,7 +5057,7 @@ async function routineDbHandle(context) {
         const vs = validitySeen(pv, body.value.keys, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }));
         if (vs.error) return jsonResp({ ok: false, error: vs.error }, 400, {});
         delete body.value.keys; body.value.seen = vs.seen;
-        if (vs.fresh) { body.value.fresh = vs.fresh; body.value.repeat = vs.repeat; }
+        if (vs.fresh) { body.value.fresh = vs.fresh; body.value.repeat = vs.repeat; } else { delete body.value.fresh; delete body.value.repeat; } // the server's numbers only (security review 19/12/2026)
       }
       const value = body.value === null || body.value === undefined ? null : (typeof body.value === 'string' ? body.value : JSON.stringify(body.value));
       const r = await fetch(url + '/rest/v1/server_state?on_conflict=key', { // cas-ok: state_set: whole value from the caller, nothing read first, the last write wins by design
