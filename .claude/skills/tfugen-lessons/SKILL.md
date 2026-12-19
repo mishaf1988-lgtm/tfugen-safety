@@ -17,7 +17,7 @@ description: Use for every task in the tfugen-safety repo, alongside tfugen-lean
 4. **מבנה** (נאכף): `**N. ... (DD/MM/YYYY, #PR).**`, ואז `מה קרה:`, `הכלל:`, `נאכף:`, `חזר:`.
    מספר קבוע; חדש = מעל המקסימום בכל הקבצים, גם `- **N.`
 5. אם אפשר לאכוף בקוד, להציע hook או בדיקה.
-6. **לקח של תחום אחד** (מיכאל, 11/10/2026: "כמה קבצים של לקחים... כל אחד מתעסק בתחום שלו") נכתב ב-skill של התחום, בסעיף "## לקחים בתחום" (ב-`tfugen-dev` וב-`tfugen-lean`: `references/lessons.md`), באותו מבנה ומספור. כאן נשאר מה שחל על כל עבודה. היום: `tfugen-dev` (23, 32, 39, 57, 217, 65, 72, 81, 89, 111, 119, 132, 138, 148, 149, 185, 232), `tfugen-db` (30, 78, 80, 130, 131, 133, 178, 181, 184, 353), `tfugen-lean` (26), `tfugen-guides` (88), `tfugen-screen-review` (333), `tfugen-sessions` (364).
+6. **לקח של תחום אחד** (מיכאל, 11/10/2026: "כמה קבצים של לקחים... כל אחד מתעסק בתחום שלו") נכתב ב-skill של התחום, בסעיף "## לקחים בתחום" (ב-`tfugen-dev` וב-`tfugen-lean`: `references/lessons.md`), באותו מבנה ומספור. כאן נשאר מה שחל על כל עבודה. היום: `tfugen-dev` (382, 23, 32, 39, 57, 217, 65, 72, 81, 89, 111, 119, 132, 138, 148, 149, 185, 232), `tfugen-db` (30, 78, 80, 130, 131, 133, 178, 181, 184, 353), `tfugen-lean` (26), `tfugen-guides` (88), `tfugen-screen-review` (333), `tfugen-sessions` (364).
 
 ## רטרו בסוף משימה (01/10/2026)
 
@@ -74,12 +74,6 @@ description: Use for every task in the tfugen-safety repo, alongside tfugen-lean
 חזר: 17 (09/12: #3396 כפול ל-#3397. 07/12: `claim.sh dev-dev-<id>`, PR כפול. 01/12: שני op לאותו צורך משתי שיחות; לפני op: `claim.sh --files`. 28/11: שאלון שהוכרע ב-DECISIONS 22/10. לפני: 17/11). לפני קוד מ-handoff: `get_session` על כותבת ה-handoff, פעילה = `send_message`; תפיסה במספר ה-BACKLOG; `list_migrations` לפני "קיים".
 
 ## לפני טענה או ממצא
-
-**382. בדיקה בענן דרסה את `~/.claude/settings.json` האמיתי ושברה את כל הכלים (19/12/2026).**
-מה קרה: ב-`session-start-test.py` שתי הרצות של `session-start.py` רצו בלי `HOME` משלהן. בענן (`CLAUDE_CODE_REMOTE=true`) ה-hook כתב את נתיבי הריפו הזמני לקובץ ההגדרות האמיתי, הריפו נמחק, וכל כלי עם hook (Bash, Edit, Monitor, שאלון) נחסם. רק הפעלה מחדש של השיחה תיקנה.
-הכלל: בדיקה שמריצה קוד שכותב ל-`~` מגדירה `HOME` זמני לכל הקובץ, לא להרצה אחת. אחרי הרצת בדיקות בענן: `cmp` על `/root/.claude/settings.json` לפני ואחרי.
-נאכף: `session-start-test.py` מגדיר `os.environ["HOME"]` לתיקייה זמנית בראש הקובץ (נבדק: ההגדרות לא השתנו אחרי ההרצה).
-חזר: 0
 
 **381. "GitHub שבור" נקבע לפי `gh auth status` (19/12/2026, #3661).**
 מה קרה: `GH_TOKEN` בענן הוא ערך זמני שהפרוקסי מחליף, ולכן `gh auth status` כתב invalid ו-MCP נכשל, אבל REST עבד. מיכאל עשה ארבעה סבבים בטלפון לחינם.
