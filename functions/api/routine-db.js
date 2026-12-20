@@ -207,6 +207,8 @@
 //              (power-automate-mail.md, flow 6) PATCHes only start and end of that event. approved = Michael's
 //              own words with "בצע" (the attendees get an update, a message to a person). Logged in cal_moved.
 //              26/10/2026 retro: only the server runs it (wa-hook, on Michael's tap); the assistant asks with cal_move_ask.
+//   ctr_cond_ask (20/12/2026) {agent, why, id c..., cond [lines]}: Michael's conditions on a contractor's approval, his words
+//              of the last 3 hours; only his tap saves them (wa-hook fastCtrCond) and they go into every work of the contractor.
 //   works_cond_ask (03/12/2026) {agent, why, id wk-..., items {kind: [index]}, fw, cond [lines]}: Michael's own measures,
 //              fire watch and conditions on a work waiting for approval; every value must be in his messages of the last
 //              3 hours, the fire watch a worker. Asks him with the permit as it will go out; only his tap approves (wa-hook
@@ -281,7 +283,7 @@ import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './ha
 import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe } from './ctr-req.js';
-import { ctrExtend, ctrSay } from '../_ctrok.js';
+import { ctrExtend, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
 import { CTR_STATE, statePatch } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
 import { GEMINI_ASK_DAILY, GEMINI_ASK_EVENT, geminiAskCheck, geminiGate, geminiMedical, geminiNameHit, geminiAskPrompt, geminiAskParse, geminiAskCall } from '../_geminiask.js';
@@ -8037,6 +8039,26 @@ async function routineDbHandle(context) {
       const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
       askPending = { key: WORKS_COND_ASK_KEY, value: JSON.stringify(Object.assign({ k, fp: worksCondFp(row), at: new Date(nowMs).toISOString() }, a)) }; // written after the question went out
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: worksCondAskText(w, fri, fin.st, k), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'workscond:' + k };
+    }
+    // ctr_cond_ask (20/12/2026, dev-20261220125621-yaxb): Michael's conditions on a contractor's approval, in his own words of
+    // the last 3 hours; he gets the question with do-it / no, and only his tap saves them (and approves a waiting request):
+    // wa-hook fastCtrCond. From then on every weekly work of the contractor carries them (works.js ctrCondFor).
+    if (body.op === 'ctr_cond_ask') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'cond', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const rid = String(body.id || '');
+      if (!/^c[0-9a-z]{6,16}$/.test(rid)) return jsonResp({ ok: false, error: 'id: a contractor request id like cmxvu0b2j184127 (ctr_links)' }, 400, {});
+      const nowMs = Date.now();
+      let e = null;
+      try { e = (await ctrEntries(env)).find((x) => x.id === rid) || null; } catch (x) { return jsonResp({ ok: false, error: 'could not read ctr_links' }, 200, {}); }
+      const or = await fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(nowMs - CTR_COND_SAID_MS).toISOString()) + '&order=ts.desc&limit=40', { headers: h, signal: tmo(SB_MS) });
+      if (!or.ok) return jsonResp({ ok: false, error: 'could not read his messages (' + or.status + ')' }, 200, {});
+      const said = (await or.json().catch(() => [])).filter((r) => r && !r.forwarded && !r.media_id && r.text).map((r) => String(r.text));
+      const cc = ctrCondCheck(e, body.cond, said, nowMs);
+      if (cc.error) return jsonResp({ ok: false, error: 'ctr_cond_ask: ' + cc.error }, e ? 200 : 400, {});
+      const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+      askPending = { key: CTR_COND_ASK_KEY, value: JSON.stringify({ k, rid, lines: cc.lines, sat: cc.at, at: new Date(nowMs).toISOString() }) }; // written after the question went out
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: cc.text, choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'ctrcond:' + k };
     }
     if (body.op === 'cal_move_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'was', 'who', 'moves', 'answers'].concat(CAL_MOVE_FIELDS).indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
