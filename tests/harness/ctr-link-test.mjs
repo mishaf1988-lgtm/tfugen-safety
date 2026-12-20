@@ -642,6 +642,19 @@ console.log('\n9. ctr_refile: a shutdown contractor filed under the year moves w
   check('the registry row\'s file points at the new form', r.reg === true && g.ctr.file_url === newU + '/b.pdf', g.ctr);
   const again = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00001' });
   check('run again: already there, nothing moves', again.ok && again.already && g.moved.length === 1, again);
+  // security review 20/12/2026: moved, but the links were not written; the next run only points them again
+  const L = JSON.parse(db.state.ctr_links.value); const e1 = L.find((x) => x.id === 'cmv00001');
+  Object.assign(e1, { folder: OLD, summary: oldU + '/a.pdf' }); db.state.ctr_links = { value: JSON.stringify(L), updated_at: 'u9' };
+  delete g.exists[OLD]; g.exists[NEWD + '/ט.ס. מתכת וניהול בע מ'] = 'id-old';
+  const rl = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00001' });
+  const e2 = JSON.parse(db.state.ctr_links.value).find((x) => x.id === 'cmv00001');
+  check('moved before, links not written: the links only, no second move', rl.ok && rl.relinked && !rl.moved && g.moved.length === 1 && e2.summary === newU + '/a.pdf' && e2.folder === NEWD + '/ט.ס. מתכת וניהול בע מ', { rl, e2 });
+  // security review 20/12/2026: a folder another request of the company uses too is not moved
+  const L2 = JSON.parse(db.state.ctr_links.value);
+  L2.find((x) => x.id === 'cmv00001').folder = OLD; L2.push({ id: 'cmv00003', status: 'approved', company: 'ט.ס. מתכת וניהול בע"מ', folder: OLD });
+  db.state.ctr_links = { value: JSON.stringify(L2), updated_at: 'u10' };
+  const sh = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00001' });
+  check('a folder shared with another request of the company: refused, nothing moves', sh.ok === false && /shared/.test(sh.error) && sh.shared[0] === 'cmv00003' && g.moved.length === 1, sh);
   globalThis.fetch = prev;
 }
 
