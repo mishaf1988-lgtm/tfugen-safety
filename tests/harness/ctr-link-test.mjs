@@ -655,6 +655,33 @@ console.log('\n9. ctr_refile: a shutdown contractor filed under the year moves w
   db.state.ctr_links = { value: JSON.stringify(L2), updated_at: 'u10' };
   const sh = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00001' });
   check('a folder shared with another request of the company: refused, nothing moves', sh.ok === false && /shared/.test(sh.error) && sh.shared[0] === 'cmv00003' && g.moved.length === 1, sh);
+  // 20/12/2026: the company folder is already in the event folder too: its items move into it one by one, a sub-folder of the
+  // same name one level down; a name in both = nothing moves
+  {
+    const OLD2 = CTR_DIR + '/עבודות קבלן 2026/חד האנרגיה-מילר', T2 = NEWD + '/חד האנרגיה-מילר';
+    const L3 = JSON.parse(db.state.ctr_links.value); L3.push({ id: 'cmv00004', ev: 'stop-2027-01', status: 'approved', company: 'חד האנרגיה-מילר', folder: OLD2, summary: W + enc(OLD2) + '/a.pdf' });
+    db.state.ctr_links = { value: JSON.stringify(L3), updated_at: 'u11' };
+    g.exists[OLD2] = 'id-o2'; g.exists[T2] = 'id-t2';
+    const kids = { 'id-o2': [{ id: 'f1', name: 'a.pdf' }, { id: 'm1', name: 'מקור', folder: {} }], 'id-t2': [{ id: 'm2', name: 'מקור', folder: {} }], m1: [{ id: 'f2', name: 's.html' }], m2: [{ id: 'f3', name: 's.html' }] };
+    const pm = []; const prev2 = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const u = String(url), m = (init && init.method) || 'GET';
+      const c = /\/items\/([^/?]+)\/children/.exec(u);
+      if (c && m === 'GET') { const k = kids[decodeURIComponent(c[1])] || []; return /page=2/.test(u) ? json({ value: k.slice(1) }) : json(k.length > 1 && c[1] === 'id-o2' ? { value: k.slice(0, 1), '@odata.nextLink': 'https://graph.microsoft.com/v1.0/me/drive/items/id-o2/children?page=2' } : { value: k }); }
+      const it = /\/items\/([^/?]+)\?/.exec(u);
+      if (it && m === 'PATCH') { pm.push({ id: decodeURIComponent(it[1]), to: JSON.parse(init.body).parentReference.id, fail: /conflictBehavior=fail/.test(u) }); return json({ id: it[1] }); }
+      return prev2(url, init);
+    };
+    const dm = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00004', dry: true });
+    check('merge, dry: says it would merge, nothing moves', dm.ok && dm.merge === true && pm.length === 0, dm);
+    const cl = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00004' });
+    check('merge: a file name in both folders (מקור/s.html) = nothing moves at all, the clash is named', cl.ok === false && /nothing moved/.test(cl.error) && cl.clash[0] === 'מקור/s.html' && pm.length === 0, { cl, pm });
+    kids.m2 = [];
+    const mg = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00004' });
+    const e4 = JSON.parse(db.state.ctr_links.value).find((x) => x.id === 'cmv00004');
+    check('merge: every page read (the second page of the year folder too); the file into the company folder, the source file into its מקור, conflict fail, links pointed at the new place', mg.ok && pm.length === 2 && pm.every((x) => x.fail) && pm.find((x) => x.id === 'f1').to === 'id-t2' && pm.find((x) => x.id === 'f2').to === 'm2' && e4.folder === T2 && e4.summary === W + enc(T2) + '/a.pdf', { mg, pm, e4 });
+    globalThis.fetch = prev2;
+  }
   globalThis.fetch = prev;
 }
 

@@ -6692,25 +6692,65 @@ async function routineDbHandle(context) {
         if (!src.ok) return jsonResp({ ok: false, error: 'source ' + src.status }, 200, {});
         const sj = await src.json();
         if (!sj.folder) return jsonResp({ ok: false, error: 'source is not a folder' }, 200, {});
-        if (taken.status !== 404) return jsonResp({ ok: false, error: taken.ok ? 'name taken in the event folder' : 'name check ' + taken.status }, 200, {});
-        if (body.dry === true) return jsonResp({ ok: true, dry: true, id: rid, from: plan.from, to: plan.folder, files: sj.folder.childCount }, 200, {});
-        let dst = await fetch(G + enc(plan.toDir) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) });
-        if (dst.status === 404) {
-          const par = await fetch(G + enc(CTR_DIR) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) });
-          if (!par.ok) return jsonResp({ ok: false, error: 'contractors folder ' + par.status }, 200, {});
-          const mk = await fetch('https://graph.microsoft.com/v1.0/me/drive/items/' + encodeURIComponent((await par.json()).id) + '/children', {
-            method: 'POST', headers: gh, body: JSON.stringify({ name: plan.dirName, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }), signal: tmo(GRAPH_MS) });
-          dst = mk.status === 409 ? await fetch(G + enc(plan.toDir) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) }) : mk;
+        // 20/12/2026: the company folder may already be in the event folder (a worker who signed after the filing changed, or a
+        // folder made by hand): then its items move one by one into it (conflict fail, a sub-folder of the same name one level
+        // down); a name in both = not moved, named in clash. The year folder is left, empty when all moved (nothing deleted).
+        const tj = taken.ok ? await taken.json().catch(() => ({})) : null;
+        if (taken.status !== 404 && !(tj && tj.folder)) return jsonResp({ ok: false, error: taken.ok ? 'name taken in the event folder' : 'name check ' + taken.status }, 200, {});
+        if (body.dry === true) return jsonResp({ ok: true, dry: true, id: rid, from: plan.from, to: plan.folder, files: sj.folder.childCount, merge: !!tj }, 200, {});
+        if (tj) {
+          const I = 'https://graph.microsoft.com/v1.0/me/drive/items/';
+          // every page (security review 20/12/2026: past 200 items a part would stay behind while its links moved); more than 10 pages = refused
+          const kids = async (id) => {
+            let next = I + encodeURIComponent(id) + '/children?$select=id,name,folder&$top=200', all = [];
+            for (let pg = 0; next; pg++) {
+              if (pg >= 10 || !next.startsWith('https://graph.microsoft.com/')) throw new Error('list too long');
+              const r = await fetch(next, { headers: gh, signal: tmo(GRAPH_MS) });
+              if (!r.ok) throw new Error('list ' + r.status);
+              const j = await r.json(); all = all.concat(j.value || []); next = j['@odata.nextLink'] || null;
+            }
+            return all;
+          };
+          const put = (item, to) => fetch(I + encodeURIComponent(item.id) + '?@microsoft.graph.conflictBehavior=fail', { method: 'PATCH', headers: gh, body: JSON.stringify({ parentReference: { id: to } }), signal: tmo(GRAPH_MS) });
+          const clash = [], movedN = { n: 0 };
+          // first a pass that only looks (go false): a name in both stops it before anything moves
+          const mergeInto = async (fromId, toId, depth, at, go) => {
+            const have = new Map((await kids(toId)).map((x) => [x.name, x]));
+            for (const it of await kids(fromId)) {
+              const there = have.get(it.name);
+              if (there && it.folder && there.folder && depth < 1) { await mergeInto(it.id, there.id, depth + 1, at + it.name + '/', go); continue; }
+              if (there) { clash.push(at + it.name); continue; }
+              if (!go) continue;
+              const r = await put(it, toId);
+              if (r.ok) movedN.n++; else clash.push(at + it.name + ' (' + r.status + ')');
+            }
+          };
+          try {
+            await mergeInto(sj.id, tj.id, 0, '', false);
+            if (clash.length) return jsonResp({ ok: false, error: 'names in both folders, nothing moved', clash: clash.slice(0, 20) }, 200, {});
+            await mergeInto(sj.id, tj.id, 0, '', true);
+          } catch (x) { return jsonResp({ ok: false, error: String((x && x.message) || x).slice(0, 120), moved_files: movedN.n }, 200, {}); }
+          if (clash.length) return jsonResp({ ok: false, error: 'some items did not move', clash: clash.slice(0, 20), moved_files: movedN.n }, 200, {});
+          oldU = String(sj.webUrl || ''); newU = String(tj.webUrl || ''); moved = true;
+        } else {
+          let dst = await fetch(G + enc(plan.toDir) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) });
+          if (dst.status === 404) {
+            const par = await fetch(G + enc(CTR_DIR) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) });
+            if (!par.ok) return jsonResp({ ok: false, error: 'contractors folder ' + par.status }, 200, {});
+            const mk = await fetch('https://graph.microsoft.com/v1.0/me/drive/items/' + encodeURIComponent((await par.json()).id) + '/children', {
+              method: 'POST', headers: gh, body: JSON.stringify({ name: plan.dirName, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }), signal: tmo(GRAPH_MS) });
+            dst = mk.status === 409 ? await fetch(G + enc(plan.toDir) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) }) : mk;
+          }
+          if (!dst.ok) return jsonResp({ ok: false, error: 'event folder ' + dst.status }, 200, {});
+          const dj = await dst.json();
+          if (!dj.folder) return jsonResp({ ok: false, error: 'event folder is not a folder' }, 200, {});
+          const mv = await fetch('https://graph.microsoft.com/v1.0/me/drive/items/' + encodeURIComponent(sj.id) + '?@microsoft.graph.conflictBehavior=fail', {
+            method: 'PATCH', headers: gh, body: JSON.stringify({ parentReference: { id: dj.id } }), signal: tmo(GRAPH_MS) });
+          const mj = await mv.json().catch(() => ({}));
+          if (!mv.ok) return jsonResp({ ok: false, error: 'move ' + mv.status }, 200, {});
+          // the links: the old folder's address + the rest becomes the new one's (both from Graph, never built by hand)
+          oldU = String(sj.webUrl || ''); newU = String(mj.webUrl || ''); moved = true;
         }
-        if (!dst.ok) return jsonResp({ ok: false, error: 'event folder ' + dst.status }, 200, {});
-        const dj = await dst.json();
-        if (!dj.folder) return jsonResp({ ok: false, error: 'event folder is not a folder' }, 200, {});
-        const mv = await fetch('https://graph.microsoft.com/v1.0/me/drive/items/' + encodeURIComponent(sj.id) + '?@microsoft.graph.conflictBehavior=fail', {
-          method: 'PATCH', headers: gh, body: JSON.stringify({ parentReference: { id: dj.id } }), signal: tmo(GRAPH_MS) });
-        const mj = await mv.json().catch(() => ({}));
-        if (!mv.ok) return jsonResp({ ok: false, error: 'move ' + mv.status }, 200, {});
-        // the links: the old folder's address + the rest becomes the new one's (both from Graph, never built by hand)
-        oldU = String(sj.webUrl || ''); newU = String(mj.webUrl || ''); moved = true;
       }
       const out = { ok: true, id: rid, moved, relinked: !moved, from: plan.from, to: plan.folder, state: false, reads: 0, reg: null };
       const sw = (v) => swapPrefix(v, oldU, newU);
