@@ -187,7 +187,15 @@ export function batchCheck(b, today) {
   return { ok, bad, ev: String(b.ev), evn: clean(b.evn, 40).slice(0, 40), req: b.req || null };
 }
 // Makes the requests of a checked list, one after another (each its own state write). url/h = routine-db's.
-export async function batchCreate(env, url, h, c, nowMs) {
+// Pure. The one message to Michael after a list went out (keyboard characters only).
+export function batchSentText(evn, made) {
+  const yes = '\u05db\u05df', no = '\u05dc\u05d0';
+  const lines = ['\u05e0\u05e9\u05dc\u05d7 \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9 ' + (evn || '\u05d4\u05e2\u05e6\u05d9\u05e8\u05d4') + ': ' + made.length + ' \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd.'];
+  for (const m of made) lines.push(plainName(m.company) + ': \u05de\u05d9\u05d9\u05dc ' + (m.sent_now ? yes : no) + ', \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 ' + (!MOBILE_RE.test(normMobile(m.mobile)) ? '\u05d0\u05d9\u05df \u05e0\u05d9\u05d9\u05d3' : m.wa_now ? yes : no));
+  lines.push('\u05d4\u05de\u05d9\u05d9\u05dc\u05d9\u05dd \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05e9\u05dc\u05da. \u05ea\u05de\u05d5\u05e0\u05ea \u05de\u05e6\u05d1 \u05db\u05dc \u05d1\u05d5\u05e7\u05e8.');
+  return lines.join('\n');
+}
+export async function batchCreate(env, url, h, c, nowMs, say) {
   const rr = await globalThis.fetch(url + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + REQ_STATE + ')', { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
   if (!rr.ok) return { ok: false, error: 'state read ' + rr.status };
   const rows = await rr.json();
@@ -207,6 +215,21 @@ export async function batchCreate(env, url, h, c, nowMs) {
     if (r.error) { failed.push({ i: x.i, company: x.v.company, error: r.error }); if (/max \d+ contractor links a day/.test(r.error)) break; continue; }
     made.push({ i: x.i, company: x.v.company, id: r.id, url: r.url, exp: r.exp, mobile: x.extra.mobile || null, email: x.extra.email || null });
     links.unshift({ id: r.id, ev: c.ev, status: 'sent', company: x.v.company });
+  }
+  // 20/12/2026 (Michael: "I want to start sending everything now"): the approved first message right away, as when the
+  // requester registers on his page (DECISIONS 11/12/2026: "the first message to the contractor at once when registered").
+  // Only while ctr_remind_mode is on / test; a failed send never undoes the registration (the morning tick tries again).
+  // one run for the whole list (security review 20/12/2026): one state read and one token, REMIND_MAX still bounds it
+  if (made.length) {
+    const t = await remindTick(env, nowMs, null, made.map((m) => m.id)).catch(() => null);
+    const sentIds = (t && t.ids) || [], wa = (t && t.wa_ids) || {};
+    for (const m of made) { m.sent_now = sentIds.indexOf(m.id) >= 0; m.wa_now = wa[m.id] === true; }
+    // 20/12/2026 (Michael: "I want one message to reach me to confirm it was sent"): one WhatsApp to him with every contractor
+    if (say && t && (t.mode === 'on' || t.mode === 'test')) {
+      const text = batchSentText(c.evn, made);
+      const s = await say(env, text).catch(() => null);
+      return { ok: true, made, exists, bad: c.bad, failed, instructions_missing: false, told_owner: !!(s && s.ok) };
+    }
   }
   return { ok: true, made, exists, bad: c.bad, failed, instructions_missing: false };
 }
@@ -446,14 +469,17 @@ export async function remindTick(env, nowMs, deps, only, opts) {
   const rows = await rr.json();
   const all = stateList(rows && rows[0] && rows[0].value);
   let due = remindDue(all, ilDay(nowMs));
-  if (only) due = due.filter((x) => x.e.id === only);
+  if (only) due = due.filter((x) => (Array.isArray(only) ? only.indexOf(x.e.id) >= 0 : x.e.id === only));
   if (!due.length && only) return { sent: 0, mode };
   const d = deps || remindDeps;
   const od = await d.accessToken(env);
   if (mode === 'test') due = due.filter((x) => String(x.e.email).toLowerCase() === String(od.email || '').toLowerCase());
   const today = ilDay(nowMs), firsts = {};
-  for (const e of all) if (e.req && String(e.inv_at || '').slice(0, 10) === today) firsts[e.req] = (firsts[e.req] || 0) + 1;
-  due = due.filter((x) => { if (x.kind !== 'first' || !x.e.req) return true; firsts[x.e.req] = (firsts[x.e.req] || 0) + 1; return firsts[x.e.req] <= FIRST_PER_REQ; });
+  // the cap guards against a requester's own page (a leaked link, a fake list typed in it): it counts and holds only what came
+  // from that page (src 'req'). A list Michael hands the assistant (ctr_batch, src 'list', behind ROUTINE_KEY) is not capped (20/12/2026).
+  const capped = (e) => e.req && e.src !== 'list';
+  for (const e of all) if (capped(e) && String(e.inv_at || '').slice(0, 10) === today) firsts[e.req] = (firsts[e.req] || 0) + 1;
+  due = due.filter((x) => { if (x.kind !== 'first' || !capped(x.e)) return true; firsts[x.e.req] = (firsts[x.e.req] || 0) + 1; return firsts[x.e.req] <= FIRST_PER_REQ; });
   const out = { sent: 0, err: 0, mode };
   // WhatsApp too, only once Meta approved the template (UTILITY), and only to a valid mobile (stage 3b).
   // In test mode only to the owner's own number (d.ownerMobile, the WhatsApp of the alerts).
@@ -465,13 +491,17 @@ export async function remindTick(env, nowMs, deps, only, opts) {
   const owner = mode === 'test' ? normMobile(await (d.ownerWa || ownerWa)(env, url).catch(() => '')).replace(/^972/, '0') : '';
   for (const x of due.slice(0, REMIND_MAX)) {
     const r = await sendOne(env, url, h, od, x, nowMs, d);
-    if (r.ok) out.sent++; else if (r.err) out.err++;
+    if (r.ok) { out.sent++; (out.ids = out.ids || []).push(x.e.id); } else if (r.err) out.err++;
     const tn = x.kind === 'first' ? CTR_TPL_FIRST : CTR_TPL_AGAIN;
     // only after the mail of the same message went out: its mark (inv_at / rem_at / rem_n) is what keeps the caps
     if (r.ok && waOk[tn] && MOBILE_RE.test(normMobile(x.e.mobile)) && (mode === 'on' || (owner && normMobile(x.e.mobile) === owner))) {
       const link = await linkOf(env, x.e, nowMs);
       const w = link ? await (d.metaPost || metaPost)(env, waRemind(x.e, link, x.kind)).catch(() => ({ ok: false })) : { ok: false };
       if (w.ok) out.wa = (out.wa || 0) + 1; else out.wa_err = (out.wa_err || 0) + 1;
+      // 20/12/2026: per contractor, so the daily picture can say whose WhatsApp did not go (Meta accepted it = wa_at)
+      const wp = w.ok ? { wa_at: new Date(nowMs).toISOString(), wa_err: null } : { wa_err: new Date(nowMs).toISOString() };
+      await stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, x.e.id, wp, () => true); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+      (out.wa_ids = out.wa_ids || {})[x.e.id] = !!w.ok;
     }
   }
   // 11/12/2026: the requester's mail, in the daily run only (not right after a registration)
@@ -524,7 +554,8 @@ async function reqDigest(env, url, h, od, d, mode, nowMs) {
 }
 // The one place a mail leaves this file (graph-writes-test counts it). '' = sent, else the error.
 async function mailOut(d, od, to, subject, html) {
-  try { await d.sendMailTo(od.token, [to], [], subject, html, []); return ''; } catch (e) { return String((e && e.message) || e).slice(0, 120) || 'error'; }
+  // 20/12/2026 (Michael: "where will I see that it really went?"): kept in his Sent Items, like every mail to other people
+  try { await d.sendMailTo(od.token, [to], [], subject, html, [], { save: true }); return ''; } catch (e) { return String((e && e.message) || e).slice(0, 120) || 'error'; }
 }
 
 // ---- the live check from inside the server (11/12/2026, Michael: "you need to run the tests yourself") ----
@@ -619,7 +650,10 @@ export function boardRows(links, ev, signed) {
     const names = (signed && signed[e.talk]) || [];
     return { id: e.id, company: e.company || '', rname: e.rname || '', status: e.status, ds: e.ds, de: e.de, miss, reach, names,
       workers: Math.max(Number(e.workers) || 0, names.length), first_e: e.first_e || null, first_doc: e.first_doc || null, ins_e: e.ins_e || null,
-      done: e.status === 'approved' && miss.length === 0 };
+      done: e.status === 'approved' && miss.length === 0,
+      // 20/12/2026: did the first message go out (mail: inv_at; WhatsApp: wa_at, only when there is a mobile)
+      mail_out: !!e.inv_at, mail_fail: !!(e.mail_bad || e.mail_err) && !e.inv_at,
+      wa_due: !!e.inv_at && MOBILE_RE.test(normMobile(e.mobile)), wa_out: !!e.wa_at };
   });
   const rank = (r) => (r.done ? 3 : !r.reach ? 0 : r.status === 'sent' || r.status === 'rejecting' ? 1 : 2);
   return rows.sort((a, b) => rank(a) - rank(b) || String(a.ds || '').localeCompare(String(b.ds || '')) || a.company.localeCompare(b.company));
@@ -632,6 +666,11 @@ export function boardText(evn, rows, today, url) {
     '\u05e9\u05dc\u05de\u05d9\u05dd \u05d5\u05de\u05d0\u05d5\u05e9\u05e8\u05d9\u05dd: ' + n((r) => r.done) + '. \u05de\u05d7\u05db\u05d9\u05dd \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da: ' + n((r) => r.status === 'filled') + '. \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05de\u05d9\u05dc\u05d0\u05d5: ' + n((r) => r.status === 'sent' || r.status === 'rejecting') + '.'];
   const unreach = rows.filter((r) => !r.reach);
   if (unreach.length) lines.push('\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e9\u05d9\u05d2: ' + names(unreach));
+  // 20/12/2026: what really went out (Michael: "where will I see that it really went?")
+  const sentMail = rows.filter((r) => r.mail_out), failMail = rows.filter((r) => r.mail_fail), noWa = rows.filter((r) => r.wa_due && !r.wa_out);
+  lines.push('\u05de\u05d9\u05d9\u05dc \u05e8\u05d0\u05e9\u05d5\u05df \u05d9\u05e6\u05d0 \u05dc-' + sentMail.length + ' \u05de\u05ea\u05d5\u05da ' + rows.length + ' (\u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05e9\u05dc\u05da). \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d9\u05e6\u05d0 \u05dc-' + sentMail.filter((r) => r.wa_out).length + '.');
+  if (failMail.length) lines.push('\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05e6\u05d0: ' + names(failMail));
+  if (noWa.length) lines.push('\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05dc\u05d0 \u05d9\u05e6\u05d0: ' + names(noWa));
   const soon = rows.filter((r) => !r.done && r.ds && r.ds <= addDays(today, 3));
   if (soon.length) lines.push('\u05de\u05ea\u05d7\u05d9\u05dc\u05d9\u05dd \u05ea\u05d5\u05da 3 \u05d9\u05de\u05d9\u05dd \u05d5\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e9\u05dc\u05de\u05d9\u05dd: ' + names(soon));
   lines.push('\u05d4\u05e4\u05d9\u05e8\u05d5\u05d8 (\u05de\u05d9 \u05d4\u05d6\u05de\u05d9\u05df, \u05de\u05d4 \u05d7\u05e1\u05e8, \u05de\u05d9 \u05d7\u05ea\u05dd, \u05de\u05d4 \u05d1\u05ea\u05d5\u05e7\u05e3): ' + url);

@@ -5,7 +5,7 @@
 import { goTarget } from './_build/_golink.mjs';
 import { reqDigestDue, reqDigestText, ctrProbe } from './_build/ctr-req.mjs';
 import { remindDue, remindText, remindTick, remindDeps, REMIND_MODE, FIRST_PER_REQ, REMIND_N, plainName, waRemind, CTR_TEMPLATES, CTR_TPL_FIRST, CTR_TPL_AGAIN } from './_build/ctr-req.mjs';
-import { boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST } from './_build/ctr-req.mjs';
+import { boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST, batchSentText } from './_build/ctr-req.mjs';
 import { onRequest, reqCheck, addCheck, batchCheck, makeReqToken, readReqToken, inviteText, waLink, mailLink, REQ_STATE, sameOpen } from './_build/ctr-req.mjs';
 import { onRequest as ctrRequest, readCtrToken, ctrExtra, formHtml as ctrFormHtml } from './_build/ctr-link.mjs';
 import { onRequest as rdbRequest } from './_build/routine-db.mjs';
@@ -182,12 +182,36 @@ console.log('ctr_batch (a list from Michael)');
   check('each made row has its link and contact', r.made.every((x) => /\/go\/ctr\//.test(x.url)) && r.made[0].mobile === '0541112222' && r.made[1].email === 'paint@example.test');
   const L = links();
   check('the list rows carry the event and src list', L.filter((e) => e.src === 'list' && e.ev === 'stop-2027-01').length === 2);
+  check('a list while the reminders are off: registered, nothing sent now', r.made.every((m) => m.sent_now === false));
   const again = await rdb({ op: 'ctr_batch', rows: rows.slice(0, 2), ins: false, ev: 'stop-2027-01' });
   check('running the same list again makes nothing new', again.made.length === 0 && again.exists.length === 2 && links().length === 3, again);
   check('a requester id that does not exist is refused', (await rdb({ op: 'ctr_batch', rows: rows.slice(0, 1), ins: true, ev: 'stop-2027-02', req: 'qnosuch12' })).error === 'no such requester');
   check('sameOpen ignores a closed request', !sameOpen([{ ev: 'e1', status: 'closed', company: 'x' }], 'e1', 'x'));
 }
 
+console.log('ctr_batch sends the approved first message at once while the reminders are on (20/12/2026)');
+{
+  const keepMode = db.state[REMIND_MODE], keepDeps = { a: remindDeps.accessToken, s: remindDeps.sendMailTo };
+  const sent = [];
+  remindDeps.accessToken = async () => ({ token: 't', email: 'owner@example.test' });
+  remindDeps.sendMailTo = async (tok, to, cc, subject, html) => { sent.push({ to, subject }); return true; };
+  db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' };
+  const r = await rdb({ op: 'ctr_batch', rows: [{ company: 'מיידי בע"מ', contact: 'נועה', email: 'noa@example.test', ds: DS, de: DE }], ins: false, ev: 'stop-2027-01', evn: 'עצירת ינואר' });
+  const m = (r.made || [])[0] || {};
+  check('registered and the first mail went now, to the contractor only', m.sent_now === true && sent.length === 1 && String(sent[0].to) === 'noa@example.test', { r, sent });
+  check('the list answer says whether Michael got his one confirmation (no WhatsApp in the test env: false, nothing breaks)', r.told_owner === false, r);
+  {
+    const t = batchSentText('עצירת ינואר', [{ company: 'אלפא', mobile: '0501234567', sent_now: true, wa_now: true }, { company: 'בטא www.x.com', mobile: '', sent_now: true, wa_now: false }, { company: 'גמא', mobile: '0521111111', sent_now: false, wa_now: false }]);
+    check('the confirmation to Michael: one line per contractor, mail and WhatsApp, no link-like text, keyboard only',
+      /נשלח לקבלני עצירת ינואר: 3 קבלנים/.test(t) && /אלפא: מייל כן, וואטסאפ כן/.test(t) && /בטא: מייל כן, וואטסאפ אין נייד/.test(t) && /גמא: מייל לא, וואטסאפ לא/.test(t) && t.indexOf('www') < 0 && !BAD.test(t), t);
+  }
+  check('...and the request is marked sent (inv_at), so the morning tick does not send it again', !!(links().find((e) => e.id === m.id) || {}).inv_at);
+  sent.length = 0;
+  const r2 = await rdb({ op: 'ctr_batch', rows: [{ company: 'מיידי בע"מ', contact: 'נועה', email: 'noa@example.test', ds: DS, de: DE }], ins: false, ev: 'stop-2027-01' });
+  check('the same contractor again: exists, no second mail', (r2.exists || []).length === 1 && sent.length === 0, { r2, sent });
+  if (keepMode) db.state[REMIND_MODE] = keepMode; else delete db.state[REMIND_MODE];
+  remindDeps.accessToken = keepDeps.a; remindDeps.sendMailTo = keepDeps.s;
+}
 console.log('a full list never pushes out an open request (security review 11/12/2026)');
 {
   const past = new Date(NOW - 86400000).toISOString(), fut = new Date(NOW + 9 * 86400000).toISOString();
@@ -285,6 +309,14 @@ console.log('the reminders to the contractor (stage 3)');
     db.state[CTR_STATE] = { value: JSON.stringify(many), updated_at: 'x' }; db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' };
     const n0 = mails.length, r = await remindTick(ENV, NOW, deps);
     check('at most ' + FIRST_PER_REQ + ' first mails a day for one requester', r.sent === FIRST_PER_REQ && mails.length - n0 === FIRST_PER_REQ, r);
+    // 20/12/2026: the cap is for the requester's own page (src 'req' or older rows without src); a list Michael handed (src 'list') is not capped
+    const fromList = Array.from({ length: 8 }, (_, i) => E({ id: 'cl000000' + i, req: 'qreq00002', src: 'list', email: 'l' + i + '@example.test' }));
+    const fromPage = Array.from({ length: 8 }, (_, i) => E({ id: 'cp000000' + i, req: 'qreq00003', src: 'req', email: 'p' + i + '@example.test' }));
+    db.state[CTR_STATE] = { value: JSON.stringify(fromList.concat(fromPage)), updated_at: 'x' };
+    const n1 = mails.length, rl = await remindTick(ENV, NOW, deps);
+    const got = mails.slice(n1).map((m) => String(m.to));
+    check('a list from Michael (src list): all 8 first mails go the same day', fromList.every((e) => got.indexOf(e.email) >= 0), got);
+    check('the page of a requester (src req) stays capped at ' + FIRST_PER_REQ + ' a day', fromPage.filter((e) => got.indexOf(e.email) >= 0).length === FIRST_PER_REQ, got);
     const other = { ...deps, sendMailTo: async () => { throw new Error('500 ErrorInternalServerError'); } };
     db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cq9000001' })]), updated_at: 'x' };
     await remindTick(ENV, NOW, other);
@@ -315,6 +347,18 @@ console.log('WhatsApp after Meta approves the templates (stage 3b)');
   db.state[CTR_STATE] = { value: JSON.stringify([E()]), updated_at: 'x' };
   const r = await remindTick(W, NOW, { ...base, templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'APPROVED', category: 'UTILITY' }] }) });
   check('approved: the contractor gets it on WhatsApp too', r.wa === 1 && sent.length === 1 && sent[0].to === '972501234567', r);
+  // 20/12/2026 (Michael: "where will I see that it really went?")
+  check('...and it is marked on the contractor (wa_at), for the daily picture', !!links()[0].wa_at && !links()[0].wa_err, links()[0]);
+  {
+    const opts = [];
+    db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cs0000001' })]), updated_at: 'x' };
+    await remindTick(W, NOW, { ...base, sendMailTo: async (tok, to, cc, subj, html, att, o) => { opts.push(o); return true; }, metaPost: async () => ({ ok: false }), templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'APPROVED', category: 'UTILITY' }] }) });
+    check('the contractor mail is kept in Michael\'s Sent Items (save)', opts.length === 1 && opts[0] && opts[0].save === true, opts);
+    check('a WhatsApp Meta refused is marked (wa_err), not wa_at', !!links()[0].wa_err && !links()[0].wa_at, links()[0]);
+    const rows = boardRows(links(), links()[0].ev, {});
+    const t = boardText('עצירה', rows, today, 'https://x/go/board/t');
+    check('the daily picture says how many mails and WhatsApps went, and whose WhatsApp did not', /מייל ראשון יצא ל-1 מתוך 1/.test(t) && /וואטסאפ יצא ל-0/.test(t) && /וואטסאפ לא יצא: /.test(t), t);
+  }
   db.state[REMIND_MODE] = { value: 'test', updated_at: 'x' };
   db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cw0000002', email: 'owner@example.test', mobile: '0547000000' }), E({ id: 'cw0000003', email: 'owner@example.test', mobile: '0501111111' })]), updated_at: 'x' };
   await remindTick(W, NOW, { ...base, templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'APPROVED', category: 'UTILITY' }] }) });

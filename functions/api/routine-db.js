@@ -6623,7 +6623,7 @@ async function routineDbHandle(context) {
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const c = batchCheck(body, today);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
-      const r = await batchCreate(env, url, h, c, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      const r = await batchCreate(env, url, h, c, Date.now(), (e, t) => ctrSay(e, t, 'ctr-batch')).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
       return jsonResp(r, 200, {});
     }
     // security review 15/11/2026: a leaked "new worker" link of a contractor is closed from WhatsApp. Raising link_v
