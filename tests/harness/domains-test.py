@@ -188,7 +188,7 @@ a2 = hook_s("ומה עם הדרכה לעובד חדש בקליטה?", "s-once-1"
 check("once per session: the first message gets the checklist and the rules for all branches", "לפני שמכינים" in a1 and _RULE in a1, a1[:150])
 check("...the second message of the same session: matching lines only, no checklist, no common rules, and much shorter", "training.md" in a2 and "לפני שמכינים" not in a2 and _RULE not in a2 and len(a2) < len(a1) * 0.7, (len(a1), len(a2), a2[:200]))
 check("...another session still gets the whole head", "לפני שמכינים" in hook_s("ומה עם הדרכה לעובד חדש בקליטה?", "s-once-2"))
-subprocess.run([sys.executable, os.path.join(ROOT, ".claude/hooks/session-start.py")], input=json.dumps({"cwd": ROOT, "session_id": "s-once-1", "source": "compact"}), capture_output=True, text=True, env=dict(os.environ, CLAUDE_PROJECT_DIR=ROOT, ACTION_CARD_STATE=_sd), timeout=60)
+subprocess.run([sys.executable, os.path.join(ROOT, ".claude/hooks/session-start.py")], input=json.dumps({"cwd": ROOT, "session_id": "s-once-1", "source": "compact"}), capture_output=True, text=True, env=dict(os.environ, CLAUDE_PROJECT_DIR=ROOT, ACTION_CARD_STATE=_sd, HOME=_sd), timeout=60)  # HOME: session-start.py writes ~/.claude/settings.json; a temp HOME keeps the real hooks (20/12/2026: a parallel run pointed them at a deleted temp repo and blocked every tool)
 a3 = hook_s("ומה עם הדרכה לעובד חדש בקליטה?", "s-once-1")
 check("...after a compaction the head and the common rules come back", "לפני שמכינים" in a3 and _RULE in a3, a3[:150])
 print("\n%d passed, %d failed" % (passed, failed))
