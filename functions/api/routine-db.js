@@ -2276,10 +2276,12 @@ export function mailHtml(text) {
   return esc.replace(/\b(?:https?:\/\/|www\.)[A-Za-z0-9\-._~:/?#\[\]@!$&()*+,;=%]+/gi, (m) => {
     let u = m.replace(/&(?:lt|gt|quot);.*$/, '');
     let tail = m.slice(u.length);
+    // The counts once, not per step (security review 20/12/2026: 5000 ")" took 314ms counted each time).
+    let open = (u.match(/\(/g) || []).length, close = (u.match(/\)/g) || []).length;
     for (;;) {
       const t = u.replace(/(?:[.,;:!?\]]|&amp;)$/, '');
       if (t !== u) { tail = u.slice(t.length) + tail; u = t; continue; }
-      if (/\)$/.test(u) && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length) { tail = ')' + tail; u = u.slice(0, -1); continue; }
+      if (u.endsWith(')') && open < close) { tail = ')' + tail; u = u.slice(0, -1); close--; continue; }
       break;
     }
     if (/^(?:https?:\/\/|www\.)$/i.test(u)) return m;
