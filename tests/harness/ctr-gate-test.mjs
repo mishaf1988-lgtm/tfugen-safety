@@ -39,8 +39,8 @@ check('every line is keyboard characters only', [].concat(one, notOk, regOnly, [
 
 console.log('the approval takes the lines fresh');
 const src = fs.readFileSync(new URL('../../functions/api/works.js', import.meta.url), 'utf8');
-const dc = src.slice(src.indexOf('async function decideCore'), src.indexOf('async function decideCore') + 1600);
-check('decideCore drops stored shutdown lines and checks again', /filter\(\(x\) => x\.indexOf\(CG_MARK\) !== 0\)/.test(dc) && /ctrGate\(d\.w,/.test(dc) && dc.indexOf('ctrGate(') < dc.indexOf("return { err: 'gate' }"));
+const dc = src.slice(src.indexOf('async function decideCore'), src.indexOf('async function decideCore') + 2400);
+check('decideCore drops stored shutdown lines and checks again', /filter\(\(x\) => x\.indexOf\(CG_MARK\) !== 0\)/.test(dc) && /ctrGate\(d\.w,/.test(dc) && dc.indexOf('ctrGate(') < dc.indexOf("return { err: 'gate'") && dc.indexOf("return { err: 'gate'") > 0);
 check('a failed read blocks (CG_UNREAD), never lets through', /: \[CG_UNREAD\]/.test(dc));
 
 check('the WhatsApp approval does not stop on a stored shutdown line', /const bg = b\.st\.gate\.filter\(\(x\) => x\.indexOf\(CG_MARK\) !== 0\)/.test(src));

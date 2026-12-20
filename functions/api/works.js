@@ -247,6 +247,18 @@ export function ctrCondFor(w, links) {
   return condMerge([], (links || []).filter((e) => e && e.status === 'approved' && ctrKey(e.company) === k && Array.isArray(e.cond)
     && (!e.until || !ds || String(e.until) >= ds)).reduce((a, e) => a.concat(e.cond.map((x) => String(x || '').slice(0, COND_LEN))), []));
 }
+// Pure. At approval (decideCore): the stored safety with the contractor's conditions valid now merged into its COND_MARK
+// line, or null when nothing is new (the line stays as stored). Only the COND_MARK line changes, every other line as is.
+export function condFresh(safety, w, links) {
+  const lines = String(safety || '').split('\n');
+  const at = lines.findIndex((x) => x.indexOf(COND_MARK) === 0);
+  const had = at >= 0 ? parseSafety(lines[at]).cond : [];
+  const all = condMerge(had, ctrCondFor(w, links));
+  if (all.length === had.length) return null;
+  const line = COND_MARK + all.map(noSemi).join('; ');
+  if (at >= 0) lines[at] = line; else lines.unshift(line);
+  return lines.filter(Boolean).join('\n');
+}
 // The ctr_links list alone (for the conditions of works outside a shutdown). null = could not read.
 async function ctrLinksOf(env) {
   const st = await sbGet(env, 'server_state?select=value&key=eq.ctr_links');
@@ -1099,11 +1111,19 @@ async function decideCore(env, d, act, whyRaw, nowMs, bg) {
     // 11/12/2026 (the shutdown): the contractor's lines are taken fresh now, never from what the list stored
     const base = d.w.st.gate.filter((x) => x.indexOf(CG_MARK) !== 0);
     let cg = [];
-    if (gateEvent(d.w)) { const gd = await ctrGateData(env, [d.w]).catch(() => null); cg = gd ? ctrGate(d.w, gd.links, gd.reads, gd.ctr) : [CG_UNREAD]; }
+    let gd0 = null;
+    if (gateEvent(d.w)) { gd0 = await ctrGateData(env, [d.w]).catch(() => null); cg = gd0 ? ctrGate(d.w, gd0.links, gd0.reads, gd0.ctr) : [CG_UNREAD]; }
+    // security review 20/12/2026 (#3685): a condition Michael set on the contractor after the list was sent goes in now
+    let ccSafety = null;
+    if (d.w.who === 'ctr') {
+      const links = gateEvent(d.w) ? (gd0 ? gd0.links : null) : await ctrLinksOf(env).catch(() => null);
+      if (!links) cg.push(CC_UNREAD); else ccSafety = condFresh(d.row.safety, d.w, links);
+      if (ccSafety !== null) d.w.st.cond = parseSafety(ccSafety).cond; // the mail to maintenance shows them too
+    }
     d.w.st.gate = base.concat(cg);
-    if (d.w.st.gate.length) return { err: 'gate' };
+    if (d.w.st.gate.length) return { err: 'gate', why: d.w.st.gate.join('; ') };
     const okn = clean(whyRaw || '', 200);
-    const rest = String(d.row.safety || '').split('\n').filter((x) => x && x.indexOf(OKN_MARK) !== 0 && x.indexOf(OKD_MARK) !== 0);
+    const rest = String(ccSafety !== null ? ccSafety : d.row.safety || '').split('\n').filter((x) => x && x.indexOf(OKN_MARK) !== 0 && x.indexOf(OKD_MARK) !== 0);
     const okd = OKD_MARK + ilDate(nowMs);
     body = { s: S_OK, safety: (okn ? [OKN_MARK + okn, okd] : [okd]).concat(rest).join('\n') };
   } else if (act === 'reject') {
@@ -1297,7 +1317,9 @@ export const condNorm = (s) => String(s || '').replace(INVIS, '').replace(NIKUD,
 // Refutation 03/12/2026 (run, not read): a negation up to three words before the phrase, also with a prefix letter
 // ("\u05e9\u05d0\u05e1\u05d5\u05e8", "\u05d5\u05e9\u05dc\u05d0"), "\u05dc\u05d4\u05d9\u05de\u05e0\u05e2 \u05de...", a phrase he asked as a question, and a "no" right after it ("...? \u05de\u05de\u05e9 \u05dc\u05d0",
 // "..., \u05d0\u05e0\u05d9 \u05dc\u05d0 \u05de\u05e1\u05db\u05d9\u05dd") are the opposite of what he said.
-const COND_NEG = ['\u05dc\u05d0', '\u05d0\u05dc', '\u05d0\u05d9\u05df', '\u05d1\u05dc\u05d9', '\u05dc\u05dc\u05d0', '\u05d0\u05e1\u05d5\u05e8', '\u05d0\u05e1\u05d5\u05e8\u05d4', '\u05d0\u05e1\u05d5\u05e8\u05d9\u05dd', '\u05de\u05d1\u05dc\u05d9', '\u05dc\u05d4\u05d9\u05de\u05e0\u05e2', '\u05d4\u05d9\u05de\u05e0\u05e2', '\u05d4\u05d9\u05de\u05e0\u05e2\u05d5', '\u05ea\u05d9\u05de\u05e0\u05e2', '\u05e0\u05de\u05e0\u05e2', '\u05dc\u05de\u05e0\u05d5\u05e2', '\u05d1\u05de\u05e7\u05d5\u05dd', '\u05d7\u05d5\u05e5'];
+const COND_NEG = ['\u05dc\u05d0', '\u05d0\u05dc', '\u05d0\u05d9\u05df', '\u05d1\u05dc\u05d9', '\u05dc\u05dc\u05d0', '\u05d0\u05e1\u05d5\u05e8', '\u05d0\u05e1\u05d5\u05e8\u05d4', '\u05d0\u05e1\u05d5\u05e8\u05d9\u05dd', '\u05de\u05d1\u05dc\u05d9', '\u05dc\u05d4\u05d9\u05de\u05e0\u05e2', '\u05d4\u05d9\u05de\u05e0\u05e2', '\u05d4\u05d9\u05de\u05e0\u05e2\u05d5', '\u05ea\u05d9\u05de\u05e0\u05e2', '\u05e0\u05de\u05e0\u05e2', '\u05dc\u05de\u05e0\u05d5\u05e2', '\u05d1\u05de\u05e7\u05d5\u05dd', '\u05d7\u05d5\u05e5',
+  // security review 20/12/2026 (#3685): a measure he gave up or someone else's claim ("\u05d0\u05e4\u05e9\u05e8 \u05dc\u05d5\u05d5\u05ea\u05e8 \u05e2\u05dc \u05de\u05d8\u05e3", "\u05d4\u05e7\u05d1\u05dc\u05df \u05d8\u05d5\u05e2\u05df \u05e9\u05e6\u05e8\u05d9\u05da \u05de\u05d8\u05e3") is not his ask
+  '\u05dc\u05d5\u05d5\u05ea\u05e8', '\u05d5\u05d9\u05ea\u05e8\u05ea\u05d9', '\u05d5\u05d5\u05d9\u05ea\u05e8\u05ea\u05d9', '\u05de\u05d5\u05d5\u05ea\u05e8', '\u05de\u05d5\u05d5\u05ea\u05e8\u05d9\u05dd', '\u05d5\u05d9\u05ea\u05d5\u05e8', '\u05d1\u05d9\u05d8\u05dc\u05ea\u05d9', '\u05dc\u05d1\u05d8\u05dc', '\u05de\u05d1\u05d8\u05dc', '\u05d1\u05d8\u05dc', '\u05d8\u05d5\u05e2\u05df', '\u05d8\u05d5\u05e2\u05e0\u05ea', '\u05d8\u05d5\u05e2\u05e0\u05d9\u05dd', '\u05d8\u05e2\u05df'];
 const PFX = /^[\u05d5\u05d1\u05dc\u05d4\u05de\u05e9\u05db]{1,2}(?=[\u05d0-\u05ea]{2})/;
 const isNeg = (x) => COND_NEG.indexOf(x) >= 0 || COND_NEG.indexOf(x.replace(PFX, '')) >= 0;
 const AFTER_NO = ['\u05dc\u05d0', '\u05de\u05de\u05e9', '\u05d1\u05e9\u05d5\u05dd', '\u05d0\u05d5\u05e4\u05df', '\u05d0\u05e0\u05d9', '\u05de\u05e1\u05db\u05d9\u05dd', '\u05de\u05e1\u05db\u05d9\u05de\u05d4', '\u05d7\u05e1', '\u05d5\u05d7\u05dc\u05d9\u05dc\u05d4', '\u05dc\u05e2\u05d5\u05dc\u05dd', '\u05d1\u05d8\u05d5\u05d7', '\u05db\u05df', '\u05de\u05de\u05e9'];
