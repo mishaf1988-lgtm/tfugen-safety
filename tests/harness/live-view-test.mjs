@@ -5,7 +5,7 @@
 // (read, and the 5-minute scrub), and never later than 15 minutes; the stop flag survives the frame so a still-posting browser stays stopped.
 import fs from 'fs';
 import { onRequest } from './_build/live-view.mjs';
-import { liveScrub, LIVE_TTL_MS, LIVE_MAX_MS, FRAME_MAX, isJpeg, sidOk, FRAME_KEY, CTL_KEY } from './_build/_liveview.mjs';
+import { liveScrub, LIVE_TTL_MS, LIVE_MAX_MS, FRAME_MAX, isJpeg, sidOk, imgOk, FRAME_KEY, CTL_KEY } from './_build/_liveview.mjs';
 import { ADMIN_EMAIL } from './_build/_shared.mjs';
 
 let pass = 0, fail = 0;
@@ -167,6 +167,12 @@ store.delete(FRAME_KEY);
 store.set(CTL_KEY, JSON.stringify({ stops: [{ sid: SID, at: '2099-01-01T00:00:00Z' }] }));
 await liveScrub(env, at(0).getTime());
 check('the scrub drops a stop flag dated in the future', !store.has(CTL_KEY), [...store.keys()]);
+
+// pairs: the picture and id filters, 3 real inputs that must pass and 3 that must not
+check('sidOk: 3 real ids pass', ['abcd1234efgh', 'z9y8x7w6v5u4t3s2', 'a1b2c3d4'].every(sidOk));
+check('sidOk: 3 hostile ids fail', ['A/../x', 'abcd%0a1234', 'short'].every((x) => !sidOk(x)));
+check('imgOk: 3 real base64 pictures pass', ['/9j/4AAQSkZJRgABAQ==', 'QUJDREVGR0hJSktM', 'iVBORw0KGgoAAAANSUhEUg'].every(imgOk));
+check('imgOk: 3 corrupt values fail', ['<svg onload=alert(1)>', { a: 1 }, 'abc'].every((x) => !imgOk(x)));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
