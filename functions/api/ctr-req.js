@@ -211,9 +211,11 @@ export async function batchCreate(env, url, h, c, nowMs) {
   // 20/12/2026 (Michael: "I want to start sending everything now"): the approved first message right away, as when the
   // requester registers on his page (DECISIONS 11/12/2026: "the first message to the contractor at once when registered").
   // Only while ctr_remind_mode is on / test; a failed send never undoes the registration (the morning tick tries again).
-  for (const m of made) {
-    const t = await remindTick(env, nowMs, null, m.id).catch(() => null);
-    m.sent_now = !!(t && t.sent > 0);
+  // one run for the whole list (security review 20/12/2026): one state read and one token, REMIND_MAX still bounds it
+  if (made.length) {
+    const t = await remindTick(env, nowMs, null, made.map((m) => m.id)).catch(() => null);
+    const sentIds = (t && t.ids) || [];
+    for (const m of made) m.sent_now = sentIds.indexOf(m.id) >= 0;
   }
   return { ok: true, made, exists, bad: c.bad, failed, instructions_missing: false };
 }
@@ -453,7 +455,7 @@ export async function remindTick(env, nowMs, deps, only, opts) {
   const rows = await rr.json();
   const all = stateList(rows && rows[0] && rows[0].value);
   let due = remindDue(all, ilDay(nowMs));
-  if (only) due = due.filter((x) => x.e.id === only);
+  if (only) due = due.filter((x) => (Array.isArray(only) ? only.indexOf(x.e.id) >= 0 : x.e.id === only));
   if (!due.length && only) return { sent: 0, mode };
   const d = deps || remindDeps;
   const od = await d.accessToken(env);
@@ -475,7 +477,7 @@ export async function remindTick(env, nowMs, deps, only, opts) {
   const owner = mode === 'test' ? normMobile(await (d.ownerWa || ownerWa)(env, url).catch(() => '')).replace(/^972/, '0') : '';
   for (const x of due.slice(0, REMIND_MAX)) {
     const r = await sendOne(env, url, h, od, x, nowMs, d);
-    if (r.ok) out.sent++; else if (r.err) out.err++;
+    if (r.ok) { out.sent++; (out.ids = out.ids || []).push(x.e.id); } else if (r.err) out.err++;
     const tn = x.kind === 'first' ? CTR_TPL_FIRST : CTR_TPL_AGAIN;
     // only after the mail of the same message went out: its mark (inv_at / rem_at / rem_n) is what keeps the caps
     if (r.ok && waOk[tn] && MOBILE_RE.test(normMobile(x.e.mobile)) && (mode === 'on' || (owner && normMobile(x.e.mobile) === owner))) {
