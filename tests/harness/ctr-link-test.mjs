@@ -679,6 +679,10 @@ console.log('\n9. ctr_refile: a shutdown contractor filed under the year moves w
     kids.m2 = [{ id: 'f3', name: 's.html', file: {}, size: 10 }]; kids.m1 = [{ id: 'f2', name: 's.html', file: {}, size: 11 }];
     const cl2 = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00004' });
     check('merge: same name, other size = a clash, nothing moves', cl2.ok === false && cl2.clash[0] === 'מקור/s.html' && pm.length === 0, cl2);
+    kids.m2 = [{ id: 'f3', name: 's.html', file: { hashes: { quickXorHash: 'AA' } }, size: 11 }]; kids.m1 = [{ id: 'f2', name: 's.html', file: { hashes: { quickXorHash: 'BB' } }, size: 11 }];
+    const ch = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00004' });
+    check('merge: same name and size but another content hash = a clash, nothing moves', ch.ok === false && ch.clash[0] === 'מקור/s.html' && pm.length === 0, ch);
+    kids.m1 = [{ id: 'f2', name: 's.html', file: {}, size: 11 }];
     kids.m2 = [{ id: 'f3', name: 's.html', file: {}, size: 11 }];
     const cp = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00004', dry: true });
     check('merge: same name and size (copied by hand) is not a clash', cp.ok === true && cp.merge === true, cp);

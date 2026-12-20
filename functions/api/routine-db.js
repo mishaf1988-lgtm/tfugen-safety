@@ -6721,7 +6721,9 @@ async function routineDbHandle(context) {
               if (there && it.folder && there.folder && depth < 1) { await mergeInto(it.id, there.id, depth + 1, at + it.name + '/', go); continue; }
               // 20/12/2026: a file the main chat already copied there by hand (same name, same size) stays where it is; the links
               // point at the copy. Size only, no content compare: a same-size different file is not expected in a contractor folder.
-              if (there && it.file && there.file && Number(it.size) === Number(there.size) && Number(it.size) > 0) { if (go) copiedN.n++; continue; }
+              const hA = it.file && it.file.hashes && it.file.hashes.quickXorHash, hB = there && there.file && there.file.hashes && there.file.hashes.quickXorHash;
+              // security review 20/12/2026: the content hash too when OneDrive gives both (a same-size other file = a clash)
+              if (there && it.file && there.file && Number(it.size) === Number(there.size) && Number(it.size) > 0 && (!hA || !hB || hA === hB)) { if (go) copiedN.n++; continue; }
               if (there) { clash.push(at + it.name); continue; }
               if (!go) continue;
               const r = await put(it, toId);
