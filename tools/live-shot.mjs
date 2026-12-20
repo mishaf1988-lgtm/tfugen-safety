@@ -73,6 +73,8 @@ async function main() {
       if (await hasPassword(page)) {
         const r = await post('&pause=1'); paused = true;
         if (r.stop) return close('stopped by the owner');
+        // the server could not record the pause: the owner would go on seeing the last picture from before the password page. Fail closed.
+        if (!(r.status >= 200 && r.status < 300)) return close('pause not recorded');
         return;
       }
       paused = false;

@@ -46,11 +46,31 @@ export function expired(rec, nowMs) {
   if (!rec || !rec.at) return true;
   const at = Date.parse(rec.at);
   if (!Number.isFinite(at)) return true;
-  return nowMs - at > LIVE_TTL_MS || nowMs - at > LIVE_MAX_MS;
+  // a time in the future (a corrupt row) is past its life too, otherwise it would be shown for ever
+  return nowMs - at > LIVE_TTL_MS || nowMs - at > LIVE_MAX_MS || at > nowMs + 60000;
 }
 
+// A frame row returns to the owner only if the picture is clean base64 (a corrupt row never reaches the page)
+export const imgOk = (v) => typeof v === 'string' && v.length > 8 && /^[A-Za-z0-9+/]+={0,2}$/.test(v);
+
+// ctl = {stops: [{sid, at}]}: one entry per stopped session (the last STOPS_MAX), so a stop of one session is never
+// lost because another session was stopped or ended after it (adversarial run 20/12/2026).
+export const STOPS_MAX = 5;
+export function stopList(ctl) {
+  return Array.isArray(ctl && ctl.stops) ? ctl.stops.filter((x) => x && typeof x.sid === 'string') : [];
+}
 export function stopped(ctl, sid) {
-  return !!(ctl && ctl.stop === true && ctl.sid === sid);
+  return stopList(ctl).some((x) => x.sid === sid);
+}
+export function addStop(ctl, sid, atIso) {
+  return { stops: stopList(ctl).filter((x) => x.sid !== sid).concat([{ sid, at: atIso }]).slice(-STOPS_MAX) };
+}
+export function removeStop(ctl, sid) {
+  return { stops: stopList(ctl).filter((x) => x.sid !== sid) };
+}
+// entries of the stop list that are still inside their life (a corrupt or future time is dropped)
+export function liveStops(ctl, nowMs) {
+  return stopList(ctl).filter((x) => { const t = Date.parse(x.at); return Number.isFinite(t) && t > nowMs - LIVE_MAX_MS && t <= nowMs + 60000; });
 }
 
 async function del(env, keys) {
@@ -66,7 +86,7 @@ export const readState = async (env) => {
   return { frame: st[FRAME_KEY] ? parse(st[FRAME_KEY].value) : null, ctl: st[CTL_KEY] ? parse(st[CTL_KEY].value) : null };
 };
 export const dropFrame = (env) => del(env, [FRAME_KEY]);
-export const dropAll = (env) => del(env, [FRAME_KEY, CTL_KEY]);
+export const delCtl = (env) => del(env, [CTL_KEY]);
 export const saveFrame = (env, rec) => stateSet(env, { [FRAME_KEY]: JSON.stringify(rec) });
 export const saveCtl = (env, rec) => stateSet(env, { [CTL_KEY]: JSON.stringify(rec) });
 
@@ -75,7 +95,11 @@ export async function liveScrub(env, nowMs) {
   const { frame, ctl } = await readState(env);
   let did = false;
   if (frame && expired(frame, nowMs)) { await dropFrame(env); did = true; }
-  // the stop flag outlives the frame for a while: a browser that is still posting must keep hearing "stop"
-  if (ctl && !(Date.parse(ctl.at) > nowMs - LIVE_MAX_MS)) { await del(env, [CTL_KEY]); did = true; }
+  // the stop flags outlive the frame for a while: a browser that is still posting must keep hearing "stop"
+  if (ctl) {
+    const keep = liveStops(ctl, nowMs);
+    if (!keep.length) { if (!(await del(env, [CTL_KEY]))) throw new Error('scrub delete failed'); did = true; }
+    else if (keep.length !== stopList(ctl).length) { await saveCtl(env, { stops: keep }); did = true; }
+  }
   return { scrubbed: did };
 }

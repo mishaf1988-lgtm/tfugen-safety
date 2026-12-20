@@ -3,6 +3,7 @@
 // with a wrong key (403); only a real JPEG within FRAME_MAX is kept; ONE frame, replaced; pause keeps no picture; only the owner
 // with the second factor reads it; stop deletes the frame at once and the browser hears "stop"; a frame is gone after its TTL
 // (read, and the 5-minute scrub), and never later than 15 minutes; the stop flag survives the frame so a still-posting browser stays stopped.
+import fs from 'fs';
 import { onRequest } from './_build/live-view.mjs';
 import { liveScrub, LIVE_TTL_MS, LIVE_MAX_MS, FRAME_MAX, isJpeg, sidOk, FRAME_KEY, CTL_KEY } from './_build/_liveview.mjs';
 import { ADMIN_EMAIL } from './_build/_shared.mjs';
@@ -10,6 +11,7 @@ import { ADMIN_EMAIL } from './_build/_shared.mjs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
 
+let failDelete = false;
 const store = new Map();                       // server_state: key -> value text
 const users = { 'tok-owner': { email: ADMIN_EMAIL, id: 'u1' }, 'tok-other': { email: 'someone@tfugen.local', id: 'u2' } };
 globalThis.fetch = async (url, o = {}) => {
@@ -23,6 +25,7 @@ globalThis.fetch = async (url, o = {}) => {
     const keys = (decodeURIComponent((u.match(/key=in\.\(([^)]*)\)/) || [])[1] || '')).split(',').filter(Boolean);
     if (m === 'GET') return new Response(JSON.stringify(keys.filter((k) => store.has(k)).map((k) => ({ key: k, value: store.get(k), updated_at: 'x' }))), { status: 200 });
     if (m === 'POST') { JSON.parse(o.body).forEach((r) => store.set(r.key, r.value)); return new Response('', { status: 201 }); }
+    if (m === 'DELETE' && failDelete) return new Response('{}', { status: 500 });
     if (m === 'DELETE') { keys.forEach((k) => store.delete(k)); return new Response(null, { status: 204 }); }
   }
   return new Response('{}', { status: 404 });
@@ -91,7 +94,8 @@ check('after stop the page shows no active view', r.j.active === false, r);
 r = await call(mreq('s=' + SID2, jpeg()), at(20000));
 check('a NEW session (another id) after a stop is not stopped', r.j.stop === false && store.has(FRAME_KEY), r);
 r = await call(mreq('s=' + SID2 + '&end=1', undefined), at(21000));
-check('end: frame and stop flag deleted', r.j.ok && !store.has(FRAME_KEY) && !store.has(CTL_KEY), [...store.keys()]);
+check('end: its own frame is deleted, and the OTHER session\'s stop flag stays', r.j.ok && !store.has(FRAME_KEY) && JSON.parse(store.get(CTL_KEY)).stops.length === 1 && JSON.parse(store.get(CTL_KEY)).stops[0].sid === SID, [...store.keys()]);
+await call(mreq('s=' + SID + '&end=1', undefined), at(21500));          // the first session ends too: its flag goes
 
 // --- life limits
 await call(mreq('s=' + SID, jpeg()), at(0));
@@ -111,6 +115,58 @@ await liveScrub(env, at(LIVE_TTL_MS + 5000).getTime());
 check('the stop flag outlives the frame (a browser still posting stays stopped)', store.has(CTL_KEY));
 await liveScrub(env, at(LIVE_MAX_MS + 5000).getTime());
 check('and is deleted after LIVE_MAX_MS', !store.has(CTL_KEY));
+
+// --- review 20/12/2026: a failed delete is not "stopped"; a frame that raced the stop is never shown; the country gate
+await call(mreq('s=' + SID, jpeg()), at(0));
+failDelete = true;
+r = await call(oreq('stop=1', 'POST'), at(1000));
+check('stop while the delete fails: 502 (not "stopped"), the owner presses again', r.s === 502 && r.j.ok === false, r);
+failDelete = false;
+await call(oreq('stop=1', 'POST'), at(1500));
+store.set(FRAME_KEY, JSON.stringify({ sid: SID, started: at(0).toISOString(), at: at(1600).toISOString(), paused: false, img: 'AAAA' }));   // an upload that read the state before the stop and wrote after it
+r = await call(oreq(), at(1700));
+check('a frame of a stopped session that raced the stop is not shown, and is deleted', r.j.active === false && !store.has(FRAME_KEY), r);
+await onRequest({ request: mreq('s=' + SID + '&end=1', undefined), env }, at(1800));
+const mw = fs.readFileSync(new URL('../../functions/_middleware.js', import.meta.url), 'utf8');
+check('the country gate is skipped for /api/live-view only with the machine header', /path === '\/api\/live-view'\) return !!request\.headers\.get\('x-live-key'\)/.test(mw) && !/MACHINE_PATHS = \[[^\]]*live-view/.test(mw));
+
+// --- adversarial run 20/12/2026: proven paths
+// 4. one stop flag per session: another session's stop or end never clears it
+await call(mreq('s=' + SID, jpeg()), at(0));
+await call(oreq('stop=1', 'POST'), at(100));                                   // SID stopped
+await call(mreq('s=' + SID2, jpeg()), at(200));                                // SID2 starts (SID is stopped, SID2 is not)
+await call(oreq('stop=1', 'POST'), at(300));                                   // SID2 stopped too
+r = await call(mreq('s=' + SID, jpeg()), at(400));
+check('two sessions stopped one after the other: the FIRST one still hears stop', r.j.stop === true, r);
+await call(mreq('s=' + SID2 + '&end=1', undefined), at(500));
+r = await call(mreq('s=' + SID, jpeg()), at(600));
+check('"end" of the second session does not clear the first one\'s stop', r.j.stop === true, r);
+await call(mreq('s=' + SID + '&end=1', undefined), at(700));
+check('and "end" of the stopped session clears its own flag', !store.has(CTL_KEY), [...store.keys()]);
+// a stopped session that posts again does not delete ANOTHER session's frame
+await call(mreq('s=' + SID, jpeg()), at(0));
+await call(oreq('stop=1', 'POST'), at(100));
+await call(mreq('s=' + SID2, jpeg()), at(200));
+await call(mreq('s=' + SID, jpeg()), at(300));
+check('a stopped session posting again does not delete another session\'s frame', store.has(FRAME_KEY) && JSON.parse(store.get(FRAME_KEY)).sid === SID2);
+await call(mreq('s=' + SID2 + '&end=1', undefined), at(400)); await call(mreq('s=' + SID + '&end=1', undefined), at(500));
+// 5. a failed delete on "end" is told, not hidden
+await call(mreq('s=' + SID, jpeg()), at(0));
+failDelete = true;
+r = await call(mreq('s=' + SID + '&end=1', undefined), at(100));
+check('"end" while the delete fails: 502, not ok', r.s === 502 && r.j.ok === false, r);
+failDelete = false; await call(mreq('s=' + SID + '&end=1', undefined), at(200));
+// 6. corrupt rows
+store.set(FRAME_KEY, JSON.stringify({ sid: SID, started: '2099-01-01T00:00:00Z', at: '2099-01-01T00:00:00Z', paused: false, img: '/9j/4AAQSkZJRgABAQ==' }));
+r = await call(oreq(), at(0));
+check('a frame dated in the future is not shown, and is deleted', r.j.active === false && !store.has(FRAME_KEY), r);
+store.set(FRAME_KEY, JSON.stringify({ sid: SID, started: T0.toISOString(), at: T0.toISOString(), paused: false, img: '<svg onload=alert(1)>' }));
+r = await call(oreq(), at(1000));
+check('a row whose picture is not clean base64 never reaches the page', r.j.active === false && !('img' in r.j), r);
+store.delete(FRAME_KEY);
+store.set(CTL_KEY, JSON.stringify({ stops: [{ sid: SID, at: '2099-01-01T00:00:00Z' }] }));
+await liveScrub(env, at(0).getTime());
+check('the scrub drops a stop flag dated in the future', !store.has(CTL_KEY), [...store.keys()]);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
