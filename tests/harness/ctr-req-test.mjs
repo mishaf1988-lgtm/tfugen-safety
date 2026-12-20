@@ -341,6 +341,18 @@ console.log('WhatsApp after Meta approves the templates (stage 3b)');
   db.state[CTR_STATE] = { value: JSON.stringify([E()]), updated_at: 'x' };
   const r = await remindTick(W, NOW, { ...base, templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'APPROVED', category: 'UTILITY' }] }) });
   check('approved: the contractor gets it on WhatsApp too', r.wa === 1 && sent.length === 1 && sent[0].to === '972501234567', r);
+  // 20/12/2026 (Michael: "where will I see that it really went?")
+  check('...and it is marked on the contractor (wa_at), for the daily picture', !!links()[0].wa_at && !links()[0].wa_err, links()[0]);
+  {
+    const opts = [];
+    db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cs0000001' })]), updated_at: 'x' };
+    await remindTick(W, NOW, { ...base, sendMailTo: async (tok, to, cc, subj, html, att, o) => { opts.push(o); return true; }, metaPost: async () => ({ ok: false }), templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'APPROVED', category: 'UTILITY' }] }) });
+    check('the contractor mail is kept in Michael\'s Sent Items (save)', opts.length === 1 && opts[0] && opts[0].save === true, opts);
+    check('a WhatsApp Meta refused is marked (wa_err), not wa_at', !!links()[0].wa_err && !links()[0].wa_at, links()[0]);
+    const rows = boardRows(links(), links()[0].ev, {});
+    const t = boardText('עצירה', rows, today, 'https://x/go/board/t');
+    check('the daily picture says how many mails and WhatsApps went, and whose WhatsApp did not', /מייל ראשון יצא ל-1 מתוך 1/.test(t) && /וואטסאפ יצא ל-0/.test(t) && /וואטסאפ לא יצא: /.test(t), t);
+  }
   db.state[REMIND_MODE] = { value: 'test', updated_at: 'x' };
   db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cw0000002', email: 'owner@example.test', mobile: '0547000000' }), E({ id: 'cw0000003', email: 'owner@example.test', mobile: '0501111111' })]), updated_at: 'x' };
   await remindTick(W, NOW, { ...base, templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'APPROVED', category: 'UTILITY' }] }) });

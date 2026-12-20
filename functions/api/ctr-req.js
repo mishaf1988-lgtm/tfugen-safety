@@ -484,6 +484,10 @@ export async function remindTick(env, nowMs, deps, only, opts) {
       const link = await linkOf(env, x.e, nowMs);
       const w = link ? await (d.metaPost || metaPost)(env, waRemind(x.e, link, x.kind)).catch(() => ({ ok: false })) : { ok: false };
       if (w.ok) out.wa = (out.wa || 0) + 1; else out.wa_err = (out.wa_err || 0) + 1;
+      // 20/12/2026: per contractor, so the daily picture can say whose WhatsApp did not go (Meta accepted it = wa_at)
+      const wp = w.ok ? { wa_at: new Date(nowMs).toISOString(), wa_err: null } : { wa_err: new Date(nowMs).toISOString() };
+      await stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, x.e.id, wp, () => true); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+      (out.wa_ids = out.wa_ids || {})[x.e.id] = !!w.ok;
     }
   }
   // 11/12/2026: the requester's mail, in the daily run only (not right after a registration)
@@ -536,7 +540,8 @@ async function reqDigest(env, url, h, od, d, mode, nowMs) {
 }
 // The one place a mail leaves this file (graph-writes-test counts it). '' = sent, else the error.
 async function mailOut(d, od, to, subject, html) {
-  try { await d.sendMailTo(od.token, [to], [], subject, html, []); return ''; } catch (e) { return String((e && e.message) || e).slice(0, 120) || 'error'; }
+  // 20/12/2026 (Michael: "where will I see that it really went?"): kept in his Sent Items, like every mail to other people
+  try { await d.sendMailTo(od.token, [to], [], subject, html, [], { save: true }); return ''; } catch (e) { return String((e && e.message) || e).slice(0, 120) || 'error'; }
 }
 
 // ---- the live check from inside the server (11/12/2026, Michael: "you need to run the tests yourself") ----
@@ -631,7 +636,10 @@ export function boardRows(links, ev, signed) {
     const names = (signed && signed[e.talk]) || [];
     return { id: e.id, company: e.company || '', rname: e.rname || '', status: e.status, ds: e.ds, de: e.de, miss, reach, names,
       workers: Math.max(Number(e.workers) || 0, names.length), first_e: e.first_e || null, first_doc: e.first_doc || null, ins_e: e.ins_e || null,
-      done: e.status === 'approved' && miss.length === 0 };
+      done: e.status === 'approved' && miss.length === 0,
+      // 20/12/2026: did the first message go out (mail: inv_at; WhatsApp: wa_at, only when there is a mobile)
+      mail_out: !!e.inv_at, mail_fail: !!(e.mail_bad || e.mail_err) && !e.inv_at,
+      wa_due: !!e.inv_at && MOBILE_RE.test(normMobile(e.mobile)), wa_out: !!e.wa_at };
   });
   const rank = (r) => (r.done ? 3 : !r.reach ? 0 : r.status === 'sent' || r.status === 'rejecting' ? 1 : 2);
   return rows.sort((a, b) => rank(a) - rank(b) || String(a.ds || '').localeCompare(String(b.ds || '')) || a.company.localeCompare(b.company));
@@ -644,6 +652,11 @@ export function boardText(evn, rows, today, url) {
     '\u05e9\u05dc\u05de\u05d9\u05dd \u05d5\u05de\u05d0\u05d5\u05e9\u05e8\u05d9\u05dd: ' + n((r) => r.done) + '. \u05de\u05d7\u05db\u05d9\u05dd \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da: ' + n((r) => r.status === 'filled') + '. \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05de\u05d9\u05dc\u05d0\u05d5: ' + n((r) => r.status === 'sent' || r.status === 'rejecting') + '.'];
   const unreach = rows.filter((r) => !r.reach);
   if (unreach.length) lines.push('\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e9\u05d9\u05d2: ' + names(unreach));
+  // 20/12/2026: what really went out (Michael: "where will I see that it really went?")
+  const sentMail = rows.filter((r) => r.mail_out), failMail = rows.filter((r) => r.mail_fail), noWa = rows.filter((r) => r.wa_due && !r.wa_out);
+  lines.push('\u05de\u05d9\u05d9\u05dc \u05e8\u05d0\u05e9\u05d5\u05df \u05d9\u05e6\u05d0 \u05dc-' + sentMail.length + ' \u05de\u05ea\u05d5\u05da ' + rows.length + ' (\u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05e9\u05dc\u05da). \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d9\u05e6\u05d0 \u05dc-' + sentMail.filter((r) => r.wa_out).length + '.');
+  if (failMail.length) lines.push('\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05e6\u05d0: ' + names(failMail));
+  if (noWa.length) lines.push('\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05dc\u05d0 \u05d9\u05e6\u05d0: ' + names(noWa));
   const soon = rows.filter((r) => !r.done && r.ds && r.ds <= addDays(today, 3));
   if (soon.length) lines.push('\u05de\u05ea\u05d7\u05d9\u05dc\u05d9\u05dd \u05ea\u05d5\u05da 3 \u05d9\u05de\u05d9\u05dd \u05d5\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e9\u05dc\u05de\u05d9\u05dd: ' + names(soon));
   lines.push('\u05d4\u05e4\u05d9\u05e8\u05d5\u05d8 (\u05de\u05d9 \u05d4\u05d6\u05de\u05d9\u05df, \u05de\u05d4 \u05d7\u05e1\u05e8, \u05de\u05d9 \u05d7\u05ea\u05dd, \u05de\u05d4 \u05d1\u05ea\u05d5\u05e7\u05e3): ' + url);
