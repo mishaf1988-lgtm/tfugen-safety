@@ -32,6 +32,7 @@ import { formProbe } from '../_formprobe.js';
 import { digital0801MailStep, inductionArrivalStep, equipAlert } from './talk.js';
 import { incArrivalStep } from '../_incarrive.js';
 import { draftLateStep, draftTrashCheckStep } from '../_draftlate.js';
+import { liveScrub } from '../_liveview.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
 import { OCR_ROOT, OCR_INBOX, OCR_AUTO_KEY, OCR_AUTO_GAP_MS, OCR_DONE_MAX, OCR_MAX_PAGES, OCR_MODELS, ocrAutoPick, ocrOne } from '../_ocr.js';
 
@@ -673,6 +674,8 @@ export async function watch(env, now, partIn) {
   const pc = await (inPart(part, 1) ? promiseCheck(env, now) : skip()).catch(() => null);
   const pr = await (inPart(part, 1) ? promiseRemind(env, now) : skip()).catch(() => null);
   const dv = await (inPart(part, 2) ? devRemind(env, now) : skip()).catch(() => null);
+  // 20/12/2026 (live view): a frame of the assistant's browser nobody replaced is deleted (functions/_liveview.js); never longer than 15 minutes
+  await (inPart(part, 2) ? liveScrub(env, now.getTime()) : skip()).catch(() => null);
   const dk = await (inPart(part, 2) ? deckWatch(env, now) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   const im = await (inPart(part, 3) ? invMonthStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
   const um = await (inPart(part, 3) ? usageStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
