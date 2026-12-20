@@ -1181,6 +1181,24 @@ const callIn = async (body) => {
         && !!draftAttach(['../logo.png'], false, true).error && !!draftAttach(['10_x/a (\u05de\u05e4\u05ea\u05d7).png'], false, true).error
         && !draftRequest({ to: 'a@tapugan.co.il', subject: 's', body: 'b', attach: ['a/logo.png'] }).error
         && JSON.parse(draftRequest({ to: 'a@tapugan.co.il', subject: 's', body: 'b', attach: ['a/logo.png'] }).file).attachments[0].name === 'logo.png');
+      const { mailHtml, commentHtml } = await import('./_build/routine-db.mjs');
+      {
+        // 20/12/2026 (dev-20261220044550-vcgv): addresses in a draft as clickable links.
+        const a = mailHtml('\u05e7\u05d5\u05e8\u05e1: https://campus.gov.il/course/excel-101.\n\u05e2\u05d5\u05d3 www.campus.gov.il, (https://a.b/c?x=1&y=2)');
+        const b = mailHtml('<b>x</b> https://a.b/x\u05e9\u05dc\u05d5\u05dd https://e.f/<script> javascript:alert(1) ftp://x.y http:// https://g.h/p(1)');
+        check('mailHtml: http(s) and www. become <a href>, the trailing dot, comma and bracket stay out, & as &amp; in the href, lines as <br> (20/12/2026, dev-20261220044550-vcgv)',
+          a.indexOf('<a href="https://campus.gov.il/course/excel-101">https://campus.gov.il/course/excel-101</a>.<br>') > 0
+          && a.indexOf('<a href="https://www.campus.gov.il">www.campus.gov.il</a>,') > 0
+          && a.indexOf('(<a href="https://a.b/c?x=1&amp;y=2">https://a.b/c?x=1&amp;y=2</a>)') > 0, a);
+        check('mailHtml: tags stay escaped, a Hebrew word glued to an address stays out, an address stops before an escaped <, only http(s) links, a bare scheme is no link, balanced () kept',
+          b.indexOf('&lt;b&gt;x&lt;/b&gt;') === 0 && b.indexOf('<a href="https://a.b/x">https://a.b/x</a>\u05e9') > 0
+          && b.indexOf('<a href="https://e.f/">https://e.f/</a>&lt;script&gt;') > 0 && (b.match(/<a /g) || []).length === 3
+          && b.indexOf('href="javascript') < 0 && b.indexOf('href="ftp') < 0 && b.indexOf('<a href="https://g.h/p(1)">') > 0 && !/<script/.test(b), b);
+        const d = draftRequest({ to: 'a@tapugan.co.il', subject: 's', body: 'https://campus.gov.il/x' });
+        check('draftRequest and commentHtml: the html of a draft and of a forward comment has the link, the plain body stays plain',
+          !d.error && /<a href="https:\/\/campus\.gov\.il\/x">/.test(JSON.parse(d.file).html) && JSON.parse(d.file).body === 'https://campus.gov.il/x'
+          && /<a href="https:\/\/a\.b">/.test(commentHtml('see https://a.b')), d);
+      }
       check('draftAttach: a mail draft refuses .doc/.xls, wa_file (old) takes them (01/11/2026)', !!draftAttach(['a/b.doc']).error && !!draftAttach(['a/b.xls']).error
         && !draftAttach(['a/b.doc'], true).error && !draftAttach(['a/b.xls'], true).error && !!draftAttach(['a/b.exe'], true).error && !!draftAttach(['../b.doc'], true).error);
       check('wa_file: an unknown field (a recipient) is refused', (await call({ op: 'wa_file', agent: 'routine-wa-assistant', paths: ['a/b.pdf'], to: '972500000000' })).status === 400);

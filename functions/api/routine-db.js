@@ -2267,6 +2267,26 @@ export function draftListOk(list) {
   if (!list.every((x) => DRAFT_TO.test(x))) return false;
   return list.length <= 5 || (list.length <= 30 && list.every(draftOurs));
 }
+// 20/12/2026 (Michael on WhatsApp: the web addresses in the assistant's drafts came out as plain text, "they
+// should be a hyperlink"): the plain text of a draft, a forward comment or an invite body as HTML, escaped, every
+// http(s):// or www. address a link (ASCII only, so a Hebrew word glued to it stays out; a closing mark of the
+// sentence stays out too), and the line breaks as <br>. Only http(s) links, so nothing else gets an href.
+export function mailHtml(text) {
+  const esc = String(text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return esc.replace(/\b(?:https?:\/\/|www\.)[A-Za-z0-9\-._~:/?#\[\]@!$&()*+,;=%]+/gi, (m) => {
+    let u = m.replace(/&(?:lt|gt|quot);.*$/, '');
+    let tail = m.slice(u.length);
+    for (;;) {
+      const t = u.replace(/(?:[.,;:!?\]]|&amp;)$/, '');
+      if (t !== u) { tail = u.slice(t.length) + tail; u = t; continue; }
+      if (/\)$/.test(u) && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length) { tail = ')' + tail; u = u.slice(0, -1); continue; }
+      break;
+    }
+    if (/^(?:https?:\/\/|www\.)$/i.test(u)) return m;
+    const href = /^www\./i.test(u) ? 'https://' + u : u;
+    return '<a href="' + href + '">' + u + '</a>' + tail;
+  }).split('\n').join('<br>');
+}
 export function draftRequest(b) {
   // Up to 5 recipients, "a@x; b@y" (20/10/2026: one mail to the two people in charge of the ammonia
   // equipment); the flow's To field takes them separated by ";".
@@ -2287,7 +2307,7 @@ export function draftRequest(b) {
   // hazard reports). A typed sign-off at the end (his name and what follows, and a "regards" line
   // before it, which the signature opens with) is dropped so it does not appear twice.
   const kept = dropSignoff(text);
-  const html = kept.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n').join('<br>');
+  const html = mailHtml(kept);
   const at = draftAttach(b.attach, false, true);
   if (at.error) return { error: at.error };
   // The style too (20/10/2026): a reply in a thread (Graph createReply "comment") drops dir="rtl" and keeps styles.
@@ -2373,7 +2393,7 @@ export function dropSignoff(text) {
 // The comment as rtl html with his signature (shared by mail_forward and mail_bundle).
 export function commentHtml(comment) {
   const kept = dropSignoff(comment);
-  return '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px">' + kept.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + SITE.signature + '</div>';
+  return '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px">' + mailHtml(kept) + SITE.signature + '</div>';
 }
 export function forwardRequest(b) {
   const id = String(b.message_id || '');
@@ -2984,7 +3004,7 @@ export function calInviteCheck(b, nowMs) {
   // the meeting goes into his calendar with no attendees, so nothing is sent; the addresses open the body to copy.
   const draft = b.draft === true;
   const head = draft ? '\u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd (\u05dc\u05d4\u05e2\u05ea\u05d9\u05e7 \u05dc\u05e9\u05d3\u05d4 \u05d4\u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd): ' + to.join('; ') + (cc.length ? '\n\u05d0\u05d5\u05e4\u05e6\u05d9\u05d5\u05e0\u05dc\u05d9: ' + cc.join('; ') : '') + '\n(\u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05ea \u05d4\u05e9\u05d5\u05e8\u05d5\u05ea \u05e2\u05d3 \u05d4\u05e7\u05d5 \u05dc\u05e4\u05e0\u05d9 \u05d4\u05e9\u05dc\u05d9\u05d7\u05d4)\n______________________________________\n\n' : '';
-  const html = '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px">' + (head + text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n').join('<br>') + '</div>';
+  const html = '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px">' + mailHtml(head + text) + '</div>';
   const who = (list, type) => list.map((address) => ({ emailAddress: { address }, type }));
   const event = { subject: t.subject, body: { contentType: 'HTML', content: html },
     start: { dateTime: t.start + ':00', timeZone: 'Israel Standard Time' }, end: { dateTime: t.end + ':00', timeZone: 'Israel Standard Time' },
