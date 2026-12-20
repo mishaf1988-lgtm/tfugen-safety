@@ -499,7 +499,9 @@ export async function remindTick(env, nowMs, deps, only, opts) {
       const w = link ? await (d.metaPost || metaPost)(env, waRemind(x.e, link, x.kind)).catch(() => ({ ok: false })) : { ok: false };
       if (w.ok) out.wa = (out.wa || 0) + 1; else out.wa_err = (out.wa_err || 0) + 1;
       // 20/12/2026: per contractor, so the daily picture can say whose WhatsApp did not go (Meta accepted it = wa_at)
-      const wp = w.ok ? { wa_at: new Date(nowMs).toISOString(), wa_err: null } : { wa_err: new Date(nowMs).toISOString() };
+      // 20/12/2026 (Michael: "check delivery"): Meta's message id is kept so its delivered / failed status can be matched later (ctrWaStatus)
+      const wid = w.ok && w.parsed && Array.isArray(w.parsed.messages) && w.parsed.messages[0] && /^wamid\.[A-Za-z0-9=_\-.]{8,200}$/.test(String(w.parsed.messages[0].id || '')) ? String(w.parsed.messages[0].id) : null;
+      const wp = w.ok ? { wa_at: new Date(nowMs).toISOString(), wa_err: null, wa_id: wid, wa_deliv: null, wa_fail: null } : { wa_err: new Date(nowMs).toISOString() };
       await stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, x.e.id, wp, () => true); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
       (out.wa_ids = out.wa_ids || {})[x.e.id] = !!w.ok;
     }
@@ -653,7 +655,7 @@ export function boardRows(links, ev, signed) {
       done: e.status === 'approved' && miss.length === 0,
       // 20/12/2026: did the first message go out (mail: inv_at; WhatsApp: wa_at, only when there is a mobile)
       mail_out: !!e.inv_at, mail_fail: !!(e.mail_bad || e.mail_err) && !e.inv_at,
-      wa_due: !!e.inv_at && MOBILE_RE.test(normMobile(e.mobile)), wa_out: !!e.wa_at };
+      wa_due: !!e.inv_at && MOBILE_RE.test(normMobile(e.mobile)), wa_out: !!e.wa_at, wa_deliv: !!e.wa_deliv, wa_fail: !!e.wa_fail && !e.wa_deliv };
   });
   const rank = (r) => (r.done ? 3 : !r.reach ? 0 : r.status === 'sent' || r.status === 'rejecting' ? 1 : 2);
   return rows.sort((a, b) => rank(a) - rank(b) || String(a.ds || '').localeCompare(String(b.ds || '')) || a.company.localeCompare(b.company));
@@ -667,9 +669,11 @@ export function boardText(evn, rows, today, url) {
   const unreach = rows.filter((r) => !r.reach);
   if (unreach.length) lines.push('\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e9\u05d9\u05d2: ' + names(unreach));
   // 20/12/2026: what really went out (Michael: "where will I see that it really went?")
-  const sentMail = rows.filter((r) => r.mail_out), failMail = rows.filter((r) => r.mail_fail), noWa = rows.filter((r) => r.wa_due && !r.wa_out);
+  const sentMail = rows.filter((r) => r.mail_out), failMail = rows.filter((r) => r.mail_fail), noWa = rows.filter((r) => r.wa_due && !r.wa_out), waLost = rows.filter((r) => r.wa_fail);
   lines.push('\u05de\u05d9\u05d9\u05dc \u05e8\u05d0\u05e9\u05d5\u05df \u05d9\u05e6\u05d0 \u05dc-' + sentMail.length + ' \u05de\u05ea\u05d5\u05da ' + rows.length + ' (\u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05e9\u05dc\u05da). \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d9\u05e6\u05d0 \u05dc-' + sentMail.filter((r) => r.wa_out).length + '.');
   if (failMail.length) lines.push('\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05e6\u05d0: ' + names(failMail));
+  // 20/12/2026: Meta took it but could not deliver it to the phone (status failed): said by name, the mail still stands
+  if (waLost.length) lines.push('\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05dc\u05d0 \u05d4\u05d2\u05d9\u05e2 \u05dc\u05d8\u05dc\u05e4\u05d5\u05df: ' + names(waLost));
   if (noWa.length) lines.push('\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05dc\u05d0 \u05d9\u05e6\u05d0: ' + names(noWa));
   const soon = rows.filter((r) => !r.done && r.ds && r.ds <= addDays(today, 3));
   if (soon.length) lines.push('\u05de\u05ea\u05d7\u05d9\u05dc\u05d9\u05dd \u05ea\u05d5\u05da 3 \u05d9\u05de\u05d9\u05dd \u05d5\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e9\u05dc\u05de\u05d9\u05dd: ' + names(soon));
@@ -757,4 +761,41 @@ export async function onRequest(context) {
   } catch (e) {
     return errPage('\u05ea\u05e7\u05dc\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.', 503);
   }
+}
+
+// ---- WhatsApp delivery of the contractor message (20/12/2026, Michael: "check delivery") ----
+// Meta's webhook sends a status per message (delivered / read / failed). The one whose id is a contractor's wa_id is kept on that
+// contractor's entry: wa_deliv (when it reached the phone) or wa_fail (code, title). Never throws; returns what it did.
+export async function ctrWaStatus(env, body, nowMs) {
+  const k = env && env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!k) return null;
+  const got = [];
+  ((body && body.entry) || []).forEach((e) => ((e && e.changes) || []).forEach((c) => {
+    ((c && c.value && Array.isArray(c.value.statuses) && c.value.statuses) || []).forEach((s) => {
+      const id = String((s && s.id) || '');
+      if (!/^wamid\.[A-Za-z0-9=_\-.]{8,200}$/.test(id)) return;
+      if (s.status !== 'delivered' && s.status !== 'read' && s.status !== 'failed') return;
+      const er = Array.isArray(s.errors) && s.errors[0] ? s.errors[0] : null;
+      const ts = Number(s.timestamp) > 0 ? new Date(Number(s.timestamp) * 1000) : null;
+      got.push({ id, ok: s.status !== 'failed', at: ts && !isNaN(ts) ? ts.toISOString() : new Date(nowMs || Date.now()).toISOString(),
+        code: er && Number.isFinite(Number(er.code)) ? Number(er.code) : null, title: er ? String(er.title || er.message || '').replace(/[<>\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').slice(0, 120) : '' });
+    });
+  }));
+  if (!got.length) return null;
+  const url = env.SUPABASE_URL || SB_LIVE, h = { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' };
+  let marked = 0;
+  const r = await stateCas(url, h, CTR_STATE, (cur) => {
+    marked = 0;
+    const list = stateList(cur), out = list.map((e) => {
+      const g = e && e.wa_id ? got.filter((x) => x.id === e.wa_id) : [];
+      if (!g.length) return e;
+      // a delivery stands over a failure; a later "failed" never undoes a "delivered"
+      const ok = g.find((x) => x.ok), bad = g.find((x) => !x.ok);
+      if (ok) { if (e.wa_deliv) return e; marked++; return Object.assign({}, e, { wa_deliv: ok.at, wa_fail: null }); }
+      if (e.wa_deliv || e.wa_fail) return e;
+      marked++; return Object.assign({}, e, { wa_fail: { at: bad.at, code: bad.code, title: bad.title } });
+    });
+    return marked ? { value: JSON.stringify(out) } : { write: false };
+  }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+  return { statuses: got.length, marked: r && r.written ? marked : 0 };
 }
