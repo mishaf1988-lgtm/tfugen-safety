@@ -3,7 +3,7 @@
 // gets the contractor's link, whose page opens filled with what he typed; Michael's list becomes requests at once.
 // Mocked network, nothing leaves.
 import { goTarget } from './_build/_golink.mjs';
-import { reqDigestDue, reqDigestText, ctrProbe } from './_build/ctr-req.mjs';
+import { reqDigestDue, reqReportRows, reqReportHtml, reqReportSubject, reqReportNow, ctrProbe } from './_build/ctr-req.mjs';
 import { remindDue, remindText, remindTick, remindDeps, REMIND_MODE, FIRST_PER_REQ, REMIND_N, plainName, waRemind, CTR_TEMPLATES, CTR_TPL_FIRST, CTR_TPL_AGAIN } from './_build/ctr-req.mjs';
 import { ctrWaStatus, boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST, batchSentText } from './_build/ctr-req.mjs';
 import { onRequest, reqCheck, addCheck, batchCheck, makeReqToken, readReqToken, inviteText, waLink, mailLink, REQ_STATE, sameOpen } from './_build/ctr-req.mjs';
@@ -391,26 +391,55 @@ console.log('WhatsApp after Meta approves the templates (stage 3b)');
   db.state[CTR_STATE] = keep; delete db.state[REMIND_MODE];
 }
 
-console.log('the requester\'s mail (approved 11/12/2026)');
+console.log('the weekly report to the requester (Michael, 20/12/2026, replaces the mail every two days)');
 {
-  const Q = (o) => Object.assign({ id: 'qmail00001', name: 'יוסי', email: 'yossi@example.test', mobile: '0521234567', until: addD(today, 40), ev: 'stop-2027-01' }, o || {});
-  const L = [{ id: 'cmail00001', req: 'qmail00001', status: 'approved', company: 'גמור' }, { id: 'cmail00002', req: 'qmail00001', status: 'sent', company: 'לא מילא' }, { id: 'cmail00003', req: 'qother0001', status: 'sent', company: 'אחר' }];
-  check('due: a requester with a contractor not done', reqDigestDue([Q()], L, today).length === 1 && reqDigestDue([Q()], L, today)[0].mine.length === 2);
-  check('not due: all done, no mail, off, sent yesterday', reqDigestDue([Q()], [L[0]], today).length === 0 && reqDigestDue([Q({ email: '' })], L, today).length === 0 && reqDigestDue([Q({ off: 'x' })], L, today).length === 0 && reqDigestDue([Q({ rm_at: addD(today, -1) + 'T08:00:00Z' })], L, today).length === 0);
-  check('due again after two days', reqDigestDue([Q({ rm_at: addD(today, -2) + 'T08:00:00Z' })], L, today).length === 1);
-  const t = reqDigestText(Q(), L.slice(0, 2), 'https://x/go/req/t');
-  check('the approved wording, keyboard only', t[1] === 'מצב הקבלנים שלך לעצירת המפעל: 1 שלמים מתוך 2.' && t[2] === 'עוד לא השלימו: לא מילא.' && t[3] === 'קבלן שלא השלים לא יקבל היתר עבודה.' && t[4].indexOf('הקישור שלך, שם רואים מה חסר לכל אחד: https://x/go/req/t') === 0 && !BAD.test(t.join('\n')), t);
-  const keepL = db.state[CTR_STATE], keepR = db.state[REQ_STATE], mails = [];
-  db.state[CTR_STATE] = { value: JSON.stringify(L), updated_at: 'x' };
-  db.state[REQ_STATE] = { value: JSON.stringify([Q(), Q({ id: 'qmail00002', email: 'owner@example.test' })]), updated_at: 'x' };
-  db.state[REMIND_MODE] = { value: 'test', updated_at: 'x' };
-  const deps = { accessToken: async () => ({ token: 't', email: 'owner@example.test' }), sendMailTo: async (tok, to, cc, subject, html) => { mails.push({ to, subject, html }); return true; } };
-  db.state[CTR_STATE] = { value: JSON.stringify(L.concat([{ id: 'cmail00004', req: 'qmail00002', status: 'sent', company: 'של מיכאל' }])), updated_at: 'x' };
+  const Q = (o) => Object.assign({ id: 'qmail00001', name: 'יוסי', email: 'yossi@example.test', cc: 'copy@example.test', mobile: '0521234567', until: addD(today, 40), ev: 'stop-2027-01' }, o || {});
+  const L = [{ id: 'cmail00001', req: 'qmail00001', ev: 'stop-2027-01', status: 'approved', company: 'גמור', workers: 3, ds: addD(today, 5), de: addD(today, 9), email: 'a@example.test' },
+    { id: 'cmail00002', req: 'qmail00001', ev: 'stop-2027-01', status: 'sent', company: 'לא מילא <b>x</b>', workers: 0, ds: addD(today, 5), de: addD(today, 9), email: 'b@example.test' },
+    { id: 'cmail00005', req: 'qmail00001', ev: 'stop-2027-01', status: 'filled', company: 'מחכה', workers: 2, ds: addD(today, 6), de: addD(today, 9), email: 'c@example.test' },
+    { id: 'cmail00003', req: 'qother0001', ev: 'stop-2027-01', status: 'sent', company: 'אחר' }];
+  const dow = new Date(today + 'T00:00:00Z').getUTCDay(), sun = addD(today, -dow);
+  const day = (d) => d + 'T08:00:00Z';
+  check('due: no report yet, a contractor not done', reqDigestDue([Q()], L, today).length === 1 && reqDigestDue([Q()], L, today)[0].mine.length === 3);
+  check('not due: all done, no mail, off', reqDigestDue([Q()], [L[0]], today).length === 0 && reqDigestDue([Q({ email: '' })], L, today).length === 0 && reqDigestDue([Q({ off: 'x' })], L, today).length === 0);
+  check('not due: sent since the last Sunday (also the Sunday itself)', reqDigestDue([Q({ rm_at: day(sun) })], L, today).length === 0 && reqDigestDue([Q({ rm_at: day(today) })], L, today).length === 0);
+  check('due: sent before the last Sunday (a week ago, or a missed Sunday)', reqDigestDue([Q({ rm_at: day(addD(sun, -1)) })], L, today).length === 1 && reqDigestDue([Q({ rm_at: day(addD(today, -7)) })], L, today).length === 1);
+  check('force: all done still sent, off still not', reqDigestDue([Q({ rm_at: day(today) })], [L[0]], today, true).length === 1 && reqDigestDue([Q({ off: 'x' })], L, today, true).length === 0);
+  const rows = reqReportRows(Q(), L, {});
+  const html = reqReportHtml(Q(), rows, 'https://x/go/req/t', today);
+  check('the table: a row per contractor of his, status, workers, missing, his link, right to left, Arial 14', rows.length === 3 && (html.match(/<tr>/g) || []).length === 4 && html.indexOf('dir="rtl"') >= 0 && /Arial,sans-serif;font-size:14px/.test(html)
+    && html.indexOf('לא מילא') >= 0 && html.indexOf('מחכה לאישור') >= 0 && html.indexOf('מאושר') >= 0 && html.indexOf('1 שלמים מתוך 3') >= 0 && html.indexOf('href="https://x/go/req/t"') >= 0 && html.indexOf('אחר') < 0, html);
+  check('the contractor text is escaped, nothing of the other requester', html.indexOf('<b>x</b>') < 0 && html.indexOf('&lt;b&gt;x') >= 0);
+  check('the subject carries the date DD/MM/YYYY', reqReportSubject('2026-12-20') === 'דוח מצב קבלנים לעצירת המפעל, 20/12/2026');
+  check('keyboard characters only', !/[\u2013\u2014\u2022\u2026\u201c\u201d\u00ab\u00bb\u2192]/.test(html + reqReportSubject(today)));
+  const keepL = db.state[CTR_STATE], keepR = db.state[REQ_STATE], keepM = db.state[REMIND_MODE], mails = [], logs = () => (db.notifications_log || []);
+  const deps = { accessToken: async () => ({ token: 't', email: 'owner@example.test' }), sendMailTo: async (tok, to, cc, subject, html2, att, opts) => { mails.push({ to, cc, subject, html: html2, opts }); return true; } };
+  const setAll = (mode, qs) => { db.state[CTR_STATE] = { value: JSON.stringify(L.concat([{ id: 'cmail00004', req: 'qmail00002', ev: 'stop-2027-01', status: 'sent', company: 'של מיכאל' }])), updated_at: 'x' }; db.state[REQ_STATE] = { value: JSON.stringify(qs), updated_at: 'x' }; db.state[REMIND_MODE] = { value: mode, updated_at: 'x' }; mails.length = 0; };
+  setAll('test', [Q(), Q({ id: 'qmail00002', email: 'owner@example.test' })]);
   const r = await remindTick(ENV, NOW, deps);
-  check('test: only the requester whose mail is Michael\'s', r.req && r.req.sent === 1 && mails.length === 1 && mails[0].to[0] === 'owner@example.test', { r, m: mails.map((x) => x.to) });
-  check('his link is in the mail and the day is kept', /\/go\/req\//.test(mails[0].html) && !!reqs().find((x) => x.id === 'qmail00002').rm_at);
-  check('not twice the same day', (await remindTick(ENV, NOW, deps)).req.sent === 0);
-  db.state[CTR_STATE] = keepL; db.state[REQ_STATE] = keepR; delete db.state[REMIND_MODE];
+  check('test: only the requester whose mail is Michael\'s, no copy, kept in Sent Items', r.req && r.req.sent === 1 && mails.length === 1 && mails[0].to[0] === 'owner@example.test' && mails[0].cc.length === 0 && mails[0].opts && mails[0].opts.save === true, { r, m: mails.map((x) => x.to) });
+  check('the day is kept, not twice the same day', !!reqs().find((x) => x.id === 'qmail00002').rm_at && (await remindTick(ENV, NOW, deps)).req.sent === 0);
+  setAll('on', [Q(), Q({ id: 'qmail00002', email: 'owner@example.test', cc: null })]);
+  const r2 = await remindTick(ENV, NOW, deps);
+  const m1 = mails.find((x) => x.to[0] === 'yossi@example.test');
+  check('on: to the requester with the copy kept on his record', r2.req.sent === 2 && m1 && m1.cc.length === 1 && m1.cc[0] === 'copy@example.test' && /\/go\/req\//.test(m1.html), r2);
+  check('a copy of the same address as the requester\'s is not added twice', (setAll('on', [Q({ cc: 'YOSSI@example.test' })]), await remindTick(ENV, NOW, deps), mails.length === 1 && mails[0].cc.length === 0));
+  check('a mail address that is not valid is no copy', (setAll('on', [Q({ cc: 'not a mail' })]), await remindTick(ENV, NOW, deps), mails.length === 1 && mails[0].cc.length === 0));
+  setAll('off', [Q()]);
+  check('off: nothing', (await remindTick(ENV, NOW, deps)).sent === 0 && mails.length === 0);
+  // ctr_req_cc and ctr_req_report
+  setAll('on', [Q({ cc: null })]);
+  check('ctr_req_cc: one valid address, why required, nothing else', (await rdb({ op: 'ctr_req_cc', id: 'qmail00001', cc: 'x y', why: 'בדיקה' })).ok === false && (await rdb({ op: 'ctr_req_cc', id: 'qmail00001', cc: 'a@example.test' })).ok === false
+    && (await rdb({ op: 'ctr_req_cc', id: 'qmail00001', cc: 'a@example.test', why: 'בדיקה', x: 1 })).ok === false && (await rdb({ op: 'ctr_req_cc', id: 'qnosuch999', cc: 'a@example.test', why: 'בדיקה' })).error === 'no such requester');
+  const c1 = await rdb({ op: 'ctr_req_cc', id: 'qmail00001', cc: 'tz@example.test', why: 'בדיקה' });
+  check('ctr_req_cc sets it, empty clears it', c1.ok && reqs()[0].cc === 'tz@example.test' && (await rdb({ op: 'ctr_req_cc', id: 'qmail00001', cc: '', why: 'בדיקה' })).cc === null && reqs()[0].cc === null);
+  check('ctr_req_report: the fields are checked', (await rdb({ op: 'ctr_req_report', id: 'qmail00001' })).ok === false && (await rdb({ op: 'ctr_req_report', id: 'q', why: 'בדיקה' })).ok === false);
+  const rr = await reportNowForTest();
+  check('reqReportNow: sent at once with the copy, the day kept; off = refused', rr.ok && rr.sent === 1 && mails.length === 1 && reqs()[0].rm_at, rr);
+  db.state[REMIND_MODE] = { value: 'off', updated_at: 'x' };
+  check('reqReportNow: refused while the switch is off', (await reqReportNow(ENV, 'qmail00001', NOW, deps)).ok === false);
+  db.state[CTR_STATE] = keepL; db.state[REQ_STATE] = keepR; if (keepM) db.state[REMIND_MODE] = keepM; else delete db.state[REMIND_MODE];
+  async function reportNowForTest() { db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' }; mails.length = 0; return reqReportNow(ENV, 'qmail00001', NOW, deps); }
 }
 
 console.log('the live check from inside the server (ctr_probe)');

@@ -507,57 +507,112 @@ export async function remindTick(env, nowMs, deps, only, opts) {
     }
   }
   // 11/12/2026: the requester's mail, in the daily run only (not right after a registration)
-  if (!only) out.req = await reqDigest(env, url, h, od, d, mode, nowMs).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
+  if (!only) out.req = await reqDigest(env, url, h, od, d, mode, nowMs, null).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
   return out;
 }
 
-// ---- the requester's mail (11/12/2026, Michael approved the wording in the questionnaire, directly) ----
-// Every two days (not on Friday or Saturday), to a requester with a valid mail whose contractors are not all done: how
-// many are complete, who has not finished, and his own link. Same switch as the contractor's mails (test = only to
-// Michael's own mailbox). One mail per requester, its day kept in ctr_reqs (rm_at).
-export const REQ_MAIL_DAYS = 2;
-export function reqDigestText(q, mine, url) {
-  const done = mine.filter((e) => e.status === 'approved').length;
-  const open = mine.filter((e) => WAITING.indexOf(e.status) >= 0).map((e) => plainName(e.company)).filter(Boolean);
-  return ['\u05e9\u05dc\u05d5\u05dd ' + plainName(q.name) + ',', '\u05de\u05e6\u05d1 \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e9\u05dc\u05da \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ' + done + ' \u05e9\u05dc\u05de\u05d9\u05dd \u05de\u05ea\u05d5\u05da ' + mine.length + '.',
-    '\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d4\u05e9\u05dc\u05d9\u05de\u05d5: ' + open.slice(0, 30).join(', ') + (open.length > 30 ? ' \u05d5\u05e2\u05d5\u05d3 ' + (open.length - 30) : '') + '.',
-    '\u05e7\u05d1\u05dc\u05df \u05e9\u05dc\u05d0 \u05d4\u05e9\u05dc\u05d9\u05dd \u05dc\u05d0 \u05d9\u05e7\u05d1\u05dc \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.', '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da, \u05e9\u05dd \u05e8\u05d5\u05d0\u05d9\u05dd \u05de\u05d4 \u05d7\u05e1\u05e8 \u05dc\u05db\u05dc \u05d0\u05d7\u05d3: ' + url, REMIND_FROM];
+// ---- the weekly status report (20/12/2026, Michael: "a status report on the contractors, once a week, to Shlomi, copy to Tzachi") ----
+// Replaces the mail every two days. One table, a row per contractor: status, workers who signed, what is missing. To the requester
+// (his own mail from ctr_reqs), copy to the address kept on the requester (cc, set by ctr_req_cc), from Michael's mailbox, kept in
+// his Sent Items. Weekly = every Sunday morning (not Friday or Saturday); the first one goes out at once (ctr_req_report).
+// Same switch as the contractors' mails (ctr_remind_mode): test = only to Michael's own mailbox, no copy.
+export const REQ_REPORT_STATUS = { sent: '\u05dc\u05d0 \u05de\u05d9\u05dc\u05d0', rejecting: '\u05d4\u05d5\u05d7\u05d6\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df', filled: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8', approved: '\u05de\u05d0\u05d5\u05e9\u05e8' };
+const sundayOf = (ymd) => addDays(ymd, -new Date(ymd + 'T00:00:00Z').getUTCDay());   // the Sunday on or before that day
+export const reqReportSubject = (today) => '\u05d3\u05d5\u05d7 \u05de\u05e6\u05d1 \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc, ' + dmy(today);
+export function reqReportRows(q, links, signed) {
+  return boardRows((links || []).filter((e) => e && e.req === q.id), q.ev, signed || {});
 }
-// Pure. [{q, mine}] whose mail is due today.
-export function reqDigestDue(reqs, links, today) {
+export function reqReportHtml(q, rows, url, today) {
+  const done = rows.filter((r) => r.done).length;
+  const td = 'style="border:1px solid #999;padding:4px 8px;vertical-align:top;text-align:right"';
+  let t = '<table dir="rtl" style="border-collapse:collapse;direction:rtl;font-family:Arial,sans-serif;font-size:14px"><tr>'
+    + ['\u05e7\u05d1\u05dc\u05df', '\u05e1\u05d8\u05d8\u05d5\u05e1', '\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05d7\u05ea\u05de\u05d5', '\u05de\u05d4 \u05d7\u05e1\u05e8'].map((c) => '<th ' + td.replace('text-align:right', 'text-align:right;background:#eee') + '>' + c + '</th>').join('') + '</tr>';
+  for (const r of rows) {
+    const miss = r.miss.filter((m) => m !== '\u05dc\u05d0 \u05de\u05d9\u05dc\u05d0 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1');
+    const st = r.status === 'approved' && r.miss.length ? REQ_REPORT_STATUS.approved + ' (\u05d9\u05e9 \u05d7\u05d5\u05e1\u05e8\u05d9\u05dd)' : (REQ_REPORT_STATUS[r.status] || r.status);
+    t += '<tr><td ' + td + '>' + esc(plainName(r.company)) + '</td><td ' + td + '>' + esc(st) + '</td><td ' + td + '>' + r.workers + '</td><td ' + td + '>'
+      + esc((r.status === 'sent' ? ['\u05dc\u05d0 \u05de\u05d9\u05dc\u05d0 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1'].concat(miss) : miss).map((m) => plainName(m).slice(0, 90)).join('; ') || '-') + '</td></tr>';
+  }
+  t += '</table>';
+  return '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px;line-height:1.6">'
+    + '<p>\u05e9\u05dc\u05d5\u05dd ' + esc(plainName(q.name)) + ',</p>'
+    + '<p>\u05d3\u05d5\u05d7 \u05de\u05e6\u05d1 \u05e9\u05d1\u05d5\u05e2\u05d9 \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc, \u05e0\u05db\u05d5\u05df \u05dc-' + esc(dmy(today)) + ': ' + done + ' \u05e9\u05dc\u05de\u05d9\u05dd \u05de\u05ea\u05d5\u05da ' + rows.length + '.</p>' + t
+    + '<p>\u05e7\u05d1\u05dc\u05df \u05e9\u05dc\u05d0 \u05d4\u05e9\u05dc\u05d9\u05dd \u05dc\u05d0 \u05d9\u05e7\u05d1\u05dc \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.</p>'
+    + '<p>\u05d4\u05d3\u05e3 \u05d4\u05de\u05dc\u05d0 \u05e9\u05dc\u05da, \u05e9\u05dd \u05e8\u05d5\u05d0\u05d9\u05dd \u05de\u05d4 \u05d7\u05e1\u05e8 \u05dc\u05db\u05dc \u05d0\u05d7\u05d3: <a href="' + esc(url) + '">' + esc(url) + '</a></p>' + SITE.signature + '</div>';
+}
+// Pure. [{q, mine}] whose report is due today: not sent since the last Sunday (a missed Sunday goes out the next working day).
+// force (ctr_req_report): the cadence is skipped, not the rest.
+export function reqDigestDue(reqs, links, today, force) {
   const out = [];
   for (const q of reqs || []) {
     if (!q || q.off || String(q.until || '') < today || !EMAIL_RE.test(String(q.email || ''))) continue;
-    if (q.rm_at && String(q.rm_at).slice(0, 10) > addDays(today, -REQ_MAIL_DAYS)) continue;
+    if (!force && q.rm_at && String(q.rm_at).slice(0, 10) >= sundayOf(today)) continue;
     const mine = (links || []).filter((e) => e && e.req === q.id && e.status !== 'closed');
-    if (mine.some((e) => WAITING.indexOf(e.status) >= 0)) out.push({ q, mine });
+    if (force ? mine.length : mine.some((e) => WAITING.indexOf(e.status) >= 0)) out.push({ q, mine });
   }
   return out;
 }
-async function reqDigest(env, url, h, od, d, mode, nowMs) {
+// only = one requester id (ctr_req_report): sent now.
+async function reqDigest(env, url, h, od, d, mode, nowMs, only) {
   const rr = await globalThis.fetch(url + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + REQ_STATE + ')', { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
   if (!rr.ok) return { error: 'state ' + rr.status };
   const rows = await rr.json();
   const val = (k) => { const x = (rows || []).find((y) => y.key === k); return x ? x.value : null; };
-  let due = reqDigestDue(reqList(val(REQ_STATE)), stateList(val(CTR_STATE)), ilDay(nowMs));
+  let due = reqDigestDue(reqList(val(REQ_STATE)), stateList(val(CTR_STATE)), ilDay(nowMs), !!only);
+  if (only) due = due.filter((x) => x.q.id === only);
   if (mode === 'test') due = due.filter((x) => String(x.q.email).toLowerCase() === String(od.email || '').toLowerCase());
   const out = { sent: 0, err: 0 };
   for (const x of due.slice(0, REQ_MAX)) {
     const ttl = (TZ_END(x.q.until) - nowMs) / 86400000;
     const tok = ttl > 0 ? await makeReqToken(env, x.q.id, ttl, nowMs) : null;
     if (!tok) continue;
-    const link = reqUrl(tok), lines = reqDigestText(x.q, x.mine, link);
-    const err = await mailOut(d, od, x.q.email, '\u05de\u05e6\u05d1 \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e9\u05dc\u05da \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc', remindHtml(lines, link));
-    if (err) { out.err++; continue; }
-    out.sent++;
+    const link = reqUrl(tok), today = ilDay(nowMs);
+    const signed = await signedOf(url, h, x.mine.map((e) => e.talk)).catch(() => ({}));
+    const list = reqReportRows(x.q, x.mine, signed);
+    // the copy: only in the real mode, and only an address that is valid and not the same as the requester's
+    const cc = mode === 'on' && EMAIL_RE.test(String(x.q.cc || '')) && String(x.q.cc).toLowerCase() !== String(x.q.email).toLowerCase() ? [String(x.q.cc)] : [];
+    const err = await mailOut(d, od, x.q.email, reqReportSubject(today), reqReportHtml(x.q, list, link, today), cc);
+    if (err) { out.err++; out.error = err; }
+    else out.sent++;
+    await globalThis.fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), signal: AbortSignal.timeout(FETCH_MS),
+      body: JSON.stringify([{ id: 'cq' + nowMs.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date(nowMs).toISOString(), event_type: 'ctr_req_report', channel: err ? 'email_error' : 'email',
+        payload: { ref: x.q.id, ev: x.q.ev, rows: list.length, done: list.filter((r) => r.done).length, to_domain: String(x.q.email).split('@')[1] || '', cc: cc.length, detail: err ? err.replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<mail>') : null } }]) }).catch(() => {});
+    if (err) continue;
     await stateCas(url, h, REQ_STATE, (cur) => { const l = reqList(cur); const i = l.findIndex((y) => y.id === x.q.id); if (i < 0) return { write: false }; l[i] = Object.assign({}, l[i], { rm_at: new Date(nowMs).toISOString() }); return { value: JSON.stringify(l) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
   }
   return out;
 }
+// routine-db op ctr_req_report {id}: this requester's report now (the first one; the cadence is skipped, the switch is not).
+export async function reqReportNow(env, id, nowMs, deps) {
+  if (!REQ_ID_RE.test(String(id || ''))) return { ok: false, error: 'bad id' };
+  const url = sbFrom(env), h = sbH(env, { 'Content-Type': 'application/json' });
+  const mode = await readMode(url, h);
+  if (mode === 'off') return { ok: false, error: 'the switch is off' };
+  const d = deps || remindDeps;
+  const od = await d.accessToken(env);
+  const r = await reqDigest(env, url, h, od, d, mode, nowMs, id);
+  return Object.assign({ ok: !r.error && r.sent > 0, mode }, r);
+}
+// routine-db op ctr_req_cc {id, cc}: the copy address of a requester's report ('' = none).
+export async function reqSetCc(env, url, h, id, cc) {
+  if (!REQ_ID_RE.test(String(id || ''))) return { ok: false, error: 'bad id' };
+  const c = String(cc == null ? '' : cc).trim();
+  if (c && (!EMAIL_RE.test(c) || c.length > 100)) return { ok: false, error: 'cc: one valid mail address, or empty' };
+  let found = false;
+  const w = await stateCas(url, h, REQ_STATE, (cur) => {
+    const list = reqList(cur), i = list.findIndex((x) => x.id === id);
+    if (i < 0) return { write: false };
+    found = true;
+    list[i] = Object.assign({}, list[i], { cc: c || null });
+    return { value: JSON.stringify(list) };
+  }, () => AbortSignal.timeout(FETCH_MS));
+  if (!found) return { ok: false, error: 'no such requester' };
+  return w.written ? { ok: true, id, cc: c || null } : { ok: false, error: 'state write failed' };
+}
 // The one place a mail leaves this file (graph-writes-test counts it). '' = sent, else the error.
-async function mailOut(d, od, to, subject, html) {
+async function mailOut(d, od, to, subject, html, cc) {
   // 20/12/2026 (Michael: "where will I see that it really went?"): kept in his Sent Items, like every mail to other people
-  try { await d.sendMailTo(od.token, [to], [], subject, html, [], { save: true }); return ''; } catch (e) { return String((e && e.message) || e).slice(0, 120) || 'error'; }
+  try { await d.sendMailTo(od.token, [to], cc || [], subject, html, [], { save: true }); return ''; } catch (e) { return String((e && e.message) || e).slice(0, 120) || 'error'; }
 }
 
 // ---- the live check from inside the server (11/12/2026, Michael: "you need to run the tests yourself") ----
