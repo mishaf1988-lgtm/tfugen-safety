@@ -208,6 +208,13 @@ export async function batchCreate(env, url, h, c, nowMs) {
     made.push({ i: x.i, company: x.v.company, id: r.id, url: r.url, exp: r.exp, mobile: x.extra.mobile || null, email: x.extra.email || null });
     links.unshift({ id: r.id, ev: c.ev, status: 'sent', company: x.v.company });
   }
+  // 20/12/2026 (Michael: "I want to start sending everything now"): the approved first message right away, as when the
+  // requester registers on his page (DECISIONS 11/12/2026: "the first message to the contractor at once when registered").
+  // Only while ctr_remind_mode is on / test; a failed send never undoes the registration (the morning tick tries again).
+  for (const m of made) {
+    const t = await remindTick(env, nowMs, null, m.id).catch(() => null);
+    m.sent_now = !!(t && t.sent > 0);
+  }
   return { ok: true, made, exists, bad: c.bad, failed, instructions_missing: false };
 }
 
@@ -452,8 +459,11 @@ export async function remindTick(env, nowMs, deps, only, opts) {
   const od = await d.accessToken(env);
   if (mode === 'test') due = due.filter((x) => String(x.e.email).toLowerCase() === String(od.email || '').toLowerCase());
   const today = ilDay(nowMs), firsts = {};
-  for (const e of all) if (e.req && String(e.inv_at || '').slice(0, 10) === today) firsts[e.req] = (firsts[e.req] || 0) + 1;
-  due = due.filter((x) => { if (x.kind !== 'first' || !x.e.req) return true; firsts[x.e.req] = (firsts[x.e.req] || 0) + 1; return firsts[x.e.req] <= FIRST_PER_REQ; });
+  // the cap guards against a requester's own page (a leaked link, a fake list typed in it): it counts and holds only what came
+  // from that page (src 'req'). A list Michael hands the assistant (ctr_batch, src 'list', behind ROUTINE_KEY) is not capped (20/12/2026).
+  const capped = (e) => e.req && e.src !== 'list';
+  for (const e of all) if (capped(e) && String(e.inv_at || '').slice(0, 10) === today) firsts[e.req] = (firsts[e.req] || 0) + 1;
+  due = due.filter((x) => { if (x.kind !== 'first' || !capped(x.e)) return true; firsts[x.e.req] = (firsts[x.e.req] || 0) + 1; return firsts[x.e.req] <= FIRST_PER_REQ; });
   const out = { sent: 0, err: 0, mode };
   // WhatsApp too, only once Meta approved the template (UTILITY), and only to a valid mobile (stage 3b).
   // In test mode only to the owner's own number (d.ownerMobile, the WhatsApp of the alerts).
