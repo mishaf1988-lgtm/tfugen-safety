@@ -187,7 +187,15 @@ export function batchCheck(b, today) {
   return { ok, bad, ev: String(b.ev), evn: clean(b.evn, 40).slice(0, 40), req: b.req || null };
 }
 // Makes the requests of a checked list, one after another (each its own state write). url/h = routine-db's.
-export async function batchCreate(env, url, h, c, nowMs) {
+// Pure. The one message to Michael after a list went out (keyboard characters only).
+export function batchSentText(evn, made) {
+  const yes = '\u05db\u05df', no = '\u05dc\u05d0';
+  const lines = ['\u05e0\u05e9\u05dc\u05d7 \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9 ' + (evn || '\u05d4\u05e2\u05e6\u05d9\u05e8\u05d4') + ': ' + made.length + ' \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd.'];
+  for (const m of made) lines.push(plainName(m.company) + ': \u05de\u05d9\u05d9\u05dc ' + (m.sent_now ? yes : no) + ', \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 ' + (!MOBILE_RE.test(normMobile(m.mobile)) ? '\u05d0\u05d9\u05df \u05e0\u05d9\u05d9\u05d3' : m.wa_now ? yes : no));
+  lines.push('\u05d4\u05de\u05d9\u05d9\u05dc\u05d9\u05dd \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05e9\u05dc\u05da. \u05ea\u05de\u05d5\u05e0\u05ea \u05de\u05e6\u05d1 \u05db\u05dc \u05d1\u05d5\u05e7\u05e8.');
+  return lines.join('\n');
+}
+export async function batchCreate(env, url, h, c, nowMs, say) {
   const rr = await globalThis.fetch(url + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + REQ_STATE + ')', { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
   if (!rr.ok) return { ok: false, error: 'state read ' + rr.status };
   const rows = await rr.json();
@@ -214,8 +222,14 @@ export async function batchCreate(env, url, h, c, nowMs) {
   // one run for the whole list (security review 20/12/2026): one state read and one token, REMIND_MAX still bounds it
   if (made.length) {
     const t = await remindTick(env, nowMs, null, made.map((m) => m.id)).catch(() => null);
-    const sentIds = (t && t.ids) || [];
-    for (const m of made) m.sent_now = sentIds.indexOf(m.id) >= 0;
+    const sentIds = (t && t.ids) || [], wa = (t && t.wa_ids) || {};
+    for (const m of made) { m.sent_now = sentIds.indexOf(m.id) >= 0; m.wa_now = wa[m.id] === true; }
+    // 20/12/2026 (Michael: "I want one message to reach me to confirm it was sent"): one WhatsApp to him with every contractor
+    if (say && t && (t.mode === 'on' || t.mode === 'test')) {
+      const text = batchSentText(c.evn, made);
+      const s = await say(env, text).catch(() => null);
+      return { ok: true, made, exists, bad: c.bad, failed, instructions_missing: false, told_owner: !!(s && s.ok) };
+    }
   }
   return { ok: true, made, exists, bad: c.bad, failed, instructions_missing: false };
 }

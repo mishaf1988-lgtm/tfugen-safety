@@ -5,7 +5,7 @@
 import { goTarget } from './_build/_golink.mjs';
 import { reqDigestDue, reqDigestText, ctrProbe } from './_build/ctr-req.mjs';
 import { remindDue, remindText, remindTick, remindDeps, REMIND_MODE, FIRST_PER_REQ, REMIND_N, plainName, waRemind, CTR_TEMPLATES, CTR_TPL_FIRST, CTR_TPL_AGAIN } from './_build/ctr-req.mjs';
-import { boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST } from './_build/ctr-req.mjs';
+import { boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST, batchSentText } from './_build/ctr-req.mjs';
 import { onRequest, reqCheck, addCheck, batchCheck, makeReqToken, readReqToken, inviteText, waLink, mailLink, REQ_STATE, sameOpen } from './_build/ctr-req.mjs';
 import { onRequest as ctrRequest, readCtrToken, ctrExtra, formHtml as ctrFormHtml } from './_build/ctr-link.mjs';
 import { onRequest as rdbRequest } from './_build/routine-db.mjs';
@@ -199,6 +199,12 @@ console.log('ctr_batch sends the approved first message at once while the remind
   const r = await rdb({ op: 'ctr_batch', rows: [{ company: 'מיידי בע"מ', contact: 'נועה', email: 'noa@example.test', ds: DS, de: DE }], ins: false, ev: 'stop-2027-01', evn: 'עצירת ינואר' });
   const m = (r.made || [])[0] || {};
   check('registered and the first mail went now, to the contractor only', m.sent_now === true && sent.length === 1 && String(sent[0].to) === 'noa@example.test', { r, sent });
+  check('the list answer says whether Michael got his one confirmation (no WhatsApp in the test env: false, nothing breaks)', r.told_owner === false, r);
+  {
+    const t = batchSentText('עצירת ינואר', [{ company: 'אלפא', mobile: '0501234567', sent_now: true, wa_now: true }, { company: 'בטא www.x.com', mobile: '', sent_now: true, wa_now: false }, { company: 'גמא', mobile: '0521111111', sent_now: false, wa_now: false }]);
+    check('the confirmation to Michael: one line per contractor, mail and WhatsApp, no link-like text, keyboard only',
+      /נשלח לקבלני עצירת ינואר: 3 קבלנים/.test(t) && /אלפא: מייל כן, וואטסאפ כן/.test(t) && /בטא: מייל כן, וואטסאפ אין נייד/.test(t) && /גמא: מייל לא, וואטסאפ לא/.test(t) && t.indexOf('www') < 0 && !BAD.test(t), t);
+  }
   check('...and the request is marked sent (inv_at), so the morning tick does not send it again', !!(links().find((e) => e.id === m.id) || {}).inv_at);
   sent.length = 0;
   const r2 = await rdb({ op: 'ctr_batch', rows: [{ company: 'מיידי בע"מ', contact: 'נועה', email: 'noa@example.test', ds: DS, de: DE }], ins: false, ev: 'stop-2027-01' });
