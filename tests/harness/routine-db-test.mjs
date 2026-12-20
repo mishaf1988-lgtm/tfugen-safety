@@ -10,7 +10,7 @@ import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_
 
 import { sameTopic, autoSupersedeHits, autoSupersedeStep, AUTO_SUP_MS, draftFileCheck, draftTrashAgain } from './_build/routine-db.mjs';
 import { smallApproval, pdfAgainGate } from './_build/routine-db.mjs';
-import { incPDone, incActionOf, incPDoneWrite } from './_build/routine-db.mjs';
+import { incPDone, incActionOf, incPDoneWrite, incPDoneArgs } from './_build/routine-db.mjs';
 import { draftStatusCheck, draftStatusPick, draftStatusRow, DRAFT_STATUS_MAX } from './_build/routine-db.mjs';
 import { docReadCheck, docReadSensitive, docReadText, docReadPage, docReadGuard, docReadMed, DOC_READ_CUT, DOC_READ_CHARS, DOC_READ_OFFSET_MAX } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
@@ -72,6 +72,8 @@ globalThis.fetch = async (url, opt = {}) => {
     if (m[1] === 'tasks' && m[2] === 'select=assignee&assignee=not.is.null') return new Response(JSON.stringify(rows.tasks.filter((r) => r.assignee).map((r) => ({ assignee: r.assignee }))), { status: 200 });
     const tq = /source_table=eq\.([^&]*)&source_id=eq\.([^&]*)/.exec(m[2] || '');
     if (tq) return new Response(JSON.stringify(rows[m[1]].filter((r) => r.source_table === decodeURIComponent(tq[1]) && r.source_id === decodeURIComponent(tq[2])).map((r) => ({ id: r.id, status: r.status }))), { status: 200 });
+    const lq = /select=id,n,s,src_ref&src=eq\.investigation&src_ref=like\.([^&]*)/.exec(m[2] || ''); // 20/12/2026: inc_action_done (action), the findings of one accident
+    if (lq) { const pre = decodeURIComponent(lq[1]).replace(/\*$/, ''); return new Response(JSON.stringify(rows[m[1]].filter((r) => r.src === 'investigation' && String(r.src_ref || '').startsWith(pre)).map((r) => ({ id: r.id, n: r.n, s: r.s, src_ref: r.src_ref }))), { status: 200 }); }
     const sq = /src_ref=eq\.([^&]*)/.exec(m[2] || '');
     if (sq) return new Response(JSON.stringify(rows[m[1]].filter((r) => r.src_ref === decodeURIComponent(sq[1])).map((r) => ({ id: r.id, n: r.n, s: r.s }))), { status: 200 });
     if (/^select=id,dt,dept,l,d,rc,p,s,w&/.test(m[2] || '')) return new Response(JSON.stringify(rows[m[1]].map((r) => ({ id: r.id, dt: r.dt, dept: r.dept, l: r.l, d: r.d, rc: r.rc, p: r.p, s: r.s, w: r.w }))), { status: 200 });
@@ -4392,6 +4394,42 @@ const callIn = async (body) => {
     check('incPDoneWrite: one PATCH, only if inc.p is still what was read', w.changed === true && seen.length === 2 && seen[1][1] === 'PATCH' && seen[1][0].indexOf('&p=eq.') > 0);
     const w2 = await incPDoneWrite(async (path, o) => (o ? [] : [{ id: 'a1', p: P }]), { inc: 'a1', action: 'guard behind the workers.' }, '2026-12-14');
     check('incPDoneWrite: changed meanwhile = error, not changed', !!w2.error && !w2.changed);
+  }
+  { // inc_action_done for an action that is not a tour finding (20/12/2026, dev-20261220114536-t91h: the forklift drivers' training)
+    const TRAIN = 'הדרכת כל מלגזני תוצ"ג בנושא ראות ונסיעה ליד הולכי רגל, בחתימה.';
+    const P0 = 'נסיעה עם מטען בקומה אחת. (מנהל תוצ"ג, בוצע במיידי) | ' + TRAIN + ' (מנהל תוצ"ג וממונה בטיחות, 17.12.26) | התקנת מגן פיזי. (מנהל אחזקה, 11.12.26, בוצע 14/12/2026) | סקר במפעל. (ממונה בטיחות, 24.12.26)';
+    check('incPDoneArgs: a bad inc, a short action, an action with |, a bad day or a day in the future = error; a good call is cleaned', !!incPDoneArgs({ inc: 'a b', action: TRAIN, day: '2026-12-16' }, '2026-12-20').error && !!incPDoneArgs({ inc: 'a1', action: 'ab', day: '2026-12-16' }, '2026-12-20').error && !!incPDoneArgs({ inc: 'a1', action: 'x | y', day: '2026-12-16' }, '2026-12-20').error && !!incPDoneArgs({ inc: 'a1', action: TRAIN, day: '16/12/2026' }, '2026-12-20').error && !!incPDoneArgs({ inc: 'a1', action: TRAIN, day: '2026-12-21' }, '2026-12-20').error && incPDoneArgs({ inc: 'a1', action: '  ' + TRAIN + '\u200f ', day: '2026-12-16' }, '2026-12-20').action === TRAIN);
+    let seq6 = 0;
+    const go6 = (b, ok) => { ownerIn = ok === undefined ? [{ ts: new Date(Date.now() + (5000 + (++seq6)) * 1000).toISOString(), text: null, title: 'בצע', voice: null, forwarded: null, media_id: null }] : ok; return call(Object.assign({ op: 'inc_action_done', agent: 'routine-wa-assistant', why: 'טופס הדרכה חתום מ-16/12/2026 בתיקיית התאונה', inc: 'a261210-7897e4', action: TRAIN, day: '2026-12-16', approved: 'בצע' }, b)); };
+    rows.inc = [{ id: 'a261210-7897e4', dt: '2026-12-10T06:50:00+00:00', p: P0 }];
+    rows.tour_hazards = [{ id: 'th-90', n: 90, s: 'פתוח', src: 'investigation', src_ref: 'a261210-7897e4|בחינת מראות פנורמיות.' }];
+    delete state.small_ok_used;
+    const none = await go6({}, []);
+    check('inc_action_done (action): no בצע of Michael = refused, inc.p untouched', !none.json.ok && none.status === 400 && rows.inc[0].p === P0, none.json);
+    const noAp = await call({ op: 'inc_action_done', agent: 'routine-wa-assistant', why: 'w', inc: 'a261210-7897e4', action: TRAIN, day: '2026-12-16' });
+    check('inc_action_done (action): no `approved` = 400', noAp.status === 400 && rows.inc[0].p === P0, noAp.json);
+    const typo = await go6({ action: 'הדרכת כל מלגזני תוצ"ג' });
+    check('inc_action_done (action): a fragment of the action = refused, and his בצע is not spent', !typo.json.ok && typo.status === 400 && rows.inc[0].p === P0 && !state.small_ok_used, typo.json);
+    const early = await go6({ day: '2026-12-09' });
+    check('inc_action_done (action): a day before the accident = refused', !early.json.ok && /before the accident/.test(early.json.error || ''), early.json);
+    rows.tour_hazards.push({ id: 'th-91', n: 91, s: 'פתוח', src: 'investigation', src_ref: 'a261210-7897e4|' + TRAIN });
+    const asTour = await go6({});
+    check('inc_action_done (action): an action that has a tour finding = refused, pointing to tour_close_ask', !asTour.json.ok && /tour_close_ask/.test(asTour.json.error || '') && rows.inc[0].p === P0, asTour.json);
+    rows.tour_hazards.pop();
+    rows.tour_hazards.push({ id: 'th-92', n: 92, s: 'פתוח', src: 'investigation', src_ref: 'a261210-7897e4|' + TRAIN + ' (מנהל תוצ"ג וממונה בטיחות, 17.12.26)' });
+    const asTour2 = await go6({});
+    check('inc_action_done (action): a finding whose text carries the parentheses is the same segment = refused too (security review 20/12/2026)', !asTour2.json.ok && /tour_close_ask/.test(asTour2.json.error || '') && rows.inc[0].p === P0 && !state.small_ok_used, asTour2.json);
+    rows.tour_hazards.pop();
+    const ok = await go6({});
+    check('inc_action_done (action): with his בצע only that action gets ", בוצע 16/12/2026" inside its parentheses; the others are untouched; the answer says what to ask next',
+      ok.json.ok === true && ok.json.changed === true && rows.inc[0].p === P0.replace('17.12.26)', '17.12.26, בוצע 16/12/2026)') && /32\.02/.test(ok.json.next || ''), { ok: ok.json, p: rows.inc[0].p });
+    const again = await call({ op: 'inc_action_done', agent: 'routine-wa-assistant', why: 'w', inc: 'a261210-7897e4', action: 'סקר במפעל.', day: '2026-12-16', approved: 'בצע' });
+    check('inc_action_done (action): the same בצע cannot be used for a second write', !again.json.ok && again.status === 400 && /24\.12\.26\)$/.test(rows.inc[0].p), again.json);
+    const same = await go6({});
+    check('inc_action_done (action): already marked = same, nothing written', same.json.ok === true && same.json.same === true, same.json);
+    const mixed = await go6({ id: 'th-90' });
+    check('inc_action_done: id together with inc/action = 400 (one form per call)', mixed.status === 400, mixed.json);
+    delete rows.inc; delete rows.tour_hazards;
   }
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

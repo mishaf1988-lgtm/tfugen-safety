@@ -4039,6 +4039,18 @@ export function incPDone(p, action, day) {
   segs[hits[0]] = tail ? seg.slice(0, tail.index) + '(' + tail[1].trim() + ', ' + INC_DONE_WORD + ' ' + dd + ')' + seg.slice(tail.index + tail[0].length) : seg.replace(/\s+$/, '') + ' (' + INC_DONE_WORD + ' ' + dd + ')';
   return { p: segs.join(' | ') };
 }
+// 20/12/2026: the arguments of inc_action_done for an action that is not a tour finding. Pure: { inc, action, day } or { error }.
+// today = YYYY-MM-DD in Israel; a day in the future is refused (it is the day the evidence shows it was done).
+export const INC_ID_RE = /^[A-Za-z0-9._:-]{2,60}$/;
+export function incPDoneArgs(b, today) {
+  const inc = String((b && b.inc) || ''), day = String((b && b.day) || '');
+  const action = String((b && b.action) || '').replace(/[\u00a0\u00ad\u061c\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!INC_ID_RE.test(inc)) return { error: 'inc: the accident id (inc.id)' };
+  if (action.length < 3 || action.length > 300 || action.indexOf('|') >= 0) return { error: 'action: the exact text of one action from inc.p, 3-300 characters, no |' };
+  if (!isDay(day)) return { error: 'day: YYYY-MM-DD, the day it was done' };
+  if (isDay(today) && day > today) return { error: 'day: in the future' };
+  return { inc, action, day };
+}
 // The inc id and the action of a closed tour hazard from an investigation, or null.
 export function incActionOf(row) {
   if (!row || row.src !== 'investigation' || row.s !== TOUR_CLOSED) return null;
@@ -8139,6 +8151,40 @@ async function routineDbHandle(context) {
     // 14/12/2026: inc_action_done marks in inc.p the action of a tour hazard from an investigation that is already closed
     // (Michael's "\u05d1\u05e6\u05e2" on tour_close_ask, or the app). The server does it by itself on that "\u05d1\u05e6\u05e2" (wa-hook fastTourClose);
     // this op is for a hazard closed before 14/12/2026 or in the app. Only the closing words, never anything else in the row.
+    // 20/12/2026 (dev-20261220114536-t91h, Michael's "\u05d1\u05e6\u05e2" on marking the forklift drivers' training of the accident of 10/12/2026 done):
+    // a second form for an action that is NOT a tour finding (a training, a procedure): `inc`, `action` (the exact text of the action as it
+    // stands in inc.p), `day` (YYYY-MM-DD, from the evidence) and `approved` (Michael's own typed or tapped "\u05d1\u05e6\u05e2", used once, like task_edit).
+    // An action that has a tour finding from the investigation is refused: that one closes through tour_close_ask, so the two never disagree.
+    if (body.op === 'inc_action_done' && body.id === undefined) {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'inc', 'action', 'day', 'approved'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const ck = incPDoneArgs(body, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }));
+      if (ck.error) return jsonResp({ ok: false, error: ck.error }, 400, {});
+      const apErr = smallApprovedErr(body);
+      if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const ir = await fetch(url + '/rest/v1/inc?id=eq.' + encodeURIComponent(ck.inc) + '&select=id,dt', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+      const irow = ir && ir.ok ? ((await ir.json().catch(() => []))[0] || null) : null;
+      if (!irow) return jsonResp({ ok: false, error: 'no such accident' }, 400, {});
+      const accDay = irow.dt ? new Date(irow.dt).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) : '';
+      if (isDay(accDay) && ck.day < accDay) return jsonResp({ ok: false, error: 'day: before the accident (' + accDay + ')' }, 400, {});
+      const get = (path, o) => fetch(url + '/rest/v1/' + path, { ...(o || {}), headers: { ...h, ...((o && o.headers) || {}) }, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      // the action is checked against inc.p before his approval is spent (a typo does not burn the "\u05d1\u05e6\u05e2")
+      const pr = await get('inc?id=eq.' + encodeURIComponent(ck.inc) + '&select=id,p');
+      const pre = Array.isArray(pr) && pr.length === 1 ? incPDone(pr[0].p, ck.action, ck.day) : { error: 'read inc' };
+      if (pre.error) return jsonResp({ ok: false, error: pre.error + ' (copy the action exactly as it stands in inc.p, without its parentheses)' }, 400, {});
+      if (pre.same) return jsonResp({ ok: true, same: true, inc: ck.inc, note: 'already marked done: nothing written' }, 200, {});
+      // security review 20/12/2026: the tour finding is matched by the segment it marks (as incPDone reads it: with or without "\u05d4\u05de\u05dc\u05e6\u05d4:" and
+      // the closing parentheses), not by the exact text, so a shorter form of the same action cannot pass while its finding is open
+      const tr = await fetch(url + '/rest/v1/tour_hazards?select=id,n,s,src_ref&src=eq.investigation&src_ref=like.' + encodeURIComponent(ck.inc + '|*'), { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+      const th = tr && tr.ok ? await tr.json().catch(() => null) : null;
+      if (!Array.isArray(th)) return jsonResp({ ok: false, error: 'read tour_hazards ' + (tr ? tr.status : 'network') }, 200, {});
+      const twin = th.find((t) => { const sr = String((t && t.src_ref) || ''); if (sr.indexOf(ck.inc + '|') !== 0) return false; const c = incPDone(pr[0].p, sr.slice(ck.inc.length + 1), ck.day); return !!c.p && c.p === pre.p; });
+      if (twin) return jsonResp({ ok: false, error: 'this action is tour finding ' + (twin.n || twin.id) + ': close it with tour_close_ask (Michael\'s \u05d1\u05e6\u05e2 there marks inc.p by itself), or inc_action_done with its id if it is already closed' }, 400, {});
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const r = await incPDoneWrite(get, { inc: ck.inc, action: ck.action }, ck.day);
+      return jsonResp(Object.assign({ ok: !r.error, inc: ck.inc }, r, r.changed ? { next: 'ask Michael in one question with \u05d1\u05e6\u05e2: the accident row in the accidents table and investigation 32.02 (wa-topics/ops.md 2\u05d01)' } : {}), 200, {});
+    }
     if (body.op === 'inc_action_done') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const id = String(body.id || '');
