@@ -174,5 +174,16 @@ check('sidOk: 3 hostile ids fail', ['A/../x', 'abcd%0a1234', 'short'].every((x) 
 check('imgOk: 3 real base64 pictures pass', ['/9j/4AAQSkZJRgABAQ==', 'QUJDREVGR0hJSktM', 'iVBORw0KGgoAAAANSUhEUg'].every(imgOk));
 check('imgOk: 3 corrupt values fail', ['<svg onload=alert(1)>', { a: 1 }, 'abc'].every((x) => !imgOk(x)));
 
+// --- key choice (20/12/2026): LIVE_KEY wins when it exists; without it the assistant's ROUTINE_KEY opens the same door; neither = off
+store.clear();
+let r2 = await onRequest({ request: mreq('s=' + SID, jpeg(), 'routine-k'), env: { SUPABASE_SERVICE_ROLE_KEY: 'svc', ROUTINE_KEY: 'routine-k' } }, T0);
+check('no LIVE_KEY: the ROUTINE_KEY is accepted', r2.status === 200 && store.has(FRAME_KEY), r2.status);
+r2 = await onRequest({ request: mreq('s=' + SID, jpeg(), 'routine-k'), env: { SUPABASE_SERVICE_ROLE_KEY: 'svc', LIVE_KEY: 'live-k', ROUTINE_KEY: 'routine-k' } }, T0);
+check('with a LIVE_KEY, the ROUTINE_KEY no longer opens it (403)', r2.status === 403, r2.status);
+r2 = await onRequest({ request: mreq('s=' + SID, jpeg(), 'whatever'), env: { SUPABASE_SERVICE_ROLE_KEY: 'svc' } }, T0);
+check('neither key exists: 404', r2.status === 404, r2.status);
+r2 = await onRequest({ request: mreq('s=' + SID, jpeg(), 'wrong'), env: { SUPABASE_SERVICE_ROLE_KEY: 'svc', ROUTINE_KEY: 'routine-k' } }, T0);
+check('a wrong key with only ROUTINE_KEY set: 403', r2.status === 403, r2.status);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

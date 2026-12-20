@@ -13,15 +13,18 @@
 //   node tools/live-shot.mjs https://example.com        # prints {"ok":true,"sid":"..."}; then, per line on stdin:
 //   {"op":"goto","url":"https://..."}   {"op":"click","sel":"text=Next"}   {"op":"fill","sel":"#q","value":"x"}
 //   {"op":"scroll","dy":600}   {"op":"text"}  (the visible text, 4000 characters)   {"op":"end"}
-// The key: LIVE_KEY in the environment, or, in a cloud session where the network secret for the host is saved, any
-// placeholder (the proxy replaces the x-live-key header). Without a key the server answers 404/403 and this tool says so.
+// The key: LIVE_KEY in the environment, else ROUTINE_KEY (every cloud session of the assistant has it; the server accepts it when there
+// is no LIVE_KEY). Without a key the server answers 404/403 and this tool says so.
 import readline from 'readline';
 import { createRequire } from 'module';
 // Playwright is installed globally in the cloud session; an ES import ignores NODE_PATH, so it is loaded the CommonJS way
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const SERVER = process.env.LIVE_SERVER || 'https://tapugan-safety.pages.dev';
-const KEY = process.env.LIVE_KEY || 'placeholder';
+// The key (LIVE_KEY or the assistant's ROUTINE_KEY) goes only to the factory's own site, or to this machine for the test: a LIVE_SERVER pointing
+// anywhere else would send it to a stranger.
+if (!/^(https:\/\/tapugan-safety\.pages\.dev|http:\/\/127\.0\.0\.1:\d+)$/.test(SERVER)) { process.stdout.write(JSON.stringify({ ok: false, error: 'LIVE_SERVER is not the factory site: the key is not sent' }) + '\n'); process.exit(2); }
+const KEY = process.env.LIVE_KEY || process.env.ROUTINE_KEY || 'placeholder';
 const EVERY_MS = Number(process.env.LIVE_EVERY_MS || 2500);
 const FRAME_MAX = 300000;
 const MAX_MS = Math.min(15 * 60 * 1000, Number(process.env.LIVE_MAX_MS) || 15 * 60 * 1000);   // a viewing is closed after 15 minutes at most (the env only shortens it, for the test); start a new one if still needed
