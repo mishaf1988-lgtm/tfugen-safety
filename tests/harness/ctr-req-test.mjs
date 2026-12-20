@@ -500,7 +500,7 @@ console.log('the approval of a shutdown contractor, sent by itself (20/12/2026, 
   check('a third UTILITY template, its body not starting or ending with a variable', tp && tp.category === 'UTILITY' && !/^\{\{/.test(body) && !/\}\}\s*$/.test(body) && (body.match(/\{\{\d\}\}/g) || []).length === 5 && !BAD.test(body), body);
   const w = waStopOk(A({ cond: ['א'.repeat(3)] }), L);
   check('the template message: 5 values, the mobile as 972', w.to === '972507654321' && w.template.name === CTR_TPL_OK && w.template.components[0].parameters.length === 5 && w.template.components[0].parameters[3].text === 'אאא');
-  check('only a stop- event', isStopEv('stop-2027-01') && !isStopEv('test-2612') && !isStopEv(undefined));
+  check('only a stop- event: 3 that match, 3 that do not', ['stop-2027-01', 'stop-2027-06', 'stop-a'].every(isStopEv) && !['test-2612', 'stopx-2027', 'stop-'].some(isStopEv) && !isStopEv(undefined));
   const mails = [], wa = [];
   const okT = async () => ({ templates: [{ name: CTR_TPL_OK, status: 'APPROVED', category: 'UTILITY' }] });
   const penT = async () => ({ templates: [{ name: CTR_TPL_OK, status: 'PENDING', category: 'UTILITY' }] });
