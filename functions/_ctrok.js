@@ -15,6 +15,7 @@ import { sendToOwner, ownerWa, ownerWindowOpen, noteLastOut } from './_wa.js';
 import { CTR_STATE, CTR_S_FILLED, CTR_S_SENT, stateList, statePatch, linkTtlDays, ctrLinkId, addDays } from './_ctr.js';
 import { makeCtrToken, ctrUrl, workLabel, ctrLinkCreate, ilDay, workerLink } from './api/ctr-link.js';
 import { condSaid, condMerge, COND_MAX, COND_LEN } from './api/works.js';
+import { stopOkSend, isStopEv } from './api/ctr-req.js';
 
 export const CTR_S_OK = 'approved', CTR_S_REJ = 'rejecting';
 export const CTR_YEAR_DAYS = 365, CTR_RENEW_DAYS = 30;
@@ -240,6 +241,14 @@ export async function ctrWorkerSend(env, e, nowMs, deps) {
   return { line: drafted ? '\u05e9\u05dc\u05d7\u05ea\u05d9 \u05d1\u05e7\u05e9\u05d4 \u05dc\u05d4\u05db\u05e0\u05ea \u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05e7\u05d1\u05dc\u05df \u05e2\u05dd \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9. \u05d4\u05d9\u05d0 \u05d0\u05de\u05d5\u05e8\u05d4 \u05dc\u05d4\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05d1-Outlook \u05ea\u05d5\u05da \u05db\u05de\u05d4 \u05d3\u05e7\u05d5\u05ea, \u05d5\u05d0\u05e0\u05d9 \u05dc\u05d0 \u05e8\u05d5\u05d0\u05d4 \u05d0\u05dd \u05e0\u05d5\u05e6\u05e8\u05d4 \u05d1\u05e4\u05d5\u05e2\u05dc. \u05d0\u05dd \u05dc\u05d0 \u05d4\u05d5\u05e4\u05d9\u05e2\u05d4, \u05db\u05ea\u05d5\u05d1 \u05dc\u05d9 \u05d5\u05d0\u05e9\u05dc\u05d7 \u05dc\u05da \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8. \u05d0\u05ea\u05d4 \u05e9\u05d5\u05dc\u05d7.' : '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9, \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e7\u05d1\u05dc\u05df:\n' + link };
 }
 
+// 20/12/2026 (dev-20261220132857-1616, Michael: "\u05d1\u05e6\u05e2: \u05de\u05d9\u05d9\u05dc \u05d5\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05d9\u05dd"): a shutdown contractor (ev stop-...) gets the approval
+// by itself, mail and WhatsApp (ctr-req.js stopOkSend), in place of the draft. Anything that stops it = the draft, as before.
+export async function ctrStopOk(env, e, nowMs, deps) {
+  const r = await stopOkSend(env, e, nowMs, deps && deps.stop).catch((x) => ({ err: String((x && x.message) || x).slice(0, 120) }));
+  if (!r || !r.ok) return ctrWorkerSend(env, e, nowMs, deps);
+  const wa = { sent: ' \u05d5\u05d2\u05dd \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4.', pending: ' \u05d4\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d9\u05d9\u05e9\u05dc\u05d7 \u05dc\u05d1\u05d3 \u05db\u05e9\u05d4\u05ea\u05d1\u05e0\u05d9\u05ea \u05ea\u05d0\u05d5\u05e9\u05e8 \u05d1-Meta.', 'no mobile': ' \u05d1\u05dc\u05d9 \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4: \u05d0\u05d9\u05df \u05dc\u05d5 \u05e0\u05d9\u05d9\u05d3 \u05ea\u05e7\u05d9\u05df.', test: ' \u05d1\u05dc\u05d9 \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4: \u05de\u05e6\u05d1 \u05e0\u05d9\u05e1\u05d9\u05d5\u05df.', err: ' \u05d4\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05dc\u05d0 \u05d9\u05e6\u05d0, \u05d0\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1 \u05d1\u05d1\u05d5\u05e7\u05e8.' }[r.wa] || '';
+  return { line: '\u05e9\u05dc\u05d7\u05ea\u05d9 \u05dc' + one(e.company, 60) + ' \u05de\u05d9\u05d9\u05dc \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05dd \u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4 \u05d5\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 (\u05d4\u05d5\u05d0 \u05d0\u05e6\u05dc\u05da \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5).' + wa };
+}
 const GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05d4\u05d6\u05d5 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05ea. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d7\u05d3\u05e9 \u05dc\u05e7\u05d1\u05dc\u05df.';
 const notWaiting = (e) => '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05e9\u05dc ' + one(e.company, 60) + ' \u05db\u05d1\u05e8 \u05dc\u05d0 \u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8.';
 // The tap on "בצע" / "לא". {text, ref, choices}.
@@ -260,7 +269,7 @@ export async function fastCtrOk(env, fr, nowMs, deps) {
   if (p.error) return p.status === CTR_S_OK ? { text: '\u05db\u05d1\u05e8 \u05d0\u05d5\u05e9\u05e8: ' + one(e.company, 60) + '.', ref: 'ctr-done' } : { text: notWaiting(e), ref: 'ctr-gone' };
   const ok = Object.assign({}, e, { status: CTR_S_OK, until, ok_at: iso });
   const r = await ctrRegister(env, ok, null);
-  const w = await ctrWorkerSend(env, ok, nowMs, deps);
+  const w = isStopEv(ok.ev) ? await ctrStopOk(env, ok, nowMs, deps) : await ctrWorkerSend(env, ok, nowMs, deps);
   return w.line ? Object.assign({}, r, { text: r.text + '\n\n' + w.line }) : r;
 }
 // Writes the approved request into the register. force = a row id Michael chose, 'new', or null (match it here).
