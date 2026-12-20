@@ -38,7 +38,7 @@ import { agentEntry, trimLog } from './routine-db.js';
 import { makeEditToken, readEditToken, editUrl, EDIT_MAX, diffRow, editEntry, asSigned, correctionHtml, updateMailHtml, editLinkHtml, editFormHtml } from '../_indedit.js';
 import { readRecipients } from './hazard-report.js';
 import { REPORT_DEPTS } from './hazard-file.js';
-import { KIND_CTR, CTR_OK, CTR_INSTR, instrText, isInstrMissing, ctrFolder, safeName, CTR_HGT_JOB, CTR_HGT_FILE, validUntil } from '../_ctr.js';
+import { KIND_CTR, CTR_STATE, CTR_OK, CTR_INSTR, instrText, isInstrMissing, ctrFolder, safeName, CTR_HGT_JOB, CTR_HGT_FILE, validUntil } from '../_ctr.js';
 
 let SB = SB_LIVE; // set from env in onRequest (sbFrom)
 // Every call from this file has a time limit (15/10/2026, review of the outside pages): a slow
@@ -1381,7 +1381,17 @@ export async function fileCtrSign(env, talk, row, sig, nowMs, deps, hgt) {
     const hm = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem', hour12: false });
     const idTail = String(row.id_no || '').replace(/[^0-9A-Za-z]/g, '').slice(-4);
     const base = day.split('-').reverse().join('-') + ' - ' + safeName(row.emp_name, 40) + (idTail ? ' - ' + idTail : '');
-    const folder = ctrFolder(talk.dept, day.slice(0, 4));
+    // the event of this contractor (ctr_links, its talk is 'ctr-<rid>'): an event with its own folder files there too
+    let ev = null;
+    try {
+      const sr = await fetch(SB + '/rest/v1/server_state?select=value&key=eq.' + CTR_STATE, { headers: sbH(env) });
+      const sj = sr.ok ? await sr.json() : [];
+      let l = sj && sj[0] ? sj[0].value : null;
+      if (typeof l === 'string') l = JSON.parse(l);
+      const e = Array.isArray(l) ? l.find((x) => x && 'ctr-' + x.id === talk.id) : null;
+      ev = e && e.ev ? String(e.ev) : null;
+    } catch (e) { /* the year's folder, as before */ }
+    const folder = ctrFolder(talk.dept, day.slice(0, 4), ev);
     out.folder = folder;
     const hb = new TextEncoder().encode(ctrSignHtml(talk, row, b64(sig), { day, hm }));
     let bytes = hb, name = base + '.html', type = 'text/html';

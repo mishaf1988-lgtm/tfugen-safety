@@ -284,7 +284,7 @@ import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, tal
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe } from './ctr-req.js';
 import { ctrExtend, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
-import { CTR_STATE, statePatch } from '../_ctr.js';
+import { CTR_STATE, CTR_DIR, statePatch, stateList, ctrRefilePlan, swapPrefix } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
 import { GEMINI_ASK_DAILY, GEMINI_ASK_EVENT, geminiAskCheck, geminiGate, geminiMedical, geminiNameHit, geminiAskPrompt, geminiAskParse, geminiAskCall } from '../_geminiask.js';
 export const TTS_GEMINI = 'gemini', TTS_GEMINI_FILE = 'hakraa-ivrit.wav', TTS_FMTS = ['audio/mpeg', 'audio/ogg', 'audio/mp3'];
@@ -6635,6 +6635,81 @@ async function routineDbHandle(context) {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'de', 'te'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const r = await ctrExtend(env, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
       return jsonResp(r, 200, {});
+    }
+    // 20/12/2026 (Michael in the questionnaire: "\u05d1\u05e6\u05e2: \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4 \u05d4\u05d7\u05d3\u05e9\u05d4 (\u05de\u05d5\u05de\u05dc\u05e5)"; DECISIONS "\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc"): the folder of
+    // one contractor of an event, filed under "<work of contractors> <year>", moves whole into the event's folder (made when
+    // missing, inside the contractors' folder only). Graph conflict fail: nothing is replaced or deleted; a company folder of
+    // that name already in the event folder = refused. Then every link to its files is pointed at the new place: ctr_links
+    // (folder, summary, form), the workers' rows of its talk (doc_url, the height photos) and the registry row (file_url).
+    // dry: true = the plan only, nothing moves.
+    if (body.op === 'ctr_refile') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'dry'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const rid = String(body.id || '');
+      if (!/^c[0-9a-z]{6,16}$/.test(rid)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      if (String(body.why || '').trim().length < 5) return jsonResp({ ok: false, error: 'why required' }, 400, {});
+      const sr = await fetch(url + '/rest/v1/server_state?select=value&key=eq.' + CTR_STATE, { headers: h, signal: tmo(SB_MS) });
+      if (!sr.ok) return jsonResp({ ok: false, error: 'state ' + sr.status }, 200, {});
+      const entry = stateList(((await sr.json().catch(() => [])) || [])[0]?.value).find((x) => x.id === rid);
+      const plan = ctrRefilePlan(entry);
+      if (plan.error) return jsonResp({ ok: false, error: plan.error }, 200, {});
+      if (plan.done) return jsonResp({ ok: true, id: rid, moved: false, already: true, folder: plan.folder }, 200, {});
+      const at = await accessToken(env);
+      const gh = { Authorization: 'Bearer ' + at.token, 'Content-Type': 'application/json' };
+      const G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
+      const enc = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      const src = await fetch(G + enc(plan.from) + '?select=id,folder,webUrl', { headers: gh, signal: tmo(GRAPH_MS) });
+      if (!src.ok) return jsonResp({ ok: false, error: 'source ' + src.status }, 200, {});
+      const sj = await src.json();
+      if (!sj.folder) return jsonResp({ ok: false, error: 'source is not a folder' }, 200, {});
+      const taken = await fetch(G + enc(plan.folder) + '?select=id', { headers: gh, signal: tmo(GRAPH_MS) });
+      if (taken.status !== 404) return jsonResp({ ok: false, error: taken.ok ? 'name taken in the event folder' : 'name check ' + taken.status }, 200, {});
+      if (body.dry === true) return jsonResp({ ok: true, dry: true, id: rid, from: plan.from, to: plan.folder, files: sj.folder.childCount }, 200, {});
+      let dst = await fetch(G + enc(plan.toDir) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) });
+      if (dst.status === 404) {
+        const par = await fetch(G + enc(CTR_DIR) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) });
+        if (!par.ok) return jsonResp({ ok: false, error: 'contractors folder ' + par.status }, 200, {});
+        const mk = await fetch('https://graph.microsoft.com/v1.0/me/drive/items/' + encodeURIComponent((await par.json()).id) + '/children', {
+          method: 'POST', headers: gh, body: JSON.stringify({ name: plan.dirName, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }), signal: tmo(GRAPH_MS) });
+        dst = mk.status === 409 ? await fetch(G + enc(plan.toDir) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) }) : mk;
+      }
+      if (!dst.ok) return jsonResp({ ok: false, error: 'event folder ' + dst.status }, 200, {});
+      const dj = await dst.json();
+      if (!dj.folder) return jsonResp({ ok: false, error: 'event folder is not a folder' }, 200, {});
+      const mv = await fetch('https://graph.microsoft.com/v1.0/me/drive/items/' + encodeURIComponent(sj.id) + '?@microsoft.graph.conflictBehavior=fail', {
+        method: 'PATCH', headers: gh, body: JSON.stringify({ parentReference: { id: dj.id } }), signal: tmo(GRAPH_MS) });
+      const mj = await mv.json().catch(() => ({}));
+      if (!mv.ok) return jsonResp({ ok: false, error: 'move ' + mv.status }, 200, {});
+      // the links: the old folder's address + the rest becomes the new one's (both from Graph, never built by hand)
+      const oldU = String(sj.webUrl || ''), newU = String(mj.webUrl || '');
+      const out = { ok: true, id: rid, moved: true, from: plan.from, to: plan.folder, state: false, reads: 0, reg: null };
+      const sw = (v) => swapPrefix(v, oldU, newU);
+      const w = await stateCas(url, h, CTR_STATE, (cur) => {
+        const e = stateList(cur).find((x) => x.id === rid);
+        const p = e ? statePatch(cur, rid, { folder: plan.folder, summary: sw(e.summary), form: sw(e.form), refiled_at: new Date().toISOString() }) : { error: 'missing' };
+        return p.error ? { write: false } : { value: JSON.stringify(p.list) };
+      }, () => tmo(SB_MS)).catch(() => null);
+      out.state = !!(w && w.written);
+      if (oldU && newU) {
+        const rr = await fetch(url + '/rest/v1/toolbox_reads?talk_id=eq.' + encodeURIComponent('ctr-' + rid) + '&select=id,doc_url,equip', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+        for (const r of (rr && rr.ok ? await rr.json().catch(() => []) : [])) {
+          const patch = {};
+          if (sw(r.doc_url) !== r.doc_url) patch.doc_url = sw(r.doc_url);
+          if (r.equip && Array.isArray(r.equip.files) && r.equip.files.some((f) => sw(f) !== f)) patch.equip = Object.assign({}, r.equip, { files: r.equip.files.map(sw) });
+          if (!Object.keys(patch).length) continue;
+          const pr = await fetch(url + '/rest/v1/toolbox_reads?id=eq.' + encodeURIComponent(r.id), { method: 'PATCH', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), body: JSON.stringify(patch), signal: tmo(SB_MS) }).catch(() => null);
+          if (pr && pr.ok) out.reads++;
+        }
+        if (entry.reg && /^[a-z0-9-]{2,40}$/.test(String(entry.reg))) {
+          const cr = await fetch(url + '/rest/v1/ctr?id=eq.' + encodeURIComponent(entry.reg) + '&select=id,file_url', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+          const row = cr && cr.ok ? ((await cr.json().catch(() => [])) || [])[0] : null;
+          if (row && sw(row.file_url) !== row.file_url) {
+            const pr = await fetch(url + '/rest/v1/ctr?id=eq.' + encodeURIComponent(row.id), { method: 'PATCH', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), body: JSON.stringify({ file_url: sw(row.file_url) }), signal: tmo(SB_MS) }).catch(() => null);
+            out.reg = !!(pr && pr.ok);
+          }
+        }
+      }
+      return jsonResp(out, 200, {});
     }
     if (body.op === 'ctr_close') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
