@@ -14,6 +14,7 @@ import { stateCas } from './_cas.js';
 import { sendToOwner, ownerWa, ownerWindowOpen, noteLastOut } from './_wa.js';
 import { CTR_STATE, CTR_S_FILLED, CTR_S_SENT, stateList, statePatch, linkTtlDays, ctrLinkId, addDays } from './_ctr.js';
 import { makeCtrToken, ctrUrl, workLabel, ctrLinkCreate, ilDay, workerLink } from './api/ctr-link.js';
+import { condSaid, condMerge, COND_MAX, COND_LEN } from './api/works.js';
 
 export const CTR_S_OK = 'approved', CTR_S_REJ = 'rejecting';
 export const CTR_YEAR_DAYS = 365, CTR_RENEW_DAYS = 30;
@@ -472,4 +473,73 @@ export async function ctrExtend(env, body, nowMs, deps) {
     await d.sendMailTo(od.token, [od.email], [], ctrExtendSubject(e), ctrExtendMail(e, e.de, c.de, c.te, body.why, regOk), []);
   } catch (x) { mail = 'err: ' + one((x && x.message) || x, 120); }
   return { ok: true, id: rid, de: c.de, te: c.te, until: c.de, reg: regOk ? e.reg : null, mail, text: ctrExtendText(e, c.de, c.te, regOk) };
+}
+
+// ---- Michael's conditions on a contractor's approval (20/12/2026, dev-20261220125621-yaxb) ----
+// Michael approved a contractor on WhatsApp with conditions in his own words ("\u05dc\u05e4\u05e8\u05d5\u05e9 \u05e9\u05de\u05d9\u05db\u05d5\u05ea, \u05e6\u05d5\u05e4\u05d4 \u05d0\u05e9 \u05d7\u05e6\u05d9 \u05e9\u05e2\u05d4 \u05d0\u05d7\u05e8\u05d9
+// \u05e1\u05d9\u05d5\u05dd \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4, \u05de\u05d8\u05e3 \u05d1\u05e7\u05e8\u05d1\u05ea \u05de\u05e7\u05d5\u05dd"). The assistant asks with routine-db ctr_cond_ask: every line must be in his own messages of
+// the last 3 hours (works.js condSaid). He gets the question with "\u05d1\u05e6\u05e2" / "\u05dc\u05d0" (ref ctrcond:<k>); only his tap on that very
+// message saves the lines on the request (ctr_links .cond) and, when the request still waits, approves it as the "\u05d1\u05e6\u05e2" of
+// the approval question does (fastCtrOk). From then on every work of this contractor in the weekly list carries them
+// (works.js ctrCondFor): the mail to maintenance, the signed permit, and the supervisor's "done" at closing.
+export const CTR_COND_ASK_KEY = 'ctr_cond_ask', CTR_COND_ASK_MS = 12 * 3600e3, CTR_COND_SAID_MS = 3 * 3600e3;
+export function ctrCondRefOf(about, prev) {
+  const a = String(about || '');
+  if (a) { const m = /\| ref ctrcond:([a-z0-9]{8}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
+  const r = /^ctrcond:([a-z0-9]{8})$/.exec(String((prev && prev.ref) || ''));
+  return r ? r[1] : null;
+}
+// Pure: the lines as they will be saved, or {error}. Each line 3-COND_LEN characters, one line, no ";" (the ptw.safety separator).
+export function ctrCondLines(cond) {
+  if (!Array.isArray(cond) || !cond.length || cond.length > COND_MAX) return { error: 'cond: a list of 1-' + COND_MAX + ' lines' };
+  const lines = cond.map((x) => String(x == null ? '' : x).replace(/[\r\n\t]+/g, ' ').replace(/;/g, ',').replace(/\s+/g, ' ').trim());
+  if (lines.some((x) => x.length < 3 || x.length > COND_LEN)) return { error: 'cond: each line 3-' + COND_LEN + ' characters' };
+  return { lines: condMerge([], lines) };
+}
+// Pure: the question. e = the request; all = the lines after the save (old + new); until = the last day they apply.
+export function ctrCondAskText(e, all, nowMs) {
+  const until = e.status === CTR_S_OK ? e.until : ctrEnd(e, nowMs);
+  const list = all.map((x, i) => (i + 1) + '. ' + x).join('\n');
+  const tail = '\n\u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05d9\u05e2\u05d1\u05e8\u05d5 \u05dc\u05db\u05dc \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df \u05e9\u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 \u05ea\u05e9\u05dc\u05d7 \u05de\u05e2\u05db\u05e9\u05d9\u05d5' + (until ? ' \u05d5\u05e2\u05d3 ' + dmy(until) : '')
+    + ': \u05d1\u05de\u05d9\u05d9\u05dc \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4, \u05d1\u05d4\u05d9\u05ea\u05e8 \u05d4\u05d7\u05ea\u05d5\u05dd, \u05d5\u05d1\u05e1\u05d2\u05d9\u05e8\u05d4 \u05de\u05e0\u05d4\u05dc \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05de\u05d0\u05e9\u05e8 \u05e9\u05d1\u05d5\u05e6\u05e2\u05d5.';
+  if (e.status === CTR_S_OK) return '\u05dc\u05d4\u05d5\u05e1\u05d9\u05e3 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df ' + one(e.company, 80) + ' \u05d0\u05ea \u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05e9\u05dc\u05da?\n' + list + tail;
+  return '\u05dc\u05d0\u05e9\u05e8 \u05d0\u05ea \u05d4\u05e7\u05d1\u05dc\u05df ' + one(e.company, 80) + ' (' + (e.kind === 'temp' ? '\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea' : '\u05e7\u05d1\u05dc\u05df \u05e7\u05d1\u05d5\u05e2') + ') \u05e2\u05dd \u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05e9\u05dc\u05da?\n' + list + tail
+    + '\n\u05d1\u05e6\u05e2 = \u05d4\u05e7\u05d1\u05dc\u05df \u05de\u05d0\u05d5\u05e9\u05e8 \u05d5\u05e0\u05db\u05e0\u05e1 \u05dc\u05de\u05e8\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd, \u05db\u05de\u05d5 \u05d1\u05e6\u05e2 \u05d1\u05e9\u05d0\u05dc\u05ea \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8.';
+}
+// The request and the question, or {error}. said = his own recent messages (routine-db reads them).
+export function ctrCondCheck(e, cond, said, nowMs) {
+  if (!e) return { error: 'no such contractor request' };
+  const waits = e.status === CTR_S_FILLED && e.files != null;
+  if (!waits && e.status !== CTR_S_OK) return { error: 'the request is not waiting for approval and not approved (status ' + e.status + ')' };
+  if (e.status === CTR_S_OK && e.until && e.until < ilDay(nowMs)) return { error: 'the approval ended on ' + e.until };
+  const c = ctrCondLines(cond);
+  if (c.error) return c;
+  const unsaid = c.lines.filter((x) => !condSaid(said, x));
+  if (unsaid.length) return { error: 'not in Michael\'s own messages of the last 3 hours (only what he said goes in; write each condition in his words): ' + unsaid.join(' | ') };
+  const all = condMerge(Array.isArray(e.cond) ? e.cond : [], c.lines);
+  // security review 20/12/2026: a request still waiting shows the whole approval question too (workers, files, id warnings,
+  // a document that ends first), so a tap here never approves what the approval question would have warned about
+  const text = (waits ? ctrAskText(e, nowMs) + '\n\n' : '') + ctrCondAskText(e, all, nowMs);
+  return { lines: c.lines, all, text, at: e.at || null };
+}
+export const CTR_COND_GONE = '\u05d4\u05e9\u05d0\u05dc\u05d4 \u05d4\u05d6\u05d5 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05e9\u05d0\u05d5\u05dc \u05e9\u05d5\u05d1.';
+// The tap on "\u05d1\u05e6\u05e2" / "\u05dc\u05d0" of ctr_cond_ask. st = {k, rid, lines, at}. {text, ref, choices}.
+export async function fastCtrCond(env, r, st, nowMs, deps) {
+  if (!st || st.k !== r.id || !st.rid || nowMs - Date.parse(st.at) > CTR_COND_ASK_MS) return { text: CTR_COND_GONE, ref: 'ctrcond-gone' };
+  const e = (await ctrEntries(env)).find((x) => x.id === st.rid);
+  if (!e) return { text: GONE, ref: 'ctr-gone' };
+  // security review 20/12/2026: the same send of the request he was asked on (a "no", a fix and a new send in between = another request)
+  const same = (x) => String(x.at || '') === String(st.sat || '');
+  if (!same(e)) return { text: CTR_COND_GONE, ref: 'ctrcond-gone' };
+  if (!r.yes) return { text: '\u05dc\u05d0 \u05e0\u05e9\u05de\u05e8. \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc ' + one(e.company, 60) + ' \u05e0\u05e9\u05d0\u05e8 \u05db\u05de\u05d5 \u05e9\u05d4\u05d9\u05d4.', ref: 'ctrcond-done' };
+  const c = ctrCondLines(st.lines);
+  if (c.error) return { text: CTR_COND_GONE, ref: 'ctrcond-gone' };
+  // the lines first, under the status he was asked on; a request approved meanwhile keeps them too
+  const p = await ctrPatch(env, st.rid, { cond: condMerge(Array.isArray(e.cond) ? e.cond : [], c.lines), cond_at: new Date(nowMs).toISOString() },
+    (x) => same(x) && (x.status === CTR_S_OK || (x.status === CTR_S_FILLED && x.files != null)));
+  if (p.error) return { text: notWaiting(e), ref: 'ctr-gone' };
+  const saved = '\u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05e0\u05e9\u05de\u05e8\u05d5 \u05d1\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc ' + one(e.company, 60) + ' \u05d5\u05d9\u05e2\u05d1\u05e8\u05d5 \u05dc\u05db\u05dc \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e9\u05dc\u05d5 \u05e9\u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 \u05ea\u05e9\u05dc\u05d7 \u05de\u05e2\u05db\u05e9\u05d9\u05d5.';
+  if (e.status === CTR_S_OK) return { text: saved, ref: 'ctrcond-done' };
+  const o = await fastCtrOk(env, { id: st.rid, yes: true }, nowMs, deps);
+  return Object.assign({}, o, { text: saved + '\n' + o.text });
 }
