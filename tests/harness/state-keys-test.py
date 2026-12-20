@@ -31,7 +31,7 @@ STATE_PRIVATE = [
     # ids of incidents already announced on WhatsApp (13/12/2026, _incarrive.js)
     'inc_arrival_seen',
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
-    'undo_log', 'undo_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
+    'undo_log', 'undo_ask', 'draft_trash_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
     'sign_mail', 'claude_log_q',
     # the ts of the last owner_in message a small write (ctr_add, nm_add, ppe_add, tr_add, task_edit) used as Michael's approval: one message, one write (11/12/2026)
     'small_ok_used',
@@ -104,7 +104,7 @@ DYNAMIC = {
     ('functions/api/codes.js', 'key'): ['induction_code', 'trustee_code'],
     ('functions/api/routine-db.js', 'body.key'): '@STATE_WRITE',
     # the question that waits for Michael's tap: one key per kind (askPending = { key: ... } in routine-db.js)
-    ('functions/api/routine-db.js', 'askPending.key'): ['cal_move_ask', 'cal_invite_ask', 'del_ask', 'undo_ask', 'tour_close_ask', 'open_sug_ask', 'learn_check_ask'],
+    ('functions/api/routine-db.js', 'askPending.key'): ['cal_move_ask', 'cal_invite_ask', 'del_ask', 'undo_ask', 'draft_trash_ask', 'tour_close_ask', 'open_sug_ask', 'learn_check_ask'],
 }
 
 files = sorted(glob.glob(os.path.join(ROOT, 'functions', '**', '*.js'), recursive=True))

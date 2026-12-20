@@ -2725,6 +2725,39 @@ const callIn = async (body) => {
     delete rows.inc; delete state[UNDO_ASK_KEY]; delete state[UNDO_KEY];
   }
 
+  console.log('\n4e8. draft_trash_ask (20/12/2026, Michael: "\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05dc\u05d7 \u05e9\u05d0\u05dc\u05d4 \u05e2\u05dd \u05db\u05e4\u05ea\u05d5\u05e8, \u05dc\u05d7\u05d9\u05e6\u05d4 \u05d0\u05d7\u05ea \u05de\u05e2\u05d1\u05d9\u05e8\u05d4 \u05dc\u05e1\u05dc")');
+  {
+    const { DTRASH_ASK_KEY, DTRASH_ASK_MS, dtrashRefOf, dtrashAskText, draftMadeLine, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY } = await import('./_build/routine-db.mjs');
+    const FILE = '20261220-0123456789abcdef.txt';
+    state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'a@x.co.il;b@x.co.il', subject: 'offer for the lift' }, new Date().toISOString(), FILE)]);
+    delete state[DRAFTS_TRASHED_KEY]; delete state[DTRASH_ASK_KEY];
+    const dq = { op: 'draft_trash_ask', agent: 'routine-wa-assistant', file: FILE, why: 'a newer draft replaced it' };
+    const a0 = await call(dq);
+    check('draft_trash_ask: a question that did not go out keeps nothing (retro 27/10/2026 (c))', a0.json.error === 'whatsapp not configured' && !state[DTRASH_ASK_KEY], a0.json);
+    const a = await callSent(dq);
+    const st = state[DTRASH_ASK_KEY] && JSON.parse(state[DTRASH_ASK_KEY]);
+    check('draft_trash_ask: the question goes out as wa_me, then the request is kept with a random key and the file; nothing is moved (no OneDrive write, no drafts_trashed line)', st && /^[a-z0-9]{8}$/.test(st.k) && st.file === FILE && a.json.ok === true && !state[DRAFTS_TRASHED_KEY], { a: a.json, st });
+    const bad = async (b) => (await call(Object.assign({}, dq, b))).status === 400;
+    const unknown = await call(Object.assign({}, dq, { file: '20261220-ffffffffffffffff.txt' }));
+    check('draft_trash_ask: a file that is not in drafts_made (Michael\'s own draft) = refused; a bad file name, a short why, an extra field, an id or a personal number in why = 400',
+      unknown.status === 400 && /not a draft the server made/.test(unknown.json.error) && await bad({ file: '../x.txt' }) && await bad({ why: 'x' }) && await bad({ id: 'AAMk' }) && await bad({ why: 'asked by AB1234567' }), unknown.json);
+    state[DRAFTS_TRASHED_KEY] = JSON.stringify([{ at: new Date().toISOString(), made: FILE, file: 'x.txt', subject: 's' }]);
+    const again = await call(dq);
+    check('draft_trash_ask: a draft already requested to the bin = refused (no second question)', again.status === 400 && /requested at|already/.test(again.json.error), again.json);
+    delete state[DRAFTS_TRASHED_KEY];
+    check('DTRASH_ASK_MS is a day', DTRASH_ASK_MS === 24 * 3600e3);
+    check('dtrashRefOf: 3 that match (the reply line, the last message, a real context line) and 3 that do not (undo:, 7 letters, a ref inside the text part)',
+      dtrashRefOf('x | ref dtrash:ab12cd34 | y', null) === 'ab12cd34' && dtrashRefOf('', { ref: 'dtrash:ab12cd34' }) === 'ab12cd34' && dtrashRefOf('assistant | q? | ref dtrash:zz99yy88 | 2026-12-20T10:00:00Z', null) === 'zz99yy88'
+      && dtrashRefOf('', { ref: 'undo:ab12cd34' }) === null && dtrashRefOf('', { ref: 'dtrash:ab12cd3' }) === null && dtrashRefOf('assistant | q? | ref dtrash:ab12cd34 | x | ref brief | 2026-12-20T10:00:00Z', null) === null);
+    const tx = dtrashAskText({ subject: 'offer for the lift', to: 'a@x.co.il;b@x.co.il' }, 'replaced');
+    check('dtrashAskText: the subject, the number of recipients and the reason; says it is the bin, not a final delete', /offer for the lift/.test(tx) && /\(2 /.test(tx) && /replaced/.test(tx) && /\u05dc\u05d0 \u05e0\u05de\u05d7\u05e7\u05ea \u05e1\u05d5\u05e4\u05d9\u05ea/.test(tx), tx);
+    check('dtrashAskText: a subject that reads as a personal number is left out', !/AB1234567/.test(dtrashAskText({ subject: 'form AB1234567', to: 'a@x.co.il' }, 'why')));
+    const f1 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'x', ref: 'dtrash:ab12cd34' });
+    const f2 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: '\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8? | ref dtrash:ab12cd34 |', choices: ['\u05db\u05df', '\u05dc\u05d0'] });
+    check('a caller cannot send a wa_me with ref dtrash: or carrying it in the text', f1.status === 400 && f2.status === 400, { f1: f1.json, f2: f2.json });
+    delete state[DRAFTS_MADE_KEY]; delete state[DRAFTS_TRASHED_KEY]; delete state[DTRASH_ASK_KEY];
+  }
+
   console.log('\n4f. mail_request: one text file with the message id, for the second flow');
   {
     let puts = [];
