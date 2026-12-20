@@ -674,8 +674,6 @@ export async function watch(env, now, partIn) {
   const pc = await (inPart(part, 1) ? promiseCheck(env, now) : skip()).catch(() => null);
   const pr = await (inPart(part, 1) ? promiseRemind(env, now) : skip()).catch(() => null);
   const dv = await (inPart(part, 2) ? devRemind(env, now) : skip()).catch(() => null);
-  // 20/12/2026 (live view): a frame of the assistant's browser nobody replaced is deleted (functions/_liveview.js); never longer than 15 minutes
-  await (inPart(part, 2) ? liveScrub(env, now.getTime()) : skip()).catch(() => null);
   const dk = await (inPart(part, 2) ? deckWatch(env, now) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   const im = await (inPart(part, 3) ? invMonthStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
   const um = await (inPart(part, 3) ? usageStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
@@ -697,6 +695,8 @@ export async function watch(env, now, partIn) {
   // 18/12/2026 (two draft_trash requests recorded as done and still in Drafts): a request flow 8 did not carry out in 15 minutes
   // = one WhatsApp, and the line is marked so the assistant may ask again (functions/_draftlate.js draftTrashCheckStep)
   const dt = await (inPart(part, 3) ? draftTrashCheckStep(env, now.getTime(), { alert: equipAlert }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 20/12/2026 (live view): a frame of the assistant's browser nobody replaced is deleted (functions/_liveview.js); never longer than 15 minutes
+  await (inPart(part, 3) ? liveScrub(env, now.getTime()) : skip()).catch(() => null);
   const st = inPart(part, 3) && stagingDue(now) ? await stagingPing().catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
   const r = inPart(part, 1) ? await watchReply(env, now) : { ok: true, part };
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: an outside guard as a backup"): part 1 stamps that the

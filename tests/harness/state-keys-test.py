@@ -26,6 +26,8 @@ STATE_PRIVATE = [
     # the outside guard's delivery check (14/12/2026, delivery-health.js): the last alert mail (the key's hash, delivery_key_hash,
     # is written only by hand in SQL and is not in STATE_READ: delivery-health-test.mjs checks that)
     'delivery_alert_last',
+    # live view of the assistant's browser (20/12/2026, _liveview.js): the one newest picture and the owner's stop flags; never to an agent
+    'live_view_frame', 'live_view_ctl',
     # draft requests flow 3 has not reported yet, with their mail subjects (14/12/2026, _draftlate.js)
     'draft_late_alert',
     # ids of incidents already announced on WhatsApp (13/12/2026, _incarrive.js)
