@@ -427,7 +427,7 @@ export const CTR_TEMPLATES = [
     example: { body_text: [['\u05d0\u05dc\u05e7\u05d8\u05e8\u05d5 \u05d1\u05e2"\u05de', '11/01/2027', SITE.appUrl + '/go/ctr/abc']] } }] },
   // 20/12/2026 (dev-20261220132857-1616, Michael approved the wording word for word): the approval of a shutdown contractor
   { name: CTR_TPL_OK, category: 'UTILITY', language: 'he', components: [{ type: 'BODY',
-    text: '\u05e9\u05dc\u05d5\u05dd {{1}}, {{2}} \u05d0\u05d5\u05e9\u05e8\u05d4 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05d1\u05ea\u05e4\u05d5\u05d2\u05df ({{3}}).\n\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4: {{4}}.\n\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05e0\u05e8\u05e9\u05dd \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8: {{5}}\n' + REMIND_FROM,
+    text: '\u05e9\u05dc\u05d5\u05dd {{1}}, {{2}} \u05d0\u05d5\u05e9\u05e8\u05d4 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05d1' + SITE.shortName + ' ({{3}}).\n\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4: {{4}}.\n\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05e0\u05e8\u05e9\u05dd \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8: {{5}}\n' + REMIND_FROM,
     example: { body_text: [['\u05d3\u05e0\u05d9', '\u05d0\u05dc\u05e7\u05d8\u05e8\u05d5 \u05d1\u05e2"\u05de', '11/01/2027 \u05e2\u05d3 31/01/2027', '\u05d0\u05d9\u05df \u05ea\u05e0\u05d0\u05d9\u05dd \u05e0\u05d5\u05e1\u05e4\u05d9\u05dd', SITE.appUrl + '/go/talk/abc']] } }] },
 ];
 // Pure. The template message for one request (to = 972XXXXXXXXX).
@@ -534,7 +534,7 @@ export function stopOkCond(e) {
 // Pure. The approved wording, line by line (keyboard characters only).
 export function stopOkText(e0, url) {
   const e = Object.assign({}, e0, { company: plainName(e0.company), contact: plainName(e0.contact) });
-  return ['\u05e9\u05dc\u05d5\u05dd' + (e.contact ? ' ' + e.contact : '') + ', ' + e.company + ' \u05d0\u05d5\u05e9\u05e8\u05d4 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05d1\u05ea\u05e4\u05d5\u05d2\u05df (' + dmy(e.ds) + ' \u05e2\u05d3 ' + dmy(e.de) + ').',
+  return ['\u05e9\u05dc\u05d5\u05dd' + (e.contact ? ' ' + e.contact : '') + ', ' + e.company + ' \u05d0\u05d5\u05e9\u05e8\u05d4 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05d1' + SITE.shortName + ' (' + dmy(e.ds) + ' \u05e2\u05d3 ' + dmy(e.de) + ').',
     '\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4: ' + stopOkCond(e) + '.', '\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05e0\u05e8\u05e9\u05dd \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8: ' + url, REMIND_FROM];
 }
 export const stopOkSubject = (e) => '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ' + plainName(e.company).slice(0, 60);
