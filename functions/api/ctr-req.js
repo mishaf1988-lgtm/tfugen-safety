@@ -517,6 +517,8 @@ export async function remindTick(env, nowMs, deps, only, opts) {
 // his Sent Items. Weekly = every Sunday morning (not Friday or Saturday); the first one goes out at once (ctr_req_report).
 // Same switch as the contractors' mails (ctr_remind_mode): test = only to Michael's own mailbox, no copy.
 export const REQ_REPORT_STATUS = { sent: '\u05dc\u05d0 \u05de\u05d9\u05dc\u05d0', rejecting: '\u05d4\u05d5\u05d7\u05d6\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df', filled: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8', approved: '\u05de\u05d0\u05d5\u05e9\u05e8' };
+export const REQ_REPORT_GAP_MS = 3600000;   // ctr_req_report: not twice within an hour
+const CC_RE = /^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 const sundayOf = (ymd) => addDays(ymd, -new Date(ymd + 'T00:00:00Z').getUTCDay());   // the Sunday on or before that day
 export const reqReportSubject = (today) => '\u05d3\u05d5\u05d7 \u05de\u05e6\u05d1 \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc, ' + dmy(today);
 export function reqReportRows(q, links, signed) {
@@ -570,15 +572,29 @@ async function reqDigest(env, url, h, od, d, mode, nowMs, only) {
     const signed = await signedOf(url, h, x.mine.map((e) => e.talk)).catch(() => ({}));
     const list = reqReportRows(x.q, x.mine, signed);
     // the copy: only in the real mode, and only an address that is valid and not the same as the requester's
-    const cc = mode === 'on' && EMAIL_RE.test(String(x.q.cc || '')) && String(x.q.cc).toLowerCase() !== String(x.q.email).toLowerCase() ? [String(x.q.cc)] : [];
+    const cc = mode === 'on' && CC_RE.test(String(x.q.cc || '')) && String(x.q.cc).toLowerCase() !== String(x.q.email).toLowerCase() ? [String(x.q.cc)] : [];
+    // security review 20/12/2026: the day is taken BEFORE the mail (compare-and-swap), so two runs at once (the morning run and
+    // ctr_req_report) send one mail; a failed send gives it back, so the next run tries again
+    const prev = x.q.rm_at || null, nowIso = new Date(nowMs).toISOString();
+    // refute 20/12/2026: only a real send (switch on) takes the day; a trial to Michael's own mailbox must not use up the week
+    let took = false;
+    const tw = mode !== 'on' ? { written: true } : await stateCas(url, h, REQ_STATE, (cur) => {
+      const l = reqList(cur), i = l.findIndex((y) => y.id === x.q.id);
+      if (i < 0) return { write: false };
+      const last = l[i].rm_at ? String(l[i].rm_at) : '';
+      if (last && (only ? nowMs - Date.parse(last) < REQ_REPORT_GAP_MS : last.slice(0, 10) >= sundayOf(today))) return { write: false };
+      took = true;
+      l[i] = Object.assign({}, l[i], { rm_at: nowIso });
+      return { value: JSON.stringify(l) };
+    }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+    if (!tw || !tw.written || (mode === 'on' && !took)) { out.skipped = (out.skipped || 0) + 1; continue; }
     const err = await mailOut(d, od, x.q.email, reqReportSubject(today), reqReportHtml(x.q, list, link, today), cc);
     if (err) { out.err++; out.error = err; }
     else out.sent++;
     await globalThis.fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), signal: AbortSignal.timeout(FETCH_MS),
       body: JSON.stringify([{ id: 'cq' + nowMs.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date(nowMs).toISOString(), event_type: 'ctr_req_report', channel: err ? 'email_error' : 'email',
         payload: { ref: x.q.id, ev: x.q.ev, rows: list.length, done: list.filter((r) => r.done).length, to_domain: String(x.q.email).split('@')[1] || '', cc: cc.length, detail: err ? err.replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<mail>') : null } }]) }).catch(() => {});
-    if (err) continue;
-    await stateCas(url, h, REQ_STATE, (cur) => { const l = reqList(cur); const i = l.findIndex((y) => y.id === x.q.id); if (i < 0) return { write: false }; l[i] = Object.assign({}, l[i], { rm_at: new Date(nowMs).toISOString() }); return { value: JSON.stringify(l) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+    if (err && mode === 'on') await stateCas(url, h, REQ_STATE, (cur) => { const l = reqList(cur); const i = l.findIndex((y) => y.id === x.q.id); if (i < 0 || l[i].rm_at !== nowIso) return { write: false }; l[i] = Object.assign({}, l[i], { rm_at: prev }); return { value: JSON.stringify(l) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
   }
   return out;
 }
@@ -597,7 +613,7 @@ export async function reqReportNow(env, id, nowMs, deps) {
 export async function reqSetCc(env, url, h, id, cc) {
   if (!REQ_ID_RE.test(String(id || ''))) return { ok: false, error: 'bad id' };
   const c = String(cc == null ? '' : cc).trim();
-  if (c && (!EMAIL_RE.test(c) || c.length > 100)) return { ok: false, error: 'cc: one valid mail address, or empty' };
+  if (c && (!CC_RE.test(c) || c.length > 100)) return { ok: false, error: 'cc: one valid mail address, or empty' };
   let found = false;
   const w = await stateCas(url, h, REQ_STATE, (cur) => {
     const list = reqList(cur), i = list.findIndex((x) => x.id === id);

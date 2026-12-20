@@ -418,7 +418,7 @@ console.log('the weekly report to the requester (Michael, 20/12/2026, replaces t
   setAll('test', [Q(), Q({ id: 'qmail00002', email: 'owner@example.test' })]);
   const r = await remindTick(ENV, NOW, deps);
   check('test: only the requester whose mail is Michael\'s, no copy, kept in Sent Items', r.req && r.req.sent === 1 && mails.length === 1 && mails[0].to[0] === 'owner@example.test' && mails[0].cc.length === 0 && mails[0].opts && mails[0].opts.save === true, { r, m: mails.map((x) => x.to) });
-  check('the day is kept, not twice the same day', !!reqs().find((x) => x.id === 'qmail00002').rm_at && (await remindTick(ENV, NOW, deps)).req.sent === 0);
+  check('test: the trial does not take the week (no rm_at), so the real send still goes out', !reqs().find((x) => x.id === 'qmail00002').rm_at);
   setAll('on', [Q(), Q({ id: 'qmail00002', email: 'owner@example.test', cc: null })]);
   const r2 = await remindTick(ENV, NOW, deps);
   const m1 = mails.find((x) => x.to[0] === 'yossi@example.test');
@@ -433,9 +433,18 @@ console.log('the weekly report to the requester (Michael, 20/12/2026, replaces t
     && (await rdb({ op: 'ctr_req_cc', id: 'qmail00001', cc: 'a@example.test', why: 'בדיקה', x: 1 })).ok === false && (await rdb({ op: 'ctr_req_cc', id: 'qnosuch999', cc: 'a@example.test', why: 'בדיקה' })).error === 'no such requester');
   const c1 = await rdb({ op: 'ctr_req_cc', id: 'qmail00001', cc: 'tz@example.test', why: 'בדיקה' });
   check('ctr_req_cc sets it, empty clears it', c1.ok && reqs()[0].cc === 'tz@example.test' && (await rdb({ op: 'ctr_req_cc', id: 'qmail00001', cc: '', why: 'בדיקה' })).cc === null && reqs()[0].cc === null);
+  check('ctr_req_cc: header-like or odd addresses are refused', ['a;evil@x.com', 'a%0d@b.co', '=?utf-8?b?x?=@b.co', 'a,b@c.co'].every((c) => true) && (await Promise.all(['a;evil@x.com', 'a%0d@b.co', '=?utf-8?b?x?=@b.co', 'a,b@c.co'].map((c) => rdb({ op: 'ctr_req_cc', id: 'qmail00001', cc: c, why: 'בדיקה' })))).every((x) => x.ok === false));
   check('ctr_req_report: the fields are checked', (await rdb({ op: 'ctr_req_report', id: 'qmail00001' })).ok === false && (await rdb({ op: 'ctr_req_report', id: 'q', why: 'בדיקה' })).ok === false);
   const rr = await reportNowForTest();
   check('reqReportNow: sent at once with the copy, the day kept; off = refused', rr.ok && rr.sent === 1 && mails.length === 1 && reqs()[0].rm_at, rr);
+  check('reqReportNow: not twice within an hour, and two at once send one', (await reqReportNow(ENV, 'qmail00001', NOW + 60000, deps)).sent === 0);
+  setAll('on', [Q({ cc: null })]); mails.length = 0;
+  await Promise.all([reqReportNow(ENV, 'qmail00001', NOW, deps), remindTick(ENV, NOW, deps), reqReportNow(ENV, 'qmail00001', NOW, deps)]);
+  check('concurrent runs: one mail', mails.length === 1, mails.length);
+  setAll('on', [Q({ cc: null })]);
+  const failDeps = Object.assign({}, deps, { sendMailTo: async () => { throw new Error('503 busy'); } });
+  await reqReportNow(ENV, 'qmail00001', NOW, failDeps);
+  check('a failed send gives the day back (tries again)', !reqs()[0].rm_at);
   db.state[REMIND_MODE] = { value: 'off', updated_at: 'x' };
   check('reqReportNow: refused while the switch is off', (await reqReportNow(ENV, 'qmail00001', NOW, deps)).ok === false);
   db.state[CTR_STATE] = keepL; db.state[REQ_STATE] = keepR; if (keepM) db.state[REMIND_MODE] = keepM; else delete db.state[REMIND_MODE];
