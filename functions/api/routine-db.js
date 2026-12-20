@@ -8057,7 +8057,7 @@ async function routineDbHandle(context) {
       const cc = ctrCondCheck(e, body.cond, said, nowMs);
       if (cc.error) return jsonResp({ ok: false, error: 'ctr_cond_ask: ' + cc.error }, e ? 200 : 400, {});
       const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
-      askPending = { key: CTR_COND_ASK_KEY, value: JSON.stringify({ k, rid, lines: cc.lines, at: new Date(nowMs).toISOString() }) }; // written after the question went out
+      askPending = { key: CTR_COND_ASK_KEY, value: JSON.stringify({ k, rid, lines: cc.lines, sat: cc.at, at: new Date(nowMs).toISOString() }) }; // written after the question went out
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: cc.text, choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'ctrcond:' + k };
     }
     if (body.op === 'cal_move_ask') {

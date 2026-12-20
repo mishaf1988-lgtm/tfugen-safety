@@ -81,6 +81,7 @@ const call = async (body) => { const r = await routineDb({ env: ENV, request: ne
   check('an approval that ended is refused', !!ctrCondCheck(filled({ status: 'approved', until: '2026-01-01' }), COND, [SAID], NOW).error);
   check('the question: company, each line, keyboard characters only', ok.text.indexOf('ט.ס. מתכת') >= 0 && COND.every((c) => ok.text.indexOf(c) >= 0) && !BAD.test(ok.text) && /31\/01\/2027/.test(ok.text), ok.text);
   check('an approved request: "add to the approval"', /^להוסיף לאישור/.test(ctrCondAskText(filled({ status: 'approved', until: '2027-01-31' }), COND, NOW)));
+  check('a waiting request: the whole approval question first (workers, files)', /עובדים חתמו/.test(ok.text) && ok.at === filled().at, ok.text);
   check('the ref', ctrCondRefOf('assistant | x | ref ctrcond:abcd1234 | t', null) === 'abcd1234' && ctrCondRefOf('', { ref: 'ctrcond:abcd1234' }) === 'abcd1234' && ctrCondRefOf('', { ref: 'ctra:cabc1234' }) === null);
 
   console.log('\n3. ctr_cond_ask: only the question goes out');
@@ -107,6 +108,11 @@ const call = async (body) => { const r = await routineDb({ env: ENV, request: ne
   check('another question\'s tap: nothing saved', /כבר לא בתוקף/.test(o.text) && !ent('cmxvu0b2j184127').cond);
   o = await fastCtrCond(ENV, { id: pend.k, yes: true }, Object.assign({}, pend, { at: new Date(NOW - CTR_COND_ASK_MS - 1000).toISOString() }), NOW, {});
   check('a stale question: nothing saved', /כבר לא בתוקף/.test(o.text) && !ent('cmxvu0b2j184127').cond);
+  check('the pending keeps the send it was asked on', pend.sat === filled().at);
+  put([filled({ at: new Date(NOW - 60e3).toISOString() })]);
+  o = await fastCtrCond(ENV, { id: pend.k, yes: true }, pend, NOW, {});
+  check('refute (security review): sent again after the question = his old tap approves nothing', /כבר לא בתוקף/.test(o.text) && ent('cmxvu0b2j184127').status === 'filled' && !ent('cmxvu0b2j184127').cond, o);
+  put([filled()]);
   o = await fastCtrCond(ENV, { id: pend.k, yes: false }, pend, NOW, {});
   check('"לא": nothing saved, still waiting', /לא נשמר/.test(o.text) && !ent('cmxvu0b2j184127').cond && ent('cmxvu0b2j184127').status === 'filled');
   o = await fastCtrCond(ENV, { id: pend.k, yes: true }, pend, NOW, {});

@@ -517,7 +517,10 @@ export function ctrCondCheck(e, cond, said, nowMs) {
   const unsaid = c.lines.filter((x) => !condSaid(said, x));
   if (unsaid.length) return { error: 'not in Michael\'s own messages of the last 3 hours (only what he said goes in; write each condition in his words): ' + unsaid.join(' | ') };
   const all = condMerge(Array.isArray(e.cond) ? e.cond : [], c.lines);
-  return { lines: c.lines, all, text: ctrCondAskText(e, all, nowMs) };
+  // security review 20/12/2026: a request still waiting shows the whole approval question too (workers, files, id warnings,
+  // a document that ends first), so a tap here never approves what the approval question would have warned about
+  const text = (waits ? ctrAskText(e, nowMs) + '\n\n' : '') + ctrCondAskText(e, all, nowMs);
+  return { lines: c.lines, all, text, at: e.at || null };
 }
 export const CTR_COND_GONE = '\u05d4\u05e9\u05d0\u05dc\u05d4 \u05d4\u05d6\u05d5 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05e9\u05d0\u05d5\u05dc \u05e9\u05d5\u05d1.';
 // The tap on "\u05d1\u05e6\u05e2" / "\u05dc\u05d0" of ctr_cond_ask. st = {k, rid, lines, at}. {text, ref, choices}.
@@ -525,12 +528,15 @@ export async function fastCtrCond(env, r, st, nowMs, deps) {
   if (!st || st.k !== r.id || !st.rid || nowMs - Date.parse(st.at) > CTR_COND_ASK_MS) return { text: CTR_COND_GONE, ref: 'ctrcond-gone' };
   const e = (await ctrEntries(env)).find((x) => x.id === st.rid);
   if (!e) return { text: GONE, ref: 'ctr-gone' };
+  // security review 20/12/2026: the same send of the request he was asked on (a "no", a fix and a new send in between = another request)
+  const same = (x) => String(x.at || '') === String(st.sat || '');
+  if (!same(e)) return { text: CTR_COND_GONE, ref: 'ctrcond-gone' };
   if (!r.yes) return { text: '\u05dc\u05d0 \u05e0\u05e9\u05de\u05e8. \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc ' + one(e.company, 60) + ' \u05e0\u05e9\u05d0\u05e8 \u05db\u05de\u05d5 \u05e9\u05d4\u05d9\u05d4.', ref: 'ctrcond-done' };
   const c = ctrCondLines(st.lines);
   if (c.error) return { text: CTR_COND_GONE, ref: 'ctrcond-gone' };
   // the lines first, under the status he was asked on; a request approved meanwhile keeps them too
   const p = await ctrPatch(env, st.rid, { cond: condMerge(Array.isArray(e.cond) ? e.cond : [], c.lines), cond_at: new Date(nowMs).toISOString() },
-    (x) => x.status === CTR_S_OK || (x.status === CTR_S_FILLED && x.files != null));
+    (x) => same(x) && (x.status === CTR_S_OK || (x.status === CTR_S_FILLED && x.files != null)));
   if (p.error) return { text: notWaiting(e), ref: 'ctr-gone' };
   const saved = '\u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05e0\u05e9\u05de\u05e8\u05d5 \u05d1\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc ' + one(e.company, 60) + ' \u05d5\u05d9\u05e2\u05d1\u05e8\u05d5 \u05dc\u05db\u05dc \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e9\u05dc\u05d5 \u05e9\u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 \u05ea\u05e9\u05dc\u05d7 \u05de\u05e2\u05db\u05e9\u05d9\u05d5.';
   if (e.status === CTR_S_OK) return { text: saved, ref: 'ctrcond-done' };

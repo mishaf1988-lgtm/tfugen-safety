@@ -16,6 +16,7 @@
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, SB_LIVE, tmo, SITE, secretOk } from '../_shared.js';
 import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY } from '../_wa.js';
 import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../_voice.js';
+import { ctrWaStatus } from './ctr-req.js';
 import { ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
 import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
@@ -1060,6 +1061,8 @@ async function handle(env, raw) {
       } catch (e) { /* the watchdog then says only what it knows */ }
       // 07/11/2026 (ideas-lab 13): delivered / failed of messages to Michael; a failed one is mailed to his own mailbox
       try { await waDeliveryHandle(env, body, await ownerWa(env, sbFrom(env)), { accessToken, sendMailTo }, Date.now()); } catch (e) { /* the status note above stands */ }
+      // 20/12/2026 (Michael: "check delivery"): the same statuses for the contractors' messages, kept on the contractor's entry
+      try { await ctrWaStatus(env, body, Date.now()); } catch (e) { /* the contractor stays "Meta accepted" */ }
     }
     return;
   }
