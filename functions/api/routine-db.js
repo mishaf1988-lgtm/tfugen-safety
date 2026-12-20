@@ -219,6 +219,8 @@
 //              invite?" with buttons; only his tap runs cal_invite (wa-hook, fastCalInvite). CAL_INVITE_ASK_KEY.
 //   del_ask  (28/10/2026) {table, id, why}: asks Michael "delete this row?" with buttons; only his tap on that
 //              message deletes it (wa-hook, fastDel), after the full row is kept in undo_log. DEL_TABLES only. ctr from 01/12/2026.
+//   draft_trash_ask  (20/12/2026) {file, why}: asks Michael "move this draft to the bin?" with buttons; only his tap on that message
+//              requests the move (wa-hook fastDtrash -> draft_trash by file). A draft this server made only; never a final delete.
 //   tour_sev_set  (15/12/2026) {id, sev, note}: sets the severity of one OPEN tour finding after Michael asked; the date, from, to and his words go
 //              to the finding's notes. Then deck_run and read slide 1.
 //   tour_close_ask  (26/10/2026) {id, note}: asks Michael "close tour finding <n>?" with buttons; only his "do it" on
@@ -4091,6 +4093,24 @@ export function undoRefOf(about, prev) {
   if (a) { const m = /\| ref undo:([a-z0-9]{8}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
   const r = /^undo:([a-z0-9]{8})$/.exec(String((prev && prev.ref) || ''));
   return r ? r[1] : null;
+}
+// 20/12/2026 (Michael in the questionnaire: "\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05dc\u05d7 \u05e9\u05d0\u05dc\u05d4 \u05e2\u05dd \u05db\u05e4\u05ea\u05d5\u05e8, \u05dc\u05d7\u05d9\u05e6\u05d4 \u05d0\u05d7\u05ea \u05de\u05e2\u05d1\u05d9\u05e8\u05d4 \u05dc\u05e1\u05dc"): draft_trash is blocked for the assistant's run by the
+// permission classifier (26/10/2026), so the assistant asks with draft_trash_ask and only Michael's tap on that very message
+// ("ref dtrash:<k>") makes the server request the move (wa-hook fastDtrash -> draft_trash by file, with all its own checks:
+// a draft this server made, not edited by Michael, id reported by flow 3). To the bin (Deleted Items), never a final delete.
+export const DTRASH_ASK_KEY = 'draft_trash_ask', DTRASH_ASK_MS = 24 * 3600e3;
+export function dtrashRefOf(about, prev) {
+  const a = String(about || '');
+  if (a) { const m = /\| ref dtrash:([a-z0-9]{8}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
+  const r = /^dtrash:([a-z0-9]{8})$/.exec(String((prev && prev.ref) || ''));
+  return r ? r[1] : null;
+}
+// The question: which draft (subject only, and for whom by count) and why. A subject that reads as a personal number is left out.
+export function dtrashAskText(made, why) {
+  const one = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const subj = one(made && made.subject, 100);
+  const n = String((made && made.to) || '').split(';').filter(Boolean).length;
+  return '\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e1\u05dc \u05d0\u05ea \u05d4\u05d8\u05d9\u05d5\u05d8\u05d4: ' + (subj && !hasPersonalNo(subj) && !hasInternalId(subj) ? subj : '(\u05d4\u05e0\u05d5\u05e9\u05d0 \u05dc\u05d0 \u05de\u05d5\u05e6\u05d2)') + (n ? ' (' + n + ' \u05e0\u05de\u05e2\u05e0\u05d9\u05dd)' : '') + '.\n\u05dc\u05de\u05d4: ' + one(why, 200) + '\n\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05e2\u05d5\u05d1\u05e8\u05ea \u05dc\u05e4\u05d7 (\u05dc\u05d0 \u05e0\u05de\u05d7\u05e7\u05ea \u05e1\u05d5\u05e4\u05d9\u05ea), \u05d5\u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05d7\u05d6\u05d9\u05e8 \u05de\u05e9\u05dd \u05d1-Outlook. \u05d4\u05e2\u05d1\u05e8\u05d4 \u05e8\u05e7 \u05d0\u05d7\u05e8\u05d9 \u05d4\u05dc\u05d7\u05d9\u05e6\u05d4 \u05e9\u05dc\u05da.';
 }
 // The newest kept copy of a row (table, id), or -1. Pure.
 export function undoPick(undo, table, id) {
@@ -8065,6 +8085,25 @@ async function routineDbHandle(context) {
       askPending = { key: UNDO_ASK_KEY, value: JSON.stringify({ k, table, id, at: new Date().toISOString() }) }; // written after the question went out (retro 27/10/2026 (c))
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: undoAskText(undo[ix]), choices: ['\u05d4\u05d7\u05d6\u05e8', '\u05dc\u05d0'], ref: 'undo:' + k };
     }
+    // draft_trash_ask (20/12/2026): see DTRASH_ASK_KEY. Only a draft this server made (drafts_made, 30 days), not already moved
+    // or waiting for flow 8; nothing moves before Michael's tap. The request is kept after the question went out.
+    if (body.op === 'draft_trash_ask') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'file', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const c = draftFileCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const why = String(body.why || '').replace(/\s+/g, ' ').trim();
+      if (why.length > 300) return jsonResp({ ok: false, error: 'why: 5-300 characters' }, 400, {});
+      if (hasInternalId(why) || hasPersonalNo(why)) return jsonResp({ ok: false, error: 'no ids or personal numbers in why' }, 400, {});
+      const rows = await stateRead([DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY]).catch(() => []);
+      const av = (k) => draftsArr(((rows || []).find((x) => x && x.key === k) || {}).value);
+      const m = av(DRAFTS_MADE_KEY).find((x) => x && x.file === c.file && Date.now() - Date.parse(x.at || '') <= DRAFT_TRASH_DAYS * 864e5);
+      if (!m) return jsonResp({ ok: false, error: 'file: not a draft the server made in the last 30 days (state_get drafts_made)' }, 400, {});
+      const again = draftTrashAgain(av(DRAFTS_TRASHED_KEY), c.file, Date.now());
+      if (again) return jsonResp({ ok: false, error: again }, 400, {});
+      const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+      askPending = { key: DTRASH_ASK_KEY, value: JSON.stringify({ k, file: c.file, why, at: new Date().toISOString() }) }; // written after the question went out (retro 27/10/2026 (c))
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: dtrashAskText(m, why), choices: ['\u05d4\u05e2\u05d1\u05e8 \u05dc\u05e1\u05dc', '\u05dc\u05d0'], ref: 'dtrash:' + k };
+    }
     // open_sug_ask (14/12/2026): one numbered message with the waiting suggestions; Michael's answer to it ("1 3", "all",
     // "none") is applied in wa-hook (openSugPick, openSugApply), not by the assistant. Nothing waiting = nothing sent.
     if (body.op === 'open_sug_ask') {
@@ -8178,8 +8217,8 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|talkpub|workscond|opensug|learnchk):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|talkpub|workscond|opensug|learnchk):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|opensug|learnchk):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|opensug|learnchk):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
       if (!serverText && mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {

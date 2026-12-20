@@ -2,7 +2,7 @@
 // A number 1-4 that answers a hazard alert, and "what is urgent" / "expiries", are answered by wa-hook
 // itself by rules; everything else, and anything unclear, still goes to the assistant.
 import { talkPubAskText } from './_build/routine-db.mjs';
-import { failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
+import { failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
 import { HAZARD_OPTIONS, hazardAsk, assistantFire, pickFire, accountOf, fireUrlOf, fastModel, fastFire, ASSISTANT_FAST_TRIGGER } from './_build/_wa.mjs';
 import { rateAgain } from './_build/chat.mjs';
 
@@ -390,6 +390,50 @@ await (async () => {
     const ul = JSON.parse(w.state.undo_log);
     check('cas: fastUndo keeps a backup saved in between (other, meanwhile; ours gone)', /\u05d4\u05d5\u05d7\u05d6\u05e8/.test(a || '') && ul.map((x) => x.row.id).join() === 'other,meanwhile', { a, ul });
   }
+})();
+
+console.log('\n10b. draft_trash_ask: move a draft to the bin by a tap (20/12/2026, Michael: "\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05dc\u05d7 \u05e9\u05d0\u05dc\u05d4 \u05e2\u05dd \u05db\u05e4\u05ea\u05d5\u05e8")');
+{
+  const dPrev = { ref: 'dtrash:ab12cd34', text: '\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e1\u05dc \u05d0\u05ea \u05d4\u05d8\u05d9\u05d5\u05d8\u05d4' };
+  const dAbout = 'assistant | x | ref dtrash:ab12cd34 | 2026-12-20T08:00:00Z';
+  const y = fastRoute(m('\u05d4\u05e2\u05d1\u05e8 \u05dc\u05e1\u05dc', 1), dAbout, dPrev), n = fastRoute(m('\u05dc\u05d0', 2), dAbout, dPrev);
+  const bare = fastRoute(m('\u05db\u05df'), '', dPrev), old = fastRoute(m('1', 1), 'assistant | old | ref hz:5 | 2026-12-19T08:00:00Z', dPrev);
+  check('draft to the bin: a tap on the first button = dtrash yes, the second = no; a bare yes or a tap on another message is not', y && y.kind === 'dtrash' && y.id === 'ab12cd34' && y.yes === true && n && n.kind === 'dtrash' && n.yes === false && (!bare || bare.kind !== 'dtrash') && (!old || old.kind !== 'dtrash'), { y, n, bare, old });
+}
+await (async () => {
+  const FILE = '20261220-0123456789abcdef.txt';
+  const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv' };
+  function db(ask) {
+    const w = { state: { draft_trash_ask: JSON.stringify(Object.assign({ k: 'ab12cd34', file: FILE, why: 'replaced by a newer draft', at: new Date().toISOString() }, ask || {})) }, calls: [] };
+    globalThis.fetch = async (url, init) => {
+      const u = decodeURIComponent(String(url)), mth = (init && init.method) || 'GET';
+      w.calls.push(mth + ' ' + u.replace(/^.*\/rest\/v1\//, ''));
+      const key = (/key=eq\.([a-z_]+)/.exec(u) || [])[1];
+      const json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
+      if (!u.includes('server_state')) return json({ error: 'unexpected ' + u }, 599);
+      if (mth === 'GET') return json(w.state[key] !== undefined ? [{ value: w.state[key] }] : []);
+      if (mth === 'DELETE') { delete w.state[key]; return new Response(null, { status: 204 }); }
+      return json({ error: 'unexpected write' }, 599);
+    };
+    return w;
+  }
+  const trashed = []; const trash = (r) => { trashed.push(r); return Promise.resolve(trashed.reply || { ok: true, requested: true }); };
+  let w = db(), a = await fastDtrash(ENV, { id: 'ab12cd34', yes: true }, {}, { trash });
+  check('tap "move": draft_trash by file (agent wa-hook-trash, the file the question carried) is asked once, the request is gone, the answer says flow 8 moves it', a === DTRASH_ASKED && trashed.length === 1 && trashed[0].op === 'draft_trash' && trashed[0].file === FILE && trashed[0].agent === 'wa-hook-trash' && !w.state.draft_trash_ask, { a, trashed });
+  trashed.length = 0; w = db(); a = await fastDtrash(ENV, { id: 'ab12cd34', yes: false }, {}, { trash });
+  check('tap "no": nothing asked, the request is gone, the draft stays', a === DTRASH_NO && !trashed.length && !w.state.draft_trash_ask);
+  w = db(); a = await fastDtrash(ENV, { id: 'zz99zz99', yes: true }, {}, { trash });
+  check('a tap on an older question (another key): nothing asked, the newer request stays', a === DTRASH_GONE && !trashed.length && !!w.state.draft_trash_ask);
+  w = db({ at: new Date(Date.now() - 25 * 3600e3).toISOString() }); a = await fastDtrash(ENV, { id: 'ab12cd34', yes: true }, {}, { trash });
+  check('a request over a day old: nothing asked', a === DTRASH_GONE && !trashed.length);
+  w = db({ file: '../x.txt' }); a = await fastDtrash(ENV, { id: 'ab12cd34', yes: true }, {}, { trash });
+  check('a file name that is not a drafts_made request file: nothing asked', a === DTRASH_GONE && !trashed.length);
+  w = db(); trashed.reply = { ok: true, gone: true }; a = await fastDtrash(ENV, { id: 'ab12cd34', yes: true }, {}, { trash });
+  check('the draft is no longer a draft (sent or deleted): says so', a === DTRASH_ALREADY);
+  w = db(); trashed.reply = { ok: false, error: 'Michael edited this draft after it was made: not moved' }; const seen = {}; a = await fastDtrash(ENV, { id: 'ab12cd34', yes: true }, seen, { trash });
+  check('draft_trash refuses (e.g. Michael edited it): null for the assistant, the reason kept in seen, never claims it moved', a === null && /edited/.test(seen.dtrash_error || ''), { a, seen });
+  w = db(); a = await fastDtrash(ENV, { id: 'ab12cd34', yes: true }, {}, { trash: () => { throw new Error('boom'); } }).catch(() => 'threw');
+  check('a failure while asking: no false "moved" answer', a !== DTRASH_ASKED);
 })();
 // 12/11/2026 (ideas-lab 30, Michael: "do the addition"): a short read-only question to the fast Routine (Sonnet)
 {
