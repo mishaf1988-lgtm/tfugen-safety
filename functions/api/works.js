@@ -224,6 +224,35 @@ export async function ctrGateData(env, works) {
   return { links, reads: reads || [], ctr: ctr || [] };
 }
 export const CG_UNREAD = CG_MARK + '\u05dc\u05d0 \u05e0\u05d1\u05d3\u05e7 \u05de\u05d5\u05dc \u05e8\u05d9\u05e9\u05d5\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05e2\u05e6\u05d9\u05e8\u05d4 (\u05ea\u05e7\u05dc\u05d4 \u05d1\u05e7\u05e8\u05d9\u05d0\u05d4). \u05dc\u05e0\u05e1\u05d5\u05ea \u05e9\u05d5\u05d1.';
+// 20/12/2026 (dev-20261220125621-yaxb, Michael approved a contractor for hot work in the January shutdown with his own
+// conditions): conditions Michael set on a contractor's approval (ctr_links entry .cond, routine-db ctr_cond_ask and his
+// tap) go into every work of that contractor while the approval is valid, as the same COND_MARK line as works_cond_ask:
+// first in the mail to maintenance, under the description in the PDF, and closing needs the supervisor's "done".
+// Pure. Adds, never removes: the work's own conditions stay, a line said twice is kept once (condNorm), up to COND_MAX.
+export function condMerge(a, b) {
+  const out = [], seen = new Set();
+  for (const x of (a || []).concat(b || [])) {
+    const s = String(x || '').trim(), k = condNorm(s);
+    if (!k || seen.has(k)) continue;
+    seen.add(k); out.push(s);
+  }
+  return out.slice(0, COND_MAX);
+}
+// Pure. The conditions of the approved requests of this work's contractor, valid on the work's first day.
+export function ctrCondFor(w, links) {
+  if (!w || w.who !== 'ctr') return [];
+  const k = ctrKey(w.con);
+  if (!k) return [];
+  const ds = String(w.ds || '');
+  return condMerge([], (links || []).filter((e) => e && e.status === 'approved' && ctrKey(e.company) === k && Array.isArray(e.cond)
+    && (!e.until || !ds || String(e.until) >= ds)).reduce((a, e) => a.concat(e.cond.map((x) => String(x || '').slice(0, COND_LEN))), []));
+}
+// The ctr_links list alone (for the conditions of works outside a shutdown). null = could not read.
+async function ctrLinksOf(env) {
+  const st = await sbGet(env, 'server_state?select=value&key=eq.ctr_links');
+  try { const v = st[0] && st[0].value; const l = Array.isArray(v) ? v : JSON.parse(v || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+}
+export const CC_UNREAD = '\u05dc\u05d0 \u05e0\u05d1\u05d3\u05e7\u05d5 \u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4 \u05de\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df (\u05ea\u05e7\u05dc\u05d4 \u05d1\u05e7\u05e8\u05d9\u05d0\u05d4)';
 
 // ---- ptw.safety: blocks and marked lines ----
 // A block is one line "title: measure; measure; label: value; other: ...". "; " separates, so a measure with a comma
@@ -698,7 +727,11 @@ async function submitList(env, form, tok, friday, nowMs) {
   if (plan.error) return page('\u05e6\u05e8\u05d9\u05da \u05dc\u05ea\u05e7\u05df', '<p>' + esc(plan.error) + '</p>' + back, 'err', 400);
   // each work: the Friday's details, its attachments so far, then what it lacks (assess; in a shutdown, ctrGate)
   const gd = await ctrGateData(env, plan.write).catch(() => null);
+  // 20/12/2026: Michael's conditions on the contractor's approval (ctrCondFor); in a shutdown the list ctrGate read
+  const anyCtr = plan.write.some((w) => w.who === 'ctr'), anyGate = plan.write.some((w) => gateEvent(w));
+  const links = !anyCtr ? [] : anyGate ? (gd ? gd.links : null) : await ctrLinksOf(env).catch(() => null);
   plan.write.forEach((w) => {
+    if (w.who === 'ctr') { if (!links) w.st.flags.push(CC_UNREAD); else { const cc = ctrCondFor(w, links); if (cc.length) w.st.cond = condMerge(w.st.cond, cc); } }
     if (!ctr && w.who === 'ctr') w.st.flags.push('\u05dc\u05d0 \u05e0\u05d1\u05d3\u05e7 \u05de\u05d5\u05dc \u05de\u05e8\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd (\u05ea\u05e7\u05dc\u05d4 \u05d1\u05e7\u05e8\u05d9\u05d0\u05d4)');
     w.st.blocks.push('week'); w.st.chk.week = Object.assign({ items: [] }, parsed.week);
     w.st.files = w.prev ? parseSafety(w.prev.safety).files : 0;
@@ -1369,7 +1402,7 @@ export function condBuild(w, a) {
     if (st.blocks.indexOf(k) < 0) st.blocks.push(k);
   }
   if (fw) { st.chk.hot = st.chk.hot || { items: [] }; st.chk.hot.fw = fw; }
-  if (lines.length) st.cond = lines;
+  if (lines.length) st.cond = condMerge(st.cond, lines); // 20/12/2026: the contractor's conditions (ctrCondFor) stay
   const none = (k) => BLK[k].t + ': \u05dc\u05d0 \u05e1\u05d5\u05de\u05df \u05d0\u05e3 \u05d0\u05de\u05e6\u05e2\u05d9 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea';
   st.flags = (st.flags || []).filter((f) => !w.cats.some((k) => f === none(k) && st.chk[k] && ((st.chk[k].items || []).length || st.chk[k].other)));
   const as = assess(st, w.cats, w);

@@ -92,7 +92,7 @@ export { recentLine, RECENT_H, RECENT_N, RECENT_MAX } from '../_wa.js';
 import { domainLine } from '../_domains.js';
 import { stateCas } from '../_cas.js';
 import { meetBrief, meetWaText } from '../_meet.js';
-import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, CTR_TEST_CHOICE } from '../_ctrok.js';
+import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, CTR_TEST_CHOICE, ctrCondRefOf, fastCtrCond, CTR_COND_ASK_KEY, ctrAsk, ctrEntries } from '../_ctrok.js';
 // at = when the server logged the message, to the millisecond (atMs), not Meta's timestamp: 29/10/2026 13:09, three
 // photos and a line sent together carried the same second, two runs passed the same answers, and overlapReply took
 // the second run's reply for the first run's own message, so both answers went out (13:10 and 13:11).
@@ -616,6 +616,12 @@ export function fastRoute(m, about, prev) {
   // very question or a reply to it, like a delete; the reason after "no" is any text right after the reason question.
   const ca = ctrRefOf('ctra', about, prev);
   if (ca && (ca.by === 'about' || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'ctr_ok', id: ca.rid, yes }; }
+  // 20/12/2026 (dev-20261220125621-yaxb): a typed yes ("\u05de\u05d0\u05e9\u05e8") right after the question still does not approve (16/11/2026),
+  // but it is not lost either: the server sends the question again, so one tap approves (as sign_reask, 24/11/2026)
+  if (ca && ca.by === 'prev' && !about && signReaskOf(m)) return { kind: 'ctr_reask', id: ca.rid };
+  // 20/12/2026: an answer to "approve the contractor with your conditions?" (routine-db ctr_cond_ask): a tap on that very question only
+  const ccid = ctrCondRefOf(about, prev);
+  if (ccid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'ctr_cond', id: ccid, yes }; }
   const cm = ctrRefOf('ctrm', about, prev);
   if (cm && (cm.by === 'about' || tapIsPrev(m, prev)) && (Number(m.choice) === 1 || Number(m.choice) === 2 || raw === '1' || raw === '2')) return { kind: 'ctr_match', id: cm.rid, n: Number(m.choice || raw) };
   const cr = ctrRefOf('ctrr', about, prev);
@@ -1266,9 +1272,26 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'open_sug') { ans = await fastOpenSug(env, fr0); ref = 'opensug-done'; }
     else if (fr0.kind === 'talk_pub') { ans = await fastTalkPub(env, fr0); ref = 'talkpub-done'; }
     else if (fr0.kind === 'works_cond') { ans = await fastWorksCond(env, fr0); ref = 'workscond-done'; }
-    else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason') {
+    else if (fr0.kind === 'ctr_reask') {
+      // the question again; it could not be sent (approved meanwhile, a send error) = the assistant answers
+      const ce = (await ctrEntries(env).catch(() => [])).find((x) => x.id === fr0.id);
+      if (ce && ce.status === 'filled' && Date.now() - (Date.parse(ce.ask_at || '') || 0) < 2 * 60e3) { ans = '\u05e9\u05d0\u05dc\u05ea \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e0\u05e9\u05dc\u05d7\u05d4 \u05dc\u05da \u05e9\u05d5\u05d1 \u05dc\u05e4\u05e0\u05d9 \u05e8\u05d2\u05e2. \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8: \u05dc\u05dc\u05d7\u05d5\u05e5 "\u05d1\u05e6\u05e2" \u05d1\u05d4\u05d5\u05d3\u05e2\u05d4 \u05d4\u05d4\u05d9\u05d0, \u05d0\u05d5 \u05dc\u05e2\u05e0\u05d5\u05ea \u05e2\u05dc\u05d9\u05d4 \u05d1\u05e6\u05d9\u05d8\u05d5\u05d8.'; ref = 'ctr-reask'; }
+      else {
+      const s = await ctrAsk(env, fr0.id, Date.now()).catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
+      if (s.ok && !s.held) { seen.fast = 'ctr_reask'; return true; }
+      seen.ctr_reask = String(s.error || 'held');
+      return false;
+      }
+    }
+    else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason' || fr0.kind === 'ctr_cond') {
       const draft = async (b) => { const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST', headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) }); return res.json().catch(() => ({})); };
-      const o = fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : await fastCtrReason(env, fr0, Date.now(), { draft });
+      let cst = null;
+      if (fr0.kind === 'ctr_cond') {
+        const rows = await sbJson(env, 'server_state?key=eq.' + CTR_COND_ASK_KEY + '&select=value');
+        try { cst = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { cst = null; }
+        if (cst && cst.k === fr0.id) await sbJson(env, 'server_state?key=eq.' + CTR_COND_ASK_KEY, { method: 'DELETE' }); // one tap only
+      }
+      const o = fr0.kind === 'ctr_cond' ? await fastCtrCond(env, fr0, cst, Date.now(), { draft }) : fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : await fastCtrReason(env, fr0, Date.now(), { draft });
       ans = o.text; ref = o.ref; choices = o.choices || null;
     }
     else if (fr0.kind === 'account') { ans = await fastAccount(env, fr0); ref = 'account'; }
