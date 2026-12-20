@@ -25,6 +25,11 @@ console.log('1. only his words');
 check('a phrase he said, with a prefix letter', condSaid(MICHAEL, 'לנתק את הקיטור בקו לפני הריתוך') && condSaid(['ולנתק את הקיטור בקו'], 'לנתק את הקיטור בקו'));
 check('a negation before it is not his ask ("לא לנתק")', !condSaid(['לא לנתק את הקיטור בקו'], 'לנתק את הקיטור בקו') && !condSaid(['בלי לנתק את הקיטור'], 'לנתק את הקיטור') && condSaid(['לא לעבוד לבד, לנתק את הקיטור'], 'לנתק את הקיטור'));
 check('a phrase he did not say', !condSaid(MICHAEL, 'לנתק את החשמל'));
+// security review 20/12/2026 (#3685): a measure he gave up, or someone else's claim, inside a sentence is not his ask
+check('"אפשר לוותר על מטף" is not his ask', !condSaid(['אפשר לוותר על מטף בקרבת מקום'], 'מטף בקרבת מקום'));
+check('"הקבלן טוען שצריך מטף" is not his ask', !condSaid(['הקבלן טוען שצריך מטף'], 'מטף') && !condSaid(['הקבלן טוען שצריך מטף בקרבת מקום'], 'מטף בקרבת מקום'));
+check('"ביטלתי את" / "ויתרתי על" are not his ask', !condSaid(['ביטלתי את הצופה, ולפרוש שמיכות אין צורך'], 'הצופה') && !condSaid(['ויתרתי על מטף בקרבת מקום'], 'מטף בקרבת מקום'));
+check('his own ask in the same message still counts', condSaid(['אפשר לוותר על השילוט, מטף בקרבת מקום'], 'מטף בקרבת מקום'));
 check('a part of a word is not the phrase', !condSaid(['מטפים'], 'מטף'));
 check('measure "מטף כיבוי באתר" from "מטף כיבוי"', itemSaid(MICHAEL, HOT.items[iHot('מטף כיבוי באתר')]));
 check('measure "קו חיים תקין" from "קו חיים"', itemSaid(MICHAEL, ROF.items[iRof('קו חיים תקין')]));
@@ -185,6 +190,26 @@ const ptwWrites = () => calls.filter((c) => c.url.includes('/rest/v1/ptw') && c.
   reset(); ptw = [Object.assign(far(), { s: S_OK })];
   res = await worksCondApprove(ENV, Object.assign({}, tap, { fp: condFp(ptw[0]) }), Date.now());
   check('a work already approved: nothing written', !!res.err && !ptwWrites().length, res);
+
+  console.log('\n7. a condition on the contractor saved after the list went out is in the permit at approval');
+  // security review 20/12/2026 (#3685): approval reads ctr_links again
+  const ctrRow = () => Object.assign(far(), { con: 'ט.ס. מתכת', wkr: 'אבי' });
+  const LINK = [{ company: 'ט.ס. מתכת', status: 'approved', until: '2100-01-01', talk: 'ctr-cabcdef12', cond: ['לפרוש שמיכות', 'מטף בקרבת מקום'] }];
+  reset(); ptw = [ctrRow()]; state.ctr_links = JSON.stringify(LINK);
+  res = await worksCondApprove(ENV, Object.assign({}, tap, { fp: condFp(ctrRow()) }), Date.now());
+  const st7 = parseSafety(ptw[0].safety);
+  check('approved, and the row holds Michael\'s added line and the contractor\'s two', !res.err && ptw[0].s === S_OK && st7.cond.length === 3 && st7.cond.indexOf('לפרוש שמיכות') >= 0 && st7.cond.indexOf('לנתק את הקיטור בקו לפני הריתוך') >= 0, { res, safety: ptw[0].safety });
+  check('one COND_MARK line only', ptw[0].safety.split('\n').filter((l) => l.indexOf(COND_MARK) === 0).length === 1, ptw[0].safety);
+  check('the mail to maintenance shows the contractor\'s conditions', mails.slice(-2).some((m) => m.html.includes('לפרוש שמיכות')), mails.slice(-2).map((m) => m.subj));
+  const realFetch = globalThis.fetch;
+  reset(); ptw = [ctrRow()];
+  globalThis.fetch = async (url, opt) => (decodeURIComponent(String(url)).includes('key=eq.ctr_links') ? new Response('x', { status: 500 }) : realFetch(url, opt));
+  res = await worksCondApprove(ENV, Object.assign({}, tap, { fp: condFp(ctrRow()) }), Date.now());
+  globalThis.fetch = realFetch;
+  check('ctr_links cannot be read: not approved, nothing written, the reason given', res.err === 'gate' && /תנאי הממונה/.test(res.why || '') && !ptwWrites().length, res);
+  reset(); ptw = [far()]; state.ctr_links = JSON.stringify(LINK);
+  res = await worksCondApprove(ENV, tap, Date.now());
+  check('the plant\'s own workers: the contractor\'s conditions do not go in', !res.err && parseSafety(ptw[0].safety).cond.length === 1, ptw[0].safety);
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
