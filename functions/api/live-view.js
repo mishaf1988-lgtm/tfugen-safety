@@ -20,8 +20,11 @@ const NOSTORE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosnif
 
 async function machine(request, env, u, now) {
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, NOSTORE);
-  if (!env.LIVE_KEY) return jsonResp({ error: 'not found' }, 404, NOSTORE);
-  if (!(await secretOk(request.headers.get('x-live-key') || '', env.LIVE_KEY))) return jsonResp({ error: 'forbidden' }, 403, NOSTORE);
+  // the machine key: LIVE_KEY when it exists, else the assistant's own ROUTINE_KEY (20/12/2026: a new secret cannot be put into the
+  // sessions' network settings without the owner typing a value he cannot see, and ROUTINE_KEY already opens far more than this)
+  const want = env.LIVE_KEY || env.ROUTINE_KEY;
+  if (!want) return jsonResp({ error: 'not found' }, 404, NOSTORE);
+  if (!(await secretOk(request.headers.get('x-live-key') || '', want))) return jsonResp({ error: 'forbidden' }, 403, NOSTORE);
   const sid = u.searchParams.get('s') || '';
   if (!sidOk(sid)) return jsonResp({ error: 'bad session' }, 400, NOSTORE);
   const { frame, ctl } = await readState(env);

@@ -80,6 +80,15 @@ let b = run(base + '/plain', { LIVE_MAX_MS: '1500' });
 const c2 = await b.waitLine((l) => l.closed, 20000);
 check('the time limit closes it and sends the end request', c2 && /15 minutes/.test(c2.closed) && log.ends === endsBefore + 1, c2);
 
+// the key goes only to the factory's site or to this machine: another LIVE_SERVER is refused before anything is sent
+const keys0 = log.keys.size, fr0 = log.frames.length;
+let ev = run('about:blank', { LIVE_SERVER: 'https://evil.example.com', ROUTINE_KEY: 'r-secret' });
+const evCode = await ev.exited;
+check('LIVE_SERVER pointing at a stranger: the tool exits 2 and says the key is not sent', evCode === 2 && ev.lines.some((l) => /not the factory site/.test(l.error || '')), { evCode, lines: ev.lines });
+check('...and nothing reached the mock', log.keys.size === keys0 && log.frames.length === fr0);
+ev = run('about:blank', { LIVE_SERVER: 'http://127.0.0.1.evil.example.com:80' });
+check('a look-alike host (127.0.0.1.evil.example.com) is refused too', (await ev.exited) === 2);
+
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
