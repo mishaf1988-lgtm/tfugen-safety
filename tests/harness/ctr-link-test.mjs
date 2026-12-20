@@ -673,9 +673,15 @@ console.log('\n9. ctr_refile: a shutdown contractor filed under the year moves w
       return prev2(url, init);
     };
     const dm = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00004', dry: true });
-    check('merge, dry: says it would merge, nothing moves', dm.ok && dm.merge === true && pm.length === 0, dm);
+    check('merge, dry: a name in both is reported before anything moves', dm.ok === false && dm.dry === true && dm.clash[0] === 'מקור/s.html' && pm.length === 0, dm);
     const cl = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00004' });
     check('merge: a file name in both folders (מקור/s.html) = nothing moves at all, the clash is named', cl.ok === false && /nothing moved/.test(cl.error) && cl.clash[0] === 'מקור/s.html' && pm.length === 0, { cl, pm });
+    kids.m2 = [{ id: 'f3', name: 's.html', file: {}, size: 10 }]; kids.m1 = [{ id: 'f2', name: 's.html', file: {}, size: 11 }];
+    const cl2 = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00004' });
+    check('merge: same name, other size = a clash, nothing moves', cl2.ok === false && cl2.clash[0] === 'מקור/s.html' && pm.length === 0, cl2);
+    kids.m2 = [{ id: 'f3', name: 's.html', file: {}, size: 11 }];
+    const cp = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00004', dry: true });
+    check('merge: same name and size (copied by hand) is not a clash', cp.ok === true && cp.merge === true, cp);
     kids.m2 = [];
     const mg = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00004' });
     const e4 = JSON.parse(db.state.ctr_links.value).find((x) => x.id === 'cmv00004');

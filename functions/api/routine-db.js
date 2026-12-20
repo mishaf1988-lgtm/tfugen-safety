@@ -6681,7 +6681,7 @@ async function routineDbHandle(context) {
       const taken = await fetch(G + enc(plan.folder) + '?select=id,folder,webUrl', { headers: gh, signal: tmo(GRAPH_MS) });
       // security review 20/12/2026: moved before, but the links were not written (a failed state write): gone from the year,
       // there in the event folder = only the links are pointed again; the old address is the new one with the year folder.
-      let oldU = '', newU = '', moved = false;
+      let oldU = '', newU = '', moved = false, mergeOut = null;
       if (src.status === 404 && taken.ok && (await taken.clone().json().catch(() => ({}))).folder) {
         newU = String((await taken.json()).webUrl || '');
         const tail = '/' + encodeURIComponent(plan.dirName) + '/' + encodeURIComponent(plan.name);
@@ -6697,12 +6697,12 @@ async function routineDbHandle(context) {
         // down); a name in both = not moved, named in clash. The year folder is left, empty when all moved (nothing deleted).
         const tj = taken.ok ? await taken.json().catch(() => ({})) : null;
         if (taken.status !== 404 && !(tj && tj.folder)) return jsonResp({ ok: false, error: taken.ok ? 'name taken in the event folder' : 'name check ' + taken.status }, 200, {});
-        if (body.dry === true) return jsonResp({ ok: true, dry: true, id: rid, from: plan.from, to: plan.folder, files: sj.folder.childCount, merge: !!tj }, 200, {});
+        if (body.dry === true && !tj) return jsonResp({ ok: true, dry: true, id: rid, from: plan.from, to: plan.folder, files: sj.folder.childCount, merge: false }, 200, {});
         if (tj) {
           const I = 'https://graph.microsoft.com/v1.0/me/drive/items/';
           // every page (security review 20/12/2026: past 200 items a part would stay behind while its links moved); more than 10 pages = refused
           const kids = async (id) => {
-            let next = I + encodeURIComponent(id) + '/children?$select=id,name,folder&$top=200', all = [];
+            let next = I + encodeURIComponent(id) + '/children?$select=id,name,folder,size,file&$top=200', all = [];
             for (let pg = 0; next; pg++) {
               if (pg >= 10 || !next.startsWith('https://graph.microsoft.com/')) throw new Error('list too long');
               const r = await fetch(next, { headers: gh, signal: tmo(GRAPH_MS) });
@@ -6712,13 +6712,16 @@ async function routineDbHandle(context) {
             return all;
           };
           const put = (item, to) => fetch(I + encodeURIComponent(item.id) + '?@microsoft.graph.conflictBehavior=fail', { method: 'PATCH', headers: gh, body: JSON.stringify({ parentReference: { id: to } }), signal: tmo(GRAPH_MS) });
-          const clash = [], movedN = { n: 0 };
+          const clash = [], movedN = { n: 0 }, copiedN = { n: 0 };
           // first a pass that only looks (go false): a name in both stops it before anything moves
           const mergeInto = async (fromId, toId, depth, at, go) => {
             const have = new Map((await kids(toId)).map((x) => [x.name, x]));
             for (const it of await kids(fromId)) {
               const there = have.get(it.name);
               if (there && it.folder && there.folder && depth < 1) { await mergeInto(it.id, there.id, depth + 1, at + it.name + '/', go); continue; }
+              // 20/12/2026: a file the main chat already copied there by hand (same name, same size) stays where it is; the links
+              // point at the copy. Size only, no content compare: a same-size different file is not expected in a contractor folder.
+              if (there && it.file && there.file && Number(it.size) === Number(there.size) && Number(it.size) > 0) { if (go) copiedN.n++; continue; }
               if (there) { clash.push(at + it.name); continue; }
               if (!go) continue;
               const r = await put(it, toId);
@@ -6727,11 +6730,12 @@ async function routineDbHandle(context) {
           };
           try {
             await mergeInto(sj.id, tj.id, 0, '', false);
-            if (clash.length) return jsonResp({ ok: false, error: 'names in both folders, nothing moved', clash: clash.slice(0, 20) }, 200, {});
+            if (clash.length) return jsonResp({ ok: false, error: 'names in both folders, nothing moved', clash: clash.slice(0, 20), dry: body.dry === true || undefined }, 200, {});
+            if (body.dry === true) return jsonResp({ ok: true, dry: true, id: rid, from: plan.from, to: plan.folder, files: sj.folder.childCount, merge: true }, 200, {});
             await mergeInto(sj.id, tj.id, 0, '', true);
           } catch (x) { return jsonResp({ ok: false, error: String((x && x.message) || x).slice(0, 120), moved_files: movedN.n }, 200, {}); }
           if (clash.length) return jsonResp({ ok: false, error: 'some items did not move', clash: clash.slice(0, 20), moved_files: movedN.n }, 200, {});
-          oldU = String(sj.webUrl || ''); newU = String(tj.webUrl || ''); moved = true;
+          oldU = String(sj.webUrl || ''); newU = String(tj.webUrl || ''); moved = true; mergeOut = { moved_files: movedN.n, already_there: copiedN.n };
         } else {
           let dst = await fetch(G + enc(plan.toDir) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) });
           if (dst.status === 404) {
@@ -6752,7 +6756,7 @@ async function routineDbHandle(context) {
           oldU = String(sj.webUrl || ''); newU = String(mj.webUrl || ''); moved = true;
         }
       }
-      const out = { ok: true, id: rid, moved, relinked: !moved, from: plan.from, to: plan.folder, state: false, reads: 0, reg: null };
+      const out = Object.assign({ ok: true, id: rid, moved, relinked: !moved, from: plan.from, to: plan.folder, state: false, reads: 0, reg: null }, mergeOut || {});
       const sw = (v) => swapPrefix(v, oldU, newU);
       const w = await stateCas(url, h, CTR_STATE, (cur) => {
         const e = stateList(cur).find((x) => x.id === rid);
