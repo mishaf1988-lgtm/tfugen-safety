@@ -171,6 +171,10 @@ console.log('\n3. the folder name');
   const f = ctrFolder('../evil/co', '2026');
   check('the folder: the contractors folder, "work of contractors <year>", one segment for the company', f.indexOf(CTR_DIR + '/עבודות קבלן 2026/') === 0 && f.split('/').length === CTR_DIR.split('/').length + 2, f);
   check('the folder is under "ניהול בטיחות/11_הדרכות/03_הדרכות קבלני חוץ"', CTR_DIR.indexOf('ניהול בטיחות/11_הדרכות/03_') > 0);
+  // 20/12/2026 (Michael): the January 2027 shutdown has its own folder; any other contractor stays under the year
+  const fe = ctrFolder('ט.ס. מתכת', '2026', 'stop-2027-01');
+  check('a contractor of the shutdown: "עצירת המפעל ינואר 2027 - הדרכות ואישורי קבלנים/<company>"', fe === CTR_DIR + '/עצירת המפעל ינואר 2027 - הדרכות ואישורי קבלנים/ט.ס. מתכת', fe);
+  check('another event or none: the year folder as before', ctrFolder('co', '2026', 'test-x') === CTR_DIR + '/עבודות קבלן 2026/co' && ctrFolder('co', '2026') === CTR_DIR + '/עבודות קבלן 2026/co' && ctrFolder('co', '2026', 'constructor') === CTR_DIR + '/עבודות קבלן 2026/co');
 }
 
 console.log('\n4. the form, checked on the server');
@@ -466,6 +470,17 @@ console.log('\n7. the worker of the contractor signs (talk.js, kind contractor)'
     putFile: async (tk, folder, name) => { if (/\.jpg$/.test(name) && ++jn === 1) throw new Error('graph 503'); return { webUrl: 'https://od.example/' + encodeURIComponent(name) }; } };
   const fo = await fileCtrSign(ENV, talk, { id: 'rowx', emp_name: 'Rami Levi', id_no: '211111117' }, PNG(), NOW, fdeps, { docs: [JPG.split(',')[1], JPG.split(',')[1]], e: addD(today, 100) });
   check('a photo that fails: the other is filed, the mail goes and says one was not saved', fo.mailed && jn === 2 && sent.length === 1 && sent[0].indexOf('1 צילומים לא נשמרו') > 0, { fo, jn });
+  // 20/12/2026: a worker of a shutdown contractor signs into the shutdown folder (the event read from ctr_links)
+  {
+    const keepL = db.state.ctr_links;
+    db.state.ctr_links = { value: JSON.stringify([{ id: 'cevt00001', ev: 'stop-2027-01', status: 'approved', company: 'co' }]), updated_at: 'x' };
+    const evDeps = Object.assign({}, fdeps, { putFile: async (tk, folder, name) => ({ webUrl: 'https://od.example/' + encodeURIComponent(name) }) });
+    const fe2 = await fileCtrSign(ENV, { id: 'ctr-cevt00001', dept: 'co', title: 't' }, { id: 'rowe', emp_name: 'Rami Levi', id_no: '211111117' }, PNG(), NOW, evDeps);
+    check('a shutdown contractor\'s worker: the confirmation goes to the shutdown folder', fe2.folder === CTR_DIR + '/עצירת המפעל ינואר 2027 - הדרכות ואישורי קבלנים/co', fe2.folder);
+    const fe3 = await fileCtrSign(ENV, { id: 'ctr-cother001', dept: 'co', title: 't' }, { id: 'rowf', emp_name: 'Rami Levi', id_no: '211111117' }, PNG(), NOW, evDeps);
+    check('a contractor not in an event: the year folder as before', fe3.folder === CTR_DIR + '/עבודות קבלן ' + today.slice(0, 4) + '/co', fe3.folder);
+    db.state.ctr_links = keepL;
+  }
   const hz = await hsign({ oname: 'Dana Cohen', oid: '322222226' });
   check('not at height: signed as before, no job and no photos', hz.status === 200 && !db.reads[db.reads.length - 1].job && !db.reads[db.reads.length - 1].equip);
   check('a name with digits or tags is not a name', ctrName('<b>x</b>') === null && ctrName('A1') === null && ctrName('محمد علي') === 'محمد علي');
@@ -581,6 +596,66 @@ console.log('\n10. form 146.03 filled (functions/_ctrform.js)');
   const mh = mailHtml({ kind: 'perm', ins: true }, { company: 'c', cnum: '1', contact: 'c', mobile: '0', email: 'e', works: ['hgt'], workers: [], optMissing: [], signer: 's', desc: 'd' }, [], null, [], null, false, bf);
   check('the mail then says in red the form was not made, and the names are in the summary', mh.indexOf('לא נוצר') > 0 && mh.indexOf('בטופס המסכם') > 0);
   db.tplFail = false;
+}
+
+console.log('\n9. ctr_refile: a shutdown contractor filed under the year moves whole to the event folder (20/12/2026)');
+{
+  reset();
+  const OLD = CTR_DIR + '/עבודות קבלן 2026/ט.ס. מתכת וניהול בע מ', NEWD = CTR_DIR + '/עצירת המפעל ינואר 2027 - הדרכות ואישורי קבלנים';
+  const W = 'https://od.example/Documents/', enc = (p) => p.split('/').map(encodeURIComponent).join('/');
+  const oldU = W + enc(OLD), newU = W + enc(NEWD + '/ט.ס. מתכת וניהול בע מ');
+  db.state.ctr_links = { value: JSON.stringify([{ id: 'cmv00001', ev: 'stop-2027-01', status: 'approved', company: 'ט.ס. מתכת וניהול בע"מ', folder: OLD, summary: oldU + '/a.pdf', form: oldU + '/b.pdf', reg: 'ctr27-cmv00001', talk: 'ctr-cmv00001' },
+    { id: 'cmv00002', status: 'approved', company: 'x', folder: CTR_DIR + '/עבודות קבלן 2026/x' }]), updated_at: 'u0' };
+  db.reads.push({ id: 'rd1', talk_id: 'ctr-cmv00001', emp_id: 'w1', doc_url: oldU + '/w.pdf', equip: { hgt: true, files: [oldU + '/h.jpg', 'https://other/x'] } });
+  const g = { made: [], moved: [], exists: { [OLD]: 'id-old' }, ctr: { id: 'ctr27-cmv00001', file_url: oldU + '/b.pdf' } };
+  const prev = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url), m = (init && init.method) || 'GET';
+    if (u.startsWith(SB + '/rest/v1/oauth_tokens')) return json([{ user_email: 'o@x', refresh_token: 'r', access_token: 'a', expires_at: new Date(Date.now() + 3600e3).toISOString() }]);
+    if (u.startsWith(SB + '/rest/v1/ctr?')) { if (m === 'PATCH') { Object.assign(g.ctr, JSON.parse(init.body)); return new Response(null, { status: 204 }); } return json([g.ctr]); }
+    if (u.startsWith(SB + '/rest/v1/toolbox_reads') && m === 'GET') return json(db.reads.filter((r) => r.talk_id === (q(u, 'talk_id') || '').slice(3)));
+    if (u.startsWith('https://graph.microsoft.com/v1.0/me/drive/root:/')) {
+      const p = decodeURIComponent(u.slice('https://graph.microsoft.com/v1.0/me/drive/root:/'.length).split('?')[0]);
+      if (p === CTR_DIR) return json({ id: 'id-dir', folder: { childCount: 3 } });
+      if (g.exists[p]) return json({ id: g.exists[p], folder: { childCount: 4 }, webUrl: W + enc(p) });
+      return json({ error: { code: 'itemNotFound' } }, 404);
+    }
+    if (u.startsWith('https://graph.microsoft.com/v1.0/me/drive/items/')) {
+      if (m === 'POST') { const b = JSON.parse(init.body); g.made.push(b.name); g.exists[NEWD] = 'id-ev'; return json({ id: 'id-ev', folder: {} }, 201); }
+      if (m === 'PATCH') { const b = JSON.parse(init.body); g.moved.push({ u, b }); return json({ id: 'id-old', webUrl: newU }); }
+    }
+    return prev(url, init);
+  };
+  const call = async (b) => (await rdbRequest({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-123', 'content-type': 'application/json' }, body: JSON.stringify(b) }), env: ENV })).json();
+  const d = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00001', dry: true });
+  check('dry: the plan only, nothing made or moved', d.ok === true && d.dry === true && d.to === NEWD + '/ט.ס. מתכת וניהול בע מ' && !g.made.length && !g.moved.length, d);
+  const nr = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00002' });
+  check('a contractor not in an event with its own folder: refused, nothing moved', nr.ok === false && /not an event/.test(nr.error) && !g.moved.length, nr);
+  const bf = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00001', to: 'x' });
+  check('an extra field (a target of the caller\'s choosing) is refused', bf.ok === false && /field not allowed: to/.test(bf.error), bf);
+  const r = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00001' });
+  const e = JSON.parse(db.state.ctr_links.value).find((x) => x.id === 'cmv00001');
+  check('the event folder is made (conflict fail) and the company folder moves whole into it, no new name', r.ok && r.moved && g.made[0] === 'עצירת המפעל ינואר 2027 - הדרכות ואישורי קבלנים' && g.moved.length === 1 && g.moved[0].b.parentReference.id === 'id-ev' && !g.moved[0].b.name && /conflictBehavior=fail/.test(g.moved[0].u), { r, g });
+  check('ctr_links: folder, summary and form point at the new place', r.state && e.folder === NEWD + '/ט.ס. מתכת וניהול בע מ' && e.summary === newU + '/a.pdf' && e.form === newU + '/b.pdf', e);
+  const rd = db.reads.find((x) => x.id === 'rd1');
+  check('the worker\'s row and his height photo point at the new place; a link elsewhere is kept', r.reads === 1 && rd.doc_url === newU + '/w.pdf' && rd.equip.files[0] === newU + '/h.jpg' && rd.equip.files[1] === 'https://other/x' && rd.equip.hgt === true, rd);
+  check('the registry row\'s file points at the new form', r.reg === true && g.ctr.file_url === newU + '/b.pdf', g.ctr);
+  const again = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00001' });
+  check('run again: already there, nothing moves', again.ok && again.already && g.moved.length === 1, again);
+  // security review 20/12/2026: moved, but the links were not written; the next run only points them again
+  const L = JSON.parse(db.state.ctr_links.value); const e1 = L.find((x) => x.id === 'cmv00001');
+  Object.assign(e1, { folder: OLD, summary: oldU + '/a.pdf' }); db.state.ctr_links = { value: JSON.stringify(L), updated_at: 'u9' };
+  delete g.exists[OLD]; g.exists[NEWD + '/ט.ס. מתכת וניהול בע מ'] = 'id-old';
+  const rl = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00001' });
+  const e2 = JSON.parse(db.state.ctr_links.value).find((x) => x.id === 'cmv00001');
+  check('moved before, links not written: the links only, no second move', rl.ok && rl.relinked && !rl.moved && g.moved.length === 1 && e2.summary === newU + '/a.pdf' && e2.folder === NEWD + '/ט.ס. מתכת וניהול בע מ', { rl, e2 });
+  // security review 20/12/2026: a folder another request of the company uses too is not moved
+  const L2 = JSON.parse(db.state.ctr_links.value);
+  L2.find((x) => x.id === 'cmv00001').folder = OLD; L2.push({ id: 'cmv00003', status: 'approved', company: 'ט.ס. מתכת וניהול בע"מ', folder: OLD });
+  db.state.ctr_links = { value: JSON.stringify(L2), updated_at: 'u10' };
+  const sh = await call({ op: 'ctr_refile', agent: 'wa', why: 'בקשת מיכאל', id: 'cmv00001' });
+  check('a folder shared with another request of the company: refused, nothing moves', sh.ok === false && /shared/.test(sh.error) && sh.shared[0] === 'cmv00003' && g.moved.length === 1, sh);
+  globalThis.fetch = prev;
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -661,7 +661,7 @@ async function submit(env, request, nowMs, deps) {
   }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
   // OneDrive: every file, then the summary (HTML in a source folder, the PDF beside the files)
   const day = ilDay(nowMs), hm = new Date(nowMs).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TZ, hour12: false });
-  const stamp = day.split('-').reverse().join('-'), folder = ctrFolder(v.company, day.slice(0, 4));
+  const stamp = day.split('-').reverse().join('-'), folder = ctrFolder(v.company, day.slice(0, 4), entry0.ev);
   let od, saved = [], summary = null, form146 = null;
   try {
     od = await deps.accessToken(env);

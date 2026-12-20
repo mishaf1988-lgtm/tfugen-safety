@@ -137,7 +137,31 @@ export function safeName(v, max) {
     .replace(/^[.\s]+|[.\s]+$/g, '');
   return s || '\u05e7\u05d1\u05dc\u05df';
 }
-export const ctrFolder = (company, year) => CTR_DIR + '/\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05e7\u05d1\u05dc\u05df ' + String(year).replace(/\D/g, '').slice(0, 4) + '/' + safeName(company);
+// 20/12/2026 (Michael, DECISIONS "\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc"): a contractor of an event with its own folder is filed there, not under the year.
+// The event's field (ev on the ctr_links entry) picks it; any other contractor stays under "<work of contractors> <year>".
+export const CTR_EVENT_DIRS = { 'stop-2027-01': '\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05d9\u05e0\u05d5\u05d0\u05e8 2027 - \u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05d5\u05d0\u05d9\u05e9\u05d5\u05e8\u05d9 \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd' };
+export const ctrFolder = (company, year, ev) => {
+  const dir = Object.prototype.hasOwnProperty.call(CTR_EVENT_DIRS, String(ev || '')) ? CTR_EVENT_DIRS[ev] : null;
+  return CTR_DIR + '/' + (dir || '\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05e7\u05d1\u05dc\u05df ' + String(year).replace(/\D/g, '').slice(0, 4)) + '/' + safeName(company);
+};
+
+// 20/12/2026 (Michael: "\u05d1\u05e6\u05e2: \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4 \u05d4\u05d7\u05d3\u05e9\u05d4"): a contractor of an event, filed under the year before its folder existed, moves
+// there whole (routine-db op ctr_refile). The plan only: from = its folder now (one company folder under "<work of
+// contractors> <year>"), to = the event folder, the same company folder name. done = already there. Anything else = error.
+export function ctrRefilePlan(e) {
+  if (!e || typeof e !== 'object') return { error: 'no such request' };
+  const dir = Object.prototype.hasOwnProperty.call(CTR_EVENT_DIRS, String(e.ev || '')) ? CTR_EVENT_DIRS[e.ev] : null;
+  if (!dir) return { error: 'not an event with its own folder' };
+  const f = String(e.folder || '');
+  const to = CTR_DIR + '/' + dir;
+  if (f.indexOf(to + '/') === 0 && f.split('/').length === CTR_DIR.split('/').length + 2) return { done: true, folder: f };
+  if (f.indexOf(CTR_DIR + '/') !== 0) return { error: 'no folder yet' };
+  const rest = f.slice(CTR_DIR.length + 1).split('/');
+  if (rest.length !== 2 || !/^\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05e7\u05d1\u05dc\u05df \d{4}$/.test(rest[0]) || !rest[1] || rest[1] !== safeName(rest[1])) return { error: 'folder not under the year' };
+  return { from: f, toDir: to, dirName: dir, name: rest[1], folder: to + '/' + rest[1] };
+}
+// A link into the old folder becomes the same link into the new one; any other value stays as it is.
+export const swapPrefix = (v, oldP, newP) => (typeof v === 'string' && oldP && newP && v.indexOf(oldP + '/') === 0 ? newP + v.slice(oldP.length) : v);
 
 // ---- server_state ctr_links (written with stateCas only) ----
 export function stateList(raw) {
