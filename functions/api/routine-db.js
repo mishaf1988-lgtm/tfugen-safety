@@ -869,8 +869,13 @@ export function validitySeen(prev, keys, today) {
     if (typeof k !== 'string' || !/^[A-Za-z0-9_.:-]{1,100}$/.test(k) || ['__proto__', 'constructor', 'prototype'].indexOf(k) >= 0) return { error: 'keys: each one table:id, letters, digits and _ . : - only' };
     if (Object.prototype.hasOwnProperty.call(seen, k)) continue;
     const o = Object.prototype.hasOwnProperty.call(old, k) ? old[k] : null;
-    if (o && typeof o === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(o.first || ''))) { seen[k] = { first: o.first, n: (Number(o.n) || 1) + 1 }; repeat.push(k); }
-    else { seen[k] = { first: today, n: 1 }; fresh.push(k); }
+    if (o && typeof o === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(o.first || ''))) {
+      // A second run the same day does not count again (retro 20/12/2026): n stays, and the class is the one n gives.
+      const n = o.last === today ? (Number(o.n) || 1) : (Number(o.n) || 1) + 1;
+      seen[k] = { first: o.first, n, last: today };
+      if (n > 1) repeat.push(k); else fresh.push(k);
+    }
+    else { seen[k] = { first: today, n: 1, last: today }; fresh.push(k); }
   }
   return { seen, fresh, repeat };
 }
@@ -2278,9 +2283,11 @@ export function mailHtml(text) {
     let tail = m.slice(u.length);
     // The counts once, not per step (security review 20/12/2026: 5000 ")" took 314ms counted each time).
     let open = (u.match(/\(/g) || []).length, close = (u.match(/\)/g) || []).length;
+    let sqOpen = (u.match(/\[/g) || []).length, sqClose = (u.match(/\]/g) || []).length;
     for (;;) {
-      const t = u.replace(/(?:[.,;:!?\]]|&amp;)$/, '');
+      const t = u.replace(/(?:[.,;:!?]|&amp;)$/, '');
       if (t !== u) { tail = u.slice(t.length) + tail; u = t; continue; }
+      if (u.endsWith(']') && sqOpen < sqClose) { tail = ']' + tail; u = u.slice(0, -1); sqClose--; continue; }
       if (u.endsWith(')') && open < close) { tail = ')' + tail; u = u.slice(0, -1); close--; continue; }
       break;
     }

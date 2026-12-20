@@ -653,12 +653,19 @@ const callIn = async (body) => {
     check('validitySeen: a first run, every key is fresh, a double key once', a1.fresh.join() === 'docs:d1,equip_inspections:eq-1' && a1.repeat.length === 0 && a1.seen['docs:d1'].first === '2026-12-19' && a1.seen['docs:d1'].n === 1, a1);
     const a2 = m.validitySeen({ seen: a1.seen }, ['docs:d1', 'gap:inc:inc-7'], '2026-12-26');
     check('validitySeen: the next week, the old key is a repeat with its first day, the new one fresh, the closed one dropped', a2.repeat.join() === 'docs:d1' && a2.fresh.join() === 'gap:inc:inc-7' && a2.seen['docs:d1'].first === '2026-12-19' && a2.seen['docs:d1'].n === 2 && !('equip_inspections:eq-1' in a2.seen), a2);
+    const a3 = m.validitySeen({ seen: a1.seen }, ['docs:d1'], '2026-12-19');
+    check('validitySeen: a second run the same day keeps the key fresh, n not raised (retro 20/12/2026)', a3.fresh.join() === 'docs:d1' && a3.repeat.length === 0 && a3.seen['docs:d1'].n === 1, a3);
+    check('mailHtml: a balanced ] stays in the link, a trailing ] after text is outside (retro 20/12/2026)', m.mailHtml('https://a.b/[1]') === '<a href="https://a.b/[1]">https://a.b/[1]</a>' && m.mailHtml('(https://a.b/x]') === '(<a href="https://a.b/x">https://a.b/x</a>]', m.mailHtml('https://a.b/[1]'));
+    const a4 = m.validitySeen({ seen: { a: { first: '2026-12-01', n: 2, last: '2026-12-13' } } }, ['a'], '2026-12-20');
+    const a5 = m.validitySeen({ seen: a4.seen }, ['a'], '2026-12-20');
+    check('validitySeen: an old key run twice the same day counts once and stays a repeat (retro 20/12/2026)', a4.seen.a.n === 3 && a5.seen.a.n === 3 && a5.repeat.join() === 'a' && a5.fresh.length === 0, a5);
     check('validitySeen: no keys = the previous seen carried on; a bad key, __proto__ or too many are refused', m.validitySeen({ seen: a2.seen }, undefined, 'x').seen === a2.seen && !!m.validitySeen(null, ['a b'], 'x').error && !!m.validitySeen(null, ['__proto__'], 'x').error && !!m.validitySeen(null, 'docs:d1', 'x').error && !!m.validitySeen(null, Array(m.VAL_KEYS_MAX + 1).fill('k'), 'x').error);
     r = await call({ op: 'state_set', key: 'validity_run', value: { at: 'x', checked: 3, keys: ['docs:d1', 'docs:d2'] } });
     const v1 = JSON.parse(state.validity_run);
     check('state_set validity_run with keys: first run all fresh, keys not stored, seen stored', r.json.ok && v1.fresh.join() === 'docs:d1,docs:d2' && v1.repeat.length === 0 && v1.keys === undefined && v1.seen['docs:d2'].n === 1, state.validity_run);
     r = await call({ op: 'state_set', key: 'validity_run', value: { at: 'x', procs: { 7: '2024-01-01' } } });
     check('state_set validity_run without keys (the early save): seen carried on', r.json.ok && JSON.parse(state.validity_run).seen['docs:d1'].n === 1 && JSON.parse(state.validity_run).fresh === undefined, state.validity_run);
+    { const sv = JSON.parse(state.validity_run); sv.seen['docs:d1'].first = sv.seen['docs:d1'].last = '2026-01-01'; sv.seen['docs:d2'].first = sv.seen['docs:d2'].last = '2026-01-01'; state.validity_run = JSON.stringify(sv); } // a run of an earlier day (retro 20/12/2026: the same day is not a repeat)
     r = await call({ op: 'state_set', key: 'validity_run', value: { at: 'x', checked: 3, keys: ['docs:d1', 'docs:d3'] } });
     const v2 = JSON.parse(state.validity_run);
     check('state_set validity_run: the second run, d1 is a repeat, d3 fresh, d2 dropped', r.json.ok && v2.repeat.join() === 'docs:d1' && v2.fresh.join() === 'docs:d3' && v2.seen['docs:d1'].n === 2 && !('docs:d2' in v2.seen), state.validity_run);
