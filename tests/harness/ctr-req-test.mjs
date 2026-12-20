@@ -5,7 +5,7 @@
 import { goTarget } from './_build/_golink.mjs';
 import { reqDigestDue, reqDigestText, ctrProbe } from './_build/ctr-req.mjs';
 import { remindDue, remindText, remindTick, remindDeps, REMIND_MODE, FIRST_PER_REQ, REMIND_N, plainName, waRemind, CTR_TEMPLATES, CTR_TPL_FIRST, CTR_TPL_AGAIN } from './_build/ctr-req.mjs';
-import { boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST, batchSentText } from './_build/ctr-req.mjs';
+import { ctrWaStatus, boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST, batchSentText } from './_build/ctr-req.mjs';
 import { onRequest, reqCheck, addCheck, batchCheck, makeReqToken, readReqToken, inviteText, waLink, mailLink, REQ_STATE, sameOpen } from './_build/ctr-req.mjs';
 import { onRequest as ctrRequest, readCtrToken, ctrExtra, formHtml as ctrFormHtml } from './_build/ctr-link.mjs';
 import { onRequest as rdbRequest } from './_build/routine-db.mjs';
@@ -358,6 +358,25 @@ console.log('WhatsApp after Meta approves the templates (stage 3b)');
     const rows = boardRows(links(), links()[0].ev, {});
     const t = boardText('עצירה', rows, today, 'https://x/go/board/t');
     check('the daily picture says how many mails and WhatsApps went, and whose WhatsApp did not', /מייל ראשון יצא ל-1 מתוך 1/.test(t) && /וואטסאפ יצא ל-0/.test(t) && /וואטסאפ לא יצא: /.test(t), t);
+  }
+  // 20/12/2026 (Michael: "check delivery"): Meta's delivered / failed status is kept on the contractor that owns the message id
+  {
+    const okId = 'wamid.HBgLOTcyNTAxMjM0NTY3', badId = 'wamid.HBgLOTcyNTAxMjM0NTY4';
+    const metaId = (id) => async () => ({ ok: true, parsed: { messages: [{ id }] } });
+    db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cd0000001' })]), updated_at: 'x' };
+    await remindTick(W, NOW, { ...base, metaPost: metaId(okId), templates: async () => ({ templates: [{ name: CTR_TPL_FIRST, status: 'APPROVED', category: 'UTILITY' }] }) });
+    check('the id Meta returned is kept (wa_id)', links()[0].wa_id === okId && !links()[0].wa_deliv, links()[0]);
+    const st = (id, status, extra) => ({ entry: [{ changes: [{ value: { statuses: [Object.assign({ id, status, timestamp: '1797771600', recipient_id: '972501234567' }, extra || {})] } }] }] });
+    check('"sent" and an unknown id change nothing', (await ctrWaStatus(W, st(okId, 'sent'), NOW)) === null && (await ctrWaStatus(W, st('wamid.UNKNOWNUNKNOWN1', 'delivered'), NOW)).marked === 0 && !links()[0].wa_deliv);
+    const d = await ctrWaStatus(W, st(okId, 'delivered'), NOW);
+    check('delivered is marked on that contractor (wa_deliv)', d.marked === 1 && /^2026-12-20T/.test(links()[0].wa_deliv) && !links()[0].wa_fail, [d, links()[0]]);
+    check('a later "failed" never undoes a delivery', (await ctrWaStatus(W, st(okId, 'failed', { errors: [{ code: 131026, title: 'x' }] }), NOW)).marked === 0 && !!links()[0].wa_deliv && !links()[0].wa_fail);
+    db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cd0000002', wa_id: badId, wa_at: 'x' })]), updated_at: 'x' };
+    const f = await ctrWaStatus(W, st(badId, 'failed', { errors: [{ code: 131026, title: 'Message undeliverable <b>\u202e\u0001' }] }), NOW);
+    check('failed is marked with the code and a clean title', f.marked === 1 && links()[0].wa_fail && links()[0].wa_fail.code === 131026 && links()[0].wa_fail.title.indexOf('<') < 0 && !/[\u202e\u0001]/.test(links()[0].wa_fail.title), links()[0]);
+    const rows = boardRows(links(), links()[0].ev, {});
+    check('the daily picture names whose WhatsApp did not reach the phone', rows[0].wa_fail === true && /וואטסאפ לא הגיע לטלפון: /.test(boardText('עצירה', rows, today, 'https://x/go/board/t')), boardText('עצירה', rows, today, 'u'));
+    check('no key = nothing (and no throw)', (await ctrWaStatus({}, st(badId, 'failed'), NOW)) === null);
   }
   db.state[REMIND_MODE] = { value: 'test', updated_at: 'x' };
   db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cw0000002', email: 'owner@example.test', mobile: '0547000000' }), E({ id: 'cw0000003', email: 'owner@example.test', mobile: '0501111111' })]), updated_at: 'x' };
