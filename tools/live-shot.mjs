@@ -86,6 +86,8 @@ async function main() {
       const r = await post('', b);
       if (r.status === 404 || r.status === 403) { out({ ok: false, error: 'the server refused the picture (' + r.status + '): no key, or the key is wrong' }); return close('no key'); }
       if (r.stop) return close('stopped by the owner');
+      if (process.env.LIVE_DEBUG) out({ ok: true, frame: r.status, bytes: b.length });
+      if (!(r.status >= 200 && r.status < 300)) out({ ok: false, error: 'the server answered ' + r.status + (r.error ? ' (' + r.error + ')' : '') });
     } catch (e) { out({ ok: false, error: 'frame failed: ' + String(e.message).slice(0, 120) }); }
   };
   const timer = setInterval(tick, EVERY_MS);
