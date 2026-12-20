@@ -32,6 +32,7 @@ import { formProbe } from '../_formprobe.js';
 import { digital0801MailStep, inductionArrivalStep, equipAlert } from './talk.js';
 import { incArrivalStep } from '../_incarrive.js';
 import { draftLateStep, draftTrashCheckStep } from '../_draftlate.js';
+import { liveScrub } from '../_liveview.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
 import { OCR_ROOT, OCR_INBOX, OCR_AUTO_KEY, OCR_AUTO_GAP_MS, OCR_DONE_MAX, OCR_MAX_PAGES, OCR_MODELS, ocrAutoPick, ocrOne } from '../_ocr.js';
 
@@ -694,6 +695,8 @@ export async function watch(env, now, partIn) {
   // 18/12/2026 (two draft_trash requests recorded as done and still in Drafts): a request flow 8 did not carry out in 15 minutes
   // = one WhatsApp, and the line is marked so the assistant may ask again (functions/_draftlate.js draftTrashCheckStep)
   const dt = await (inPart(part, 3) ? draftTrashCheckStep(env, now.getTime(), { alert: equipAlert }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 20/12/2026 (live view): a frame of the assistant's browser nobody replaced is deleted (functions/_liveview.js); never longer than 15 minutes
+  await (inPart(part, 3) ? liveScrub(env, now.getTime()) : skip()).catch(() => null);
   const st = inPart(part, 3) && stagingDue(now) ? await stagingPing().catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
   const r = inPart(part, 1) ? await watchReply(env, now) : { ok: true, part };
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: an outside guard as a backup"): part 1 stamps that the
