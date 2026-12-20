@@ -282,7 +282,7 @@ import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
 import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
-import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe } from './ctr-req.js';
+import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc } from './ctr-req.js';
 import { ctrExtend, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
 import { CTR_STATE, CTR_DIR, statePatch, stateList, ctrRefilePlan, swapPrefix } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
@@ -6598,6 +6598,20 @@ async function routineDbHandle(context) {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       if (String(body.why || '').trim().length < 3) return jsonResp({ ok: false, error: 'why required' }, 400, {});
       const r = await reqOff(env, url, h, String(body.id || ''), body.why, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
+    // 20/12/2026 (the weekly report to the requester, DECISIONS "\u05e2\u05e6\u05d9\u05e8\u05ea \u05de\u05e4\u05e2\u05dc: \u05d3\u05d5\u05d7 \u05e9\u05d1\u05d5\u05e2\u05d9"): ctr_req_cc = the copy address kept on a requester;
+    // ctr_req_report = his report now (the first one), under the same switch as the reminders (test = only to Michael's mailbox).
+    if (body.op === 'ctr_req_cc') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'cc'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (String(body.why || '').trim().length < 3) return jsonResp({ ok: false, error: 'why required' }, 400, {});
+      const r = await reqSetCc(env, url, h, String(body.id || ''), body.cc).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
+    if (body.op === 'ctr_req_report') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (String(body.why || '').trim().length < 3) return jsonResp({ ok: false, error: 'why required' }, 400, {});
+      const r = await reqReportNow(env, String(body.id || ''), Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
       return jsonResp(r, 200, {});
     }
     // 11/12/2026 (stage 3): the switch of the contractor reminders (off / test = only to Michael's own mailbox / on)
