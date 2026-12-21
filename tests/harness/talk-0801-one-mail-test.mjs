@@ -117,7 +117,7 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
   const talk = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
   const wm = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');
   check('after a signature: filed with defer, the result still reaches the alert', /fileDigital0801\(env, talk\.id, undefined, \{ defer: true \}\)\.catch\(\(\) => null\)\.then\(\(res\) => digital0801Alert\(env, talk, res\)\)/.test(talk));
-  check('the five-minute watch runs the mail step', /export async function watch[\s\S]{0,2500}digital0801MailStep\(env, now\.getTime\(\)\)/.test(wm));
+  check('the five-minute watch runs the mail step', /export async function watch[\s\S]{0,3000}digital0801MailStep\(env, now\.getTime\(\)\)/.test(wm));
 
   console.log('\n6. a mail at once after a signature: the watch does not mail it again (deep review 09/12/2026)');
   check('settle: a note of n or fewer signers is marked sent', JSON.parse(f0801SettleValue(JSON.stringify({ id: 'a', n: 2 }), 2, 'X')).sent === 'X' && !!f0801SettleValue(JSON.stringify({ id: 'a', n: 1 }), 2, 'X'));

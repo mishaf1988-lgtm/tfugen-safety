@@ -23,6 +23,7 @@ import { accessToken, sendMailTo } from '../_onedrive.js';
 import { TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
 import { worksCondApprove } from './works.js';
 import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
+import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, MSG_PREF_ASK_MS, msgPrefRefOf, msgPrefCheck, msgPrefApply, msgPrefDoneText, MSG_PREF_NO, MSG_PREF_GONE } from '../_msgpref.js';
 import { OPEN_KEY, OPEN_SUG_KEY, OPEN_SUG_MS, OPEN_SUG_SHOW, OPEN_SUG_GONE, openSugRefOf, openSugPick, openSugApply, openSugDoneText } from '../_open.js';
 import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, dtrashRefOf, DTRASH_ASK_KEY, DTRASH_ASK_MS, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signHashOpts, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
@@ -589,6 +590,9 @@ export function fastRoute(m, about, prev) {
   // 20/12/2026: an answer to "move this draft to the bin?" (routine-db draft_trash_ask): a tap on that very question only, like a delete
   const dtid = dtrashRefOf(about, prev);
   if (dtid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'dtrash', id: dtid, yes }; }
+  // 21/12/2026: an answer to "change the proactive messages?" (routine-db msg_pref_ask): a tap on that very question, or a reply to it
+  const mpid = msgPrefRefOf(about, prev);
+  if (mpid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'msgpref', id: mpid, yes }; }
   // 01/12/2026: an answer to "sign and publish this training?" (routine-db talk_publish_ask): a tap on that very question only
   const tpid = talkPubRefOf(about, prev);
   if (tpid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'talk_pub', id: tpid, yes }; }
@@ -739,6 +743,22 @@ export async function fastDtrash(env, r, seen, deps) {
   if (j.ok && j.requested) return DTRASH_ASKED;
   if (seen) seen.dtrash_error = String(j.error || 'no answer').slice(0, 200);
   return null;
+}
+// 21/12/2026: Michael's tap on "change the proactive messages?" (routine-db msg_pref_ask, _msgpref.js). The setting is the
+// one that very question carried, under a day old, checked again; only then is msg_prefs written. Null = not written (the assistant answers).
+export async function fastMsgPref(env, r) {
+  const rows = await sbJson(env, 'server_state?key=eq.' + MSG_PREF_ASK_KEY + '&select=value');
+  let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
+  if (!st || st.k !== r.id || !(Date.now() - Date.parse(st.at) < MSG_PREF_ASK_MS)) return MSG_PREF_GONE;
+  await sbJson(env, 'server_state?key=eq.' + MSG_PREF_ASK_KEY, { method: 'DELETE' });
+  if (!r.yes) return MSG_PREF_NO;
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  const c = msgPrefCheck(st, day);
+  if (c.error) return MSG_PREF_GONE;
+  let out = null;
+  const w = await stateCasEnv(env, MSG_PREF_KEY, (raw) => { out = msgPrefApply(raw === undefined ? null : raw, c, new Date().toISOString()); return { value: JSON.stringify(out) }; });
+  if (!out || !(w && w.written)) return null;
+  return msgPrefDoneText(out, day);
 }
 async function fastTourClose(env, r) {
   const rows = await sbJson(env, 'server_state?key=eq.' + TOUR_CLOSE_KEY + '&select=value');
@@ -1267,6 +1287,7 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
     }
     else if (fr0.kind === 'del') { ans = await fastDel(env, fr0); ref = 'del-done'; }
     else if (fr0.kind === 'undo') { ans = await fastUndo(env, fr0); ref = 'undo-done'; }
+    else if (fr0.kind === 'msgpref') { ans = await fastMsgPref(env, fr0); ref = 'msgpref-done'; }
     else if (fr0.kind === 'dtrash') { ans = await fastDtrash(env, fr0, seen); ref = 'dtrash-done'; }
     else if (fr0.kind === 'tour_close') { ans = await fastTourClose(env, fr0); ref = 'tourclose-done'; }
     else if (fr0.kind === 'cal_invite') { ans = await fastCalInvite(env, fr0); ref = 'calinvite-done'; }
