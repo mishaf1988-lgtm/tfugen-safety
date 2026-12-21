@@ -548,7 +548,7 @@ export function waStopOk(e0, url) {
 // Pure. Approved shutdown contractors still without the approval on WhatsApp (Michael: "once all the templates are approved,
 // complete the approval on WhatsApp for everyone who got it only by mail"): once each, while the job has not ended.
 export function stopOkWaDue(links, today) {
-  return (links || []).filter((e) => e && e.status === 'approved' && isStopEv(e.ev) && !e.ok_wa_at && (Number(e.ok_wa_n) || 0) < STOP_OK_WA_N
+  return (links || []).filter((e) => e && e.status === 'approved' && isStopEv(e.ev) && !e.ok_wa_at && (e.ok_mail_at || e.wlink === 'mail') && (Number(e.ok_wa_n) || 0) < STOP_OK_WA_N
     && MOBILE_RE.test(normMobile(e.mobile)) && /^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) && e.de >= today);
 }
 const okPatch = (url, h, id, patch) => stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, id, patch, (e) => e.status === 'approved'); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
