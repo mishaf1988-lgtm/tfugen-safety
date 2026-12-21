@@ -39,6 +39,8 @@ const DEFAULT_ALLOWED = 'IL';
 // /api/trustee-log (2026-09-27) is the same kind of caller: the trustee_reports
 // statement trigger, rebuilding the OneDrive log, with the same secret.
 const MACHINE_PATHS = ['/api/trustee-notify', '/api/trustee-log', '/api/mail-inbox', '/api/hazard-file', '/api/od-read', '/api/meeting-data', '/api/hazard-deck', '/api/weekly-digest', '/api/backup-od', '/api/od-scan', '/api/xlsx-gaps', '/api/routine-db', '/api/weather', '/api/registry', '/api/wa-hook', '/api/wa-morning', '/api/db-health', '/api/watch-health', '/api/delivery-health', '/api/duet-mcp'];
+// /api/live-view (20/12/2026, Michael: live view of the assistant's browser): the cloud browser posts frames from abroad; the endpoint
+// answers 404 until LIVE_KEY exists and 403 without it. The owner's calls (no x-live-key) pass its own login and second factor.
 // /api/duet-mcp (13/12/2026, Michael: Duet with the assistant's tools): Duet's connector calls from Anthropic's servers
 // abroad. The endpoint itself refuses any call without its token (404), like routine-db with its key.
 // /api/watch-health (14/12/2026, the outside guard): like db-health, GET only, no input, one word (watch ok / stale / unknown).
@@ -73,6 +75,8 @@ function metaCrawler(request, path) {
     && META_UA.test(request.headers.get('user-agent') || '');
 }
 function machineCall(request, path) {
+  // /api/live-view: only a call that carries the machine header skips the country gate; the owner's own calls follow the normal rule (security review 20/12/2026)
+  if (path === '/api/live-view') return !!request.headers.get('x-live-key');
   if (MACHINE_PATHS.indexOf(path) >= 0) return true;
   if (path !== '/api/vitre' || request.method !== 'POST' || !request.headers.get('x-notify-secret')) return false;
   try { return new URL(request.url).searchParams.get('op') === 'sync'; } catch (e) { return false; }

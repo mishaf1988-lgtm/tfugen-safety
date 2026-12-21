@@ -213,6 +213,11 @@
   },
   {
    "zone": "michael",
+   "name": "צפייה חיה ב-/chat",
+   "what": "לשונית צפייה (20/12/2026): תמונה כל 2-3 שניות מהדפדפן של העוזר בענן, רק אחרי כניסה עם קוד, כפתור עצור, נמחקת בסיום ולכל היותר אחרי 15 דקות; עמוד עם שדה סיסמה לא מצולם"
+  },
+  {
+   "zone": "michael",
    "name": "לשונית היום ב-/chat",
    "what": "מחכה לי (עם בצע), הסוכנים עכשיו, הבא; רשומה משותפת `waiting`"
   },
@@ -298,8 +303,23 @@
   },
   {
    "zone": "assistant",
+   "name": "מייל ממי שמחכים לו",
+   "what": "קובץ חדש ממייל (זרימה 1) כשמשהו מחכה לאחר (קישור קבלן, מחכה לאחר, הצעת מחיר): השרת מעיר את העוזר מיד לבדוק ולעדכן; בלי שליחה ובלי לעקוף בצע; לא בלילה ובסוף שבוע (21/12/2026)"
+  },
+  {
+   "zone": "assistant",
    "name": "רשימת מחר",
    "what": "א'-ד' ב-15:00; ביום חמישי סיכום שבוע במקומה"
+  },
+  {
+   "zone": "assistant",
+   "name": "הגדרות ההודעות היזומות",
+   "what": "מיכאל כותב לעוזר \"בלי רשימת מחר השבוע\" או \"תפוגות רק פעם בשבוע\", ולוחץ \"בצע\" על ההגדרה המדויקת; השרת מכבד אותה בעדכון הבוקר, ברשימת מחר, בסיכום השבוע, בתפוגות ובתזכורות. דחוף ובטיחות יוצאים תמיד. \"הגדרות הודעות\" מציג את המצב"
+  },
+  {
+   "zone": "assistant",
+   "name": "תור החלטות שבועי",
+   "what": "בסיכום השבוע של יום חמישי: מה שמחכה להחלטה של מיכאל (רעיונות, STATUS, הערות סוכנים); \"<מספר> בצע\" עובר לפיתוח (19/12/2026)"
   },
   {
    "zone": "dev",
@@ -369,7 +389,7 @@
   {
    "zone": "server",
    "name": "ctr-req",
-   "what": "עצירת מפעל (11/12/2026): קישור קבוע למזמין עבודה (מנהל פרויקט) שרושם קבלן ומקבל קישור לקבלן ממולא, עם כפתור שליחה בוואטסאפ ובמייל מהטלפון שלו; רואה את הקבלנים שלו ומה כל אחד השלים. העוזר יוצר קישור מזמין (ctr_req_link), קישורים מרשימה של מיכאל (ctr_batch) וסוגר קישור (ctr_req_off); כל בוקר אחרי העדכון מיכאל מקבל תמונת מצב של האירוע וקישור לדף מלא (מי הזמין, מה חסר, מי חתם, מה בתוקף); בתאריכי העצירה היתר עבודה (works) לא מאושר לקבלן לא מאושר או לעובד שלא חתם"
+   "what": "עצירת מפעל (11/12/2026): קישור קבוע למזמין עבודה (מנהל פרויקט) שרושם קבלן ומקבל קישור לקבלן ממולא, עם כפתור שליחה בוואטסאפ ובמייל מהטלפון שלו; רואה את הקבלנים שלו ומה כל אחד השלים. העוזר יוצר קישור מזמין (ctr_req_link), קישורים מרשימה של מיכאל (ctr_batch) וסוגר קישור (ctr_req_off); כל בוקר אחרי העדכון מיכאל מקבל תמונת מצב של האירוע וקישור לדף מלא (מי הזמין, מה חסר, מי חתם, מה בתוקף); בתאריכי העצירה היתר עבודה (works) לא מאושר לקבלן לא מאושר או לעובד שלא חתם. מ-20/12/2026 נשמר גם מצב המסירה של הוואטסאפ לכל קבלן, ותמונת המצב אומרת אצל מי ההודעה לא הגיעה לטלפון. מ-20/12/2026 המזמין מקבל כל ראשון בבוקר דוח שבועי (טבלה, שורה לכל קבלן: סטטוס, עובדים שחתמו, מה חסר, קישור לדף המלא) מהתיבה של מיכאל, בלי טיוטה, עם העתק לכתובת ששמורה אצלו (ctr_req_cc), במקום המייל כל יומיים; דוח ראשון מיד ב-ctr_req_report"
   },
   {
    "zone": "server",
@@ -469,7 +489,7 @@
   {
    "zone": "server",
    "name": "routine-db",
-   "what": "143 פעולות שהסוכנים מותרים בהן: actlog, agent_log_since, agent_report, agents_pause, agents_resume, assistant_account, cal_clash, cal_invite, cal_invite_ask, cal_move, cal_move_ask, claim, claims, client_errors, coach_prep, ctr_add, ctr_batch, ctr_close, ctr_extend, ctr_link, ctr_probe, ctr_remind, ctr_req_link, ctr_req_off, ctr_revoke, ctr_tpl, data_gaps, deck_run, del_ask, dev_done, dev_request, doc_read, docs_add, draft_status, draft_trash, drill_ask, emp_names, equip_add, equip_folders, expiry_set, fact_get, fact_set, filing_prep, form_probe, forms_check, gemini_ask, hazard_choice, hazard_photo_probe, hazard_rcpt, inc_action_done, inc_add, inc_reported, inc_similar, ind_refile, invoice_find, invoice_set, iso_up, item_card, learn, learn_check_ask, learn_confirm, learn_done, learn_topic, link_add, mail_bundle, mail_draft, mail_forward, mail_got, mail_probe, mail_request, nm_add, ocr_cross, ocr_probe, ocr_txt, od_archive, od_dedupe, od_expire, od_mkdir, od_move, od_pdf, od_pull, od_put_pdf, od_put_video, od_swap, od_trash, office_ask, open_add, open_list, open_load, open_set, open_sug_ask, open_suggest, out_log, partial_check, pdf_read, ppe_add, promise, promise_done, quota_set, relay_fire, resp_check, select, sign_now, sign_offer, sign_request, skill_read, source_read, staging_pw, state_get, state_set, stt, talk_field, talk_publish, talk_publish_ask, talk_sign_link, talk_video_draft, talk_video_wide, task_add, task_done, task_edit, thz_add, tour_close_ask, tour_sev_set, tr_add, tts_probe, undo_ask, wa_chat, wa_check, wa_file, wa_me, wa_media, wa_phone, wa_review, wa_tpl, waiting_add, waiting_done, worker_done, worker_now, works_approve_mail, works_cond_ask, works_mail_now, works_permit, works_try_mail"
+   "what": "150 פעולות שהסוכנים מותרים בהן: actlog, agent_log_since, agent_report, agents_pause, agents_resume, assistant_account, cal_clash, cal_invite, cal_invite_ask, cal_move, cal_move_ask, claim, claims, client_errors, coach_prep, ctr_add, ctr_batch, ctr_close, ctr_cond_ask, ctr_extend, ctr_link, ctr_probe, ctr_refile, ctr_remind, ctr_req_cc, ctr_req_link, ctr_req_off, ctr_req_report, ctr_revoke, ctr_tpl, data_gaps, deck_run, del_ask, dev_done, dev_request, doc_read, docs_add, draft_status, draft_trash, draft_trash_ask, drill_ask, emp_names, equip_add, equip_folders, expiry_set, fact_get, fact_set, filing_prep, form_probe, forms_check, gemini_ask, hazard_choice, hazard_photo_probe, hazard_rcpt, inc_action_done, inc_add, inc_reported, inc_similar, ind_refile, invoice_find, invoice_set, iso_up, item_card, learn, learn_check_ask, learn_confirm, learn_done, learn_topic, link_add, mail_bundle, mail_draft, mail_forward, mail_got, mail_probe, mail_request, msg_pref_ask, msg_pref_get, nm_add, ocr_cross, ocr_probe, ocr_txt, od_archive, od_dedupe, od_expire, od_mkdir, od_move, od_pdf, od_pull, od_put_pdf, od_put_video, od_swap, od_trash, office_ask, open_add, open_list, open_load, open_set, open_sug_ask, open_suggest, out_log, partial_check, pdf_read, ppe_add, promise, promise_done, quota_set, resp_check, select, sign_now, sign_offer, sign_request, skill_read, source_read, staging_pw, state_get, state_set, stt, talk_field, talk_publish, talk_publish_ask, talk_sign_link, talk_video_draft, talk_video_wide, task_add, task_done, task_edit, thz_add, tour_close_ask, tour_sev_set, tour_text_set, tr_add, tts_probe, undo_ask, wa_chat, wa_check, wa_file, wa_me, wa_media, wa_phone, wa_review, wa_tpl, waiting_add, waiting_done, worker_done, worker_now, works_approve_mail, works_cond_ask, works_mail_now, works_permit, works_try_mail"
   },
   {
    "zone": "db",
@@ -615,40 +635,9 @@
    "id": "trig_01LfFp3qxNuyTcwjxaBhgSEZ",
    "zone": "routines",
    "name": "תיוק מהמייל ועדכון תוקף",
-   "what": "תיוק מהמייל ועדכון תוקף (סונט 5.5 מ-03/11/2026, קודם הייקו)",
+   "what": "תיוק מהמייל ועדכון תוקף (סונט 5.5 מ-03/11/2026, קודם הייקו; מ-19/12/2026 הריצה היחידה ביום, עם סיום קצר כשאין חדש)",
    "when": "א'-ה' 17:52",
    "when_full": "א'-ה' 17:52",
-   "doc": "routine-mail-filing.md",
-   "key": "mail-filing",
-   "family": "תיוק ותוקף",
-   "ops": [
-    "agent_report",
-    "dev_request",
-    "expiry_set",
-    "filing_prep",
-    "invoice_set",
-    "item_card",
-    "mail_got",
-    "mail_request",
-    "ocr_txt",
-    "od_expire",
-    "od_mkdir",
-    "od_move",
-    "partial_check",
-    "select",
-    "state_get",
-    "state_set"
-   ],
-   "m365": true,
-   "reports": true
-  },
-  {
-   "id": "trig_01BSS4f2n1vj1hYA9R6pGurs",
-   "zone": "routines",
-   "name": "תיוק מהמייל ועדכון תוקף 10",
-   "what": "תיוק מהמייל ועדכון תוקף 10:52 (סונט 5.5 מ-03/11/2026, קודם הייקו)",
-   "when": "א'-ה' 10:52",
-   "when_full": "א'-ה' 10:52",
    "doc": "routine-mail-filing.md",
    "key": "mail-filing",
    "family": "תיוק ותוקף",
@@ -853,7 +842,7 @@
    "reports": true
   },
   {
-   "id": "trig_01VNJFuFh3j1imgFtGo6rzLo",
+   "id": "trig_01VNJFuFh3j1imgFtGo6rzLo` (**כבוי 19/12/2026**, אוחד לסוכן אחר, DECISIONS 19/12/2026 \"חלק ג של סקירת Fable\")",
    "zone": "routines",
    "name": "מעקב הצעות מחיר",
    "what": "",
@@ -990,7 +979,7 @@
    "reports": true
   },
   {
-   "id": "trig_013mrn2cFrC79hD8vnTpbHd9",
+   "id": "trig_013mrn2cFrC79hD8vnTpbHd9` (**כבוי 19/12/2026**, מיכאל בשאלון: \"בצע: לעצור את ההדרכה והתזכורת\"; DECISIONS 19/12/2026)",
    "zone": "routines",
    "name": "הדרכה שבועית מהשטח",
    "what": "",
@@ -1046,6 +1035,7 @@
    "key": "office",
    "family": "תקשורת ומשרד",
    "ops": [
+    "agent_report",
     "learn",
     "state_get"
    ],
@@ -1072,7 +1062,7 @@
    "reports": true
   },
   {
-   "id": "trig_015zHPtWJFZP77uqRzL5wfBA",
+   "id": "trig_015zHPtWJFZP77uqRzL5wfBA` (**כבוי 19/12/2026**, אותו אישור)",
    "zone": "routines",
    "name": "תזכורת פרסום ההדרכה",
    "what": "תזכורת פרסום ההדרכה (הייקו מ-22/11/2026, קודם סונט)",
@@ -1089,7 +1079,7 @@
    "reports": true
   },
   {
-   "id": "trig_01Xm5CpnxKyBzRMRnqh8QKHX",
+   "id": "trig_01Xm5CpnxKyBzRMRnqh8QKHX` (**כבוי 19/12/2026**, אוחד לסוכן אחר, DECISIONS 19/12/2026 \"חלק ג של סקירת Fable\")",
    "zone": "routines",
    "name": "בודק לתור המשימות למחשב",
    "what": "",
@@ -1146,13 +1136,13 @@
    "key": "rotation",
    "family": "תקשורת ומשרד",
    "ops": [
-    "relay_fire"
+    "agent_report"
    ],
    "m365": false,
    "reports": false
   },
   {
-   "id": "trig_012tK3RCam5Zchoygqv9fZxw` (הועבר 21/11/2026 מ-`trig_01Py8YXifD3HtnQUmFgoTRft`, שנמחק: שיחה קבועה חדשה על סונט, ההקשר הישן היה 585 אלף; **`POSTMAN_FIRE_TOKEN` היה קשור למזהה הישן, ולכן `relay_fire` לא עובד עד טוקן חדש בידי מיכאל**; `relay_fire_at` לא התעדכן מ-20/10/2026, בפועל לא היה בשימוש)",
+   "id": "trig_012tK3RCam5Zchoygqv9fZxw` (הועבר 21/11/2026 מ-`trig_01Py8YXifD3HtnQUmFgoTRft`, שנמחק: שיחה קבועה חדשה על סונט, ההקשר הישן היה 585 אלף; `POSTMAN_FIRE_TOKEN` ו-`relay_fire` נמחקו 19/12/2026, ראו הערה בסוף סעיף הסודות)",
    "zone": "routines",
    "name": "הדוור של הצ'אט במשרד",
    "what": "",
@@ -1343,7 +1333,7 @@
    "reports": true
   },
   {
-   "id": "trig_01JeSrrCNgCtEcvHxmRkZsSY",
+   "id": "trig_01JeSrrCNgCtEcvHxmRkZsSY` (**כבוי 19/12/2026**, אוחד לסוכן אחר, DECISIONS 19/12/2026 \"חלק ג של סקירת Fable\")",
    "zone": "routines",
    "name": "נורות המפה",
    "what": "נורות המפה: מעדכן את מצב הסוכנים במפת המערכת (https://claude.ai/code/artifact/957276a1-d1e7-4076-854f-cb1f50cebc45, מסמך `live/status`)",
@@ -1429,6 +1419,8 @@
     "client_errors",
     "ctr_add",
     "ctr_close",
+    "ctr_cond_ask",
+    "ctr_link",
     "deck_run",
     "del_ask",
     "dev_done",
@@ -1436,9 +1428,11 @@
     "docs_add",
     "draft_status",
     "draft_trash",
+    "draft_trash_ask",
     "emp_names",
     "equip_add",
     "expiry_set",
+    "fact_set",
     "filing_prep",
     "hazard_choice",
     "inc_add",
@@ -1455,6 +1449,8 @@
     "mail_forward",
     "mail_got",
     "mail_request",
+    "msg_pref_ask",
+    "msg_pref_get",
     "nm_add",
     "ocr_txt",
     "od_archive",
@@ -1525,13 +1521,16 @@
     "agent_report",
     "claim",
     "ctr_add",
+    "ctr_cond_ask",
     "del_ask",
     "dev_done",
     "dev_request",
     "docs_add",
     "draft_status",
+    "draft_trash",
     "equip_add",
     "expiry_set",
+    "fact_set",
     "filing_prep",
     "hazard_choice",
     "ind_refile",
@@ -1564,6 +1563,7 @@
     "talk_video_wide",
     "task_edit",
     "tour_sev_set",
+    "tour_text_set",
     "tr_add",
     "wa_check",
     "wa_file",
@@ -1599,6 +1599,8 @@
     "client_errors",
     "ctr_add",
     "ctr_close",
+    "ctr_cond_ask",
+    "ctr_link",
     "deck_run",
     "del_ask",
     "dev_done",
@@ -1606,9 +1608,11 @@
     "docs_add",
     "draft_status",
     "draft_trash",
+    "draft_trash_ask",
     "emp_names",
     "equip_add",
     "expiry_set",
+    "fact_set",
     "filing_prep",
     "hazard_choice",
     "inc_add",
@@ -1625,6 +1629,8 @@
     "mail_forward",
     "mail_got",
     "mail_request",
+    "msg_pref_ask",
+    "msg_pref_get",
     "nm_add",
     "ocr_txt",
     "od_archive",

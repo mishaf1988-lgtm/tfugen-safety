@@ -115,6 +115,30 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   reset(); put([]);
   check('an unknown request', /כבר לא נמצאת/.test((await fastCtrOk(ENV, { id: 'cabc1234', yes: true }, NOW)).text));
 
+  console.log('\n4b. approve a shutdown contractor: the mail goes by itself, no draft (20/12/2026, dev-20261220132857-1616)');
+  {
+    const drafts = [], mails = [];
+    const stop = { accessToken: async () => ({ token: 't', email: 'owner@example.com' }), sendMailTo: async (tok, to, cc, subj, html, att, o) => { mails.push({ to, subj, html, o }); return true; },
+      workerLink: async () => 'https://x/go/talk/w1', templates: async () => ({ templates: [] }) };
+    const deps = { draft: async (b) => { drafts.push(b); return { ok: true }; }, stop };
+    reset(); put([filled({ ev: 'stop-2027-01', kind: 'temp', ds: '2027-01-11', de: addD(today, 30) })]);
+    db.state.ctr_remind_mode = { value: 'on', updated_at: 'x' };
+    db.talks.push({ id: 'ctr-cabc1234', s: 'published', link_v: 0 });
+    r = await fastCtrOk(ENV, { id: 'cabc1234', yes: true }, NOW, deps);
+    check('the mail went to the contractor, kept in Sent Items, no draft', mails.length === 1 && mails[0].to[0] === 'dani@example.com' && mails[0].o.save === true && drafts.length === 0 && /אושרה לעבודה בעצירת המפעל בתפוגן/.test(mails[0].html), { mails, drafts });
+    check('Michael is told it went, and that the WhatsApp waits for the template', /שלחתי ל.*מייל אישור/.test(r.text) && /כשהתבנית תאושר/.test(r.text) && ent('cabc1234').wlink === 'mail' && !BAD.test(r.text), r.text);
+    reset(); put([filled({ ev: 'stop-2027-01', kind: 'temp', ds: '2027-01-11', de: addD(today, 30) })]);
+    db.state.ctr_remind_mode = { value: 'off', updated_at: 'x' };
+    db.talks.push({ id: 'ctr-cabc1234', s: 'published', link_v: 0 });
+    mails.length = 0;
+    r = await fastCtrOk(ENV, { id: 'cabc1234', yes: true }, NOW, deps);
+    check('switch off: the draft as before, no mail', mails.length === 0 && ent('cabc1234').wlink !== 'mail', { mails: mails.length, w: ent('cabc1234').wlink, t: r.text });
+    reset(); put([filled()]);
+    db.state.ctr_remind_mode = { value: 'on', updated_at: 'x' };
+    r = await fastCtrOk(ENV, { id: 'cabc1234', yes: true }, NOW, deps);
+    check('a contractor outside a shutdown: no mail by itself', mails.length === 0 && ent('cabc1234').wlink !== 'mail');
+  }
+
   console.log('\n4. approve: an existing contractor, and a similar name');
   reset(); put([filled()]); db.ctr = [{ id: 'ctr26-9', n: 'אלקטרו', cid: '515151515', e: null, tr: null, s: 'פעיל', file_url: 'https://old' }];
   r = await fastCtrOk(ENV, { id: 'cabc1234', yes: true }, NOW);

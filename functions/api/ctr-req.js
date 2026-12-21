@@ -24,7 +24,7 @@ import { stateCas } from '../_cas.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { metaPost, waOneLine, ownerWa } from '../_wa.js';
 import { clean, page, dmy, ctrKey } from './works.js';
-import { onRequest as ctrLinkRequest, ctrLinkCreate, makeCtrToken, ctrUrl, workLabel, ilDay, MOBILE_RE, EMAIL_RE, CTR_DAY_MAX_EVENT, FETCH_MS } from './ctr-link.js';
+import { onRequest as ctrLinkRequest, workerLink, ctrLinkCreate, makeCtrToken, ctrUrl, workLabel, ilDay, MOBILE_RE, EMAIL_RE, CTR_DAY_MAX_EVENT, FETCH_MS } from './ctr-link.js';
 import { CTR_STATE, CTR_WORKS, ctrLinkId, stateList, statePatch, addDays } from '../_ctr.js';
 import { goUrl } from '../_golink.js';
 
@@ -187,7 +187,15 @@ export function batchCheck(b, today) {
   return { ok, bad, ev: String(b.ev), evn: clean(b.evn, 40).slice(0, 40), req: b.req || null };
 }
 // Makes the requests of a checked list, one after another (each its own state write). url/h = routine-db's.
-export async function batchCreate(env, url, h, c, nowMs) {
+// Pure. The one message to Michael after a list went out (keyboard characters only).
+export function batchSentText(evn, made) {
+  const yes = '\u05db\u05df', no = '\u05dc\u05d0';
+  const lines = ['\u05e0\u05e9\u05dc\u05d7 \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9 ' + (evn || '\u05d4\u05e2\u05e6\u05d9\u05e8\u05d4') + ': ' + made.length + ' \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd.'];
+  for (const m of made) lines.push(plainName(m.company) + ': \u05de\u05d9\u05d9\u05dc ' + (m.sent_now ? yes : no) + ', \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 ' + (!MOBILE_RE.test(normMobile(m.mobile)) ? '\u05d0\u05d9\u05df \u05e0\u05d9\u05d9\u05d3' : m.wa_now ? yes : no));
+  lines.push('\u05d4\u05de\u05d9\u05d9\u05dc\u05d9\u05dd \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05e9\u05dc\u05da. \u05ea\u05de\u05d5\u05e0\u05ea \u05de\u05e6\u05d1 \u05db\u05dc \u05d1\u05d5\u05e7\u05e8.');
+  return lines.join('\n');
+}
+export async function batchCreate(env, url, h, c, nowMs, say) {
   const rr = await globalThis.fetch(url + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + REQ_STATE + ')', { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
   if (!rr.ok) return { ok: false, error: 'state read ' + rr.status };
   const rows = await rr.json();
@@ -207,6 +215,21 @@ export async function batchCreate(env, url, h, c, nowMs) {
     if (r.error) { failed.push({ i: x.i, company: x.v.company, error: r.error }); if (/max \d+ contractor links a day/.test(r.error)) break; continue; }
     made.push({ i: x.i, company: x.v.company, id: r.id, url: r.url, exp: r.exp, mobile: x.extra.mobile || null, email: x.extra.email || null });
     links.unshift({ id: r.id, ev: c.ev, status: 'sent', company: x.v.company });
+  }
+  // 20/12/2026 (Michael: "I want to start sending everything now"): the approved first message right away, as when the
+  // requester registers on his page (DECISIONS 11/12/2026: "the first message to the contractor at once when registered").
+  // Only while ctr_remind_mode is on / test; a failed send never undoes the registration (the morning tick tries again).
+  // one run for the whole list (security review 20/12/2026): one state read and one token, REMIND_MAX still bounds it
+  if (made.length) {
+    const t = await remindTick(env, nowMs, null, made.map((m) => m.id)).catch(() => null);
+    const sentIds = (t && t.ids) || [], wa = (t && t.wa_ids) || {};
+    for (const m of made) { m.sent_now = sentIds.indexOf(m.id) >= 0; m.wa_now = wa[m.id] === true; }
+    // 20/12/2026 (Michael: "I want one message to reach me to confirm it was sent"): one WhatsApp to him with every contractor
+    if (say && t && (t.mode === 'on' || t.mode === 'test')) {
+      const text = batchSentText(c.evn, made);
+      const s = await say(env, text).catch(() => null);
+      return { ok: true, made, exists, bad: c.bad, failed, instructions_missing: false, told_owner: !!(s && s.ok) };
+    }
   }
   return { ok: true, made, exists, bad: c.bad, failed, instructions_missing: false };
 }
@@ -390,7 +413,7 @@ async function sendOne(env, url, h, od, x, nowMs, deps) {
   return err ? { err } : { ok: true };
 }
 
-export const CTR_TPL_FIRST = 'safety_ctr_stop_first', CTR_TPL_AGAIN = 'safety_ctr_stop_again';
+export const CTR_TPL_FIRST = 'safety_ctr_stop_first', CTR_TPL_AGAIN = 'safety_ctr_stop_again', CTR_TPL_OK = 'safety_ctr_stop_ok';
 // ---- the same messages on WhatsApp (stage 3b, 11/12/2026, DECISIONS "עצירת מפעל: נוסח התזכורות") ----
 // A person who never wrote to the assistant's number gets only an approved template (UTILITY, about 0.0053 USD a
 // message to Israel). Michael's failure plan (a): the templates go to Meta in the first week, and until Meta approves
@@ -402,6 +425,10 @@ export const CTR_TEMPLATES = [
   { name: CTR_TPL_AGAIN, category: 'UTILITY', language: 'he', components: [{ type: 'BODY',
     text: '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df \u05e9\u05dc {{1}} \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d4\u05d5\u05e9\u05dc\u05dd. \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05de\u05ea\u05d7\u05d9\u05dc\u05d4 \u05d1-{{2}}.\n\u05d1\u05dc\u05d9 \u05d8\u05d5\u05e4\u05e1 \u05e9\u05dc\u05dd \u05d5\u05d7\u05ea\u05d9\u05de\u05d4 \u05e9\u05dc \u05db\u05dc \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7 \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.\n\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: {{3}}\n' + REMIND_FROM,
     example: { body_text: [['\u05d0\u05dc\u05e7\u05d8\u05e8\u05d5 \u05d1\u05e2"\u05de', '11/01/2027', SITE.appUrl + '/go/ctr/abc']] } }] },
+  // 20/12/2026 (dev-20261220132857-1616, Michael approved the wording word for word): the approval of a shutdown contractor
+  { name: CTR_TPL_OK, category: 'UTILITY', language: 'he', components: [{ type: 'BODY',
+    text: '\u05e9\u05dc\u05d5\u05dd {{1}}, {{2}} \u05d0\u05d5\u05e9\u05e8\u05d4 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05d1' + SITE.shortName + ' ({{3}}).\n\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4: {{4}}.\n\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05e0\u05e8\u05e9\u05dd \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8: {{5}}\n' + REMIND_FROM,
+    example: { body_text: [['\u05d3\u05e0\u05d9', '\u05d0\u05dc\u05e7\u05d8\u05e8\u05d5 \u05d1\u05e2"\u05de', '11/01/2027 \u05e2\u05d3 31/01/2027', '\u05d0\u05d9\u05df \u05ea\u05e0\u05d0\u05d9\u05dd \u05e0\u05d5\u05e1\u05e4\u05d9\u05dd', SITE.appUrl + '/go/talk/abc']] } }] },
 ];
 // Pure. The template message for one request (to = 972XXXXXXXXX).
 export function waRemind(e0, url, kind) {
@@ -446,14 +473,17 @@ export async function remindTick(env, nowMs, deps, only, opts) {
   const rows = await rr.json();
   const all = stateList(rows && rows[0] && rows[0].value);
   let due = remindDue(all, ilDay(nowMs));
-  if (only) due = due.filter((x) => x.e.id === only);
+  if (only) due = due.filter((x) => (Array.isArray(only) ? only.indexOf(x.e.id) >= 0 : x.e.id === only));
   if (!due.length && only) return { sent: 0, mode };
   const d = deps || remindDeps;
   const od = await d.accessToken(env);
   if (mode === 'test') due = due.filter((x) => String(x.e.email).toLowerCase() === String(od.email || '').toLowerCase());
   const today = ilDay(nowMs), firsts = {};
-  for (const e of all) if (e.req && String(e.inv_at || '').slice(0, 10) === today) firsts[e.req] = (firsts[e.req] || 0) + 1;
-  due = due.filter((x) => { if (x.kind !== 'first' || !x.e.req) return true; firsts[x.e.req] = (firsts[x.e.req] || 0) + 1; return firsts[x.e.req] <= FIRST_PER_REQ; });
+  // the cap guards against a requester's own page (a leaked link, a fake list typed in it): it counts and holds only what came
+  // from that page (src 'req'). A list Michael hands the assistant (ctr_batch, src 'list', behind ROUTINE_KEY) is not capped (20/12/2026).
+  const capped = (e) => e.req && e.src !== 'list';
+  for (const e of all) if (capped(e) && String(e.inv_at || '').slice(0, 10) === today) firsts[e.req] = (firsts[e.req] || 0) + 1;
+  due = due.filter((x) => { if (x.kind !== 'first' || !capped(x.e)) return true; firsts[x.e.req] = (firsts[x.e.req] || 0) + 1; return firsts[x.e.req] <= FIRST_PER_REQ; });
   const out = { sent: 0, err: 0, mode };
   // WhatsApp too, only once Meta approved the template (UTILITY), and only to a valid mobile (stage 3b).
   // In test mode only to the owner's own number (d.ownerMobile, the WhatsApp of the alerts).
@@ -465,66 +495,239 @@ export async function remindTick(env, nowMs, deps, only, opts) {
   const owner = mode === 'test' ? normMobile(await (d.ownerWa || ownerWa)(env, url).catch(() => '')).replace(/^972/, '0') : '';
   for (const x of due.slice(0, REMIND_MAX)) {
     const r = await sendOne(env, url, h, od, x, nowMs, d);
-    if (r.ok) out.sent++; else if (r.err) out.err++;
+    if (r.ok) { out.sent++; (out.ids = out.ids || []).push(x.e.id); } else if (r.err) out.err++;
     const tn = x.kind === 'first' ? CTR_TPL_FIRST : CTR_TPL_AGAIN;
     // only after the mail of the same message went out: its mark (inv_at / rem_at / rem_n) is what keeps the caps
     if (r.ok && waOk[tn] && MOBILE_RE.test(normMobile(x.e.mobile)) && (mode === 'on' || (owner && normMobile(x.e.mobile) === owner))) {
       const link = await linkOf(env, x.e, nowMs);
       const w = link ? await (d.metaPost || metaPost)(env, waRemind(x.e, link, x.kind)).catch(() => ({ ok: false })) : { ok: false };
       if (w.ok) out.wa = (out.wa || 0) + 1; else out.wa_err = (out.wa_err || 0) + 1;
+      // 20/12/2026: per contractor, so the daily picture can say whose WhatsApp did not go (Meta accepted it = wa_at)
+      // 20/12/2026 (Michael: "check delivery"): Meta's message id is kept so its delivered / failed status can be matched later (ctrWaStatus)
+      const wid = w.ok && w.parsed && Array.isArray(w.parsed.messages) && w.parsed.messages[0] && /^wamid\.[A-Za-z0-9=_\-.]{8,200}$/.test(String(w.parsed.messages[0].id || '')) ? String(w.parsed.messages[0].id) : null;
+      const wp = w.ok ? { wa_at: new Date(nowMs).toISOString(), wa_err: null, wa_id: wid, wa_deliv: null, wa_fail: null } : { wa_err: new Date(nowMs).toISOString() };
+      await stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, x.e.id, wp, () => true); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+      (out.wa_ids = out.wa_ids || {})[x.e.id] = !!w.ok;
     }
   }
   // 11/12/2026: the requester's mail, in the daily run only (not right after a registration)
-  if (!only) out.req = await reqDigest(env, url, h, od, d, mode, nowMs).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
+  // 20/12/2026: the approval on WhatsApp for approved shutdown contractors that got it only by mail
+  if (!only) out.ok_wa = await stopOkCatchup(env, url, h, all, nowMs, d, mode).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
+  if (!only) out.req = await reqDigest(env, url, h, od, d, mode, nowMs, null).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
   return out;
 }
 
-// ---- the requester's mail (11/12/2026, Michael approved the wording in the questionnaire, directly) ----
-// Every two days (not on Friday or Saturday), to a requester with a valid mail whose contractors are not all done: how
-// many are complete, who has not finished, and his own link. Same switch as the contractor's mails (test = only to
-// Michael's own mailbox). One mail per requester, its day kept in ctr_reqs (rm_at).
-export const REQ_MAIL_DAYS = 2;
-export function reqDigestText(q, mine, url) {
-  const done = mine.filter((e) => e.status === 'approved').length;
-  const open = mine.filter((e) => WAITING.indexOf(e.status) >= 0).map((e) => plainName(e.company)).filter(Boolean);
-  return ['\u05e9\u05dc\u05d5\u05dd ' + plainName(q.name) + ',', '\u05de\u05e6\u05d1 \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e9\u05dc\u05da \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ' + done + ' \u05e9\u05dc\u05de\u05d9\u05dd \u05de\u05ea\u05d5\u05da ' + mine.length + '.',
-    '\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d4\u05e9\u05dc\u05d9\u05de\u05d5: ' + open.slice(0, 30).join(', ') + (open.length > 30 ? ' \u05d5\u05e2\u05d5\u05d3 ' + (open.length - 30) : '') + '.',
-    '\u05e7\u05d1\u05dc\u05df \u05e9\u05dc\u05d0 \u05d4\u05e9\u05dc\u05d9\u05dd \u05dc\u05d0 \u05d9\u05e7\u05d1\u05dc \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.', '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da, \u05e9\u05dd \u05e8\u05d5\u05d0\u05d9\u05dd \u05de\u05d4 \u05d7\u05e1\u05e8 \u05dc\u05db\u05dc \u05d0\u05d7\u05d3: ' + url, REMIND_FROM];
+// ---- the approval of a shutdown contractor, sent by itself (20/12/2026, dev-20261220132857-1616) ----
+// Michael in the questionnaire: "\u05d1\u05e6\u05e2: \u05de\u05d9\u05d9\u05dc \u05d5\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05d9\u05dd (\u05de\u05d5\u05de\u05dc\u05e5)" and "\u05d1\u05e6\u05e2: \u05de\u05d0\u05e9\u05e8 \u05e0\u05d5\u05e1\u05d7 \u05d5\u05e9\u05dc\u05d9\u05d7\u05d4 (\u05de\u05d5\u05de\u05dc\u05e5)": when he approves a
+// contractor of a shutdown event (ev stop-...), the server mails the contractor from his mailbox (kept in Sent Items) and, once
+// Meta approved the template, sends it on WhatsApp too, in place of the draft of ctrWorkerSend. A standing exception to rule 9,
+// only for this wording and only for shutdown contractors (DECISIONS 20/12/2026). Same switch as the reminders (ctr_remind_mode):
+// off = the old draft; test = only to Michael's own mailbox and number. A contractor outside a shutdown keeps the draft.
+export const NO_COND = '\u05d0\u05d9\u05df \u05ea\u05e0\u05d0\u05d9\u05dd \u05e0\u05d5\u05e1\u05e4\u05d9\u05dd';
+export const STOP_OK_WA_N = 3;   // WhatsApp tries for one approval, in all
+export const isStopEv = (ev) => /^stop-[a-z0-9-]{1,20}$/.test(String(ev || ''));
+// Pure. Michael's conditions (ctr_links .cond) in one line, or the approved "no further conditions".
+export function stopOkCond(e) {
+  const c = (Array.isArray(e && e.cond) ? e.cond : []).map((x) => waOneLine(String(x || ''), 200).replace(/[.\s]+$/, '')).filter(Boolean);
+  return c.length ? c.join('; ') : NO_COND;
 }
-// Pure. [{q, mine}] whose mail is due today.
-export function reqDigestDue(reqs, links, today) {
-  const out = [];
-  for (const q of reqs || []) {
-    if (!q || q.off || String(q.until || '') < today || !EMAIL_RE.test(String(q.email || ''))) continue;
-    if (q.rm_at && String(q.rm_at).slice(0, 10) > addDays(today, -REQ_MAIL_DAYS)) continue;
-    const mine = (links || []).filter((e) => e && e.req === q.id && e.status !== 'closed');
-    if (mine.some((e) => WAITING.indexOf(e.status) >= 0)) out.push({ q, mine });
+// Pure. The approved wording, line by line (keyboard characters only).
+export function stopOkText(e0, url) {
+  const e = Object.assign({}, e0, { company: plainName(e0.company), contact: plainName(e0.contact) });
+  return ['\u05e9\u05dc\u05d5\u05dd' + (e.contact ? ' ' + e.contact : '') + ', ' + e.company + ' \u05d0\u05d5\u05e9\u05e8\u05d4 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05d1' + SITE.shortName + ' (' + dmy(e.ds) + ' \u05e2\u05d3 ' + dmy(e.de) + ').',
+    '\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4: ' + stopOkCond(e) + '.', '\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05e0\u05e8\u05e9\u05dd \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8: ' + url, REMIND_FROM];
+}
+export const stopOkSubject = (e) => '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ' + plainName(e.company).slice(0, 60);
+// Pure. The template message (to = 972XXXXXXXXX).
+export function waStopOk(e0, url) {
+  const e = Object.assign({}, e0, { company: plainName(e0.company), contact: plainName(e0.contact) });
+  const p = (t) => ({ type: 'text', text: waOneLine(t, 600) || '-' });
+  return { messaging_product: 'whatsapp', to: intlMobile(e.mobile), type: 'template',
+    template: { name: CTR_TPL_OK, language: { code: 'he' }, components: [{ type: 'body', parameters: [p(e.contact || '\u05e9\u05dc\u05d5\u05dd'), p(e.company), p(dmy(e.ds) + ' \u05e2\u05d3 ' + dmy(e.de)), p(stopOkCond(e)), p(url)] }] } };
+}
+// Pure. Approved shutdown contractors still without the approval on WhatsApp (Michael: "once all the templates are approved,
+// complete the approval on WhatsApp for everyone who got it only by mail"): once each, while the job has not ended.
+export function stopOkWaDue(links, today) {
+  return (links || []).filter((e) => e && e.status === 'approved' && isStopEv(e.ev) && !e.ok_wa_at && (e.ok_mail_at || e.wlink === 'mail') && (Number(e.ok_wa_n) || 0) < STOP_OK_WA_N
+    && MOBILE_RE.test(normMobile(e.mobile)) && /^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) && e.de >= today);
+}
+const okPatch = (url, h, id, patch) => stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, id, patch, (e) => e.status === 'approved'); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+async function tplApproved(env, d, name) {
+  if (!env.META_ACCESS_TOKEN || !env.META_PHONE_NUMBER_ID) return false;
+  const t = await (d.templates || ctrTemplates)(env, false).catch(() => null);
+  return !!((t && t.templates) || []).find((x) => x.name === name && x.status === 'APPROVED' && x.category === 'UTILITY');
+}
+// One WhatsApp of the approval. 'sent' | 'pending' (template not approved yet) | 'no mobile' | 'test' | 'err'.
+async function stopOkWa(env, url, h, e, link, nowMs, d, mode, okTpl) {
+  if (!MOBILE_RE.test(normMobile(e.mobile))) return 'no mobile';
+  if (!okTpl) return 'pending';
+  if (mode === 'test') {
+    const owner = normMobile(await (d.ownerWa || ownerWa)(env, url).catch(() => '')).replace(/^972/, '0');
+    if (!owner || normMobile(e.mobile) !== owner) return 'test';
+  }
+  const w = await (d.metaPost || metaPost)(env, waStopOk(e, link)).catch(() => ({ ok: false }));
+  const wid = w.ok && w.parsed && Array.isArray(w.parsed.messages) && w.parsed.messages[0] && /^wamid\.[A-Za-z0-9=_\-.]{8,200}$/.test(String(w.parsed.messages[0].id || '')) ? String(w.parsed.messages[0].id) : null;
+  const at = new Date(nowMs).toISOString();
+  await okPatch(url, h, e.id, w.ok ? { ok_wa_at: at, ok_wa_id: wid, ok_wa_err: null, ok_wa_deliv: null, ok_wa_fail: null, ok_wa_n: (Number(e.ok_wa_n) || 0) + 1 } : { ok_wa_err: at, ok_wa_n: (Number(e.ok_wa_n) || 0) + 1 });
+  // security review 20/12/2026: every try counts, a sent one too, so a lost write cannot resend it past STOP_OK_WA_N
+  return w.ok ? 'sent' : 'err';
+}
+// Right after Michael's "\u05d1\u05e6\u05e2" (_ctrok.js fastCtrOk). {ok, wa} when the mail went out; {skip} / {err} = the caller keeps the draft.
+export async function stopOkSend(env, e, nowMs, deps) {
+  const url = sbFrom(env), h = sbH(env, { 'Content-Type': 'application/json' });
+  const d = Object.assign({}, remindDeps, deps || {});
+  if (!isStopEv(e.ev)) return { skip: 'not a shutdown' };
+  if (!EMAIL_RE.test(String(e.email || ''))) return { skip: 'no mail' };
+  const mode = await readMode(url, h).catch(() => 'off');
+  if (mode === 'off') return { skip: 'off' };
+  const od = await d.accessToken(env).catch(() => null);
+  if (!od || !od.token) return { skip: 'no mailbox' };
+  if (mode === 'test' && String(e.email).toLowerCase() !== String(od.email || '').toLowerCase()) return { skip: 'test' };
+  const link = await (d.workerLink || workerLink)(env, { kind: e.kind, de: e.de }, e, nowMs).catch(() => null);
+  if (!link) return { skip: 'no link' };
+  const err = await mailOut(d, od, e.email, stopOkSubject(e), remindHtml(stopOkText(e, link), link));
+  const at = new Date(nowMs).toISOString();
+  await globalThis.fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), signal: AbortSignal.timeout(FETCH_MS),
+    body: JSON.stringify([{ id: 'co' + nowMs.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: at, event_type: 'ctr_ok_mail', channel: err ? 'email_error' : 'email',
+      payload: { ref: e.id, company: String(e.company || '').slice(0, 80), to_domain: String(e.email).split('@')[1] || '', detail: err ? err.replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<mail>') : null } }]) }).catch(() => {});
+  if (err) return { err };
+  await okPatch(url, h, e.id, { wlink: 'mail', wlink_at: at, ok_mail_at: at });
+  const wa = await stopOkWa(env, url, h, e, link, nowMs, d, mode, await tplApproved(env, d, CTR_TPL_OK));
+  return { ok: true, wa };
+}
+// The daily run: the approval on WhatsApp for whoever has not got it yet, once the template is approved.
+async function stopOkCatchup(env, url, h, all, nowMs, d, mode) {
+  const due = stopOkWaDue(all, ilDay(nowMs)).slice(0, REMIND_MAX);
+  if (!due.length) return null;
+  if (!(await tplApproved(env, d, CTR_TPL_OK))) return { pending: due.length };
+  const out = { sent: 0, err: 0 };
+  for (const e of due) {
+    const link = await (d.workerLink || workerLink)(env, { kind: e.kind, de: e.de }, e, nowMs).catch(() => null);
+    if (!link) { out.err++; continue; }
+    const r = await stopOkWa(env, url, h, e, link, nowMs, d, mode, true);
+    if (r === 'sent') out.sent++; else if (r === 'err') out.err++;
   }
   return out;
 }
-async function reqDigest(env, url, h, od, d, mode, nowMs) {
+
+// ---- the weekly status report (20/12/2026, Michael: "a status report on the contractors, once a week, to Shlomi, copy to Tzachi") ----
+// Replaces the mail every two days. One table, a row per contractor: status, workers who signed, what is missing. To the requester
+// (his own mail from ctr_reqs), copy to the address kept on the requester (cc, set by ctr_req_cc), from Michael's mailbox, kept in
+// his Sent Items. Weekly = every Sunday morning (not Friday or Saturday); the first one goes out at once (ctr_req_report).
+// Same switch as the contractors' mails (ctr_remind_mode): test = only to Michael's own mailbox, no copy.
+export const REQ_REPORT_STATUS = { sent: '\u05dc\u05d0 \u05de\u05d9\u05dc\u05d0', rejecting: '\u05d4\u05d5\u05d7\u05d6\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df', filled: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8', approved: '\u05de\u05d0\u05d5\u05e9\u05e8' };
+export const REQ_REPORT_GAP_MS = 3600000;   // ctr_req_report: not twice within an hour
+const CC_RE = /^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+const sundayOf = (ymd) => addDays(ymd, -new Date(ymd + 'T00:00:00Z').getUTCDay());   // the Sunday on or before that day
+export const reqReportSubject = (today) => '\u05d3\u05d5\u05d7 \u05de\u05e6\u05d1 \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc, ' + dmy(today);
+export function reqReportRows(q, links, signed) {
+  return boardRows((links || []).filter((e) => e && e.req === q.id), q.ev, signed || {});
+}
+export function reqReportHtml(q, rows, url, today) {
+  const done = rows.filter((r) => r.done).length;
+  const td = 'style="border:1px solid #999;padding:4px 8px;vertical-align:top;text-align:right"';
+  let t = '<table dir="rtl" style="border-collapse:collapse;direction:rtl;font-family:Arial,sans-serif;font-size:14px"><tr>'
+    + ['\u05e7\u05d1\u05dc\u05df', '\u05e1\u05d8\u05d8\u05d5\u05e1', '\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05d7\u05ea\u05de\u05d5', '\u05de\u05d4 \u05d7\u05e1\u05e8'].map((c) => '<th ' + td.replace('text-align:right', 'text-align:right;background:#eee') + '>' + c + '</th>').join('') + '</tr>';
+  for (const r of rows) {
+    const miss = r.miss.filter((m) => m !== '\u05dc\u05d0 \u05de\u05d9\u05dc\u05d0 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1');
+    const st = r.status === 'approved' && r.miss.length ? REQ_REPORT_STATUS.approved + ' (\u05d9\u05e9 \u05d7\u05d5\u05e1\u05e8\u05d9\u05dd)' : (REQ_REPORT_STATUS[r.status] || r.status);
+    t += '<tr><td ' + td + '>' + esc(plainName(r.company)) + '</td><td ' + td + '>' + esc(st) + '</td><td ' + td + '>' + r.workers + '</td><td ' + td + '>'
+      + esc((r.status === 'sent' ? ['\u05dc\u05d0 \u05de\u05d9\u05dc\u05d0 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1'].concat(miss) : miss).map((m) => plainName(m).slice(0, 90)).join('; ') || '-') + '</td></tr>';
+  }
+  t += '</table>';
+  return '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px;line-height:1.6">'
+    + '<p>\u05e9\u05dc\u05d5\u05dd ' + esc(plainName(q.name)) + ',</p>'
+    + '<p>\u05d3\u05d5\u05d7 \u05de\u05e6\u05d1 \u05e9\u05d1\u05d5\u05e2\u05d9 \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc, \u05e0\u05db\u05d5\u05df \u05dc-' + esc(dmy(today)) + ': ' + done + ' \u05e9\u05dc\u05de\u05d9\u05dd \u05de\u05ea\u05d5\u05da ' + rows.length + '.</p>' + t
+    + '<p>\u05e7\u05d1\u05dc\u05df \u05e9\u05dc\u05d0 \u05d4\u05e9\u05dc\u05d9\u05dd \u05dc\u05d0 \u05d9\u05e7\u05d1\u05dc \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.</p>'
+    + '<p>\u05d4\u05d3\u05e3 \u05d4\u05de\u05dc\u05d0 \u05e9\u05dc\u05da, \u05e9\u05dd \u05e8\u05d5\u05d0\u05d9\u05dd \u05de\u05d4 \u05d7\u05e1\u05e8 \u05dc\u05db\u05dc \u05d0\u05d7\u05d3: <a href="' + esc(url) + '">' + esc(url) + '</a></p>' + SITE.signature + '</div>';
+}
+// Pure. [{q, mine}] whose report is due today: not sent since the last Sunday (a missed Sunday goes out the next working day).
+// force (ctr_req_report): the cadence is skipped, not the rest.
+export function reqDigestDue(reqs, links, today, force) {
+  const out = [];
+  for (const q of reqs || []) {
+    if (!q || q.off || String(q.until || '') < today || !EMAIL_RE.test(String(q.email || ''))) continue;
+    if (!force && q.rm_at && String(q.rm_at).slice(0, 10) >= sundayOf(today)) continue;
+    const mine = (links || []).filter((e) => e && e.req === q.id && e.status !== 'closed');
+    if (force ? mine.length : mine.some((e) => WAITING.indexOf(e.status) >= 0)) out.push({ q, mine });
+  }
+  return out;
+}
+// only = one requester id (ctr_req_report): sent now.
+async function reqDigest(env, url, h, od, d, mode, nowMs, only) {
   const rr = await globalThis.fetch(url + '/rest/v1/server_state?select=key,value&key=in.(' + CTR_STATE + ',' + REQ_STATE + ')', { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
   if (!rr.ok) return { error: 'state ' + rr.status };
   const rows = await rr.json();
   const val = (k) => { const x = (rows || []).find((y) => y.key === k); return x ? x.value : null; };
-  let due = reqDigestDue(reqList(val(REQ_STATE)), stateList(val(CTR_STATE)), ilDay(nowMs));
+  let due = reqDigestDue(reqList(val(REQ_STATE)), stateList(val(CTR_STATE)), ilDay(nowMs), !!only);
+  if (only) due = due.filter((x) => x.q.id === only);
   if (mode === 'test') due = due.filter((x) => String(x.q.email).toLowerCase() === String(od.email || '').toLowerCase());
   const out = { sent: 0, err: 0 };
   for (const x of due.slice(0, REQ_MAX)) {
     const ttl = (TZ_END(x.q.until) - nowMs) / 86400000;
     const tok = ttl > 0 ? await makeReqToken(env, x.q.id, ttl, nowMs) : null;
     if (!tok) continue;
-    const link = reqUrl(tok), lines = reqDigestText(x.q, x.mine, link);
-    const err = await mailOut(d, od, x.q.email, '\u05de\u05e6\u05d1 \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e9\u05dc\u05da \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc', remindHtml(lines, link));
-    if (err) { out.err++; continue; }
-    out.sent++;
-    await stateCas(url, h, REQ_STATE, (cur) => { const l = reqList(cur); const i = l.findIndex((y) => y.id === x.q.id); if (i < 0) return { write: false }; l[i] = Object.assign({}, l[i], { rm_at: new Date(nowMs).toISOString() }); return { value: JSON.stringify(l) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+    const link = reqUrl(tok), today = ilDay(nowMs);
+    const signed = await signedOf(url, h, x.mine.map((e) => e.talk)).catch(() => ({}));
+    const list = reqReportRows(x.q, x.mine, signed);
+    // the copy: only in the real mode, and only an address that is valid and not the same as the requester's
+    const cc = mode === 'on' && CC_RE.test(String(x.q.cc || '')) && String(x.q.cc).toLowerCase() !== String(x.q.email).toLowerCase() ? [String(x.q.cc)] : [];
+    // security review 20/12/2026: the day is taken BEFORE the mail (compare-and-swap), so two runs at once (the morning run and
+    // ctr_req_report) send one mail; a failed send gives it back, so the next run tries again
+    const prev = x.q.rm_at || null, nowIso = new Date(nowMs).toISOString();
+    // refute 20/12/2026: only a real send (switch on) takes the day; a trial to Michael's own mailbox must not use up the week
+    let took = false;
+    const tw = mode !== 'on' ? { written: true } : await stateCas(url, h, REQ_STATE, (cur) => {
+      const l = reqList(cur), i = l.findIndex((y) => y.id === x.q.id);
+      if (i < 0) return { write: false };
+      const last = l[i].rm_at ? String(l[i].rm_at) : '';
+      if (last && (only ? nowMs - Date.parse(last) < REQ_REPORT_GAP_MS : last.slice(0, 10) >= sundayOf(today))) return { write: false };
+      took = true;
+      l[i] = Object.assign({}, l[i], { rm_at: nowIso });
+      return { value: JSON.stringify(l) };
+    }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+    if (!tw || !tw.written || (mode === 'on' && !took)) { out.skipped = (out.skipped || 0) + 1; continue; }
+    const err = await mailOut(d, od, x.q.email, reqReportSubject(today), reqReportHtml(x.q, list, link, today), cc);
+    if (err) { out.err++; out.error = err; }
+    else out.sent++;
+    await globalThis.fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), signal: AbortSignal.timeout(FETCH_MS),
+      body: JSON.stringify([{ id: 'cq' + nowMs.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date(nowMs).toISOString(), event_type: 'ctr_req_report', channel: err ? 'email_error' : 'email',
+        payload: { ref: x.q.id, ev: x.q.ev, rows: list.length, done: list.filter((r) => r.done).length, to_domain: String(x.q.email).split('@')[1] || '', cc: cc.length, detail: err ? err.replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<mail>') : null } }]) }).catch(() => {});
+    if (err && mode === 'on') await stateCas(url, h, REQ_STATE, (cur) => { const l = reqList(cur); const i = l.findIndex((y) => y.id === x.q.id); if (i < 0 || l[i].rm_at !== nowIso) return { write: false }; l[i] = Object.assign({}, l[i], { rm_at: prev }); return { value: JSON.stringify(l) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
   }
   return out;
 }
+// routine-db op ctr_req_report {id}: this requester's report now (the first one; the cadence is skipped, the switch is not).
+export async function reqReportNow(env, id, nowMs, deps) {
+  if (!REQ_ID_RE.test(String(id || ''))) return { ok: false, error: 'bad id' };
+  const url = sbFrom(env), h = sbH(env, { 'Content-Type': 'application/json' });
+  const mode = await readMode(url, h);
+  if (mode === 'off') return { ok: false, error: 'the switch is off' };
+  const d = deps || remindDeps;
+  const od = await d.accessToken(env);
+  const r = await reqDigest(env, url, h, od, d, mode, nowMs, id);
+  return Object.assign({ ok: !r.error && r.sent > 0, mode }, r);
+}
+// routine-db op ctr_req_cc {id, cc}: the copy address of a requester's report ('' = none).
+export async function reqSetCc(env, url, h, id, cc) {
+  if (!REQ_ID_RE.test(String(id || ''))) return { ok: false, error: 'bad id' };
+  const c = String(cc == null ? '' : cc).trim();
+  if (c && (!CC_RE.test(c) || c.length > 100)) return { ok: false, error: 'cc: one valid mail address, or empty' };
+  let found = false;
+  const w = await stateCas(url, h, REQ_STATE, (cur) => {
+    const list = reqList(cur), i = list.findIndex((x) => x.id === id);
+    if (i < 0) return { write: false };
+    found = true;
+    list[i] = Object.assign({}, list[i], { cc: c || null });
+    return { value: JSON.stringify(list) };
+  }, () => AbortSignal.timeout(FETCH_MS));
+  if (!found) return { ok: false, error: 'no such requester' };
+  return w.written ? { ok: true, id, cc: c || null } : { ok: false, error: 'state write failed' };
+}
 // The one place a mail leaves this file (graph-writes-test counts it). '' = sent, else the error.
-async function mailOut(d, od, to, subject, html) {
-  try { await d.sendMailTo(od.token, [to], [], subject, html, []); return ''; } catch (e) { return String((e && e.message) || e).slice(0, 120) || 'error'; }
+async function mailOut(d, od, to, subject, html, cc) {
+  // 20/12/2026 (Michael: "where will I see that it really went?"): kept in his Sent Items, like every mail to other people
+  try { await d.sendMailTo(od.token, [to], cc || [], subject, html, [], { save: true }); return ''; } catch (e) { return String((e && e.message) || e).slice(0, 120) || 'error'; }
 }
 
 // ---- the live check from inside the server (11/12/2026, Michael: "you need to run the tests yourself") ----
@@ -619,7 +822,10 @@ export function boardRows(links, ev, signed) {
     const names = (signed && signed[e.talk]) || [];
     return { id: e.id, company: e.company || '', rname: e.rname || '', status: e.status, ds: e.ds, de: e.de, miss, reach, names,
       workers: Math.max(Number(e.workers) || 0, names.length), first_e: e.first_e || null, first_doc: e.first_doc || null, ins_e: e.ins_e || null,
-      done: e.status === 'approved' && miss.length === 0 };
+      done: e.status === 'approved' && miss.length === 0,
+      // 20/12/2026: did the first message go out (mail: inv_at; WhatsApp: wa_at, only when there is a mobile)
+      mail_out: !!e.inv_at, mail_fail: !!(e.mail_bad || e.mail_err) && !e.inv_at,
+      wa_due: !!e.inv_at && MOBILE_RE.test(normMobile(e.mobile)), wa_out: !!e.wa_at, wa_deliv: !!e.wa_deliv, wa_fail: !!e.wa_fail && !e.wa_deliv };
   });
   const rank = (r) => (r.done ? 3 : !r.reach ? 0 : r.status === 'sent' || r.status === 'rejecting' ? 1 : 2);
   return rows.sort((a, b) => rank(a) - rank(b) || String(a.ds || '').localeCompare(String(b.ds || '')) || a.company.localeCompare(b.company));
@@ -632,6 +838,13 @@ export function boardText(evn, rows, today, url) {
     '\u05e9\u05dc\u05de\u05d9\u05dd \u05d5\u05de\u05d0\u05d5\u05e9\u05e8\u05d9\u05dd: ' + n((r) => r.done) + '. \u05de\u05d7\u05db\u05d9\u05dd \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da: ' + n((r) => r.status === 'filled') + '. \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05de\u05d9\u05dc\u05d0\u05d5: ' + n((r) => r.status === 'sent' || r.status === 'rejecting') + '.'];
   const unreach = rows.filter((r) => !r.reach);
   if (unreach.length) lines.push('\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e9\u05d9\u05d2: ' + names(unreach));
+  // 20/12/2026: what really went out (Michael: "where will I see that it really went?")
+  const sentMail = rows.filter((r) => r.mail_out), failMail = rows.filter((r) => r.mail_fail), noWa = rows.filter((r) => r.wa_due && !r.wa_out), waLost = rows.filter((r) => r.wa_fail);
+  lines.push('\u05de\u05d9\u05d9\u05dc \u05e8\u05d0\u05e9\u05d5\u05df \u05d9\u05e6\u05d0 \u05dc-' + sentMail.length + ' \u05de\u05ea\u05d5\u05da ' + rows.length + ' (\u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05e9\u05dc\u05da). \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d9\u05e6\u05d0 \u05dc-' + sentMail.filter((r) => r.wa_out).length + '.');
+  if (failMail.length) lines.push('\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05e6\u05d0: ' + names(failMail));
+  // 20/12/2026: Meta took it but could not deliver it to the phone (status failed): said by name, the mail still stands
+  if (waLost.length) lines.push('\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05dc\u05d0 \u05d4\u05d2\u05d9\u05e2 \u05dc\u05d8\u05dc\u05e4\u05d5\u05df: ' + names(waLost));
+  if (noWa.length) lines.push('\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05dc\u05d0 \u05d9\u05e6\u05d0: ' + names(noWa));
   const soon = rows.filter((r) => !r.done && r.ds && r.ds <= addDays(today, 3));
   if (soon.length) lines.push('\u05de\u05ea\u05d7\u05d9\u05dc\u05d9\u05dd \u05ea\u05d5\u05da 3 \u05d9\u05de\u05d9\u05dd \u05d5\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e9\u05dc\u05de\u05d9\u05dd: ' + names(soon));
   lines.push('\u05d4\u05e4\u05d9\u05e8\u05d5\u05d8 (\u05de\u05d9 \u05d4\u05d6\u05de\u05d9\u05df, \u05de\u05d4 \u05d7\u05e1\u05e8, \u05de\u05d9 \u05d7\u05ea\u05dd, \u05de\u05d4 \u05d1\u05ea\u05d5\u05e7\u05e3): ' + url);
@@ -718,4 +931,46 @@ export async function onRequest(context) {
   } catch (e) {
     return errPage('\u05ea\u05e7\u05dc\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.', 503);
   }
+}
+
+// ---- WhatsApp delivery of the contractor message (20/12/2026, Michael: "check delivery") ----
+// Meta's webhook sends a status per message (delivered / read / failed). The one whose id is a contractor's wa_id is kept on that
+// contractor's entry: wa_deliv (when it reached the phone) or wa_fail (code, title). Never throws; returns what it did.
+// the approval message read through the same fields, and written back to its own
+const okSide = (e) => Object.assign({}, e, { __ok: { wa_id: e.wa_id, wa_deliv: e.wa_deliv, wa_fail: e.wa_fail }, wa_id: e.ok_wa_id, wa_deliv: e.ok_wa_deliv || null, wa_fail: e.ok_wa_fail || null });
+const okBack = (e) => { const o = e.__ok, r = Object.assign({}, e, { ok_wa_deliv: e.wa_deliv || null, ok_wa_fail: e.wa_fail || null, wa_id: o.wa_id, wa_deliv: o.wa_deliv, wa_fail: o.wa_fail }); delete r.__ok; return r; };
+export async function ctrWaStatus(env, body, nowMs) {
+  const k = env && env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!k) return null;
+  const got = [];
+  ((body && body.entry) || []).forEach((e) => ((e && e.changes) || []).forEach((c) => {
+    ((c && c.value && Array.isArray(c.value.statuses) && c.value.statuses) || []).forEach((s) => {
+      const id = String((s && s.id) || '');
+      if (!/^wamid\.[A-Za-z0-9=_\-.]{8,200}$/.test(id)) return;
+      if (s.status !== 'delivered' && s.status !== 'read' && s.status !== 'failed') return;
+      const er = Array.isArray(s.errors) && s.errors[0] ? s.errors[0] : null;
+      const ts = Number(s.timestamp) > 0 ? new Date(Number(s.timestamp) * 1000) : null;
+      got.push({ id, ok: s.status !== 'failed', at: ts && !isNaN(ts) ? ts.toISOString() : new Date(nowMs || Date.now()).toISOString(),
+        code: er && Number.isFinite(Number(er.code)) ? Number(er.code) : null, title: er ? String(er.title || er.message || '').replace(/[<>\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').slice(0, 120) : '' });
+    });
+  }));
+  if (!got.length) return null;
+  const url = env.SUPABASE_URL || SB_LIVE, h = { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' };
+  let marked = 0;
+  const r = await stateCas(url, h, CTR_STATE, (cur) => {
+    marked = 0;
+    const list = stateList(cur), out = list.map((e0) => {
+      // 20/12/2026: the approval message of a shutdown contractor (ok_wa_id) is kept the same way, on ok_wa_deliv / ok_wa_fail
+      const e = e0 && e0.ok_wa_id && got.some((x) => x.id === e0.ok_wa_id) ? okSide(e0) : e0;
+      const g = e && e.wa_id ? got.filter((x) => x.id === e.wa_id) : [];
+      if (!g.length) return e;
+      // a delivery stands over a failure; a later "failed" never undoes a "delivered"
+      const ok = g.find((x) => x.ok), bad = g.find((x) => !x.ok);
+      if (ok) { if (e.wa_deliv) return e; marked++; return Object.assign({}, e, { wa_deliv: ok.at, wa_fail: null }); }
+      if (e.wa_deliv || e.wa_fail) return e;
+      marked++; return Object.assign({}, e, { wa_fail: { at: bad.at, code: bad.code, title: bad.title } });
+    }).map((e) => (e && e.__ok ? okBack(e) : e));
+    return marked ? { value: JSON.stringify(out) } : { write: false };
+  }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+  return { statuses: got.length, marked: r && r.written ? marked : 0 };
 }

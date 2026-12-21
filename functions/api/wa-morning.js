@@ -19,6 +19,7 @@
 //   body {watch: true}  the watchdog for a stuck run, every 5 minutes (watchVerdict)
 // The same run writes calendar requests for upcoming expiries (calendarStep, below).
 import { meetPrepare } from '../_meet.js';
+import { MSG_PREF_KEY, prefsOf, prefAllows } from '../_msgpref.js';
 import { OPEN_KEY, openLists } from '../_open.js';
 import { CLAUDE_LOG_Q, logDay, logBriefLine } from '../_claudelog.js';
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, tmo, SITE, secretOk } from '../_shared.js';
@@ -31,7 +32,9 @@ import { eventBoard, remindTick } from './ctr-req.js';
 import { formProbe } from '../_formprobe.js';
 import { digital0801MailStep, inductionArrivalStep, equipAlert } from './talk.js';
 import { incArrivalStep } from '../_incarrive.js';
-import { draftLateStep } from '../_draftlate.js';
+import { mailWakeStep } from '../_mailwake.js';
+import { draftLateStep, draftTrashCheckStep } from '../_draftlate.js';
+import { liveScrub } from '../_liveview.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
 import { OCR_ROOT, OCR_INBOX, OCR_AUTO_KEY, OCR_AUTO_GAP_MS, OCR_DONE_MAX, OCR_MAX_PAGES, OCR_MODELS, ocrAutoPick, ocrOne } from '../_ocr.js';
 
@@ -66,13 +69,56 @@ export const clip = (s, n) => {
 // and the list gets one "." unless it already ends with "...". Pure.
 export const unDot = (s) => (/\.\.\.$/.test(s) ? s : String(s).replace(/[.;\s]+$/, ''));
 export const listEnd = (arr) => { const j = arr.map(unDot).join('; '); return /\.\.\.$/.test(j) ? j : j + '.'; };
+// 18/12/2026 (research on the assistant's messages, Michael: "do it"): a note that cleaning left with no letter or digit would
+// print the "from the workers" heading over an empty line; and the hard cut to MAX_CHARS stopped mid-sentence. Pure.
+// 18/12/2026 (two blind reviews of PR 3635): a note that is only a sign (a warning emoji, a thumbs up, "?") says something
+// and stays; only a note with no letter, digit, emoji, "?" or "!" is dropped.
+export const hasWord = (t) => /[\p{L}\p{N}\p{Extended_Pictographic}?!]/u.test(String(t || ''));
+// 18/12/2026 (two blind reviews of PR 3635, run on real text: a 420-character first line and then "- crane 3, report expired"
+// came back as 429 characters with no crane and no "..."): a cut always ends in "...", so a dropped line is never silent;
+// the result is never longer than n (also when n < 4); it steps back off half a surrogate pair, an emoji joiner or a mark;
+// "No." or "19.12." (up to 3 letters, or digit.digit, before the dot) is not a sentence end; a link that crosses the cut
+// keeps its head; and a cut on a boundary never drops more than half. Pure.
+const abbrev = (w) => /^\p{L}{1,3}$/u.test(w) || /\d\.\d/.test(w);
+const MARK_RE = /[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0300-\u036f\u20e3\ufe0f\u200d]/;
+const safeEnd = (t, c) => {
+  while (c > 0) {
+    const x = t.charCodeAt(c), nx = t.charCodeAt(c + 1);
+    const low = x >= 0xdc00 && x <= 0xdfff, tone = x === 0xd83c && nx >= 0xdffb && nx <= 0xdfff;
+    if (low || tone || MARK_RE.test(t[c] || '') || t.charCodeAt(c - 1) === 0x200d) c--; else break;
+  }
+  return c;
+};
+export const cutText = (t, n) => {
+  t = String(t == null ? '' : t);
+  n = Math.max(0, Math.floor(Number(n) || 0));
+  if (t.length <= n) return t;
+  if (n < 4) return '...'.slice(0, n);
+  const room = n - 3, half = n * 0.5;
+  let end = -1;
+  t.slice(0, room + 1).replace(/[.!?](?=\s|$)|\n| \| /g, (m, i) => {
+    if (m === '.' && abbrev(t.slice(0, i).split(/\s/).pop())) return m;
+    const c = m === '\n' || m === ' | ' ? i : i + 1;
+    if (c <= room) end = c;
+    return m;
+  });
+  const ws = Math.max(t.lastIndexOf(' ', room - 1), t.lastIndexOf('\n', room - 1)) + 1;
+  const we = t.slice(ws).search(/\s/);
+  const link = (we < 0 || ws + we > room) && /^(https?:\/\/|www\.)/i.test(t.slice(ws));
+  let c;
+  if (link) c = room;
+  else if (end >= half) c = end;
+  else { const sp = t.lastIndexOf(' ', room); c = sp > half ? sp : room; }
+  return t.slice(0, safeEnd(t, c)).replace(/[\s,;:.\-|]+$/, '') + '...';
+};
 // The parts of the compact update are set apart by " | " (one line in the template, 20/10/2026).
 export const SEP = ' | ';
 // Agent names in agent_log are technical (routine-*); the update shows the office name.
 export const AGENT_NAMES = { 'routine-coach': '\u05d4\u05de\u05d0\u05de\u05df \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8', 'routine-coa': '\u05e1\u05d9\u05d3\u05d5\u05e8 \u05ea\u05e2\u05d5\u05d3\u05d5\u05ea COA', 'routine-compliance': '\u05d3\u05d5\u05d7 \u05d4\u05e6\u05d9\u05d5\u05ea', 'routine-factory-trends': '\u05de\u05d2\u05de\u05d5\u05ea \u05d4\u05de\u05e4\u05e2\u05dc',
   'routine-inspector': '\u05d4\u05de\u05e4\u05e7\u05d7 \u05d4\u05de\u05d3\u05d5\u05de\u05d4', 'routine-inventor': '\u05d7\u05d5\u05e7\u05e8 \u05d4\u05d4\u05de\u05e6\u05d0\u05d5\u05ea', 'routine-mail-filing': '\u05ea\u05d9\u05d5\u05e7 \u05de\u05d4\u05de\u05d9\u05d9\u05dc', 'routine-nevo-versions': '\u05de\u05e2\u05e7\u05d1 \u05e0\u05d1\u05d5',
   'routine-od-scan': '\u05e1\u05e8\u05d9\u05e7\u05ea \u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', 'routine-preferences': '\u05de\u05d5\u05d3\u05dc \u05d4\u05d4\u05e2\u05d3\u05e4\u05d5\u05ea', 'routine-quality': '\u05d1\u05d5\u05d3\u05e7 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea', 'routine-quotes': '\u05de\u05e2\u05e7\u05d1 \u05d4\u05e6\u05e2\u05d5\u05ea \u05de\u05d7\u05d9\u05e8', 'routine-radar-learn': '\u05d4\u05e8\u05d3\u05d0\u05e8',
-  'routine-researcher': '\u05d7\u05d5\u05e7\u05e8 \u05d4\u05e2\u05d5\u05d6\u05e8', 'routine-talk-field': '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea', 'routine-validity': '\u05d1\u05d5\u05d3\u05e7 \u05d4\u05ea\u05d5\u05e7\u05e3', 'routine-wa-assistant': '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4', 'dev': '\u05e4\u05d9\u05ea\u05d5\u05d7',
+  'routine-researcher': '\u05d7\u05d5\u05e7\u05e8 \u05d4\u05e2\u05d5\u05d6\u05e8', 'routine-talk-field': '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea', 'routine-validity': '\u05d1\u05d5\u05d3\u05e7 \u05d4\u05ea\u05d5\u05e7\u05e3', 'routine-wa-assistant': '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4',
+  'routine-wa-core': '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4', 'wa-core': '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4', 'wa-assistant': '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4', 'dev': '\u05e4\u05d9\u05ea\u05d5\u05d7',
   'retro': '\u05d4\u05e8\u05d8\u05e8\u05d5 \u05d4\u05d9\u05d5\u05de\u05d9',
   'deep-review': '\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e7\u05d5\u05d3 \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea',
   'staging-e2e': '\u05d1\u05d3\u05d9\u05e7\u05ea \u05d4\u05e0\u05d9\u05e1\u05d5\u05d9 \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05ea',
@@ -200,7 +246,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   const wx = weatherLine(weather, today);
   failed = failed.map(agentName);
   // A worker's note goes out as written, so an internal id is cut out here (21/10/2026, hasInternalId).
-  notes = notesOpen(notes).map((x) => ({ agent: x.agent, text: stripPrRefs(stripInternalIds(x.text)) })).filter((x) => x.text).slice(0, 3);
+  notes = notesOpen(notes).map((x) => ({ agent: x.agent, text: stripPrRefs(stripInternalIds(x.text)) })).filter((x) => hasWord(clip(x.text, 160)));
   // compact (20/10/2026, Michael's screenshot): outside the 24 hour window the template carries one
   // line between its own "update from the assistant:" and "to answer, write here", so no heading, no
   // closing line, and items joined by "; " instead of new lines that would turn into " | ".
@@ -211,48 +257,54 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   const nb = Number.isInteger(learnOpen) && learnOpen > LEARN_ALERT ? '\u05d4\u05de\u05d7\u05d1\u05e8\u05ea \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8: ' + learnOpen + ' \u05d3\u05d1\u05e8\u05d9\u05dd \u05e9\u05dc\u05de\u05d3 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05db\u05e0\u05e1\u05d5 \u05dc\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05e9\u05dc\u05d5.' : '';
   // 14/12/2026 (Michael through the main chat: "a daily action log"): yesterday's writes, counted (_claudelog.js logDay)
   const dev = [urgent ? '' : overdueLine(overdue), devLine, nb, urgent ? '' : logBriefLine(actlog)].filter(Boolean).join(' ');
+  // 18/12/2026 (two blind reviews of PR 3635): the workers' notes came before the urgent expiries, and the loop that dropped
+  // lines from the end dropped the failed agent and then the expiries. Now the safety items come first (urgent expiries,
+  // disqualified, waiting for the report), then the failed agent and the rest, the notes last; when the text is too long
+  // the notes are shortened, then dropped with "and N more", and only then is the text cut, with "...".
+  const WORKERS = '\u05de\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd:', MORE = '\u05d5\u05e2\u05d5\u05d3 ';
+  const fit = (bodyOf, glue) => {
+    for (let k = Math.min(3, notes.length); k >= 0; k--) {
+      for (const L of (k ? [160, 100, 60] : [0])) { const t = glue(bodyOf(k, L)); if (t.length <= MAX_CHARS) return t; }
+    }
+    return null;
+  };
+  const failedLine = (lbl) => failed.length ? lbl + failed.slice(0, 5).join(', ') + '.' : '';
   if (compact) {
-    const parts = [];
-    if (wx) parts.push(wx);
-    if (notes.length) parts.push('\u05de\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd: ' + listEnd(notes.map((x) => agentName(x.agent) + ': ' + clip(x.text, 160))));
-    if (items.length) parts.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea: ' + items.slice(0, 3).map((x) => clip(itemName(x.n), 50) + due(x, today)).join('; ')
+    const safe = [];
+    if (wx) safe.push(wx);
+    if (items.length) safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea: ' + items.slice(0, 3).map((x) => clip(itemName(x.n), 50) + due(x, today)).join('; ')
       + (items.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (items.length - 3) : '') + '.');
-    if (waitLine) parts.push(waitLine);
-    if (disqLine) parts.push(disqLine);
-    if (contraLine) parts.push(contraLine);
-    if (failed.length) parts.push('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc: ' + failed.slice(0, 5).join(', ') + '.');
-    if (quietLine) parts.push(quietLine);
-    if (staleL) parts.push(staleL);
-    if (wx && parts.length === 1) parts.push('\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.');
-    const body = parts.length ? parts.join(SEP) : '\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.';
-    return dev ? body.slice(0, MAX_CHARS - dev.length - SEP.length) + SEP + dev : body.slice(0, MAX_CHARS);
+    [disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
+    const notesPart = (k, L) => !notes.length ? [] : k ? [WORKERS + ' ' + listEnd(notes.slice(0, k).map((x) => agentName(x.agent) + ': ' + clip(x.text, L)).concat(k < notes.length ? [MORE + (notes.length - k)] : []))] : [WORKERS + ' ' + MORE + notes.length + '.'];
+    const bodyOf = (k, L) => {
+      const parts = safe.concat(notesPart(k, L));
+      if (wx && parts.length === 1) parts.push('\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.');
+      return parts.length ? parts.join(SEP) : '\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.';
+    };
+    const fitted = fit(bodyOf, (body) => (dev ? body + SEP + dev : body));
+    if (fitted) return fitted;
+    const body = bodyOf(0, 0);
+    return dev ? cutText(body, MAX_CHARS - dev.length - SEP.length) + SEP + dev : cutText(body, MAX_CHARS);
   }
-  const lines = [];
-  if (wx) lines.push(wx);
+  const safe = [];
+  if (wx) safe.push(wx);
   if (items.length) {
-    lines.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea:');
-    items.slice(0, 3).forEach((x) => lines.push('- ' + clip(itemName(x.n), 60) + due(x, today)));
-    if (items.length > 3) lines.push('\u05d5\u05e2\u05d5\u05d3 ' + (items.length - 3) + ' \u05d1\u05de\u05e1\u05da \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.');
+    safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea:');
+    items.slice(0, 3).forEach((x) => safe.push('- ' + clip(itemName(x.n), 60) + due(x, today)));
+    if (items.length > 3) safe.push('\u05d5\u05e2\u05d5\u05d3 ' + (items.length - 3) + ' \u05d1\u05de\u05e1\u05da \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.');
   }
-  if (waitLine) lines.push(waitLine);
-  if (disqLine) lines.push(disqLine);
-  if (contraLine) lines.push(contraLine);
-  if (notes.length) {
-    lines.push('\u05de\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd:');
-    notes.forEach((x) => lines.push('- ' + agentName(x.agent) + ': ' + clip(x.text, 160)));
-  }
-  if (failed.length) lines.push('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc \u05d1-24 \u05d4\u05e9\u05e2\u05d5\u05ea \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d5\u05ea: ' + failed.slice(0, 5).join(', ') + '.');
-  if (quietLine) lines.push(quietLine);
-  if (staleL) lines.push(staleL);
-  if (urgent && !lines.length) return '\u05d0\u05d9\u05df \u05e2\u05db\u05e9\u05d9\u05d5 \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05d3\u05d7\u05d5\u05e3.';
-  if (urgent) return ['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3:'].concat(lines).join('\n').slice(0, MAX_CHARS);
-  if (!lines.length) return '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1, \u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.' + (dev ? '\n' + dev : '');
+  [disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc \u05d1-24 \u05d4\u05e9\u05e2\u05d5\u05ea \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d5\u05ea: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
+  const noteLines = (k, L) => !notes.length ? [] : k ? [WORKERS].concat(notes.slice(0, k).map((x) => '- ' + agentName(x.agent) + ': ' + clip(x.text, L)), k < notes.length ? ['- ' + MORE + (notes.length - k) + '.'] : []) : [WORKERS + ' ' + MORE + notes.length + '.'];
+  if (urgent && !safe.length) return '\u05d0\u05d9\u05df \u05e2\u05db\u05e9\u05d9\u05d5 \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05d3\u05d7\u05d5\u05e3.';
+  if (urgent) return cutText(['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3:'].concat(safe).join('\n'), MAX_CHARS);
+  if (!safe.length && !notes.length) return '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1, \u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.' + (dev ? '\n' + dev : '');
   const head = '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1. \u05e2\u05d3\u05db\u05d5\u05df ' + dmy(today) + ':';
-  const tail = '\u05de\u05d4 \u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d1\u05de\u05e9\u05e8\u05d3: \u05db\u05ea\u05d1\u05d5 \u05dc\u05d9 "\u05de\u05d4 \u05d4\u05de\u05e6\u05d1?".';
-  const end = dev ? [tail, dev] : [tail];
-  let text = [head].concat(lines, end).join('\n');
-  while (text.length > MAX_CHARS && lines.length > 1) { lines.pop(); text = [head].concat(lines, end).join('\n'); }
-  return text.slice(0, MAX_CHARS);
+  const tail = '\u05de\u05d4 \u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d1\u05de\u05e9\u05e8\u05d3: \u05db\u05ea\u05d5\u05d1 \u05dc\u05d9 "\u05de\u05d4 \u05d4\u05de\u05e6\u05d1?".';
+  const end = (dev ? [tail, dev] : [tail]).join('\n');
+  const glue = (body) => head + '\n' + body + '\n' + end;
+  const fitted = fit((k, L) => safe.concat(noteLines(k, L)).join('\n'), glue);
+  if (fitted) return fitted;
+  return glue(cutText(safe.concat(noteLines(0, 0)).join('\n'), MAX_CHARS - head.length - end.length - 2));
 }
 
 async function sb(env, path, init) {
@@ -610,9 +662,11 @@ const skip = () => Promise.resolve(null);
 export async function watch(env, now, partIn) {
   const part = watchPart(partIn);
   // part 1: the promises (the list is read and parsed several times) and the "no answer" alert
+  const prefs = part === 3 ? {} : prefsOf(await stateGet(env, MSG_PREF_KEY).catch(() => null)); // 21/12/2026 _msgpref.js; failed read = none
+  const remindOn = prefAllows(prefs, 'reminder', ilDay(now), ilDow(now));
   if (inPart(part, 1)) {
     try {
-      await promiseCas(env, (cur) => eveningAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString()));
+      await promiseCas(env, (cur) => eveningAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString(), prefs));
     } catch (e) { /* no list tonight; the next tick tries again within the hour */ }
     try {
       await promiseCas(env, (cur) => isoWeekAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString()));
@@ -622,8 +676,8 @@ export async function watch(env, now, partIn) {
   // the deck on the meeting day, the deferred mail of a digital form 08.01; 3 = the monthly steps, works, the form check, staging
   const oc = await (inPart(part, 2) ? ocrAuto(env, now) : skip()).catch(() => null);
   const pc = await (inPart(part, 1) ? promiseCheck(env, now) : skip()).catch(() => null);
-  const pr = await (inPart(part, 1) ? promiseRemind(env, now) : skip()).catch(() => null);
-  const dv = await (inPart(part, 2) ? devRemind(env, now) : skip()).catch(() => null);
+  const pr = await (inPart(part, 1) && remindOn ? promiseRemind(env, now) : skip()).catch(() => null);
+  const dv = await (inPart(part, 2) && remindOn ? devRemind(env, now) : skip()).catch(() => null);
   const dk = await (inPart(part, 2) ? deckWatch(env, now) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   const im = await (inPart(part, 3) ? invMonthStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
   const um = await (inPart(part, 3) ? usageStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
@@ -639,15 +693,23 @@ export async function watch(env, now, partIn) {
   const ia = await (inPart(part, 2) ? inductionArrivalStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   // 13/12/2026 (Michael: "do it: an alert for a new incident only"): a new row in inc = one WhatsApp (functions/_incarrive.js)
   const ni = await (inPart(part, 2) ? incArrivalStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 21/12/2026 (Michael: "do it: a watch that wakes when a mail arrives"): a new file from flow 1 while something waits for
+  // another (a contractor link, waiting for another, a quote) wakes the assistant now to check it (functions/_mailwake.js)
+  const mw = await (inPart(part, 2) && odConfigured(env) ? mailWakeStep(env, now.getTime(), { token: async (e) => (await accessToken(e)).token }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: build it with tests"): a draft request flow 3 did not report
   // in 15 minutes = one WhatsApp, and one more when the report arrives; quiet at night and on the weekend (functions/_draftlate.js)
   const dl = await (inPart(part, 3) ? draftLateStep(env, now.getTime(), { alert: equipAlert }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 18/12/2026 (two draft_trash requests recorded as done and still in Drafts): a request flow 8 did not carry out in 15 minutes
+  // = one WhatsApp, and the line is marked so the assistant may ask again (functions/_draftlate.js draftTrashCheckStep)
+  const dt = await (inPart(part, 3) ? draftTrashCheckStep(env, now.getTime(), { alert: equipAlert }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 20/12/2026 (live view): a frame of the assistant's browser nobody replaced is deleted (functions/_liveview.js); never longer than 15 minutes
+  await (inPart(part, 3) ? liveScrub(env, now.getTime()) : skip()).catch(() => null);
   const st = inPart(part, 3) && stagingDue(now) ? await stagingPing().catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
   const r = inPart(part, 1) ? await watchReply(env, now) : { ok: true, part };
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: an outside guard as a backup"): part 1 stamps that the
   // watch ran, so /api/watch-health (and the tapugan-clock Worker outside the server) can tell when pg_cron stopped calling it.
   if (inPart(part, 1)) await stateSet(env, WATCH_RAN_KEY, now.toISOString()).catch(() => null);
-  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, dl ? { draftLate: dl } : {});
+  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, mw ? { mailWake: mw } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {});
 }
 async function watchReply(env, now) {
   const rows = await sb(env, 'notifications_log?select=ts,payload&event_type=eq.owner_in&order=ts.desc&limit=1').catch(() => []);
@@ -927,10 +989,23 @@ export async function run(env, now, body) {
   const open = await ownerWindowOpen(env, sbFrom(env), now.getTime());
   // 06/11/2026 (weekend quiet, _wa.js weekendHold): what was kept on Friday and Saturday comes with this update
   const wk = await weekendStep(env);
-  const brief = buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog);
+  // 21/12/2026 (_msgpref.js, Michael's own settings): expiries quiet today = only an item that expired (today included) stays;
+  // the morning update off = the urgent form only (expired items, disqualified equipment, a note that contradicts the
+  // database, a failed agent) and the list kept from the night and the weekend, so a held fault or work permit is never
+  // stuck (security review 21/12/2026). Nothing of these = nothing at all.
+  const prefs = prefsOf(await stateGet(env, MSG_PREF_KEY).catch(() => null));
+  const expired = (x) => x && x.e && String(x.e) <= g.today;
+  if (!prefAllows(prefs, 'expiry', g.today, ilDow(now))) g.items = (g.items || []).filter(expired);
+  const morningOff = !body.force && !prefAllows(prefs, 'morning', g.today, ilDow(now));
+  if (morningOff) {
+    g.items = (g.items || []).filter(expired);
+    if (!g.items.length && !(g.disq || []).length && !(g.contra || []).length && !(g.failed || []).length && !wk.total) return { ok: true, sent: false, reason: 'msg_prefs: morning update off, nothing urgent', cal, meet };
+  }
+  const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, true, [], g.disq, g.contra, [], [], [], null)
+    : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog);
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
-  if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total };
+  if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };
   if (!body.force && (await stateGet(env, LAST_KEY).catch(() => null)) === g.today) return { ok: true, sent: false, reason: 'already sent today', cal, meet };
   if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return { ok: false, error: 'whatsapp not configured' };
   const to = await ownerWa(env, sbFrom(env));

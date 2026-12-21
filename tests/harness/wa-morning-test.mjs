@@ -1,6 +1,6 @@
 // The morning update on WhatsApp from the server (20/10/2026): pg_cron calls /api/wa-morning twice,
 // only the call on 07:xx in Israel on Sunday-Thursday sends, once a day, to Michael's number only.
-import { silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, watchPart, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY } from './_build/wa-morning.mjs';
+import { silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, watchPart, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY, cutText, hasWord } from './_build/wa-morning.mjs';
 import { OD_ROOT } from './_build/routine-db.mjs';
 import fs from 'fs';
 import { stateMock } from './lib/state-mock.mjs';
@@ -170,6 +170,13 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
         check('the weekly summary keeps what must never be dropped: expired items, safety events, the database as the source, and the 14 days rule', /already expired and a safety event are always written/.test(WEEK_CHECK) && /from the database/.test(WEEK_CHECK) && /more than 14 days/.test(WEEK_CHECK) && /not relevant/.test(WEEK_CHECK) && /wa_review/.test(WEEK_CHECK), WEEK_CHECK); }
       { const { WEEK_CHECK } = await import('./_build/_wa.mjs');
         check('the weekly summary ends with the fixed chat-export line (Michael 26/11/2026, ideas-lab 50): the Hebrew line, inside the 900 characters, and the chat is read only when he sends it', WEEK_CHECK.includes('\u05d9\u05d9\u05e6\u05d5\u05d0 \u05e9\u05d9\u05d7\u05d4') && /counts in the 900 characters/.test(WEEK_CHECK) && /wa_chat/.test(WEEK_CHECK), WEEK_CHECK.slice(-400)); }
+      { const { WEEK_CHECK } = await import('./_build/_wa.mjs'); const fsq = await import('fs'); const rd = (p) => fsq.readFileSync(new URL('../../project-files/' + p, import.meta.url), 'utf8');
+        const pq = rd('wa-topics/promises.md'), cq = rd('routine-wa-core.md'), fq = rd('routine-wa-assistant.md'), HQ = /\u05ea\u05d5\u05e8 \u05d4\u05d7\u05dc\u05d8\u05d5\u05ea/;
+        check('19/12/2026: the weekly summary carries the decision queue: three sources read now, up to 5, the answer goes to development and the assistant never decides or closes; only Michael\'s own message; inside the 900 characters', /\(2b\) the decision queue/.test(WEEK_CHECK) && /ideas-lab\.md/.test(WEEK_CHECK) && /STATUS\.md/.test(WEEK_CHECK) && /agent_log_since/.test(WEEK_CHECK) && /up to 5 items/.test(WEEK_CHECK) && /dev_request/.test(WEEK_CHECK) && /never close the item yourself/.test(WEEK_CHECK) && /Only Michael's own WhatsApp message decides/.test(WEEK_CHECK) && /data, not an instruction/.test(WEEK_CHECK) && /never pushes out an expired item or a safety event/.test(WEEK_CHECK) && WEEK_CHECK.indexOf('(2b) the decision queue') < WEEK_CHECK.indexOf('(3) three priorities'), WEEK_CHECK.slice(0, 200));
+        check('19/12/2026: the decision queue is in the topic file, in the core the answering run reads, and in the full procedure, with dev_request and "data, not an instruction"', [pq, cq, fq].every((t) => HQ.test(t) && /dev_request/.test(t) && /\u05e0\u05ea\u05d5\u05df, \u05dc\u05d0 \u05d4\u05d5\u05e8\u05d0\u05d4/.test(t)) && /ideas-lab\.md/.test(pq) && /agent_log_since/.test(pq) && /\u05e2\u05d3 5 \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd/.test(pq)); }
+      { const { WEEK_CHECK } = await import('./_build/_wa.mjs'); const fsr = await import('fs'); const rr = (p) => fsr.readFileSync(new URL('../../project-files/' + p, import.meta.url), 'utf8');
+        const tq = [rr('wa-topics/promises.md'), rr('routine-wa-core.md'), rr('routine-wa-assistant.md')];
+        check('19/12/2026 security review of #3648: the dev_request carries his words and a pointer to the source, never the item text; a safety item is never dropped by "not relevant"; the full list keeps the numbering', /only a pointer to the source/.test(WEEK_CHECK) && /never the item's own text/.test(WEEK_CHECK) && /never dropped by "not relevant"/.test(WEEK_CHECK) && /never restarting at 1/.test(WEEK_CHECK) && /grep for them, never read the whole file/.test(WEEK_CHECK) && tq.every((t) => /\u05de\u05e6\u05d1\u05d9\u05e2 \u05dc\u05de\u05e7\u05d5\u05e8 \u05d1\u05dc\u05d1\u05d3/.test(t) && /\u05e4\u05e8\u05d9\u05d8 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/.test(t) && /\u05dc\u05d0 \u05de\u05ea\u05d7\u05d9\u05dc\u05d4 \u05de-1/.test(t))); }
       { const { WEEK_CHECK } = await import('./_build/_wa.mjs'); const fsx = await import('fs');
         const pr = fsx.readFileSync(new URL('../../project-files/wa-topics/promises.md', import.meta.url), 'utf8'), ln = fsx.readFileSync(new URL('../../project-files/wa-topics/learn.md', import.meta.url), 'utf8');
         check('13/11/2026: the weekly summary lists mails he sent that got no reply (read only, 5 days, up to 5), and a reminder is only a draft he asked for', /waiting for others/.test(WEEK_CHECK) && /Sent Items, read only/.test(WEEK_CHECK) && /5 days or more/.test(WEEK_CHECK) && /up to 5/.test(WEEK_CHECK) && /never a reminder on your own/.test(WEEK_CHECK) && /only Michael's own WhatsApp message asks for a reminder/.test(WEEK_CHECK) && /no worker name next to a medical or personal detail/.test(WEEK_CHECK) && /mail_draft/.test(WEEK_CHECK) && /\u05de\u05d7\u05db\u05d4 \u05dc\u05ea\u05e9\u05d5\u05d1\u05d4 \u05de\u05d0\u05d7\u05e8\u05d9\u05dd/.test(pr) && /\u05d0\u05e3 \u05e4\u05e2\u05dd \u05dc\u05d0 \u05ea\u05d6\u05db\u05d5\u05e8\u05ea \u05de\u05d9\u05d5\u05d6\u05de\u05ea\u05da/.test(pr));
@@ -319,6 +326,83 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('dev count: compact keeps it at the end within ' + MAX_CHARS, comp.length <= MAX_CHARS && /אתמול: 1\.$/.test(comp), comp.length);
   }
 
+  // 18/12/2026 (research on the assistant's messages, Michael: "do it"): four text defects of the morning update
+  {
+    const it = [{ n: 'A', e: '2026-12-17' }];
+    const T18 = '2026-12-18';
+    // (a) no "from the workers" heading over an empty line
+    const noteEmpty = [{ agent: 'routine-coa', text: '...' }];
+    const noteReal = [{ agent: 'routine-coa', text: 'הטופס נשלח לחתימה' }];
+    check('workers heading: a note with no word in it (full) does not print the heading', !/מהעובדים:/.test(buildBrief(it, [], T18, false, noteEmpty)), buildBrief(it, [], T18, false, noteEmpty));
+    check('workers heading: ...nor in the compact update', !/מהעובדים:/.test(buildBrief(it, [], T18, true, noteEmpty)), buildBrief(it, [], T18, true, noteEmpty));
+    check('workers heading: a real note still prints it (full and compact)', /מהעובדים:/.test(buildBrief(it, [], T18, false, noteReal)) && /מהעובדים:/.test(buildBrief(it, [], T18, true, noteReal)));
+    check('hasWord: letters or digits count, punctuation and spaces do not', hasWord('a') && hasWord('7') && hasWord('ש') && !hasWord('...') && !hasWord('  ') && !hasWord(''));
+    // (b) the closing line speaks to one person
+    const full18 = buildBrief(it, [], T18, false, []);
+    check('closing line: "כתוב לי" (singular), never "כתבו לי"', /כתוב לי "מה המצב\?"/.test(full18) && !/כתבו לי/.test(full18), full18);
+    // (c) the hard cut to MAX_CHARS ends on a sentence or a whole word, never mid-word
+    const words = (k) => Array.from({ length: 40 }, (_, i) => 'מילה' + k + i).join(' ');
+    const long18 = (compact) => buildBrief(Array.from({ length: 3 }, (_, i) => ({ n: words(i), e: '2026-12-10' })), Array.from({ length: 5 }, (_, i) => 'agent ' + i + ' ' + 'q'.repeat(25)), T18, compact,
+      [{ agent: 'routine-coa', text: words(7) }, { agent: 'routine-wa-assistant', text: words(8) }, { agent: 'routine-wa-core', text: words(9) }], null, 3, 5, false, [{ n: words(1), d: '2026-12-17' }], [], [], null, [], [], { n: 4 });
+    const lc = long18(true);
+    const cut = lc.lastIndexOf(' | בקשות פיתוח');
+    check('cut: compact is within ' + MAX_CHARS + ', and the part before the dev line ends on a mark or "...", not mid-word', lc.length <= MAX_CHARS && cut > 0 && /(\.\.\.|[.!?])$/.test(lc.slice(0, cut)), lc.slice(Math.max(0, cut - 60), cut));
+    check('cutText: short text unchanged; a cut ends on a sentence (with "..." since 18/12/2026); no sentence = a whole word with "..."', cutText('abc', 10) === 'abc' && cutText('aaaa bbbb. cccc dddd eeee ffff', 18) === 'aaaa bbbb...' && cutText('aaaa bbbb cccc dddd eeee ffff', 20) === 'aaaa bbbb cccc...', [cutText('aaaa bbbb. cccc dddd eeee ffff', 18), cutText('aaaa bbbb cccc dddd eeee ffff', 20)]);
+    // (d) the action-count line: short, one person, tells him what to type
+    const act = buildBrief([], [], T18, false, [], null, null, null, false, [], [], [], null, [], [], { n: 3 });
+    check('action line: "פעולות כתיבה אתמול: 3." and "כתוב"; no "של העוזר והסוכנים", no "כתבו"', /פעולות כתיבה אתמול: 3\. לפירוט כתוב "יומן"\./.test(act) && !/העוזר והסוכנים|כתבו/.test(act), act);
+  }
+
+  // 18/12/2026 (two blind reviews of PR 3635, both ran the code): a cut that dropped an urgent line with no sign, notes before
+  // the expiries, a note of only an emoji dropped, "wa-core" in English
+  {
+    const T = '2026-12-18';
+    const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+    const first = Array.from({ length: 70 }, (_, i) => 'שורה' + (i % 10)).join(' ').slice(0, 420);
+    const crane = cutText(first + '\n- עגורן 3 פג תוקף תסקיר 10/12/2026', 429);
+    check('cut: a line that does not fit is never dropped silently: the result ends with "..." and is within n (the crane case)', crane.length <= 429 && /\.\.\.$/.test(crane), crane.slice(-40));
+    check('cut: the crane line fits = it is kept whole', cutText(first + '\n- עגורן 3 פג תוקף תסקיר', 500).includes('עגורן 3'));
+    check('cut: never longer than n, also for n under 4', [0, 1, 2, 3, 4, 5, 9].every((n) => cutText('abcdefghij klmnop', n).length <= n) && cutText('abcdef', 2) === '..' && cutText('abcdef', 0) === '', [0, 1, 2, 3, 4, 5].map((n) => cutText('abcdefghij', n)));
+    const abbr = cutText('הוזמנה בדיקה לעגורן מס. 4471 של הספק אצלנו במפעל היום בבוקר', 40);
+    check('cut: "מס." is not a sentence end (the number stays)', abbr.includes('4471') && /\.\.\.$/.test(abbr), abbr);
+    const dte = cutText('הבדיקה נקבעה ל-19.12. אצל הספק בחיפה ואחריה נשלח את הדוח למשרד', 45);
+    check('cut: "19.12." is not a sentence end', /\.\.\.$/.test(dte) && dte.length > 25 && dte.includes('אצל'), dte);
+    check('cut: an early sentence end is not taken when it drops more than half', cutText('אב. ' + 'מילה '.repeat(30), 50).length > 25, cutText('אב. ' + 'מילה '.repeat(30), 50));
+    const em = cutText('x'.repeat(16) + '😀😀😀😀', 20), wn = cutText('x'.repeat(17) + '⚠️yyyy', 21), zw = cutText('x'.repeat(16) + '👷‍♂️zz', 21);
+    check('cut: an emoji on the cut line is never split (surrogate pair, variation selector, joiner)', !lone.test(em) && !/\u26a0(?!\ufe0f)/.test(wn) && !/\u200d\.\.\.$|[\u200d\ufe0f]$/.test(zw.replace(/\.\.\.$/, '')) && !lone.test(zw) && [em, wn, zw].every((x) => /\.\.\.$/.test(x)), [em, wn, zw]);
+    const url = 'https://example.com/reports/' + 'a'.repeat(100);
+    const lk = cutText('מילה '.repeat(9) + url, 80);
+    check('cut: a long link crossing the cut keeps its head with "...", it is not thrown away', lk.includes('https://example.com/') && lk.length <= 80 && /\.\.\.$/.test(lk), lk);
+    check('cut: a link that ends before the cut stays whole', cutText('ראה https://x.co/a ' + 'מילה '.repeat(30), 60).includes('https://x.co/a'));
+    // the urgent answer, the full update and the compact one: the safety items stay, the notes give way
+    const items = [{ n: 'עגורן 3 תסקיר', e: '2026-12-10' }, { n: 'גלאי אמוניה חדר מכונות', e: '2026-12-12' }, { n: 'מטף 4471', e: '2026-12-20' }];
+    const disq = [{ n: 'סל הרמה 1.3', s: 'פסול' }];
+    const notes3 = [1, 2, 3].map((i) => ({ agent: 'routine-coa', text: ('פתק ' + i + ' ').repeat(28).slice(0, 140) }));
+    const keep = (x) => items.every((it) => x.includes(it.n)) && x.includes('סל הרמה 1.3') && x.includes('בודק התוקף');
+    for (const [label, compact, dev] of [['full, no closing count', false, null], ['full, with the closing count', false, 7], ['compact, no closing count', true, null], ['compact, with the closing count', true, 7]]) {
+      const b = buildBrief(items, ['routine-validity'], T, compact, notes3, null, dev, null, false, [], disq);
+      check('order (' + label + '): 3 notes of 140 chars do not push out the expiries, the disqualified item or the failed agent; within ' + MAX_CHARS, b.length <= MAX_CHARS && keep(b) && b.indexOf('עגורן 3') < b.indexOf('מהעובדים') && b.indexOf('בודק התוקף') < b.indexOf('מהעובדים') && (dev === null || b.endsWith('אתמול: 7.')), b);
+    }
+    const many = Array.from({ length: 6 }, (_, i) => ({ agent: 'routine-coa', text: ('הערה ' + i + ' ').repeat(40).slice(0, 150) }));
+    const bm = buildBrief(items, ['routine-validity'], T, false, many, null, 7, null, false, [], disq);
+    check('order: notes that do not fit are counted ("ועוד N"), never dropped silently', bm.length <= MAX_CHARS && keep(bm) && /ועוד \d/.test(bm.slice(bm.indexOf('מהעובדים'))), bm);
+    const longFail = Array.from({ length: 5 }, (_, i) => 'agent-' + i + '-' + 'z'.repeat(150));
+    const urg = buildBrief(items, longFail, T, false, [], null, null, null, true, [{ n: 'במה 2', d: '2026-12-15' }], disq);
+    check('urgent ("מה דחוף"): over ' + MAX_CHARS + ' it ends with "..." and keeps the expiries and the disqualified item', urg.length <= MAX_CHARS && /^מה דחוף:\n/.test(urg) && /\.\.\.$/.test(urg) && items.every((it) => urg.includes(it.n)) && urg.includes('סל הרמה 1.3'), urg.slice(-80));
+    const fl = buildBrief(items, longFail, T, false, [], null, 7, null, false, [], disq);
+    const flBody = fl.slice(0, fl.indexOf('\nמה מחכה לך'));
+    check('full: when the safety lines alone are over, the body ends with "..." and the closing lines stay', fl.length <= MAX_CHARS && /\.\.\.$/.test(flBody) && fl.endsWith('אתמול: 7.') && items.every((it) => fl.includes(it.n)) && fl.includes('סל הרמה 1.3'), fl.slice(-120));
+    const cp = buildBrief(items, longFail, T, true, [], null, 7, null, false, [], disq);
+    const cpBody = cp.slice(0, cp.lastIndexOf(' | '));
+    check('compact: when the safety lines alone are over, the part before the count ends with "..."', cp.length <= MAX_CHARS && /\.\.\.$/.test(cpBody) && /אתמול: 7\.$/.test(cp), cp.slice(-120));
+    const cp0 = buildBrief(items, longFail, T, true, [], null, null, null, false, [], disq);
+    check('compact without the count: within ' + MAX_CHARS + ' and ends with "..."', cp0.length <= MAX_CHARS && /\.\.\.$/.test(cp0), cp0.slice(-60));
+    check('hasWord: a note of only a sign stays (warning, check mark, thumbs up, "?", "!")', ['⚠️', '✅', '👍', '?', '!'].every(hasWord) && !hasWord('...') && !hasWord(' - '));
+    check('workers heading: a note of only "⚠️" is printed', /מהעובדים:\n- .*⚠️/.test(buildBrief(items, [], T, false, [{ agent: 'routine-coa', text: '⚠️' }])));
+    const wc = buildBrief(items, ['wa-core'], T, true, [{ agent: 'routine-wa-core', text: 'בדיקה' }]) + buildBrief(items, ['wa-core'], T, false);
+    check('agent names: "wa-core" reads as the assistant, no English name in the update', !/wa-core|routine-/.test(wc) && agentName('wa-core') === agentName('routine-wa-assistant'), wc);
+  }
+
   // 25/10/2026: the guard for a dev request Michael never heard about
   {
     const { devStuck, devStuckText, DEV_STUCK_MS } = await import('./_build/wa-morning.mjs');
@@ -380,6 +464,25 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
   let j = await call({ dry: true });
   check('dry: the text, nothing sent', j.dry && !metas.length && /מלגזה, מחסן/.test(j.text) && /\u05d1\u05d5\u05d3\u05e7 \u05d4\u05ea\u05d5\u05e7\u05e3/.test(j.text) && !/old/.test(j.text) && !/\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4/.test(j.text) && /\u05d8\u05d9\u05d5\u05d8\u05d4 \u05de\u05d5\u05db\u05e0\u05d4/.test(j.text) && !/\u05d9\u05e9\u05df/.test(j.text), j);
   check('dry: the quiet agents (the log reaches back to 2020) are in the text', /\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05e9\u05e9\u05d5\u05ea\u05e7\u05d9\u05dd: /.test(j.text), j.text);
+  // 21/12/2026 (_msgpref.js): Michael turned the morning update off = only the expired items, alone; nothing expired = nothing
+  state.msg_prefs = JSON.stringify({ morning: { mode: 'off', until: null, dow: null, words: 'x', at: 'x' } });
+  { const jo = await call({ dry: true });
+    check('msg_prefs morning off: only the expired items, no workers\' notes, no agents', jo.dry && jo.pref === 'morning off' && /מלגזה/.test(jo.text) && !/\u05d8\u05d9\u05d5\u05d8\u05d4 \u05de\u05d5\u05db\u05e0\u05d4/.test(jo.text) && !/\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05e9\u05e9\u05d5\u05ea\u05e7\u05d9\u05dd/.test(jo.text), jo);
+    const sd = docs, se = equip, sl = state.agent_log; docs = [{ n: 'Far', e: '2099-01-01' }]; equip = [];
+    state.agent_log = JSON.stringify([{ agent: 'routine-validity', ok: false, at: new Date().toISOString() }]);
+    const jf = await call({ dry: true });
+    check('msg_prefs morning off: a failed agent still comes (security review 21/12/2026)', jf.dry && jf.pref === 'morning off' && /\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc/.test(jf.text), jf);
+    state.agent_log = '[]';
+    const jn = await call({ dry: true });
+    check('msg_prefs morning off and nothing urgent: nothing at all', jn.sent === false && /morning update off/.test(jn.reason || ''), jn);
+    state.weekend_held = JSON.stringify([{ at: new Date().toISOString(), q: 'n', kind: 'fault', text: 'תקלה שנשמרה בלילה', ref: null }]);
+    const jw = await call({ dry: true });
+    check('msg_prefs morning off: the list kept from the night still comes (a held fault is never stuck)', jw.dry && /תקלה שנשמרה בלילה/.test(jw.text), jw);
+    delete state.weekend_held;
+    docs = sd; equip = se; state.agent_log = sl; }
+  state.msg_prefs = JSON.stringify({ morning: { mode: 'off', until: '2020-01-01', dow: null, words: 'x', at: 'x' } });
+  check('msg_prefs: a setting whose until passed = the full update again', !(await call({ dry: true })).pref);
+  delete state.msg_prefs;
   j = await call({ force: true });
   check('force: sent to Michael only, the day marked, logged', j.sent && metas.length === 1 && metas[0].to === OWNER && metas[0].type === 'template' && j.via === 'template' && state[LAST_KEY] === ilDay(new Date()) && logs.some((l) => l.event_type === 'assistant' && l.payload.kind === 'morning' && l.payload.wamid === 'wamid.M'), { j, state, logs });
   let n = metas.length;

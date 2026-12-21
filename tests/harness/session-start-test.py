@@ -3,6 +3,10 @@
 the last METRICS row; never fails on a missing file or a tty stdin."""
 import json, os, subprocess, sys, tempfile
 from _common import hook, check, done
+# 19/12/2026: the runs that pass no HOME of their own inherited the real one, and in a cloud session
+# (CLAUDE_CODE_REMOTE=true) session-start.py wrote the temp repo's hooks into the real ~/.claude/settings.json.
+# Every hook of the live session then pointed at a deleted folder and all tools were refused.
+os.environ["HOME"] = tempfile.mkdtemp()
 # token_guard runs the real `claude plugin` commands in a cloud session: the tests must not (31/10/2026).
 os.environ.pop("CCR_AGENT_PROXY_ENABLED", None)
 os.environ.pop("SESSION_START_CLOUD", None)
