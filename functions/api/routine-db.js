@@ -1579,6 +1579,9 @@ export function linkPathBad(file) {
   return /[\t\r\n\f\v"'<>\x00-\x1f\\\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(dec) || /(^|\/)\.\.?(\/|$)/.test(dec) || /[ .](\/|$)/.test(dec);
 }
 export const equipFilePrefix = () => SITE.odFileUrl + 'Documents/' + OD_ROOT + EQUIP_FILE_DIR; // OD_ROOT is defined further down
+// An inspector's report number, in equip_add and expiry_set: digits/digits (186003/226; Magen 11305/254965, 17/12/2026)
+// or licence-year-serial with dashes (Moallem Engineers 20848-26-2398, 21/12/2026).
+export const REPORT_NUMBER_RE = /^(?:\d{3,8}\/\d{1,6}|\d{3,6}-\d{2}-\d{3,6})$/;
 export function equipAddRow(b, today, rand) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   // 27/10/2026 review: text fields only (an array ["2026-10-25"] passed String()).
@@ -1593,8 +1596,9 @@ export function equipAddRow(b, today, rand) {
   const top = String(Number(b.d.slice(0, 4)) + 6) + b.d.slice(4);
   if (!isDay(b.e) || b.e <= b.d || b.e > top) return { error: 'e: after d, at most 6 years' };
   // 17/12/2026 (the assistant's dev request): Magen Engineering numbers end in the inspector's 6-digit licence, 11305/254965
+  // 21/12/2026: Moallem Engineers number with dashes, licence-year-serial, 20848-26-2398 (REPORT_NUMBER_RE)
   const rn = String(b.report_number || '');
-  if (!/^\d{3,8}\/\d{1,6}$/.test(rn)) return { error: 'report_number: like 186003/226' };
+  if (!REPORT_NUMBER_RE.test(rn)) return { error: 'report_number: like 186003/226 or 20848-26-2398' };
   const file = String(b.file_url || '');
   // 27/10/2026 review: only a report filed in the equipment folders (the handler also checks the file is there).
   if (!file.startsWith(equipFilePrefix()) || !/\.pdf$/i.test(file) || file.length > 600 || /[\t\r\n\f\v"'<>\x00-\x1f]/.test(file) || /\/\.\.?\//.test(file) || linkPathBad(file)) return { error: 'file_url: a PDF under ' + equipFilePrefix() };
@@ -2084,7 +2088,7 @@ export function expiryPatch(b, row, today) {
   if (b.report_number !== undefined) {
     if (b.table !== 'equip_inspections') return { error: 'field not allowed: report_number' };
     const rn = String(b.report_number || '');
-    if (typeof b.report_number !== 'string' || !/^\d{3,8}\/\d{1,6}$/.test(rn)) return { error: 'report_number: like 186003/226' };
+    if (typeof b.report_number !== 'string' || !REPORT_NUMBER_RE.test(rn)) return { error: 'report_number: like 186003/226 or 20848-26-2398' };
     if (!doc) return { error: 'doc required for report_number' };
     // 28/10/2026 (review of Michael's chat): the old number moves to previous_report_number, or the row kept one two cycles old
     if (rn !== row.report_number) { patch.report_number = rn; if (row.report_number) patch.previous_report_number = row.report_number; said.push('\u05ea\u05e1\u05e7\u05d9\u05e8 ' + (row.report_number || '-') + ' -> ' + rn); }
