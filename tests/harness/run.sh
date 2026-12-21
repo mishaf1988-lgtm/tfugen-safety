@@ -82,6 +82,7 @@ cp ../../functions/_today.js _build/_today.mjs; sed -i -e "s#'\.\./_today\.js'#'
 cp ../../functions/_calclash.js _build/_calclash.mjs; sed -i -e "s#'\.\./_calclash\.js'#'./_calclash.mjs'#" _build/*.mjs  # calendar clashes (14/12/2026)
 cp ../../functions/_open.js _build/_open.mjs; sed -i -e "s#'\.\./_open\.js'#'./_open.mjs'#" -e "s#'\./_open\.js'#'./_open.mjs'#" _build/*.mjs; sed -i "s#'./_wa.js'#'./_wa.mjs'#" _build/_open.mjs  # Michael's two open lists (14/12/2026)
 cp ../../functions/_learncheck.js _build/_learncheck.mjs; sed -i -e "s#'\.\./_learncheck\.js'#'./_learncheck.mjs'#" -e "s#'\./_open\.js'#'./_open.mjs'#" _build/*.mjs  # "did I understand right?" once a week (14/12/2026)
+cp ../../functions/_mailwake.js _build/_mailwake.mjs; sed -i -e "s#'\.\./_mailwake\.js'#'./_mailwake.mjs'#" _build/*.mjs; sed -i -e "s#'./_shared.js'#'./_shared.mjs'#" -e "s#'./_cas.js'#'./_cas.mjs'#" -e "s#'./_wa.js'#'./_wa.mjs'#" _build/_mailwake.mjs  # wake the assistant on a mail from someone waited for (21/12/2026)
 cp ../../functions/_liveview.js _build/_liveview.mjs; sed -i -e "s#'./_shared.js'#'./_shared.mjs'#" -e "s#'./_onedrive.js'#'./_onedrive.mjs'#" _build/_liveview.mjs; sed -i "s#'../_liveview.js'#'./_liveview.mjs'#" _build/live-view.mjs _build/wa-morning.mjs  # live view of the assistant's browser (20/12/2026)
 cp ../../functions/_site.js _build/_site.mjs; cp ../../functions/_site.js _build/_site.js  # also for tests that copy _shared.js into _build themselves
 # /chat (24/10/2026): the page itself, at the root of functions/
