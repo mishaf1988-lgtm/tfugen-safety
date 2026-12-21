@@ -59,6 +59,9 @@ check('note: none when expiries are on', msgPrefCheckNote({}, MON, 1) === '');
 
 // ---- the ref and Michael's tap
 check('ref: from the reply line (last field only) and from prev', msgPrefRefOf('x | ref msgpref:ab12cd34 | 2026', null) === 'ab12cd34' && msgPrefRefOf('', { ref: 'msgpref:ab12cd34' }) === 'ab12cd34' && msgPrefRefOf('', { ref: 'dtrash:ab12cd34' }) === null);
+// pairs (lessons-gate, 02/11/2026): 3 lines that must match and 3 that must not
+check('ref pairs: match', ['שאלה | ref msgpref:ab12cd34 | 21/12/2026 18:00', 'x | ref msgpref:0000aaaa | y'].every((t) => !!msgPrefRefOf(t, null)) && msgPrefRefOf('', { ref: 'msgpref:zz99zz99' }) === 'zz99zz99');
+check('ref pairs: no match (a ref in the middle, a short key, another kind)', msgPrefRefOf('a | ref msgpref:ab12cd34 | b | ref dtrash:ab12cd34 | c', null) === null && msgPrefRefOf('x | ref msgpref:ab12 | y', null) === null && msgPrefRefOf('', { ref: 'msgpref:AB12CD34' }) === null);
 const store = {};
 const NOW = new Date().toISOString();
 store[MSG_PREF_ASK_KEY] = { value: JSON.stringify(Object.assign({ k: 'ab12cd34', at: NOW }, C({ topics: ['evening'], mode: 'off', until: '2027-01-31' }))) };
