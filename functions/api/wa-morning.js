@@ -19,6 +19,7 @@
 //   body {watch: true}  the watchdog for a stuck run, every 5 minutes (watchVerdict)
 // The same run writes calendar requests for upcoming expiries (calendarStep, below).
 import { meetPrepare } from '../_meet.js';
+import { MSG_PREF_KEY, prefsOf, prefAllows } from '../_msgpref.js';
 import { OPEN_KEY, openLists } from '../_open.js';
 import { CLAUDE_LOG_Q, logDay, logBriefLine } from '../_claudelog.js';
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, tmo, SITE, secretOk } from '../_shared.js';
@@ -31,6 +32,7 @@ import { eventBoard, remindTick } from './ctr-req.js';
 import { formProbe } from '../_formprobe.js';
 import { digital0801MailStep, inductionArrivalStep, equipAlert } from './talk.js';
 import { incArrivalStep } from '../_incarrive.js';
+import { mailWakeStep } from '../_mailwake.js';
 import { draftLateStep, draftTrashCheckStep } from '../_draftlate.js';
 import { liveScrub } from '../_liveview.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
@@ -660,9 +662,11 @@ const skip = () => Promise.resolve(null);
 export async function watch(env, now, partIn) {
   const part = watchPart(partIn);
   // part 1: the promises (the list is read and parsed several times) and the "no answer" alert
+  const prefs = part === 3 ? {} : prefsOf(await stateGet(env, MSG_PREF_KEY).catch(() => null)); // 21/12/2026 _msgpref.js; failed read = none
+  const remindOn = prefAllows(prefs, 'reminder', ilDay(now), ilDow(now));
   if (inPart(part, 1)) {
     try {
-      await promiseCas(env, (cur) => eveningAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString()));
+      await promiseCas(env, (cur) => eveningAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString(), prefs));
     } catch (e) { /* no list tonight; the next tick tries again within the hour */ }
     try {
       await promiseCas(env, (cur) => isoWeekAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString()));
@@ -672,8 +676,8 @@ export async function watch(env, now, partIn) {
   // the deck on the meeting day, the deferred mail of a digital form 08.01; 3 = the monthly steps, works, the form check, staging
   const oc = await (inPart(part, 2) ? ocrAuto(env, now) : skip()).catch(() => null);
   const pc = await (inPart(part, 1) ? promiseCheck(env, now) : skip()).catch(() => null);
-  const pr = await (inPart(part, 1) ? promiseRemind(env, now) : skip()).catch(() => null);
-  const dv = await (inPart(part, 2) ? devRemind(env, now) : skip()).catch(() => null);
+  const pr = await (inPart(part, 1) && remindOn ? promiseRemind(env, now) : skip()).catch(() => null);
+  const dv = await (inPart(part, 2) && remindOn ? devRemind(env, now) : skip()).catch(() => null);
   const dk = await (inPart(part, 2) ? deckWatch(env, now) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   const im = await (inPart(part, 3) ? invMonthStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
   const um = await (inPart(part, 3) ? usageStep(env, now) : skip()).catch((e) => ({ ok: false, error: String(e.message || e).slice(0, 120) }));
@@ -689,6 +693,9 @@ export async function watch(env, now, partIn) {
   const ia = await (inPart(part, 2) ? inductionArrivalStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   // 13/12/2026 (Michael: "do it: an alert for a new incident only"): a new row in inc = one WhatsApp (functions/_incarrive.js)
   const ni = await (inPart(part, 2) ? incArrivalStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 21/12/2026 (Michael: "do it: a watch that wakes when a mail arrives"): a new file from flow 1 while something waits for
+  // another (a contractor link, waiting for another, a quote) wakes the assistant now to check it (functions/_mailwake.js)
+  const mw = await (inPart(part, 2) && odConfigured(env) ? mailWakeStep(env, now.getTime(), { token: async (e) => (await accessToken(e)).token }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: build it with tests"): a draft request flow 3 did not report
   // in 15 minutes = one WhatsApp, and one more when the report arrives; quiet at night and on the weekend (functions/_draftlate.js)
   const dl = await (inPart(part, 3) ? draftLateStep(env, now.getTime(), { alert: equipAlert }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
@@ -702,7 +709,7 @@ export async function watch(env, now, partIn) {
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: an outside guard as a backup"): part 1 stamps that the
   // watch ran, so /api/watch-health (and the tapugan-clock Worker outside the server) can tell when pg_cron stopped calling it.
   if (inPart(part, 1)) await stateSet(env, WATCH_RAN_KEY, now.toISOString()).catch(() => null);
-  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {});
+  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, mw ? { mailWake: mw } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {});
 }
 async function watchReply(env, now) {
   const rows = await sb(env, 'notifications_log?select=ts,payload&event_type=eq.owner_in&order=ts.desc&limit=1').catch(() => []);
@@ -982,10 +989,23 @@ export async function run(env, now, body) {
   const open = await ownerWindowOpen(env, sbFrom(env), now.getTime());
   // 06/11/2026 (weekend quiet, _wa.js weekendHold): what was kept on Friday and Saturday comes with this update
   const wk = await weekendStep(env);
-  const brief = buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog);
+  // 21/12/2026 (_msgpref.js, Michael's own settings): expiries quiet today = only an item that expired (today included) stays;
+  // the morning update off = the urgent form only (expired items, disqualified equipment, a note that contradicts the
+  // database, a failed agent) and the list kept from the night and the weekend, so a held fault or work permit is never
+  // stuck (security review 21/12/2026). Nothing of these = nothing at all.
+  const prefs = prefsOf(await stateGet(env, MSG_PREF_KEY).catch(() => null));
+  const expired = (x) => x && x.e && String(x.e) <= g.today;
+  if (!prefAllows(prefs, 'expiry', g.today, ilDow(now))) g.items = (g.items || []).filter(expired);
+  const morningOff = !body.force && !prefAllows(prefs, 'morning', g.today, ilDow(now));
+  if (morningOff) {
+    g.items = (g.items || []).filter(expired);
+    if (!g.items.length && !(g.disq || []).length && !(g.contra || []).length && !(g.failed || []).length && !wk.total) return { ok: true, sent: false, reason: 'msg_prefs: morning update off, nothing urgent', cal, meet };
+  }
+  const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, true, [], g.disq, g.contra, [], [], [], null)
+    : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog);
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
-  if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total };
+  if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };
   if (!body.force && (await stateGet(env, LAST_KEY).catch(() => null)) === g.today) return { ok: true, sent: false, reason: 'already sent today', cal, meet };
   if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return { ok: false, error: 'whatsapp not configured' };
   const to = await ownerWa(env, sbFrom(env));

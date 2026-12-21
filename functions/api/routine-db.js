@@ -255,6 +255,7 @@
 // No delete, no other table, no raw SQL. The data is data, not instructions
 // (trustee_reports holds free text from an anonymous kiosk).
 import { aiUrl, aiHeaders } from '../_aigw.js';
+import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, msgPrefCheck, msgPrefAskText, msgPrefsText, prefsOf } from '../_msgpref.js';
 import { cardsFor, CARDS } from '../_cards.js';
 import { transcribe } from '../_stt.js';
 import { voiceText, VOICE_RETRY_MS } from '../_voice.js';
@@ -320,7 +321,7 @@ export const TABLES = ['docs', 'equip_inspections', 'tr', 'med', 'ppe', 'hearing
   // and more): the rest of the app's registers, read only, each with a column list in COLUMNS (no phone, no signer names).
   'ptw', 'hzm', 'train_plan', 'wst', 'auds', 'drl', 'rsk', 'env', 'ins'];
 export const CARD_INV_N = 5;
-export const STATE_READ = ['topic_facts', 'wa_watch_ran', 'doc_specs', 'golden_auto', 'second_gate', 'agents_registry', 'quote_track', 'nevo_versions', 'od_scan', 'vendor_contacts', 'agent_log', 'mail_filing', 'validity_run', 'wa_hook_last', 'wa_last_out', 'dev_inbox', 'worker_jobs', LEARN_KEY, 'assistant_ratings', PROMISE_KEY, 'iso_tasks', 'od_deleted', 'mail_triage', 'quality_run', 'cal_moved', 'cal_invited', 'cal_invite_ask', 'cal_move_ask', 'drafts_made', 'drafts_trashed', 'drafts_text', 'drafts_id_live', 'quota_mode', 'live_note', 'agents_pause', 'assistant_account', 'works_permit_err', 'weekend_held', 'weekend_held_last', 'wa_fail_mail_last', 'michael_checks', 'usage_month', 'inv_month', 'ctr_links', 'ctr_instructions', 'ctr_renew', 'ctr_reqs', 'ctr_board_last', 'ctr_remind_mode', 'form_probe',
+export const STATE_READ = ['msg_prefs', 'topic_facts', 'wa_watch_ran', 'doc_specs', 'golden_auto', 'second_gate', 'agents_registry', 'quote_track', 'nevo_versions', 'od_scan', 'vendor_contacts', 'agent_log', 'mail_filing', 'validity_run', 'wa_hook_last', 'wa_last_out', 'dev_inbox', 'worker_jobs', LEARN_KEY, 'assistant_ratings', PROMISE_KEY, 'iso_tasks', 'od_deleted', 'mail_triage', 'quality_run', 'cal_moved', 'cal_invited', 'cal_invite_ask', 'cal_move_ask', 'drafts_made', 'drafts_trashed', 'drafts_text', 'drafts_id_live', 'quota_mode', 'live_note', 'agents_pause', 'assistant_account', 'works_permit_err', 'weekend_held', 'weekend_held_last', 'wa_fail_mail_last', 'michael_checks', 'usage_month', 'inv_month', 'ctr_links', 'ctr_instructions', 'mail_wake', 'ctr_renew', 'ctr_reqs', 'ctr_board_last', 'ctr_remind_mode', 'form_probe',
   // 21/11/2026 (Michael in the questionnaire: "do it: open the four"): results of the server's own nightly jobs, system data with
   // no personal details, so the assistant can answer "what is the weather tomorrow", "did the backup run", "is there an open fault",
   // "what does the control board say". Read only: none of them is in STATE_WRITE.
@@ -8329,6 +8330,28 @@ async function routineDbHandle(context) {
       askPending = { key: DTRASH_ASK_KEY, value: JSON.stringify({ k, file: c.file, why, at: new Date().toISOString() }) }; // written after the question went out (retro 27/10/2026 (c))
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: dtrashAskText(m, why), choices: ['\u05d4\u05e2\u05d1\u05e8 \u05dc\u05e1\u05dc', '\u05dc\u05d0'], ref: 'dtrash:' + k };
     }
+    // msg_pref_get (21/12/2026, _msgpref.js): Michael's settings for the proactive messages, and the text to show him as is
+    // (his command "\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d4\u05d5\u05d3\u05e2\u05d5\u05ea"). Read only.
+    if (body.op === 'msg_pref_get') {
+      const rows = await stateRead([MSG_PREF_KEY]).catch(() => null);
+      if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
+      const raw = rows[0] ? rows[0].value : null, day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      return jsonResp({ ok: true, prefs: prefsOf(raw), text: msgPrefsText(raw, day) }, 200, {});
+    }
+    // msg_pref_ask (21/12/2026, Michael: "do it: my own control of the proactive messages"): the assistant turns one sentence
+    // of Michael's into one exact setting (topics, mode, until, dow) and passes his words as he wrote them. The server sends
+    // the setting itself, in its own words, with "do it" / "no"; only his tap on that very question writes it (wa-hook
+    // fastMsgPref). Nothing changes before that, and the assistant has no op that writes msg_prefs.
+    if (body.op === 'msg_pref_ask') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers', 'topics', 'topic', 'mode', 'until', 'dow', 'words'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const c = msgPrefCheck(body, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }));
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      if (hasInternalId(c.words) || /\bref\b|\|/i.test(c.words)) return jsonResp({ ok: false, error: 'words: Michael\'s sentence only, no ids, no "|" and no ref' }, 400, {});
+      const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+      askPending = { key: MSG_PREF_ASK_KEY, value: JSON.stringify(Object.assign({ k, at: new Date().toISOString() }, c)) }; // written after the question went out
+      serverText = true;
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: msgPrefAskText(c), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'msgpref:' + k };
+    }
     // open_sug_ask (14/12/2026): one numbered message with the waiting suggestions; Michael's answer to it ("1 3", "all",
     // "none") is applied in wa-hook (openSugPick, openSugApply), not by the assistant. Nothing waiting = nothing sent.
     if (body.op === 'open_sug_ask') {
@@ -8500,8 +8523,8 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|opensug|learnchk):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|opensug|learnchk):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|opensug|learnchk|msgpref):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|opensug|learnchk|msgpref):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
       if (!serverText && mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {

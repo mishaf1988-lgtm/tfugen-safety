@@ -464,6 +464,25 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
   let j = await call({ dry: true });
   check('dry: the text, nothing sent', j.dry && !metas.length && /מלגזה, מחסן/.test(j.text) && /\u05d1\u05d5\u05d3\u05e7 \u05d4\u05ea\u05d5\u05e7\u05e3/.test(j.text) && !/old/.test(j.text) && !/\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4/.test(j.text) && /\u05d8\u05d9\u05d5\u05d8\u05d4 \u05de\u05d5\u05db\u05e0\u05d4/.test(j.text) && !/\u05d9\u05e9\u05df/.test(j.text), j);
   check('dry: the quiet agents (the log reaches back to 2020) are in the text', /\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05e9\u05e9\u05d5\u05ea\u05e7\u05d9\u05dd: /.test(j.text), j.text);
+  // 21/12/2026 (_msgpref.js): Michael turned the morning update off = only the expired items, alone; nothing expired = nothing
+  state.msg_prefs = JSON.stringify({ morning: { mode: 'off', until: null, dow: null, words: 'x', at: 'x' } });
+  { const jo = await call({ dry: true });
+    check('msg_prefs morning off: only the expired items, no workers\' notes, no agents', jo.dry && jo.pref === 'morning off' && /מלגזה/.test(jo.text) && !/\u05d8\u05d9\u05d5\u05d8\u05d4 \u05de\u05d5\u05db\u05e0\u05d4/.test(jo.text) && !/\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05e9\u05e9\u05d5\u05ea\u05e7\u05d9\u05dd/.test(jo.text), jo);
+    const sd = docs, se = equip, sl = state.agent_log; docs = [{ n: 'Far', e: '2099-01-01' }]; equip = [];
+    state.agent_log = JSON.stringify([{ agent: 'routine-validity', ok: false, at: new Date().toISOString() }]);
+    const jf = await call({ dry: true });
+    check('msg_prefs morning off: a failed agent still comes (security review 21/12/2026)', jf.dry && jf.pref === 'morning off' && /\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc/.test(jf.text), jf);
+    state.agent_log = '[]';
+    const jn = await call({ dry: true });
+    check('msg_prefs morning off and nothing urgent: nothing at all', jn.sent === false && /morning update off/.test(jn.reason || ''), jn);
+    state.weekend_held = JSON.stringify([{ at: new Date().toISOString(), q: 'n', kind: 'fault', text: 'תקלה שנשמרה בלילה', ref: null }]);
+    const jw = await call({ dry: true });
+    check('msg_prefs morning off: the list kept from the night still comes (a held fault is never stuck)', jw.dry && /תקלה שנשמרה בלילה/.test(jw.text), jw);
+    delete state.weekend_held;
+    docs = sd; equip = se; state.agent_log = sl; }
+  state.msg_prefs = JSON.stringify({ morning: { mode: 'off', until: '2020-01-01', dow: null, words: 'x', at: 'x' } });
+  check('msg_prefs: a setting whose until passed = the full update again', !(await call({ dry: true })).pref);
+  delete state.msg_prefs;
   j = await call({ force: true });
   check('force: sent to Michael only, the day marked, logged', j.sent && metas.length === 1 && metas[0].to === OWNER && metas[0].type === 'template' && j.via === 'template' && state[LAST_KEY] === ilDay(new Date()) && logs.some((l) => l.event_type === 'assistant' && l.payload.kind === 'morning' && l.payload.wamid === 'wamid.M'), { j, state, logs });
   let n = metas.length;
