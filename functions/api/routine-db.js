@@ -284,7 +284,7 @@ import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, tal
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc } from './ctr-req.js';
 import { ctrExtend, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
-import { CTR_STATE, statePatch } from '../_ctr.js';
+import { CTR_STATE, CTR_DIR, statePatch, stateList, ctrRefilePlan, swapPrefix } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
 import { GEMINI_ASK_DAILY, GEMINI_ASK_EVENT, geminiAskCheck, geminiGate, geminiMedical, geminiNameHit, geminiAskPrompt, geminiAskParse, geminiAskCall } from '../_geminiask.js';
 export const TTS_GEMINI = 'gemini', TTS_GEMINI_FILE = 'hakraa-ivrit.wav', TTS_FMTS = ['audio/mpeg', 'audio/ogg', 'audio/mp3'];
@@ -1579,6 +1579,9 @@ export function linkPathBad(file) {
   return /[\t\r\n\f\v"'<>\x00-\x1f\\\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(dec) || /(^|\/)\.\.?(\/|$)/.test(dec) || /[ .](\/|$)/.test(dec);
 }
 export const equipFilePrefix = () => SITE.odFileUrl + 'Documents/' + OD_ROOT + EQUIP_FILE_DIR; // OD_ROOT is defined further down
+// An inspector's report number, in equip_add and expiry_set: digits/digits (186003/226; Magen 11305/254965, 17/12/2026)
+// or licence-year-serial with dashes (Moallem Engineers 20848-26-2398, 21/12/2026).
+export const REPORT_NUMBER_RE = /^(?:\d{3,8}\/\d{1,6}|\d{3,6}-\d{2}-\d{3,6})$/;
 export function equipAddRow(b, today, rand) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   // 27/10/2026 review: text fields only (an array ["2026-10-25"] passed String()).
@@ -1593,8 +1596,9 @@ export function equipAddRow(b, today, rand) {
   const top = String(Number(b.d.slice(0, 4)) + 6) + b.d.slice(4);
   if (!isDay(b.e) || b.e <= b.d || b.e > top) return { error: 'e: after d, at most 6 years' };
   // 17/12/2026 (the assistant's dev request): Magen Engineering numbers end in the inspector's 6-digit licence, 11305/254965
+  // 21/12/2026: Moallem Engineers number with dashes, licence-year-serial, 20848-26-2398 (REPORT_NUMBER_RE)
   const rn = String(b.report_number || '');
-  if (!/^\d{3,8}\/\d{1,6}$/.test(rn)) return { error: 'report_number: like 186003/226' };
+  if (!REPORT_NUMBER_RE.test(rn)) return { error: 'report_number: like 186003/226 or 20848-26-2398' };
   const file = String(b.file_url || '');
   // 27/10/2026 review: only a report filed in the equipment folders (the handler also checks the file is there).
   if (!file.startsWith(equipFilePrefix()) || !/\.pdf$/i.test(file) || file.length > 600 || /[\t\r\n\f\v"'<>\x00-\x1f]/.test(file) || /\/\.\.?\//.test(file) || linkPathBad(file)) return { error: 'file_url: a PDF under ' + equipFilePrefix() };
@@ -2084,7 +2088,7 @@ export function expiryPatch(b, row, today) {
   if (b.report_number !== undefined) {
     if (b.table !== 'equip_inspections') return { error: 'field not allowed: report_number' };
     const rn = String(b.report_number || '');
-    if (typeof b.report_number !== 'string' || !/^\d{3,8}\/\d{1,6}$/.test(rn)) return { error: 'report_number: like 186003/226' };
+    if (typeof b.report_number !== 'string' || !REPORT_NUMBER_RE.test(rn)) return { error: 'report_number: like 186003/226 or 20848-26-2398' };
     if (!doc) return { error: 'doc required for report_number' };
     // 28/10/2026 (review of Michael's chat): the old number moves to previous_report_number, or the row kept one two cycles old
     if (rn !== row.report_number) { patch.report_number = rn; if (row.report_number) patch.previous_report_number = row.report_number; said.push('\u05ea\u05e1\u05e7\u05d9\u05e8 ' + (row.report_number || '-') + ' -> ' + rn); }
@@ -6649,6 +6653,143 @@ async function routineDbHandle(context) {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'de', 'te'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const r = await ctrExtend(env, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
       return jsonResp(r, 200, {});
+    }
+    // 20/12/2026 (Michael in the questionnaire: "\u05d1\u05e6\u05e2: \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4 \u05d4\u05d7\u05d3\u05e9\u05d4 (\u05de\u05d5\u05de\u05dc\u05e5)"; DECISIONS "\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc"): the folder of
+    // one contractor of an event, filed under "<work of contractors> <year>", moves whole into the event's folder (made when
+    // missing, inside the contractors' folder only). Graph conflict fail: nothing is replaced or deleted; a company folder of
+    // that name already in the event folder = refused. Then every link to its files is pointed at the new place: ctr_links
+    // (folder, summary, form), the workers' rows of its talk (doc_url, the height photos) and the registry row (file_url).
+    // dry: true = the plan only, nothing moves.
+    if (body.op === 'ctr_refile') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'dry'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const rid = String(body.id || '');
+      if (!/^c[0-9a-z]{6,16}$/.test(rid)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      if (String(body.why || '').trim().length < 5) return jsonResp({ ok: false, error: 'why required' }, 400, {});
+      const sr = await fetch(url + '/rest/v1/server_state?select=value&key=eq.' + CTR_STATE, { headers: h, signal: tmo(SB_MS) });
+      if (!sr.ok) return jsonResp({ ok: false, error: 'state ' + sr.status }, 200, {});
+      const all = stateList(((await sr.json().catch(() => [])) || [])[0]?.value);
+      const entry = all.find((x) => x.id === rid);
+      const plan = ctrRefilePlan(entry);
+      if (plan.error) return jsonResp({ ok: false, error: plan.error }, 200, {});
+      if (plan.done) return jsonResp({ ok: true, id: rid, moved: false, already: true, folder: plan.folder }, 200, {});
+      // security review 20/12/2026: the folder is per company and year, so another request of the same company (a regular job)
+      // may share it; moving it would carry that one's files and leave its links broken. Refused; Michael decides.
+      const shared = all.filter((x) => x.id !== rid && x.folder === plan.from).map((x) => x.id);
+      if (shared.length) return jsonResp({ ok: false, error: 'folder shared with another request', shared }, 200, {});
+      const at = await accessToken(env);
+      const gh = { Authorization: 'Bearer ' + at.token, 'Content-Type': 'application/json' };
+      const G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
+      const enc = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      const src = await fetch(G + enc(plan.from) + '?select=id,folder,webUrl', { headers: gh, signal: tmo(GRAPH_MS) });
+      const taken = await fetch(G + enc(plan.folder) + '?select=id,folder,webUrl', { headers: gh, signal: tmo(GRAPH_MS) });
+      // security review 20/12/2026: moved before, but the links were not written (a failed state write): gone from the year,
+      // there in the event folder = only the links are pointed again; the old address is the new one with the year folder.
+      let oldU = '', newU = '', moved = false, mergeOut = null;
+      if (src.status === 404 && taken.ok && (await taken.clone().json().catch(() => ({}))).folder) {
+        newU = String((await taken.json()).webUrl || '');
+        const tail = '/' + encodeURIComponent(plan.dirName) + '/' + encodeURIComponent(plan.name);
+        if (!newU.endsWith(tail)) return jsonResp({ ok: false, error: 'source 404, the event folder address is not as expected' }, 200, {});
+        oldU = newU.slice(0, -tail.length) + '/' + encodeURIComponent(plan.from.split('/').slice(-2)[0]) + '/' + encodeURIComponent(plan.name);
+        if (body.dry === true) return jsonResp({ ok: true, dry: true, id: rid, from: plan.from, to: plan.folder, relink: true }, 200, {});
+      } else {
+        if (!src.ok) return jsonResp({ ok: false, error: 'source ' + src.status }, 200, {});
+        const sj = await src.json();
+        if (!sj.folder) return jsonResp({ ok: false, error: 'source is not a folder' }, 200, {});
+        // 20/12/2026: the company folder may already be in the event folder (a worker who signed after the filing changed, or a
+        // folder made by hand): then its items move one by one into it (conflict fail, a sub-folder of the same name one level
+        // down); a name in both = not moved, named in clash. The year folder is left, empty when all moved (nothing deleted).
+        const tj = taken.ok ? await taken.json().catch(() => ({})) : null;
+        if (taken.status !== 404 && !(tj && tj.folder)) return jsonResp({ ok: false, error: taken.ok ? 'name taken in the event folder' : 'name check ' + taken.status }, 200, {});
+        if (body.dry === true && !tj) return jsonResp({ ok: true, dry: true, id: rid, from: plan.from, to: plan.folder, files: sj.folder.childCount, merge: false }, 200, {});
+        if (tj) {
+          const I = 'https://graph.microsoft.com/v1.0/me/drive/items/';
+          // every page (security review 20/12/2026: past 200 items a part would stay behind while its links moved); more than 10 pages = refused
+          const kids = async (id) => {
+            let next = I + encodeURIComponent(id) + '/children?$select=id,name,folder,size,file&$top=200', all = [];
+            for (let pg = 0; next; pg++) {
+              if (pg >= 10 || !next.startsWith('https://graph.microsoft.com/')) throw new Error('list too long');
+              const r = await fetch(next, { headers: gh, signal: tmo(GRAPH_MS) });
+              if (!r.ok) throw new Error('list ' + r.status);
+              const j = await r.json(); all = all.concat(j.value || []); next = j['@odata.nextLink'] || null;
+            }
+            return all;
+          };
+          const put = (item, to) => fetch(I + encodeURIComponent(item.id) + '?@microsoft.graph.conflictBehavior=fail', { method: 'PATCH', headers: gh, body: JSON.stringify({ parentReference: { id: to } }), signal: tmo(GRAPH_MS) });
+          const clash = [], movedN = { n: 0 }, copiedN = { n: 0 };
+          // first a pass that only looks (go false): a name in both stops it before anything moves
+          const mergeInto = async (fromId, toId, depth, at, go) => {
+            const have = new Map((await kids(toId)).map((x) => [x.name, x]));
+            for (const it of await kids(fromId)) {
+              const there = have.get(it.name);
+              if (there && it.folder && there.folder && depth < 1) { await mergeInto(it.id, there.id, depth + 1, at + it.name + '/', go); continue; }
+              // 20/12/2026: a file the main chat already copied there by hand (same name, same size) stays where it is; the links
+              // point at the copy. Size only, no content compare: a same-size different file is not expected in a contractor folder.
+              const hA = it.file && it.file.hashes && it.file.hashes.quickXorHash, hB = there && there.file && there.file.hashes && there.file.hashes.quickXorHash;
+              // security review 20/12/2026: the content hash too when OneDrive gives both (a same-size other file = a clash)
+              if (there && it.file && there.file && Number(it.size) === Number(there.size) && Number(it.size) > 0 && (!hA || !hB || hA === hB)) { if (go) copiedN.n++; continue; }
+              if (there) { clash.push(at + it.name); continue; }
+              if (!go) continue;
+              const r = await put(it, toId);
+              if (r.ok) movedN.n++; else clash.push(at + it.name + ' (' + r.status + ')');
+            }
+          };
+          try {
+            await mergeInto(sj.id, tj.id, 0, '', false);
+            if (clash.length) return jsonResp({ ok: false, error: 'names in both folders, nothing moved', clash: clash.slice(0, 20), dry: body.dry === true || undefined }, 200, {});
+            if (body.dry === true) return jsonResp({ ok: true, dry: true, id: rid, from: plan.from, to: plan.folder, files: sj.folder.childCount, merge: true }, 200, {});
+            await mergeInto(sj.id, tj.id, 0, '', true);
+          } catch (x) { return jsonResp({ ok: false, error: String((x && x.message) || x).slice(0, 120), moved_files: movedN.n }, 200, {}); }
+          if (clash.length) return jsonResp({ ok: false, error: 'some items did not move', clash: clash.slice(0, 20), moved_files: movedN.n }, 200, {});
+          oldU = String(sj.webUrl || ''); newU = String(tj.webUrl || ''); moved = true; mergeOut = { moved_files: movedN.n, already_there: copiedN.n };
+        } else {
+          let dst = await fetch(G + enc(plan.toDir) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) });
+          if (dst.status === 404) {
+            const par = await fetch(G + enc(CTR_DIR) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) });
+            if (!par.ok) return jsonResp({ ok: false, error: 'contractors folder ' + par.status }, 200, {});
+            const mk = await fetch('https://graph.microsoft.com/v1.0/me/drive/items/' + encodeURIComponent((await par.json()).id) + '/children', {
+              method: 'POST', headers: gh, body: JSON.stringify({ name: plan.dirName, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }), signal: tmo(GRAPH_MS) });
+            dst = mk.status === 409 ? await fetch(G + enc(plan.toDir) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) }) : mk;
+          }
+          if (!dst.ok) return jsonResp({ ok: false, error: 'event folder ' + dst.status }, 200, {});
+          const dj = await dst.json();
+          if (!dj.folder) return jsonResp({ ok: false, error: 'event folder is not a folder' }, 200, {});
+          const mv = await fetch('https://graph.microsoft.com/v1.0/me/drive/items/' + encodeURIComponent(sj.id) + '?@microsoft.graph.conflictBehavior=fail', {
+            method: 'PATCH', headers: gh, body: JSON.stringify({ parentReference: { id: dj.id } }), signal: tmo(GRAPH_MS) });
+          const mj = await mv.json().catch(() => ({}));
+          if (!mv.ok) return jsonResp({ ok: false, error: 'move ' + mv.status }, 200, {});
+          // the links: the old folder's address + the rest becomes the new one's (both from Graph, never built by hand)
+          oldU = String(sj.webUrl || ''); newU = String(mj.webUrl || ''); moved = true;
+        }
+      }
+      const out = Object.assign({ ok: true, id: rid, moved, relinked: !moved, from: plan.from, to: plan.folder, state: false, reads: 0, reg: null }, mergeOut || {});
+      const sw = (v) => swapPrefix(v, oldU, newU);
+      const w = await stateCas(url, h, CTR_STATE, (cur) => {
+        const e = stateList(cur).find((x) => x.id === rid);
+        const p = e ? statePatch(cur, rid, { folder: plan.folder, summary: sw(e.summary), form: sw(e.form), refiled_at: new Date().toISOString() }) : { error: 'missing' };
+        return p.error ? { write: false } : { value: JSON.stringify(p.list) };
+      }, () => tmo(SB_MS)).catch(() => null);
+      out.state = !!(w && w.written);
+      if (oldU && newU) {
+        const rr = await fetch(url + '/rest/v1/toolbox_reads?talk_id=eq.' + encodeURIComponent('ctr-' + rid) + '&select=id,doc_url,equip', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+        for (const r of (rr && rr.ok ? await rr.json().catch(() => []) : [])) {
+          const patch = {};
+          if (sw(r.doc_url) !== r.doc_url) patch.doc_url = sw(r.doc_url);
+          if (r.equip && Array.isArray(r.equip.files) && r.equip.files.some((f) => sw(f) !== f)) patch.equip = Object.assign({}, r.equip, { files: r.equip.files.map(sw) });
+          if (!Object.keys(patch).length) continue;
+          const pr = await fetch(url + '/rest/v1/toolbox_reads?id=eq.' + encodeURIComponent(r.id), { method: 'PATCH', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), body: JSON.stringify(patch), signal: tmo(SB_MS) }).catch(() => null);
+          if (pr && pr.ok) out.reads++;
+        }
+        if (entry.reg && /^[a-z0-9-]{2,40}$/.test(String(entry.reg))) {
+          const cr = await fetch(url + '/rest/v1/ctr?id=eq.' + encodeURIComponent(entry.reg) + '&select=id,file_url', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+          const row = cr && cr.ok ? ((await cr.json().catch(() => [])) || [])[0] : null;
+          if (row && sw(row.file_url) !== row.file_url) {
+            const pr = await fetch(url + '/rest/v1/ctr?id=eq.' + encodeURIComponent(row.id), { method: 'PATCH', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), body: JSON.stringify({ file_url: sw(row.file_url) }), signal: tmo(SB_MS) }).catch(() => null);
+            out.reg = !!(pr && pr.ok);
+          }
+        }
+      }
+      return jsonResp(out, 200, {});
     }
     if (body.op === 'ctr_close') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

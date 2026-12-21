@@ -700,6 +700,8 @@ const callIn = async (body) => {
     const dels = [...src.matchAll(/method:\s*'DELETE'/g)].map((m) => (owner(m.index) || {}).op);
     check('one DELETE, in od_dedupe only, of a OneDrive item (to the recycle bin); never a table row', dels.join() === 'od_dedupe' && /graph\.microsoft\.com\/v1\.0\/me\/drive\/items\/' \+ encodeURIComponent\(item\.id\), \{ method: 'DELETE'/.test(src), dels);
     // 27/10/2026: od_archive and od_expire share one handler (the PATCH reads as od_expire, the second name on its line).
+    // 20/12/2026: ctr_refile, four PATCHes: the folder's parent in OneDrive (a move, conflict fail), each item when the folder is already there (merge), and the links to its files in
+    // toolbox_reads and in the ctr row (Michael: "בצע: להעביר לתיקייה החדשה"); ctr-link-test.mjs
     // 15/11/2026: ctr_revoke, link_v + 1 on one contractor talk (security review: close a leaked new-worker link); ctr-link-test.mjs
     // 13/11/2026: invoice_set, an update of the given fields of one ledger row (Michael: "do it: an invoice ledger"); invoice-ledger-test.mjs
     // 29/11/2026: talk_publish, one annual / quality draft to published with Michael's trainer signature, only on his own ask
@@ -707,7 +709,7 @@ const callIn = async (body) => {
     // 11/12/2026: task_edit, the owner, the day or the text of one task that is not closed (Michael: "בצע: הקטנים קודם")
     // 14/12/2026: incPDoneWrite (before the ops, so its owner is ''), inc.p of one accident, only the action of a closed
     // investigation hazard marked done, guarded by p as read (inc_action_done and wa-hook fastTourClose)
-    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p), and tour_sev_set (15/12/2026: severity and notes of one OPEN tour finding, after Michael asked)', dels.length === 1 && patches.length === 17 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,tour_sev_set,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
+    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p), and tour_sev_set (15/12/2026: severity and notes of one OPEN tour finding, after Michael asked)', dels.length === 1 && patches.length === 21 && own === 'ctr_refile,ctr_refile,ctr_refile,ctr_refile,ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,tour_sev_set,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
   }
 
   console.log('\n4b. agent_report: append-only run log');
@@ -1552,6 +1554,8 @@ const callIn = async (body) => {
       check('report_number already on another row: refused, nothing written', !dup.json.ok && /already on q2/.test(dup.json.error) && rows.equip_inspections[0].report_number === '185998/226', dup.json);
       const m6 = await call({ ...rq, doc: 'r.pdf', report_number: '11305/254965' });
       check('report_number with 6 digits after the slash (Magen Engineering, 17/12/2026): written', m6.json.ok && rows.equip_inspections[0].report_number === '11305/254965' && rows.equip_inspections[0].previous_report_number === '185998/226', m6.json);
+      const m7 = await call({ ...rq, doc: 'r.pdf', report_number: '20848-26-2398' });
+      check('report_number with dashes (Moallem Engineers, 21/12/2026): written in expiry_set too', m7.json.ok && rows.equip_inspections[0].report_number === '20848-26-2398' && rows.equip_inspections[0].previous_report_number === '11305/254965', m7.json);
       rows.equip_inspections.pop();
     }
     { // 27/10/2026 (Michael: "do 1 and 2"): every report field equip_add writes, expiry_set can update on an existing row.
@@ -3085,8 +3089,8 @@ const callIn = async (body) => {
       [{ doc: '' }, { d: ['2026-10-25'] }, { file_url: FILE_URL_PREFIX + 'Documents/other/x.pdf' }, { file_url: equipFilePrefix() + 'a/../../x.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e/%2E%2E/x.pdf' }, { file_url: equipFilePrefix() + 'a/%zz.pdf' }, { file_url: equipFilePrefix() + 'a/%0a.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e%20/x.pdf' }, { file_url: equipFilePrefix() + 'a/x%E2%80%AE.pdf' }, { file_url: equipFilePrefix() + 'a./x.pdf' }, { file_url: equipFilePrefix() + 'a/x.docx' }, { d: '2026-11-01' }, { e: '2026-10-01' }, { e: '2033-01-01' }, { report_number: '186003' }, { file_url: 'https://evil.example/x.pdf' }, { code: 'chain' }, { n: 'x' }].every((o) => !!equipAddRow({ ...A, ...o }, T, 'abcdef123456').error)
       && !equipAddRow(A, T, 'abcdef123456').error && (await goG({ ...A, s: 'x' })).status === 400 && (await goG({ ...A, id: 'mine' })).status === 400 && rows.equip_inspections.length === 2);
     { // report_number pairs (17/12/2026): real numbers from the register pass, the rest is refused
-      const ok = ['11305/254965', '186003/226', '184583/228'], bad = ['11305/2549650', '11305-254965', '11305/254965 '];
-      check('equip_add report_number pairs: 3 real numbers pass, 3 bad refused', ok.every((rn) => !equipAddRow({ ...A, report_number: rn }, T, 'abcdef123456').error) && bad.every((rn) => /report_number/.test(equipAddRow({ ...A, report_number: rn }, T, 'abcdef123456').error || '')));
+      const ok = ['11305/254965', '186003/226', '184583/228', '20848-26-2398', '20848-26-2397'], bad = ['11305/2549650', '11305-254965', '11305/254965 ', '20848-2026-2398', '20848-26-2398-1', '20848/26-2398', '20848-26-'];
+      check('equip_add report_number: 5 real numbers pass (Moallem dashes 21/12/2026), 7 bad refused', ok.every((rn) => !equipAddRow({ ...A, report_number: rn }, T, 'abcdef123456').error) && bad.every((rn) => /report_number/.test(equipAddRow({ ...A, report_number: rn }, T, 'abcdef123456').error || '')));
     }
     { // the gate (11/12/2026)
       const n0 = rows.equip_inspections.length;

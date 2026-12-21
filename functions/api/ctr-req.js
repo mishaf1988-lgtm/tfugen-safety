@@ -24,7 +24,7 @@ import { stateCas } from '../_cas.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { metaPost, waOneLine, ownerWa } from '../_wa.js';
 import { clean, page, dmy, ctrKey } from './works.js';
-import { onRequest as ctrLinkRequest, ctrLinkCreate, makeCtrToken, ctrUrl, workLabel, ilDay, MOBILE_RE, EMAIL_RE, CTR_DAY_MAX_EVENT, FETCH_MS } from './ctr-link.js';
+import { onRequest as ctrLinkRequest, workerLink, ctrLinkCreate, makeCtrToken, ctrUrl, workLabel, ilDay, MOBILE_RE, EMAIL_RE, CTR_DAY_MAX_EVENT, FETCH_MS } from './ctr-link.js';
 import { CTR_STATE, CTR_WORKS, ctrLinkId, stateList, statePatch, addDays } from '../_ctr.js';
 import { goUrl } from '../_golink.js';
 
@@ -413,7 +413,7 @@ async function sendOne(env, url, h, od, x, nowMs, deps) {
   return err ? { err } : { ok: true };
 }
 
-export const CTR_TPL_FIRST = 'safety_ctr_stop_first', CTR_TPL_AGAIN = 'safety_ctr_stop_again';
+export const CTR_TPL_FIRST = 'safety_ctr_stop_first', CTR_TPL_AGAIN = 'safety_ctr_stop_again', CTR_TPL_OK = 'safety_ctr_stop_ok';
 // ---- the same messages on WhatsApp (stage 3b, 11/12/2026, DECISIONS "עצירת מפעל: נוסח התזכורות") ----
 // A person who never wrote to the assistant's number gets only an approved template (UTILITY, about 0.0053 USD a
 // message to Israel). Michael's failure plan (a): the templates go to Meta in the first week, and until Meta approves
@@ -425,6 +425,10 @@ export const CTR_TEMPLATES = [
   { name: CTR_TPL_AGAIN, category: 'UTILITY', language: 'he', components: [{ type: 'BODY',
     text: '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df \u05e9\u05dc {{1}} \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d4\u05d5\u05e9\u05dc\u05dd. \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05de\u05ea\u05d7\u05d9\u05dc\u05d4 \u05d1-{{2}}.\n\u05d1\u05dc\u05d9 \u05d8\u05d5\u05e4\u05e1 \u05e9\u05dc\u05dd \u05d5\u05d7\u05ea\u05d9\u05de\u05d4 \u05e9\u05dc \u05db\u05dc \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7 \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.\n\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: {{3}}\n' + REMIND_FROM,
     example: { body_text: [['\u05d0\u05dc\u05e7\u05d8\u05e8\u05d5 \u05d1\u05e2"\u05de', '11/01/2027', SITE.appUrl + '/go/ctr/abc']] } }] },
+  // 20/12/2026 (dev-20261220132857-1616, Michael approved the wording word for word): the approval of a shutdown contractor
+  { name: CTR_TPL_OK, category: 'UTILITY', language: 'he', components: [{ type: 'BODY',
+    text: '\u05e9\u05dc\u05d5\u05dd {{1}}, {{2}} \u05d0\u05d5\u05e9\u05e8\u05d4 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05d1' + SITE.shortName + ' ({{3}}).\n\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4: {{4}}.\n\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05e0\u05e8\u05e9\u05dd \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8: {{5}}\n' + REMIND_FROM,
+    example: { body_text: [['\u05d3\u05e0\u05d9', '\u05d0\u05dc\u05e7\u05d8\u05e8\u05d5 \u05d1\u05e2"\u05de', '11/01/2027 \u05e2\u05d3 31/01/2027', '\u05d0\u05d9\u05df \u05ea\u05e0\u05d0\u05d9\u05dd \u05e0\u05d5\u05e1\u05e4\u05d9\u05dd', SITE.appUrl + '/go/talk/abc']] } }] },
 ];
 // Pure. The template message for one request (to = 972XXXXXXXXX).
 export function waRemind(e0, url, kind) {
@@ -507,7 +511,102 @@ export async function remindTick(env, nowMs, deps, only, opts) {
     }
   }
   // 11/12/2026: the requester's mail, in the daily run only (not right after a registration)
+  // 20/12/2026: the approval on WhatsApp for approved shutdown contractors that got it only by mail
+  if (!only) out.ok_wa = await stopOkCatchup(env, url, h, all, nowMs, d, mode).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
   if (!only) out.req = await reqDigest(env, url, h, od, d, mode, nowMs, null).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
+  return out;
+}
+
+// ---- the approval of a shutdown contractor, sent by itself (20/12/2026, dev-20261220132857-1616) ----
+// Michael in the questionnaire: "\u05d1\u05e6\u05e2: \u05de\u05d9\u05d9\u05dc \u05d5\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05d9\u05dd (\u05de\u05d5\u05de\u05dc\u05e5)" and "\u05d1\u05e6\u05e2: \u05de\u05d0\u05e9\u05e8 \u05e0\u05d5\u05e1\u05d7 \u05d5\u05e9\u05dc\u05d9\u05d7\u05d4 (\u05de\u05d5\u05de\u05dc\u05e5)": when he approves a
+// contractor of a shutdown event (ev stop-...), the server mails the contractor from his mailbox (kept in Sent Items) and, once
+// Meta approved the template, sends it on WhatsApp too, in place of the draft of ctrWorkerSend. A standing exception to rule 9,
+// only for this wording and only for shutdown contractors (DECISIONS 20/12/2026). Same switch as the reminders (ctr_remind_mode):
+// off = the old draft; test = only to Michael's own mailbox and number. A contractor outside a shutdown keeps the draft.
+export const NO_COND = '\u05d0\u05d9\u05df \u05ea\u05e0\u05d0\u05d9\u05dd \u05e0\u05d5\u05e1\u05e4\u05d9\u05dd';
+export const STOP_OK_WA_N = 3;   // WhatsApp tries for one approval, in all
+export const isStopEv = (ev) => /^stop-[a-z0-9-]{1,20}$/.test(String(ev || ''));
+// Pure. Michael's conditions (ctr_links .cond) in one line, or the approved "no further conditions".
+export function stopOkCond(e) {
+  const c = (Array.isArray(e && e.cond) ? e.cond : []).map((x) => waOneLine(String(x || ''), 200).replace(/[.\s]+$/, '')).filter(Boolean);
+  return c.length ? c.join('; ') : NO_COND;
+}
+// Pure. The approved wording, line by line (keyboard characters only).
+export function stopOkText(e0, url) {
+  const e = Object.assign({}, e0, { company: plainName(e0.company), contact: plainName(e0.contact) });
+  return ['\u05e9\u05dc\u05d5\u05dd' + (e.contact ? ' ' + e.contact : '') + ', ' + e.company + ' \u05d0\u05d5\u05e9\u05e8\u05d4 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05d1' + SITE.shortName + ' (' + dmy(e.ds) + ' \u05e2\u05d3 ' + dmy(e.de) + ').',
+    '\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4: ' + stopOkCond(e) + '.', '\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05e0\u05e8\u05e9\u05dd \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8: ' + url, REMIND_FROM];
+}
+export const stopOkSubject = (e) => '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ' + plainName(e.company).slice(0, 60);
+// Pure. The template message (to = 972XXXXXXXXX).
+export function waStopOk(e0, url) {
+  const e = Object.assign({}, e0, { company: plainName(e0.company), contact: plainName(e0.contact) });
+  const p = (t) => ({ type: 'text', text: waOneLine(t, 600) || '-' });
+  return { messaging_product: 'whatsapp', to: intlMobile(e.mobile), type: 'template',
+    template: { name: CTR_TPL_OK, language: { code: 'he' }, components: [{ type: 'body', parameters: [p(e.contact || '\u05e9\u05dc\u05d5\u05dd'), p(e.company), p(dmy(e.ds) + ' \u05e2\u05d3 ' + dmy(e.de)), p(stopOkCond(e)), p(url)] }] } };
+}
+// Pure. Approved shutdown contractors still without the approval on WhatsApp (Michael: "once all the templates are approved,
+// complete the approval on WhatsApp for everyone who got it only by mail"): once each, while the job has not ended.
+export function stopOkWaDue(links, today) {
+  return (links || []).filter((e) => e && e.status === 'approved' && isStopEv(e.ev) && !e.ok_wa_at && (e.ok_mail_at || e.wlink === 'mail') && (Number(e.ok_wa_n) || 0) < STOP_OK_WA_N
+    && MOBILE_RE.test(normMobile(e.mobile)) && /^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) && e.de >= today);
+}
+const okPatch = (url, h, id, patch) => stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, id, patch, (e) => e.status === 'approved'); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+async function tplApproved(env, d, name) {
+  if (!env.META_ACCESS_TOKEN || !env.META_PHONE_NUMBER_ID) return false;
+  const t = await (d.templates || ctrTemplates)(env, false).catch(() => null);
+  return !!((t && t.templates) || []).find((x) => x.name === name && x.status === 'APPROVED' && x.category === 'UTILITY');
+}
+// One WhatsApp of the approval. 'sent' | 'pending' (template not approved yet) | 'no mobile' | 'test' | 'err'.
+async function stopOkWa(env, url, h, e, link, nowMs, d, mode, okTpl) {
+  if (!MOBILE_RE.test(normMobile(e.mobile))) return 'no mobile';
+  if (!okTpl) return 'pending';
+  if (mode === 'test') {
+    const owner = normMobile(await (d.ownerWa || ownerWa)(env, url).catch(() => '')).replace(/^972/, '0');
+    if (!owner || normMobile(e.mobile) !== owner) return 'test';
+  }
+  const w = await (d.metaPost || metaPost)(env, waStopOk(e, link)).catch(() => ({ ok: false }));
+  const wid = w.ok && w.parsed && Array.isArray(w.parsed.messages) && w.parsed.messages[0] && /^wamid\.[A-Za-z0-9=_\-.]{8,200}$/.test(String(w.parsed.messages[0].id || '')) ? String(w.parsed.messages[0].id) : null;
+  const at = new Date(nowMs).toISOString();
+  await okPatch(url, h, e.id, w.ok ? { ok_wa_at: at, ok_wa_id: wid, ok_wa_err: null, ok_wa_deliv: null, ok_wa_fail: null, ok_wa_n: (Number(e.ok_wa_n) || 0) + 1 } : { ok_wa_err: at, ok_wa_n: (Number(e.ok_wa_n) || 0) + 1 });
+  // security review 20/12/2026: every try counts, a sent one too, so a lost write cannot resend it past STOP_OK_WA_N
+  return w.ok ? 'sent' : 'err';
+}
+// Right after Michael's "\u05d1\u05e6\u05e2" (_ctrok.js fastCtrOk). {ok, wa} when the mail went out; {skip} / {err} = the caller keeps the draft.
+export async function stopOkSend(env, e, nowMs, deps) {
+  const url = sbFrom(env), h = sbH(env, { 'Content-Type': 'application/json' });
+  const d = Object.assign({}, remindDeps, deps || {});
+  if (!isStopEv(e.ev)) return { skip: 'not a shutdown' };
+  if (!EMAIL_RE.test(String(e.email || ''))) return { skip: 'no mail' };
+  const mode = await readMode(url, h).catch(() => 'off');
+  if (mode === 'off') return { skip: 'off' };
+  const od = await d.accessToken(env).catch(() => null);
+  if (!od || !od.token) return { skip: 'no mailbox' };
+  if (mode === 'test' && String(e.email).toLowerCase() !== String(od.email || '').toLowerCase()) return { skip: 'test' };
+  const link = await (d.workerLink || workerLink)(env, { kind: e.kind, de: e.de }, e, nowMs).catch(() => null);
+  if (!link) return { skip: 'no link' };
+  const err = await mailOut(d, od, e.email, stopOkSubject(e), remindHtml(stopOkText(e, link), link));
+  const at = new Date(nowMs).toISOString();
+  await globalThis.fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), signal: AbortSignal.timeout(FETCH_MS),
+    body: JSON.stringify([{ id: 'co' + nowMs.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: at, event_type: 'ctr_ok_mail', channel: err ? 'email_error' : 'email',
+      payload: { ref: e.id, company: String(e.company || '').slice(0, 80), to_domain: String(e.email).split('@')[1] || '', detail: err ? err.replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<mail>') : null } }]) }).catch(() => {});
+  if (err) return { err };
+  await okPatch(url, h, e.id, { wlink: 'mail', wlink_at: at, ok_mail_at: at });
+  const wa = await stopOkWa(env, url, h, e, link, nowMs, d, mode, await tplApproved(env, d, CTR_TPL_OK));
+  return { ok: true, wa };
+}
+// The daily run: the approval on WhatsApp for whoever has not got it yet, once the template is approved.
+async function stopOkCatchup(env, url, h, all, nowMs, d, mode) {
+  const due = stopOkWaDue(all, ilDay(nowMs)).slice(0, REMIND_MAX);
+  if (!due.length) return null;
+  if (!(await tplApproved(env, d, CTR_TPL_OK))) return { pending: due.length };
+  const out = { sent: 0, err: 0 };
+  for (const e of due) {
+    const link = await (d.workerLink || workerLink)(env, { kind: e.kind, de: e.de }, e, nowMs).catch(() => null);
+    if (!link) { out.err++; continue; }
+    const r = await stopOkWa(env, url, h, e, link, nowMs, d, mode, true);
+    if (r === 'sent') out.sent++; else if (r === 'err') out.err++;
+  }
   return out;
 }
 
@@ -837,6 +936,9 @@ export async function onRequest(context) {
 // ---- WhatsApp delivery of the contractor message (20/12/2026, Michael: "check delivery") ----
 // Meta's webhook sends a status per message (delivered / read / failed). The one whose id is a contractor's wa_id is kept on that
 // contractor's entry: wa_deliv (when it reached the phone) or wa_fail (code, title). Never throws; returns what it did.
+// the approval message read through the same fields, and written back to its own
+const okSide = (e) => Object.assign({}, e, { __ok: { wa_id: e.wa_id, wa_deliv: e.wa_deliv, wa_fail: e.wa_fail }, wa_id: e.ok_wa_id, wa_deliv: e.ok_wa_deliv || null, wa_fail: e.ok_wa_fail || null });
+const okBack = (e) => { const o = e.__ok, r = Object.assign({}, e, { ok_wa_deliv: e.wa_deliv || null, ok_wa_fail: e.wa_fail || null, wa_id: o.wa_id, wa_deliv: o.wa_deliv, wa_fail: o.wa_fail }); delete r.__ok; return r; };
 export async function ctrWaStatus(env, body, nowMs) {
   const k = env && env.SUPABASE_SERVICE_ROLE_KEY;
   if (!k) return null;
@@ -857,7 +959,9 @@ export async function ctrWaStatus(env, body, nowMs) {
   let marked = 0;
   const r = await stateCas(url, h, CTR_STATE, (cur) => {
     marked = 0;
-    const list = stateList(cur), out = list.map((e) => {
+    const list = stateList(cur), out = list.map((e0) => {
+      // 20/12/2026: the approval message of a shutdown contractor (ok_wa_id) is kept the same way, on ok_wa_deliv / ok_wa_fail
+      const e = e0 && e0.ok_wa_id && got.some((x) => x.id === e0.ok_wa_id) ? okSide(e0) : e0;
       const g = e && e.wa_id ? got.filter((x) => x.id === e.wa_id) : [];
       if (!g.length) return e;
       // a delivery stands over a failure; a later "failed" never undoes a "delivered"
@@ -865,7 +969,7 @@ export async function ctrWaStatus(env, body, nowMs) {
       if (ok) { if (e.wa_deliv) return e; marked++; return Object.assign({}, e, { wa_deliv: ok.at, wa_fail: null }); }
       if (e.wa_deliv || e.wa_fail) return e;
       marked++; return Object.assign({}, e, { wa_fail: { at: bad.at, code: bad.code, title: bad.title } });
-    });
+    }).map((e) => (e && e.__ok ? okBack(e) : e));
     return marked ? { value: JSON.stringify(out) } : { write: false };
   }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
   return { statuses: got.length, marked: r && r.written ? marked : 0 };

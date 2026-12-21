@@ -7,6 +7,7 @@ import { reqDigestDue, reqReportRows, reqReportHtml, reqReportSubject, reqReport
 import { remindDue, remindText, remindTick, remindDeps, REMIND_MODE, FIRST_PER_REQ, REMIND_N, plainName, waRemind, CTR_TEMPLATES, CTR_TPL_FIRST, CTR_TPL_AGAIN } from './_build/ctr-req.mjs';
 import { ctrWaStatus, boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST, batchSentText } from './_build/ctr-req.mjs';
 import { onRequest, reqCheck, addCheck, batchCheck, makeReqToken, readReqToken, inviteText, waLink, mailLink, REQ_STATE, sameOpen } from './_build/ctr-req.mjs';
+import { stopOkText, stopOkSend, stopOkWaDue, stopOkCond, waStopOk, isStopEv, CTR_TPL_OK, NO_COND } from './_build/ctr-req.mjs';
 import { onRequest as ctrRequest, readCtrToken, ctrExtra, formHtml as ctrFormHtml } from './_build/ctr-link.mjs';
 import { onRequest as rdbRequest } from './_build/routine-db.mjs';
 import { CTR_STATE, CTR_STATE_MAX, stateAdd, stateDone } from './_build/_ctr.mjs';
@@ -329,7 +330,7 @@ console.log('the reminders to the contractor (stage 3)');
 console.log('WhatsApp after Meta approves the templates (stage 3b)');
 {
   const E = (o) => Object.assign({ id: 'cw0000001', ev: 'stop-2027-01', status: 'sent', company: 'אלקטרו', contact: 'דני', rname: 'יוסי', email: 'dani@example.test', mobile: '050-1234567', ds: addD(today, 20), de: addD(today, 25), kind: 'temp', ins: true, exp: new Date(NOW + 30 * 864e5).toISOString() }, o || {});
-  check('two UTILITY templates in Hebrew, the approved text, no variable at the start or the end', CTR_TEMPLATES.length === 2 && CTR_TEMPLATES.every((t) => t.category === 'UTILITY' && t.language === 'he' && !/^\{\{/.test(t.components[0].text) && !/\}\}$/.test(t.components[0].text.trim()) && !BAD.test(t.components[0].text)) && CTR_TEMPLATES[0].components[0].text.indexOf('קבלן שלא השלים לא יקבל היתר עבודה.') > 0);
+  check('three UTILITY templates in Hebrew (the approval one from 20/12/2026), the approved text, no variable at the start or the end', CTR_TEMPLATES.length === 3 && CTR_TEMPLATES.every((t) => t.category === 'UTILITY' && t.language === 'he' && !/^\{\{/.test(t.components[0].text) && !/\}\}$/.test(t.components[0].text.trim()) && !BAD.test(t.components[0].text)) && CTR_TEMPLATES[0].components[0].text.indexOf('קבלן שלא השלים לא יקבל היתר עבודה.') > 0);
   const m = waRemind(E(), 'https://x/go/ctr/t', 'first');
   check('the first message: to 972, five values, the link last', m.to === '972501234567' && m.template.name === CTR_TPL_FIRST && m.template.components[0].parameters.length === 5 && m.template.components[0].parameters[4].text === 'https://x/go/ctr/t', m);
   check('+972 and 972 keep the country code', waRemind(E({ mobile: '+972501234567' }), 'u', 'again').to === '972501234567' && waRemind(E({ mobile: '972501234567' }), 'u', 'again').to === '972501234567' && waLink('+972501234567', 'a').indexOf('wa.me/972501234567?') > 0);
@@ -484,6 +485,54 @@ console.log('a full trial now (force), only while the switch is test');
   check('the picture of a test event goes now, even on Friday', b.sent === 1 && said[0] === 'ctr-board', b);
   check('force never opens a real event on a weekend', (await eventBoard(W, fri, async () => ({ ok: true }), { ev: 'stop-2027-01' })).skipped === 'weekend');
   db.state[CTR_STATE] = keepL; delete db.state[REMIND_MODE]; delete db.state[BOARD_LAST];
+}
+
+console.log('the approval of a shutdown contractor, sent by itself (20/12/2026, dev-20261220132857-1616)');
+{
+  const keepL = db.state[CTR_STATE], keepM = db.state[REMIND_MODE];
+  const A = (o) => Object.assign({ id: 'cok00001', ev: 'stop-2027-01', status: 'approved', company: 'ט.ס. מתכת', contact: 'טלאל', email: 'tal@example.test', mobile: '050-7654321', ds: '2027-01-11', de: addD(today, 30), kind: 'temp', at: new Date(NOW).toISOString(), until: addD(today, 30) }, o || {});
+  const L = 'https://x/go/talk/abc';
+  const t = stopOkText(A(), L);
+  check('the approved wording, word for word', t[0] === 'שלום טלאל, ט.ס. מתכת אושרה לעבודה בעצירת המפעל בתפוגן (11/01/2027 עד ' + addD(today, 30).split('-').reverse().join('/') + ').'
+    && t[1] === 'תנאי הממונה: אין תנאים נוספים.' && t[2] === 'עובד חדש שעוד לא חתם על הוראות הבטיחות נרשם בקישור: ' + L && /^מיכאל פרייליך, ממונה בטיחות, /.test(t[3]) && !BAD.test(t.join('\n')), t);
+  check('Michael\'s conditions in place of "no further conditions"', stopOkText(A({ cond: ['לפרוש שמיכות.', 'צופה אש חצי שעה'] }), L)[1] === 'תנאי הממונה: לפרוש שמיכות; צופה אש חצי שעה.');
+  const tp = CTR_TEMPLATES.find((x) => x.name === CTR_TPL_OK), body = tp && tp.components[0].text;
+  check('a third UTILITY template, its body not starting or ending with a variable', tp && tp.category === 'UTILITY' && !/^\{\{/.test(body) && !/\}\}\s*$/.test(body) && (body.match(/\{\{\d\}\}/g) || []).length === 5 && !BAD.test(body), body);
+  const w = waStopOk(A({ cond: ['א'.repeat(3)] }), L);
+  check('the template message: 5 values, the mobile as 972', w.to === '972507654321' && w.template.name === CTR_TPL_OK && w.template.components[0].parameters.length === 5 && w.template.components[0].parameters[3].text === 'אאא');
+  check('only a stop- event: 3 that match, 3 that do not', ['stop-2027-01', 'stop-2027-06', 'stop-a'].every(isStopEv) && !['test-2612', 'stopx-2027', 'stop-'].some(isStopEv) && !isStopEv(undefined));
+  const mails = [], wa = [];
+  const okT = async () => ({ templates: [{ name: CTR_TPL_OK, status: 'APPROVED', category: 'UTILITY' }] });
+  const penT = async () => ({ templates: [{ name: CTR_TPL_OK, status: 'PENDING', category: 'UTILITY' }] });
+  const deps = { accessToken: async () => ({ token: 't', email: 'owner@example.test' }), sendMailTo: async (tok, to, cc, subject, html, att, o) => { mails.push({ to, subject, html, o }); return true; },
+    workerLink: async () => L, metaPost: async (env, p) => { wa.push(p); return { ok: true, parsed: { messages: [{ id: 'wamid.OK' + wa.length + 'abcdefgh' }] } }; }, ownerWa: async () => '972547000000' };
+  const W = { ...ENV, META_PHONE_NUMBER_ID: '1', META_ACCESS_TOKEN: 't' };
+  db.state[CTR_STATE] = { value: JSON.stringify([A()]), updated_at: 'x' };
+  db.state[REMIND_MODE] = { value: 'off', updated_at: 'x' };
+  check('switch off: nothing goes (the draft stays)', (await stopOkSend(W, A(), NOW, deps)).skip === 'off' && mails.length === 0);
+  db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' };
+  check('not a shutdown: nothing goes', (await stopOkSend(W, A({ ev: 'test-2612' }), NOW, deps)).skip && mails.length === 0);
+  const r1 = await stopOkSend(W, A(), NOW, { ...deps, templates: penT });
+  const e1 = links()[0];
+  check('on: the mail to the contractor, kept in Sent Items', r1.ok && mails.length === 1 && mails[0].to[0] === 'tal@example.test' && mails[0].o && mails[0].o.save === true && mails[0].html.indexOf(L) > 0 && /^אישור לעבודה בעצירת המפעל: /.test(mails[0].subject), { r1, m: mails[0] });
+  check('template not approved yet: no WhatsApp, marked for later', r1.wa === 'pending' && wa.length === 0 && e1.ok_mail_at && e1.wlink === 'mail' && !e1.ok_wa_at, e1);
+  check('the catch-up list holds it', stopOkWaDue(links(), today).length === 1 && stopOkWaDue([A({ ok_wa_at: 'x' }), A({ status: 'sent' }), A({ ev: 'x' }), A({ mobile: '' }), A({ de: addD(today, -1) }), A({ ok_wa_n: 3 })], today).length === 0);
+  check('no mail was sent (draft path): not in the catch-up list', stopOkWaDue([A()], today).length === 0);
+  const tk = await remindTick(W, NOW, { ...deps, templates: okT });
+  const e2 = links()[0];
+  check('once the template is approved, the morning run sends it once', tk.ok_wa && tk.ok_wa.sent === 1 && wa.length === 1 && wa[0].template.name === CTR_TPL_OK && e2.ok_wa_at && /^wamid\.OK1/.test(e2.ok_wa_id), { tk, e2 });
+  const tk2 = await remindTick(W, NOW, { ...deps, templates: okT });
+  check('not again', !tk2.ok_wa && wa.length === 1, tk2);
+  db.state[CTR_STATE] = { value: JSON.stringify([A({ id: 'cok00002' })]), updated_at: 'x' };
+  const r2 = await stopOkSend(W, A({ id: 'cok00002' }), NOW, { ...deps, templates: okT });
+  check('approved template: mail and WhatsApp at the approval', r2.ok && r2.wa === 'sent' && wa.length === 2 && !!links()[0].ok_wa_id);
+  db.state[REMIND_MODE] = { value: 'test', updated_at: 'x' };
+  check('test: only Michael\'s own mailbox', (await stopOkSend(W, A({ id: 'cok00002' }), NOW, deps)).skip === 'test');
+  const before = links()[0];
+  await ctrWaStatus(W, { entry: [{ changes: [{ value: { statuses: [{ id: before.ok_wa_id, status: 'delivered', timestamp: String(Math.floor(NOW / 1000)) }] } }] }] }, NOW);
+  const af = links()[0];
+  check('delivery of the approval message kept on its own field', !!af.ok_wa_deliv && af.ok_wa_id === before.ok_wa_id && !af.wa_deliv && !('__ok' in af), af);
+  db.state[CTR_STATE] = keepL; if (keepM) db.state[REMIND_MODE] = keepM; else delete db.state[REMIND_MODE];
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
