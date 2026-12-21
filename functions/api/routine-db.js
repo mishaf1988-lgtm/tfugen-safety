@@ -686,6 +686,7 @@ export function learnAdd(raw, b, nowIso) {
   if (origin && LEARN_ORIGINS.indexOf(origin) < 0) return { error: 'origin: ' + LEARN_ORIGINS.join(' | ') };
   if (origin === 'inferred' && kind === 'correction') return { error: 'a correction is Michael\'s words: origin said' };
   if (topic && (topic.length < 2 || topic.length > 30)) return { error: 'topic: one short subject, 2-30 characters' };
+  if (origin === 'inferred') { const g = learnInferredGate(text); if (g) return { error: g }; }
   let list = [];
   try { list = JSON.parse(raw || '[]'); } catch (e) { list = []; }
   if (!Array.isArray(list)) list = [];
@@ -719,6 +720,18 @@ export function learnAdd(raw, b, nowIso) {
   return replaced ? { list, id, replaced } : { list, id };
 }
 export const LEARN_ORIGINS = ['said', 'inferred'];
+// 18/12/2026 (retro 17/12/2026): learn_check_ask sends the open inferred lines to Michael as server text, past the wa_me
+// wording gates (serverText, PR 3598), so a line that says "I sent the mail" or asks him to delete went out as it was. As
+// open_suggest does for a suggestion, an inferred line is checked when written (learnAdd) and skipped by the ask
+// (learnCheckBatch). Only the two claims that are never data: a quote validity, "missing" or "expired" stay allowed, a
+// line may state that rule ("Michael does not write a quote validity", learn-check-test). '' = passes. Pure.
+export function learnInferredGate(t) {
+  // invisible characters (zero-width, soft hyphen, word joiner, BOM) are what one() in _learncheck.js turns into a space: clean them the same way first
+  const s = String(t || '').replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ');
+  if (SENT_RE.test(s) || /\u05e9\u05dc\u05d7\u05ea\u05d9 \S+ \u05d0\u05ea \u05d4?\u05de\u05d9\u05d9\u05dc/.test(s)) return 'an inferred line says a mail was sent: you only make drafts; write what you learned about how Michael works';
+  if (asksOwnerToDelete(s)) return 'an inferred line asks Michael to delete: a file you made goes to od_trash yourself; write what you learned, not a request';
+  return '';
+}
 // learn_confirm (14/12/2026): Michael confirmed an inferred line on WhatsApp -> it becomes said (acts from now), with when
 // and his words. Only an open inferred line of the same agent. Pure.
 export function learnConfirm(raw, id, agent, words, nowIso) {
@@ -731,6 +744,7 @@ export function learnConfirm(raw, id, agent, words, nowIso) {
   if (x.origin !== 'inferred') return { error: 'not an inferred line' };
   const w = String(words || '').replace(/\s+/g, ' ').trim();
   if (w.length < 2) return { error: 'words: what Michael wrote when he confirmed' };
+  const g = learnInferredGate(x.text); if (g) return { error: g };
   x.origin = 'said'; x.confirmed_at = nowIso; x.confirmed = w.slice(0, 120);
   return { list, line: { id: x.id, text: x.text } };
 }
@@ -4321,6 +4335,9 @@ const WAIT_DEV = /^-?\s*(?:\u05d4|\u05e9\u05d9\u05d7\u05ea )?(?:\u05de\u05e4\u05
 const WAIT_MICHAEL = /^-?\s*(?:\u05de\u05d9\u05db\u05d0\u05dc|\u05da(?=[\s:,.;)]|$)|\u05d4\u05d7\u05dc\u05d8\u05d4|\u05d4\u05db\u05e8\u05e2\u05d4|(?:\u05d0\u05d9\u05e9\u05d5\u05e8|\u05ea\u05e9\u05d5\u05d1\u05d4|\u05ea\u05e9\u05d5\u05d1\u05ea)\s+(?:\u05e9\u05dc\s+|\u05de-?|\u05de\u05d0\u05ea\s+)?\u05de\u05d9\u05db\u05d0\u05dc)/;
 // Pure: the waits in one report line, [{to: 'dev' | 'michael' | 'other', what, key}], at most WAIT_MAX. what = the clause from
 // the verb to the end of its sentence (a decimal point as in 26.04 does not end it).
+// The index of the "(" still open at the end of t, or -1; the index of the first ")" in t that closes nothing opened in t, or -1.
+function waitOpenParen(t) { const st = []; for (let i = 0; i < t.length; i++) { if (t[i] === '(') st.push(i); else if (t[i] === ')') st.pop(); } return st.length ? st[st.length - 1] : -1; }
+function waitCloseParen(t) { let d = 0; for (let i = 0; i < t.length; i++) { if (t[i] === '(') d++; else if (t[i] === ')') { if (!d) return i; d--; } } return -1; }
 export function waitParse(line, midNeg) {
   // 28/11/2026: zero-width and direction marks and niqqud in a report line cut a verb in two (as in leftWaits below)
   const s = waitClean(line), out = [];
@@ -4332,7 +4349,20 @@ export function waitParse(line, midNeg) {
     if (midNeg && WAIT_PLURAL.test(m[2]) && WAIT_MID_NEG.test(s.slice(0, start))) continue;
     const rest = s.slice(m.index + m[0].length);
     const end = rest.search(/[.;|](?:\s|$)|\s\(\d\)\s/);
-    const what = (s.slice(start, m.index + m[0].length) + (end < 0 ? rest : rest.slice(0, end))).slice(0, 160).trim();
+    let what = (s.slice(start, m.index + m[0].length) + (end < 0 ? rest : rest.slice(0, end))).trim();
+    // 18/12/2026 (handoff 17/12/2026): "g13, g14 (not fixed, waiting for a decision)" gave the item "waiting for a decision)",
+    // with no subject and the closing bracket, in Michael's list. A wait inside brackets ends at its closing bracket and
+    // takes the words before the bracket (from the sentence start) as its subject.
+    const op = waitOpenParen(s.slice(0, start));
+    if (op >= 0) {
+      const cl = waitCloseParen(what);
+      if (cl >= 0) what = what.slice(0, cl).trim();
+      const pre = s.slice(0, op), br = Math.max(pre.lastIndexOf('. '), pre.lastIndexOf('; '), pre.lastIndexOf('| '));
+      let head = pre.slice(br >= 0 ? br + 2 : 0).trim();
+      if (head.length > 100) head = head.slice(head.indexOf(' ', head.length - 100) + 1);
+      if (head) what = head + ' (' + what + ')';
+    }
+    what = what.slice(0, 160).trim();
     const to = WAIT_DEV.test(rest) ? 'dev' : WAIT_MICHAEL.test(rest) ? 'michael' : 'other';
     out.push({ to, what, key: to + ':' + what.replace(/\s+/g, ' ').slice(0, 60) });
   }
@@ -8377,7 +8407,7 @@ async function routineDbHandle(context) {
       const val = (k) => { const r = rows.find((x) => x && x.key === k); return r ? r.value : null; };
       let last = null; try { last = JSON.parse(val(LC_KEY) || 'null'); } catch (x) { last = null; }
       if (!learnCheckDue(last, Date.now())) return jsonResp({ ok: true, skip: true, note: 'asked in the last 6 days: not again this week' }, 200, {});
-      const bt = learnCheckBatch(val(LEARN_KEY) || '[]', new Date().toISOString());
+      const bt = learnCheckBatch(val(LEARN_KEY) || '[]', new Date().toISOString(), (t) => !!learnInferredGate(t));
       if (!bt) return jsonResp({ ok: true, none: true, note: 'no open inferred line: nothing sent' }, 200, {});
       const k = 'lc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       askPending = { key: LC_KEY, value: JSON.stringify({ k, ids: bt.ids, at: new Date().toISOString() }) }; // written after the question went out

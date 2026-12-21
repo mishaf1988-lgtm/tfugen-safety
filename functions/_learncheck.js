@@ -13,8 +13,10 @@ const dmy = (iso) => { const d = String(iso || '').slice(0, 10); return /^\d{4}-
 const one = (t, n) => String(t || '').replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().slice(0, n);
 
 // The lines to ask about: open (status new), inferred, not asked before; oldest first. None = null. Pure.
-export function learnCheckBatch(raw, nowIso) {
-  const s = parse(raw).filter((x) => x && x.status === 'new' && x.origin === 'inferred' && x.text && !x.checked_at)
+// skip(text) (18/12/2026): true = a line written before the inferred gate (routine-db learnInferredGate) that fails it; it is
+// not sent to Michael and stays open for the retro.
+export function learnCheckBatch(raw, nowIso, skip) {
+  const s = parse(raw).filter((x) => x && x.status === 'new' && x.origin === 'inferred' && x.text && !x.checked_at && !(skip && skip(String(x.text))))
     .sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, LC_SHOW);
   if (!s.length) return null;
   const lines = s.map((x, i) => (i + 1) + '. ' + one(x.text, 200).replace(/^\d{1,2}[.)]\s*/, '').replace(/(\s)\d{1,2}[.)](?=\s)/g, '$1') + (x.topic ? ' (' + one(x.topic, 30) + ')' : ''));
