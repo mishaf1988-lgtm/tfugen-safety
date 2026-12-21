@@ -5,7 +5,8 @@ Claude stopped with a PR not merged, or waited for Michael with work left.
 
 Before a turn ends it checks, locally and without network:
   1. tracked files changed and not committed  -> block
-  2. the branch has commits not in origin/main -> block (PR, ci-wait, merge)
+  2. the branch has commits not in origin/main -> block (PR, ci-wait, merge), once per branch
+     state (sha + count) and not while a PR of the branch is open (19/12/2026)
   3. a PR was merged since the last reply that had a "הצעות לשדרוג" section,
      and this reply has none -> block (Michael, 02/10/2026). Only merges
      after that reply count (05/10/2026: one merge early in a long session
@@ -224,7 +225,47 @@ def unchanged_claims(cwd, text):
     return sorted(f for f in claimed if f not in changed and os.path.exists(os.path.join(cwd, f)))
 
 
-def verdict(cwd, text, tools, waiting, recent=None, turn=None):
+def ahead_seen(cwd, key, remember):
+    """True when the "commits not in main" block already fired for this exact branch state
+    (branch, head sha, commit count) in this checkout. 19/12/2026 (Michael: "approved"): 8 of 11
+    Stop blocks in one session were the same message while the state had not moved (waiting
+    for CI, PR open). Only the real hook remembers (remember=True); the file lives in the
+    git dir, so it is never committed."""
+    try:
+        rc, path = git(cwd, "rev-parse", "--git-path", "supervisor-seen")
+        if rc or not path:
+            return False
+        path = path if os.path.isabs(path) else os.path.join(cwd, path)
+        seen = set(open(path, encoding="utf-8").read().split("\n")) if os.path.exists(path) else set()
+        if key in seen:
+            return True
+        if remember:
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(key + "\n")
+    except Exception:
+        pass
+    return False
+
+
+def open_pr(cwd, branch):
+    """True when a pull request from this branch is open on GitHub (REST only, 8 seconds, any
+    failure = False so the old block stays). SUPERVISOR_OPEN_PR=0/1 is for tests."""
+    if os.environ.get("SUPERVISOR_OPEN_PR") in ("0", "1"):
+        return os.environ["SUPERVISOR_OPEN_PR"] == "1"
+    try:
+        rc, url = git(cwd, "remote", "get-url", "origin")
+        m = re.search(r"([^/:]+)/([^/]+?)(?:\.git)?$", url)
+        if rc or not m:
+            return False
+        p = subprocess.run(["gh", "api", "-X", "GET", "repos/%s/%s/pulls" % (m.group(1), m.group(2)),
+                            "-f", "head=%s:%s" % (m.group(1), branch), "-f", "state=open", "--jq", "length"],
+                           cwd=cwd, capture_output=True, text=True, timeout=8)
+        return p.returncode == 0 and p.stdout.strip() not in ("", "0")
+    except Exception:
+        return False
+
+
+def verdict(cwd, text, tools, waiting, recent=None, turn=None, remember=False):
     if text.rstrip()[-400:].count("?"):
         return None
     if waiting:
@@ -240,8 +281,14 @@ def verdict(cwd, text, tools, waiting, recent=None, turn=None):
         pass
     rc, ahead = git(cwd, "rev-list", "--count", "origin/main..HEAD")
     if rc == 0 and ahead not in ("", "0") and not squashed_into_main(cwd):
+        # 19/12/2026: one block per branch state, and none while a PR of the branch is open
+        # (the PR is already waiting for CI; ci-wait or the next push moves it on).
+        _, br = git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
+        _, sha = git(cwd, "rev-parse", "HEAD")
+        if ahead_seen(cwd, "%s:%s:%s" % (br, sha, ahead), remember) or (br and br != "HEAD" and open_pr(cwd, br)):
+            return None
         return ("המפקח: %s commits על ה-branch עוד לא ב-main (Cloudflare מפרסם רק את main). "
-                "לפתוח PR אם אין, להריץ ברקע ci-wait.sh ולמזג כשירוק (לקח 25)." % ahead)
+                "לפתוח PR אם אין, להריץ ברקע bash .claude/hooks/ci-wait.sh <branch> ולמזג כשירוק (לקח 25)." % ahead)
     ghost = unchanged_claims(cwd, text)
     if ghost:
         return ("המפקח: כתבת שהוספת או עדכנת את %s, והקובץ לא השתנה (לא מקומית ולא ב-main ב-12 השעות האחרונות). "
@@ -291,7 +338,7 @@ def main():
                               "לקרוא ל-Artifact עם action \"open\" ו-url " + office + ", ואז לסיים."}, ensure_ascii=False))
             sys.exit(0)
         text, tools, recent, turn = transcript(data["transcript_path"])
-        reason = verdict(cwd, text, tools, ci_wait_running(), recent, turn)
+        reason = verdict(cwd, text, tools, ci_wait_running(), recent, turn, remember=True)
     except Exception:
         sys.exit(0)
     if reason:

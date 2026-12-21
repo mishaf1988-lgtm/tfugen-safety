@@ -26,12 +26,14 @@ STATE_PRIVATE = [
     # the outside guard's delivery check (14/12/2026, delivery-health.js): the last alert mail (the key's hash, delivery_key_hash,
     # is written only by hand in SQL and is not in STATE_READ: delivery-health-test.mjs checks that)
     'delivery_alert_last',
+    # live view of the assistant's browser (20/12/2026, _liveview.js): the one newest picture and the owner's stop flags; never to an agent
+    'live_view_frame', 'live_view_ctl',
     # draft requests flow 3 has not reported yet, with their mail subjects (14/12/2026, _draftlate.js)
     'draft_late_alert',
     # ids of incidents already announced on WhatsApp (13/12/2026, _incarrive.js)
     'inc_arrival_seen',
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
-    'undo_log', 'undo_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
+    'undo_log', 'undo_ask', 'draft_trash_ask', 'msg_pref_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
     'sign_mail', 'claude_log_q',
     # the ts of the last owner_in message a small write (ctr_add, nm_add, ppe_add, tr_add, task_edit) used as Michael's approval: one message, one write (11/12/2026)
     'small_ok_used',
@@ -53,7 +55,7 @@ STATE_PRIVATE = [
     # the morning cron's own marks
     'cal_sent', 'dev_warned', 'ocr_auto', 'deck_check',
     # once-a-day counters and probes of routine-db
-    'fire_probe_day', 'hazard_probe_day', 'invoice_set_day', 'task_add_day', 'task_done_day', 'relay_fire_at', 'skip_moved',
+    'fire_probe_day', 'hazard_probe_day', 'invoice_set_day', 'task_add_day', 'task_done_day', 'skip_moved',
     'work_claims',
     # the hazard workbooks (hazard-file.js): signatures, cTags, run results per file
     'hazard_xlsm_at', 'hazard_xlsm_ctag', 'hazard_xlsm_dismissed', 'hazard_xlsm_dropped', 'hazard_xlsm_err', 'hazard_xlsm_err_at',
@@ -104,7 +106,7 @@ DYNAMIC = {
     ('functions/api/codes.js', 'key'): ['induction_code', 'trustee_code'],
     ('functions/api/routine-db.js', 'body.key'): '@STATE_WRITE',
     # the question that waits for Michael's tap: one key per kind (askPending = { key: ... } in routine-db.js)
-    ('functions/api/routine-db.js', 'askPending.key'): ['cal_move_ask', 'cal_invite_ask', 'del_ask', 'undo_ask', 'tour_close_ask', 'open_sug_ask', 'learn_check_ask'],
+    ('functions/api/routine-db.js', 'askPending.key'): ['cal_move_ask', 'cal_invite_ask', 'del_ask', 'undo_ask', 'draft_trash_ask', 'tour_close_ask', 'open_sug_ask', 'learn_check_ask', 'msg_pref_ask'],
 }
 
 files = sorted(glob.glob(os.path.join(ROOT, 'functions', '**', '*.js'), recursive=True))

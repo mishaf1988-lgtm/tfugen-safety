@@ -6,11 +6,11 @@ import { readFileSync } from 'node:fs';
 import { pdfHasFont, ocrCheck, ocrMark, OCR_UNVERIFIED, ocrCross, ocrCrossLine, OCR_CROSS_OK } from './_build/_ocr.mjs';
 import fs from 'fs';
 import { SITE } from './_build/_shared.mjs';
-import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_MAX, SECOND_GATE_MS, SECOND_GATE_KEY, secondCheckGate, languageGate, incAddRow, incReportedCheck, incReceiptInFolder, thzAddRow, THZ_SRC_FROM, THZ_TRAINING_RE, ilInstant, incFilePrefix, dataGaps, equipDups, equipFolderMatch, EQUIP_FOLDERS_CATS, GAP_INC_DAYS, delRefOf, delAskText, DEL_ASK_KEY, DEL_TABLES, ccittPng, calInviteRefOf, calInviteAskText, calInviteRuns, CAL_INVITE_DATES_MAX, CAL_INVITE_FIELDS, asksApiCredit, triageGate, mentionsQuoteValidity, cardQuery, cardLines, cardBefore, CARD_BEFORE_N, CARD_INV_N, linkRow, autoLinkRow, LINK_RELS, calMoveRefOf, calMoveAskText, calMoveRuns, calMoveManyAskText, CAL_MOVE_MAX, CAL_MOVE_ASK_TEXT_MAX, CAL_MOVE_ASK_KEY, CAL_SERVER_ONLY, CAL_INVITE_ASK_KEY, calInviteCheck, OD_CAL_INVITE, CAL_INVITED_KEY, devEta, TOUR_CLOSE_KEY, tourRefOf, OD_AUTO, OD_AUTO_DIRS, overlapReply, OVERLAP_MS, draftTrashCheck, draftTrashHits, draftDoneId, mailIdSame, OD_DRAFT_DONE, draftThreadGate, draftVsLastOut, draftSubj, draftMadeLine, draftsArr, scrubPii, agentEntry, agentArchive, leftWaits, quotaMode, quotaLive, agentsPause, PAUSE_KEY, PAUSE_MAX_DAYS, QUOTA_KEY, QUOTA_DRY_UNTIL, DRAFTS_TEXT_KEY, DRAFTS_TEXT_MAX, OD_DRAFT_TRASH, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY, draftSentGate, asksOwnerToDelete, asksOwnerToAttach, refusesWithoutFlow, staleRefuses, staleReply, STALE_GAP_MS, asksApprovalNoButtons, devInboxTold, DEV_REF, calMoveCheck, calLogAdd, factsApply, factsFind, FACTS_KEY, nameCheck, nameKnown, hasPassport, incSimilar, incWords, INC_SIM_N, OD_CAL_MOVE, CAL_MOVED_KEY, STATE_READ, odDedupeCheck, odDedupeVerdict, OD_TRIGGER_DIRS, sourceUrl, htmlText, skillPath, SKILL_BASE, onRequest, cleanQuery, keyOk, TABLES, COLUMNS, STATE_WRITE, STAMP_AT, LIVE_NOTE_MAX, DOC_SPECS_MAX, stampAt, AGENT_LOG_MAX, AGENT_LOG_KEEP, trimLog, expiryPatch, clientErrors, EXPIRY_TABLES, FILE_URL_PREFIX, odMoveCheck, odExactUnescape, odInboxMatch, OD_INV_TOP, addYear, odMkdirCheck, OD_MKDIR_DEPTH, skipNameOk, OD_ROOT, OD_INBOX, OD_SKIP, OD_REQ, OD_DRAFT, MAIL_REQ_ID, draftAttach, odPutPdfCheck, odPdfCheck, OD_PUT_MAX, odArchiveCheck, archiveStampName, OD_ARCHIVE_DIR, equipAddRow, EQUIP_FIT, equipFilePrefix, docsAddRow, docsFilePrefix, DOC_STATES, odExpireCheck, OD_VALID_DIR, OD_EXPIRED_DIR, devInboxAdd, devInboxDone, DEV_INBOX_MAX, POSTMAN_TRIGGER, RELAY_FIRE_GAP_S, skipMovedAdd, SKIP_MOVED_DAYS, SKIP_MOVED_MAX, CLAIM_KEY, CLAIM_HOURS, claimApply, claimItem, claimSession, pdfReadCheck, PDF_READ_MAX, waPhoneBody, WA_PHONE_STEPS, ocrTxtCheck, ocrTxtName, taskAddCheck, TASK_ADD_MAX, taskOpenDup, TASK_SOURCES, ocrLines, OD_OCR_DIR, pdfJpegs, pdfDct, ocrOne, pdfCcitt, g4Gray, grayPng, OCR_MODELS, odTrashCheck, OD_LEAD_MARKS, OD_TRASH_EXTRA, OD_TRASH_DIR, OD_REPORTS_DIR, OD_ROOT_BACKUP, odPullCheck, odSwapCheck, OD_DESKTOP, ISO_DRIVE, ISO_SWAP_ROOT, ISO_SWAP_ROOTS, ISO_FLOW_ROOTS, ISO_FLOW_MISSING, isoSwapRequest, isoUpCheck, OD_ISO_SWAP, ISO_SITE_URL, mailGotCheck, mailGotList, MAIL_GOT_MAX } from './_build/routine-db.mjs';
+import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_MAX, SECOND_GATE_MS, SECOND_GATE_KEY, secondCheckGate, languageGate, incAddRow, incReportedCheck, incReceiptInFolder, thzAddRow, THZ_SRC_FROM, THZ_TRAINING_RE, ilInstant, incFilePrefix, dataGaps, equipDups, equipFolderMatch, EQUIP_FOLDERS_CATS, GAP_INC_DAYS, delRefOf, delAskText, DEL_ASK_KEY, DEL_TABLES, ccittPng, calInviteRefOf, calInviteAskText, calInviteRuns, CAL_INVITE_DATES_MAX, CAL_INVITE_FIELDS, asksApiCredit, triageGate, mentionsQuoteValidity, cardQuery, cardLines, cardBefore, CARD_BEFORE_N, CARD_INV_N, linkRow, autoLinkRow, LINK_RELS, calMoveRefOf, calMoveAskText, calMoveRuns, calMoveManyAskText, CAL_MOVE_MAX, CAL_MOVE_ASK_TEXT_MAX, CAL_MOVE_ASK_KEY, CAL_SERVER_ONLY, CAL_INVITE_ASK_KEY, calInviteCheck, OD_CAL_INVITE, CAL_INVITED_KEY, devEta, TOUR_CLOSE_KEY, tourRefOf, OD_AUTO, OD_AUTO_DIRS, overlapReply, OVERLAP_MS, draftTrashCheck, draftTrashHits, draftDoneId, mailIdSame, OD_DRAFT_DONE, draftThreadGate, draftVsLastOut, draftSubj, draftMadeLine, draftsArr, scrubPii, agentEntry, agentArchive, leftWaits, quotaMode, quotaLive, agentsPause, PAUSE_KEY, PAUSE_MAX_DAYS, QUOTA_KEY, QUOTA_DRY_UNTIL, DRAFTS_TEXT_KEY, DRAFTS_TEXT_MAX, OD_DRAFT_TRASH, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY, draftSentGate, asksOwnerToDelete, asksOwnerToAttach, refusesWithoutFlow, staleRefuses, staleReply, STALE_GAP_MS, asksApprovalNoButtons, devInboxTold, DEV_REF, calMoveCheck, calLogAdd, factsApply, factsFind, FACTS_KEY, nameCheck, nameKnown, hasPassport, incSimilar, incWords, INC_SIM_N, OD_CAL_MOVE, CAL_MOVED_KEY, STATE_READ, odDedupeCheck, odDedupeVerdict, OD_TRIGGER_DIRS, sourceUrl, htmlText, skillPath, SKILL_BASE, onRequest, cleanQuery, keyOk, TABLES, COLUMNS, STATE_WRITE, STAMP_AT, LIVE_NOTE_MAX, DOC_SPECS_MAX, stampAt, AGENT_LOG_MAX, AGENT_LOG_KEEP, trimLog, expiryPatch, clientErrors, EXPIRY_TABLES, FILE_URL_PREFIX, odMoveCheck, odExactUnescape, odInboxMatch, OD_INV_TOP, addYear, odMkdirCheck, OD_MKDIR_DEPTH, skipNameOk, OD_ROOT, OD_INBOX, OD_SKIP, OD_REQ, OD_DRAFT, MAIL_REQ_ID, draftAttach, odPutPdfCheck, odPdfCheck, OD_PUT_MAX, odArchiveCheck, archiveStampName, OD_ARCHIVE_DIR, equipAddRow, EQUIP_FIT, equipFilePrefix, docsAddRow, docsFilePrefix, DOC_STATES, odExpireCheck, OD_VALID_DIR, OD_EXPIRED_DIR, devInboxAdd, devInboxDone, DEV_INBOX_MAX, skipMovedAdd, SKIP_MOVED_DAYS, SKIP_MOVED_MAX, CLAIM_KEY, CLAIM_HOURS, claimApply, claimItem, claimSession, pdfReadCheck, PDF_READ_MAX, waPhoneBody, WA_PHONE_STEPS, ocrTxtCheck, ocrTxtName, taskAddCheck, TASK_ADD_MAX, taskOpenDup, TASK_SOURCES, ocrLines, OD_OCR_DIR, pdfJpegs, pdfDct, ocrOne, pdfCcitt, g4Gray, grayPng, OCR_MODELS, odTrashCheck, OD_LEAD_MARKS, OD_TRASH_EXTRA, OD_TRASH_DIR, OD_REPORTS_DIR, OD_ROOT_BACKUP, odPullCheck, odSwapCheck, OD_DESKTOP, ISO_DRIVE, ISO_SWAP_ROOT, ISO_SWAP_ROOTS, ISO_FLOW_ROOTS, ISO_FLOW_MISSING, isoSwapRequest, isoUpCheck, OD_ISO_SWAP, ISO_SITE_URL, mailGotCheck, mailGotList, MAIL_GOT_MAX } from './_build/routine-db.mjs';
 
-import { sameTopic, autoSupersedeHits, autoSupersedeStep, AUTO_SUP_MS, draftFileCheck } from './_build/routine-db.mjs';
+import { sameTopic, autoSupersedeHits, autoSupersedeStep, AUTO_SUP_MS, draftFileCheck, draftTrashAgain } from './_build/routine-db.mjs';
 import { smallApproval, pdfAgainGate } from './_build/routine-db.mjs';
-import { incPDone, incActionOf, incPDoneWrite } from './_build/routine-db.mjs';
+import { incPDone, incActionOf, incPDoneWrite, incPDoneArgs } from './_build/routine-db.mjs';
 import { draftStatusCheck, draftStatusPick, draftStatusRow, DRAFT_STATUS_MAX } from './_build/routine-db.mjs';
 import { docReadCheck, docReadSensitive, docReadText, docReadPage, docReadGuard, docReadMed, DOC_READ_CUT, DOC_READ_CHARS, DOC_READ_OFFSET_MAX } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
@@ -72,6 +72,8 @@ globalThis.fetch = async (url, opt = {}) => {
     if (m[1] === 'tasks' && m[2] === 'select=assignee&assignee=not.is.null') return new Response(JSON.stringify(rows.tasks.filter((r) => r.assignee).map((r) => ({ assignee: r.assignee }))), { status: 200 });
     const tq = /source_table=eq\.([^&]*)&source_id=eq\.([^&]*)/.exec(m[2] || '');
     if (tq) return new Response(JSON.stringify(rows[m[1]].filter((r) => r.source_table === decodeURIComponent(tq[1]) && r.source_id === decodeURIComponent(tq[2])).map((r) => ({ id: r.id, status: r.status }))), { status: 200 });
+    const lq = /select=id,n,s,src_ref&src=eq\.investigation&src_ref=like\.([^&]*)/.exec(m[2] || ''); // 20/12/2026: inc_action_done (action), the findings of one accident
+    if (lq) { const pre = decodeURIComponent(lq[1]).replace(/\*$/, ''); return new Response(JSON.stringify(rows[m[1]].filter((r) => r.src === 'investigation' && String(r.src_ref || '').startsWith(pre)).map((r) => ({ id: r.id, n: r.n, s: r.s, src_ref: r.src_ref }))), { status: 200 }); }
     const sq = /src_ref=eq\.([^&]*)/.exec(m[2] || '');
     if (sq) return new Response(JSON.stringify(rows[m[1]].filter((r) => r.src_ref === decodeURIComponent(sq[1])).map((r) => ({ id: r.id, n: r.n, s: r.s }))), { status: 200 });
     if (/^select=id,dt,dept,l,d,rc,p,s,w&/.test(m[2] || '')) return new Response(JSON.stringify(rows[m[1]].map((r) => ({ id: r.id, dt: r.dt, dept: r.dept, l: r.l, d: r.d, rc: r.rc, p: r.p, s: r.s, w: r.w }))), { status: 200 });
@@ -647,6 +649,32 @@ const callIn = async (body) => {
   check('state_set mail_filing: the server stamps "at" of the last entry, not a guessed one', r.json.ok && Math.abs(Date.parse(mf[1].at) - t0) < 60000 && mf[0].at === '2020-01-01T00:00:00Z', mf);
   r = await call({ op: 'state_set', key: 'validity_run', value: { at: 'x', checked: 3 } });
   check('state_set validity_run: "at" stamped by the server', r.json.ok && Math.abs(Date.parse(JSON.parse(state.validity_run).at) - t0) < 60000, state.validity_run);
+  { // 19/12/2026: the validity check reports only what is new; an item that comes back is a task, not a line
+    const m = await import('../../functions/api/routine-db.js');
+    const a1 = m.validitySeen(null, ['docs:d1', 'equip_inspections:eq-1', 'docs:d1'], '2026-12-19');
+    check('validitySeen: a first run, every key is fresh, a double key once', a1.fresh.join() === 'docs:d1,equip_inspections:eq-1' && a1.repeat.length === 0 && a1.seen['docs:d1'].first === '2026-12-19' && a1.seen['docs:d1'].n === 1, a1);
+    const a2 = m.validitySeen({ seen: a1.seen }, ['docs:d1', 'gap:inc:inc-7'], '2026-12-26');
+    check('validitySeen: the next week, the old key is a repeat with its first day, the new one fresh, the closed one dropped', a2.repeat.join() === 'docs:d1' && a2.fresh.join() === 'gap:inc:inc-7' && a2.seen['docs:d1'].first === '2026-12-19' && a2.seen['docs:d1'].n === 2 && !('equip_inspections:eq-1' in a2.seen), a2);
+    const a3 = m.validitySeen({ seen: a1.seen }, ['docs:d1'], '2026-12-19');
+    check('validitySeen: a second run the same day keeps the key fresh, n not raised (retro 20/12/2026)', a3.fresh.join() === 'docs:d1' && a3.repeat.length === 0 && a3.seen['docs:d1'].n === 1, a3);
+    check('mailHtml: a balanced ] stays in the link, a trailing ] after text is outside (retro 20/12/2026)', m.mailHtml('https://a.b/[1]') === '<a href="https://a.b/[1]">https://a.b/[1]</a>' && m.mailHtml('(https://a.b/x]') === '(<a href="https://a.b/x">https://a.b/x</a>]', m.mailHtml('https://a.b/[1]'));
+    const a4 = m.validitySeen({ seen: { a: { first: '2026-12-01', n: 2, last: '2026-12-13' } } }, ['a'], '2026-12-20');
+    const a5 = m.validitySeen({ seen: a4.seen }, ['a'], '2026-12-20');
+    check('validitySeen: an old key run twice the same day counts once and stays a repeat (retro 20/12/2026)', a4.seen.a.n === 3 && a5.seen.a.n === 3 && a5.repeat.join() === 'a' && a5.fresh.length === 0, a5);
+    check('validitySeen: no keys = the previous seen carried on; a bad key, __proto__ or too many are refused', m.validitySeen({ seen: a2.seen }, undefined, 'x').seen === a2.seen && !!m.validitySeen(null, ['a b'], 'x').error && !!m.validitySeen(null, ['__proto__'], 'x').error && !!m.validitySeen(null, 'docs:d1', 'x').error && !!m.validitySeen(null, Array(m.VAL_KEYS_MAX + 1).fill('k'), 'x').error);
+    r = await call({ op: 'state_set', key: 'validity_run', value: { at: 'x', checked: 3, keys: ['docs:d1', 'docs:d2'] } });
+    const v1 = JSON.parse(state.validity_run);
+    check('state_set validity_run with keys: first run all fresh, keys not stored, seen stored', r.json.ok && v1.fresh.join() === 'docs:d1,docs:d2' && v1.repeat.length === 0 && v1.keys === undefined && v1.seen['docs:d2'].n === 1, state.validity_run);
+    r = await call({ op: 'state_set', key: 'validity_run', value: { at: 'x', procs: { 7: '2024-01-01' } } });
+    check('state_set validity_run without keys (the early save): seen carried on', r.json.ok && JSON.parse(state.validity_run).seen['docs:d1'].n === 1 && JSON.parse(state.validity_run).fresh === undefined, state.validity_run);
+    { const sv = JSON.parse(state.validity_run); sv.seen['docs:d1'].first = sv.seen['docs:d1'].last = '2026-01-01'; sv.seen['docs:d2'].first = sv.seen['docs:d2'].last = '2026-01-01'; state.validity_run = JSON.stringify(sv); } // a run of an earlier day (retro 20/12/2026: the same day is not a repeat)
+    r = await call({ op: 'state_set', key: 'validity_run', value: { at: 'x', checked: 3, keys: ['docs:d1', 'docs:d3'] } });
+    const v2 = JSON.parse(state.validity_run);
+    check('state_set validity_run: the second run, d1 is a repeat, d3 fresh, d2 dropped', r.json.ok && v2.repeat.join() === 'docs:d1' && v2.fresh.join() === 'docs:d3' && v2.seen['docs:d1'].n === 2 && !('docs:d2' in v2.seen), state.validity_run);
+    check('state_set validity_run: a bad key is refused with 400', (await call({ op: 'state_set', key: 'validity_run', value: { keys: ['<x>'] } })).status === 400);
+    for (const good of ['docs:d1', 'ptw:7', 'ins.2026-12:a_b']) check('state_set validity_run key pair: ' + good + ' is accepted', (await call({ op: 'state_set', key: 'validity_run', value: { keys: [good] } })).json.ok);
+    for (const bad of ['__proto__', 'docs d1', 'docs:\u05d0']) check('state_set validity_run key pair: ' + JSON.stringify(bad) + ' is refused', (await call({ op: 'state_set', key: 'validity_run', value: { keys: [bad] } })).status === 400);
+  }
   r = await call({ op: 'state_set', key: 'quote_track', value: { at: 'keep' } });
   check('state_set of a key outside STAMP_AT: "at" kept as sent', JSON.parse(state.quote_track).at === 'keep' && STAMP_AT.join() === 'mail_filing,validity_run,live_note,agents_registry', state.quote_track);
   r = await call({ op: 'state_set', key: 'live_note', value: { at: 'x', last_user: 'שלום', last_reply: 'היי' } });
@@ -672,6 +700,8 @@ const callIn = async (body) => {
     const dels = [...src.matchAll(/method:\s*'DELETE'/g)].map((m) => (owner(m.index) || {}).op);
     check('one DELETE, in od_dedupe only, of a OneDrive item (to the recycle bin); never a table row', dels.join() === 'od_dedupe' && /graph\.microsoft\.com\/v1\.0\/me\/drive\/items\/' \+ encodeURIComponent\(item\.id\), \{ method: 'DELETE'/.test(src), dels);
     // 27/10/2026: od_archive and od_expire share one handler (the PATCH reads as od_expire, the second name on its line).
+    // 20/12/2026: ctr_refile, four PATCHes: the folder's parent in OneDrive (a move, conflict fail), each item when the folder is already there (merge), and the links to its files in
+    // toolbox_reads and in the ctr row (Michael: "בצע: להעביר לתיקייה החדשה"); ctr-link-test.mjs
     // 15/11/2026: ctr_revoke, link_v + 1 on one contractor talk (security review: close a leaked new-worker link); ctr-link-test.mjs
     // 13/11/2026: invoice_set, an update of the given fields of one ledger row (Michael: "do it: an invoice ledger"); invoice-ledger-test.mjs
     // 29/11/2026: talk_publish, one annual / quality draft to published with Michael's trainer signature, only on his own ask
@@ -679,7 +709,7 @@ const callIn = async (body) => {
     // 11/12/2026: task_edit, the owner, the day or the text of one task that is not closed (Michael: "בצע: הקטנים קודם")
     // 14/12/2026: incPDoneWrite (before the ops, so its owner is ''), inc.p of one accident, only the action of a closed
     // investigation hazard marked done, guarded by p as read (inc_action_done and wa-hook fastTourClose)
-    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p), and tour_sev_set (15/12/2026: severity and notes of one OPEN tour finding, after Michael asked)', dels.length === 1 && patches.length === 17 && own === 'ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,tour_sev_set,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
+    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p), and tour_sev_set (15/12/2026: severity and notes of one OPEN tour finding, after Michael asked), and tour_text_set (21/12/2026: the wording of one OPEN tour finding, after his בצע)', dels.length === 1 && patches.length === 22 && own === 'ctr_refile,ctr_refile,ctr_refile,ctr_refile,ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,tour_sev_set,tour_text_set,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
   }
 
   console.log('\n4b. agent_report: append-only run log');
@@ -926,9 +956,9 @@ const callIn = async (body) => {
         }
         check('drill_ask: only a drill- row, so a real office line can never go out as a drill', DRILL_ROW.test('drill-0111-2b') && !DRILL_ROW.test('t3010-27') && !DRILL_ROW.test('drill-') && !DRILL_ROW.test('drill-a b')); }
       check('office_ask: a row id is a db id, not free text', OFFICE_ROW.test('k9Xz_12-ab') && !OFFICE_ROW.test('a b') && !OFFICE_ROW.test('x')); }
-    { const { devFireTarget, RUNNER_TRIGGER, DEV_TRIGGER } = await import('./_build/routine-db.mjs');
+    { const { devFireTarget, DEV_TRIGGER } = await import('./_build/routine-db.mjs');
       const a = devFireTarget({ RUNNER_FIRE_TOKEN: 'r', DEV_FIRE_TOKEN: 'd' }), b = devFireTarget({ DEV_FIRE_TOKEN: 'd' });
-      check('dev_request: the runner token does not change the target (an API fire opens a new session, 22/10/2026)', a.which === 'dev' && !a.url.includes(RUNNER_TRIGGER), a);
+      check('dev_request: a leftover runner token does not change the target (an API fire opens a new session, 22/10/2026)', a.which === 'dev' && a.url.includes(DEV_TRIGGER), a);
       check('dev_request: without it, the immediate-development Routine as before; no token at all = no fire', b.which === 'dev' && b.url.includes(DEV_TRIGGER) && b.body === null && devFireTarget({}) === null, b); }
     check('wa_me: a sign* ref is the server\'s own (22/10/2026), refused before anything is sent', (await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'x', ref: 'signmail' })).status === 400);
     { const { signRequestCheck } = await import('./_build/routine-db.mjs');
@@ -1092,6 +1122,70 @@ const callIn = async (body) => {
         && claimGate('\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05ea 47000: 5,200, \u05d1\u05d4\u05e6\u05e2\u05d4 4,788', '\u05d4\u05e6\u05e2\u05ea \u05d2\u05f3\u05d5\u05e8\u05d2\u05f3 \u05e4\u05e8\u05d9\u05d3 2026-09.pdf') === null && claimGate('\u05d4\u05ea\u05e7\u05d1\u05dc\u05d5 \u05d4\u05d9\u05d5\u05dd 5 \u05ea\u05e1\u05e7\u05d9\u05e8\u05d9\u05dd', 'Mail_20261027144831.pdf p1-5') === null
         && claimGate('\u05d4\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05ea \u05e9\u05dc \u05d2\u05f3\u05d5\u05e8\u05d2\u05f3 \u05e4\u05e8\u05d9\u05d3 \u05ea\u05d5\u05d9\u05e7\u05d4, 5 \u05ea\u05e1\u05e7\u05d9\u05e8\u05d9\u05dd \u05d1\u05ea\u05d9\u05e7\u05d9\u05d5\u05ea') === null && claimGate('\u05d4\u05d4\u05e6\u05e2\u05d4 \u05de\u05e6\u05d5\u05e8\u05e4\u05ea, \u05d0\u05d9\u05df \u05e9\u05d9\u05e0\u05d5\u05d9 \u05d1\u05de\u05d7\u05d9\u05e8') === null && claimGate('\u05e0\u05d1\u05d3\u05e7 \u05d4\u05d9\u05d5\u05dd \u05d1\u05d1\u05d5\u05e7\u05e8') === null);
       check('claim gate: "I sent the mail" is refused even with checked; a draft found in Drafts is fine', !!claimGate('\u05e9\u05dc\u05d7\u05ea\u05d9 \u05d0\u05ea \u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0\u05d9\u05dc', 'Sent Items') && claimGate('\u05d4\u05db\u05e0\u05ea\u05d9 \u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05d0\u05d9\u05dc', 'Drafts \u05d2\u05d6 10:02') === null); }
+    { // 19/12/2026 (DECISIONS 18/12/2026 "עוזר שמקדם", review gaps 3, 4, 5, 7): "not found" needs a structured checked
+      const { claimGate, searchGate, checkedParse, CHECK_SOURCES, NOTFOUND_MIN_SOURCES } = await import('./_build/routine-db.mjs');
+      const S3 = { sources: ['od_safety', 'od_archive', 'od_scans'] };
+      const said = ['לא מצאתי את התסקיר של המלגזה.', 'התסקיר לא נמצא בתיקייה', 'לא איתרתי אישור כזה', 'הקובץ לא קיים', 'התעודה לא עלתה? לא עלה בחיפוש דבר', 'אין תסקיר למלגזה 4', 'אין במייל שום דבר מיורי', 'בדקתי ולא נמצאו קבצים', 'אין כזה'];
+      check('search gate: every "not found" wording is stopped with no checked, and with a free text checked (the old 8 characters)',
+        said.every((x) => /not found/.test(claimGate(x) || '')) && said.every((x) => /not found/.test(claimGate(x, 'חיפשתי בכל מקום אפשרי במייל') || '')), said.map((x) => claimGate(x)));
+      check('search gate: fewer than ' + NOTFOUND_MIN_SOURCES + ' sources, or a source that is not in the closed list, is refused',
+        /at least 3/.test(searchGate(said[0], { sources: ['od_safety', 'db'] }) || '') && /not in the list: google_drive/.test(searchGate(said[0], { sources: ['od_safety', 'db', 'od_archive', 'google_drive'] }) || '')
+        && /not in the list/.test(searchGate(said[0], ['od_safety', 'db', 'everywhere']) || '') && CHECK_SOURCES.indexOf('mail_deleted') >= 0 && CHECK_SOURCES.indexOf('od_archive') >= 0);
+      check('search gate: three sources from the list pass, as an object, an array, or a string naming the keys',
+        searchGate(said[0], S3) === null && claimGate(said[1], ['od_safety', 'od_archive', 'db']) === null && claimGate(said[2], 'od_safety, od_archive, od_scans: קראתי בעין 4 סריקות') === null);
+      check('search gate: a mail source needs "since", and "since" after the date of the row (row_d) is refused: the window is by the row, not 14 days',
+        /since/.test(searchGate(said[0], { sources: ['mail_inbox', 'mail_sent', 'od_safety'] }) || '')
+        && /row is from 2026-07-26/.test(searchGate(said[0], { sources: ['mail_inbox', 'mail_sent', 'od_safety'], since: '2026-12-05', row_d: '2026-07-26' }) || '')
+        && searchGate(said[0], { sources: ['mail_inbox', 'mail_sent', 'od_safety'], since: '2026-07-26', row_d: '2026-07-26' }) === null
+        && searchGate(said[0], { sources: ['mail_inbox', 'mail_staff', 'od_scans'], since: '2026-07-01' }) === null
+        && /row is from/.test(searchGate(said[0], 'mail_inbox mail_deleted od_archive since 2026-12-05 row_d 2026-07-26') || '')
+        && searchGate(said[0], 'mail_inbox mail_deleted od_archive since: 2026-07-20, row_d: 2026-07-26') === null);
+      check('search gate: words that only look alike pass (no change in price, found, the money wording in brackets, a plan)',
+        ['ההצעה מצורפת, אין שינוי במחיר', 'התסקיר נמצא בתיקייה', 'חשבונית 5,200 (לא מצאתי במייל)', 'אין לי שאלות נוספות', 'מצאתי 3 קבצים', 'המסמך קיים בתיק'].every((x) => searchGate(x) === null));
+      check('search gate: "moved to the bin / deleted" about a draft needs mail_drafts (or Drafts) in checked; "I asked to move" passes',
+        /bin or deleted/.test(claimGate('הטיוטה הועברה לסל') || '') && /bin or deleted/.test(claimGate('5 הטיוטות לשלומי נמחקו', 'draft_trash ok:true x5') || '') && /bin or deleted/.test(searchGate('מחקתי את הטיוטה הישנה') || '')
+        && claimGate('הטיוטה הועברה לסל', { sources: ['mail_drafts'], note: 'לא מופיעה 14:10' }) === null && claimGate('5 הטיוטות נמחקו', 'Drafts: אין שם אף אחת 14:10') === null
+        && claimGate('ביקשתי להעביר לסל את הטיוטה הישנה') === null && searchGate('חיפשתי גם בפריטים שנמחקו, המייל שם') === null && searchGate('הקובץ הועבר לסל') === null);
+      check('checkedParse: a structured checked still feeds the older gates as text (Drafts, 8 characters)',
+        checkedParse({ sources: ['mail_drafts', 'db'], since: '2026-07-26' }).text === 'sources: mail_drafts, db; since 2026-07-26' && claimGate('אישור הגז פג.', ['db', 'mail_sent', 'od_safety']) === null && !!claimGate('אישור הגז פג.', []));
+      const w1 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'לא מצאתי את התסקיר של המלגזה.', checked: 'בדקתי במייל ובתיקייה' });
+      check('wa_me: "לא מצאתי" with a free text checked is refused (400) before anything is sent', w1.status === 400 && /not found/.test(w1.json.error), w1.json);
+      const a1 = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: 'x', for_michael: 'לא נמצא תסקיר למלגזה 4' });
+      const a2 = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: 'x', for_michael: 'הטיוטה לספק הועברה לסל' });
+      const a3 = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: 'x', for_michael: 'לא נמצא תסקיר למלגזה 4', checked: { sources: ['od_safety', 'od_archive', 'od_scans', 'mail_inbox'], since: '2026-07-26', row_d: '2026-07-26' } });
+      check('agent_report: for_michael with "not found" or "moved to the bin" passes the same gate (400), and passes with the sources',
+        a1.status === 400 && /for_michael: .*not found/.test(a1.json.error) && a2.status === 400 && /bin or deleted/.test(a2.json.error) && a3.status === 200 && a3.json.ok === true, [a1.json, a2.json, a3.json]);
+      // 19/12/2026 (persist-agent review gap 18): promise_done reaches Michael like a wa_me, so it takes the same gate
+      delete state.promises; delete stateVer.promises;
+      const pa = await call({ op: 'promise', agent: 'wa-test', text: 'to look for the inspection report of forklift 4' });
+      const pb = await call({ op: 'promise', agent: 'wa-test', text: 'to look for the inspection report of crane 7' });
+      const pc = await call({ op: 'promise', agent: 'wa-test', text: 'to look for the inspection report of lift 9' });
+      const NF = '\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05ea\u05e1\u05e7\u05d9\u05e8 \u05dc\u05de\u05dc\u05d2\u05d6\u05d4 4';
+      const d1 = await call({ op: 'promise_done', id: pa.json.id, note: NF });
+      const open1 = JSON.parse(state.promises).find((x) => x.id === pa.json.id).status;
+      const d2 = await call({ op: 'promise_done', id: pa.json.id, note: NF, checked: { sources: ['od_safety', 'od_archive', 'od_scans'] } });
+      const d3 = await call({ op: 'promise_done', id: pb.json.id, note: NF, quiet: true });
+      const d4 = await call({ op: 'promise_done', id: pc.json.id, note: '\u05d4\u05d3\u05d5\u05d7 \u05de\u05d5\u05db\u05df \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4' });
+      // the reviewer's proven bypass: a hyphen, a maqaf turned into "-", or niqqud between the words passed the gate
+      const hy = ['\u05dc\u05d0-\u05e0\u05de\u05e6\u05d0', '\u05dc\u05d0\u05be\u05e0\u05de\u05e6\u05d0', '\u05dc\u05b9\u05d0 \u05e0\u05b4\u05de\u05b0\u05e6\u05b8\u05d0'];
+      check('search gate: a hyphen, a maqaf or niqqud inside "not found" does not pass it', hy.every((x) => !!searchGate(x)) && searchGate('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0', ['od_safety', 'od_archive', 'db']) === null
+        && ['\u05d4\u05d3\u05d5\u05d7 \u05de\u05d5\u05db\u05df \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4', '\u05d4\u05ea\u05e1\u05e7\u05d9\u05e8 \u05d4\u05d5\u05d0 \u05e9\u05dc \u05d9\u05d5\u05e0\u05d9-\u05d9\u05d5\u05dc\u05d9', '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05e0\u05e9\u05de\u05e8\u05d4 \u05d1\u05d9\u05d5\u05de\u05df'].every((x) => searchGate(x) === null), hy.map((x) => searchGate(x)));
+      check('promise_done: "not found" in the closing note without checked = 400 and the promise stays open; with the sources, a quiet close and a plain note pass',
+        d1.status === 400 && /at least 3/.test(d1.json.error) && open1 === 'open' && d2.status === 200 && d2.json.ok === true && d3.json.ok === true && d4.json.ok === true, [d1.json, open1, d2.json, d3.json, d4.json]); }
+    { // 19/12/2026 security review of #3649: hidden characters, a future "since", the *_ask questions, a wait never dropped, linear patterns
+      const { claimGate, searchGate, TRASHED_RE, WAIT_UNSEARCHED } = await import('./_build/routine-db.mjs');
+      const hid = ['\u05dc\u05d0  \u05de\u05e6\u05d0\u05ea\u05d9 \u05d0\u05ea \u05d4\u05ea\u05e1\u05e7\u05d9\u05e8', '\u05dc\u05d0\u00a0\u05e0\u05de\u05e6\u05d0', '\u05dc\u05d0\u200d \u05e0\u05de\u05e6\u05d0', '\u05dc\u05d0\u200f \u05e0\u05de\u05e6\u05d0', '\u05dc\u05d0\u05be\u05e0\u05de\u05e6\u05d0', '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05d4\u05d5\u05e2\u05d1\u05e8\u05d4\u200d \u05dc\u05e1\u05dc'];
+      check('search gate: a double space, NBSP, ZWJ, RLM or a maqaf between the words does not pass it', hid.every((x) => !!searchGate(x)), hid.map((x) => searchGate(x)));
+      check('search gate: "since" after today or before 2015 is not a search date', /not a real search date/.test(searchGate('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0', { sources: ['mail_inbox', 'od_safety', 'db'], since: '9999-12-31' }, '2026-12-19T08:00:00Z') || '')
+        && /not a real search date/.test(searchGate('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0', { sources: ['mail_inbox', 'od_safety', 'db'], since: '2001-01-01' }, '2026-12-19T08:00:00Z') || '')
+        && searchGate('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0', { sources: ['mail_inbox', 'od_safety', 'db'], since: '2026-12-01' }, '2026-12-19T08:00:00Z') === null);
+      check('claim gate: a *_ask question (server-set askInternal) about a row that says "\u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd" is not a search claim; a plain wa_me still is',
+        claimGate('\u05dc\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05d4\u05de\u05e4\u05d2\u05e2 "\u05de\u05d8\u05e3 \u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd \u05d1\u05e2\u05de\u05d3\u05d4"?', undefined, { ask: true }) === null && !!claimGate('\u05de\u05d8\u05e3 \u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd \u05d1\u05e2\u05de\u05d3\u05d4'));
+      const t0 = Date.now(); const big = '\u05d4\u05d5\u05e2\u05d1\u05e8'.repeat(6000); TRASHED_RE.test(big); searchGate(big + ' \u05d8\u05d9\u05d5\u05d8\u05d4'); const dt = Date.now() - t0;
+      check('search gate: 36K characters of repeated words take well under a second (was 13.7 s)', dt < 1000, dt);
+      const wr = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: '\u05e0\u05d1\u05d3\u05e7. \u05de\u05d7\u05db\u05d4 \u05dc\u05de\u05d9\u05db\u05d0\u05dc: \u05ea\u05e1\u05e7\u05d9\u05e8 \u05de\u05dc\u05d2\u05d6\u05d4 4 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4' });
+      check('agent_report: a wait for Michael that says "not found" without checked still reaches him, marked as not searched everywhere, and the agent gets a warn',
+        wr.status === 200 && wr.json.ok === true && String(wr.json.entry.for_michael || '').indexOf(WAIT_UNSEARCHED) === 0 && /\u05ea\u05e1\u05e7\u05d9\u05e8 \u05de\u05dc\u05d2\u05d6\u05d4 4/.test(wr.json.entry.for_michael) && /not searched in every source/.test(wr.json.warn || ''), wr.json); }
     // wa_file (22/10/2026): the paths follow draftAttach; nothing is read or sent before they pass
     { const before = calls.length;
       check('wa_file: a path out of the safety folder, a .exe, or too many: 400', (await call({ op: 'wa_file', agent: 'routine-wa-assistant', paths: ['../x.pdf'] })).status === 400
@@ -1104,6 +1198,24 @@ const callIn = async (body) => {
         && !!draftAttach(['../logo.png'], false, true).error && !!draftAttach(['10_x/a (\u05de\u05e4\u05ea\u05d7).png'], false, true).error
         && !draftRequest({ to: 'a@tapugan.co.il', subject: 's', body: 'b', attach: ['a/logo.png'] }).error
         && JSON.parse(draftRequest({ to: 'a@tapugan.co.il', subject: 's', body: 'b', attach: ['a/logo.png'] }).file).attachments[0].name === 'logo.png');
+      const { mailHtml, commentHtml } = await import('./_build/routine-db.mjs');
+      {
+        // 20/12/2026 (dev-20261220044550-vcgv): addresses in a draft as clickable links.
+        const a = mailHtml('\u05e7\u05d5\u05e8\u05e1: https://campus.gov.il/course/excel-101.\n\u05e2\u05d5\u05d3 www.campus.gov.il, (https://a.b/c?x=1&y=2)');
+        const b = mailHtml('<b>x</b> https://a.b/x\u05e9\u05dc\u05d5\u05dd https://e.f/<script> javascript:alert(1) ftp://x.y http:// https://g.h/p(1)');
+        check('mailHtml: http(s) and www. become <a href>, the trailing dot, comma and bracket stay out, & as &amp; in the href, lines as <br> (20/12/2026, dev-20261220044550-vcgv)',
+          a.indexOf('<a href="https://campus.gov.il/course/excel-101">https://campus.gov.il/course/excel-101</a>.<br>') > 0
+          && a.indexOf('<a href="https://www.campus.gov.il">www.campus.gov.il</a>,') > 0
+          && a.indexOf('(<a href="https://a.b/c?x=1&amp;y=2">https://a.b/c?x=1&amp;y=2</a>)') > 0, a);
+        check('mailHtml: tags stay escaped, a Hebrew word glued to an address stays out, an address stops before an escaped <, only http(s) links, a bare scheme is no link, balanced () kept',
+          b.indexOf('&lt;b&gt;x&lt;/b&gt;') === 0 && b.indexOf('<a href="https://a.b/x">https://a.b/x</a>\u05e9') > 0
+          && b.indexOf('<a href="https://e.f/">https://e.f/</a>&lt;script&gt;') > 0 && (b.match(/<a /g) || []).length === 3
+          && b.indexOf('href="javascript') < 0 && b.indexOf('href="ftp') < 0 && b.indexOf('<a href="https://g.h/p(1)">') > 0 && !/<script/.test(b), b);
+        const d = draftRequest({ to: 'a@tapugan.co.il', subject: 's', body: 'https://campus.gov.il/x' });
+        check('draftRequest and commentHtml: the html of a draft and of a forward comment has the link, the plain body stays plain',
+          !d.error && /<a href="https:\/\/campus\.gov\.il\/x">/.test(JSON.parse(d.file).html) && JSON.parse(d.file).body === 'https://campus.gov.il/x'
+          && /<a href="https:\/\/a\.b">/.test(commentHtml('see https://a.b')), d);
+      }
       check('draftAttach: a mail draft refuses .doc/.xls, wa_file (old) takes them (01/11/2026)', !!draftAttach(['a/b.doc']).error && !!draftAttach(['a/b.xls']).error
         && !draftAttach(['a/b.doc'], true).error && !draftAttach(['a/b.xls'], true).error && !!draftAttach(['a/b.exe'], true).error && !!draftAttach(['../b.doc'], true).error);
       check('wa_file: an unknown field (a recipient) is refused', (await call({ op: 'wa_file', agent: 'routine-wa-assistant', paths: ['a/b.pdf'], to: '972500000000' })).status === 400);
@@ -1448,6 +1560,8 @@ const callIn = async (body) => {
       check('report_number already on another row: refused, nothing written', !dup.json.ok && /already on q2/.test(dup.json.error) && rows.equip_inspections[0].report_number === '185998/226', dup.json);
       const m6 = await call({ ...rq, doc: 'r.pdf', report_number: '11305/254965' });
       check('report_number with 6 digits after the slash (Magen Engineering, 17/12/2026): written', m6.json.ok && rows.equip_inspections[0].report_number === '11305/254965' && rows.equip_inspections[0].previous_report_number === '185998/226', m6.json);
+      const m7 = await call({ ...rq, doc: 'r.pdf', report_number: '20848-26-2398' });
+      check('report_number with dashes (Moallem Engineers, 21/12/2026): written in expiry_set too', m7.json.ok && rows.equip_inspections[0].report_number === '20848-26-2398' && rows.equip_inspections[0].previous_report_number === '11305/254965', m7.json);
       rows.equip_inspections.pop();
     }
     { // 27/10/2026 (Michael: "do 1 and 2"): every report field equip_add writes, expiry_set can update on an existing row.
@@ -2374,7 +2488,7 @@ const callIn = async (body) => {
       // draft_trash by the request file (09/12/2026: five drafts refused as "id does not match" even after mailIdSame)
       const FA = '20261209-0123456789abcdef.txt', why = 'Michael sent the final mail';
       check('draftFileCheck: a request file name, an agent and a why; anything else refused', draftFileCheck({ agent: 'dev', why, file: FA }).file === FA && !!draftFileCheck({ agent: 'dev', why, file: '../x.txt' }).error && !!draftFileCheck({ agent: 'dev', why: 'x', file: FA }).error && !!draftFileCheck({ agent: 'BAD', why, file: FA }).error);
-      const runF = async (body, msgStatus, lastMod) => {
+      const runF = async (body, msgStatus, lastMod, pre) => {
         puts = [];
         const rep = {}; rep[OD_ROOT + OD_DRAFT_DONE + '/' + FA] = JSON.stringify({ id: ID, subject: S2 });
         graph = async (u, opt = {}) => {
@@ -2386,6 +2500,7 @@ const callIn = async (body) => {
           return k ? new Response(rep[k], { status: 200 }) : new Response('{}', { status: 404 });
         };
         state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S2 }, ago(1), FA)]); delete state[DRAFTS_TRASHED_KEY];
+        if (pre) pre();
         return call(Object.assign({ op: 'draft_trash', agent: 'dev', why, file: FA }, body));
       };
       let xf = await runF({}, 200);
@@ -2399,6 +2514,20 @@ const callIn = async (body) => {
       check('...already sent (404): ok gone, nothing written to the trash folder', xf.json.ok && xf.json.gone === true && !puts.some((p) => p.url.indexOf(OD_DRAFT_TRASH) >= 0), xf.json);
       xf = await runF({}, 200, '2026-12-09T10:30:00Z');
       check('...Michael edited it: not moved', !xf.json.ok && /edited/.test(xf.json.error) && !puts.length, xf.json);
+      // 18/12/2026: two reply drafts of 16/12/2026 recorded as moved, flow 8 skipped them (the Outlook subject is the thread's), and a retry was refused
+      const mR = draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S2, reply_to: 'X' }, ago(1), 'a.txt');
+      check('autoSupersedeStep: a reply draft = the subject the mailbox has for the reported id (Outlook keeps the thread subject; flow 8 compares it)', JSON.stringify(autoSupersedeStep(mR, idsA, 200, { isDraft: true, subject: 'RE: thread', createdDateTime: cr, lastModifiedDateTime: '2026-12-09T10:00:20Z' })) === JSON.stringify({ act: 'move', id: ID, subject: 'RE: thread' }));
+      check('autoSupersedeStep: a reply draft with no readable subject, or a 403, = left (an alert), never the stored subject', autoSupersedeStep(mR, idsA, 200, { isDraft: true, createdDateTime: cr, lastModifiedDateTime: cr }).act === 'left' && autoSupersedeStep(mR, idsA, 403, null).act === 'left' && /draft_trash with id, subject exactly as outlook_email_search/.test(autoSupersedeStep(mR, idsA, 403, null).why));
+      const tNow = Date.now(), tAgo = (m) => new Date(tNow - m * 60000).toISOString();
+      check('draftTrashAgain: nothing before = go on; a line with no request file or checked gone = done (refused)', draftTrashAgain([], FA, tNow) === null && /already moved/.test(draftTrashAgain([{ made: FA, at: tAgo(60) }], FA, tNow)) && /already moved/.test(draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(60), checked: 'gone' }], FA, tNow)));
+      check('draftTrashAgain: a request under 15 minutes waits; older, or checked left, may be asked again (requested is not done)', /requested at/.test(draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(5) }], FA, tNow)) && draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(20) }], FA, tNow) === null && draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(20), checked: 'left' }], FA, tNow) === null && draftTrashAgain([{ made: 'other.txt', at: tAgo(1) }], FA, tNow) === null);
+      xf = await runF({}, 200, null, () => { state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S2, reply_to: 'X' }, ago(1), FA)]); state[DRAFTS_TRASHED_KEY] = JSON.stringify([{ at: tAgo(60), subject: S2, file: '20261216T122037-k7sbgo.txt', made: FA, agent: 'dev', why }]); });
+      const tr = puts.filter((p) => p.url.indexOf(OD_DRAFT_TRASH) >= 0), trLines = draftsArr(state[DRAFTS_TRASHED_KEY]);
+      check('draft_trash {file} again after a request an hour old that flow 8 skipped: a new request with the mailbox subject of the reply, marked retry, with the id for the watch', xf.json.ok && xf.json.requested && xf.json.retry === true && tr.length === 1 && JSON.parse(tr[0].body).subject === 'other' && JSON.parse(tr[0].body).id === ID && xf.json.subject === S2 && trLines[0].retry === true && trLines[0].id === ID, { j: xf.json, tr, trLines });
+      xf = await runF({}, 200, null, () => { state[DRAFTS_TRASHED_KEY] = JSON.stringify([{ at: tAgo(3), subject: S2, file: 'r.txt', made: FA, agent: 'dev', why }]); });
+      check('...a request 3 minutes old: 400 "requested at", nothing written', xf.status === 400 && /requested at/.test(xf.json.error) && !puts.length, xf.json);
+      xf = await runF({}, 200, null, () => { state[DRAFTS_TRASHED_KEY] = JSON.stringify([{ at: tAgo(60), subject: S2, made: FA, agent: 'dev', why: 'no longer a draft' }]); });
+      check('...already confirmed gone: 400 "already moved", nothing written', xf.status === 400 && /already moved/.test(xf.json.error) && !puts.length, xf.json);
     }
     delete state[DRAFTS_MADE_KEY]; delete state[DRAFTS_TRASHED_KEY]; delete state[DRAFTS_TEXT_KEY];
   }
@@ -2518,6 +2647,31 @@ const callIn = async (body) => {
     check('tour_sev_set: a bad id, a severity that is not one of the three, a short note, an extra field = 400; nothing written', bad.every((x) => x.status === 400) && rows.tour_hazards[0].sev === 'גבוהה', bad.map((x) => x.json));
   }
 
+  console.log('\n4e5c. tour_text_set (21/12/2026, Michael: the panel at the shapers is closed with cable ties, replace it; his בצע, used once)');
+  {
+    let seq6 = 0;
+    const OK6 = () => [{ ts: new Date(Date.now() + (++seq6) * 1000 + 3600e3).toISOString(), text: 'בצע', title: null, voice: null, forwarded: null, media_id: null }];
+    const go6 = (b, ok) => { ownerIn = ok === undefined ? OK6() : ok; return call(Object.assign({ op: 'tour_text_set', agent: 'routine-wa-assistant', approved: 'בצע', why: 'מיכאל: לוח חשמל סגור באזיקונים, להחליף' }, b)); };
+    rows.tour_hazards = [{ id: 'th-72', n: 72, sev: 'גבוהה', s: 'פתוח', loc: 'לוח חשמל דלת פתוח', descr: 'לסגור לוח', action: 'סגירת לוח מידית', due: '2026-12-03', notes: null }, { id: 'th-4', n: 4, sev: 'נמוכה', s: 'סגור', loc: 'א', descr: 'ישן', action: 'ישן', notes: null }];
+    delete state.small_ok_used;
+    const NEW = { id: 'th-72', loc: 'לוח חשמל', descr: 'לוח חשמל סגור בצורה לא תקינה באזיקונים', action: 'להחליף את הלוח בלוח חשמל תקין' };
+    const none = await go6(NEW, []);
+    const voice = await go6(NEW, [{ ts: new Date(Date.now() + 7200e3).toISOString(), text: 'בצע', voice: true }]);
+    check('tour_text_set: no typed בצע of Michael (none, or a voice one) = 400, nothing written', none.status === 400 && voice.status === 400 && rows.tour_hazards[0].descr === 'לסגור לוח', { none: none.json, voice: voice.json });
+    const ok = await go6(NEW);
+    const r0 = rows.tour_hazards[0];
+    check('tour_text_set: with his בצע the place, description and action change; severity, status and target day stay; the notes keep the old wording with the day',
+      ok.json.ok === true && ok.json.changed === true && r0.loc === 'לוח חשמל' && /אזיקונים/.test(r0.descr) && /תקין/.test(r0.action) && r0.sev === 'גבוהה' && r0.s === 'פתוח' && r0.due === '2026-12-03'
+      && /^\d{2}\/\d{2}\/\d{4}: /.test(r0.notes) && /לסגור לוח/.test(r0.notes) && /סגירת לוח מידית/.test(r0.notes) && /לוח חשמל דלת פתוח/.test(r0.notes) && /deck_run/.test(ok.json.next), { ok: ok.json, row: r0 });
+    const again = await call(Object.assign({ op: 'tour_text_set', agent: 'routine-wa-assistant', approved: 'בצע', why: 'אותו בצע פעם שנייה' }, NEW, { action: 'משהו אחר לגמרי' }));
+    check('tour_text_set: the same בצע cannot be used twice', !again.json.ok && /תקין/.test(rows.tour_hazards[0].action), again.json);
+    const same = await go6(NEW);
+    const closed = await go6({ id: 'th-4', descr: 'חדש לגמרי' });
+    check('tour_text_set: the same wording writes nothing (no second note); a closed finding is not changed', same.json.ok === true && same.json.changed === false && rows.tour_hazards[0].notes.split('\n').length === 1 && !closed.json.ok && rows.tour_hazards[1].descr === 'ישן', { same: same.json, closed: closed.json });
+    const bad = await Promise.all([{ id: '72', descr: 'תיאור חדש' }, { id: 'th-72' }, { id: 'th-72', descr: 'x' }, { id: 'th-72', descr: 'תיאור\u202e חדש' }, { id: 'th-72', sev: 'נמוכה', descr: 'תיאור חדש' }, { id: 'th-72', s: 'סגור' }].map((b) => go6(b)));
+    check('tour_text_set: a bad id, nothing to change, a too short text, hidden direction characters, severity or status in the call = 400; nothing written', bad.every((x) => x.status === 400) && rows.tour_hazards[0].sev === 'גבוהה' && rows.tour_hazards[0].s === 'פתוח', bad.map((x) => x.json));
+  }
+
   console.log('\n4e5. tour_close_ask (26/10/2026, Michael: "do it: only after my do-it")');
   {
     rows.tour_hazards = [{ id: 'th-12', n: 12, descr: 'נקודות צביטה חשופות', loc: 'מסוע אריזה', s: 'פתוח' }, { id: 'th-3', n: 3, descr: 'x', s: 'סגור' }];
@@ -2606,6 +2760,39 @@ const callIn = async (body) => {
     const f2 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: '\u05dc\u05d4\u05d7\u05d6\u05d9\u05e8? | ref undo:ab12cd34 |', choices: ['\u05db\u05df', '\u05dc\u05d0'] });
     check('a caller cannot send a wa_me with ref undo: or carrying it in the text', f1.status === 400 && f2.status === 400, { f1: f1.json, f2: f2.json });
     delete rows.inc; delete state[UNDO_ASK_KEY]; delete state[UNDO_KEY];
+  }
+
+  console.log('\n4e8. draft_trash_ask (20/12/2026, Michael: "\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05dc\u05d7 \u05e9\u05d0\u05dc\u05d4 \u05e2\u05dd \u05db\u05e4\u05ea\u05d5\u05e8, \u05dc\u05d7\u05d9\u05e6\u05d4 \u05d0\u05d7\u05ea \u05de\u05e2\u05d1\u05d9\u05e8\u05d4 \u05dc\u05e1\u05dc")');
+  {
+    const { DTRASH_ASK_KEY, DTRASH_ASK_MS, dtrashRefOf, dtrashAskText, draftMadeLine, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY } = await import('./_build/routine-db.mjs');
+    const FILE = '20261220-0123456789abcdef.txt';
+    state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'a@x.co.il;b@x.co.il', subject: 'offer for the lift' }, new Date().toISOString(), FILE)]);
+    delete state[DRAFTS_TRASHED_KEY]; delete state[DTRASH_ASK_KEY];
+    const dq = { op: 'draft_trash_ask', agent: 'routine-wa-assistant', file: FILE, why: 'a newer draft replaced it' };
+    const a0 = await call(dq);
+    check('draft_trash_ask: a question that did not go out keeps nothing (retro 27/10/2026 (c))', a0.json.error === 'whatsapp not configured' && !state[DTRASH_ASK_KEY], a0.json);
+    const a = await callSent(dq);
+    const st = state[DTRASH_ASK_KEY] && JSON.parse(state[DTRASH_ASK_KEY]);
+    check('draft_trash_ask: the question goes out as wa_me, then the request is kept with a random key and the file; nothing is moved (no OneDrive write, no drafts_trashed line)', st && /^[a-z0-9]{8}$/.test(st.k) && st.file === FILE && a.json.ok === true && !state[DRAFTS_TRASHED_KEY], { a: a.json, st });
+    const bad = async (b) => (await call(Object.assign({}, dq, b))).status === 400;
+    const unknown = await call(Object.assign({}, dq, { file: '20261220-ffffffffffffffff.txt' }));
+    check('draft_trash_ask: a file that is not in drafts_made (Michael\'s own draft) = refused; a bad file name, a short why, an extra field, an id or a personal number in why = 400',
+      unknown.status === 400 && /not a draft the server made/.test(unknown.json.error) && await bad({ file: '../x.txt' }) && await bad({ why: 'x' }) && await bad({ id: 'AAMk' }) && await bad({ why: 'asked by AB1234567' }), unknown.json);
+    state[DRAFTS_TRASHED_KEY] = JSON.stringify([{ at: new Date().toISOString(), made: FILE, file: 'x.txt', subject: 's' }]);
+    const again = await call(dq);
+    check('draft_trash_ask: a draft already requested to the bin = refused (no second question)', again.status === 400 && /requested at|already/.test(again.json.error), again.json);
+    delete state[DRAFTS_TRASHED_KEY];
+    check('DTRASH_ASK_MS is a day', DTRASH_ASK_MS === 24 * 3600e3);
+    check('dtrashRefOf: 3 that match (the reply line, the last message, a real context line) and 3 that do not (undo:, 7 letters, a ref inside the text part)',
+      dtrashRefOf('x | ref dtrash:ab12cd34 | y', null) === 'ab12cd34' && dtrashRefOf('', { ref: 'dtrash:ab12cd34' }) === 'ab12cd34' && dtrashRefOf('assistant | q? | ref dtrash:zz99yy88 | 2026-12-20T10:00:00Z', null) === 'zz99yy88'
+      && dtrashRefOf('', { ref: 'undo:ab12cd34' }) === null && dtrashRefOf('', { ref: 'dtrash:ab12cd3' }) === null && dtrashRefOf('assistant | q? | ref dtrash:ab12cd34 | x | ref brief | 2026-12-20T10:00:00Z', null) === null);
+    const tx = dtrashAskText({ subject: 'offer for the lift', to: 'a@x.co.il;b@x.co.il' }, 'replaced');
+    check('dtrashAskText: the subject, the number of recipients and the reason; says it is the bin, not a final delete', /offer for the lift/.test(tx) && /\(2 /.test(tx) && /replaced/.test(tx) && /\u05dc\u05d0 \u05e0\u05de\u05d7\u05e7\u05ea \u05e1\u05d5\u05e4\u05d9\u05ea/.test(tx), tx);
+    check('dtrashAskText: a subject that reads as a personal number is left out', !/AB1234567/.test(dtrashAskText({ subject: 'form AB1234567', to: 'a@x.co.il' }, 'why')));
+    const f1 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'x', ref: 'dtrash:ab12cd34' });
+    const f2 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: '\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8? | ref dtrash:ab12cd34 |', choices: ['\u05db\u05df', '\u05dc\u05d0'] });
+    check('a caller cannot send a wa_me with ref dtrash: or carrying it in the text', f1.status === 400 && f2.status === 400, { f1: f1.json, f2: f2.json });
+    delete state[DRAFTS_MADE_KEY]; delete state[DRAFTS_TRASHED_KEY]; delete state[DTRASH_ASK_KEY];
   }
 
   console.log('\n4f. mail_request: one text file with the message id, for the second flow');
@@ -2933,8 +3120,8 @@ const callIn = async (body) => {
       [{ doc: '' }, { d: ['2026-10-25'] }, { file_url: FILE_URL_PREFIX + 'Documents/other/x.pdf' }, { file_url: equipFilePrefix() + 'a/../../x.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e/%2E%2E/x.pdf' }, { file_url: equipFilePrefix() + 'a/%zz.pdf' }, { file_url: equipFilePrefix() + 'a/%0a.pdf' }, { file_url: equipFilePrefix() + 'a/%2e%2e%20/x.pdf' }, { file_url: equipFilePrefix() + 'a/x%E2%80%AE.pdf' }, { file_url: equipFilePrefix() + 'a./x.pdf' }, { file_url: equipFilePrefix() + 'a/x.docx' }, { d: '2026-11-01' }, { e: '2026-10-01' }, { e: '2033-01-01' }, { report_number: '186003' }, { file_url: 'https://evil.example/x.pdf' }, { code: 'chain' }, { n: 'x' }].every((o) => !!equipAddRow({ ...A, ...o }, T, 'abcdef123456').error)
       && !equipAddRow(A, T, 'abcdef123456').error && (await goG({ ...A, s: 'x' })).status === 400 && (await goG({ ...A, id: 'mine' })).status === 400 && rows.equip_inspections.length === 2);
     { // report_number pairs (17/12/2026): real numbers from the register pass, the rest is refused
-      const ok = ['11305/254965', '186003/226', '184583/228'], bad = ['11305/2549650', '11305-254965', '11305/254965 '];
-      check('equip_add report_number pairs: 3 real numbers pass, 3 bad refused', ok.every((rn) => !equipAddRow({ ...A, report_number: rn }, T, 'abcdef123456').error) && bad.every((rn) => /report_number/.test(equipAddRow({ ...A, report_number: rn }, T, 'abcdef123456').error || '')));
+      const ok = ['11305/254965', '186003/226', '184583/228', '20848-26-2398', '20848-26-2397'], bad = ['11305/2549650', '11305-254965', '11305/254965 ', '20848-2026-2398', '20848-26-2398-1', '20848/26-2398', '20848-26-'];
+      check('equip_add report_number: 5 real numbers pass (Moallem dashes 21/12/2026), 7 bad refused', ok.every((rn) => !equipAddRow({ ...A, report_number: rn }, T, 'abcdef123456').error) && bad.every((rn) => /report_number/.test(equipAddRow({ ...A, report_number: rn }, T, 'abcdef123456').error || '')));
     }
     { // the gate (11/12/2026)
       const n0 = rows.equip_inspections.length;
@@ -3310,30 +3497,6 @@ const callIn = async (body) => {
     check('fact_set / fact_get: an extra field or a non-text value = 400', (await call({ op: 'fact_set', agent: 'a1', topic: '\u05ea\u05d0\u05d5\u05e0\u05d4 2026-10-20 \u05d9\u05d9\u05e6\u05d5\u05e8 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd', key: 'k1', value: 'v', src: 'src 1', w: 'x' })).status === 400
       && (await call({ op: 'fact_get', agent: 'a1', topic: '\u05ea\u05d0\u05d5\u05e0\u05d4 2026-10-20 \u05d9\u05d9\u05e6\u05d5\u05e8 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd', key: 'k' })).status === 400 && (await call({ op: 'fact_set', agent: 'a1', topic: '\u05ea\u05d0\u05d5\u05e0\u05d4 2026-10-20 \u05d9\u05d9\u05e6\u05d5\u05e8 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd', key: 'k1', value: 5, src: 'src 1' })).status === 400);
     delete state[FACTS_KEY]; delete stateVer[FACTS_KEY];
-  }
-
-  console.log('\n4f4. relay_fire: wake the postman now, without text (20/10/2026, Michael: "בצע: טוקן לדוור")');
-  {
-    let x = await call({ op: 'relay_fire', agent: 'routine-wa-assistant' });
-    check('no POSTMAN_FIRE_TOKEN: nothing fired, said so', !x.json.ok && x.json.error === 'no postman token' && !fires.length, x.json);
-    const E2 = { ...ENV, POSTMAN_FIRE_TOKEN: 'pt-1' };
-    delete state.relay_fire_at;
-    x = await call({ op: 'relay_fire', agent: 'routine-wa-assistant', expect_session: 'session_01POSTMAN' }, 'k-123', 'POST', E2);
-    check('fired once at the postman trigger, its own token, no text (so it lands in its own session), landed true', x.json.fired && fires.length === 1 && fires[0].url.indexOf('/routines/' + POSTMAN_TRIGGER + '/fire') > 0 && fires[0].auth === 'Bearer pt-1' && !('text' in fires[0].body) && x.json.landed === true, { x: x.json, f: fires[0] });
-    x = await call({ op: 'relay_fire', agent: 'routine-wa-assistant' }, 'k-123', 'POST', E2);
-    check('again within ' + RELAY_FIRE_GAP_S + 's: not fired (a loop cannot wake it over and over)', x.json.ok && !x.json.fired && fires.length === 1, x.json);
-    // 15/11/2026 (ideas-lab 12): another call fired between our read and our write: we see its time and do not fire too
-    { state.relay_fire_at = new Date(Date.now() - (RELAY_FIRE_GAP_S + 5) * 1000).toISOString(); stateVer.relay_fire_at = 'v-rf0';
-      let hit = 0; const racer = (k) => { if (k !== 'relay_fire_at') { raceOnce = racer; return; } hit++; state[k] = new Date().toISOString(); stateVer[k] = 'v-rf-other'; };
-      raceOnce = racer;
-      x = await call({ op: 'relay_fire', agent: 'routine-wa-assistant' }, 'k-123', 'POST', E2);
-      raceOnce = null;
-      check('cas: relay_fire raced by another call that fired: not fired twice', x.json.ok && !x.json.fired && hit === 1 && fires.length === 1, { j: x.json, hit, n: fires.length });
-      delete stateVer.relay_fire_at; }
-    state.relay_fire_at = new Date(Date.now() - (RELAY_FIRE_GAP_S + 5) * 1000).toISOString(); fireSession = 'cse_01FRESH';
-    x = await call({ op: 'relay_fire', agent: 'routine-wa-assistant', expect_session: 'session_01POSTMAN' }, 'k-123', 'POST', E2);
-    check('after the gap: fired again; a fire that went to another session says landed false', x.json.fired && fires.length === 2 && x.json.landed === false, x.json);
-    check('an extra field (text): refused, nothing fired', (await call({ op: 'relay_fire', agent: 'x', text: 'hi' }, 'k-123', 'POST', E2)).status === 400 && fires.length === 2);
   }
 
   console.log('\n5. the country gate lets it through (the cloud is not in Israel)');
@@ -4266,6 +4429,42 @@ const callIn = async (body) => {
     check('incPDoneWrite: one PATCH, only if inc.p is still what was read', w.changed === true && seen.length === 2 && seen[1][1] === 'PATCH' && seen[1][0].indexOf('&p=eq.') > 0);
     const w2 = await incPDoneWrite(async (path, o) => (o ? [] : [{ id: 'a1', p: P }]), { inc: 'a1', action: 'guard behind the workers.' }, '2026-12-14');
     check('incPDoneWrite: changed meanwhile = error, not changed', !!w2.error && !w2.changed);
+  }
+  { // inc_action_done for an action that is not a tour finding (20/12/2026, dev-20261220114536-t91h: the forklift drivers' training)
+    const TRAIN = 'הדרכת כל מלגזני תוצ"ג בנושא ראות ונסיעה ליד הולכי רגל, בחתימה.';
+    const P0 = 'נסיעה עם מטען בקומה אחת. (מנהל תוצ"ג, בוצע במיידי) | ' + TRAIN + ' (מנהל תוצ"ג וממונה בטיחות, 17.12.26) | התקנת מגן פיזי. (מנהל אחזקה, 11.12.26, בוצע 14/12/2026) | סקר במפעל. (ממונה בטיחות, 24.12.26)';
+    check('incPDoneArgs: a bad inc, a short action, an action with |, a bad day or a day in the future = error; a good call is cleaned', !!incPDoneArgs({ inc: 'a b', action: TRAIN, day: '2026-12-16' }, '2026-12-20').error && !!incPDoneArgs({ inc: 'a1', action: 'ab', day: '2026-12-16' }, '2026-12-20').error && !!incPDoneArgs({ inc: 'a1', action: 'x | y', day: '2026-12-16' }, '2026-12-20').error && !!incPDoneArgs({ inc: 'a1', action: TRAIN, day: '16/12/2026' }, '2026-12-20').error && !!incPDoneArgs({ inc: 'a1', action: TRAIN, day: '2026-12-21' }, '2026-12-20').error && incPDoneArgs({ inc: 'a1', action: '  ' + TRAIN + '\u200f ', day: '2026-12-16' }, '2026-12-20').action === TRAIN);
+    let seq6 = 0;
+    const go6 = (b, ok) => { ownerIn = ok === undefined ? [{ ts: new Date(Date.now() + (5000 + (++seq6)) * 1000).toISOString(), text: null, title: 'בצע', voice: null, forwarded: null, media_id: null }] : ok; return call(Object.assign({ op: 'inc_action_done', agent: 'routine-wa-assistant', why: 'טופס הדרכה חתום מ-16/12/2026 בתיקיית התאונה', inc: 'a261210-7897e4', action: TRAIN, day: '2026-12-16', approved: 'בצע' }, b)); };
+    rows.inc = [{ id: 'a261210-7897e4', dt: '2026-12-10T06:50:00+00:00', p: P0 }];
+    rows.tour_hazards = [{ id: 'th-90', n: 90, s: 'פתוח', src: 'investigation', src_ref: 'a261210-7897e4|בחינת מראות פנורמיות.' }];
+    delete state.small_ok_used;
+    const none = await go6({}, []);
+    check('inc_action_done (action): no בצע of Michael = refused, inc.p untouched', !none.json.ok && none.status === 400 && rows.inc[0].p === P0, none.json);
+    const noAp = await call({ op: 'inc_action_done', agent: 'routine-wa-assistant', why: 'w', inc: 'a261210-7897e4', action: TRAIN, day: '2026-12-16' });
+    check('inc_action_done (action): no `approved` = 400', noAp.status === 400 && rows.inc[0].p === P0, noAp.json);
+    const typo = await go6({ action: 'הדרכת כל מלגזני תוצ"ג' });
+    check('inc_action_done (action): a fragment of the action = refused, and his בצע is not spent', !typo.json.ok && typo.status === 400 && rows.inc[0].p === P0 && !state.small_ok_used, typo.json);
+    const early = await go6({ day: '2026-12-09' });
+    check('inc_action_done (action): a day before the accident = refused', !early.json.ok && /before the accident/.test(early.json.error || ''), early.json);
+    rows.tour_hazards.push({ id: 'th-91', n: 91, s: 'פתוח', src: 'investigation', src_ref: 'a261210-7897e4|' + TRAIN });
+    const asTour = await go6({});
+    check('inc_action_done (action): an action that has a tour finding = refused, pointing to tour_close_ask', !asTour.json.ok && /tour_close_ask/.test(asTour.json.error || '') && rows.inc[0].p === P0, asTour.json);
+    rows.tour_hazards.pop();
+    rows.tour_hazards.push({ id: 'th-92', n: 92, s: 'פתוח', src: 'investigation', src_ref: 'a261210-7897e4|' + TRAIN + ' (מנהל תוצ"ג וממונה בטיחות, 17.12.26)' });
+    const asTour2 = await go6({});
+    check('inc_action_done (action): a finding whose text carries the parentheses is the same segment = refused too (security review 20/12/2026)', !asTour2.json.ok && /tour_close_ask/.test(asTour2.json.error || '') && rows.inc[0].p === P0 && !state.small_ok_used, asTour2.json);
+    rows.tour_hazards.pop();
+    const ok = await go6({});
+    check('inc_action_done (action): with his בצע only that action gets ", בוצע 16/12/2026" inside its parentheses; the others are untouched; the answer says what to ask next',
+      ok.json.ok === true && ok.json.changed === true && rows.inc[0].p === P0.replace('17.12.26)', '17.12.26, בוצע 16/12/2026)') && /32\.02/.test(ok.json.next || ''), { ok: ok.json, p: rows.inc[0].p });
+    const again = await call({ op: 'inc_action_done', agent: 'routine-wa-assistant', why: 'w', inc: 'a261210-7897e4', action: 'סקר במפעל.', day: '2026-12-16', approved: 'בצע' });
+    check('inc_action_done (action): the same בצע cannot be used for a second write', !again.json.ok && again.status === 400 && /24\.12\.26\)$/.test(rows.inc[0].p), again.json);
+    const same = await go6({});
+    check('inc_action_done (action): already marked = same, nothing written', same.json.ok === true && same.json.same === true, same.json);
+    const mixed = await go6({ id: 'th-90' });
+    check('inc_action_done: id together with inc/action = 400 (one form per call)', mixed.status === 400, mixed.json);
+    delete rows.inc; delete rows.tour_hazards;
   }
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

@@ -16,14 +16,16 @@
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, SB_LIVE, tmo, SITE, secretOk } from '../_shared.js';
 import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY } from '../_wa.js';
 import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../_voice.js';
+import { ctrWaStatus } from './ctr-req.js';
 import { ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
 import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
 import { worksCondApprove } from './works.js';
 import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
+import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, MSG_PREF_ASK_MS, msgPrefRefOf, msgPrefCheck, msgPrefApply, msgPrefDoneText, MSG_PREF_NO, MSG_PREF_GONE } from '../_msgpref.js';
 import { OPEN_KEY, OPEN_SUG_KEY, OPEN_SUG_MS, OPEN_SUG_SHOW, OPEN_SUG_GONE, openSugRefOf, openSugPick, openSugApply, openSugDoneText } from '../_open.js';
-import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
+import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, dtrashRefOf, DTRASH_ASK_KEY, DTRASH_ASK_MS, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signHashOpts, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
 
 export const FAIL_TEXT = '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05e2\u05d5\u05d6\u05e8. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.';
@@ -92,7 +94,7 @@ export { recentLine, RECENT_H, RECENT_N, RECENT_MAX } from '../_wa.js';
 import { domainLine } from '../_domains.js';
 import { stateCas } from '../_cas.js';
 import { meetBrief, meetWaText } from '../_meet.js';
-import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, CTR_TEST_CHOICE } from '../_ctrok.js';
+import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, CTR_TEST_CHOICE, ctrCondRefOf, fastCtrCond, CTR_COND_ASK_KEY, ctrAsk, ctrEntries } from '../_ctrok.js';
 // at = when the server logged the message, to the millisecond (atMs), not Meta's timestamp: 29/10/2026 13:09, three
 // photos and a line sent together carried the same second, two runs passed the same answers, and overlapReply took
 // the second run's reply for the first run's own message, so both answers went out (13:10 and 13:11).
@@ -585,6 +587,12 @@ export function fastRoute(m, about, prev) {
   // 02/11/2026: an answer to "restore this row?" (routine-db undo_ask): the same rule as a delete, a tap on that very question
   const uid = undoRefOf(about, prev);
   if (uid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'undo', id: uid, yes }; }
+  // 20/12/2026: an answer to "move this draft to the bin?" (routine-db draft_trash_ask): a tap on that very question only, like a delete
+  const dtid = dtrashRefOf(about, prev);
+  if (dtid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'dtrash', id: dtid, yes }; }
+  // 21/12/2026: an answer to "change the proactive messages?" (routine-db msg_pref_ask): a tap on that very question, or a reply to it
+  const mpid = msgPrefRefOf(about, prev);
+  if (mpid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'msgpref', id: mpid, yes }; }
   // 01/12/2026: an answer to "sign and publish this training?" (routine-db talk_publish_ask): a tap on that very question only
   const tpid = talkPubRefOf(about, prev);
   if (tpid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'talk_pub', id: tpid, yes }; }
@@ -613,6 +621,12 @@ export function fastRoute(m, about, prev) {
   // very question or a reply to it, like a delete; the reason after "no" is any text right after the reason question.
   const ca = ctrRefOf('ctra', about, prev);
   if (ca && (ca.by === 'about' || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'ctr_ok', id: ca.rid, yes }; }
+  // 20/12/2026 (dev-20261220125621-yaxb): a typed yes ("\u05de\u05d0\u05e9\u05e8") right after the question still does not approve (16/11/2026),
+  // but it is not lost either: the server sends the question again, so one tap approves (as sign_reask, 24/11/2026)
+  if (ca && ca.by === 'prev' && !about && signReaskOf(m)) return { kind: 'ctr_reask', id: ca.rid };
+  // 20/12/2026: an answer to "approve the contractor with your conditions?" (routine-db ctr_cond_ask): a tap on that very question only
+  const ccid = ctrCondRefOf(about, prev);
+  if (ccid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'ctr_cond', id: ccid, yes }; }
   const cm = ctrRefOf('ctrm', about, prev);
   if (cm && (cm.by === 'about' || tapIsPrev(m, prev)) && (Number(m.choice) === 1 || Number(m.choice) === 2 || raw === '1' || raw === '2')) return { kind: 'ctr_match', id: cm.rid, n: Number(m.choice || raw) };
   const cr = ctrRefOf('ctrr', about, prev);
@@ -711,6 +725,40 @@ export async function fastUndo(env, r) {
     return { value: JSON.stringify(now2) };
   });
   return '\u05d4\u05d5\u05d7\u05d6\u05e8 \u05dc\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4. \u05d4\u05e9\u05d5\u05e8\u05d4 \u05d7\u05d6\u05e8\u05d4 \u05db\u05de\u05d5 \u05e9\u05d4\u05d9\u05d9\u05ea\u05d4 \u05dc\u05e4\u05e0\u05d9 \u05d4\u05de\u05d7\u05d9\u05e7\u05d4.';
+}
+export const DTRASH_NO = '\u05dc\u05d0 \u05d4\u05d5\u05e2\u05d1\u05e8\u05d4. \u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05e0\u05e9\u05d0\u05e8\u05ea \u05d1\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea.', DTRASH_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3 (\u05e2\u05d1\u05e8\u05d5 \u05d9\u05d5\u05ea\u05e8 \u05de\u05d9\u05d5\u05dd, \u05d0\u05d5 \u05e9\u05db\u05d1\u05e8 \u05e0\u05e2\u05e0\u05ea\u05d4). \u05d0\u05dd \u05e2\u05d3\u05d9\u05d9\u05df \u05e6\u05e8\u05d9\u05da, \u05dc\u05d1\u05e7\u05e9 \u05e9\u05d5\u05d1.', DTRASH_ASKED = '\u05d1\u05e7\u05e9\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e1\u05dc. \u05d4\u05d6\u05e8\u05d9\u05de\u05d4 \u05de\u05e2\u05d1\u05d9\u05e8\u05d4 \u05ea\u05d5\u05da \u05db-5 \u05d3\u05e7\u05d5\u05ea.', DTRASH_ALREADY = '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea (\u05e0\u05e9\u05dc\u05d7\u05d4 \u05d0\u05d5 \u05e0\u05de\u05d7\u05e7\u05d4), \u05d0\u05d9\u05df \u05de\u05d4 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8.';
+// 20/12/2026: Michael's tap on "move this draft to the bin?" (routine-db draft_trash_ask). The request must be the one this
+// message carried and under a day old; then draft_trash by file asks flow 8 (its own checks decide: a draft the server made,
+// not edited by Michael). Null = the move could not be asked (the assistant answers).
+export async function fastDtrash(env, r, seen, deps) {
+  const rows = await sbJson(env, 'server_state?key=eq.' + DTRASH_ASK_KEY + '&select=value');
+  let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
+  if (!st || st.k !== r.id || Date.now() - Date.parse(st.at) > DTRASH_ASK_MS || !/^\d{8}-[0-9a-f]{16}\.txt$/.test(String(st.file || ''))) return DTRASH_GONE;
+  await sbJson(env, 'server_state?key=eq.' + DTRASH_ASK_KEY, { method: 'DELETE' });
+  if (!r.yes) return DTRASH_NO;
+  const tb = { op: 'draft_trash', agent: 'wa-hook-trash', why: 'Michael tapped: move to the bin (' + String(st.why || '').slice(0, 150) + ')', file: st.file };
+  const j = deps && deps.trash ? await deps.trash(tb) : await (await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST',
+    headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' }, body: JSON.stringify(tb) }) })).json().catch(() => ({}));
+  if (j.ok && j.gone) return DTRASH_ALREADY;
+  if (j.ok && j.requested) return DTRASH_ASKED;
+  if (seen) seen.dtrash_error = String(j.error || 'no answer').slice(0, 200);
+  return null;
+}
+// 21/12/2026: Michael's tap on "change the proactive messages?" (routine-db msg_pref_ask, _msgpref.js). The setting is the
+// one that very question carried, under a day old, checked again; only then is msg_prefs written. Null = not written (the assistant answers).
+export async function fastMsgPref(env, r) {
+  const rows = await sbJson(env, 'server_state?key=eq.' + MSG_PREF_ASK_KEY + '&select=value');
+  let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
+  if (!st || st.k !== r.id || !(Date.now() - Date.parse(st.at) < MSG_PREF_ASK_MS)) return MSG_PREF_GONE;
+  await sbJson(env, 'server_state?key=eq.' + MSG_PREF_ASK_KEY, { method: 'DELETE' });
+  if (!r.yes) return MSG_PREF_NO;
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  const c = msgPrefCheck(st, day);
+  if (c.error) return MSG_PREF_GONE;
+  let out = null;
+  const w = await stateCasEnv(env, MSG_PREF_KEY, (raw) => { out = msgPrefApply(raw === undefined ? null : raw, c, new Date().toISOString()); return { value: JSON.stringify(out) }; });
+  if (!out || !(w && w.written)) return null;
+  return msgPrefDoneText(out, day);
 }
 async function fastTourClose(env, r) {
   const rows = await sbJson(env, 'server_state?key=eq.' + TOUR_CLOSE_KEY + '&select=value');
@@ -1033,6 +1081,8 @@ async function handle(env, raw) {
       } catch (e) { /* the watchdog then says only what it knows */ }
       // 07/11/2026 (ideas-lab 13): delivered / failed of messages to Michael; a failed one is mailed to his own mailbox
       try { await waDeliveryHandle(env, body, await ownerWa(env, sbFrom(env)), { accessToken, sendMailTo }, Date.now()); } catch (e) { /* the status note above stands */ }
+      // 20/12/2026 (Michael: "check delivery"): the same statuses for the contractors' messages, kept on the contractor's entry
+      try { await ctrWaStatus(env, body, Date.now()); } catch (e) { /* the contractor stays "Meta accepted" */ }
     }
     return;
   }
@@ -1237,6 +1287,8 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
     }
     else if (fr0.kind === 'del') { ans = await fastDel(env, fr0); ref = 'del-done'; }
     else if (fr0.kind === 'undo') { ans = await fastUndo(env, fr0); ref = 'undo-done'; }
+    else if (fr0.kind === 'msgpref') { ans = await fastMsgPref(env, fr0); ref = 'msgpref-done'; }
+    else if (fr0.kind === 'dtrash') { ans = await fastDtrash(env, fr0, seen); ref = 'dtrash-done'; }
     else if (fr0.kind === 'tour_close') { ans = await fastTourClose(env, fr0); ref = 'tourclose-done'; }
     else if (fr0.kind === 'cal_invite') { ans = await fastCalInvite(env, fr0); ref = 'calinvite-done'; }
     else if (fr0.kind === 'cal_move') { ans = await fastCalMove(env, fr0); ref = 'calmove-done'; }
@@ -1244,9 +1296,26 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'open_sug') { ans = await fastOpenSug(env, fr0); ref = 'opensug-done'; }
     else if (fr0.kind === 'talk_pub') { ans = await fastTalkPub(env, fr0); ref = 'talkpub-done'; }
     else if (fr0.kind === 'works_cond') { ans = await fastWorksCond(env, fr0); ref = 'workscond-done'; }
-    else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason') {
+    else if (fr0.kind === 'ctr_reask') {
+      // the question again; it could not be sent (approved meanwhile, a send error) = the assistant answers
+      const ce = (await ctrEntries(env).catch(() => [])).find((x) => x.id === fr0.id);
+      if (ce && ce.status === 'filled' && Date.now() - (Date.parse(ce.ask_at || '') || 0) < 2 * 60e3) { ans = '\u05e9\u05d0\u05dc\u05ea \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e0\u05e9\u05dc\u05d7\u05d4 \u05dc\u05da \u05e9\u05d5\u05d1 \u05dc\u05e4\u05e0\u05d9 \u05e8\u05d2\u05e2. \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8: \u05dc\u05dc\u05d7\u05d5\u05e5 "\u05d1\u05e6\u05e2" \u05d1\u05d4\u05d5\u05d3\u05e2\u05d4 \u05d4\u05d4\u05d9\u05d0, \u05d0\u05d5 \u05dc\u05e2\u05e0\u05d5\u05ea \u05e2\u05dc\u05d9\u05d4 \u05d1\u05e6\u05d9\u05d8\u05d5\u05d8.'; ref = 'ctr-reask'; }
+      else {
+      const s = await ctrAsk(env, fr0.id, Date.now()).catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
+      if (s.ok && !s.held) { seen.fast = 'ctr_reask'; return true; }
+      seen.ctr_reask = String(s.error || 'held');
+      return false;
+      }
+    }
+    else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason' || fr0.kind === 'ctr_cond') {
       const draft = async (b) => { const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST', headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) }); return res.json().catch(() => ({})); };
-      const o = fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : await fastCtrReason(env, fr0, Date.now(), { draft });
+      let cst = null;
+      if (fr0.kind === 'ctr_cond') {
+        const rows = await sbJson(env, 'server_state?key=eq.' + CTR_COND_ASK_KEY + '&select=value');
+        try { cst = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { cst = null; }
+        if (cst && cst.k === fr0.id) await sbJson(env, 'server_state?key=eq.' + CTR_COND_ASK_KEY, { method: 'DELETE' }); // one tap only
+      }
+      const o = fr0.kind === 'ctr_cond' ? await fastCtrCond(env, fr0, cst, Date.now(), { draft }) : fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : await fastCtrReason(env, fr0, Date.now(), { draft });
       ans = o.text; ref = o.ref; choices = o.choices || null;
     }
     else if (fr0.kind === 'account') { ans = await fastAccount(env, fr0); ref = 'account'; }

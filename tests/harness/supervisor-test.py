@@ -11,6 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); from _common import hook; HOOK = hook('supervisor.py')
 spec = importlib.util.spec_from_file_location("supervisor", HOOK)
 sup = importlib.util.module_from_spec(spec); spec.loader.exec_module(sup)
+os.environ["SUPERVISOR_OPEN_PR"] = "0"   # no network in the test (19/12/2026)
 passed = failed = 0
 
 
@@ -50,6 +51,22 @@ print("\na branch ahead of origin/main")
 sh(work, "git", "checkout", "-q", "-b", "x"); sh(work, "git", "commit", "-q", "-am", "2")
 r = sup.verdict(work, "סיימתי.", set(), False)
 check("blocks: 1 commit not in main, ci-wait", r and "1 commits" in r and "ci-wait" in r, r)
+
+print("\nthe same branch state blocks once (19/12/2026)")
+r1 = sup.verdict(work, "סיימתי.", set(), False, remember=True)
+check("first time: blocks, and the message names the real ci-wait path", r1 and ".claude/hooks/ci-wait.sh" in r1, r1)
+check("same sha and count again: lets it through", sup.verdict(work, "סיימתי.", set(), False, remember=True) is None)
+sh(work, "git", "commit", "-q", "--allow-empty", "-m", "3")
+check("a new commit: blocks again", sup.verdict(work, "סיימתי.", set(), False, remember=True) is not None)
+os.environ["SUPERVISOR_OPEN_PR"] = "1"
+sh(work, "git", "commit", "-q", "--allow-empty", "-m", "4")
+check("an open PR for the branch: lets it through, even on a new state", sup.verdict(work, "סיימתי.", set(), False, remember=True) is None)
+os.environ["SUPERVISOR_OPEN_PR"] = "0"
+sh(work, "git", "reset", "-q", "--hard", "HEAD~2")
+check("back to a state already blocked: lets it through", sup.verdict(work, "סיימתי.", set(), False) is None)
+sh(work, "git", "commit", "-q", "--allow-empty", "-m", "5")
+check("a call without remember blocks, and blocks again (the next sections rely on it)",
+      sup.verdict(work, "סיימתי.", set(), False) is not None and sup.verdict(work, "סיימתי.", set(), False) is not None)
 
 print("\nmerged, no next session")
 sh(work, "git", "push", "-q", "origin", "x:main"); sh(work, "git", "fetch", "-q", "origin")
