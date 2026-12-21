@@ -726,8 +726,9 @@ export const LEARN_ORIGINS = ['said', 'inferred'];
 // (learnCheckBatch). Only the two claims that are never data: a quote validity, "missing" or "expired" stay allowed, a
 // line may state that rule ("Michael does not write a quote validity", learn-check-test). '' = passes. Pure.
 export function learnInferredGate(t) {
-  const s = String(t || '');
-  if (SENT_RE.test(s)) return 'an inferred line says a mail was sent: you only make drafts; write what you learned about how Michael works';
+  // invisible characters (zero-width, soft hyphen, word joiner, BOM) are what one() in _learncheck.js turns into a space: clean them the same way first
+  const s = String(t || '').replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ');
+  if (SENT_RE.test(s) || /\u05e9\u05dc\u05d7\u05ea\u05d9 \S+ \u05d0\u05ea \u05d4?\u05de\u05d9\u05d9\u05dc/.test(s)) return 'an inferred line says a mail was sent: you only make drafts; write what you learned about how Michael works';
   if (asksOwnerToDelete(s)) return 'an inferred line asks Michael to delete: a file you made goes to od_trash yourself; write what you learned, not a request';
   return '';
 }
@@ -743,6 +744,7 @@ export function learnConfirm(raw, id, agent, words, nowIso) {
   if (x.origin !== 'inferred') return { error: 'not an inferred line' };
   const w = String(words || '').replace(/\s+/g, ' ').trim();
   if (w.length < 2) return { error: 'words: what Michael wrote when he confirmed' };
+  const g = learnInferredGate(x.text); if (g) return { error: g };
   x.origin = 'said'; x.confirmed_at = nowIso; x.confirmed = w.slice(0, 120);
   return { list, line: { id: x.id, text: x.text } };
 }

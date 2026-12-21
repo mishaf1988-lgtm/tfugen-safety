@@ -3,7 +3,7 @@
 // said, wrong = dropped), never by the assistant. At most once in 6 days. Mocked network, nothing leaves.
 import { learnCheckBatch, learnCheckDue, learnCheckPick, learnCheckApply, learnCheckRefOf, learnCheckDoneText, LC_SHOW, LC_GONE } from './_build/_learncheck.mjs';
 import { fastRoute, aboutLine } from './_build/wa-hook.mjs';
-import { onRequest, learnAdd, learnInferredGate } from './_build/routine-db.mjs';
+import { onRequest, learnAdd, learnInferredGate, learnConfirm } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const NOW = '2026-12-17T13:00:00.000Z', NOWMS = Date.parse(NOW), D = (n) => new Date(NOWMS - n * 86400000).toISOString();
@@ -87,6 +87,8 @@ const BAD = 'שלחתי את המייל לספק עם ההצעה, תמחק את 
 check('learn: an inferred line that says "I sent the mail" is refused', /mail was sent/.test(learnAdd('[]', { agent: A, kind: 'preference', origin: 'inferred', text: 'שלחתי את המייל לספק עם ההצעה המעודכנת' }, NOW).error || ''));
 check('learn: an inferred line that asks Michael to delete is refused', /delete/.test(learnAdd('[]', { agent: A, kind: 'preference', origin: 'inferred', text: 'מיכאל, תמחק את הקובץ הישן מהתיקייה' }, NOW).error || ''));
 check('learn: the same words as Michael\'s own (said) are kept; an inferred quote-validity rule still passes', !learnAdd('[]', { agent: A, kind: 'preference', origin: 'said', text: BAD }, NOW).error && !learnAdd('[]', { agent: A, kind: 'preference', origin: 'inferred', text: 'מיכאל לא כותב שהצעת המחיר בתוקף עד תאריך' }, NOW).error && learnInferredGate('מיכאל מעדיף טיוטות קצרות') === '');
+check('gate: zero-width and soft-hyphen characters do not hide the claim', /mail was sent/.test(learnInferredGate('\u05e9\u05dc\u05d7\u05ea\u05d9\u200b \u05d0\u05ea \u05d4\u05de\u05d9\u05d9\u05dc')) && /delete/.test(learnInferredGate('\u05ea\u05de\u05d7\u05e7\u00ad \u05d0\u05ea \u05d4\u05e7\u05d5\u05d1\u05e5')) && /mail was sent/.test(learnInferredGate('\u05e9\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e1\u05e4\u05e7 \u05d0\u05ea \u05d4\u05de\u05d9\u05d9\u05dc')));
+check('learn_confirm: an old inferred line that fails the gate cannot become said', /mail was sent/.test(learnConfirm(JSON.stringify([{ id: 'l-11', agent: A, status: 'new', origin: 'inferred', text: '\u05e9\u05dc\u05d7\u05ea\u05d9 \u05d0\u05ea \u05d4\u05de\u05d9\u05d9\u05dc' }]), 'l-11', A, 'ok', NOW).error || ''));
 const lw = await call({ op: 'learn', agent: A, kind: 'preference', origin: 'inferred', text: BAD });
 check('op learn: the inferred line is refused with 400 and not written', lw.s === 400 && !/שלחתי/.test((store.assistant_learned || {}).value || ''), lw);
 const OLD = JSON.stringify([L('l-11', D(3), 'inferred', BAD), L('l-12', D(2), 'inferred', 'מיכאל מעדיף טיוטות קצרות לספקים')]);
