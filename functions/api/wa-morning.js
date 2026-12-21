@@ -661,9 +661,7 @@ const skip = () => Promise.resolve(null);
 export async function watch(env, now, partIn) {
   const part = watchPart(partIn);
   // part 1: the promises (the list is read and parsed several times) and the "no answer" alert
-  // 21/12/2026 (_msgpref.js): Michael's own settings for the proactive messages, read once per tick of part 1 or 2;
-  // a read that fails = no setting (everything goes as always, never stuck quiet)
-  const prefs = inPart(part, 1) || inPart(part, 2) ? prefsOf(await stateGet(env, MSG_PREF_KEY).catch(() => null)) : {};
+  const prefs = part === 3 ? {} : prefsOf(await stateGet(env, MSG_PREF_KEY).catch(() => null)); // 21/12/2026 _msgpref.js; failed read = none
   const remindOn = prefAllows(prefs, 'reminder', ilDay(now), ilDow(now));
   if (inPart(part, 1)) {
     try {
