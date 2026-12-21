@@ -20,7 +20,7 @@ import { stateCas } from './_cas.js';
 import { sbFrom, tmo } from './_shared.js';
 import { assistantFireNow, nightIL, weekendIL, keyboardText, waOneLine } from './_wa.js';
 
-export const MAIL_WAKE_KEY = 'mail_wake';
+export const MAIL_WAKE_KEY = 'mail_wake', MAIL_WAKE_ERR_KEY = 'mail_wake_err';
 export const MAIL_WAKE_HEAD = '[\u05de\u05d9\u05d9\u05dc \u05de\u05de\u05d9 \u05e9\u05de\u05d7\u05db\u05d9\u05dd \u05dc\u05d5, \u05e0\u05d1\u05d3\u05e7 \u05d1\u05e9\u05e8\u05ea]';
 export const MW_DIR = '\u05e9\u05d5\u05dc\u05d7\u05df \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4/\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/_\u05e0\u05db\u05e0\u05e1 \u05de\u05d4\u05de\u05d9\u05d9\u05dc';
 export const MW_SENT_MARK = ' - \u05e0\u05e9\u05dc\u05d7 - ';
@@ -97,6 +97,13 @@ export function mwText(fresh, waiting, nowIso) {
 const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; };
 // The step of one tick (wa-morning part 2). deps: token() -> Graph token, fire(af, text) -> fetch result (tests).
 export async function mailWakeStep(env, nowMs, deps) {
+  try { return await mailWakeRun(env, nowMs, deps); } catch (e) {
+    const err = 'throw ' + String((e && e.message) || e).slice(0, 160);
+    await stateCas(sbFrom(env), sbH(env, { 'Content-Type': 'application/json' }), MAIL_WAKE_ERR_KEY, () => ({ value: JSON.stringify({ at: new Date(nowMs || Date.now()).toISOString(), err }) })).catch(() => null);
+    return { error: err };
+  }
+}
+async function mailWakeRun(env, nowMs, deps) {
   const now = nowMs || Date.now();
   const SB = sbFrom(env);
   const d = Object.assign({ fireNow: assistantFireNow }, deps || {});
@@ -104,9 +111,14 @@ export async function mailWakeStep(env, nowMs, deps) {
   const tok = await d.token(env).catch(() => null);
   if (!tok) return { error: 'no graph token' };
   const seg = MW_DIR.split('/').map(encodeURIComponent).join('/');
-  const lr = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + seg + ':/children?$select=name,createdDateTime,file&$orderby=createdDateTime desc&$top=' + MW_LIST_TOP,
+  const lr = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + seg + ':/children?$select=name,createdDateTime,lastModifiedDateTime,file&$orderby=lastModifiedDateTime desc&$top=' + MW_LIST_TOP,
     { headers: { Authorization: 'Bearer ' + tok }, signal: tmo(15000) }).catch(() => null);
-  if (!lr || !lr.ok) return { error: 'list ' + (lr ? lr.status : 'network') };
+  // 21/12/2026: the first live run left no key and no trace; a failed list now leaves its status in MAIL_WAKE_ERR_KEY (read with state_get)
+  if (!lr || !lr.ok) {
+    const err = 'list ' + (lr ? lr.status : 'network') + ' ' + (lr ? String(await lr.text().catch(() => '')).slice(0, 160) : '');
+    await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), MAIL_WAKE_ERR_KEY, () => ({ value: JSON.stringify({ at: new Date(now).toISOString(), err }) })).catch(() => null);
+    return { error: err };
+  }
   const files = ((await lr.json().catch(() => null)) || {}).value || [];
   const sr = await fetch(SB + '/rest/v1/server_state?select=key,value&key=in.(' + [MAIL_WAKE_KEY, 'ctr_links', 'open_items', 'quote_track'].join(',') + ')', { headers: sbH(env), signal: tmo(10000) }).catch(() => null);
   if (!sr || !sr.ok) return { error: 'state ' + (sr ? sr.status : 'network') };
