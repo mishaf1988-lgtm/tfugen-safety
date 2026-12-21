@@ -29,7 +29,7 @@ const IL_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', ye
 const ilDay = (ms) => IL_DAY.format(new Date(ms));
 const parseJ = (raw) => { if (raw && typeof raw === 'object') return raw; try { return JSON.parse(raw || 'null'); } catch (e) { return null; } };
 // hidden direction characters and links out of a name that goes into the wake text (data from a stranger's mail)
-const clean = (x, n) => waOneLine(keyboardText(String(x || '')).replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\r\n]/g, ' ').replace(/https?:\/\/\S*/gi, '[link]'), n);
+const clean = (x, n) => waOneLine(keyboardText(String(x || '')).replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\r\n\u2028\u2029\u0085\u000b\u000c]/g, ' ').replace(/https?:\/\/\S*/gi, '[link]'), n);
 
 // Pure: the state. seen = file names already handled; fired = last wake ISO; day/n = wakes today (Israel day).
 export function mwState(raw) {
