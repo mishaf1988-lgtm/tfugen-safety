@@ -95,7 +95,7 @@
 - gemini_ask: Gemini קורא, מסכם ומתרגם נהלים ותקנות במקום Claude, כדי לחסוך טוקנים (23/11/2026): רק מנהלים, תקנות, תקנים והדרכות עד שמיכאל מאשר שהמפתח בחיוב; השרת לא שולח ת.ז
 - tapugan-clock: השומר החיצוני (14/12/2026): Worker נפרד ב-Cloudflare, כל 5 דקות בודק את האתר, את המסד ואת השומר הפנימי (watch-health); הודעה בוואטסאפ בנפילה ובחזרה, טקסט ואז תב
 - site-up: בדיקה מבחוץ ב-GitHub כל 15 דקות: האתר לא עונה = מייל מ-GitHub למיכאל, והודעה בוואטסאפ
-- routine-db: 147 פעולות שהסוכנים מותרים בהן: actlog, agent_log_since, agent_report, agents_pause, agents_resume, assistant_account, cal_clash, cal_invite, cal_invite_ask, ca
+- routine-db: 148 פעולות שהסוכנים מותרים בהן: actlog, agent_log_since, agent_report, agents_pause, agents_resume, assistant_account, cal_clash, cal_invite, cal_invite_ask, ca
 
 ## המסד
 - מסמכים ותוקף: טבלה docs

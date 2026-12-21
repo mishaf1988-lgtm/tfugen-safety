@@ -225,6 +225,8 @@
 //              requests the move (wa-hook fastDtrash -> draft_trash by file). A draft this server made only; never a final delete.
 //   tour_sev_set  (15/12/2026) {id, sev, note}: sets the severity of one OPEN tour finding after Michael asked; the date, from, to and his words go
 //              to the finding's notes. Then deck_run and read slide 1.
+//   tour_text_set  (21/12/2026) {id, loc, descr, action, why, approved}: the wording of one OPEN tour finding after Michael's "\u05d1\u05e6\u05e2";
+//              the old wording goes to the notes with the day. Not severity, status, target day or photo. Then deck_run and read the slide.
 //   tour_close_ask  (26/10/2026) {id, note}: asks Michael "close tour finding <n>?" with buttons; only his "do it" on
 //              that message closes it (wa-hook, fastTourClose). TOUR_CLOSE_KEY holds the one open request.
 //   draft_trash  (26/10/2026, Michael in the questionnaire: "to the recycle bin, automatic") {id, subject, to}:
@@ -1641,7 +1643,7 @@ export function docsAddRow(b, today, rand) {
 // change, never `ncr`. Each one needs Michael's "בצע" (smallBase): his words in `approved`, AND a real non-voice "בצע" of his
 // in owner_in in the last SMALL_OK_MS (smallOwnerOk), the same proof mail_draft asks for "a new mail". No exception.
 export const SMALL_OK_MS = 2 * 60 * 60 * 1000;
-export const SMALL_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set'];
+export const SMALL_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set'];
 const SMALL_BAD = /[\u0000-\u001f\u007f\u0085\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}<>]/u; // soft hyphen, word joiner, NEL, ALM, the tag block too (security review 11/12/2026)
 const SMALL_DO = /(^|[^\u05d0-\u05ea])\u05d1\u05e6\u05e2([^\u05d0-\u05ea]|$)/;
 const smallPlus = (today, y) => String(Number(today.slice(0, 4)) + y) + today.slice(4);
@@ -4016,6 +4018,40 @@ export const TOUR_CLOSE_KEY = 'tour_close_ask', TOUR_CLOSE_MS = 24 * 3600e3, TOU
 // 03/11/2026: thz_add makes th-<8 hex> and the app th-<base36 time + 4>, so the id is th- and 1-24 lowercase letters
 // or digits (was th-<digits> only: tour_close_ask refused a row thz_add itself had made).
 export const TOUR_ID = /^th-[0-9a-z]{1,24}$/;
+// tour_text_set (21/12/2026, Michael on WhatsApp: the finding at the shapers is an electrical panel closed with cable ties,
+// "replace it with a proper panel"; the assistant had no op for the wording and passed it to development): the place,
+// description and corrective action of ONE open tour finding, after his "\u05d1\u05e6\u05e2" (smallBase, like task_edit). Never the
+// severity (tour_sev_set), the status (tour_close_ask), the target day or the photo. The old wording goes to the notes with the day.
+export const TOUR_TEXT_F = ['loc', 'descr', 'action'];
+export function tourTextCheck(b) {
+  const base = smallBase(b, ['id'].concat(TOUR_TEXT_F)); if (base.error) return base;
+  const id = String(b.id === undefined || b.id === null ? '' : b.id);
+  if (!TOUR_ID.test(id)) return { error: 'id: a tour_hazards id like th-12' };
+  const lim = { loc: [2, 120], descr: [3, 300], action: [3, 300] }, patch = {};
+  for (const k of TOUR_TEXT_F) {
+    if (b[k] === undefined) continue;
+    const t = smallStr(b, k, lim[k][0], lim[k][1], 1); if (t.error) return t;
+    patch[k] = t.v;
+  }
+  if (!Object.keys(patch).length) return { error: 'nothing to change: loc, descr or action' };
+  return { id, patch, why: base.why };
+}
+// Pure: the fields that really differ, and the notes with one line that keeps the old wording in full (day = DD/MM/YYYY).
+export function tourTextDiff(cur, patch, why, day) {
+  const diff = {}, parts = [];
+  const lab = { loc: '\u05de\u05e7\u05d5\u05dd', descr: '\u05ea\u05d9\u05d0\u05d5\u05e8', action: '\u05e4\u05e2\u05d5\u05dc\u05d4' }; // place, description, action
+  const clean = (v) => (v === null || v === undefined || v === '' ? '-' : String(v).replace(new RegExp(SMALL_BAD.source, 'gu'), ' ').replace(/\s+/g, ' ').trim());
+  for (const k of TOUR_TEXT_F) {
+    if (!(k in patch)) continue;
+    if (smallSame(patch[k], cur[k])) continue;
+    diff[k] = patch[k];
+    parts.push(lab[k] + ': ' + short(clean(patch[k]), 300) + ' (\u05d1\u05de\u05e7\u05d5\u05dd ' + short(clean(cur[k]), 300) + ')'); // "instead of"
+  }
+  if (!parts.length) return { diff, notes: null };
+  const line = day + ': \u05e0\u05d5\u05e1\u05d7 \u05d4\u05dc\u05d9\u05e7\u05d5\u05d9 \u05e2\u05d5\u05d3\u05db\u05df \u05d1\u05d1\u05e7\u05e9\u05ea \u05de\u05d9\u05db\u05d0\u05dc: ' + parts.join(', ') + '. ' + short(clean(why), 150);
+  diff.notes = (cur.notes ? String(cur.notes) + '\n' : '') + line;
+  return { diff, notes: diff.notes };
+}
 export function tourRefOf(about, prev) {
   const a = String(about || '');
   if (a) { const m = /\| ref tourclose:(th-[0-9a-z]{1,24}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
@@ -8406,6 +8442,30 @@ async function routineDbHandle(context) {
       const back = w && w.ok ? await w.json().catch(() => []) : [];
       if (!back.length || back[0].sev !== sev) return jsonResp({ ok: false, error: 'the change was not written (read it back: select tour_hazards)' }, 200, {});
       return jsonResp({ ok: true, changed: true, n: row.n, from: row.sev, sev, next: 'deck_run, then read slide 1 of the deck and check the finding is in the red card (high) before you tell Michael it is updated (lesson 374)' }, 200, {});
+    }
+    // tour_text_set (21/12/2026): see tourTextCheck. Same order as task_edit: the pure check (400), Michael's real "\u05d1\u05e6\u05e2" (400),
+    // the read, then ONE write that only lands if the row is still open and still has the wording that was read.
+    if (body.op === 'tour_text_set') {
+      const c = tourTextCheck(body);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const rr = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(c.id) + '&select=id,n,s,loc,descr,action,notes', { headers: h, signal: tmo(SB_MS) });
+      const cur = rr.ok ? await rr.json().catch(() => null) : null;
+      if (!Array.isArray(cur)) return jsonResp({ ok: false, error: 'read ' + rr.status }, 200, {});
+      if (cur.length !== 1) return jsonResp({ ok: false, error: 'no such tour finding' }, 400, {});
+      const row = cur[0];
+      if (row.s !== TOUR_OPEN) return jsonResp({ ok: false, error: 'closed (s=' + row.s + '): only an open finding changes its wording' }, 200, {});
+      const day = new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Jerusalem' });
+      const d = tourTextDiff(row, c.patch, c.why, day);
+      if (!d.notes) return jsonResp({ ok: true, changed: false, id: c.id, n: row.n, table: 'tour_hazards', note: 'the wording is already this: nothing written' }, 200, {});
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const was = (k) => '&' + k + '=' + (row[k] === null || row[k] === undefined ? 'is.null' : 'eq.' + encodeURIComponent(row[k]));
+      // every changed field AND the notes as read (security review 21/12/2026: a tour_sev_set between the read and the write is not overwritten)
+    const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(c.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + Object.keys(d.diff).map(was).join(''), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(d.diff), signal: tmo(SB_MS) }).catch(() => null);
+      const back = w && w.ok ? await w.json().catch(() => []) : [];
+      if (!Array.isArray(back) || back.length !== 1) return jsonResp({ ok: false, error: 'not written: the finding changed meanwhile or the write failed; read it again (select tour_hazards)' }, 200, {});
+      return jsonResp({ ok: true, changed: true, id: c.id, n: row.n, table: 'tour_hazards', fields: Object.keys(d.diff).filter((k) => k !== 'notes'), next: 'deck_run, then read the deck and check the new wording is there before you tell Michael it is updated (lesson 374)' }, 200, {});
     }
     if (body.op === 'tour_close_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'note', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

@@ -107,9 +107,9 @@ const NOW = '2026-11-01T23:10:00.000Z';
   check('the check sees writes made inside a helper: sign_now, ind_refile, ctr_extend, form_probe', ['sign_now', 'ind_refile', 'ctr_extend', 'form_probe'].every((op) => flagged[op]), flagged);
   // 11/12/2026: the five small database writes of the assistant are logged although they write no Microsoft 365 file or mail
   // (ctr and ppe have no audit trigger), so the detector, which looks for Graph writes, does not see them
-  const DB_ONLY = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add', 'tour_sev_set']; // equip_add and docs_add joined on 11/12/2026 (Michael: same gate and log); tour_sev_set 15/12/2026
-  check('every logged op is seen as a write by the check (the detector misses none of LOG_OPS), except the eight database-only ops', Object.keys(LOG_OPS).filter((op) => DB_ONLY.indexOf(op) < 0).every((op) => flagged[op]), Object.keys(LOG_OPS).filter((op) => !flagged[op] && DB_ONLY.indexOf(op) < 0));
-  check('the eight database-only ops are in LOG_OPS and really are database-only (no Graph call, no mail in their handlers)', DB_ONLY.every((op) => LOG_OPS[op] && !flagged[op]), DB_ONLY.filter((op) => !LOG_OPS[op] || flagged[op]));
+  const DB_ONLY = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add', 'tour_sev_set', 'tour_text_set']; // equip_add and docs_add joined on 11/12/2026 (Michael: same gate and log); tour_sev_set 15/12/2026; tour_text_set 21/12/2026
+  check('every logged op is seen as a write by the check (the detector misses none of LOG_OPS), except the database-only ops', Object.keys(LOG_OPS).filter((op) => DB_ONLY.indexOf(op) < 0).every((op) => flagged[op]), Object.keys(LOG_OPS).filter((op) => !flagged[op] && DB_ONLY.indexOf(op) < 0));
+  check('the database-only ops are in LOG_OPS and really are database-only (no Graph call, no mail in their handlers)', DB_ONLY.every((op) => LOG_OPS[op] && !flagged[op]), DB_ONLY.filter((op) => !LOG_OPS[op] || flagged[op]));
   if (process.env.SHOW_FLAGGED) console.log(JSON.stringify(flagged, null, 1));
   check('every routine-db op that mails or writes in Microsoft 365 is in LOG_OPS or EXEMPT with a reason', missing.length === 0, missing);
   check('every EXEMPT op is a real op and has a reason', Object.keys(EXEMPT).every((op) => rdb.indexOf("body.op === '" + op + "'") >= 0 && String(EXEMPT[op]).length > 10 && !LOG_OPS[op]));
