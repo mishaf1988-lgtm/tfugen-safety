@@ -517,6 +517,7 @@ console.log('the approval of a shutdown contractor, sent by itself (20/12/2026, 
   check('on: the mail to the contractor, kept in Sent Items', r1.ok && mails.length === 1 && mails[0].to[0] === 'tal@example.test' && mails[0].o && mails[0].o.save === true && mails[0].html.indexOf(L) > 0 && /^אישור לעבודה בעצירת המפעל: /.test(mails[0].subject), { r1, m: mails[0] });
   check('template not approved yet: no WhatsApp, marked for later', r1.wa === 'pending' && wa.length === 0 && e1.ok_mail_at && e1.wlink === 'mail' && !e1.ok_wa_at, e1);
   check('the catch-up list holds it', stopOkWaDue(links(), today).length === 1 && stopOkWaDue([A({ ok_wa_at: 'x' }), A({ status: 'sent' }), A({ ev: 'x' }), A({ mobile: '' }), A({ de: addD(today, -1) }), A({ ok_wa_n: 3 })], today).length === 0);
+  check('no mail was sent (draft path): not in the catch-up list', stopOkWaDue([A()], today).length === 0);
   const tk = await remindTick(W, NOW, { ...deps, templates: okT });
   const e2 = links()[0];
   check('once the template is approved, the morning run sends it once', tk.ok_wa && tk.ok_wa.sent === 1 && wa.length === 1 && wa[0].template.name === CTR_TPL_OK && e2.ok_wa_at && /^wamid\.OK1/.test(e2.ok_wa_id), { tk, e2 });
