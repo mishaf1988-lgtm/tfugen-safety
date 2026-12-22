@@ -246,9 +246,23 @@
 //   ctr_close   (17/11/2026, dev-20261117055003-bd3e) {id, why}: a contractor request that was only a test is closed
 //              (status closed, closed: 'test'): no draft, no register row, and its form link stops taking a send
 //              (canSend). Only a request not approved yet (sent, filled, rejecting). Nothing is deleted.
-//   ctr_extend  (19/11/2026, dev-20261119145522-xlxt) {id, de, te?, why}: an approved temporary contractor job gets a later
+//   ctr_extend  (19/11/2026, dev-20261119145522-xlxt; 22/12/2026: until shorter than de = the same de lengthens it) {id, de, te?, why}: an approved temporary contractor job gets a later
 //              last day (and an end hour te HH:MM), the same request and no new link: de/until move, the register row's e
 //              follows (never shortened), each extension listed in ext. Not past the document that ends first. _ctrok.js ctrExtend.
+//   ctr_rem_from (22/12/2026, dev-20261222083525-6ohc) {id, from, why}: the automatic mails to one waiting shutdown contractor
+//              (first message and reminders) pause until from (YYYY-MM-DD, after today, not after the work's first day), then
+//              the usual schedule; from null = lifted. ctr-req.js remFromSet / remindDue.
+//   ctr_doc_bad (22/12/2026, dev-20261222063304-qm76) {id, docs: [slot keys], why}: files Michael found in the wrong slot of
+//              a contractor request (a height certificate as the crane report): those slots lose their typed date and are
+//              listed as missing (bad_docs, the board shows them); first_e is counted again; the approval's end (until) and
+//              the register stay (a longer one is ctr_extend or a new approval). Status untouched, nothing deleted. _ctrok.js ctrDocBad.
+//   ctr_works_drop (22/12/2026, dev-20261222075554-pbc2) {id, works: [work keys], why}: works the contractor does not do
+//              (Michael's word or the contractor's mail) leave the request; documents only they asked for leave bad_docs
+//              and doc_e (the board stops listing them), the register row's kind follows. One work stays at least; until,
+//              the status and the files untouched, nothing deleted. _ctrok.js ctrWorksDrop.
+//   ctr_doc_ok  (22/12/2026, dev-20261222075949-l3yd) {id, docs: [slot keys], e: YYYY-MM-DD, why}: the reverse of ctr_doc_bad,
+//              slots marked bad that Michael accepts after all leave bad_docs and get the date e; first_e is counted again;
+//              until, the register and the status stay. Only slots in bad_docs, e not past. _ctrok.js ctrDocOk.
 //   ctr_link    (15/11/2026) {kind: perm|temp, ins: true|false, ds, de (temp only), company (optional)}: a contractor
 //              approval link (functions/api/ctr-link.js): a draft talk of kind 'contractor', an entry in server_state
 //              ctr_links, and {url, text, exp, instructions_missing} for Michael to forward himself.
@@ -285,8 +299,8 @@ import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
 import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
-import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc } from './ctr-req.js';
-import { ctrExtend, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
+import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet } from './ctr-req.js';
+import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
 import { CTR_STATE, CTR_DIR, statePatch, stateList, ctrRefilePlan, swapPrefix } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
 import { GEMINI_ASK_DAILY, GEMINI_ASK_EVENT, geminiAskCheck, geminiGate, geminiMedical, geminiNameHit, geminiAskPrompt, geminiAskParse, geminiAskCall } from '../_geminiask.js';
@@ -321,7 +335,7 @@ export const TABLES = ['docs', 'equip_inspections', 'tr', 'med', 'ppe', 'hearing
   // and more): the rest of the app's registers, read only, each with a column list in COLUMNS (no phone, no signer names).
   'ptw', 'hzm', 'train_plan', 'wst', 'auds', 'drl', 'rsk', 'env', 'ins'];
 export const CARD_INV_N = 5;
-export const STATE_READ = ['msg_prefs', 'topic_facts', 'wa_watch_ran', 'doc_specs', 'golden_auto', 'second_gate', 'agents_registry', 'quote_track', 'nevo_versions', 'od_scan', 'vendor_contacts', 'agent_log', 'mail_filing', 'validity_run', 'wa_hook_last', 'wa_last_out', 'dev_inbox', 'worker_jobs', LEARN_KEY, 'assistant_ratings', PROMISE_KEY, 'iso_tasks', 'od_deleted', 'mail_triage', 'quality_run', 'cal_moved', 'cal_invited', 'cal_invite_ask', 'cal_move_ask', 'drafts_made', 'drafts_trashed', 'drafts_text', 'drafts_id_live', 'quota_mode', 'live_note', 'agents_pause', 'assistant_account', 'works_permit_err', 'weekend_held', 'weekend_held_last', 'wa_fail_mail_last', 'michael_checks', 'usage_month', 'inv_month', 'ctr_links', 'ctr_instructions', 'mail_wake', 'mail_wake_err', 'ctr_renew', 'ctr_reqs', 'ctr_board_last', 'ctr_remind_mode', 'form_probe',
+export const STATE_READ = ['msg_prefs', 'topic_facts', 'wa_watch_ran', 'doc_specs', 'golden_auto', 'second_gate', 'agents_registry', 'quote_track', 'nevo_versions', 'od_scan', 'vendor_contacts', 'agent_log', 'mail_filing', 'validity_run', 'wa_hook_last', 'wa_last_out', 'dev_inbox', 'waiting', 'worker_jobs', LEARN_KEY, 'assistant_ratings', PROMISE_KEY, 'iso_tasks', 'od_deleted', 'mail_triage', 'quality_run', 'cal_moved', 'cal_invited', 'cal_invite_ask', 'cal_move_ask', 'drafts_made', 'drafts_trashed', 'drafts_text', 'drafts_id_live', 'quota_mode', 'live_note', 'agents_pause', 'assistant_account', 'works_permit_err', 'weekend_held', 'weekend_held_last', 'wa_fail_mail_last', 'michael_checks', 'usage_month', 'inv_month', 'ctr_links', 'ctr_instructions', 'mail_wake', 'mail_wake_err', 'ctr_renew', 'ctr_reqs', 'ctr_board_last', 'ctr_remind_mode', 'form_probe',
   // 21/11/2026 (Michael in the questionnaire: "do it: open the four"): results of the server's own nightly jobs, system data with
   // no personal details, so the assistant can answer "what is the weather tomorrow", "did the backup run", "is there an open fault",
   // "what does the control board say". Read only: none of them is in STATE_WRITE.
@@ -4564,6 +4578,11 @@ export function formsVerdict(res) {
   const unchecked = list.filter((x) => x.status !== 404 && x.status !== 200).map((x) => ({ domain: x.domain, path: x.path, status: x.status }));
   return { ok: unchecked.length === 0, total: list.length, found: list.filter((x) => x.status === 200).length, missing, unchecked };
 }
+// 22/12/2026 (the 5.6 model trial: half of the answers carried ** ): WhatsApp shows Markdown's double asterisk and # as
+// characters. Only the marks go, the words stay; a single * (WhatsApp's own bold, or a multiplication) is left alone.
+export function plainMarks(text) {
+  return String(text == null ? '' : text).replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, '$1').replace(/^#{1,6}[ \t]+(?=\S)/gm, '');
+}
 // 15/11/2026 (the assistant chat: "25/08", "01/11", "13/11" in the tomorrow list after a notebook rule; CLAUDE.md rule 7): a
 // DD/MM with no year in a message to Michael gets the year of the nearest such date (half a year back to half a year
 // ahead). Two digits each, a real day and month; a time (09:00), a form number (146.03), a range (1-2), a full date and
@@ -6679,6 +6698,13 @@ async function routineDbHandle(context) {
       const r = await reqSetCc(env, url, h, String(body.id || ''), body.cc).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
       return jsonResp(r, 200, {});
     }
+    // 22/12/2026 (dev-20261222083525-6ohc): the automatic mails to one contractor pause until a day (ctr-req.js remFromSet)
+    if (body.op === 'ctr_rem_from') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'from'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const r = await remFromSet(env, url, h, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
     if (body.op === 'ctr_req_report') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       if (String(body.why || '').trim().length < 3) return jsonResp({ ok: false, error: 'why required' }, 400, {});
@@ -6716,6 +6742,25 @@ async function routineDbHandle(context) {
     // security review 15/11/2026: a leaked "new worker" link of a contractor is closed from WhatsApp. Raising link_v
     // makes every permanent token of that contractor talk stop working (talk.js readPermToken / permOk).
     // 19/11/2026 (dev-20261119145522-xlxt, Michael: "extend it until tomorrow at four"): the same permit, a later end.
+    if (body.op === 'ctr_doc_bad') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'docs'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const r = await ctrDocBad(env, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
+    if (body.op === 'ctr_works_drop') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'works'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const r = await ctrWorksDrop(env, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
+    // 22/12/2026 (dev-20261222075949-l3yd): the reverse of ctr_doc_bad, a slot Michael accepts after all. _ctrok.js ctrDocOk.
+    if (body.op === 'ctr_doc_ok') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'docs', 'e'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const r = await ctrDocOk(env, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
     if (body.op === 'ctr_extend') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'de', 'te'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const r = await ctrExtend(env, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
@@ -8243,8 +8288,12 @@ async function routineDbHandle(context) {
       const unsaid = [];
       for (const k of Object.keys(body.items || {})) for (const i of body.items[k]) { const lb = WORKS_BLK[k].items[i]; if (!worksItemSaid(said, lb)) unsaid.push(lb); }
       if (body.fw && !worksFwSaid(said, body.fw)) unsaid.push(String(body.fw) + ' (the fire watch, in a message of his about the fire watch)');
-      for (const c of (cb.st.cond || [])) if (!worksCondSaid(said, c)) unsaid.push(c);
+      // 22/12/2026 (dev-20261222115751-24oq): a condition already stored on the row (the contractor's approval, an earlier
+      // tap) is not asked again; checking it here refused every new one
+      for (const c of cb.fresh) if (!worksCondSaid(said, c)) unsaid.push(c);
       if (unsaid.length) return jsonResp({ ok: false, error: 'not in Michael\'s own messages of the last 3 hours (only what he said goes in; write each condition in his words): ' + unsaid.join(' | ') }, 200, {});
+      if (cb.cut.length) return jsonResp({ ok: false, error: 'these did not get in (a work holds up to 8 conditions, and each needs words): ' + cb.cut.join(' | ') + '. Tell Michael' }, 200, {});
+      if (!cb.fresh.length && !body.fw && !Object.keys(body.items || {}).length) return jsonResp({ ok: false, error: 'nothing new to add: these conditions are already on the work' }, 200, {});
       // (a) of the decision: a person is a worker; else he is shown the name to fix, before any button
       let fwName = '';
       if (body.fw) {
@@ -8254,13 +8303,13 @@ async function routineDbHandle(context) {
         if (fm.error) return jsonResp({ ok: false, error: 'fw: ' + (fm.error === 'many' ? 'more than one worker matches' : 'no worker by this name') + ' (' + String(body.fw).slice(0, 60) + '). Ask Michael which one' + (fm.near.length ? ', near: ' + fm.near.join(', ') : '') + ', and ask again with the full name' }, 200, {});
         fwName = fm.name;
       }
-      const a = { id, items: body.items || {}, fw: fwName || undefined, cond: cb.st.cond && cb.st.cond.length ? cb.st.cond : undefined };
+      const a = { id, items: body.items || {}, fw: fwName || undefined, cond: cb.fresh.length ? cb.fresh : undefined }; // the stored ones are on the row
       const fin = worksCondBuild(w, a);
       if (fin.error) return jsonResp({ ok: false, error: fin.error }, 400, {});
       if (fin.st.gate.length) return jsonResp({ ok: false, error: 'still missing for approval: ' + fin.st.gate.join('; ') + '. Ask Michael for it' }, 200, {});
       const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
       askPending = { key: WORKS_COND_ASK_KEY, value: JSON.stringify(Object.assign({ k, fp: worksCondFp(row), at: new Date(nowMs).toISOString() }, a)) }; // written after the question went out
-      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: worksCondAskText(w, fri, fin.st, k), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'workscond:' + k };
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: worksCondAskText(w, fri, fin.st, k, '', cb.fresh), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'workscond:' + k };
     }
     // ctr_cond_ask (20/12/2026, dev-20261220125621-yaxb): Michael's conditions on a contractor's approval, in his own words of
     // the last 3 hours; he gets the question with do-it / no, and only his tap saves them (and approves a waiting request):
@@ -8534,7 +8583,7 @@ async function routineDbHandle(context) {
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: tourCloseAskText(row, note), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'tourclose:' + id };
     }
     if (body.op === 'wa_me') {
-      body.text = addYear(body.text, Date.now());
+      body.text = addYear(plainMarks(body.text), Date.now());
       if (hasPersonalNo(body.text)) return jsonResp({ ok: false, error: 'passport or Israeli ID number in text: write "4 workers from the list", no ids (20/10/2026; Israeli ID 02/11/2026)' }, 400, {});
       if (!serverText && asksApiCredit(body.text)) return jsonResp({ ok: false, error: 'mentions API credit: Michael decided no credit (22/10, 26/10/2026). Read the PDF with ocr_txt (paths) and its txt, and go on with the task; do not tell him about credit (01/11/2026)' }, 400, {});
       if (!serverText && doneInternal(body.text)) return jsonResp({ ok: false, error: 'internal-note: a "\u05d1\u05d5\u05e6\u05e2:" message that is a task title (an infinitive like \u05dc\u05e2\u05d3\u05db\u05df/\u05dc\u05d5\u05d5\u05d3\u05d0, Michael in the third person, or an op name): write what is done for him, in the second person, with no op names (15/12/2026)' }, 400, {});
@@ -8553,8 +8602,8 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|opensug|learnchk|msgpref):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|opensug|learnchk|msgpref):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrr|opensug|learnchk|msgpref):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrr|opensug|learnchk|msgpref):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
       if (!serverText && mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {

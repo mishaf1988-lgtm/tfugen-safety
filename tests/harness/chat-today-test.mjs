@@ -141,3 +141,14 @@ globalThis.fetch = realFetch;
   console.log(`\nchat-today-test: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('HARNESS ERROR: ' + (e && e.stack || e)); process.exit(1); });
+
+// 22/12/2026 (security review): bidi and zero-width characters are stripped from a waiting title
+{
+  const r = waitingAdd('[]', { agent: 'test-agent', kind: 'idea', title: 'abc\u202edef\u200bghi jkl' }, NOW);
+  // pairs (retro 28/10/2026 d): 3 titles that must lose a hidden character, 3 that must stay as they are
+  const strip = ['\u05e9\u05dc\u05d5\u05dd\u202e \u05d1\u05d3\u05d9\u05e7\u05d4', 'hello\u200bworld ok', 'x\u2066yz abc\u2069'];
+  const keep = ['\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d9\u05d5\u05e1\u05d9 \u05e9\u05d8\u05e8\u05df', 'plain title here', 'date 22/12/2026 ok'];
+  for (const t of strip) { const q = waitingAdd('[]', { agent: 'test-agent', kind: 'idea', title: t }, NOW); check('hidden character removed: ' + JSON.stringify(t), !q.error && !/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(q.list[0].title), JSON.stringify(q)); }
+  for (const t of keep) { const q = waitingAdd('[]', { agent: 'test-agent', kind: 'idea', title: t }, NOW); check('normal title unchanged: ' + t, !q.error && q.list[0].title === t, JSON.stringify(q)); }
+  check('a waiting title loses bidi and zero-width characters', !r.error && r.list[0].title === 'abcdefghi jkl', JSON.stringify(r));
+}

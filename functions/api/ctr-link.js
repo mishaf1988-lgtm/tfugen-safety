@@ -22,6 +22,7 @@
 // The page shows nothing of the factory beyond what the link holder typed. A request can be sent once; to fix it Michael
 // asks for a new link. Posts are counted per address (guess_hit, CTR_POSTS_HOUR an hour).
 // Not in MACHINE_PATHS: a person opens it, so the Israel-only rule applies.
+import { docCheck, docBad, docEOk } from '../_ctrdoc.js';
 import { sbFrom, SITE, SB_LIVE, ipBucket } from '../_shared.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
 import { accessToken, putFile, sendMailTo } from '../_onedrive.js';
@@ -399,7 +400,7 @@ export function formHtml(t, entry, tok, instr) {
     + inp('mobile', '\u05e0\u05d9\u05d9\u05d3', 'tel', ' maxlength="15" dir="ltr"' + val('mobile'))
     + inp('email', '\u05de\u05d9\u05d9\u05dc', 'email', ' maxlength="100" dir="ltr"' + val('email'))
     + (t.kind === 'temp' ? inp('place', '\u05de\u05e7\u05d5\u05dd \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05de\u05e4\u05e2\u05dc', 'text', ' maxlength="120"' + val('place')) : '') + '</div>'
-    + '<div class="sec"><b>\u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05e9\u05ea\u05d1\u05e6\u05e2\u05d5</b>' + workBoxes(entry.works)
+    + '<div class="sec"><b>\u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05e9\u05ea\u05d1\u05e6\u05e2\u05d5</b>' + workBoxes(entry.works) + '<p class="yel">\u05dc\u05e1\u05de\u05df \u05e8\u05e7 \u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05e9\u05ea\u05d1\u05e6\u05e2\u05d5 \u05d1\u05e4\u05d5\u05e2\u05dc. \u05e2\u05d1\u05d5\u05d3\u05d4 \u05de\u05e1\u05d5\u05de\u05e0\u05ea \u05e9\u05dc\u05d0 \u05ea\u05d1\u05e6\u05e2\u05d5: \u05dc\u05d4\u05d5\u05e8\u05d9\u05d3 \u05d0\u05ea \u05d4\u05e1\u05d9\u05de\u05d5\u05df, \u05d5\u05d4\u05de\u05e1\u05de\u05da \u05e9\u05dc\u05d4 \u05dc\u05d0 \u05d9\u05d9\u05d3\u05e8\u05e9. \u05d0\u05e1\u05d5\u05e8 \u05dc\u05d4\u05e2\u05dc\u05d5\u05ea \u05e7\u05d5\u05d1\u05e5 \u05d0\u05d7\u05e8 \u05d1\u05de\u05e7\u05d5\u05dd \u05de\u05e1\u05de\u05da \u05e9\u05d0\u05d9\u05df.</p>'
     + '<label for="desc">\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 (\u05de\u05d4 \u05d9\u05e2\u05e9\u05d4, \u05d0\u05d9\u05e4\u05d4 \u05d5\u05d1\u05d0\u05d9\u05d6\u05d4 \u05e6\u05d9\u05d5\u05d3)</label><textarea id="desc" name="desc" maxlength="' + DESC_MAX + '" required>' + esc(entry.desc || '') + '</textarea></div>'
     + '<div class="sec"><b>\u05d4\u05de\u05e1\u05de\u05db\u05d9\u05dd</b><p class="yel">\u05dc\u05e4\u05d9 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05e9\u05e1\u05d9\u05de\u05e0\u05ea\u05dd. PDF, JPG \u05d0\u05d5 PNG, \u05e2\u05d3 4MB \u05dc\u05e7\u05d5\u05d1\u05e5.</p>'
     + CTR_DOCS.filter((d) => d[0] !== CTR_PER_WORKER).map((d) => docField(d[0], t)).join('') + '</div>'
@@ -662,7 +663,7 @@ async function submit(env, request, nowMs, deps) {
   // OneDrive: every file, then the summary (HTML in a source folder, the PDF beside the files)
   const day = ilDay(nowMs), hm = new Date(nowMs).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TZ, hour12: false });
   const stamp = day.split('-').reverse().join('-'), folder = ctrFolder(v.company, day.slice(0, 4), entry0.ev);
-  let od, saved = [], summary = null, form146 = null;
+  let od, saved = [], summary = null, form146 = null, chkP = Promise.resolve(null);
   try {
     od = await deps.accessToken(env);
     const count = {};
@@ -674,6 +675,8 @@ async function submit(env, request, nowMs, deps) {
       const r = await deps.putFile(od.token, folder, name, x.u8, x.type[1], 'rename');
       return { doc: x.doc, name, url: r.webUrl || null, bytes: x.u8, type: x.type[1], e: x.e || null, wi: x.wi == null ? null : x.wi };
     }));
+    // 22/12/2026 (_ctrdoc.js): each document beside its field, while the summary and the form are built
+    chkP = docCheck(env, saved).catch(() => null);
     const hb = new TextEncoder().encode(summaryHtml(t, v, { day, hm }, b64(sig), saved));
     const base = stamp + ' - ' + '\u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df', src = folder + '/\u05de\u05e7\u05d5\u05e8';
     let sb = hb, sname = base + '.html', stype = 'text/html';
@@ -705,8 +708,13 @@ async function submit(env, request, nowMs, deps) {
   } catch (e) { mail = 'err: ' + String((e && e.message) || e).slice(0, 120); }
   // the last write: only onto this send's own claim (at), tried twice (security review 16/11/2026: a lost write left
   // files null, and after CTR_STUCK_MS the link would open for a second send of a send that went out)
+  // a field whose file does not match: its typed date no longer sets the approval's end (first_e, ctrEnd)
+  const chk = await chkP;
+  const fe = docBad(chk).length ? firstEnd({ docE: docEOk(v.docE, chk), workers: v.workers }) : v.firstE;
+  const bad = docBad(chk), docOk = docEOk(v.docE, chk);
+  const chkPatch = bad.length ? { doc_chk: chk, bad_docs: bad, doc_e: docOk, first_e: fe ? fe.e : null, first_doc: fe ? fe.label : null, ins_e: docOk.ins || null } : { doc_chk: chk };
   const last = () => stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), CTR_STATE, (cur) => {
-    const p = statePatch(cur, t.rid, { files: saved.length, folder, mail, summary: summary.url || null, form: form146 && form146.url || null, form_err: form146 && form146.err || null, reads: reads.n, reads_err: reads.err || null }, (e) => e.at === atIso);
+    const p = statePatch(cur, t.rid, Object.assign({ files: saved.length, folder, mail, summary: summary.url || null, form: form146 && form146.url || null, form_err: form146 && form146.err || null, reads: reads.n, reads_err: reads.err || null }, chkPatch), (e) => e.at === atIso);
     return p.error ? { write: false } : { value: JSON.stringify(p.list) };
   }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
   if (!((await last()) || {}).written) await last();

@@ -25,7 +25,7 @@ import { accessToken, sendMailTo } from '../_onedrive.js';
 import { metaPost, waOneLine, ownerWa } from '../_wa.js';
 import { clean, page, dmy, ctrKey } from './works.js';
 import { onRequest as ctrLinkRequest, workerLink, ctrLinkCreate, makeCtrToken, ctrUrl, workLabel, ilDay, MOBILE_RE, EMAIL_RE, CTR_DAY_MAX_EVENT, FETCH_MS } from './ctr-link.js';
-import { CTR_STATE, CTR_WORKS, ctrLinkId, stateList, statePatch, addDays } from '../_ctr.js';
+import { CTR_STATE, CTR_WORKS, CTR_DOC_L, ctrLinkId, stateList, statePatch, addDays } from '../_ctr.js';
 import { goUrl } from '../_golink.js';
 
 let SB = SB_LIVE;
@@ -380,6 +380,9 @@ export function remindDue(links, today) {
   for (const e of links || []) {
     if (!e || !e.ev || WAITING.indexOf(e.status) < 0 || !EMAIL_RE.test(String(e.email || ''))) continue;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) || e.de < today || e.mail_bad) continue;
+    // 22/12/2026 (dev-20261222083525-6ohc, Michael: the contractor does not know his workers yet, remind about a week or two
+    // ahead and not every day): rem_from = the first day reminders may go again (ctr_rem_from); before it, nothing
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.rem_from || '')) && today < e.rem_from) continue;
     if (!e.inv_at) { out.push({ e, kind: 'first' }); continue; }
     // security review 11/12/2026: no reminder after the job started (the permit is blocked anyway; Michael sees the
     // picture), and at most REMIND_N, so a fake request with a far end cannot make a daily mail for a year
@@ -724,6 +727,38 @@ export async function reqSetCc(env, url, h, id, cc) {
   if (!found) return { ok: false, error: 'no such requester' };
   return w.written ? { ok: true, id, cc: c || null } : { ok: false, error: 'state write failed' };
 }
+// 22/12/2026 (dev-20261222083525-6ohc): routine-db ctr_rem_from {id, from, why}. The automatic mails to one waiting contractor
+// request (the first one and the reminders) pause until from (YYYY-MM-DD, after today and not after the first day of the
+// work); from null or '' = the pause is lifted. Only a request still waiting (sent, rejecting). Nothing else changes.
+export function remFromCheck(e, from, today) {
+  if (!e) return { error: 'no such contractor request' };
+  if (!e.ev) return { error: 'not a shutdown request (no event): there are no automatic reminders to pause' };
+  if (WAITING.indexOf(e.status) < 0) return { error: 'the request does not wait for the contractor (status ' + e.status + '): no reminders go to it' };
+  if (from == null || from === '') return { from: null };
+  const f = String(from);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || isNaN(Date.parse(f + 'T00:00:00Z'))) return { error: 'from: YYYY-MM-DD, or null to lift the pause' };
+  if (f <= today) return { error: 'from: a day after today (' + today + ')' };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.ds || '')) && f > e.ds) return { error: 'from: not after the first day of the work (' + e.ds + ')' };
+  return { from: f };
+}
+export async function remFromSet(env, url, h, body, nowMs) {
+  const id = String(body.id || '');
+  if (!/^c[0-9a-z]{6,16}$/.test(id)) return { ok: false, error: 'id: a contractor request id like cmxvu0b2j184127 (ctr_links)' };
+  if (String(body.why || '').trim().length < 5) return { ok: false, error: 'why required' };
+  const today = ilDay(nowMs);
+  let res = null;
+  const w = await stateCas(url, h, CTR_STATE, (cur) => {
+    const list = stateList(cur), i = list.findIndex((x) => x && x.id === id);
+    const c = remFromCheck(i < 0 ? null : list[i], body.from, today);
+    if (c.error) { res = { ok: false, error: c.error }; return { write: false }; }
+    const prev = list[i].rem_from || null;
+    list[i] = Object.assign({}, list[i], { rem_from: c.from, rem_why: c.from ? String(body.why).replace(/\s+/g, ' ').trim().slice(0, 200) : null });
+    res = { ok: true, id, company: plainName(list[i].company), from: c.from, prev, ds: list[i].ds || null };
+    return { value: JSON.stringify(list) };
+  }, () => AbortSignal.timeout(FETCH_MS));
+  if (res && !res.ok) return res;
+  return w && w.written && res ? res : { ok: false, error: 'state write failed' };
+}
 // The one place a mail leaves this file (graph-writes-test counts it). '' = sent, else the error.
 async function mailOut(d, od, to, subject, html, cc) {
   // 20/12/2026 (Michael: "where will I see that it really went?"): kept in his Sent Items, like every mail to other people
@@ -820,6 +855,8 @@ export function boardRows(links, ev, signed) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.first_e || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) && e.first_e < e.de)
       // 22/12/2026: before the job even starts says so (dev-20261222062348-qmzp: the crane report ended 01/01, the job starts 11/01)
       miss.push((e.first_doc || '\u05de\u05e1\u05de\u05da') + ' \u05e4\u05d2 \u05d1-' + dmy(e.first_e) + ', \u05dc\u05e4\u05e0\u05d9 ' + (/^\d{4}-\d{2}-\d{2}$/.test(String(e.ds || '')) && e.first_e < e.ds ? '\u05ea\u05d7\u05d9\u05dc\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4' : '\u05e1\u05d5\u05e3 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4'));
+    // 22/12/2026 (dev-20261222063304-qm76): a slot whose file Michael found wrong (routine-db ctr_doc_bad) is missing
+    for (const k of Array.isArray(e.bad_docs) ? e.bad_docs : []) if (Object.prototype.hasOwnProperty.call(CTR_DOC_L, k) && k !== 'oth') miss.push('\u05d7\u05e1\u05e8 ' + CTR_DOC_L[k] + ' (\u05d4\u05e7\u05d5\u05d1\u05e5 \u05e9\u05d4\u05d5\u05e2\u05dc\u05d4 \u05dc\u05d0 \u05de\u05ea\u05d0\u05d9\u05dd)');
     const names = (signed && signed[e.talk]) || [];
     return { id: e.id, company: e.company || '', rname: e.rname || '', status: e.status, ds: e.ds, de: e.de, miss, reach, names,
       workers: Math.max(Number(e.workers) || 0, names.length), first_e: e.first_e || null, first_doc: e.first_doc || null, ins_e: e.ins_e || null,
