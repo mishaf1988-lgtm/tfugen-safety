@@ -4,7 +4,7 @@
 // No asks for the reason, then makes a draft to the contractor with a fresh link, and the page keeps what was typed.
 // The morning update asks again what is still waiting and makes a new link 30 days before a permanent year ends.
 // Mocked network, nothing leaves.
-import { ctrExtendMail, ctrRefOf, ctrEnd, ctrAskText, normName, matchCtr, ctrNewRow, ctrUpdate, renewDue, ctrDraftBody, fastCtrOk, fastCtrMatch, fastCtrReason, ctrIsTest, CTR_TEST_CHOICE, ctrAsk, ctrMorning, nagDue, endedDue, ctrTestName, ctrWorkerBody, ctrExtend, ctrExtendCheck, HHMM_RE,
+import { ctrExtendMail, ctrRefOf, ctrEnd, ctrAskText, normName, matchCtr, ctrNewRow, ctrUpdate, renewDue, ctrDraftBody, fastCtrOk, fastCtrMatch, fastCtrReason, ctrIsTest, CTR_TEST_CHOICE, ctrAsk, ctrMorning, nagDue, endedDue, ctrTestName, ctrWorkerBody, ctrExtend, ctrExtendCheck, ctrDocBad, ctrDocBadCheck, HHMM_RE,
   CTR_S_OK, CTR_S_REJ, CTR_RENEW_KEY, CTR_TRAINED, idWarnLine, ctrRegister } from './_build/_ctrok.mjs';
 import { fastRoute, aboutLine } from './_build/wa-hook.mjs';
 import { formHtml, readCtrToken, ctrDeps, workerLink } from './_build/ctr-link.mjs';
@@ -356,6 +356,27 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
     && ctrExtendCheck(xtmp(), addD(today, -1), null, today).error === 'de in the past'
     && (await ctrExtend(ENV, { id: 'cabc1234', de: addD(today, 2) }, NOW)).error === 'why required');
   check('ctr_extend: the hour pairs (16:00, 07:30, 23:59 pass; 24:00, 7:30, 16:00:00 do not)', ['16:00', '07:30', '23:59'].every((x) => HHMM_RE.test(x)) && !['24:00', '7:30', '16:00:00'].some((x) => HHMM_RE.test(x)));
+  // ctr_doc_bad (22/12/2026, dev-20261222063304-qm76): the stop contractor whose crane and confined space slots held a
+  // height certificate and whose crane operator slot held an ID photo; the crane date 01/01 was only typed on the form
+  const ds0 = addD(today, 20), de0 = addD(today, 40), cr = addD(today, 10), far0 = addD(today, 270);
+  const bdE = (o) => xtmp(Object.assign({ ds: ds0, de: de0, until: cr, first_e: cr, first_doc: 'crane', reg: 'ctr27-t9', doc_e: { crane: cr, oper: far0, cnft: far0 } }, o || {}));
+  reset(); put([bdE()]); db.ctr = [{ id: 'ctr27-t9', n: 'x', ty: 'זמני', e: cr, s: 'פעיל' }];
+  const bd = await ctrDocBad(ENV, { id: 'cabc1234', docs: ['crane', 'oper', 'cnft'], why: 'Michael checked: wrong files' }, NOW);
+  const be = ent('cabc1234');
+  check('ctr_doc_bad: the slots lose their dates and are missing, first_e is gone, the approval end and the register stay',
+    bd.ok === true && JSON.stringify(be.doc_e) === '{}' && be.bad_docs.join() === 'crane,oper,cnft' && be.first_e === null && be.first_doc === null
+    && be.until === cr && be.status === CTR_S_OK && db.ctr[0].e === cr && be.bad_log.length === 1 && be.bad_log[0].was_until === cr, { bd, be, ctr: db.ctr });
+  check('ctr_doc_bad: the answer names the slots and the kept end, keyboard only', /\u05e1\u05d5\u05de\u05e0\u05d5 \u05db\u05d7\u05e1\u05e8\u05d9\u05dd/.test(bd.text) && bd.text.indexOf(cr.slice(8, 10) + '/') > 0 && !BAD.test(bd.text), bd.text);
+  reset(); put([bdE({ doc_e: { crane: cr, ins: far0 }, ins_e: far0 })]);
+  const bd2 = await ctrDocBad(ENV, { id: 'cabc1234', docs: ['ins'], why: 'insurance marked bad' }, NOW);
+  check('security review: marking the insurance bad never lengthens the approval', bd2.ok === true && ent('cabc1234').until === cr && ent('cabc1234').ins_e === null && ent('cabc1234').first_e === cr, ent('cabc1234'));
+  check('security review: keys from the object prototype are unknown slots', /unknown/.test(ctrDocBadCheck(bdE(), ['constructor'], NOW).error) && /unknown/.test(ctrDocBadCheck(bdE(), ['__proto__'], NOW).error));
+  check('ctr_doc_bad: refused without a reason, with an unknown or "other" slot, on a closed request, or a field not asked',
+    (await ctrDocBad(ENV, { id: 'cabc1234', docs: ['crane'] }, NOW)).error === 'why required'
+    && /unknown/.test(ctrDocBadCheck(bdE(), ['crn'], NOW).error) && /unknown/.test(ctrDocBadCheck(bdE(), ['oth'], NOW).error)
+    && /closed/.test(ctrDocBadCheck(bdE({ status: 'closed' }), ['crane'], NOW).error) && /1 to 10/.test(ctrDocBadCheck(bdE(), [], NOW).error));
+  check('ctr_doc_bad: a request not approved yet keeps its until', ctrDocBadCheck(bdE({ status: 'filled', until: undefined }), ['crane'], NOW).patch.until === undefined);
+  check('ctr_doc_bad: marking again adds, never repeats', ctrDocBadCheck(bdE({ bad_docs: ['crane'] }), ['crane', 'oper'], NOW).patch.bad_docs.join() === 'crane,oper');
   db.talks.push({ ...PUBT });
   const wl0 = await workerLink(ENV, { kind: 'temp', de: today }, Object.assign({}, xtmp(), { at: new Date(NOW).toISOString(), talk: 'ctr-cabc1234' }), NOW).catch(() => null);
   const wl1 = await workerLink(ENV, { kind: 'temp', de: today }, Object.assign({}, xtmp(), { de: addD(today, 5), until: addD(today, 5), at: new Date(NOW).toISOString(), talk: 'ctr-cabc1234' }), NOW).catch(() => null);
