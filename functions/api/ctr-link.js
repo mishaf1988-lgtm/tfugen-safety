@@ -711,7 +711,8 @@ async function submit(env, request, nowMs, deps) {
   // a field whose file does not match: its typed date no longer sets the approval's end (first_e, ctrEnd)
   const chk = await chkP;
   const fe = docBad(chk).length ? firstEnd({ docE: docEOk(v.docE, chk), workers: v.workers }) : v.firstE;
-  const chkPatch = { doc_chk: chk, first_e: fe ? fe.e : null, first_doc: fe ? fe.label : null };
+  const bad = docBad(chk), docOk = docEOk(v.docE, chk);
+  const chkPatch = bad.length ? { doc_chk: chk, bad_docs: bad, doc_e: docOk, first_e: fe ? fe.e : null, first_doc: fe ? fe.label : null, ins_e: docOk.ins || null } : { doc_chk: chk };
   const last = () => stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), CTR_STATE, (cur) => {
     const p = statePatch(cur, t.rid, Object.assign({ files: saved.length, folder, mail, summary: summary.url || null, form: form146 && form146.url || null, form_err: form146 && form146.err || null, reads: reads.n, reads_err: reads.err || null }, chkPatch), (e) => e.at === atIso);
     return p.error ? { write: false } : { value: JSON.stringify(p.list) };

@@ -3,8 +3,8 @@
 // inspection field and an ID card in the crane operator license field, typed a "valid until" that is not in the document, and
 // the approval question then reported that day as the crane inspection. Now each document of the send is shown to a Workers AI
 // vision model with the field it was attached to (the scan stays inside our Cloudflare account, as _ocr.js), before the
-// approval question: a field whose every file is "no" is marked in ctr_links (doc_chk), its typed date no longer sets the
-// approval's end, the question to Michael says so, and the requester's board counts it as missing.
+// approval question: a field whose every file is "no" goes into bad_docs (the same field as routine-db ctr_doc_bad, PR 3707) and
+// loses its typed date (doc_e), what the model saw is kept in doc_chk, the question to Michael says so, and the board counts it missing.
 // A warning, never a block: the model can be wrong, and Michael decides (as idwarn, 16/12/2026).
 import { CTR_DOC_L } from './_ctr.js';
 import { OCR_MODELS, aiSee, pdfJpegs } from './_ocr.js';
@@ -92,32 +92,10 @@ export function docEOk(docE, chk) {
 }
 // One line for Michael (the approval question, the answer, the board): '' when nothing is marked.
 export function docBadLine(e) {
-  const bad = docBad(e && e.doc_chk);
+  const chk = (e && e.doc_chk && typeof e.doc_chk === 'object') ? e.doc_chk : {};
+  const bad = (Array.isArray(e && e.bad_docs) ? e.bad_docs : []).filter((k) => Object.prototype.hasOwnProperty.call(DOC_WHAT, k));
   if (!bad.length) return '';
   return '\u05e9\u05d9\u05dd \u05dc\u05d1: \u05d4\u05e7\u05d5\u05d1\u05e5 \u05e9\u05e6\u05d5\u05e8\u05e3 \u05dc\u05d0 \u05ea\u05d5\u05d0\u05dd \u05dc\u05de\u05e9\u05d1\u05e6\u05ea: '
-    + bad.map((k) => CTR_DOC_L[k] + (e.doc_chk[k].is ? ' (\u05e0\u05e8\u05d0\u05d4 \u05db\u05de\u05d5: ' + cleanIs(e.doc_chk[k].is) + ')' : '')).join('; ')
+    + bad.map((k) => CTR_DOC_L[k] + (chk[k] && chk[k].is ? ' (\u05e0\u05e8\u05d0\u05d4 \u05db\u05de\u05d5: ' + cleanIs(chk[k].is) + ')' : '')).join('; ')
     + '. \u05d4\u05ea\u05d5\u05e7\u05e3 \u05e9\u05d4\u05e7\u05d1\u05dc\u05df \u05d4\u05e7\u05dc\u05d9\u05d3 \u05dc\u05de\u05e9\u05d1\u05e6\u05ea \u05d4\u05d6\u05d5 \u05dc\u05d0 \u05e0\u05e1\u05e4\u05e8, \u05d5\u05d4\u05de\u05e1\u05de\u05da \u05e0\u05d7\u05e9\u05d1 \u05d7\u05e1\u05e8.\n';
-}
-
-// routine-db op ctr_doc_mark (22/12/2026): a request already sent, whose file was seen by eye (the assistant, Claude) not to
-// match its field. docs = {field: "what it actually is" | null (null = clears the mark)}. Pure: the patch for ctr_links, or
-// {error}. The approval's end is taken again from the typed dates of the fields still standing; a worker's height certificate
-// that already ended first stays (its date is not in ctr_links). Michael's approval itself (until) is not touched: he decides.
-export function docMarkPatch(entry, docs) {
-  if (!entry) return { error: 'no such request' };
-  if (!docs || typeof docs !== 'object' || Array.isArray(docs) || !Object.keys(docs).length) return { error: 'docs: {field: "what it is" or null}' };
-  const chk = Object.assign({}, entry.doc_chk && typeof entry.doc_chk === 'object' ? entry.doc_chk : {});
-  for (const k of Object.keys(docs)) {
-    if (!DOC_WHAT[k]) return { error: 'field not checked: ' + k + ' (one of ' + Object.keys(DOC_WHAT).join(', ') + ')' };
-    if (docs[k] === null) { delete chk[k]; continue; }
-    const is = cleanIs(docs[k]);
-    if (is.length < 2) return { error: 'docs.' + k + ': say in a few words what the file actually is' };
-    chk[k] = { m: 'no', is, by: 'eye' };
-  }
-  let best = null;
-  const ok = docEOk(entry.doc_e && typeof entry.doc_e === 'object' ? entry.doc_e : {}, chk);
-  for (const k of Object.keys(ok)) if (/^\d{4}-\d{2}-\d{2}$/.test(String(ok[k])) && (!best || ok[k] < best.e)) best = { e: ok[k], label: CTR_DOC_L[k] || k };
-  const labels = Object.keys(CTR_DOC_L).map((k) => CTR_DOC_L[k]);
-  if (entry.first_e && entry.first_doc && labels.indexOf(entry.first_doc) < 0 && (!best || entry.first_e < best.e)) best = { e: entry.first_e, label: entry.first_doc };
-  return { patch: { doc_chk: Object.keys(chk).length ? chk : null, first_e: best ? best.e : null, first_doc: best ? best.label : null }, bad: docBad(chk) };
 }

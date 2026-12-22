@@ -1,7 +1,7 @@
 // Does the contractor's file match its field (22/12/2026, Michael: "this is a height work certificate, why does it say crane?").
 // The case of the January 2027 shutdown: a height certificate in the crane inspection field, an ID card in the crane operator
 // license field, a typed date that is not in the document. Workers AI is mocked; nothing leaves.
-import { parseVerdict, docImage, docMerge, docCheck, docBad, docEOk, docBadLine, docMarkPatch, cleanIs, DOC_WHAT, docPrompt } from './_build/_ctrdoc.mjs';
+import { parseVerdict, docImage, docMerge, docCheck, docBad, docEOk, docBadLine, cleanIs, DOC_WHAT, docPrompt } from './_build/_ctrdoc.mjs';
 import { ctrAskText } from './_build/_ctrok.mjs';
 import { boardRows } from './_build/ctr-req.mjs';
 
@@ -56,25 +56,15 @@ check('every model down = null, no throw', (await docCheck(failEnv, files.slice(
 console.log('the date and the line to Michael');
 check('docBad', JSON.stringify(docBad(chk).sort()) === JSON.stringify(['crane', 'oper']));
 check('docEOk drops the typed dates of the bad fields', JSON.stringify(docEOk({ crane: '2027-01-01', oper: '2027-09-19', cnft: '2027-09-19' }, chk)) === JSON.stringify({ cnft: '2027-09-19' }));
-const line = docBadLine({ doc_chk: chk });
+const line = docBadLine({ doc_chk: chk, bad_docs: docBad(chk) });
 check('line names both fields and what they look like', line.indexOf('\u05e2\u05d2\u05d5\u05e8\u05df') > 0 && line.indexOf('\u05ea\u05e2\u05d5\u05d3\u05ea \u05d6\u05d4\u05d5\u05ea') > 0 && line.indexOf('\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4') > 0, line);
 check('line keyboard only', !BAD.test(line));
 check('nothing bad = no line', docBadLine({ doc_chk: { crane: { m: 'yes' } } }) === '' && docBadLine({}) === '');
-const e = { id: 'cmxvu0b2ke7afe9', company: 'X', kind: 'temp', ds: '2027-01-11', de: '2027-01-31', works: ['hgt', 'lft'], workers: 2, files: 6, status: 'filled', doc_chk: chk, first_e: '2027-09-19', first_doc: 'y', ev: 'stop-2027-01', mobile: '0521234567' };
+check('marked by hand (ctr_doc_bad, no doc_chk): the line still names the field', docBadLine({ bad_docs: ['crane'] }).indexOf('\u05e2\u05d2\u05d5\u05e8\u05df') > 0 && docBadLine({ bad_docs: ['constructor', 'oth'] }) === '');
+const e = { id: 'cmxvu0b2ke7afe9', company: 'X', kind: 'temp', ds: '2027-01-11', de: '2027-01-31', works: ['hgt', 'lft'], workers: 2, files: 6, status: 'filled', doc_chk: chk, bad_docs: ['crane', 'oper'], first_e: '2027-09-19', first_doc: 'y', ev: 'stop-2027-01', mobile: '0521234567' };
 check('the approval question carries the warning', ctrAskText(e, Date.parse('2026-12-21T10:00:00Z')).indexOf('\u05dc\u05d0 \u05ea\u05d5\u05d0\u05dd \u05dc\u05de\u05e9\u05d1\u05e6\u05ea') > 0);
 const rows = boardRows([Object.assign({}, e, { status: 'approved' })], 'stop-2027-01', {});
-check('board: approved but the two documents count as missing', rows.length === 1 && rows[0].done === false && rows[0].miss.filter((m) => m.indexOf('\u05dc\u05d0 \u05ea\u05d5\u05d0\u05dd') > 0).length === 2, rows[0] && rows[0].miss);
-
-console.log('docMarkPatch (ctr_doc_mark)');
-const live = { id: 'cmxvu0b2ke7afe9', doc_e: { crane: '2027-01-01', oper: '2027-09-19', cnft: '2027-09-19' }, first_e: '2027-01-01', first_doc: '\u05ea\u05e1\u05e7\u05d9\u05e8\u05d9 \u05d1\u05d5\u05d3\u05e7 \u05de\u05d5\u05e1\u05de\u05da \u05dc\u05e2\u05d2\u05d5\u05e8\u05df \u05d5\u05dc\u05d0\u05d1\u05d9\u05d6\u05e8\u05d9 \u05d4\u05d4\u05e8\u05de\u05d4', until: '2027-01-01' };
-const mp = docMarkPatch(live, { crane: '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d3\u05e8\u05db\u05d4 \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4', oper: '\u05e6\u05d9\u05dc\u05d5\u05dd \u05ea\u05e2\u05d5\u05d3\u05ea \u05d6\u05d4\u05d5\u05ea' });
-check('both marked, first_e from cnft now', mp.patch && JSON.stringify(mp.bad.sort()) === JSON.stringify(['crane', 'oper']) && mp.patch.first_e === '2027-09-19' && mp.patch.first_doc.indexOf('\u05d7\u05dc\u05dc') > 0, mp);
-check('until (Michael\'s approval) is not in the patch', !('until' in mp.patch));
-check('null clears a mark', docMarkPatch(Object.assign({}, live, mp.patch), { crane: null, oper: null }).patch.doc_chk === null);
-check('a worker\'s certificate that ends first stays', docMarkPatch(Object.assign({}, live, { first_e: '2026-12-30', first_doc: '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4 \u05e9\u05dc A' }), { crane: 'zz' }).patch.first_e === '2026-12-30');
-check('unknown field refused', !!docMarkPatch(live, { hgtc: 'x' }).error && !!docMarkPatch(live, { foo: 'x' }).error);
-check('empty description refused', !!docMarkPatch(live, { crane: '\u2014' }).error);
-check('no request / no docs refused', !!docMarkPatch(null, { crane: 'xx' }).error && !!docMarkPatch(live, {}).error && !!docMarkPatch(live, ['crane']).error);
+check('board: approved but the two documents count as missing', rows.length === 1 && rows[0].done === false && rows[0].miss.filter((m) => m.indexOf('\u05dc\u05d0 \u05de\u05ea\u05d0\u05d9\u05dd') > 0).length === 2, rows[0] && rows[0].miss);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

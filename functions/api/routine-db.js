@@ -249,6 +249,10 @@
 //   ctr_extend  (19/11/2026, dev-20261119145522-xlxt) {id, de, te?, why}: an approved temporary contractor job gets a later
 //              last day (and an end hour te HH:MM), the same request and no new link: de/until move, the register row's e
 //              follows (never shortened), each extension listed in ext. Not past the document that ends first. _ctrok.js ctrExtend.
+//   ctr_doc_bad (22/12/2026, dev-20261222063304-qm76) {id, docs: [slot keys], why}: files Michael found in the wrong slot of
+//              a contractor request (a height certificate as the crane report): those slots lose their typed date and are
+//              listed as missing (bad_docs, the board shows them); first_e is counted again; the approval's end (until) and
+//              the register stay (a longer one is ctr_extend or a new approval). Status untouched, nothing deleted. _ctrok.js ctrDocBad.
 //   ctr_link    (15/11/2026) {kind: perm|temp, ins: true|false, ds, de (temp only), company (optional)}: a contractor
 //              approval link (functions/api/ctr-link.js): a draft talk of kind 'contractor', an entry in server_state
 //              ctr_links, and {url, text, exp, instructions_missing} for Michael to forward himself.
@@ -272,7 +276,6 @@ import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
 import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, OCR_CROSS_OK, OCR_ANGLE_NOTE, OCR_AUTO_DAYS, ocrCross, ocrCrossLine, ocrMark, TTS_MODELS, aiTts } from '../_ocr.js';
 import { stateCas } from '../_cas.js';
-import { docMarkPatch } from '../_ctrdoc.js';
 import { mailIdShape } from '../_mailid.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
@@ -287,7 +290,7 @@ import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './ha
 import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc } from './ctr-req.js';
-import { ctrExtend, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
+import { ctrExtend, ctrDocBad, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
 import { CTR_STATE, CTR_DIR, statePatch, stateList, ctrRefilePlan, swapPrefix } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
 import { GEMINI_ASK_DAILY, GEMINI_ASK_EVENT, geminiAskCheck, geminiGate, geminiMedical, geminiNameHit, geminiAskPrompt, geminiAskParse, geminiAskCall } from '../_geminiask.js';
@@ -6717,6 +6720,12 @@ async function routineDbHandle(context) {
     // security review 15/11/2026: a leaked "new worker" link of a contractor is closed from WhatsApp. Raising link_v
     // makes every permanent token of that contractor talk stop working (talk.js readPermToken / permOk).
     // 19/11/2026 (dev-20261119145522-xlxt, Michael: "extend it until tomorrow at four"): the same permit, a later end.
+    if (body.op === 'ctr_doc_bad') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'docs'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const r = await ctrDocBad(env, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
     if (body.op === 'ctr_extend') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'de', 'te'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const r = await ctrExtend(env, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
@@ -6873,27 +6882,6 @@ async function routineDbHandle(context) {
       if (err) return jsonResp({ ok: false, error: err.error === 'state' ? 'not open (status ' + err.status + ')' : err.error }, 200, {});
       if (!w || !w.written) return jsonResp({ ok: false, error: 'write' }, 200, {});
       return jsonResp({ ok: true, id: rid, status: 'closed' }, 200, {});
-    }
-    // 22/12/2026 (_ctrdoc.js): a file seen not to match its field (a height certificate in the crane field): marked, so the
-    // requester's board shows the document as missing and its typed date stops setting the approval's end
-    if (body.op === 'ctr_doc_mark') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'docs'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
-      const rid = String(body.id || '');
-      if (!/^c[0-9a-z]{6,16}$/.test(rid)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
-      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
-      if (String(body.why || '').trim().length < 5) return jsonResp({ ok: false, error: 'why required' }, 400, {});
-      let out = null;
-      const w = await stateCas(url, h, CTR_STATE, (cur) => {
-        const p0 = docMarkPatch(stateList(cur).find((x) => x.id === rid), body.docs);
-        if (p0.error) { out = p0; return { write: false }; }
-        const p = statePatch(cur, rid, p0.patch);
-        if (p.error) { out = { error: p.error }; return { write: false }; }
-        out = p0;
-        return { value: JSON.stringify(p.list) };
-      }, () => tmo(SB_MS));
-      if (out && out.error) return jsonResp({ ok: false, error: out.error }, 400, {});
-      if (!w.written) return jsonResp({ ok: false, error: 'write conflict, try again' }, 200, {});
-      return jsonResp({ ok: true, id: rid, bad: out.bad, first_e: out.patch.first_e, first_doc: out.patch.first_doc }, 200, {});
     }
     if (body.op === 'ctr_revoke') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
