@@ -1402,6 +1402,8 @@ export function condFp(r) {
 }
 // Pure: the work with Michael's additions. a = { items: { kind: [index of CATS item] }, fw, cond: [lines] }.
 // { st } (the new state: gate and notes again, "no measure" flags gone where a measure is now ticked) | { error }.
+// 22/12/2026 (dev-20261222115751-24oq): fresh = the lines not stored on the work before (only they must be in his recent
+// words); cut = lines of the ask that did not get in (over COND_MAX, or marks only), which the ask refuses.
 export function condBuild(w, a) {
   const items = a.items && typeof a.items === 'object' && !Array.isArray(a.items) ? a.items : {};
   for (const k of Object.keys(items)) {
@@ -1424,19 +1426,24 @@ export function condBuild(w, a) {
     if (st.blocks.indexOf(k) < 0) st.blocks.push(k);
   }
   if (fw) { st.chk.hot = st.chk.hot || { items: [] }; st.chk.hot.fw = fw; }
+  const had = new Set((st.cond || []).map(condNorm));
   if (lines.length) st.cond = condMerge(st.cond, lines); // 20/12/2026: the contractor's conditions (ctrCondFor) stay
+  const now = new Set((st.cond || []).map(condNorm));
+  const fresh = (st.cond || []).filter((x) => !had.has(condNorm(x))), cut = lines.filter((x) => !now.has(condNorm(x)));
   const none = (k) => BLK[k].t + ': \u05dc\u05d0 \u05e1\u05d5\u05de\u05df \u05d0\u05e3 \u05d0\u05de\u05e6\u05e2\u05d9 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea';
   st.flags = (st.flags || []).filter((f) => !w.cats.some((k) => f === none(k) && st.chk[k] && ((st.chk[k].items || []).length || st.chk[k].other)));
   const as = assess(st, w.cats, w);
   st.gate = as.gate; st.notes = as.notes;
-  return { st };
+  return { st, fresh, cut };
 }
 // Pure: the question Michael taps, the permit as it will go out. k opens the text (two questions never look the same).
-export function condAskText(w, friday, st, k, added) {
+export function condAskText(w, friday, st, k, added, fresh) {
+  // 22/12/2026: the lines added now are marked when others were already on the work (only the new ones are checked)
+  const isNew = (x) => !!fresh && fresh.length < st.cond.length && fresh.indexOf(x) >= 0 ? ' (\u05d7\u05d3\u05e9)' : '';
   const lines = ['[' + k + '] \u05dc\u05d0\u05e9\u05e8 \u05d0\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05e2\u05dd \u05d4\u05ea\u05d5\u05e1\u05e4\u05d5\u05ea \u05e9\u05dc\u05da?', lineOf(w) + ', \u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday) + (w.ts ? ' ' + w.ts + (w.te ? '-' + w.te : '') : '')];
   if (w.sup) lines.push('\u05d0\u05d7\u05e8\u05d0\u05d9: ' + w.sup);
   w.cats.forEach((k) => { if (st.chk[k]) lines.push(blockLine(BLK[k], st.chk[k])); });
-  if (st.cond && st.cond.length) { lines.push(COND_TITLE + ':'); st.cond.forEach((x, i) => lines.push((i + 1) + '. ' + x)); }
+  if (st.cond && st.cond.length) { lines.push(COND_TITLE + ':'); st.cond.forEach((x, i) => lines.push((i + 1) + '. ' + x + isNew(x))); }
   if (added) lines.push('\u05d4\u05d5\u05e1\u05e4\u05ea: ' + added);
   if (st.flags && st.flags.length) lines.push('\u05dc\u05d1\u05d3\u05d9\u05e7\u05d4: ' + st.flags.join('; '));
   if (st.notes && st.notes.length) lines.push('\u05d4\u05e2\u05e8\u05d4: ' + st.notes.join('; '));
