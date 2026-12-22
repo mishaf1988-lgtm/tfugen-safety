@@ -249,6 +249,12 @@ console.log('the daily picture of the event (stage 2)');
     const sum = g(/שלמים ומאושרים: (\d+)/) + g(/מחכים לאישור שלך: (\d+)/) + g(/עוד לא מילאו: (\d+)/) + g(/מאושרים, אבל חסר: (\d+)/) + g(/במצב אחר: (\d+)/);
     check('approved but a document ends before the job: its own group, and the groups add up to the total', /5 רשומים/.test(t2) && g(/מאושרים, אבל חסר: (\d+)/) === 1 && sum === r2.length && /מאושר, אבל חסר: עגורן: תסקיר עגורן פג ב-[\d/]+, לפני תחילת העבודה/.test(t2) && !BAD.test(t2), t2);
   }
+  {
+    const one = (ds, fe) => boardRows([{ id: 'cz1', ev: 'e9', status: 'approved', company: 'x', ds, de: '2027-01-31', mobile: '0501234567', first_e: fe, first_doc: 'd' }], 'e9', {})[0].miss.join();
+    const start = [['2027-01-11', '2027-01-01'], ['2027-01-11', '2027-01-10'], ['2026-12-30', '2026-12-29']].every(([ds, fe]) => /לפני תחילת העבודה/.test(one(ds, fe)));
+    const end = [['2027-01-11', '2027-01-11'], ['', '2027-01-01'], ['11/01/2027', '2027-01-01']].every(([ds, fe]) => /לפני סוף העבודה/.test(one(ds, fe)));
+    check('before the start only when the day is real and the document ends earlier (3 that must, 3 that must not)', start && end);
+  }
   check('boardDue: active events not sent today', boardDue(L, { e2: today }, today).join() === 'e1' && boardDue(L, {}, addD(DE, 1)).length === 0);
   // the morning run, with the fake database
   const keep = db.state[CTR_STATE];
