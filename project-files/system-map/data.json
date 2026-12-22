@@ -1363,8 +1363,8 @@
    "key": "savings-assistant",
    "family": "תקשורת ומשרד",
    "ops": [
-    "agent_report",
-    "state_get"
+    "agent_log_since",
+    "agent_report"
    ],
    "m365": false,
    "reports": true
