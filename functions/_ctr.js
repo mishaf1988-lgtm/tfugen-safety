@@ -92,7 +92,9 @@ export function missingDocs(required, have) {
 // (each signature is a picture in form 146.03 and a row of the talk); more come through the new-worker link.
 export const CTR_SIGN_MAX = 30;
 export const DESC_MAX = 600;   // the work's description, as the permit's (works.js desc)
-export const missingMsg = (keys) => (keys || []).map((k) => '\u05d7\u05e1\u05e8 \u05de\u05e1\u05de\u05da: ' + (CTR_DOC_L[k] || k));
+// 22/12/2026 (dev-20261222075554-pbc2, Yossi Stern: "it did not let me send without files"): the message says how to send
+// without a work that is not done (untick it), and that another file is no answer
+export const missingMsg = (keys) => (keys || []).map((k) => '\u05d7\u05e1\u05e8 \u05de\u05e1\u05de\u05da: ' + (CTR_DOC_L[k] || k) + ' (\u05dc\u05d0 \u05ea\u05d1\u05e6\u05e2\u05d5 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e9\u05d3\u05d5\u05e8\u05e9\u05ea \u05d0\u05d5\u05ea\u05d5? \u05dc\u05d4\u05d5\u05e8\u05d9\u05d3 \u05d0\u05ea \u05d4\u05e1\u05d9\u05de\u05d5\u05df \u05e9\u05dc\u05d4 \u05d1"\u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05e9\u05ea\u05d1\u05e6\u05e2\u05d5". \u05d0\u05e1\u05d5\u05e8 \u05dc\u05d4\u05e2\u05dc\u05d5\u05ea \u05e7\u05d5\u05d1\u05e5 \u05d0\u05d7\u05e8 \u05d1\u05de\u05e7\u05d5\u05de\u05d5.)');
 
 // ---- the link id: <request>-<p|t><0|1>[-<YYYYMMDD start>-<YYYYMMDD end>] ----
 export const RID_RE = /^c[0-9a-z]{6,16}$/;

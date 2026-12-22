@@ -157,6 +157,7 @@ console.log('\n2. the documents each work needs (Michael\'s table)');
   check('the workers list is no document any more (16/11/2026: a signed row per worker on the page)', !CTR_DOC_L.wkr && CTR_DOCS.every((d) => d[0] !== 'wkr'));
   const msgs = missingMsg(['ins', 'frkl']);
   check('one clear Hebrew message per missing item, naming the document', msgs.length === 2 && msgs[0].indexOf(CTR_DOC_L.ins) > 0 && msgs[1].indexOf(CTR_DOC_L.frkl) > 0 && /^חסר/.test(msgs[0]), msgs);
+  check('22/12/2026: the missing message says to untick a work not done, and not to upload another file', /להוריד את הסימון/.test(msgs[0]) && /אסור להעלות קובץ אחר/.test(msgs[0]) && !BAD.test(msgs[0]), msgs[0]);
   check('every document has a label, keyboard characters only', CTR_DOCS.every((d) => d[1] && !BAD.test(d[1])));
 }
 
