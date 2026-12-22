@@ -249,6 +249,9 @@
 //   ctr_extend  (19/11/2026, dev-20261119145522-xlxt) {id, de, te?, why}: an approved temporary contractor job gets a later
 //              last day (and an end hour te HH:MM), the same request and no new link: de/until move, the register row's e
 //              follows (never shortened), each extension listed in ext. Not past the document that ends first. _ctrok.js ctrExtend.
+//   ctr_rem_from (22/12/2026, dev-20261222083525-6ohc) {id, from, why}: the automatic mails to one waiting shutdown contractor
+//              (first message and reminders) pause until from (YYYY-MM-DD, after today, not after the work's first day), then
+//              the usual schedule; from null = lifted. ctr-req.js remFromSet / remindDue.
 //   ctr_doc_bad (22/12/2026, dev-20261222063304-qm76) {id, docs: [slot keys], why}: files Michael found in the wrong slot of
 //              a contractor request (a height certificate as the crane report): those slots lose their typed date and are
 //              listed as missing (bad_docs, the board shows them); first_e is counted again; the approval's end (until) and
@@ -296,7 +299,7 @@ import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
 import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
-import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc } from './ctr-req.js';
+import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet } from './ctr-req.js';
 import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
 import { CTR_STATE, CTR_DIR, statePatch, stateList, ctrRefilePlan, swapPrefix } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
@@ -6688,6 +6691,13 @@ async function routineDbHandle(context) {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'cc'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       if (String(body.why || '').trim().length < 3) return jsonResp({ ok: false, error: 'why required' }, 400, {});
       const r = await reqSetCc(env, url, h, String(body.id || ''), body.cc).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
+    // 22/12/2026 (dev-20261222083525-6ohc): the automatic mails to one contractor pause until a day (ctr-req.js remFromSet)
+    if (body.op === 'ctr_rem_from') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'from'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const r = await remFromSet(env, url, h, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
       return jsonResp(r, 200, {});
     }
     if (body.op === 'ctr_req_report') {

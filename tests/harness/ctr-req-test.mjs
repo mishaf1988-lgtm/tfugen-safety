@@ -276,6 +276,29 @@ console.log('the reminders to the contractor (stage 3)');
   check('sent yesterday: nothing; two days ago: again', remindDue([E({ inv_at: addD(today, -1) + 'T08:00:00Z' })], today).length === 0 && remindDue([E({ inv_at: addD(today, -2) + 'T08:00:00Z' })], today)[0].kind === 'again');
   check('in the 3 days before the start: every day', remindDue([E({ ds: addD(today, 2), inv_at: addD(today, -1) + 'T08:00:00Z' })], today).length === 1);
   check('filled, approved, closed, no event, no mail, refused mail, job over: nothing', remindDue([E({ status: 'filled' }), E({ status: 'approved' }), E({ status: 'closed' }), E({ ev: undefined }), E({ email: '' }), E({ mail_bad: 'x' }), E({ de: addD(today, -1) })], today).length === 0);
+  // 22/12/2026 (dev-20261222083525-6ohc): a pause until rem_from, then the usual schedule
+  check('rem_from in the future: no reminder and no first message', remindDue([E({ rem_from: addD(today, 1), inv_at: addD(today, -5) + 'T08:00:00Z' }), E({ id: 'cr0000009', rem_from: addD(today, 1) })], today).length === 0);
+  check('rem_from today or past: the usual schedule again', remindDue([E({ rem_from: today, inv_at: addD(today, -5) + 'T08:00:00Z' })], today).map((x) => x.kind).join() === 'again' && remindDue([E({ rem_from: addD(today, -3), inv_at: addD(today, -1) + 'T08:00:00Z' })], today).length === 0);
+  {
+    const keep = db.state[CTR_STATE];
+    db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'crem00001', inv_at: addD(today, -1) + 'T08:00:00Z' }), E({ id: 'crem00002', status: 'approved' }), E({ id: 'crem00003', ev: undefined })]), updated_at: 'x' };
+    const g = (id) => links().find((x) => x.id === id);
+    const r1 = await rdb({ op: 'ctr_rem_from', agent: 'routine-wa-assistant', id: 'crem00001', from: addD(today, 6), why: 'בדיקה של השהיה' });
+    check('ctr_rem_from: saved on the request, the rest untouched', r1.ok === true && g('crem00001').rem_from === addD(today, 6) && g('crem00001').status === 'sent' && remindDue(links(), addD(today, 3)).length === 0 && remindDue(links(), addD(today, 6)).length === 1, r1);
+    check('ctr_rem_from: refused for today, after the first day, a bad date, approved, no event, unknown id, no why, extra field',
+      (await rdb({ op: 'ctr_rem_from', agent: 'a1', id: 'crem00001', from: today, why: 'בדיקה של השהיה' })).ok === false
+      && (await rdb({ op: 'ctr_rem_from', agent: 'a1', id: 'crem00001', from: addD(today, 21), why: 'בדיקה של השהיה' })).ok === false
+      && (await rdb({ op: 'ctr_rem_from', agent: 'a1', id: 'crem00001', from: '2027-02-30x', why: 'בדיקה של השהיה' })).ok === false
+      && (await rdb({ op: 'ctr_rem_from', agent: 'a1', id: 'crem00002', from: addD(today, 6), why: 'בדיקה של השהיה' })).ok === false
+      && (await rdb({ op: 'ctr_rem_from', agent: 'a1', id: 'crem00003', from: addD(today, 6), why: 'בדיקה של השהיה' })).ok === false
+      && (await rdb({ op: 'ctr_rem_from', agent: 'a1', id: 'cnosuch99', from: addD(today, 6), why: 'בדיקה של השהיה' })).error === 'no such contractor request'
+      && (await rdb({ op: 'ctr_rem_from', agent: 'a1', id: 'crem00001', from: addD(today, 6) })).ok === false
+      && (await rdb({ op: 'ctr_rem_from', agent: 'a1', id: 'crem00001', from: addD(today, 6), why: 'בדיקה של השהיה', rem_n: 0 })).ok === false
+      && g('crem00001').rem_from === addD(today, 6));
+    const r2 = await rdb({ op: 'ctr_rem_from', agent: 'a1', id: 'crem00001', from: null, why: 'בדיקה של השהיה' });
+    check('ctr_rem_from null: the pause is lifted', r2.ok === true && r2.prev === addD(today, 6) && g('crem00001').rem_from === null, r2);
+    db.state[CTR_STATE] = keep;
+  }
   const f = remindText(E(), 'https://x/go/ctr/t', 'first'), a = remindText(E(), 'https://x/go/ctr/t', 'again');
   check('the approved first wording, keyboard only', f[0].indexOf('יוסי ב') > 0 && f[0].indexOf('רשם את אלקטרו לעבודה בעצירת המפעל') > 0 && f.some((l) => l === '3. כל עובד שייכנס למפעל חותם על הוראות הבטיחות באותו קישור.') && f.some((l) => l === 'קבלן שלא השלים לא יקבל היתר עבודה.') && !BAD.test(f.join('\n')), f);
   check('the approved reminder wording', a[0].indexOf('תזכורת: טופס אישור הקבלן של אלקטרו לעצירת המפעל עוד לא הושלם') === 0 && a[1] === 'בלי טופס שלם וחתימה של כל העובדים לא נפתח היתר עבודה.' && !BAD.test(a.join('\n')), a);

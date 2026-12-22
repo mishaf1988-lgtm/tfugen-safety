@@ -380,6 +380,9 @@ export function remindDue(links, today) {
   for (const e of links || []) {
     if (!e || !e.ev || WAITING.indexOf(e.status) < 0 || !EMAIL_RE.test(String(e.email || ''))) continue;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) || e.de < today || e.mail_bad) continue;
+    // 22/12/2026 (dev-20261222083525-6ohc, Michael: the contractor does not know his workers yet, remind about a week or two
+    // ahead and not every day): rem_from = the first day reminders may go again (ctr_rem_from); before it, nothing
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.rem_from || '')) && today < e.rem_from) continue;
     if (!e.inv_at) { out.push({ e, kind: 'first' }); continue; }
     // security review 11/12/2026: no reminder after the job started (the permit is blocked anyway; Michael sees the
     // picture), and at most REMIND_N, so a fake request with a far end cannot make a daily mail for a year
@@ -723,6 +726,38 @@ export async function reqSetCc(env, url, h, id, cc) {
   }, () => AbortSignal.timeout(FETCH_MS));
   if (!found) return { ok: false, error: 'no such requester' };
   return w.written ? { ok: true, id, cc: c || null } : { ok: false, error: 'state write failed' };
+}
+// 22/12/2026 (dev-20261222083525-6ohc): routine-db ctr_rem_from {id, from, why}. The automatic mails to one waiting contractor
+// request (the first one and the reminders) pause until from (YYYY-MM-DD, after today and not after the first day of the
+// work); from null or '' = the pause is lifted. Only a request still waiting (sent, rejecting). Nothing else changes.
+export function remFromCheck(e, from, today) {
+  if (!e) return { error: 'no such contractor request' };
+  if (!e.ev) return { error: 'not a shutdown request (no event): there are no automatic reminders to pause' };
+  if (WAITING.indexOf(e.status) < 0) return { error: 'the request does not wait for the contractor (status ' + e.status + '): no reminders go to it' };
+  if (from == null || from === '') return { from: null };
+  const f = String(from);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || isNaN(Date.parse(f + 'T00:00:00Z'))) return { error: 'from: YYYY-MM-DD, or null to lift the pause' };
+  if (f <= today) return { error: 'from: a day after today (' + today + ')' };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.ds || '')) && f > e.ds) return { error: 'from: not after the first day of the work (' + e.ds + ')' };
+  return { from: f };
+}
+export async function remFromSet(env, url, h, body, nowMs) {
+  const id = String(body.id || '');
+  if (!/^c[0-9a-z]{6,16}$/.test(id)) return { ok: false, error: 'id: a contractor request id like cmxvu0b2j184127 (ctr_links)' };
+  if (String(body.why || '').trim().length < 5) return { ok: false, error: 'why required' };
+  const today = ilDay(nowMs);
+  let res = null;
+  const w = await stateCas(url, h, CTR_STATE, (cur) => {
+    const list = stateList(cur), i = list.findIndex((x) => x && x.id === id);
+    const c = remFromCheck(i < 0 ? null : list[i], body.from, today);
+    if (c.error) { res = { ok: false, error: c.error }; return { write: false }; }
+    const prev = list[i].rem_from || null;
+    list[i] = Object.assign({}, list[i], { rem_from: c.from, rem_why: c.from ? String(body.why).replace(/\s+/g, ' ').trim().slice(0, 200) : null });
+    res = { ok: true, id, company: plainName(list[i].company), from: c.from, prev, ds: list[i].ds || null };
+    return { value: JSON.stringify(list) };
+  }, () => AbortSignal.timeout(FETCH_MS));
+  if (res && !res.ok) return res;
+  return w && w.written && res ? res : { ok: false, error: 'state write failed' };
 }
 // The one place a mail leaves this file (graph-writes-test counts it). '' = sent, else the error.
 async function mailOut(d, od, to, subject, html, cc) {
