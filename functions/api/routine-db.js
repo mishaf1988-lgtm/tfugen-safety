@@ -8283,8 +8283,12 @@ async function routineDbHandle(context) {
       const unsaid = [];
       for (const k of Object.keys(body.items || {})) for (const i of body.items[k]) { const lb = WORKS_BLK[k].items[i]; if (!worksItemSaid(said, lb)) unsaid.push(lb); }
       if (body.fw && !worksFwSaid(said, body.fw)) unsaid.push(String(body.fw) + ' (the fire watch, in a message of his about the fire watch)');
-      for (const c of (cb.st.cond || [])) if (!worksCondSaid(said, c)) unsaid.push(c);
+      // 22/12/2026 (dev-20261222115751-24oq): a condition already stored on the row (the contractor's approval, an earlier
+      // tap) is not asked again; checking it here refused every new one
+      for (const c of cb.fresh) if (!worksCondSaid(said, c)) unsaid.push(c);
       if (unsaid.length) return jsonResp({ ok: false, error: 'not in Michael\'s own messages of the last 3 hours (only what he said goes in; write each condition in his words): ' + unsaid.join(' | ') }, 200, {});
+      if (cb.cut.length) return jsonResp({ ok: false, error: 'these did not get in (a work holds up to 8 conditions, and each needs words): ' + cb.cut.join(' | ') + '. Tell Michael' }, 200, {});
+      if (!cb.fresh.length && !body.fw && !Object.keys(body.items || {}).length) return jsonResp({ ok: false, error: 'nothing new to add: these conditions are already on the work' }, 200, {});
       // (a) of the decision: a person is a worker; else he is shown the name to fix, before any button
       let fwName = '';
       if (body.fw) {
@@ -8294,13 +8298,13 @@ async function routineDbHandle(context) {
         if (fm.error) return jsonResp({ ok: false, error: 'fw: ' + (fm.error === 'many' ? 'more than one worker matches' : 'no worker by this name') + ' (' + String(body.fw).slice(0, 60) + '). Ask Michael which one' + (fm.near.length ? ', near: ' + fm.near.join(', ') : '') + ', and ask again with the full name' }, 200, {});
         fwName = fm.name;
       }
-      const a = { id, items: body.items || {}, fw: fwName || undefined, cond: cb.st.cond && cb.st.cond.length ? cb.st.cond : undefined };
+      const a = { id, items: body.items || {}, fw: fwName || undefined, cond: cb.fresh.length ? cb.fresh : undefined }; // the stored ones are on the row
       const fin = worksCondBuild(w, a);
       if (fin.error) return jsonResp({ ok: false, error: fin.error }, 400, {});
       if (fin.st.gate.length) return jsonResp({ ok: false, error: 'still missing for approval: ' + fin.st.gate.join('; ') + '. Ask Michael for it' }, 200, {});
       const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
       askPending = { key: WORKS_COND_ASK_KEY, value: JSON.stringify(Object.assign({ k, fp: worksCondFp(row), at: new Date(nowMs).toISOString() }, a)) }; // written after the question went out
-      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: worksCondAskText(w, fri, fin.st, k), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'workscond:' + k };
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: worksCondAskText(w, fri, fin.st, k, '', cb.fresh), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'workscond:' + k };
     }
     // ctr_cond_ask (20/12/2026, dev-20261220125621-yaxb): Michael's conditions on a contractor's approval, in his own words of
     // the last 3 hours; he gets the question with do-it / no, and only his tap saves them (and approves a waiting request):
@@ -8593,8 +8597,8 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|opensug|learnchk|msgpref):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:): drop it' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|opensug|learnchk|msgpref):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrr|opensug|learnchk|msgpref):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrr|opensug|learnchk|msgpref):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
       if (!serverText && mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {

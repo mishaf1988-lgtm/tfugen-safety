@@ -211,6 +211,47 @@ const ptwWrites = () => calls.filter((c) => c.url.includes('/rest/v1/ptw') && c.
   res = await worksCondApprove(ENV, tap, Date.now());
   check('the plant\'s own workers: the contractor\'s conditions do not go in', !res.err && parseSafety(ptw[0].safety).cond.length === 1, ptw[0].safety);
 
+  console.log('\n8. a condition already stored on the work does not block a new one (dev-20261222115751-24oq)');
+  // the conditions of the contractor's approval are on the row for weeks; only what the ask adds must be in his recent words
+  const STORED = ['לפרוש שמיכות', 'מטף בקרבת מקום'];
+  const stRow = (c) => Object.assign(far(), { safety: COND_MARK + (c || STORED).join('; ') + '\n' + SAFETY });
+  const id8 = 'wk-' + FAR + '-1';
+  reset(); ptw = [stRow()];
+  r = await call(Object.assign({}, ASK, { id: id8 }));
+  const ask8 = state[WORKS_COND_ASK_KEY] ? JSON.parse(state[WORKS_COND_ASK_KEY]) : null;
+  check('a new condition he said is asked, though the stored ones were not said today', r.json.ok === true && wa.length === 1 && !ptwWrites().length, r.json);
+  state.__q8 = JSON.stringify(wa);
+  const sent8 = state.__q8;
+  check('the question shows the stored and the new', STORED.concat(A.cond).every((c) => JSON.stringify(wa).includes(c)), wa);
+  res = ask8 ? await worksCondApprove(ENV, ask8, Date.now()) : { err: 'no ask' };
+  check('after his tap the stored lines are unchanged, in order, with the new one', !res.err && parseSafety(ptw[0].safety).cond.join('|') === STORED.concat(A.cond).join('|'), { res, safety: ptw[0].safety });
+  const q8 = condAskText(w, FRI, Object.assign({}, b.st, { cond: STORED.concat(A.cond) }), 'abcd1234', '', A.cond);
+  check('the question marks only the new line', q8.includes(A.cond[0] + ' (חדש)') && !q8.includes(STORED[0] + ' (חדש)') && !condAskText(w, FRI, b.st, 'abcd1234', '', A.cond).includes('(חדש)'), q8);
+  check('and the one sent carries the mark', sent8.includes(A.cond[0] + ' (חדש)'), sent8);
+  reset(); ptw = [stRow()];
+  r = await call(Object.assign({}, ASK, { id: id8, cond: ['לנתק את החשמל בלוח'] }));
+  check('a new condition he did not say: still refused, only it is named', !r.json.ok && /לנתק את החשמל בלוח/.test(r.json.error || '') && !/שמיכות/.test(r.json.error || '') && !wa.length, r.json);
+  reset(); ptw = [stRow()];
+  r = await call(Object.assign({}, ASK, { id: id8, cond: ['לפרוש, שמיכות!'].concat(A.cond) }));
+  check('a stored line written again with other marks is the stored one', r.json.ok === true && parseSafety(buildSafety(condBuild(rowToWork(ptw[0], FAR), JSON.parse(state[WORKS_COND_ASK_KEY])).st)).cond.join('|') === STORED.concat(A.cond).join('|'), r.json);
+  reset(); ptw = [stRow()];
+  r = await call({ op: 'works_cond_ask', agent: 'routine-wa-assistant', id: id8, cond: [STORED[0]] });
+  check('only a stored condition, nothing new: refused, no approval question', !r.json.ok && !wa.length && !state[WORKS_COND_ASK_KEY], r.json);
+  const FULL = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => 'תנאי שמור מספר ' + n);
+  reset(); ptw = [stRow(FULL)];
+  r = await call(Object.assign({}, ASK, { id: id8 }));
+  check('8 conditions already: the new one is not dropped in silence, refused', !r.json.ok && !wa.length && /8/.test(r.json.error || ''), r.json);
+
+  console.log('\n9. the refs that run on a tap are the server\'s own');
+  for (const pre of ['ctrcond', 'ctra', 'ctrm', 'ctrr']) {
+    reset();
+    r = await call({ op: 'wa_me', agent: 'routine-mail-filing', text: 'לאשר?', choices: ['בצע', 'לא'], ref: pre + ':cab12cd34' });
+    check('wa_me cannot carry ref ' + pre + ':', r.status === 400 && /reserved/.test(r.json.error || '') && !wa.length, r.json);
+    reset();
+    r = await call({ op: 'wa_me', agent: 'routine-mail-filing', text: 'x | ref ' + pre + ':cab12cd34 | y' });
+    check('nor carry ref ' + pre + ': inside the text', r.status === 400 && /reserved/.test(r.json.error || '') && !wa.length, r.json);
+  }
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();
