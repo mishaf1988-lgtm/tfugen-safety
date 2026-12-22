@@ -46,6 +46,13 @@ const chk = await docCheck(env, files);
 check('crane and oper = no, cnft = yes', chk && chk.crane.m === 'no' && chk.oper.m === 'no' && chk.cnft.m === 'yes', chk);
 check('the worker\'s own certificate and "other" are not sent', seen.length === 3 && !seen.some((s) => /confined|insurance/.test(s.t) && false));
 check('the prompt names the field', docPrompt('crane').indexOf('crane') > 0 && Object.keys(DOC_WHAT).indexOf('oth') < 0 && Object.keys(DOC_WHAT).indexOf('hgtc') < 0);
+// 22/12/2026, Michael: "it is the same work": a height approval (appendix A) with area 4 "inside a confined space" not struck out = a confined space certificate.
+const cp = docPrompt('cnft');
+check('cnft prompt: the height approval with area 4 open is accepted, struck out is not', /appendix A/.test(cp) && /area 4/.test(cp) && /NOT crossed out/.test(cp) && /crossed out it is no/.test(cp) && cp.indexOf('\u05d1\u05ea\u05d5\u05da \u05de\u05e7\u05d5\u05dd \u05de\u05d5\u05e7\u05e3') > 0, cp);
+check('the height approval rule is only in the confined space field', !/appendix A/.test(docPrompt('crane')) && !/appendix A/.test(docPrompt('oper')));
+const hgtEnv = { AI: { run: async (model, input) => { const t = input.messages[0].content[0].text; return { response: /area 4/.test(t) ? '{"match":"yes","is":"x"}' : '{"match":"no","is":"\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4"}' }; } } };
+const hchk = await docCheck(hgtEnv, [{ doc: 'cnft', bytes: jpg, type: 'image/jpeg', wi: null }, { doc: 'crane', bytes: jpg, type: 'image/jpeg', wi: null }]);
+check('the case of the shutdown contractor: the height approval stays good in confined space, still bad in crane', hchk.cnft.m === 'yes' && hchk.crane.m === 'no' && docBad(hchk).join() === 'crane', hchk);
 check('no binding = null', (await docCheck({}, files)) === null);
 const slowEnv = { AI: { run: () => new Promise(() => {}) } };
 const t0 = Date.now();

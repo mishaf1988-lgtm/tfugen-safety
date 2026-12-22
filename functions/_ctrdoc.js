@@ -17,7 +17,11 @@ export const DOC_WHAT = {
   crane: "a certified inspector's periodic inspection report for a crane or for lifting accessories (slings, chains, hooks)",
   oper: 'a crane operator license',
   sds: 'a safety data sheet (SDS / MSDS) of a chemical product',
-  cnft: 'a certificate of training for work in a confined space',
+  // 22/12/2026, Michael on WhatsApp: "it is the same thing, when work in a confined space is trained, it is the same work":
+  // the height work training approval (appendix A) whose area 4 "inside a confined space" is not struck out counts here.
+  cnft: 'a certificate of training for work in a confined space. ALSO ACCEPTED as yes: a training approval for work at height '
+    + '(appendix A, in Hebrew \u05e0\u05e1\u05e4\u05d7 \u05d0) in which area 4 "inside a confined space" '
+    + '(\u05d1\u05ea\u05d5\u05da \u05de\u05e7\u05d5\u05dd \u05de\u05d5\u05e7\u05e3) is NOT crossed out; if area 4 is crossed out it is no',
   frkl: 'a forklift driving license',
 };
 export const DOC_CHK_MAX = 8;          // files looked at in one send (each is one model call)
