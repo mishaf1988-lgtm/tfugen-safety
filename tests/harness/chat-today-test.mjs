@@ -144,8 +144,6 @@ globalThis.fetch = realFetch;
 
 // 22/12/2026 (security review): bidi and zero-width characters are stripped from a waiting title
 {
-  const { waitingAdd } = await import('../../functions/_today.js');
-  const r = waitingAdd('[]', { agent: 'test-agent', kind: 'idea', title: 'abc\u202edef\u200bghi jkl' }, '2026-12-22T00:00:00Z');
-  if (r.error || r.list[0].title !== 'abcdefghi jkl') { console.log('FAIL bidi strip', JSON.stringify(r)); process.exit(1); }
-  console.log('  ok: waiting title loses bidi and zero-width characters');
+  const r = waitingAdd('[]', { agent: 'test-agent', kind: 'idea', title: 'abc\u202edef\u200bghi jkl' }, NOW);
+  check('a waiting title loses bidi and zero-width characters', !r.error && r.list[0].title === 'abcdefghi jkl', JSON.stringify(r));
 }
