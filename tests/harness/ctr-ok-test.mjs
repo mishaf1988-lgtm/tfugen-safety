@@ -4,7 +4,7 @@
 // No asks for the reason, then makes a draft to the contractor with a fresh link, and the page keeps what was typed.
 // The morning update asks again what is still waiting and makes a new link 30 days before a permanent year ends.
 // Mocked network, nothing leaves.
-import { ctrExtendMail, ctrRefOf, ctrEnd, ctrAskText, normName, matchCtr, ctrNewRow, ctrUpdate, renewDue, ctrDraftBody, fastCtrOk, fastCtrMatch, fastCtrReason, ctrIsTest, CTR_TEST_CHOICE, ctrAsk, ctrMorning, nagDue, endedDue, ctrTestName, ctrWorkerBody, ctrExtend, ctrExtendCheck, ctrDocBad, ctrDocBadCheck, ctrDocOk, ctrDocOkCheck, HHMM_RE,
+import { ctrExtendMail, ctrRefOf, ctrEnd, ctrAskText, normName, matchCtr, ctrNewRow, ctrUpdate, renewDue, ctrDraftBody, fastCtrOk, fastCtrMatch, fastCtrReason, ctrIsTest, CTR_TEST_CHOICE, ctrAsk, ctrMorning, nagDue, endedDue, ctrTestName, ctrWorkerBody, ctrExtend, ctrExtendCheck, ctrDocBad, ctrDocBadCheck, ctrWorksDrop, ctrWorksDropCheck, ctrDocOk, ctrDocOkCheck, HHMM_RE,
   CTR_S_OK, CTR_S_REJ, CTR_RENEW_KEY, CTR_TRAINED, idWarnLine, ctrRegister } from './_build/_ctrok.mjs';
 import { fastRoute, aboutLine } from './_build/wa-hook.mjs';
 import { formHtml, readCtrToken, ctrDeps, workerLink } from './_build/ctr-link.mjs';
@@ -377,6 +377,24 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
     && /closed/.test(ctrDocBadCheck(bdE({ status: 'closed' }), ['crane'], NOW).error) && /1 to 10/.test(ctrDocBadCheck(bdE(), [], NOW).error));
   check('ctr_doc_bad: a request not approved yet keeps its until', ctrDocBadCheck(bdE({ status: 'filled', until: undefined }), ['crane'], NOW).patch.until === undefined);
   check('ctr_doc_bad: marking again adds, never repeats', ctrDocBadCheck(bdE({ bad_docs: ['crane'] }), ['crane', 'oper'], NOW).patch.bad_docs.join() === 'crane,oper');
+  // ---- 22/12/2026 (dev-20261222075554-pbc2): Yossi Stern has no crane work; the confined space stays missing ----
+  const wdE = (o) => bdE(Object.assign({ works: ['hot', 'hgt', 'lft', 'cnf'], bad_docs: ['crane', 'oper', 'cnft'], doc_e: { hgtc: far0, crane: cr, oper: far0 } }, o || {}));
+  reset(); put([wdE()]); db.ctr = [{ id: 'ctr27-t9', n: 'x', ty: 'זמני: x', e: cr, s: 'פעיל' }];
+  const wd = await ctrWorksDrop(ENV, { id: 'cabc1234', works: ['lft'], why: 'contractor mail: no crane work' }, NOW);
+  const we = ent('cabc1234');
+  check('ctr_works_drop: lifting leaves, its crane documents leave bad_docs and doc_e, the confined space stays missing',
+    wd.ok === true && we.works.join() === 'hot,hgt,cnf' && we.bad_docs.join() === 'cnft' && !('crane' in we.doc_e) && !('oper' in we.doc_e) && we.doc_e.hgtc === far0
+    && we.first_e === far0 && we.until === cr && we.status === CTR_S_OK && we.works_log.length === 1 && wd.gone.join() === 'crane,oper', { wd, we });
+  check('ctr_works_drop: the register kind follows, the end stays, the answer is keyboard only', db.ctr[0].e === cr && db.ctr[0].ty.indexOf('\u05e2\u05d2\u05d5\u05e8') < 0 && wd.reg === 'ok' && !BAD.test(wd.text) && /\u05d4\u05d5\u05e1\u05e8\u05d5/.test(wd.text), { ctr: db.ctr, t: wd.text });
+  check('ctr_works_drop: refused for a work not on the request, all works, no reason, or a closed request',
+    /not on this request/.test(ctrWorksDropCheck(wdE(), ['frk']).error) && /at least one/.test(ctrWorksDropCheck(wdE(), ['hot', 'hgt', 'lft', 'cnf']).error)
+    && (await ctrWorksDrop(ENV, { id: 'cabc1234', works: ['hot'] }, NOW)).error === 'why required' && /closed/.test(ctrWorksDropCheck(wdE({ status: 'closed' }), ['lft']).error)
+    && /1 to 9/.test(ctrWorksDropCheck(wdE(), []).error));
+  reset(); put([wdE({ reg: 'ask' })]); db.ctr = [];
+  const wa = await ctrWorksDrop(ENV, { id: 'cabc1234', works: ['lft'], why: 'register not made yet' }, NOW);
+  check('security review: a request with reg "ask" does not claim a register update', wa.ok === true && wa.reg === null && !/\u05de\u05e8\u05e9\u05dd/.test(wa.text), wa);
+  check('ctr_works_drop: a document a remaining work still needs stays (roofing keeps the height certificate)',
+    ctrWorksDropCheck(wdE({ works: ['hgt', 'rof'], bad_docs: ['hgtc'] }), ['hgt']).patch.bad_docs.join() === 'hgtc');
   // ctr_doc_ok (22/12/2026, dev-20261222075949-l3yd): Michael accepted the height certificates as the confined space
   // document after all (field 4 "inside a confined space" not struck out): cnft leaves bad_docs with its date back
   reset(); put([bdE()]); db.ctr = [{ id: 'ctr27-t9', n: 'x', ty: 'זמני', e: cr, s: 'פעיל' }];
