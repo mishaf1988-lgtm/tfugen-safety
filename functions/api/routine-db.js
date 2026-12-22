@@ -251,8 +251,8 @@
 //              follows (never shortened), each extension listed in ext. Not past the document that ends first. _ctrok.js ctrExtend.
 //   ctr_doc_bad (22/12/2026, dev-20261222063304-qm76) {id, docs: [slot keys], why}: files Michael found in the wrong slot of
 //              a contractor request (a height certificate as the crane report): those slots lose their typed date and are
-//              listed as missing (bad_docs, the board shows them); first_e and an approved request's until are counted again,
-//              the register row's e follows. Status untouched, nothing deleted. _ctrok.js ctrDocBad.
+//              listed as missing (bad_docs, the board shows them); first_e is counted again; the approval's end (until) and
+//              the register stay (a longer one is ctr_extend or a new approval). Status untouched, nothing deleted. _ctrok.js ctrDocBad.
 //   ctr_link    (15/11/2026) {kind: perm|temp, ins: true|false, ds, de (temp only), company (optional)}: a contractor
 //              approval link (functions/api/ctr-link.js): a draft talk of kind 'contractor', an entry in server_state
 //              ctr_links, and {url, text, exp, instructions_missing} for Michael to forward himself.

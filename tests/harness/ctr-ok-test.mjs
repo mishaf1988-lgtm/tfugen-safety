@@ -363,15 +363,14 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   reset(); put([bdE()]); db.ctr = [{ id: 'ctr27-t9', n: 'x', ty: 'זמני', e: cr, s: 'פעיל' }];
   const bd = await ctrDocBad(ENV, { id: 'cabc1234', docs: ['crane', 'oper', 'cnft'], why: 'Michael checked: wrong files' }, NOW);
   const be = ent('cabc1234');
-  check('ctr_doc_bad: the slots lose their dates and are missing, first_e is gone, until is the job end, the register follows',
+  check('ctr_doc_bad: the slots lose their dates and are missing, first_e is gone, the approval end and the register stay',
     bd.ok === true && JSON.stringify(be.doc_e) === '{}' && be.bad_docs.join() === 'crane,oper,cnft' && be.first_e === null && be.first_doc === null
-    && be.until === de0 && be.status === CTR_S_OK && db.ctr[0].e === de0 && bd.reg === 'ctr27-t9' && be.bad_log.length === 1 && be.bad_log[0].was_until === cr, { bd, be, ctr: db.ctr });
-  check('ctr_doc_bad: the answer names the slots and both dates, keyboard only', /\u05e1\u05d5\u05de\u05e0\u05d5 \u05db\u05d7\u05e1\u05e8\u05d9\u05dd/.test(bd.text) && bd.text.indexOf(de0.slice(8, 10) + '/') > 0 && bd.text.indexOf(cr.slice(8, 10) + '/') > 0 && !BAD.test(bd.text), bd.text);
-  reset(); put([bdE({ doc_e: { crane: cr, ins: far0 }, ins_e: far0 })]); db.ctr = [{ id: 'ctr27-t9', n: 'x', ty: 'זמני', e: addD(today, 5), s: 'פעיל' }];
-  const bd2 = await ctrDocBad(ENV, { id: 'cabc1234', docs: ['crane'], why: 'wrong file in the slot' }, NOW);
-  check('ctr_doc_bad: what is left still counts (the insurance), and a register row Michael changed is not touched',
-    bd2.ok === true && ent('cabc1234').first_e === far0 && ent('cabc1234').ins_e === far0 && ent('cabc1234').until === de0 && db.ctr[0].e === addD(today, 5) && bd2.reg === null, { bd2, e: ent('cabc1234'), ctr: db.ctr });
-  check('ctr_doc_bad: a document ending before the job end still cuts the approval', ctrDocBadCheck(bdE({ doc_e: { crane: cr, ins: addD(today, 30) } }), ['crane'], NOW).patch.until === addD(today, 30));
+    && be.until === cr && be.status === CTR_S_OK && db.ctr[0].e === cr && be.bad_log.length === 1 && be.bad_log[0].was_until === cr, { bd, be, ctr: db.ctr });
+  check('ctr_doc_bad: the answer names the slots and the kept end, keyboard only', /\u05e1\u05d5\u05de\u05e0\u05d5 \u05db\u05d7\u05e1\u05e8\u05d9\u05dd/.test(bd.text) && bd.text.indexOf(cr.slice(8, 10) + '/') > 0 && !BAD.test(bd.text), bd.text);
+  reset(); put([bdE({ doc_e: { crane: cr, ins: far0 }, ins_e: far0 })]);
+  const bd2 = await ctrDocBad(ENV, { id: 'cabc1234', docs: ['ins'], why: 'insurance marked bad' }, NOW);
+  check('security review: marking the insurance bad never lengthens the approval', bd2.ok === true && ent('cabc1234').until === cr && ent('cabc1234').ins_e === null && ent('cabc1234').first_e === cr, ent('cabc1234'));
+  check('security review: keys from the object prototype are unknown slots', /unknown/.test(ctrDocBadCheck(bdE(), ['constructor'], NOW).error) && /unknown/.test(ctrDocBadCheck(bdE(), ['__proto__'], NOW).error));
   check('ctr_doc_bad: refused without a reason, with an unknown or "other" slot, on a closed request, or a field not asked',
     (await ctrDocBad(ENV, { id: 'cabc1234', docs: ['crane'] }, NOW)).error === 'why required'
     && /unknown/.test(ctrDocBadCheck(bdE(), ['crn'], NOW).error) && /unknown/.test(ctrDocBadCheck(bdE(), ['oth'], NOW).error)

@@ -411,22 +411,23 @@ export async function ctrMorning(env, now) {
 // contractor typed on the form (ctr-link checkCtrForm: f.dates[doc]), so the approval ended on a date no document carries.
 // routine-db op ctr_doc_bad {id, docs: [slot keys], why}: those slots lose their date (doc_e), are listed in bad_docs
 // (the board says each one is missing, ctr-req boardRows), first_e / first_doc / ins_e are counted again from what is left,
-// and an approved request's until is counted again as at the approval (ctrEnd). Every call is kept in bad_log. The status
+// and the approval's end (until) and the register stay: removing a date can only make the first document end later, and
+// a longer approval is ctr_extend or a new approval by Michael (security review 22/12/2026). Every call is kept in bad_log. The status
 // stays: revoking the approval is Michael's (ctr_revoke). Nothing is deleted, no file is touched.
 export function ctrDocBadCheck(e, docs, nowMs) {
   if (!e) return { error: 'no such request' };
   if (e.status === 'closed') return { error: 'the request is closed' };
   const ks = Array.isArray(docs) ? Array.from(new Set(docs.map((k) => String(k)))) : [];
   if (!ks.length || ks.length > 10) return { error: 'docs: 1 to 10 slot keys, like ["crane","oper"]' };
-  const unknown = ks.filter((k) => !CTR_DOC_L[k] || k === 'oth');
+  const known = (k) => Object.prototype.hasOwnProperty.call(CTR_DOC_L, k) && k !== 'oth';
+  const unknown = ks.filter((k) => !known(k));
   if (unknown.length) return { error: 'docs: unknown ' + unknown.join(', ') + '; known: ' + Object.keys(CTR_DOC_L).filter((k) => k !== 'oth').join(', ') };
   const docE = {};
   for (const k of Object.keys(e.doc_e || {})) if (ks.indexOf(k) < 0) docE[k] = e.doc_e[k];
   let best = null;
   for (const k of Object.keys(docE)) if (YMD_RE.test(String(docE[k])) && (!best || docE[k] < best.e)) best = { e: docE[k], label: CTR_DOC_L[k] || k };
-  const was = Array.isArray(e.bad_docs) ? e.bad_docs.filter((k) => CTR_DOC_L[k]) : [];
+  const was = Array.isArray(e.bad_docs) ? e.bad_docs.filter(known) : [];
   const patch = { doc_e: docE, bad_docs: Array.from(new Set(was.concat(ks))), first_e: best ? best.e : null, first_doc: best ? best.label : null, ins_e: YMD_RE.test(String(docE.ins || '')) ? docE.ins : null };
-  if (e.status === CTR_S_OK) patch.until = ctrEnd(Object.assign({}, e, patch), nowMs);
   return { patch };
 }
 export async function ctrDocBad(env, body, nowMs) {
@@ -441,23 +442,11 @@ export async function ctrDocBad(env, body, nowMs) {
   const same = JSON.stringify(e.doc_e || {});
   const p = await ctrPatch(env, rid, Object.assign({}, c.patch, { bad_log: log }), (x) => x.status === e.status && JSON.stringify(x.doc_e || {}) === same);
   if (!p.ok) return { ok: false, error: p.error === 'state' ? 'changed meanwhile, read again' : (p.error || 'write') };
-  // the register row follows the approval's end when it still holds the old one (the wrong date came from the same slot)
-  let reg = null;
-  if (c.patch.until && /^[A-Za-z0-9-]{3,60}$/.test(String(e.reg || ''))) {
-    try {
-      const rows = await sb(env, 'ctr?select=id,e&id=eq.' + encodeURIComponent(e.reg));
-      const cur = Array.isArray(rows) && rows[0];
-      if (cur && String(cur.e || '') === String(e.until || '') && cur.e !== c.patch.until) {
-        await sb(env, 'ctr?id=eq.' + encodeURIComponent(e.reg), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ e: c.patch.until }) });
-        reg = e.reg;
-      }
-    } catch (x) { reg = null; }
-  }
   const labels = c.patch.bad_docs.map((k) => CTR_DOC_L[k]);
   // "<company>: marked missing (the uploaded file does not fit its slot): ... . Approval until <date> (was <date>)."
   const text = one(e.company, 60) + ': \u05e1\u05d5\u05de\u05e0\u05d5 \u05db\u05d7\u05e1\u05e8\u05d9\u05dd (\u05d4\u05e7\u05d5\u05d1\u05e5 \u05e9\u05d4\u05d5\u05e2\u05dc\u05d4 \u05dc\u05d0 \u05de\u05ea\u05d0\u05d9\u05dd \u05dc\u05de\u05e9\u05d1\u05e6\u05ea): ' + labels.join('; ') + '.'
-    + (c.patch.until ? ' \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(c.patch.until) + (e.until && e.until !== c.patch.until ? ' (\u05d4\u05d9\u05d4 ' + dmy(e.until) + ')' : '') + '.' : '');
-  return { ok: true, id: rid, bad_docs: c.patch.bad_docs, doc_e: c.patch.doc_e, first_e: c.patch.first_e, until: c.patch.until || null, reg, text };
+    + (e.status === CTR_S_OK && e.until ? ' \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e0\u05e9\u05d0\u05e8 \u05e2\u05d3 ' + dmy(e.until) + ', \u05e2\u05d3 \u05e9\u05d9\u05d2\u05d9\u05e2 \u05de\u05e1\u05de\u05da \u05d0\u05de\u05d9\u05ea\u05d9 \u05d5\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d7\u05d3\u05e9 \u05e9\u05dc\u05da.' : '');
+  return { ok: true, id: rid, bad_docs: c.patch.bad_docs, doc_e: c.patch.doc_e, first_e: c.patch.first_e, until: e.until || null, text };
 }
 
 // ---- the extension of a temporary job (19/11/2026, dev-20261119145522-xlxt) ----

@@ -820,7 +820,7 @@ export function boardRows(links, ev, signed) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.first_e || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) && e.first_e < e.de)
       miss.push((e.first_doc || '\u05de\u05e1\u05de\u05da') + ' \u05e4\u05d2 \u05d1-' + dmy(e.first_e) + ', \u05dc\u05e4\u05e0\u05d9 \u05e1\u05d5\u05e3 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4');
     // 22/12/2026 (dev-20261222063304-qm76): a slot whose file Michael found wrong (routine-db ctr_doc_bad) is missing
-    for (const k of Array.isArray(e.bad_docs) ? e.bad_docs : []) if (CTR_DOC_L[k]) miss.push('\u05d7\u05e1\u05e8 ' + CTR_DOC_L[k] + ' (\u05d4\u05e7\u05d5\u05d1\u05e5 \u05e9\u05d4\u05d5\u05e2\u05dc\u05d4 \u05dc\u05d0 \u05de\u05ea\u05d0\u05d9\u05dd)');
+    for (const k of Array.isArray(e.bad_docs) ? e.bad_docs : []) if (Object.prototype.hasOwnProperty.call(CTR_DOC_L, k) && k !== 'oth') miss.push('\u05d7\u05e1\u05e8 ' + CTR_DOC_L[k] + ' (\u05d4\u05e7\u05d5\u05d1\u05e5 \u05e9\u05d4\u05d5\u05e2\u05dc\u05d4 \u05dc\u05d0 \u05de\u05ea\u05d0\u05d9\u05dd)');
     const names = (signed && signed[e.talk]) || [];
     return { id: e.id, company: e.company || '', rname: e.rname || '', status: e.status, ds: e.ds, de: e.de, miss, reach, names,
       workers: Math.max(Number(e.workers) || 0, names.length), first_e: e.first_e || null, first_doc: e.first_doc || null, ins_e: e.ins_e || null,
