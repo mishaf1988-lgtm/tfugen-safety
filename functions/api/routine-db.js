@@ -272,6 +272,7 @@ import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
 import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, OCR_CROSS_OK, OCR_ANGLE_NOTE, OCR_AUTO_DAYS, ocrCross, ocrCrossLine, ocrMark, TTS_MODELS, aiTts } from '../_ocr.js';
 import { stateCas } from '../_cas.js';
+import { docMarkPatch } from '../_ctrdoc.js';
 import { mailIdShape } from '../_mailid.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
@@ -6872,6 +6873,27 @@ async function routineDbHandle(context) {
       if (err) return jsonResp({ ok: false, error: err.error === 'state' ? 'not open (status ' + err.status + ')' : err.error }, 200, {});
       if (!w || !w.written) return jsonResp({ ok: false, error: 'write' }, 200, {});
       return jsonResp({ ok: true, id: rid, status: 'closed' }, 200, {});
+    }
+    // 22/12/2026 (_ctrdoc.js): a file seen not to match its field (a height certificate in the crane field): marked, so the
+    // requester's board shows the document as missing and its typed date stops setting the approval's end
+    if (body.op === 'ctr_doc_mark') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'docs'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const rid = String(body.id || '');
+      if (!/^c[0-9a-z]{6,16}$/.test(rid)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      if (String(body.why || '').trim().length < 5) return jsonResp({ ok: false, error: 'why required' }, 400, {});
+      let out = null;
+      const w = await stateCas(url, h, CTR_STATE, (cur) => {
+        const p0 = docMarkPatch(stateList(cur).find((x) => x.id === rid), body.docs);
+        if (p0.error) { out = p0; return { write: false }; }
+        const p = statePatch(cur, rid, p0.patch);
+        if (p.error) { out = { error: p.error }; return { write: false }; }
+        out = p0;
+        return { value: JSON.stringify(p.list) };
+      }, () => tmo(SB_MS));
+      if (out && out.error) return jsonResp({ ok: false, error: out.error }, 400, {});
+      if (!w.written) return jsonResp({ ok: false, error: 'write conflict, try again' }, 200, {});
+      return jsonResp({ ok: true, id: rid, bad: out.bad, first_e: out.patch.first_e, first_doc: out.patch.first_doc }, 200, {});
     }
     if (body.op === 'ctr_revoke') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
