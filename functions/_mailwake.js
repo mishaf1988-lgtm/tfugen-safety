@@ -145,6 +145,10 @@ async function mailWakeRun(env, nowMs, deps) {
     headers: { Authorization: 'Bearer ' + af.token, 'anthropic-beta': 'experimental-cc-routine-2026-04-01', 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }) }).catch(() => null);
   const ok = !!(fr && fr.ok);
+  if (!ok) await stateCas(SB, H, MAIL_WAKE_KEY, (cur) => { // a failed fire must not swallow the files: unmark them (the gap still spaces the retry)
+    const st = mwState(cur); if (!st) return { write: false };
+    return { value: JSON.stringify(Object.assign({}, st, { seen: st.seen.filter((x) => n.names.map(String).indexOf(x) < 0) })) };
+  }).catch(() => null);
   const fj = ok && fr.json ? await fr.json().catch(() => null) : null;
   await fetch(SB + '/rest/v1/notifications_log', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
     body: JSON.stringify([{ id: 'mw' + now.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: iso, event_type: 'mail_wake', channel: ok ? 'routine' : 'routine_error',
