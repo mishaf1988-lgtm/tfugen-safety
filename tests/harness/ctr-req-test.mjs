@@ -240,6 +240,15 @@ console.log('the daily picture of the event (stage 2)');
   check('a document that ends before the job is a missing line', rows.find((r) => r.company === 'מחכה').miss.some((m) => /פג ב-/.test(m)));
   const t = boardText('עצירה', rows, today, 'https://x/go/board/t');
   check('the summary counts, names the unreachable and those starting soon, keyboard only', /4 רשומים/.test(t) && /אי אפשר להשיג: בלי טלפון/.test(t) && /מתחילים תוך 3 ימים ועוד לא שלמים: [^\n]*לא מילא/.test(t) && !BAD.test(t), t);
+  // 22/12/2026 (dev-20261222062348-qmzp): approved with a document that ends before the job starts was in no group (11 of 12)
+  {
+    const L2 = L.concat([{ id: 'ca0000007', ev: 'e1', status: 'approved', company: 'עגורן', ds: DS, de: DE, mobile: '0501234567', first_e: addD(DS, -3), first_doc: 'תסקיר עגורן' }]);
+    const r2 = boardRows(L2, 'e1', {});
+    const t2 = boardText('עצירה', r2, today, 'u');
+    const g = (re) => Number((t2.match(re) || [])[1] || 0);
+    const sum = g(/שלמים ומאושרים: (\d+)/) + g(/מחכים לאישור שלך: (\d+)/) + g(/עוד לא מילאו: (\d+)/) + g(/מאושרים, אבל חסר: (\d+)/) + g(/במצב אחר: (\d+)/);
+    check('approved but a document ends before the job: its own group, and the groups add up to the total', /5 רשומים/.test(t2) && g(/מאושרים, אבל חסר: (\d+)/) === 1 && sum === r2.length && /מאושר, אבל חסר: עגורן: תסקיר עגורן פג ב-[\d/]+, לפני תחילת העבודה/.test(t2) && !BAD.test(t2), t2);
+  }
   check('boardDue: active events not sent today', boardDue(L, { e2: today }, today).join() === 'e1' && boardDue(L, {}, addD(DE, 1)).length === 0);
   // the morning run, with the fake database
   const keep = db.state[CTR_STATE];

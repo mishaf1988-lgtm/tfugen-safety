@@ -818,7 +818,8 @@ export function boardRows(links, ev, signed) {
     const reach = MOBILE_RE.test(String(e.mobile || '')) || (EMAIL_RE.test(String(e.email || '')) && !e.mail_bad);
     if (!reach) miss.push(REACH_L);
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.first_e || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) && e.first_e < e.de)
-      miss.push((e.first_doc || '\u05de\u05e1\u05de\u05da') + ' \u05e4\u05d2 \u05d1-' + dmy(e.first_e) + ', \u05dc\u05e4\u05e0\u05d9 \u05e1\u05d5\u05e3 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4');
+      // 22/12/2026: before the job even starts says so (dev-20261222062348-qmzp: the crane report ended 01/01, the job starts 11/01)
+      miss.push((e.first_doc || '\u05de\u05e1\u05de\u05da') + ' \u05e4\u05d2 \u05d1-' + dmy(e.first_e) + ', \u05dc\u05e4\u05e0\u05d9 ' + (/^\d{4}-\d{2}-\d{2}$/.test(String(e.ds || '')) && e.first_e < e.ds ? '\u05ea\u05d7\u05d9\u05dc\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4' : '\u05e1\u05d5\u05e3 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4'));
     const names = (signed && signed[e.talk]) || [];
     return { id: e.id, company: e.company || '', rname: e.rname || '', status: e.status, ds: e.ds, de: e.de, miss, reach, names,
       workers: Math.max(Number(e.workers) || 0, names.length), first_e: e.first_e || null, first_doc: e.first_doc || null, ins_e: e.ins_e || null,
@@ -836,6 +837,13 @@ export function boardText(evn, rows, today, url) {
   const names = (list) => list.map((r) => r.company).slice(0, 8).join(', ') + (list.length > 8 ? ' \u05d5\u05e2\u05d5\u05d3 ' + (list.length - 8) : '');
   const lines = [(evn || '\u05d4\u05e2\u05e6\u05d9\u05e8\u05d4') + ', \u05ea\u05de\u05d5\u05e0\u05ea \u05de\u05e6\u05d1 \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd: ' + rows.length + ' \u05e8\u05e9\u05d5\u05de\u05d9\u05dd.',
     '\u05e9\u05dc\u05de\u05d9\u05dd \u05d5\u05de\u05d0\u05d5\u05e9\u05e8\u05d9\u05dd: ' + n((r) => r.done) + '. \u05de\u05d7\u05db\u05d9\u05dd \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da: ' + n((r) => r.status === 'filled') + '. \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05de\u05d9\u05dc\u05d0\u05d5: ' + n((r) => r.status === 'sent' || r.status === 'rejecting') + '.'];
+  // 22/12/2026 (dev-20261222062348-qmzp): approved but something is missing (a document that ends before or during the job,
+  // no way to reach him) was in no group, so the groups summed to 11 of 12. Now every row is in exactly one group.
+  const apprMiss = rows.filter((r) => r.status === 'approved' && !r.done);
+  if (apprMiss.length) lines[1] += ' \u05de\u05d0\u05d5\u05e9\u05e8\u05d9\u05dd, \u05d0\u05d1\u05dc \u05d7\u05e1\u05e8: ' + apprMiss.length + '.';
+  const other = rows.filter((r) => !r.done && ['approved', 'filled', 'sent', 'rejecting'].indexOf(r.status) < 0);
+  if (other.length) lines[1] += ' \u05d1\u05de\u05e6\u05d1 \u05d0\u05d7\u05e8: ' + other.length + '.';
+  for (const r of apprMiss.slice(0, 8)) lines.push('\u05de\u05d0\u05d5\u05e9\u05e8, \u05d0\u05d1\u05dc \u05d7\u05e1\u05e8: ' + r.company + ': ' + r.miss.join('; '));
   const unreach = rows.filter((r) => !r.reach);
   if (unreach.length) lines.push('\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e9\u05d9\u05d2: ' + names(unreach));
   // 20/12/2026: what really went out (Michael: "where will I see that it really went?")
