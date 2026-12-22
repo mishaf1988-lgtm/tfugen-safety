@@ -451,6 +451,64 @@ export async function ctrDocBad(env, body, nowMs) {
   return { ok: true, id: rid, bad_docs: c.patch.bad_docs, doc_e: c.patch.doc_e, first_e: c.patch.first_e, until: e.until || null, text };
 }
 
+// ---- the reverse: a slot marked bad is accepted again (22/12/2026, dev-20261222075949-l3yd) ----
+// Michael checked the same stop contractor again: in both height certificates (appendix A) field 4 "inside a confined
+// space" is not struck out, so he accepts them as the confined space document. routine-db op ctr_doc_ok
+// {id, docs: [slot keys], e: YYYY-MM-DD, why}: each slot must be in bad_docs; it leaves bad_docs, gets the date e (the
+// earliest real date Michael read in the file), and first_e / first_doc / ins_e are counted again. e is never later than
+// the slot's date before it was marked bad (the last was_e in bad_log; security review 22/12/2026: otherwise first_e could
+// rise above the original and ctr_extend could reach further), so the approval's end (until), the register and the status
+// stay (as ctr_doc_bad; a longer approval is ctr_extend or a new approval). e not in the past, at most 10 years ahead.
+export function ctrDocOkCheck(e, docs, de, today) {
+  if (!e) return { error: 'no such request' };
+  if (e.status === 'closed') return { error: 'the request is closed' };
+  const ks = Array.isArray(docs) ? Array.from(new Set(docs.map((k) => String(k)))) : [];
+  if (!ks.length || ks.length > 10) return { error: 'docs: 1 to 10 slot keys, like ["cnft"]' };
+  const known = (k) => Object.prototype.hasOwnProperty.call(CTR_DOC_L, k) && k !== 'oth';
+  const unknown = ks.filter((k) => !known(k));
+  if (unknown.length) return { error: 'docs: unknown ' + unknown.join(', ') };
+  const bad = Array.isArray(e.bad_docs) ? e.bad_docs.filter(known) : [];
+  const notBad = ks.filter((k) => bad.indexOf(k) < 0);
+  if (notBad.length) return { error: 'docs: not marked bad: ' + notBad.join(', ') + (bad.length ? '; marked: ' + bad.join(', ') : '; none marked') };
+  de = String(de || '');
+  if (!realDay(de)) return { error: 'e (YYYY-MM-DD) required: the valid-until date read in the file' };
+  if (de < today) return { error: 'e in the past: an expired document is not accepted' };
+  if (de > addDays(today, 3653)) return { error: 'e too far' };
+  const logs = Array.isArray(e.bad_log) ? e.bad_log : [];
+  for (const k of ks) {
+    let was = null;
+    for (let i = logs.length - 1; i >= 0 && was === null; i--) { const w = logs[i] && logs[i].was_e; if (w && typeof w === 'object' && Object.prototype.hasOwnProperty.call(w, k) && YMD_RE.test(String(w[k]))) was = String(w[k]); }
+    if (was && de > was) return { error: 'e later than the date before it was marked bad (' + k + ' ' + was + ')' };
+  }
+  const docE = Object.assign({}, e.doc_e || {});
+  for (const k of ks) docE[k] = de;
+  let best = null;
+  for (const k of Object.keys(docE)) if (YMD_RE.test(String(docE[k])) && (!best || docE[k] < best.e)) best = { e: docE[k], label: CTR_DOC_L[k] || k };
+  const patch = { doc_e: docE, bad_docs: bad.filter((k) => ks.indexOf(k) < 0), first_e: best ? best.e : null, first_doc: best ? best.label : null, ins_e: YMD_RE.test(String(docE.ins || '')) ? docE.ins : null };
+  return { patch, docs: ks, e: de };
+}
+export async function ctrDocOk(env, body, nowMs) {
+  const rid = String(body.id || '');
+  if (!new RegExp('^' + RID + '$').test(rid)) return { ok: false, error: 'bad id' };
+  if (String(body.why || '').trim().length < 5) return { ok: false, error: 'why required' };
+  const today = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  const e = (await ctrEntries(env)).find((x) => x.id === rid);
+  const c = ctrDocOkCheck(e, body.docs, body.e, today);
+  if (c.error) return { ok: false, error: c.error };
+  const at = new Date(nowMs).toISOString();
+  const log = (Array.isArray(e.bad_log) ? e.bad_log : []).concat([{ ok_docs: c.docs, e: c.e, was_e: e.doc_e || null, at, why: one(body.why, 200) }]).slice(-10);
+  const same = JSON.stringify(e.doc_e || {}) + '|' + JSON.stringify(e.bad_docs || []);
+  const p = await ctrPatch(env, rid, Object.assign({}, c.patch, { bad_log: log }), (x) => x.status === e.status && JSON.stringify(x.doc_e || {}) + '|' + JSON.stringify(x.bad_docs || []) === same);
+  if (!p.ok) return { ok: false, error: p.error === 'state' ? 'changed meanwhile, read again' : (p.error || 'write') };
+  const labels = c.docs.map((k) => CTR_DOC_L[k]);
+  const left = c.patch.bad_docs.map((k) => CTR_DOC_L[k]);
+  // "<company>: accepted, off the missing list: ... (valid until <date>). Still missing: ... . The approval stays until <date>."
+  const text = one(e.company, 60) + ': \u05d4\u05ea\u05e7\u05d1\u05dc \u05d5\u05d9\u05e8\u05d3 \u05de\u05d4\u05d7\u05e1\u05e8\u05d9\u05dd: ' + labels.join('; ') + ' (\u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(c.e) + ').'
+    + (left.length ? ' \u05e2\u05d3\u05d9\u05d9\u05df \u05d7\u05e1\u05e8: ' + left.join('; ') + '.' : '')
+    + (e.status === CTR_S_OK && e.until ? ' \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e0\u05e9\u05d0\u05e8 \u05e2\u05d3 ' + dmy(e.until) + '.' : '');
+  return { ok: true, id: rid, bad_docs: c.patch.bad_docs, doc_e: c.patch.doc_e, first_e: c.patch.first_e, until: e.until || null, text };
+}
+
 // ---- the extension of a temporary job (19/11/2026, dev-20261119145522-xlxt) ----
 // Michael on WhatsApp: "the permit I made until today, extend it until tomorrow at 16:00": the SAME approved request,
 // not a new contractor link. routine-db op ctr_extend {id, de, te?, why}. Only an approved temporary job; the new last
