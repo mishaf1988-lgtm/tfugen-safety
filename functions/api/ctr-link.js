@@ -22,6 +22,7 @@
 // The page shows nothing of the factory beyond what the link holder typed. A request can be sent once; to fix it Michael
 // asks for a new link. Posts are counted per address (guess_hit, CTR_POSTS_HOUR an hour).
 // Not in MACHINE_PATHS: a person opens it, so the Israel-only rule applies.
+import { docCheck, docBad, docEOk } from '../_ctrdoc.js';
 import { sbFrom, SITE, SB_LIVE, ipBucket } from '../_shared.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
 import { accessToken, putFile, sendMailTo } from '../_onedrive.js';
@@ -662,7 +663,7 @@ async function submit(env, request, nowMs, deps) {
   // OneDrive: every file, then the summary (HTML in a source folder, the PDF beside the files)
   const day = ilDay(nowMs), hm = new Date(nowMs).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TZ, hour12: false });
   const stamp = day.split('-').reverse().join('-'), folder = ctrFolder(v.company, day.slice(0, 4), entry0.ev);
-  let od, saved = [], summary = null, form146 = null;
+  let od, saved = [], summary = null, form146 = null, chkP = Promise.resolve(null);
   try {
     od = await deps.accessToken(env);
     const count = {};
@@ -674,6 +675,8 @@ async function submit(env, request, nowMs, deps) {
       const r = await deps.putFile(od.token, folder, name, x.u8, x.type[1], 'rename');
       return { doc: x.doc, name, url: r.webUrl || null, bytes: x.u8, type: x.type[1], e: x.e || null, wi: x.wi == null ? null : x.wi };
     }));
+    // 22/12/2026 (_ctrdoc.js): each document beside its field, while the summary and the form are built
+    chkP = docCheck(env, saved).catch(() => null);
     const hb = new TextEncoder().encode(summaryHtml(t, v, { day, hm }, b64(sig), saved));
     const base = stamp + ' - ' + '\u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df', src = folder + '/\u05de\u05e7\u05d5\u05e8';
     let sb = hb, sname = base + '.html', stype = 'text/html';
@@ -705,8 +708,13 @@ async function submit(env, request, nowMs, deps) {
   } catch (e) { mail = 'err: ' + String((e && e.message) || e).slice(0, 120); }
   // the last write: only onto this send's own claim (at), tried twice (security review 16/11/2026: a lost write left
   // files null, and after CTR_STUCK_MS the link would open for a second send of a send that went out)
+  // a field whose file does not match: its typed date no longer sets the approval's end (first_e, ctrEnd)
+  const chk = await chkP;
+  const fe = docBad(chk).length ? firstEnd({ docE: docEOk(v.docE, chk), workers: v.workers }) : v.firstE;
+  const bad = docBad(chk), docOk = docEOk(v.docE, chk);
+  const chkPatch = bad.length ? { doc_chk: chk, bad_docs: bad, doc_e: docOk, first_e: fe ? fe.e : null, first_doc: fe ? fe.label : null, ins_e: docOk.ins || null } : { doc_chk: chk };
   const last = () => stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), CTR_STATE, (cur) => {
-    const p = statePatch(cur, t.rid, { files: saved.length, folder, mail, summary: summary.url || null, form: form146 && form146.url || null, form_err: form146 && form146.err || null, reads: reads.n, reads_err: reads.err || null }, (e) => e.at === atIso);
+    const p = statePatch(cur, t.rid, Object.assign({ files: saved.length, folder, mail, summary: summary.url || null, form: form146 && form146.url || null, form_err: form146 && form146.err || null, reads: reads.n, reads_err: reads.err || null }, chkPatch), (e) => e.at === atIso);
     return p.error ? { write: false } : { value: JSON.stringify(p.list) };
   }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
   if (!((await last()) || {}).written) await last();
