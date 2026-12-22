@@ -246,7 +246,7 @@
 //   ctr_close   (17/11/2026, dev-20261117055003-bd3e) {id, why}: a contractor request that was only a test is closed
 //              (status closed, closed: 'test'): no draft, no register row, and its form link stops taking a send
 //              (canSend). Only a request not approved yet (sent, filled, rejecting). Nothing is deleted.
-//   ctr_extend  (19/11/2026, dev-20261119145522-xlxt) {id, de, te?, why}: an approved temporary contractor job gets a later
+//   ctr_extend  (19/11/2026, dev-20261119145522-xlxt; 22/12/2026: until shorter than de = the same de lengthens it) {id, de, te?, why}: an approved temporary contractor job gets a later
 //              last day (and an end hour te HH:MM), the same request and no new link: de/until move, the register row's e
 //              follows (never shortened), each extension listed in ext. Not past the document that ends first. _ctrok.js ctrExtend.
 //   ctr_doc_bad (22/12/2026, dev-20261222063304-qm76) {id, docs: [slot keys], why}: files Michael found in the wrong slot of

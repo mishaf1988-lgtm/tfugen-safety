@@ -577,6 +577,11 @@ export async function ctrDocOk(env, body, nowMs) {
 export const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 const realDay = (s) => YMD_RE.test(s) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
+// the real end of an approved job: until when it is earlier than de (cut at the approval), else de
+export const ctrExtendFrom = (e) => {
+  const d = YMD_RE.test(String(e && e.de || '')) ? String(e.de) : null, u = YMD_RE.test(String(e && e.until || '')) ? String(e.until) : null;
+  return d && u ? (u < d ? u : d) : (d || u);
+};
 export function ctrExtendCheck(e, de, te, today) {
   if (!e) return { error: 'no such request' };
   if (e.kind !== 'temp') return { error: 'only a temporary job has an end to extend' };
@@ -585,7 +590,12 @@ export function ctrExtendCheck(e, de, te, today) {
   if (!realDay(de)) return { error: 'de (YYYY-MM-DD) required' };
   if (te != null && te !== '' && !HHMM_RE.test(String(te))) return { error: 'te must be HH:MM' };
   if (de < today) return { error: 'de in the past' };
-  if (YMD_RE.test(String(e.de || '')) && de <= e.de) return { error: 'de must be after the current end ' + e.de };
+  // 22/12/2026 (dev-20261222083436-rm1t): the approval's end (until) can be shorter than the asked end (de), cut at the
+  // approval by a document that has since left the request (ctr_works_drop, ctr_doc_ok). Then the same de lengthens it:
+  // the new day is never before de and always after the real end (min of de and until).
+  const end = ctrExtendFrom(e);
+  if (YMD_RE.test(String(e.de || '')) && de < e.de) return { error: 'de must not be before the asked end ' + e.de };
+  if (end && de <= end) return { error: 'de must be after the current end ' + end };
   if (YMD_RE.test(String(e.ds || '')) && de > addDays(e.ds, 366)) return { error: 'de too far' };
   const f = String(e.first_e || '');
   if (YMD_RE.test(f) && de > f) return { error: 'past the document that ends first (' + one(e.first_doc, 60) + ', ' + f + ')' };
@@ -624,8 +634,9 @@ export async function ctrExtend(env, body, nowMs, deps) {
   const c = ctrExtendCheck(e, body.de, body.te, today);
   if (c.error) return { ok: false, error: c.error };
   const at = new Date(nowMs).toISOString();
-  const ext = (Array.isArray(e.ext) ? e.ext : []).concat([{ from: e.de, to: c.de, te: c.te, at, why: one(body.why, 200) }]).slice(-10);
-  const p = await ctrPatch(env, rid, { de: c.de, until: c.de, te: c.te, ext }, (x) => x.status === CTR_S_OK && x.de === e.de);
+  const from = ctrExtendFrom(e);
+  const ext = (Array.isArray(e.ext) ? e.ext : []).concat([{ from, to: c.de, te: c.te, at, why: one(body.why, 200) }]).slice(-10);
+  const p = await ctrPatch(env, rid, { de: c.de, until: c.de, te: c.te, ext }, (x) => x.status === CTR_S_OK && x.de === e.de && (x.until || null) === (e.until || null));
   if (!p.ok) return { ok: false, error: p.error === 'state' ? 'changed meanwhile, read again' : (p.error || 'write') };
   let regOk = false;
   if (/^[A-Za-z0-9-]{3,60}$/.test(String(e.reg || ''))) {
@@ -641,7 +652,7 @@ export async function ctrExtend(env, body, nowMs, deps) {
   try {
     const od = await d.accessToken(env);
     if (!od || !od.token || !od.email) throw new Error('no mailbox');
-    await d.sendMailTo(od.token, [od.email], [], ctrExtendSubject(e), ctrExtendMail(e, e.de, c.de, c.te, body.why, regOk), []);
+    await d.sendMailTo(od.token, [od.email], [], ctrExtendSubject(e), ctrExtendMail(e, from, c.de, c.te, body.why, regOk), []);
   } catch (x) { mail = 'err: ' + one((x && x.message) || x, 120); }
   return { ok: true, id: rid, de: c.de, te: c.te, until: c.de, reg: regOk ? e.reg : null, mail, text: ctrExtendText(e, c.de, c.te, regOk) };
 }

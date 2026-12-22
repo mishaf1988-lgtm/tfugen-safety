@@ -355,6 +355,17 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   check('ctr_extend: a bad hour, a past day, no reason are refused', ctrExtendCheck(xtmp(), addD(today, 1), '25:00', today).error === 'te must be HH:MM'
     && ctrExtendCheck(xtmp(), addD(today, -1), null, today).error === 'de in the past'
     && (await ctrExtend(ENV, { id: 'cabc1234', de: addD(today, 2) }, NOW)).error === 'why required');
+  // 22/12/2026 (dev-20261222083436-rm1t): Yossi Stern - until cut at 01/01 by the crane report, de 31/01, the crane work
+  // dropped; extending to the same de lengthens until, moves the register row and mails Michael
+  reset(); put([xtmp({ de: addD(today, 8), until: addD(today, 3) })]); db.ctr = [{ id: 'ctr26-t1', n: 'אלקטרו', ty: 'זמני', e: addD(today, 3), s: 'פעיל' }];
+  xmails.length = 0;
+  const cut = await ctrExtend(ENV, { id: 'cabc1234', de: addD(today, 8), why: 'until was cut by a document now gone' }, NOW, XD);
+  const ce = ent('cabc1234');
+  check('ctr_extend: until shorter than de: the same de lengthens until, the register follows, one mail from the real end',
+    cut.ok === true && ce.until === addD(today, 8) && ce.de === addD(today, 8) && ce.ext.slice(-1)[0].from === addD(today, 3) && db.ctr[0].e === addD(today, 8)
+    && xmails.length === 1 && xmails[0].html.indexOf(addD(today, 3).slice(8, 10) + '/') >= 0, { cut, ce, ctr: db.ctr });
+  check('ctr_extend: ... and not again (until now equals de)', /after the current end/.test(ctrExtendCheck(ce, addD(today, 8), null, today).error || ''));
+  check('ctr_extend: until short, a new day before de is refused (de is never shortened)', /before the asked end/.test(ctrExtendCheck(xtmp({ de: addD(today, 8), until: addD(today, 3) }), addD(today, 5), null, today).error || ''));
   check('ctr_extend: the hour pairs (16:00, 07:30, 23:59 pass; 24:00, 7:30, 16:00:00 do not)', ['16:00', '07:30', '23:59'].every((x) => HHMM_RE.test(x)) && !['24:00', '7:30', '16:00:00'].some((x) => HHMM_RE.test(x)));
   // ctr_doc_bad (22/12/2026, dev-20261222063304-qm76): the stop contractor whose crane and confined space slots held a
   // height certificate and whose crane operator slot held an ID photo; the crane date 01/01 was only typed on the form
