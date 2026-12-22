@@ -242,6 +242,21 @@ console.log('the daily picture of the event (stage 2)');
   check('22/12/2026: a slot Michael found wrong is a missing line, and the request is not complete', !rb.done && rb.miss.length === 2 && /\u05ea\u05e1\u05e7\u05d9\u05e8\u05d9/.test(rb.miss[0]) && /\u05d7\u05dc\u05dc \u05de\u05d5\u05e7\u05e3/.test(rb.miss[1]), rb.miss);
   const t = boardText('עצירה', rows, today, 'https://x/go/board/t');
   check('the summary counts, names the unreachable and those starting soon, keyboard only', /4 רשומים/.test(t) && /אי אפשר להשיג: בלי טלפון/.test(t) && /מתחילים תוך 3 ימים ועוד לא שלמים: [^\n]*לא מילא/.test(t) && !BAD.test(t), t);
+  // 22/12/2026 (dev-20261222062348-qmzp): approved with a document that ends before the job starts was in no group (11 of 12)
+  {
+    const L2 = L.concat([{ id: 'ca0000007', ev: 'e1', status: 'approved', company: 'עגורן', ds: DS, de: DE, mobile: '0501234567', first_e: addD(DS, -3), first_doc: 'תסקיר עגורן' }]);
+    const r2 = boardRows(L2, 'e1', {});
+    const t2 = boardText('עצירה', r2, today, 'u');
+    const g = (re) => Number((t2.match(re) || [])[1] || 0);
+    const sum = g(/שלמים ומאושרים: (\d+)/) + g(/מחכים לאישור שלך: (\d+)/) + g(/עוד לא מילאו: (\d+)/) + g(/מאושרים, אבל חסר: (\d+)/) + g(/במצב אחר: (\d+)/);
+    check('approved but a document ends before the job: its own group, and the groups add up to the total', /5 רשומים/.test(t2) && g(/מאושרים, אבל חסר: (\d+)/) === 1 && sum === r2.length && /מאושר, אבל חסר: עגורן: תסקיר עגורן פג ב-[\d/]+, לפני תחילת העבודה/.test(t2) && !BAD.test(t2), t2);
+  }
+  {
+    const one = (ds, fe) => boardRows([{ id: 'cz1', ev: 'e9', status: 'approved', company: 'x', ds, de: '2027-01-31', mobile: '0501234567', first_e: fe, first_doc: 'd' }], 'e9', {})[0].miss.join();
+    const start = [['2027-01-11', '2027-01-01'], ['2027-01-11', '2027-01-10'], ['2026-12-30', '2026-12-29']].every(([ds, fe]) => /לפני תחילת העבודה/.test(one(ds, fe)));
+    const end = [['2027-01-11', '2027-01-11'], ['', '2027-01-01'], ['11/01/2027', '2027-01-01']].every(([ds, fe]) => /לפני סוף העבודה/.test(one(ds, fe)));
+    check('before the start only when the day is real and the document ends earlier (3 that must, 3 that must not)', start && end);
+  }
   check('boardDue: active events not sent today', boardDue(L, { e2: today }, today).join() === 'e1' && boardDue(L, {}, addD(DE, 1)).length === 0);
   // the morning run, with the fake database
   const keep = db.state[CTR_STATE];
