@@ -390,6 +390,9 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
     /not on this request/.test(ctrWorksDropCheck(wdE(), ['frk']).error) && /at least one/.test(ctrWorksDropCheck(wdE(), ['hot', 'hgt', 'lft', 'cnf']).error)
     && (await ctrWorksDrop(ENV, { id: 'cabc1234', works: ['hot'] }, NOW)).error === 'why required' && /closed/.test(ctrWorksDropCheck(wdE({ status: 'closed' }), ['lft']).error)
     && /1 to 9/.test(ctrWorksDropCheck(wdE(), []).error));
+  reset(); put([wdE({ reg: 'ask' })]); db.ctr = [];
+  const wa = await ctrWorksDrop(ENV, { id: 'cabc1234', works: ['lft'], why: 'register not made yet' }, NOW);
+  check('security review: a request with reg "ask" does not claim a register update', wa.ok === true && wa.reg === null && !/\u05de\u05e8\u05e9\u05dd/.test(wa.text), wa);
   check('ctr_works_drop: a document a remaining work still needs stays (roofing keeps the height certificate)',
     ctrWorksDropCheck(wdE({ works: ['hgt', 'rof'], bad_docs: ['hgtc'] }), ['hgt']).patch.bad_docs.join() === 'hgtc');
   db.talks.push({ ...PUBT });

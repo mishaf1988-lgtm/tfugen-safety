@@ -490,12 +490,15 @@ export async function ctrWorksDrop(env, body, nowMs) {
   if (c.error) return { ok: false, error: c.error };
   const at = new Date(nowMs).toISOString();
   const log = (Array.isArray(e.works_log) ? e.works_log : []).concat([{ dropped: c.dropped, gone: c.gone, was_works: e.works || null, was_e: e.doc_e || null, at, why: one(body.why, 200) }]).slice(-10);
-  const same = JSON.stringify(e.works || []);
-  const p = await ctrPatch(env, rid, Object.assign({}, c.patch, { works_log: log }), (x) => x.status === e.status && JSON.stringify(x.works || []) === same);
+  // security review 22/12/2026: a ctr_doc_bad between the read and the write must not be undone, so doc_e and bad_docs
+  // are part of the compare too
+  const same = (x) => JSON.stringify([x.works || [], x.doc_e || {}, x.bad_docs || []]);
+  const was = same(e);
+  const p = await ctrPatch(env, rid, Object.assign({}, c.patch, { works_log: log }), (x) => x.status === e.status && same(x) === was);
   if (!p.ok) return { ok: false, error: p.error === 'state' ? 'changed meanwhile, read again' : (p.error || 'write') };
   // the register row's kind of work follows (best effort: the request is already right)
   let reg = null;
-  if (e.reg) {
+  if (/^[A-Za-z0-9-]{3,60}$/.test(String(e.reg || '')) && e.reg !== 'ask') {
     try { await sb(env, 'ctr?id=eq.' + encodeURIComponent(e.reg), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ ty: tyOf(Object.assign({}, e, { works: c.patch.works })) }) }); reg = 'ok'; } catch (x) { reg = one(x && x.message, 80) || 'error'; }
   }
   // "<company>: removed from the works: ... . The documents only they asked for are no longer required: ... ."
