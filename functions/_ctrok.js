@@ -12,7 +12,7 @@ import { SITE, sbFrom, tmo, SB_TIMEOUT_MS } from './_shared.js';
 import { accessToken, sendMailTo } from './_onedrive.js';
 import { stateCas } from './_cas.js';
 import { sendToOwner, ownerWa, ownerWindowOpen, noteLastOut } from './_wa.js';
-import { CTR_STATE, CTR_S_FILLED, CTR_S_SENT, stateList, statePatch, linkTtlDays, ctrLinkId, addDays } from './_ctr.js';
+import { CTR_STATE, CTR_S_FILLED, CTR_S_SENT, CTR_DOC_L, stateList, statePatch, linkTtlDays, ctrLinkId, addDays } from './_ctr.js';
 import { makeCtrToken, ctrUrl, workLabel, ctrLinkCreate, ilDay, workerLink } from './api/ctr-link.js';
 import { condSaid, condMerge, COND_MAX, COND_LEN } from './api/works.js';
 import { stopOkSend, isStopEv } from './api/ctr-req.js';
@@ -403,6 +403,61 @@ export async function ctrMorning(env, now) {
     await mark(r.id, r.e);
   }
   return out;
+}
+
+// ---- a document in the wrong slot (22/12/2026, dev-20261222063304-qm76) ----
+// Michael checked a stop contractor's files: in the crane and the confined space slots the same worker's height
+// certificate, in the crane operator's slot an ID photo; the "valid until" dates of those slots were only what the
+// contractor typed on the form (ctr-link checkCtrForm: f.dates[doc]), so the approval ended on a date no document carries.
+// routine-db op ctr_doc_bad {id, docs: [slot keys], why}: those slots lose their date (doc_e), are listed in bad_docs
+// (the board says each one is missing, ctr-req boardRows), first_e / first_doc / ins_e are counted again from what is left,
+// and an approved request's until is counted again as at the approval (ctrEnd). Every call is kept in bad_log. The status
+// stays: revoking the approval is Michael's (ctr_revoke). Nothing is deleted, no file is touched.
+export function ctrDocBadCheck(e, docs, nowMs) {
+  if (!e) return { error: 'no such request' };
+  if (e.status === 'closed') return { error: 'the request is closed' };
+  const ks = Array.isArray(docs) ? Array.from(new Set(docs.map((k) => String(k)))) : [];
+  if (!ks.length || ks.length > 10) return { error: 'docs: 1 to 10 slot keys, like ["crane","oper"]' };
+  const unknown = ks.filter((k) => !CTR_DOC_L[k] || k === 'oth');
+  if (unknown.length) return { error: 'docs: unknown ' + unknown.join(', ') + '; known: ' + Object.keys(CTR_DOC_L).filter((k) => k !== 'oth').join(', ') };
+  const docE = {};
+  for (const k of Object.keys(e.doc_e || {})) if (ks.indexOf(k) < 0) docE[k] = e.doc_e[k];
+  let best = null;
+  for (const k of Object.keys(docE)) if (YMD_RE.test(String(docE[k])) && (!best || docE[k] < best.e)) best = { e: docE[k], label: CTR_DOC_L[k] || k };
+  const was = Array.isArray(e.bad_docs) ? e.bad_docs.filter((k) => CTR_DOC_L[k]) : [];
+  const patch = { doc_e: docE, bad_docs: Array.from(new Set(was.concat(ks))), first_e: best ? best.e : null, first_doc: best ? best.label : null, ins_e: YMD_RE.test(String(docE.ins || '')) ? docE.ins : null };
+  if (e.status === CTR_S_OK) patch.until = ctrEnd(Object.assign({}, e, patch), nowMs);
+  return { patch };
+}
+export async function ctrDocBad(env, body, nowMs) {
+  const rid = String(body.id || '');
+  if (!new RegExp('^' + RID + '$').test(rid)) return { ok: false, error: 'bad id' };
+  if (String(body.why || '').trim().length < 5) return { ok: false, error: 'why required' };
+  const e = (await ctrEntries(env)).find((x) => x.id === rid);
+  const c = ctrDocBadCheck(e, body.docs, nowMs);
+  if (c.error) return { ok: false, error: c.error };
+  const at = new Date(nowMs).toISOString();
+  const log = (Array.isArray(e.bad_log) ? e.bad_log : []).concat([{ docs: c.patch.bad_docs, was_e: e.doc_e || null, was_until: e.until || null, at, why: one(body.why, 200) }]).slice(-10);
+  const same = JSON.stringify(e.doc_e || {});
+  const p = await ctrPatch(env, rid, Object.assign({}, c.patch, { bad_log: log }), (x) => x.status === e.status && JSON.stringify(x.doc_e || {}) === same);
+  if (!p.ok) return { ok: false, error: p.error === 'state' ? 'changed meanwhile, read again' : (p.error || 'write') };
+  // the register row follows the approval's end when it still holds the old one (the wrong date came from the same slot)
+  let reg = null;
+  if (c.patch.until && /^[A-Za-z0-9-]{3,60}$/.test(String(e.reg || ''))) {
+    try {
+      const rows = await sb(env, 'ctr?select=id,e&id=eq.' + encodeURIComponent(e.reg));
+      const cur = Array.isArray(rows) && rows[0];
+      if (cur && String(cur.e || '') === String(e.until || '') && cur.e !== c.patch.until) {
+        await sb(env, 'ctr?id=eq.' + encodeURIComponent(e.reg), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ e: c.patch.until }) });
+        reg = e.reg;
+      }
+    } catch (x) { reg = null; }
+  }
+  const labels = c.patch.bad_docs.map((k) => CTR_DOC_L[k]);
+  // "<company>: marked missing (the uploaded file does not fit its slot): ... . Approval until <date> (was <date>)."
+  const text = one(e.company, 60) + ': \u05e1\u05d5\u05de\u05e0\u05d5 \u05db\u05d7\u05e1\u05e8\u05d9\u05dd (\u05d4\u05e7\u05d5\u05d1\u05e5 \u05e9\u05d4\u05d5\u05e2\u05dc\u05d4 \u05dc\u05d0 \u05de\u05ea\u05d0\u05d9\u05dd \u05dc\u05de\u05e9\u05d1\u05e6\u05ea): ' + labels.join('; ') + '.'
+    + (c.patch.until ? ' \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(c.patch.until) + (e.until && e.until !== c.patch.until ? ' (\u05d4\u05d9\u05d4 ' + dmy(e.until) + ')' : '') + '.' : '');
+  return { ok: true, id: rid, bad_docs: c.patch.bad_docs, doc_e: c.patch.doc_e, first_e: c.patch.first_e, until: c.patch.until || null, reg, text };
 }
 
 // ---- the extension of a temporary job (19/11/2026, dev-20261119145522-xlxt) ----

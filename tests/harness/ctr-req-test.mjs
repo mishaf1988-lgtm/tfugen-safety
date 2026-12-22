@@ -238,6 +238,8 @@ console.log('the daily picture of the event (stage 2)');
   check('only the event, not closed; unreachable first, complete last', rows.length === 4 && rows[0].company === 'בלי טלפון' && rows[3].company === 'גמור' && rows[3].done, rows.map((r) => r.company));
   check('who signed comes from the talk', rows[3].names.join(',') === 'רון,דני' && rows[3].workers === 2);
   check('a document that ends before the job is a missing line', rows.find((r) => r.company === 'מחכה').miss.some((m) => /פג ב-/.test(m)));
+  const rb = boardRows([Object.assign({}, L[0], { bad_docs: ['crane', 'cnft', 'zz'] })], 'e1', { 'ctr-ca0000001': ['רון'] })[0];
+  check('22/12/2026: a slot Michael found wrong is a missing line, and the request is not complete', !rb.done && rb.miss.length === 2 && /\u05ea\u05e1\u05e7\u05d9\u05e8\u05d9/.test(rb.miss[0]) && /\u05d7\u05dc\u05dc \u05de\u05d5\u05e7\u05e3/.test(rb.miss[1]), rb.miss);
   const t = boardText('עצירה', rows, today, 'https://x/go/board/t');
   check('the summary counts, names the unreachable and those starting soon, keyboard only', /4 רשומים/.test(t) && /אי אפשר להשיג: בלי טלפון/.test(t) && /מתחילים תוך 3 ימים ועוד לא שלמים: [^\n]*לא מילא/.test(t) && !BAD.test(t), t);
   check('boardDue: active events not sent today', boardDue(L, { e2: today }, today).join() === 'e1' && boardDue(L, {}, addD(DE, 1)).length === 0);
