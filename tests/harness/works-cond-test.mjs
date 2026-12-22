@@ -252,6 +252,13 @@ const ptwWrites = () => calls.filter((c) => c.url.includes('/rest/v1/ptw') && c.
     check('nor carry ref ' + pre + ': inside the text', r.status === 400 && /reserved/.test(r.json.error || '') && !wa.length, r.json);
   }
 
+  // pairs: refs that only look like the reserved ones still pass the check
+  for (const ref of ['ctr-gone', 'ctrx:cab12cd34', 'dev ctra']) {
+    reset();
+    r = await call({ op: 'wa_me', agent: 'routine-mail-filing', text: 'עדכון קצר על הקבלן', ref });
+    check('ref "' + ref + '" is not reserved', !/reserved/.test(r.json.error || ''), r.json);
+  }
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();
