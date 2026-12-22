@@ -15,7 +15,7 @@ check('JSON inside words', (parseVerdict('Here: {"match":"YES","is":"x"} done') 
 check('broken JSON, the word still found', (parseVerdict('"match": "unsure", "is": "') || {}).m === 'unsure');
 check('nothing usable = null', parseVerdict('I cannot see the image') === null && parseVerdict('{"match":"maybe"}') === null);
 check('cleanIs: keyboard only, cut', !BAD.test(cleanIs('\u05ea\u05e2\u05d5\u05d3\u05d4 \u2014 \u201c\u05d6\u05d4\u05d5\u05ea\u201d')) && cleanIs('a'.repeat(200)).length === 60);
-check('cleanIs: no tags', cleanIs('<script>x</script>').indexOf('<') < 0);
+check('cleanIs: no tags, no link', cleanIs('<script>x</script>').indexOf('<') < 0 && !/[./]/.test(cleanIs('evil.co/x')));
 
 console.log('docImage');
 const jpg = new Uint8Array([0xFF, 0xD8, 0xFF, 1, 2, 3]);

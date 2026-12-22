@@ -28,7 +28,7 @@ export const docPrompt = (k) => 'This file was uploaded in the field for: ' + DO
   + 'An ID card, a different certificate, a different license or an unrelated photo is "no".';
 
 // Keyboard characters only (people-text.md): the model's words reach Michael's WhatsApp.
-export const cleanIs = (s) => String(s || '').replace(/[^\u05d0-\u05eaA-Za-z0-9 .,()'"/-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, DOC_IS_MAX);
+export const cleanIs = (s) => String(s || '').replace(/[^\u05d0-\u05eaA-Za-z0-9 ,()'"-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, DOC_IS_MAX);
 // Pure: the model's answer -> {m, is} or null.
 export function parseVerdict(s) {
   const t = String(s || '');
