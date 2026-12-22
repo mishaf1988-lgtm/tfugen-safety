@@ -49,7 +49,7 @@ check('the waiting list is in the text', /cabc123456/.test(t) && /o1/.test(t) &&
 console.log('\n4. the step (fake Graph, state and fire)');
 const realFetch = globalThis.fetch;
 const env = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k' };
-async function run(state, files, nowMs) {
+async function run(state, files, nowMs, failFire) {
   const store = Object.assign({}, state); let fires = []; const logs = [];
   globalThis.fetch = async (url, o) => {
     url = String(url); o = o || {};
@@ -62,7 +62,7 @@ async function run(state, files, nowMs) {
     return J({}, 404);
   };
   try {
-    const r = await mailWakeStep(env, nowMs || NOW, { token: async () => 'T', fireNow: async () => ({ url: 'u', token: 't' }), fire: async (af, text) => { fires.push(text); return { ok: true, status: 200, json: async () => ({}) }; } });
+    const r = await mailWakeStep(env, nowMs || NOW, { token: async () => 'T', fireNow: async () => ({ url: 'u', token: 't' }), fire: async (af, text) => { fires.push(text); if (failFire) return { ok: false, status: 500 }; return { ok: true, status: 200, json: async () => ({}) }; } });
     return { r, store, fires, logs };
   } finally { globalThis.fetch = realFetch; }
 }
@@ -78,6 +78,8 @@ s = await run(Object.assign({ [MAIL_WAKE_KEY]: seen }, wait), [f('2026-12-21 205
 check('at night: no wake and the file is NOT marked (it wakes in the morning)', s.fires.length === 0 && s.r.hold === 'night' && !JSON.parse(s.store[MAIL_WAKE_KEY]).seen.includes('2026-12-21 2050 - ביטוח.pdf'), s.r);
 s = await run(Object.assign({ [MAIL_WAKE_KEY]: seen }, wait), [f('old.pdf', 6e5)]);
 check('no new file: nothing at all', s.r === null && s.fires.length === 0);
+s = await run(Object.assign({ [MAIL_WAKE_KEY]: seen }, wait), [f('2026-12-21 0950 - fail.pdf', 6e5)], undefined, true);
+check('the fire failed: the file is NOT left marked (retry later), error logged', s.fires.length === 1 && !JSON.parse(s.store[MAIL_WAKE_KEY]).seen.includes('2026-12-21 0950 - fail.pdf') && s.logs[0][0].channel === 'routine_error', s.r);
 
 console.log('\n5. wiring');
 const morning = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');
