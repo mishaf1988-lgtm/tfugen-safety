@@ -4,7 +4,7 @@
 // No asks for the reason, then makes a draft to the contractor with a fresh link, and the page keeps what was typed.
 // The morning update asks again what is still waiting and makes a new link 30 days before a permanent year ends.
 // Mocked network, nothing leaves.
-import { ctrExtendMail, ctrRefOf, ctrEnd, ctrAskText, normName, matchCtr, ctrNewRow, ctrUpdate, renewDue, ctrDraftBody, fastCtrOk, fastCtrMatch, fastCtrReason, ctrIsTest, CTR_TEST_CHOICE, ctrAsk, ctrMorning, nagDue, endedDue, ctrTestName, ctrWorkerBody, ctrExtend, ctrExtendCheck, ctrDocBad, ctrDocBadCheck, ctrWorksDrop, ctrWorksDropCheck, HHMM_RE,
+import { ctrExtendMail, ctrRefOf, ctrEnd, ctrAskText, normName, matchCtr, ctrNewRow, ctrUpdate, renewDue, ctrDraftBody, fastCtrOk, fastCtrMatch, fastCtrReason, ctrIsTest, CTR_TEST_CHOICE, ctrAsk, ctrMorning, nagDue, endedDue, ctrTestName, ctrWorkerBody, ctrExtend, ctrExtendCheck, ctrDocBad, ctrDocBadCheck, ctrWorksDrop, ctrWorksDropCheck, ctrDocOk, ctrDocOkCheck, HHMM_RE,
   CTR_S_OK, CTR_S_REJ, CTR_RENEW_KEY, CTR_TRAINED, idWarnLine, ctrRegister } from './_build/_ctrok.mjs';
 import { fastRoute, aboutLine } from './_build/wa-hook.mjs';
 import { formHtml, readCtrToken, ctrDeps, workerLink } from './_build/ctr-link.mjs';
@@ -395,6 +395,28 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   check('security review: a request with reg "ask" does not claim a register update', wa.ok === true && wa.reg === null && !/\u05de\u05e8\u05e9\u05dd/.test(wa.text), wa);
   check('ctr_works_drop: a document a remaining work still needs stays (roofing keeps the height certificate)',
     ctrWorksDropCheck(wdE({ works: ['hgt', 'rof'], bad_docs: ['hgtc'] }), ['hgt']).patch.bad_docs.join() === 'hgtc');
+  // ctr_doc_ok (22/12/2026, dev-20261222075949-l3yd): Michael accepted the height certificates as the confined space
+  // document after all (field 4 "inside a confined space" not struck out): cnft leaves bad_docs with its date back
+  reset(); put([bdE()]); db.ctr = [{ id: 'ctr27-t9', n: 'x', ty: 'זמני', e: cr, s: 'פעיל' }];
+  await ctrDocBad(ENV, { id: 'cabc1234', docs: ['crane', 'oper', 'cnft'], why: 'Michael checked: wrong files' }, NOW);
+  const ok1 = await ctrDocOk(ENV, { id: 'cabc1234', docs: ['cnft'], e: far0, why: 'Michael accepted: field 4 not struck out' }, NOW);
+  const oe = ent('cabc1234');
+  check('ctr_doc_ok: cnft off the missing list with its date, crane and oper stay missing, until and the register stay',
+    ok1.ok === true && oe.bad_docs.join() === 'crane,oper' && JSON.stringify(oe.doc_e) === JSON.stringify({ cnft: far0 }) && oe.first_e === far0
+    && oe.until === cr && oe.status === CTR_S_OK && db.ctr[0].e === cr && oe.bad_log.length === 2 && oe.bad_log[1].ok_docs.join() === 'cnft', { ok1, oe });
+  check('ctr_doc_ok: the answer names the slot, its date, what is still missing and the kept end, keyboard only',
+    ok1.text.indexOf(far0.slice(8, 10) + '/' + far0.slice(5, 7)) > 0 && ok1.text.indexOf(cr.slice(8, 10) + '/') > 0 && /\u05e2\u05d3\u05d9\u05d9\u05df \u05d7\u05e1\u05e8/.test(ok1.text) && !BAD.test(ok1.text), ok1.text);
+  check('ctr_doc_ok: a date earlier than the others becomes first_e (never later than what was there)',
+    ctrDocOkCheck(bdE({ bad_docs: ['cnft'], doc_e: { oper: far0 } }), ['cnft'], addD(today, 5), today).patch.first_e === addD(today, 5));
+  check('ctr_doc_ok: refused for a slot not marked bad, an unknown slot, a past or missing date, a closed request, no reason',
+    /not marked bad/.test(ctrDocOkCheck(bdE({ bad_docs: ['crane'] }), ['cnft'], far0, today).error)
+    && /unknown/.test(ctrDocOkCheck(bdE({ bad_docs: ['cnft'] }), ['__proto__'], far0, today).error)
+    && /past/.test(ctrDocOkCheck(bdE({ bad_docs: ['cnft'] }), ['cnft'], addD(today, -1), today).error)
+    && /required/.test(ctrDocOkCheck(bdE({ bad_docs: ['cnft'] }), ['cnft'], '2027-02-30', today).error)
+    && /too far/.test(ctrDocOkCheck(bdE({ bad_docs: ['cnft'] }), ['cnft'], addD(today, 4000), today).error)
+    && /closed/.test(ctrDocOkCheck(bdE({ status: 'closed', bad_docs: ['cnft'] }), ['cnft'], far0, today).error)
+    && /later than the date before/.test(ctrDocOkCheck(bdE({ bad_docs: ['cnft'], bad_log: [{ was_e: { cnft: far0 } }] }), ['cnft'], addD(far0, 1), today).error)
+    && (await ctrDocOk(ENV, { id: 'cabc1234', docs: ['crane'], e: far0 }, NOW)).error === 'why required');
   db.talks.push({ ...PUBT });
   const wl0 = await workerLink(ENV, { kind: 'temp', de: today }, Object.assign({}, xtmp(), { at: new Date(NOW).toISOString(), talk: 'ctr-cabc1234' }), NOW).catch(() => null);
   const wl1 = await workerLink(ENV, { kind: 'temp', de: today }, Object.assign({}, xtmp(), { de: addD(today, 5), until: addD(today, 5), at: new Date(NOW).toISOString(), talk: 'ctr-cabc1234' }), NOW).catch(() => null);

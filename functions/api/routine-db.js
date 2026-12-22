@@ -257,6 +257,9 @@
 //              (Michael's word or the contractor's mail) leave the request; documents only they asked for leave bad_docs
 //              and doc_e (the board stops listing them), the register row's kind follows. One work stays at least; until,
 //              the status and the files untouched, nothing deleted. _ctrok.js ctrWorksDrop.
+//   ctr_doc_ok  (22/12/2026, dev-20261222075949-l3yd) {id, docs: [slot keys], e: YYYY-MM-DD, why}: the reverse of ctr_doc_bad,
+//              slots marked bad that Michael accepts after all leave bad_docs and get the date e; first_e is counted again;
+//              until, the register and the status stay. Only slots in bad_docs, e not past. _ctrok.js ctrDocOk.
 //   ctr_link    (15/11/2026) {kind: perm|temp, ins: true|false, ds, de (temp only), company (optional)}: a contractor
 //              approval link (functions/api/ctr-link.js): a draft talk of kind 'contractor', an entry in server_state
 //              ctr_links, and {url, text, exp, instructions_missing} for Michael to forward himself.
@@ -294,7 +297,7 @@ import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './ha
 import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc } from './ctr-req.js';
-import { ctrExtend, ctrDocBad, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
+import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
 import { CTR_STATE, CTR_DIR, statePatch, stateList, ctrRefilePlan, swapPrefix } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
 import { GEMINI_ASK_DAILY, GEMINI_ASK_EVENT, geminiAskCheck, geminiGate, geminiMedical, geminiNameHit, geminiAskPrompt, geminiAskParse, geminiAskCall } from '../_geminiask.js';
@@ -6734,6 +6737,13 @@ async function routineDbHandle(context) {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'works'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
       const r = await ctrWorksDrop(env, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
+    // 22/12/2026 (dev-20261222075949-l3yd): the reverse of ctr_doc_bad, a slot Michael accepts after all. _ctrok.js ctrDocOk.
+    if (body.op === 'ctr_doc_ok') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'docs', 'e'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const r = await ctrDocOk(env, body, Date.now()).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
       return jsonResp(r, 200, {});
     }
     if (body.op === 'ctr_extend') {
