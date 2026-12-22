@@ -4578,6 +4578,11 @@ export function formsVerdict(res) {
   const unchecked = list.filter((x) => x.status !== 404 && x.status !== 200).map((x) => ({ domain: x.domain, path: x.path, status: x.status }));
   return { ok: unchecked.length === 0, total: list.length, found: list.filter((x) => x.status === 200).length, missing, unchecked };
 }
+// 22/12/2026 (the 5.6 model trial: half of the answers carried ** ): WhatsApp shows Markdown's double asterisk and # as
+// characters. Only the marks go, the words stay; a single * (WhatsApp's own bold, or a multiplication) is left alone.
+export function plainMarks(text) {
+  return String(text == null ? '' : text).replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, '$1').replace(/^#{1,6}[ \t]+(?=\S)/gm, '');
+}
 // 15/11/2026 (the assistant chat: "25/08", "01/11", "13/11" in the tomorrow list after a notebook rule; CLAUDE.md rule 7): a
 // DD/MM with no year in a message to Michael gets the year of the nearest such date (half a year back to half a year
 // ahead). Two digits each, a real day and month; a time (09:00), a form number (146.03), a range (1-2), a full date and
@@ -8578,7 +8583,7 @@ async function routineDbHandle(context) {
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: tourCloseAskText(row, note), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'tourclose:' + id };
     }
     if (body.op === 'wa_me') {
-      body.text = addYear(body.text, Date.now());
+      body.text = addYear(plainMarks(body.text), Date.now());
       if (hasPersonalNo(body.text)) return jsonResp({ ok: false, error: 'passport or Israeli ID number in text: write "4 workers from the list", no ids (20/10/2026; Israeli ID 02/11/2026)' }, 400, {});
       if (!serverText && asksApiCredit(body.text)) return jsonResp({ ok: false, error: 'mentions API credit: Michael decided no credit (22/10, 26/10/2026). Read the PDF with ocr_txt (paths) and its txt, and go on with the task; do not tell him about credit (01/11/2026)' }, 400, {});
       if (!serverText && doneInternal(body.text)) return jsonResp({ ok: false, error: 'internal-note: a "\u05d1\u05d5\u05e6\u05e2:" message that is a task title (an infinitive like \u05dc\u05e2\u05d3\u05db\u05df/\u05dc\u05d5\u05d5\u05d3\u05d0, Michael in the third person, or an op name): write what is done for him, in the second person, with no op names (15/12/2026)' }, 400, {});
