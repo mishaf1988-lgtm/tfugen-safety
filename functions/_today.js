@@ -11,7 +11,7 @@ export const WAITING_KEY = 'waiting', WAITING_MAX = 60, TODAY_SHOW = 30, OPEN_TO
 export const WAITING_KINDS = ['decision', 'approval', 'idea', 'chrome', 'other'];
 export const TAP_KINDS = ['decision', 'idea', 'chrome', 'other'];
 
-const clean = (x, n) => stripInternalIds(String(x === undefined || x === null ? '' : x)).replace(/[\u2013\u2014\u05be]/g, '-').replace(/\s+/g, ' ').trim().slice(0, n);
+const clean = (x, n) => stripInternalIds(String(x === undefined || x === null ? '' : x)).replace(/[\u2013\u2014\u05be]/g, '-').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const parse = (raw) => { let l = []; try { l = typeof raw === 'string' ? JSON.parse(raw || '[]') : (raw || []); } catch (e) { l = []; } return Array.isArray(l) ? l : []; };
 
 // Adds one line. The same ref (or the same title) still open = the old line stays (no second line). Pure.

@@ -37,8 +37,6 @@ STATE_PRIVATE = [
     'sign_mail', 'claude_log_q',
     # the ts of the last owner_in message a small write (ctr_add, nm_add, ppe_add, tr_add, task_edit) used as Michael's approval: one message, one write (11/12/2026)
     'small_ok_used',
-    # what waits for Michael: free-text titles an agent wrote; agents add and close through waiting_add / waiting_done, he reads them in /chat (06/12/2026)
-    'waiting',
     # Michael's open items, two lists with a state: free text from mail and meetings; agents read them through open_list (14/12/2026)
     'open_items',
     # the numbered message of suggested open items waiting for Michael's answer: ids only, the text is in open_items (14/12/2026)
