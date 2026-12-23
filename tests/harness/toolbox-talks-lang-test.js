@@ -96,6 +96,17 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       s('tbt-title', 'מלגזה'); s('tbt-body', 'לאט'); s('tbt-th', 'ช้า'); s('tbt-th-by', change === 'noName' ? '' : 'Somchai');
       document.getElementById('tbt-th-ok').checked = true; _tbtThMark(); if (change === 'text') s('tbt-th', 'เร็ว'); if (change === 'he') s('tbt-body', 'מהר');
       svTbt(); return ins.slice(-1)[0][1]; };
+    openModal('m-tbt'); _tbtQuizAdd({ q: 'שאלה', a: ['א', 'ב', '', ''], c: 1, t: { th: { q: 'ถาม', a: ['ก', 'ข', '', ''] } } }); _tbtThMark();
+    res.thShown = document.getElementById('tbt-th-quiz').textContent; closeModal('m-tbt');
+    // the right answer changed after the tick: not approved; "translate" keeps an approved Thai
+    openModal('m-tbt'); document.getElementById('tbt-title').value = 'מלגזה'; document.getElementById('tbt-body').value = 'לאט';
+    _tbtQuizAdd({ q: 'שאלה', a: ['א', 'ב', '', ''], c: 1, t: { th: { q: 'ถาม', a: ['ก', 'ข', '', ''] } } });
+    document.getElementById('tbt-th').value = 'ช้า'; document.getElementById('tbt-th-by').value = 'Somchai'; document.getElementById('tbt-th-ok').checked = true; _tbtThMark();
+    calls.length = 0; await tbtTranslate();
+    res.keep = { th: gv('tbt-th'), tick: document.getElementById('tbt-th-ok').checked, asked: calls.filter((c) => / to Thai\./.test(c.messages[0].content)).length };
+    document.querySelectorAll('#tbt-quiz .tq input[type=radio]')[0].click();
+    res.thAns = document.getElementById('tbt-th-quiz').textContent;
+    svTbt(); res.thAnsOk = ins.slice(-1)[0][1].th_ok;
     res.thGood = th('').th_ok; res.thText = th('text').th_ok; res.thHe = th('he').th_ok; res.thNoName = th('noName').th_ok;
     res.confirmsAfterSave = confirms.length;
 
@@ -195,6 +206,9 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('translations box opens, toast says to save', out.boxOpen && /לשמור/.test(out.trToast), out.trToast);
   const sv = out.saved && out.saved[1];
   check('saved with body_ar / body_ru / body_am, no question', sv && sv.body_ar && sv.body_ru && sv.body_am && sv.body_th && sv.th_ok === null && out.confirmsAfterSave === 0, sv);
+  check('the speaker sees the Thai questions, the right answer marked', /ถาม/.test(out.thShown) && out.thShown.includes('\u2713 ข') && out.thShown.includes('- ก'), out.thShown);
+  check('translate keeps an approved Thai and does not ask for it again', out.keep.th === 'ช้า' && out.keep.tick && out.keep.asked === 0, out.keep);
+  check('the right answer changed after the tick: the list shows it and the save drops the approval', out.thAns.includes('\u2713 ก') && out.thAnsOk === null, [out.thAns, out.thAnsOk]);
   check('Thai approval: who, when and a copy of the Hebrew and the Thai', out.thGood && out.thGood.by === 'Somchai' && !!out.thGood.at && out.thGood.body === 'ช้า' && out.thGood.he === 'מלגזה\nלאט', out.thGood);
   check('...the Thai or the Hebrew changed after the tick, or no name: saved without it', out.thText === null && out.thHe === null && out.thNoName === null, [out.thText, out.thHe, out.thNoName]);
   check('every field written has a column', sv && Object.keys(sv).every((k) => COLS.toolbox_talks.includes(k)), sv && Object.keys(sv));

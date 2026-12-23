@@ -118,6 +118,8 @@ console.log('\n2. the page');
 console.log('\n3. signing');
 {
   const tok = await makeTalkToken(ENV, 'tt1');
+  { const x = world(), rt = await post({ k: tok, l: 'th', emp: 'e1', ok: '1', sig: SIG });
+    check('thai page whose approval is gone: not saved as a Hebrew signature, 409, nothing written', rt.status === 409 && x.inserts.length === 0 && x.uploads.length === 0, rt.status); }
   let w = world();
   let r = await post({ k: tok, emp: 'e1', ok: '1', sig: SIG }); let h = await r.text();
   check('signed: 200 and the worker is thanked by name', r.status === 200 && h.includes('אחמד כהן'), r.status);

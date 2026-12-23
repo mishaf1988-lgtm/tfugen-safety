@@ -3172,9 +3172,11 @@ id="m-ncr" style="display:none">
         <label style="font-size:11px">&#1512;&#1493;&#1505;&#1497;&#1514;</label><textarea id="tbt-ru" dir="ltr" rows="4"></textarea>
         <label style="font-size:11px">&#1488;&#1502;&#1492;&#1512;&#1497;&#1514;</label><textarea id="tbt-am" dir="ltr" rows="4"></textarea>
         <label style="font-size:11px">&#1514;&#1488;&#1497;&#1514;</label><textarea id="tbt-th" dir="ltr" rows="4"></textarea>
+        <div id="tbt-th-quiz" style="font-size:13px"></div>
         <label style="display:flex;gap:6px;align-items:center;min-height:44px;font-size:12px"><input type="checkbox" id="tbt-th-ok" style="flex:none;width:22px;height:22px;min-height:0" onchange="_tbtThMark()">&#1491;&#1493;&#1489;&#1512; &#1514;&#1488;&#1497;&#1514; &#1489;&#1491;&#1511; &#1488;&#1514; &#1492;&#1514;&#1512;&#1490;&#1493;&#1501; &#1493;&#1492;&#1513;&#1488;&#1500;&#1493;&#1514;</label>
         <input id="tbt-th-by" maxlength="60" placeholder="&#1513;&#1501; &#1492;&#1491;&#1493;&#1489;&#1512; &#1513;&#1489;&#1491;&#1511;">
-        <div style="font-size:11px;color:var(--t3);margin-top:4px">&#1489;&#1500;&#1497; &#1492;&#1505;&#1497;&#1502;&#1493;&#1503; &#1492;&#1506;&#1493;&#1489;&#1491;&#1497;&#1501; &#1500;&#1488; &#1512;&#1493;&#1488;&#1497;&#1501; &#1514;&#1488;&#1497;&#1514;. &#1513;&#1497;&#1504;&#1493;&#1497; &#1489;&#1496;&#1511;&#1505;&#1496; &#1488;&#1493; &#1489;&#1513;&#1488;&#1500;&#1493;&#1514; &#1488;&#1495;&#1512;&#1497; &#1492;&#1505;&#1497;&#1502;&#1493;&#1503; &#1502;&#1489;&#1496;&#1500; &#1488;&#1493;&#1514;&#1493;.</div>
+        <div style="font-size:11px;color:var(--t3);margin-top:4px">
+          &#1489;&#1500;&#1497; &#1492;&#1505;&#1497;&#1502;&#1493;&#1503; &#1492;&#1506;&#1493;&#1489;&#1491;&#1497;&#1501; &#1500;&#1488; &#1512;&#1493;&#1488;&#1497;&#1501; &#1514;&#1488;&#1497;&#1514;. &#1513;&#1497;&#1504;&#1493;&#1497; &#1489;&#1496;&#1511;&#1505;&#1496; &#1488;&#1493; &#1489;&#1513;&#1488;&#1500;&#1493;&#1514; &#1488;&#1495;&#1512;&#1497; &#1492;&#1505;&#1497;&#1502;&#1493;&#1503; &#1502;&#1489;&#1496;&#1500; &#1488;&#1493;&#1514;&#1493;.</div>
       </details>
     </div>
   </div>
@@ -12998,14 +13000,25 @@ var _tbtTrSrc=null,_tbtTrRun=0;
 // (talk.js thaiGate compares the same way). The copy is taken when the box is ticked, so a change after
 // the tick is saved without it.
 var _tbtThSnap=null;
-function _tbtThCopy(title,body,th,quiz){return JSON.stringify([(title||'')+'\n'+(body||''),th||null,(quiz||[]).map(function(x){return x&&x.t&&x.t.th?[x.t.th.q,x.t.th.a]:null;})]);}
-function _tbtThForm(){var q=_tbtQuizRows().filter(function(d){return (d.querySelector('.tq-q').value||'').trim()||Array.prototype.some.call(d.querySelectorAll('.tq-a'),function(e){return e.value.trim();});}).map(function(d){return {t:_tbtQuizRowTr(d)};});return _tbtThCopy(gv('tbt-title'),gv('tbt-body')||null,gv('tbt-th')||null,q);}
-function _tbtThMark(){var c=g('tbt-th-ok');_tbtThSnap=c&&c.checked?_tbtThForm():null;}
+function _tbtThCopy(title,body,th,quiz){return JSON.stringify([(title||'')+'\n'+(body||''),th||null,(quiz||[]).map(function(x){return x&&x.t&&x.t.th?[x.t.th.q,x.t.th.a,x.c]:null;})]);}
+function _tbtThForm(){var q=_tbtQuizRows().filter(function(d){return (d.querySelector('.tq-q').value||'').trim()||Array.prototype.some.call(d.querySelectorAll('.tq-a'),function(e){return e.value.trim();});}).map(function(d){var r=d.querySelector('input[type=radio]:checked');return {t:_tbtQuizRowTr(d),c:r?+r.value:-1};});return _tbtThCopy(gv('tbt-title'),gv('tbt-body')||null,gv('tbt-th')||null,q);}
+// The speaker approves the questions too, so they are on the screen next to the tick (text only).
+function _tbtThQuizShow(){
+  var box=g('tbt-th-quiz');if(!box)return;box.textContent='';
+  _tbtQuizRows().forEach(function(d,i){
+    var q=(d.querySelector('.tq-q').value||'').trim();if(!q)return;
+    var t=_tbtQuizRowTr(d),th=t&&t.th,r=d.querySelector('input[type=radio]:checked'),c=r?+r.value:-1;
+    var add=function(txt,bold){var e=document.createElement('div');e.textContent=txt;if(bold)e.style.fontWeight='700';box.appendChild(e);};
+    add((i+1)+'. '+(th?th.q:q+' (\u05d0\u05d9\u05df \u05ea\u05e8\u05d2\u05d5\u05dd \u05dc\u05ea\u05d0\u05d9\u05ea)'),true);
+    if(th)th.a.forEach(function(a,j){if(a)add((j===c?'\u2713 ':'- ')+a,j===c);});
+  });
+}
+function _tbtThMark(){_tbtThQuizShow();var c=g('tbt-th-ok');_tbtThSnap=c&&c.checked?_tbtThForm():null;}
 function _tbtThLoad(r){
   var c=g('tbt-th-ok'),by=g('tbt-th-by'),ok=r&&r.th_ok;if(!c||!by)return;
   var cur=r?_tbtThCopy(r.title,r.body,r.body_th,r.quiz):null;
   var good=!!(ok&&ok.by&&r.body_th&&JSON.stringify([ok.he,ok.body,ok.quiz||[]])===cur);
-  c.checked=good;by.value=good?ok.by:'';_tbtThSnap=good?cur:null;
+  c.checked=good;by.value=good?ok.by:'';_tbtThSnap=good?cur:null;_tbtThQuizShow();
 }
 function _tbtThOk(title,body,th,quiz,old){
   var c=g('tbt-th-ok');if(!c||!c.checked||!th)return null;
@@ -13073,7 +13086,7 @@ function _tbtQuizAdd(x){
   d.style.cssText='border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:8px';
   var h='<div style="display:flex;gap:6px;align-items:center"><input class="tq-q" maxlength="200" placeholder="\u05d4\u05e9\u05d0\u05dc\u05d4" style="flex:1"><button type="button" class="btn btn-s btn-sm" style="min-width:44px;min-height:44px" onclick="this.closest(\'.tq\').remove()" title="\u05de\u05d7\u05e7 \u05e9\u05d0\u05dc\u05d4">\u2715</button></div>';
   for(var j=0;j<4;j++)h+='<label style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="radio" name="'+nm+'" value="'+j+'" title="\u05d4\u05ea\u05e9\u05d5\u05d1\u05d4 \u05d4\u05e0\u05db\u05d5\u05e0\u05d4" style="flex:none;width:22px;height:22px;min-height:0"><input class="tq-a" maxlength="120" placeholder="\u05ea\u05e9\u05d5\u05d1\u05d4 '+(j+1)+(j===0?' (\u05e1\u05de\u05df \u05d1\u05e2\u05d9\u05d2\u05d5\u05dc \u05d0\u05ea \u05d4\u05e0\u05db\u05d5\u05e0\u05d4)':'')+'" style="flex:1"></label>';
-  d.innerHTML=h;box.appendChild(d);
+  d.innerHTML=h;box.appendChild(d);d.addEventListener('change',_tbtThQuizShow);
   d.querySelector('.tq-q').value=x.q||'';
   var as=d.querySelectorAll('.tq-a');for(var k=0;k<4;k++)as[k].value=(x.a&&x.a[k])||'';
   if(x.c>=0&&x.c<4)d.querySelectorAll('input[type=radio]')[x.c].checked=true;
@@ -13212,7 +13225,8 @@ function tbtTranslate(){
   if(btn&&!btn.dataset.label)btn.dataset.label=btn.textContent;
   var label=btn?btn.dataset.label:'';
   var alive=function(){var m=g('m-tbt');return my===_tbtTrRun&&!!m&&m.style.display!=='none';};
-  _tbtThLoad(null);
+  var tick=g('tbt-th-ok'),keepTh=!!(tick&&tick.checked&&_tbtThSnap&&_tbtThForm()===_tbtThSnap);
+  if(!keepTh)_tbtThLoad(null);
   var names={ar:'Arabic',ru:'Russian',am:'Amharic',th:'Thai'},failed=[],fell=false;
   if(btn)btn.disabled=true;
   function one(l){
@@ -13238,7 +13252,7 @@ function tbtTranslate(){
   // The questions too, one call per language, as JSON in the same order with the same empty answers.
   var qRows=_tbtQuizRows().filter(function(d){return (d.querySelector('.tq-q').value||'').trim();});
   var qSrc=qRows.map(function(d){return {q:d.querySelector('.tq-q').value.trim(),a:Array.prototype.map.call(d.querySelectorAll('.tq-a'),function(e){return e.value.trim();})};});
-  var qTr=qRows.map(function(){return {};});
+  var qTr=qRows.map(function(d){var t=keepTh&&_tbtQuizRowTr(d);return t&&t.th?{th:t.th}:{};});
   function oneQ(l){
     if(!qRows.length)return Promise.resolve();
     if(btn)btn.textContent='\u23f3 \u05e9\u05d0\u05dc\u05d5\u05ea, '+_TBT_LANG[l]+'...';
@@ -13256,10 +13270,11 @@ function tbtTranslate(){
       });
     })['catch'](function(){failed.push('\u05e9\u05d0\u05dc\u05d5\u05ea \u05d1'+_TBT_LANG[l]);});
   }
-  return one('ar').then(function(){return one('ru');}).then(function(){return one('am');}).then(function(){return one('th');})
-  .then(function(){return oneQ('ar');}).then(function(){return oneQ('ru');}).then(function(){return oneQ('am');}).then(function(){return oneQ('th');}).then(function(){
+  return one('ar').then(function(){return one('ru');}).then(function(){return one('am');}).then(function(){return keepTh?null:one('th');})
+  .then(function(){return oneQ('ar');}).then(function(){return oneQ('ru');}).then(function(){return oneQ('am');}).then(function(){return keepTh?null:oneQ('th');}).then(function(){
     if(!alive())return 'stale';
     qRows.forEach(function(d,i){if(d.isConnected&&Object.keys(qTr[i]).length)_tbtQuizSetTr(d,qTr[i],_tbtQuizSrc(qSrc[i].q,qSrc[i].a));});
+    _tbtThQuizShow();
     if(btn){btn.disabled=false;btn.textContent=label;}
     _tbtTrSrc=src;
     var box=g('tbt-tr-box');if(box)box.open=true;
