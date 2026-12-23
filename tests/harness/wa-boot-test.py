@@ -99,6 +99,42 @@ try:
     wb.TOPICS = real
 finally:
     shutil.rmtree(tmp)
+# 23/12/2026: in a practice run the answer files leave the clone before anything is read (g3, g16 found them)
+import json
+qs = json.load(open(os.path.join(ROOT, wb.GOLDEN), encoding="utf-8"))["questions"]
+G3 = [q for q in qs if q["id"] == "g3"][0]["q"]
+copy = tempfile.mkdtemp()
+try:
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(copy, "tools"))
+    for d in ("project-files/wa-topics", "project-files/research/promptfoo-golden"):
+        shutil.copytree(os.path.join(ROOT, d), os.path.join(copy, d))
+    shutil.copy(wb.CORE, os.path.join(copy, "project-files"))
+    keep = os.path.join(copy, "project-files", "agent-common.md")
+    open(keep, "w").write("x")
+
+    def left(msg):
+        for rel in wb.ANSWER_FILES:  # put them back
+            src, dst = os.path.join(ROOT, rel), os.path.join(copy, rel)
+            if os.path.isdir(src):
+                shutil.copytree(src, dst, dirs_exist_ok=True)
+            else:
+                shutil.copy(src, dst)
+        r = subprocess.run([sys.executable, os.path.join(copy, "tools", "wa-boot.py"), "--page", "1"],
+                           input=msg, capture_output=True, text=True, encoding="utf-8")
+        return r.returncode, [rel for rel in wb.ANSWER_FILES if os.path.exists(os.path.join(copy, rel))]
+
+    check("there are 4 answer paths and all exist in the repo", len(wb.ANSWER_FILES) == 4 and all(os.path.exists(os.path.join(ROOT, p)) for p in wb.ANSWER_FILES), wb.ANSWER_FILES)
+    for label, msg in (("the drill row header", "[מהמשרד של מיכאל, דרך הדוור: שורה drill-gold-261223-g3]\ntext: x"),
+                       ("the row in JSON", '{"row": "drill-gold-261223-g3"}'),
+                       ("only the question text", G3)):
+        got = left(msg)
+        check("a drill recognised by %s: no answer file is left" % label, got == (0, []), got)
+    for label, msg in (("a real question", DOC), ("the word drill alone", "מתי היה תרגיל (drill) אחרון?")):
+        got = left(msg)
+        check("%s keeps the files" % label, got == (0, wb.ANSWER_FILES), got)
+    check("other project files stay", os.path.exists(keep))
+finally:
+    shutil.rmtree(copy)
 env = dict(os.environ)
 r = subprocess.run([sys.executable, "-c", "import importlib.util,sys;s=importlib.util.spec_from_file_location('w',sys.argv[1]);w=importlib.util.module_from_spec(s);s.loader.exec_module(w);w.ROUTES['gone.md']=[];sys.exit(w.main(['--all','x']))", TOOL], capture_output=True, text=True)
 check("the script exits 2 with a message on a missing topic file", r.returncode == 2 and "gone.md" in r.stderr, (r.returncode, r.stderr))

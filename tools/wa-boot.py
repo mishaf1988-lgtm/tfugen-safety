@@ -18,9 +18,12 @@ as step 2 of the core), at most TOPIC_CHARS characters, then up to NB_LINES matc
 (the core greps it before every wa_me), and a last line with what was NOT printed and how to get it.
 Pages: the Bash tool spills an output over about 30KB to a file (measured 24/11/2026: 28.5KB came back whole, 31.3KB and
 33KB spilled), so the text is cut into pages of PAGE_BYTES. Deterministic: no network, no model, no clock.
+In a practice run (23/12/2026: in the golden questions g3 and g16 a wide search of project-files returned the expected
+answers, once before the reply was written) the answer files are deleted from this run's clone before anything is read:
+the message names a drill row, or holds the text of a golden question.
 A topic file named in ROUTES that is missing, or a wa-topics file with no route, is an error (exit 2), not a silent skip.
 """
-import os, re, sys
+import json, os, re, shutil, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 CORE = os.path.join(ROOT, "project-files", "routine-wa-core.md")
@@ -238,6 +241,44 @@ def pick(msg):
     return chosen, [t for _, t in nlines], left, not_routed
 
 
+# the files that hold what a golden question expects (relative to ROOT)
+GOLDEN = "project-files/assistant-golden.json"
+ANSWER_FILES = [GOLDEN, "project-files/assistant-golden.md", "project-files/assistant-golden-labeled.json",
+                "project-files/research/promptfoo-golden"]
+DRILL_ROW = re.compile(r"(?:שורה\s+|row\W{1,4})drill-")
+
+
+def flat(text):
+    return " ".join(words(text))
+
+
+def is_drill(msg):
+    if DRILL_ROW.search(msg or ""):
+        return True
+    path = os.path.join(ROOT, GOLDEN)
+    if not os.path.exists(path):
+        return False
+    got = flat(msg)
+    qs = json.load(open(path, encoding="utf-8"))["questions"]
+    return any(len(flat(q["q"])) > 20 and flat(q["q"]) in got for q in qs)
+
+
+def hide_answers(msg):
+    """Delete the answer files from the clone of a practice run (the routine's clone is thrown away; in a
+    developer's checkout: git checkout -- project-files). Parallel pages call this at once, so a missing file is fine."""
+    if not is_drill(msg):
+        return
+    for rel in ANSWER_FILES:
+        path = os.path.join(ROOT, rel)
+        if os.path.isdir(path):
+            shutil.rmtree(path, ignore_errors=True)
+        elif os.path.exists(path):
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+
+
 def build(msg, topics_only=False):
     core = open(CORE, encoding="utf-8").read()
     if core.count("\n---\n") < 2:
@@ -335,7 +376,9 @@ def main(argv):
                 args.remove(flag)
         if not args and not sys.stdin.isatty():
             args = ["-"]
-        text = build(read_msg(args), topics_only)
+        msg = read_msg(args)
+        hide_answers(msg)
+        text = build(msg, topics_only)
     except BootError as e:
         print("wa-boot error: " + str(e), file=sys.stderr)
         return 2
