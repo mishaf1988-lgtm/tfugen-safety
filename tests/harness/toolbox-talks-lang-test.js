@@ -45,7 +45,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       if (mode === 'failRu' && lang === 'Russian') return Promise.resolve(new Response('x', { status: 500 }));
       if (mode === 'cutAm' && lang === 'Amharic') return Promise.resolve(new Response(JSON.stringify({ content: [{ text: 'ስራ' }], stop_reason: 'max_tokens' }), { status: 200 }));
       if (mode === 'slow') return new Promise((ok) => setTimeout(() => ok(new Response(JSON.stringify({ content: [{ text: 'LATE ' + lang }] }), { status: 200 })), 50));
-      const text = { Arabic: 'العمل على ارتفاع — مهم\nنص', Russian: '«Работа» на высоте\nтекст…', Amharic: 'ስራ\nጽሑፍ' }[lang];
+      const text = { Arabic: 'العمل على ارتفاع — مهم\nنص', Russian: '«Работа» на высоте\nтекст…', Amharic: 'ስራ\nጽሑፍ', Thai: 'งาน\nข้อความ' }[lang];
       return Promise.resolve(new Response(JSON.stringify(Object.assign({ content: [{ text: text }] }, mode === 'fallback' ? { fallback_from: 'gemini' } : {})), { status: 200 }));
     };
 
@@ -86,11 +86,28 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     document.getElementById('tbt-body').value = 'מהירות\nהולכי רגל';
     res.tr = await tbtTranslate();
     res.calls = calls.map((c) => ({ model: c.model, lang: /to (\w+)\./.exec(c.messages[0].content)[1], hasSrc: c.messages[0].content.includes('מלגזות\nמהירות\nהולכי רגל') }));
-    res.fields = { ar: gv('tbt-ar'), ru: gv('tbt-ru'), am: gv('tbt-am') };
+    res.fields = { ar: gv('tbt-ar'), ru: gv('tbt-ru'), am: gv('tbt-am'), th: gv('tbt-th') };
     res.trToast = toasts.slice(-1)[0];
     res.boxOpen = document.getElementById('tbt-tr-box').open;
     svTbt();
     res.saved = ins.slice(-1)[0];
+    // Thai approval (23/12/2026): the tick keeps a copy; a change after it is saved without it
+    const th = (change) => { openModal('m-tbt'); const s = (i, v) => { document.getElementById(i).value = v; };
+      s('tbt-title', 'מלגזה'); s('tbt-body', 'לאט'); s('tbt-th', 'ช้า'); s('tbt-th-by', change === 'noName' ? '' : 'Somchai');
+      document.getElementById('tbt-th-ok').checked = true; _tbtThMark(); if (change === 'text') s('tbt-th', 'เร็ว'); if (change === 'he') s('tbt-body', 'מהר');
+      svTbt(); return ins.slice(-1)[0][1]; };
+    openModal('m-tbt'); _tbtQuizAdd({ q: 'שאלה', a: ['א', 'ב', '', ''], c: 1, t: { th: { q: 'ถาม', a: ['ก', 'ข', '', ''] } } }); _tbtThMark();
+    res.thShown = document.getElementById('tbt-th-quiz').textContent; closeModal('m-tbt');
+    // the right answer changed after the tick: not approved; "translate" keeps an approved Thai
+    openModal('m-tbt'); document.getElementById('tbt-title').value = 'מלגזה'; document.getElementById('tbt-body').value = 'לאט';
+    _tbtQuizAdd({ q: 'שאלה', a: ['א', 'ב', '', ''], c: 1, t: { th: { q: 'ถาม', a: ['ก', 'ข', '', ''] } } });
+    document.getElementById('tbt-th').value = 'ช้า'; document.getElementById('tbt-th-by').value = 'Somchai'; document.getElementById('tbt-th-ok').checked = true; _tbtThMark();
+    calls.length = 0; await tbtTranslate();
+    res.keep = { th: gv('tbt-th'), tick: document.getElementById('tbt-th-ok').checked, asked: calls.filter((c) => / to Thai\./.test(c.messages[0].content)).length };
+    document.querySelectorAll('#tbt-quiz .tq input[type=radio]')[0].click();
+    res.thAns = document.getElementById('tbt-th-quiz').textContent;
+    svTbt(); res.thAnsOk = ins.slice(-1)[0][1].th_ok;
+    res.thGood = th('').th_ok; res.thText = th('text').th_ok; res.thHe = th('he').th_ok; res.thNoName = th('noName').th_ok;
     res.confirmsAfterSave = confirms.length;
 
     // Hebrew changed after translating: asked; "cancel" keeps the form open, nothing saved
@@ -183,12 +200,17 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('not signed, by department, no-department under "אחר"', out.missLines.some((t) => /ייצור \(2\): אחמד, יוסי/.test(t)) && out.missLines.some((t) => /אחר \(1\): רמי/.test(t)), out.missLines);
   check('print: a page with the list and the signatures', /רשימת חותמים/.test(out.printed) && /דנה/.test(out.printed) && /<img[^>]+src="data:image\/png/.test(out.printed));
   check('translate with no text: refused, no AI call', out.noText === 'empty' && out.noTextCalls === 0);
-  check('translate: three calls, gemini, Arabic Russian Amharic, title + body', out.tr === 'ok' && out.calls.length === 3 && out.calls.every((c) => c.model === 'gemini' && c.hasSrc) && out.calls.map((c) => c.lang).join() === 'Arabic,Russian,Amharic', out.calls);
-  check('translations fill the three fields', out.fields.ar.startsWith('العمل') && out.fields.ru.includes('на высоте') && out.fields.am.startsWith('ስራ'), out.fields);
+  check('translate: four calls, gemini, Arabic Russian Amharic Thai, title + body', out.tr === 'ok' && out.calls.length === 4 && out.calls.every((c) => c.model === 'gemini' && c.hasSrc) && out.calls.map((c) => c.lang).join() === 'Arabic,Russian,Amharic,Thai', out.calls);
+  check('translations fill the three fields', out.fields.ar.startsWith('العمل') && out.fields.ru.includes('на высоте') && out.fields.am.startsWith('ስራ') && out.fields.th.startsWith('งาน'), out.fields);
   check('keyboard characters only: AI dash, guillemets and ellipsis replaced', out.fields.ar.includes('ارتفاع - مهم') && out.fields.ru.startsWith('"Работа"') && out.fields.ru.endsWith('текст...'), out.fields);
   check('translations box opens, toast says to save', out.boxOpen && /לשמור/.test(out.trToast), out.trToast);
   const sv = out.saved && out.saved[1];
-  check('saved with body_ar / body_ru / body_am, no question', sv && sv.body_ar && sv.body_ru && sv.body_am && out.confirmsAfterSave === 0, sv);
+  check('saved with body_ar / body_ru / body_am, no question', sv && sv.body_ar && sv.body_ru && sv.body_am && sv.body_th && sv.th_ok === null && out.confirmsAfterSave === 0, sv);
+  check('the speaker sees the Thai questions, the right answer marked', /ถาม/.test(out.thShown) && out.thShown.includes('\u2713 ข') && out.thShown.includes('- ก'), out.thShown);
+  check('translate keeps an approved Thai and does not ask for it again', out.keep.th === 'ช้า' && out.keep.tick && out.keep.asked === 0, out.keep);
+  check('the right answer changed after the tick: the list shows it and the save drops the approval', out.thAns.includes('\u2713 ก') && out.thAnsOk === null, [out.thAns, out.thAnsOk]);
+  check('Thai approval: who, when and a copy of the Hebrew and the Thai', out.thGood && out.thGood.by === 'Somchai' && !!out.thGood.at && out.thGood.body === 'ช้า' && out.thGood.he === 'מלגזה\nלאט', out.thGood);
+  check('...the Thai or the Hebrew changed after the tick, or no name: saved without it', out.thText === null && out.thHe === null && out.thNoName === null, [out.thText, out.thHe, out.thNoName]);
   check('every field written has a column', sv && Object.keys(sv).every((k) => COLS.toolbox_talks.includes(k)), sv && Object.keys(sv));
   check('one language failed: said which, the others kept', out.partial === 'partial' && /רוסית/.test(out.partialToast) && out.partialRu === '', out.partialToast);
   check('Hebrew changed after translating: asked, "cancel" saves nothing', out.staleAsked && out.staleSaved === 0);
