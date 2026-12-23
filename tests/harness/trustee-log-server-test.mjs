@@ -62,6 +62,7 @@ function world(o) {
     if (u.startsWith('https://login.microsoftonline.com/')) {
       const p = new URLSearchParams(body);
       w.tokenReq = Object.fromEntries(p.entries());
+      if (o.denyScope && o.denyScope.test(w.tokenReq.scope || '')) return json({ error: 'invalid_grant', error_description: 'AADSTS65001' }, 400);
       if (o.tokenFail) return json({ error: 'invalid_grant', error_description: 'AADSTS70000: refresh token expired' }, 400);
       return json({ access_token: 'at-new', refresh_token: 'rt2', expires_in: 3600, scope: 'Files.ReadWrite' });
     }
@@ -231,6 +232,15 @@ console.log('\n6. alert mail through Outlook (Mail.Send)');
   world();
   const res = await msAuth({ request: new Request('https://tapugan-safety.pages.dev/api/ms-auth', { method: 'POST', headers: { Authorization: 'Bearer adm', 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'start' }) }), env: ENV });
   const j = await res.json();
+  // Mail.ReadBasic (23/12/2026): only when asked for, on top of what is already granted
+  { world({ tokens: [{ user_email: 'sviva@tapugan.co.il', refresh_token: 'rt1', access_token: 'a', expires_at: new Date(Date.now() + 3e6).toISOString(), scope: 'Files.ReadWrite Mail.Send User.Read' }] });
+    const rb = await msAuth({ request: new Request('https://tapugan-safety.pages.dev/api/ms-auth', { method: 'POST', headers: { Authorization: 'Bearer adm', 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'start', mailBasic: true }) }), env: ENV });
+    const sc = new URL((await rb.json()).url).searchParams.get('scope').split(' ');
+    check('mailBasic: Mail.ReadBasic with everything already granted, nothing twice', sc.includes('Mail.ReadBasic') && sc.includes('Mail.Send') && sc.includes('offline_access') && !sc.includes('Mail.Read') && new Set(sc).size === sc.length, sc);
+    check('...and an ordinary sign-in never asks for it', !/ReadBasic/.test(new URL(j.url).searchParams.get('scope'))); }
+  { const x = world({ denyScope: /ReadBasic/, tokens: [{ user_email: 'sviva@tapugan.co.il', refresh_token: 'rt1', access_token: null, expires_at: null, scope: 'Files.ReadWrite Mail.ReadBasic Mail.Send User.Read' }] });
+    await runLog(ENV, true);
+    check('a withdrawn Mail.ReadBasic does not take OneDrive down: refreshed without it', x.puts.length > 0 && /Mail\.Send/.test(x.tokenReq.scope) && !/ReadBasic/.test(x.tokenReq.scope), [x.puts.length, x.tokenReq.scope]); }
   check('a new sign-in asks for Mail.Send', /Mail\.Send/.test(new URL(j.url).searchParams.get('scope')), j.url);
   const nreq = (b) => new Request('https://tapugan-safety.pages.dev/api/trustee-notify', { method: 'POST', headers: { Authorization: 'Bearer mgr', 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
   const tokM = [{ user_email: 'sviva@tapugan.co.il', refresh_token: 'rt1', access_token: 'at-live', expires_at: new Date(Date.now() + 3e6).toISOString(), scope: 'Files.ReadWrite Mail.Send User.Read' }];
