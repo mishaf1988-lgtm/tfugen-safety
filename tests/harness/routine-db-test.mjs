@@ -3916,6 +3916,17 @@ const callIn = async (body) => {
       'פותחים רק כשהגלאי מראה 0 ppm, נוהל 26.04', 'עלול ליפול ליותר מ-2 מטר (תקנה 1)',
       'אמוניה: עד 12.71 טון לפי ההיתר', 'לפי התקנות בדיקה אחת ל-26 חודשים'].every((t) => g(t) !== null));
     check('send gate: 12,71 in the quote matches 12.71 in the answer', g('אמוניה: עד 12.71 טון', { source: 'היתר רעלים נספח א', quote: 'אמוניה כמות מרבית 12,71 טון' }) === null);
+    // 23/12/2026 (dev-20261223044713-04ij): the real answer of 22/12 09:24, a frequency in words under the Safety Ordinance
+    const CRANE = 'בודק מוסמך בודק אותם אחת לשישה חודשים (פקודת הבטיחות בעבודה, סעיף 75)';
+    check('send gate (23/12/2026): "once every six months" in words under the Safety Ordinance = stopped, 6 named', /\(6\)/.test(g(CRANE) || ''), g(CRANE));
+    check('send gate: a source sentence with the number in words or digits passes, another number stops', g(CRANE, { source: 'פקודת הבטיחות סעיף 75', quote: 'ייבדק בדיקה יסודית לפחות אחת לששה חודשים' }) === null && g(CRANE, { source: 'פקודת הבטיחות סעיף 75', quote: 'ייבדק בדיקה יסודית אחת ל-6 חודשים' }) === null && /: 6 is in/.test(g(CRANE, { source: 'פקודת הבטיחות סעיף 81', quote: 'ייבדק בדיקה יסודית אחת ל-14 חודשים' }) || ''));
+    check('send gate: once a year, every three months, every half year, every two years, fourteen months in words are gated', [
+      'לפי התקנות בדיקה אחת לשנה', 'לפי התקנות בודקים כל שלושה חודשים', 'לפי התקנות פעם בחצי שנה', 'לפי התקנות כל שנתיים', 'לפי התקנות אחת לארבעה עשר חודשים'].every((t) => g(t) !== null));
+    check('send gate: "once a week you get an update" (no sensitive word) passes, and "every year we" under a regulation is not a figure', g('אחת לשבוע נשלח לך עדכון') === null && g('לפי התקנות כל שנה מתעדכנת הרשימה') === null);
+    // pairs (lesson 388): real lines from the factory's documents and messages, under a sensitive word
+    check('send gate pairs: three real frequencies in words are gated', [
+      'תקנה 11: הדרכה בקבלה לעבודה ואחת לשנה, ותרגול כיבוי וחירום', 'אמוניה: תרגול עם רישום העובדים והמועדים אחת לחצי שנה', CRANE].every((t) => g(t) !== null));
+    check('send gate pairs: three lines with no frequency pass', ['לפי התקנות נשלח לך עדכון השבוע', 'אמוניה: שני עובדים מהמשמרת עברו הדרכה', 'לפי התקנות שנה שעברה לא נמצא רישום'].every((t) => g(t) === null));
     check('send gate: the log keeps source and quote (cut), nothing else, and null for no second', JSON.stringify(secondLog({ source: 'a', quote: 'q'.repeat(900), x: 1 })) === JSON.stringify({ source: 'a', quote: 'q'.repeat(500) }) && secondLog(null) === null && secondLog({}) === null);
     const t0 = Date.parse('2026-11-11T08:00:00Z');
     const v1 = secondValve(null, t0), v2 = secondValve(JSON.stringify(v1.state), t0 + 60000), v3 = secondValve(v2.state, t0 + 120000);
