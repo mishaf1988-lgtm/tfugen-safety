@@ -416,6 +416,17 @@ export async function ctrMorning(env, now) {
 // and the approval's end (until) and the register stay: removing a date can only make the first document end later, and
 // a longer approval is ctr_extend or a new approval by Michael (security review 22/12/2026). Every call is kept in bad_log. The status
 // stays: revoking the approval is Michael's (ctr_revoke). Nothing is deleted, no file is touched.
+// the document that ends first: the slots' dates and the earliest worker height certificate (w_e, kept at the send; an
+// older request has it only as first_e / first_doc)
+const HGT_DOC = '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4 \u05e9\u05dc ';
+function firstOf(e, docE) {
+  let best = null;
+  for (const k of Object.keys(docE)) if (YMD_RE.test(String(docE[k])) && (!best || docE[k] < best.e)) best = { e: docE[k], label: CTR_DOC_L[k] || k };
+  const old = e.w_e === undefined && String(e.first_doc || '').indexOf(HGT_DOC) === 0;
+  const w = old ? e.first_e : e.w_e;
+  if (YMD_RE.test(String(w || '')) && (!best || w < best.e)) best = { e: w, label: old ? e.first_doc : e.w_doc };
+  return best;
+}
 export function ctrDocBadCheck(e, docs, nowMs) {
   if (!e) return { error: 'no such request' };
   if (e.status === 'closed') return { error: 'the request is closed' };
@@ -426,8 +437,7 @@ export function ctrDocBadCheck(e, docs, nowMs) {
   if (unknown.length) return { error: 'docs: unknown ' + unknown.join(', ') + '; known: ' + Object.keys(CTR_DOC_L).filter((k) => k !== 'oth').join(', ') };
   const docE = {};
   for (const k of Object.keys(e.doc_e || {})) if (ks.indexOf(k) < 0) docE[k] = e.doc_e[k];
-  let best = null;
-  for (const k of Object.keys(docE)) if (YMD_RE.test(String(docE[k])) && (!best || docE[k] < best.e)) best = { e: docE[k], label: CTR_DOC_L[k] || k };
+  const best = firstOf(e, docE);
   const was = Array.isArray(e.bad_docs) ? e.bad_docs.filter(known) : [];
   const patch = { doc_e: docE, bad_docs: Array.from(new Set(was.concat(ks))), first_e: best ? best.e : null, first_doc: best ? best.label : null, ins_e: YMD_RE.test(String(docE.ins || '')) ? docE.ins : null };
   return { patch };
@@ -477,8 +487,7 @@ export function ctrWorksDropCheck(e, works) {
   const gone = Array.from(was).filter((d) => !need.has(d) && d !== 'ins' && d !== 'oth');
   const docE = {};
   for (const k of Object.keys(e.doc_e || {})) if (gone.indexOf(k) < 0) docE[k] = e.doc_e[k];
-  let best = null;
-  for (const k of Object.keys(docE)) if (YMD_RE.test(String(docE[k])) && (!best || docE[k] < best.e)) best = { e: docE[k], label: CTR_DOC_L[k] || k };
+  const best = firstOf(e, docE);
   const bad = (Array.isArray(e.bad_docs) ? e.bad_docs : []).filter((k) => gone.indexOf(k) < 0);
   const patch = { works: left, doc_e: docE, bad_docs: bad, first_e: best ? best.e : null, first_doc: best ? best.label : null, ins_e: YMD_RE.test(String(docE.ins || '')) ? docE.ins : null };
   return { patch, dropped: ks, gone };
@@ -532,7 +541,8 @@ export function ctrDocOkCheck(e, docs, de, today) {
   if (!realDay(de)) return { error: 'e (YYYY-MM-DD) required: the valid-until date read in the file' };
   if (de < today) return { error: 'e in the past: an expired document is not accepted' };
   if (de > addDays(today, 3653)) return { error: 'e too far' };
-  const logs = Array.isArray(e.bad_log) ? e.bad_log : [];
+  // only the marks of this send (e.at): a corrected file is not held to the date of an earlier round
+  const logs = (Array.isArray(e.bad_log) ? e.bad_log : []).filter((w) => !e.at || !(w && w.at < e.at));
   for (const k of ks) {
     let was = null;
     for (let i = logs.length - 1; i >= 0 && was === null; i--) { const w = logs[i] && logs[i].was_e; if (w && typeof w === 'object' && Object.prototype.hasOwnProperty.call(w, k) && YMD_RE.test(String(w[k]))) was = String(w[k]); }
@@ -540,8 +550,7 @@ export function ctrDocOkCheck(e, docs, de, today) {
   }
   const docE = Object.assign({}, e.doc_e || {});
   for (const k of ks) docE[k] = de;
-  let best = null;
-  for (const k of Object.keys(docE)) if (YMD_RE.test(String(docE[k])) && (!best || docE[k] < best.e)) best = { e: docE[k], label: CTR_DOC_L[k] || k };
+  const best = firstOf(e, docE);
   const patch = { doc_e: docE, bad_docs: bad.filter((k) => ks.indexOf(k) < 0), first_e: best ? best.e : null, first_doc: best ? best.label : null, ins_e: YMD_RE.test(String(docE.ins || '')) ? docE.ins : null };
   return { patch, docs: ks, e: de };
 }
@@ -597,6 +606,8 @@ export function ctrExtendCheck(e, de, te, today) {
   if (YMD_RE.test(String(e.de || '')) && de < e.de) return { error: 'de must not be before the asked end ' + e.de };
   if (end && de <= end) return { error: 'de must be after the current end ' + end };
   if (YMD_RE.test(String(e.ds || '')) && de > addDays(e.ds, 366)) return { error: 'de too far' };
+  // 23/12/2026: a marked slot lost its date, so first_e below no longer counts it
+  if (Array.isArray(e.bad_docs) && e.bad_docs.length) return { error: 'documents marked as not matching (' + e.bad_docs.join(', ') + '): ctr_doc_ok first' };
   const f = String(e.first_e || '');
   if (YMD_RE.test(f) && de > f) return { error: 'past the document that ends first (' + one(e.first_doc, 60) + ', ' + f + ')' };
   return { de, te: te ? String(te) : null };

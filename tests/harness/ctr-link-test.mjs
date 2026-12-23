@@ -382,6 +382,22 @@ const good = { company: 'בונים בע"מ', cnum: '512345678', contact: 'דנ�
   check('the request is marked filled, with the files, folder, mail, form and reads (no worker ID in state)', st.status === 'filled' && st.files === 6 && st.folder === folder && st.mail === 'sent' && st.workers === 2 && st.reads === 2 && /146\.03/.test(decodeURIComponent(st.form || '')) && !st.form_err && JSON.stringify(st).indexOf('012345678') < 0 && JSON.stringify(st).indexOf('023456789') < 0, stD);
   const again = await post(good, { ins: [['a.pdf', PDF()]], wf_0: [['b.pdf', PDF()]], wf_1: [['b2.pdf', PDF()]], plat: [['c.pdf', PDF()]], frkl: [['d.pdf', PDF()]] });
   check('sent once: a second send saves nothing more', again.status === 200 && db.puts.length === 9 + 1 /* summary html source */ && db.mails.length === 1, db.puts.length);
+  // 23/12/2026 (retro, security review): with no height work a hand-made POST's worker date ends nothing
+  { const keep = db.state[CTR_STATE].value, n = db.puts.length, m = db.mails.length;
+    const l = stateList(keep); Object.assign(l[0], { status: 'sent', at: null, files: null });
+    db.state[CTR_STATE].value = JSON.stringify(l);
+    const r3 = await post(Object.assign({}, good, { works: ['frk'], wg: ['1', '', ''], wd: ['!', '', ''] }), { ins: [['a.pdf', PDF()]], frkl: [['d.pdf', PDF()]], plat: [['c.pdf', PDF()]] });
+    const e3 = stateList(db.state[CTR_STATE].value)[0];
+    check('no height work: a worker date is not kept and ends nothing', r3.status === 200 && !e3.w_e && /^\d{4}-\d{2}-\d{2}$/.test(e3.first_e), [r3.status, e3.w_e, e3.first_e, r3.html.slice(0, 200)]);
+    db.state[CTR_STATE].value = keep; db.puts.length = n; db.mails.length = m; }
+  // 23/12/2026 (retro): the marks of the returned round do not follow the contractor into the corrected send
+  { const keep = db.state[CTR_STATE].value, n = db.puts.length, m = db.mails.length;
+    const l = stateList(keep); Object.assign(l[0], { status: 'sent', at: null, files: null, bad_docs: ['ins'], doc_chk: { ins: { m: 'no' } } });
+    db.state[CTR_STATE].value = JSON.stringify(l);
+    const r2 = await post(good, { ins: [['a.pdf', PDF()]], wf_0: [['b.pdf', PDF()]], wf_1: [['b2.pdf', PDF()]], plat: [['c.pdf', PDF()]], frkl: [['d.pdf', PDF()]] });
+    const e2 = stateList(db.state[CTR_STATE].value)[0];
+    check('a corrected send clears the marks of the returned round', r2.status === 200 && e2.status === 'filled' && !(e2.bad_docs || []).length && !e2.doc_chk, [r2.status, e2.bad_docs, e2.doc_chk]);
+    db.state[CTR_STATE].value = keep; db.puts.length = n; db.mails.length = m; }
   // a cut send (security review 16/11/2026): filled, no files, claimed long ago = open again, and a send goes through
   const keepState = db.state[CTR_STATE];
   const cut = stateList(keepState.value).map((x) => (x.id === rid ? { ...x, files: undefined, at: new Date(Date.now() - CTR_STUCK_MS - 60000).toISOString() } : x));

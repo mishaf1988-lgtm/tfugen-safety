@@ -145,7 +145,7 @@ def doc_facts(doc, ops):
 
 
 def short(name):
-    n = re.split(r"[:(]", name)[0].strip()
+    n = re.split(r"\(|:(?!\d)", name)[0].strip()
     return (n[:44] + "...") if len(n) > 47 else n
 
 
