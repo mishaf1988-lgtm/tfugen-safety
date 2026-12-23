@@ -2,13 +2,14 @@
 // two workers signed one after the other on one phone, and two mails "form 08.01" came at 12:41 and 12:42).
 // After a signature the form is filed at once and a note is left in server_state; the five-minute watch
 // (wa-morning -> talk.js digital0801MailStep) mails it once nobody signed for F0801_MAIL_QUIET_MS.
-import { onRequest, makeTalkToken, fileDigital0801, file0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, f0801SettleValue, f0801QueueWrite, f0801MidWay, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
+import { onRequest, makeTalkToken, fileDigital0801, file0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, f0801SettleValue, f0801QueueWrite, f0801MidWay, talkSignedText, f0801Told, talkCloseFile, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
+import { talkCloseAskWhy } from './_build/routine-db.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
 const URL0 = 'https://tapugan-safety.pages.dev/api/talk';
-const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', TRUSTEE_NOTIFY_SECRET: 'nsec', GEMINI_API_KEY: 'g' };
+const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', TRUSTEE_NOTIFY_SECRET: 'nsec', GEMINI_API_KEY: 'g', META_PHONE_NUMBER_ID: '1', META_ACCESS_TOKEN: 'm', WEEKEND_QUIET: 'off' };
 const VID = SB + '/storage/v1/object/public/incidents-photos/talkvid-1.mp4';
 // 24/12/2026: the ten-minute mail stays only for a field training; annual and quality mail at the close (the last section).
 const T = { id: 'a1', d: '2026-12-01', title: 'נהיגה בטוחה במלגזה', body: 'x', s: 'פורסמה', trainer: 'מיכאל', trainer_qual: 'ממונה', trainer_signed_at: '2026-12-01T07:00:00Z', dur: '30', subjects: 'מלגזה', kind: 'field', dept: 'חשמל', video_url: VID };
@@ -16,6 +17,7 @@ const w = { talk: T, reads: [], st: new Map(), puts: [], mails: [], gets: [], ma
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
 globalThis.fetch = async (url, init) => {
   const u = String(url), m = (init && init.method) || 'GET';
+  if (u.startsWith(SB + '/rest/v1/toolbox_talks') && m === 'PATCH') { Object.assign(w.talk, JSON.parse(init.body)); return json([w.talk]); }
   if (u.startsWith(SB + '/rest/v1/toolbox_talks')) return json(w.talk ? [w.talk] : []);
   if (u.startsWith(SB + '/rest/v1/emp')) return m === 'PATCH' ? new Response(null, { status: 204 }) : json([{ id: 'e1', n: 'אחמד כהן', dep: 'ייצור', eid: '7777777' }]);
   if (u.startsWith(SB + '/rest/v1/toolbox_reads')) {
@@ -41,6 +43,9 @@ globalThis.fetch = async (url, init) => {
     if (m === 'GET' && /:\/content/.test(u)) { w.gets.push(decodeURIComponent(u)); return new Response(new Uint8Array([1, 2, 3]), { status: 200 }); }
     return json({ error: 'no' }, 404);
   }
+  if (u.includes('notification_prefs')) return json(w.wa ? [{ prefs: { trustee_hazard: { whatsapp_to: '972500000000' } } }] : []);
+  if (u.startsWith(SB + '/rest/v1/notifications_log')) return m === 'GET' ? json([]) : json([], 201);
+  if (u.includes('graph.facebook.com') && w.wa) { if (w.waFail) return json({ error: { message: 'down' } }, 500); w.wa.push(JSON.parse(init.body).text ? JSON.parse(init.body).text.body : init.body); return json({ messages: [{ id: 'wamid.1' }] }); }
   if (u.includes('graph.facebook.com') || u.includes('notification_prefs')) return json([]);
   return json({ error: 'unexpected ' + u }, 599);
 };
@@ -67,14 +72,31 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
     w.talk = { ...T, kind, dept: null }; w.st.clear(); w.reads = []; w.mails = []; w.puts = [];
     const s1 = await post(); const s2 = await post();
     check(kind + ': two signatures saved, the form filed each time', s1.status === 200 && s2.status === 200 && w.puts.filter((p) => /08\.01\.(pdf|html)/.test(p)).length >= 2, w.puts);
-    age(F0801_MAIL_QUIET_MS + 60000);
-    check(kind + ': no note, no mail, also after the quiet time', !w.st.has('talk_0801_mail_a1') && (await digital0801MailStep(ENV)) === null && w.mails.length === 0, w.mails.length);
-    w.st.set('talk_0801_mail_a1', { value: JSON.stringify({ id: 'a1', folder: 'f', name: 'n.pdf', n: 2 }), at: new Date(Date.now() - F0801_MAIL_QUIET_MS - 60000).toISOString() });
-    const old = await digital0801MailStep(ENV);
-    check(kind + ': a note from before the change is passed over, no mail', old && old.skip === 'at close' && w.mails.length === 0 && /"sent"/.test(w.st.get('talk_0801_mail_a1').value), old);
+    check(kind + ': the note waits, inside the quiet time nothing goes', w.st.has('talk_0801_mail_a1') && (await digital0801MailStep(ENV)) === null);
+    age(F0801_MAIL_QUIET_MS + 60000); w.wa = []; w.st.set('wa_owner_in_at', { value: new Date().toISOString(), at: new Date().toISOString() });
+    const wa1 = await digital0801MailStep(ENV);
+    check(kind + ': ten quiet minutes: one WhatsApp with both names and the total, no mail', wa1 && wa1.told && w.mails.length === 0 && w.wa.length === 1 && /סיימו עכשיו: עובד 0, עובד 1/.test(w.wa[0]) && /סך הכול עברו: 2/.test(w.wa[0]), [wa1, w.wa]);
+    check(kind + ': the next tick: nothing more', (await digital0801MailStep(ENV)) === null && w.wa.length === 1);
+    await new Promise((r) => setTimeout(r, 5)); await post(); age(F0801_MAIL_QUIET_MS + 60000); await digital0801MailStep(ENV);
+    check(kind + ': a third worker: only the new name, total 3', w.wa.length === 2 && /סיימו עכשיו: עובד 2\n/.test(w.wa[1]) && /עברו: 3/.test(w.wa[1]), w.wa);
+    await new Promise((r) => setTimeout(r, 5)); await post(); age(F0801_MAIL_QUIET_MS + 60000); w.waFail = true; const wf = await digital0801MailStep(ENV); w.waFail = false;
+    age(F0801_MAIL_QUIET_MS + 60000); await digital0801MailStep(ENV);
+    check(kind + ': a failed WhatsApp is sent at the next try, with that name', wf && wf.told === false && w.wa.length === 3 && /עובד 3\n/.test(w.wa[2]), [wf, w.wa]);
     const now1 = await fileDigital0801(ENV, 'a1');
-    check(kind + ': on request: one mail with everyone (2)', now1.mailed && w.mails.length === 1 && /: 2</.test(w.mails[0].message.body.content), now1);
+    check(kind + ': on request: one mail with everyone (4)', now1.mailed && w.mails.length === 1 && /: 4</.test(w.mails[0].message.body.content), now1);
   }
+  for (const mode of ['ok', 'mail fails, then again']) {
+    w.talk = { ...T, kind: 'annual', dept: null, closed_at: null, form_at: null }; w.st.clear(); w.reads = []; w.mails = []; await post(); await post();
+    w.mailFail = mode !== 'ok'; let c = await talkCloseFile(ENV, 'a1'); w.mailFail = false;
+    if (mode !== 'ok') { check('close, the mail fails: closed, said so, form_at empty', c.closed_at && c.mailed === false && c.retry && w.talk.closed_at && !w.talk.form_at, c); c = await talkCloseFile(ENV, 'a1'); }
+    check('close (' + mode + '): closed, one mail with everyone, form_at written', c.mailed && c.n === 2 && w.talk.closed_at && w.talk.first_closed_at && w.talk.form_at && w.mails.length === 1, [c, w.mails.length]);
+    check('close again: already, no second mail', (await talkCloseFile(ENV, 'a1')).already === true && w.mails.length === 1);
+  }
+  w.talk = { ...T }; check('a field training is not closed this way', !!(await talkCloseFile(ENV, 'a1')).error && !w.talk.closed_at);
+  { const t = 'נהיגה בטוחה במלגזה: הכללים והחוק - הדרכה שנתית לשנת 2027', o = ['עבודה בגובה'], m = (...x) => x.map((text) => ({ text }));
+    check('his words that close (4)', [talkCloseAskWhy(m('תסגור את הדרכת המלגזה'), t, o), talkCloseAskWhy(m('סגור הדרכה'), t, []), talkCloseAskWhy(m('מלגזה', 'לסגור את ההדרכה'), t, o), talkCloseAskWhy(m('כן', 'סגור את המלגזה'), t, o)].every((x) => x === null));
+    check('and that do not (6)', [talkCloseAskWhy([], t, []), talkCloseAskWhy(m('מה עם המלגזה'), t, []), talkCloseAskWhy(m('אל תסגור את המלגזה'), t, []), talkCloseAskWhy(m('לא, חכה', 'סגור את המלגזה'), t, []), talkCloseAskWhy(m('סגור את ההדרכה'), t, o), talkCloseAskWhy([{ text: 'סגור את המלגזה', forwarded: 'true' }], t, [])].every((x) => typeof x === 'string')); }
+  check('text: 20 names are cut to 15 and "more 5"; a broken told note tells everyone', /ועוד 5/.test(talkSignedText({ title: 'x' }, Array.from({ length: 20 }, (_, i) => ({ emp_name: 'א' + i, read_at: '2026-12-24T08:00:00Z' })), null)) && Object.keys(f0801Told('{')).length === 0);
   { const V = { ...T, kind: 'annual' }, src = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
     check('a form produced while the training is open does not stop the "still open" warning; closed, field or no video: as before', f0801MidWay(V) === true && !f0801MidWay({ ...V, closed_at: 'x' }) && !f0801MidWay({ ...V, kind: 'field' }) && !f0801MidWay({ ...V, video_url: null }));
     check('the one mail failed: an alert is worded', /08\.01/.test(digital0801AlertText(V, { url: 'https://x', mailed: false, mailErr: 'outlook 503' }) || ''));

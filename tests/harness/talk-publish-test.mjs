@@ -48,6 +48,7 @@ globalThis.fetch = async (url, opt = {}) => {
     }
     if (/select=trainer,trainer_qual,dur,kind,ts/.test(u)) return new Response(JSON.stringify(prev), { status: 200 });
     if (/select=id(?:,title)?&s=eq\./.test(u)) return new Response(JSON.stringify(talks.filter((x) => x.s === TALK_DRAFT && ['annual', 'quality'].includes(x.kind) && !x.trainer_signed_at && !x.closed_at).map((x) => ({ id: x.id, title: x.title }))), { status: 200 });
+    if (/&or=\(closed_at\.is\.null,id\.eq\./.test(u)) return new Response(JSON.stringify(talks.filter((x) => x.s === TALK_PUB)), { status: 200 }); // talk_close
     const dq = (m) => (m ? decodeURIComponent(m[1]) : undefined);
     const id = dq(/[?&]id=eq\.([^&]*)/.exec(url)), title = dq(/title=eq\.([^&]*)/.exec(url)); // parsed before decoding, as PostgREST does
     return new Response(JSON.stringify(talks.filter((x) => (id !== undefined ? x.id === id : x.title === title))), { status: 200 });
@@ -394,6 +395,18 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
     check('a question of 22:00 still holds at 07:00', TALK_PUB_ASK_MS >= 9 * 3600e3 && TALK_PUB_ASK_MS <= 12 * 3600e3);
     check('the same draft, asked 5 minutes ago: waiting', talkPubWaiting(v(5), row.id, fp, now) === true);
     check('31 minutes ago, another training, a changed draft, no question, broken: asked', [talkPubWaiting(v(31), row.id, fp, now), talkPubWaiting(v(5, { id: 'x' }), row.id, fp, now), talkPubWaiting(v(5, { fp: 'y' }), row.id, fp, now), talkPubWaiting(null, row.id, fp, now), talkPubWaiting('{', row.id, fp, now)].every((x) => x === false));
+  }
+
+  console.log('\n10c. talk_close: only on his own words, never early without asking (24/12/2026)');
+  {
+    const F = { id: 'vid-20261223-id5b', kind: 'annual', d: '2026-12-23', s: TALK_PUB, video_url: 'v', title: 'נהיגה בטוחה במלגזה - הדרכה שנתית לשנת 2099', closed_at: null, form_at: null };
+    const go = async (text, o, row) => { reset({ owner: text ? [{ ts: new Date().toISOString(), text }] : [], talks: [{ ...F, d: '2098-12-23', ...row }] }); return call({ op: 'talk_close', agent: 'routine-wa-assistant', why: 'מיכאל: תסגור', id: F.id, ...o }); };
+    const wr = () => calls.some((c) => c.method === 'PATCH');
+    let r = await go(null); check('no message of his: refused, nothing written', !r.json.ok && /no message/.test(r.json.error) && !wr(), r.json);
+    r = await go('תסגור את המלגזה', { agent: 'claude-code' }); check('another agent: refused', r.status === 400 && !wr(), r.json);
+    r = await go('תסגור את המלגזה', { id: 'x,closed_at.is.null)' }); check('a hostile id: refused before any read', r.status === 400 && !calls.some((c) => c.url.includes('toolbox_talks')), r.json);
+    r = await go('תסגור את המלגזה'); check('a training for a later year: asks first, nothing written', r.json.early === true && !wr(), r.json);
+    r = await go('תסגור את המלגזה', { early_ok: true }); check('his yes to an early close: goes on to the close', wr() && !r.json.early, r.json);
   }
 
   console.log('\n11. talk_publish_ask: only the question goes out, nothing is signed');
