@@ -15,7 +15,7 @@ ROOT = os.path.dirname(HERE)
 SRC = os.path.join(ROOT, 'project-files', 'action-cards.md')
 JS = os.path.join(ROOT, 'functions', '_cards.js')
 MAX = 500
-KEYS = ('tool', 'op', 'to', 'file')
+KEYS = ('tool', 'op', 'to', 'file', 'agent')
 
 
 def split_row(line):
@@ -72,7 +72,7 @@ def _routine_json(cmd):
 
 
 def facts(tool, tool_input):
-    """tool, op, to, file, text for one action."""
+    """tool, op, to, file, agent, text for one action (agent, 23/12/2026: who writes, so a card can be for the chats with Michael only)."""
     inp = tool_input or {}
     if tool == 'Bash':
         cmd = str(inp.get('command') or '')
@@ -80,10 +80,11 @@ def facts(tool, tool_input):
         ops = re.findall(r"""['"]op['"]\s*:\s*['"](\w+)['"]""", cmd)
         if d:
             att = d.get('attach') or []
-            return {'tool': tool, 'op': str(d.get('op') or ''), 'to': ' '.join(str(d.get(k) or '') for k in ('to', 'cc')),
+            return {'tool': tool, 'agent': str(d.get('agent') or ''), 'op': str(d.get('op') or ''), 'to': ' '.join(str(d.get(k) or '') for k in ('to', 'cc')),
                     'file': ' '.join([str(d.get(k) or '') for k in ('name', 'path', 'dir', 'replaced_by', 'old', 'new')] + [str(a) for a in att]),
                     'text': cmd}
-        return {'tool': tool, 'op': ' '.join(ops), 'to': cmd, 'file': cmd, 'text': cmd} if ops else {'tool': tool, 'op': '', 'to': '', 'file': '', 'text': cmd}
+        agent = ' '.join(re.findall(r"""['"]agent['"]\s*:\s*['"]([\w-]+)['"]""", cmd))
+        return {'tool': tool, 'agent': agent, 'op': ' '.join(ops), 'to': cmd, 'file': cmd, 'text': cmd} if ops else {'tool': tool, 'op': '', 'to': '', 'file': '', 'text': cmd}
     text = json.dumps(inp, ensure_ascii=False)
     return {'tool': tool, 'op': str(inp.get('op') or ''), 'to': text, 'file': text, 'text': text}
 

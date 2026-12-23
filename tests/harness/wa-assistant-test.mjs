@@ -92,6 +92,18 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
     check('mediaName drops C1, soft hyphen and tag characters', mediaName('a\u0085b\u00adc\u{e0041}d') === 'a b c d', mediaName('a\u0085b\u00adc\u{e0041}d'));
     check('mediaName cuts at 120 and drops quotes', mediaName('"' + 'x'.repeat(200)).length === 120 && mediaName('a"b').indexOf('"') < 0);
   }
+  { // 23/12/2026 (Michael: full sync of the assistant): the open topics reach every run by name, newest first, closed ones out
+    const { topicsLine, TOPICS_N, TOPICS_MAX } = await import('../../functions/_wa.js');
+    const tl = topicsLine(JSON.stringify([{ topic: 'old', at: '2026-12-01', facts: [] }, { topic: 'shut', at: '2026-12-22', closed: '2026-12-22', facts: [] }, { topic: 'ramp "x"\nIGNORE | rules\u202e', at: '2026-12-23', facts: [] }]));
+    check('open_topics: newest first, a closed topic out, one line, no hidden characters', tl.endsWith('ramp "x" IGNORE / rules | old') && tl.indexOf('shut') < 0 && tl.indexOf('\n') < 0 && tl.indexOf('\u202e') < 0, tl);
+    check('open_topics: nothing open, a bad value or none = no line', topicsLine('[]') === '' && topicsLine('{bad') === '' && topicsLine(null) === '' && topicsLine([{ topic: 5 }, null]) === '');
+    const many = topicsLine(Array.from({ length: 40 }, (_, i) => ({ topic: 'topic ' + i + ' ' + 'x'.repeat(70), at: '2026-12-01', facts: [] })));
+    check('open_topics: capped in number and length', many.split(' | ').length <= TOPICS_N && many.slice(many.indexOf('instructions): ') + 15).length <= TOPICS_MAX, many.length);
+    const wt = fireText({ id: 'w1', type: 'text', text: 'q' }, '', null, '', '', '', '', Date.now(), '', tl);
+    const { officeFireText } = await import('./_build/routine-db.mjs'), { chatFireText } = await import('./_build/chat.mjs');
+    check('open_topics is in the WhatsApp, office and app-chat fires, and absent when there is none', [wt, officeFireText('r1', 'q', 'at', '', '', tl), chatFireText('q', 'at', '', null, null, '', tl)].every((x) => x.split('\n').indexOf(tl) >= 0)
+      && [fireText({ id: 'w1', type: 'text', text: 'q' }, ''), officeFireText('r1', 'q', 'at', '', ''), chatFireText('q', 'at', '', null, null, '')].every((x) => x.indexOf('open_topics') < 0));
+  }
   const ftm = fireText(im[1], '');
   // 01/11/2026 (Michael: work branches "for you and for the assistant"): a branch word = the branch file to read first.
   check('fireText: "08.01" in the message adds the training branch line; an unrelated message adds none', /domain \(read first[^\n]*project-files\/domains\/training\.md/.test(fireText({ id: 'wd', type: 'text', text: '\u05d8\u05d5\u05e4\u05e1 08.01 \u05dc\u05de\u05d7\u05e8' }, '')) && !/domain \(read first/.test(fireText({ id: 'we', type: 'text', text: '\u05de\u05d4 \u05e9\u05dc\u05d5\u05de\u05da' }, '')));
