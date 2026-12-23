@@ -652,9 +652,14 @@ export async function ctrExtend(env, body, nowMs, deps) {
   let regOk = false;
   if (/^[A-Za-z0-9-]{3,60}$/.test(String(e.reg || ''))) {
     try {
-      const rows = await sb(env, 'ctr?select=id,e&id=eq.' + encodeURIComponent(e.reg));
+      const rows = await sb(env, 'ctr?select=id,e,s&id=eq.' + encodeURIComponent(e.reg));
       const cur = Array.isArray(rows) && rows[0];
-      if (cur && !(YMD_RE.test(String(cur.e || '')) && String(cur.e) >= c.de)) await sb(env, 'ctr?id=eq.' + encodeURIComponent(e.reg), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ e: c.de }) });
+      // 23/12/2026 (dev-20261223103004-trch): the morning after the last day marks the row inactive (ctrMorning); an
+      // extension makes it active again, also when the register's end is already late enough
+      const patch = {};
+      if (cur && !(YMD_RE.test(String(cur.e || '')) && String(cur.e) >= c.de)) patch.e = c.de;
+      if (cur && cur.s === CTR_INACTIVE) patch.s = CTR_ACTIVE;
+      if (Object.keys(patch).length) await sb(env, 'ctr?id=eq.' + encodeURIComponent(e.reg), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patch) });
       regOk = !!cur;
     } catch (x) { regOk = false; }
   }
