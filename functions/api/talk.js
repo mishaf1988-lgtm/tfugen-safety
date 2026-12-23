@@ -1611,16 +1611,43 @@ export async function form0801Upload(env, request) {
   } catch (e) { return jsonResp({ ok: false, error: String((e && e.message) || e).substring(0, 160) }, 502, cors); }
 }
 // The signatures in parallel; a signature that is not there is F0801_MISS, counted, never a blank cell.
-async function sigsOf(env, talk, reads) {
-  const all = await Promise.all(reads.map((x) => (x.sig_url ? storageB64(env, x.sig_url) : Promise.resolve(null))));
+// 23/12/2026 (Michael: more than 12 signers, automatic): one subrequest per signature was the cap (Cloudflare allows
+// 50 a request), so a copy of each signature is kept in toolbox_sigs (service role only) and read in one request.
+// A signature that is not there yet is fetched from Storage and kept. With more than `budget` of those, nothing is
+// built: `budget` of them are kept for the next try and the caller is told (never a form with signatures left out).
+export function keepSigs(env, rows) {
+  if (!rows.length) return Promise.resolve(null);
+  return fetch(SB + '/rest/v1/toolbox_sigs?on_conflict=read_id', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(rows) }).catch(() => null);
+}
+async function keptSigs(env, reads) {
+  const out = new Map(), ids = reads.filter((x) => x.sig_url).map((x) => encodeURIComponent(x.id));
+  if (!ids.length) return out;
+  try {
+    const r = await fetch(SB + '/rest/v1/toolbox_sigs?select=read_id,b64&read_id=in.(' + ids.join(',') + ')', { headers: sbH(env) });
+    const rows = r.ok ? await r.json() : [];
+    (Array.isArray(rows) ? rows : []).forEach((x) => { if (x && /^data:image/.test(String(x.b64))) out.set(x.read_id, x.b64); });
+  } catch (e) { /* no copy: fetched from Storage */ }
+  return out;
+}
+async function sigsOf(env, talk, reads, budget) {
+  const kept = await keptSigs(env, reads);
+  const need = reads.filter((x) => x.sig_url && !kept.has(x.id));
+  const now = budget && need.length > budget ? need.slice(0, budget) : need;
+  const got = await Promise.all(now.map((x) => storageB64(env, x.sig_url)));
+  const fresh = [];
+  now.forEach((x, i) => { if (got[i]) { kept.set(x.id, got[i]); fresh.push({ read_id: x.id, b64: got[i] }); } });
+  await keepSigs(env, fresh);
+  if (now.length < need.length) return { over: true };
+  const all = reads.map((x) => kept.get(x.id) || null);
   const sigs = {}; let miss = 0;
   reads.forEach((x, i) => { sigs[x.id] = x.sig_url ? (all[i] || F0801_MISS) : null; if (x.sig_url && !all[i]) miss++; });
   let trSig = null;
   if (talk.trainer_sig_url) { trSig = await storageB64(env, talk.trainer_sig_url); if (!trSig) { trSig = F0801_MISS; miss++; } }
   return { sigs, trSig, miss };
 }
-export async function file0801(env, talk, reads, nowMs) {
-  const s = await sigsOf(env, talk, reads);
+export async function file0801(env, talk, reads, nowMs, budget) {
+  const s = await sigsOf(env, talk, reads, budget);
+  if (s.over) throw new Error(F0801_WARM_MSG);
   const html = form0801Html(talk, reads, (x) => s.sigs[x.id], s.trSig);
   const out = await fileForm0801(env, talk, new TextEncoder().encode(html), reads.length, s.miss, nowMs, reads.map((x) => x.emp_name));
   await f0801SettleSafe(env, talk, reads.length, nowMs, out);
@@ -1634,7 +1661,9 @@ export const isDigital = (talk) => !!talk && TYPED_KINDS.indexOf(talk.kind) >= 0
 // Security review 01/12/2026: the sign request already made its own calls out, so the cap is lower than a close's
 // (F0801_SERVER_MAX); a closed training is not filed again; and when a signature arrived while this form was being built,
 // this (older) form is not filed: the newer signature's own job files the fuller one, never the other way round.
-export const F0801_DIGITAL_MAX = 12;
+export const F0801_DIGITAL_MAX = 150;   // signers of one form (size and CPU)
+export const F0801_DIGITAL_FETCH = 10;  // signatures with no copy that one signature's job still fetches
+export const F0801_WARM_MSG = '\u05d8\u05d5\u05e4\u05e1 08.01 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05ea\u05d5\u05d9\u05e7: \u05dc\u05d4\u05e4\u05d9\u05e7 \u05d0\u05d5\u05ea\u05d5 \u05de\u05d4\u05de\u05e1\u05da "\u05de\u05d9 \u05d7\u05ea\u05dd"';
 export const F0801_DIGITAL_BIG_MSG = f0801BigMsg(F0801_DIGITAL_MAX);
 async function readsOf(env, id) {
   const rr = await fetch(SB + '/rest/v1/toolbox_reads?talk_id=eq.' + id + '&select=id,emp_name,dept,id_no,sig_url,read_at&order=read_at.asc', { headers: sbH(env) });
@@ -1652,7 +1681,8 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   const t = full.ok ? ((await full.json()) || [])[0] : null;
   if (!t || !isDigital(t) || t.s !== S_PUB) return { error: 'not a published digital training' };
   if (isClosed(t)) return { error: 'closed' };
-  const sg = await sigsOf(env, t, reads);
+  const sg = await sigsOf(env, t, reads, F0801_DIGITAL_FETCH);
+  if (sg.over) return { error: F0801_WARM_MSG };
   const html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig);
   const defer = !!(opts && opts.defer);
   // Deep review 16/12/2026: the "newer signature" check runs right before the form goes into the folder (gate), not
@@ -2387,6 +2417,8 @@ async function signCore(env, request, ctx, form, c) {
   const ins = await fetch(SB + '/rest/v1/toolbox_reads', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify(row) });
   if (ins.status === 409) return done(emp.n);
   if (!ins.ok) return bad('errSaveT', 'errSave', 502);
+  // The copy the form is built from (sigsOf). A failure here only means it is fetched from Storage later.
+  if (!ind && isDigital(talk)) await keepSigs(env, [{ read_id: id, b64: 'data:image/png;base64,' + b64(sig) }]);
   // Induction: file the signed form and mail it, after the worker already sees "saved". Photos the server
   // could not take are counted and written next to the signature (A2), never dropped without a word.
   if (ind) {
@@ -2539,11 +2571,11 @@ async function makeLink(env, request, ctx) {
       try {
         const rr = await fetch(SB + '/rest/v1/toolbox_reads?talk_id=eq.' + encodeURIComponent(talk.id) + '&select=id,emp_name,dept,id_no,sig_url,read_at&order=read_at.asc', { headers: sbH(env) });
         const reads = rr.ok ? await rr.json() : [];
-        if (Array.isArray(reads) && reads.length > F0801_SERVER_MAX) fileErr = F0801_BIG_MSG;
+        if (Array.isArray(reads) && reads.length > F0801_DIGITAL_MAX) fileErr = F0801_BIG_MSG;
         else if (Array.isArray(reads) && reads.length) {
           const full = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(talk.id) + '&select=*', { headers: sbH(env) });
           const t = full.ok ? ((await full.json()) || [])[0] : null;
-          filed = await file0801(env, t || talk, reads);
+          filed = await file0801(env, t || talk, reads, undefined, F0801_SERVER_MAX);
           const fa = new Date().toISOString();
           const q = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(talk.id), { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: fa }) }).catch(() => null);
           if (q && q.ok) filed.form_at = fa;

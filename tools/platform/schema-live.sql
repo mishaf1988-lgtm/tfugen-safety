@@ -1,4 +1,4 @@
--- dumped 2026-12-23 (toolbox_talks.body_th and th_ok added by hand from the live catalog, migrations/2026-12-23_talk_thai.sql; earlier: migrations/2026-12-13_protect_delete_always.sql changes only tgenabled of the protect_delete triggers and adds a backup_ops_ schema, neither of which this dump writes, so the text is unchanged and not re-dumped; earlier: 2026-12-11 (private.ptw_open_gate and its trigger added by hand from migrations/2026-12-11_ptw_open_gate.sql and _v2.sql and _v3.sql, text from pg_get_functiondef on the live project; earlier: 2026-12-07 (private.wa_watch_tick edited by hand from migrations/2026-12-07_wa_watch_parts.sql, no table changed, not re-dumped; before that: dumped 2026-12-01, item_links_item_table_check edited by hand from migrations/2026-12-01_item_links_inc.sql, 01/12/2026, not re-dumped; before that: dumped 2026-11-24, no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24))))
+-- dumped 2026-12-23 (toolbox_sigs added by hand from migrations/2026-12-23_toolbox_sigs.sql; toolbox_talks.body_th and th_ok added by hand from the live catalog, migrations/2026-12-23_talk_thai.sql; earlier: migrations/2026-12-13_protect_delete_always.sql changes only tgenabled of the protect_delete triggers and adds a backup_ops_ schema, neither of which this dump writes, so the text is unchanged and not re-dumped; earlier: 2026-12-11 (private.ptw_open_gate and its trigger added by hand from migrations/2026-12-11_ptw_open_gate.sql and _v2.sql and _v3.sql, text from pg_get_functiondef on the live project; earlier: 2026-12-07 (private.wa_watch_tick edited by hand from migrations/2026-12-07_wa_watch_parts.sql, no table changed, not re-dumped; before that: dumped 2026-12-01, item_links_item_table_check edited by hand from migrations/2026-12-01_item_links_inc.sql, 01/12/2026, not re-dumped; before that: dumped 2026-11-24, no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24))))
 create schema if not exists private;
 
 create extension if not exists "uuid-ossp" with schema extensions;
@@ -118,6 +118,7 @@ create table if not exists public.tasks (id text not null, title text not null, 
 create table if not exists public.toolbox (id text not null, d date, topic text not null, presenter text, attendees text, s text default 'נמסרה'::text, notes text, file_url text, ts timestamp with time zone default now() not null, dep text, ext_id text);
 
 create table if not exists public.toolbox_reads (id text not null, talk_id text not null, emp_id text, emp_name text not null, dept text, lang text, sig_url text, device text, read_at timestamp with time zone default now() not null, ts timestamp with time zone default now() not null, id_no text, text_hash text, mode text, quiz_ok smallint, quiz_n smallint, doc_url text, mailed_at timestamp with time zone, doc_err text, emp_no text, phone text, job text, agency text, equip jsonb, edits jsonb);
+create table if not exists public.toolbox_sigs (read_id text not null, b64 text not null, ts timestamp with time zone default now() not null);
 
 create table if not exists public.toolbox_talks (id text not null, d date, title text not null, body text, body_ar text, body_ru text, body_am text, file_url text, s text default 'טיוטה'::text not null, created_by text, ts timestamp with time zone default now() not null, link_at timestamp with time zone, trainer text, trainer_qual text, trainer_sig_url text, trainer_signed_at timestamp with time zone, eff_req boolean, eff_ok boolean, eff_d date, eff_desc text, eff_next text, eff_by text, video_url text, quiz jsonb, kind text, link_v smallint default 0 not null, dept text, topic_id text, dur text, mail_cc text, subjects text, form_at timestamp with time zone, closed_at timestamp with time zone, first_closed_at timestamp with time zone, body_th text, th_ok jsonb);
 
@@ -259,6 +260,7 @@ alter table public.tasks add constraint tasks_pkey PRIMARY KEY (id);
 alter table public.toolbox add constraint toolbox_pkey PRIMARY KEY (id);
 
 alter table public.toolbox_reads add constraint toolbox_reads_pkey PRIMARY KEY (id);
+alter table public.toolbox_sigs add constraint toolbox_sigs_pkey PRIMARY KEY (read_id);
 
 alter table public.toolbox_talks add constraint toolbox_talks_pkey PRIMARY KEY (id);
 
@@ -321,6 +323,7 @@ alter table public.ptw add constraint ptw_location_id_fkey FOREIGN KEY (location
 alter table public.tasks add constraint tasks_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL;
 
 alter table public.toolbox_reads add constraint toolbox_reads_talk_id_fkey FOREIGN KEY (talk_id) REFERENCES toolbox_talks(id);
+alter table public.toolbox_sigs add constraint toolbox_sigs_read_id_fkey FOREIGN KEY (read_id) REFERENCES toolbox_reads(id) ON DELETE CASCADE;
 
 CREATE INDEX anon_writes_at_idx ON private.anon_writes USING btree (at);
 
@@ -1400,6 +1403,8 @@ alter table public.tasks enable row level security;
 alter table public.toolbox enable row level security;
 
 alter table public.toolbox_reads enable row level security;
+alter table public.toolbox_sigs enable row level security;
+revoke all on table public.toolbox_sigs from anon, authenticated;
 
 alter table public.toolbox_talks enable row level security;
 
