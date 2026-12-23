@@ -1478,9 +1478,16 @@ export const F0801_SUB = { annual: '\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05e0\
 export const F0801_TRASH = F0801_ROOT.replace(/\/[^/]+$/, '') + '/\u05dc\u05de\u05d7\u05d9\u05e7\u05d4';
 export const F0801_WEEKLY = '\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05e9\u05d1\u05d5\u05e2\u05d9\u05d5\u05ea';
 export const F0801_FIELD = '\u05d4\u05d3\u05e8\u05db\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d1\u05ea\u05d7\u05d5\u05dd';
+// 24/12/2026 (Michael: "this is the training for 2027", signed from December 2026): an annual / quality title that says
+// "for the year 20NN" files under that year, only the training's own year or the next. The dates on the form stay the real ones.
+export function talkForYear(talk) {
+  if (!talk || (talk.kind !== KIND_ANN && talk.kind !== KIND_QA)) return null;
+  const m = /(?:^|[\s(])\u05dc\u05e9\u05e0\u05ea\s+(20\d{2})(?!\d)/.exec(String(talk.title || '')), own = Number(String(talk.d || '').slice(0, 4));
+  return m && own && (Number(m[1]) === own || Number(m[1]) === own + 1) ? m[1] : null;
+}
 // The folder of a filed form 08.01: <kind's folder>/<year>; a new worker's field training: <its folder>/<field>/<year>.
 export function f0801Folder(talk, day) {
-  const year = String((talk && talk.d) || day).slice(0, 4);
+  const year = talkForYear(talk) || String((talk && talk.d) || day).slice(0, 4);
   if (talk && talk.kind === KIND_FIELD) return F0801_ROOT + '/' + F0801_FIELD + '/' + // security review 01/12/2026: only a field from the list names a folder ('..' or free text would not)
     (FIELD_LIST.indexOf(talk.dept) >= 0 ? talk.dept : '\u05db\u05dc\u05dc\u05d9') + '/' + year;
   return F0801_ROOT + '/' + (F0801_SUB[talk && talk.kind] || F0801_WEEKLY) + '/' + year;
@@ -1587,6 +1594,10 @@ export const F0801_MAX_BYTES = 25 * 1024 * 1024;
 // The message names the cap that was passed (retro 02/12/2026: the digital path, capped at 12, said "more than 20").
 export const f0801BigMsg = (max) => '\u05d9\u05d5\u05ea\u05e8 \u05de-' + max + ' \u05d7\u05d5\u05ea\u05de\u05d9\u05dd: \u05dc\u05d4\u05e4\u05d9\u05e7 \u05d0\u05ea \u05d8\u05d5\u05e4\u05e1 08.01 \u05de\u05d4\u05de\u05e1\u05da "\u05de\u05d9 \u05d7\u05ea\u05dd" \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4';
 export const F0801_BIG_MSG = f0801BigMsg(F0801_SERVER_MAX);
+// A form produced while a digital annual / quality training is still open does not stop the "open for more than a week" warning
+// (form_at): signatures after it are filed without a mail until the close (review 24/12/2026).
+export const f0801MidWay = (talk) => isDigital(talk) && f0801MailAtClose(talk) && !isClosed(talk);
+async function f0801MailFailed(env, talk, out) { if (out && !out.mailed && isDigital(talk)) await digital0801Alert(env, talk, out, undefined, 'close_').catch(() => null); }
 // POST /api/talk?op=form0801&id=<talk>&miss=<n>, Content-Type text/html: the finished form from the manager's
 // browser (15/10/2026, A1). Manager or admin, as every op here; the body is checked to be the 08.01 page and
 // not over F0801_MAX_BYTES, and is filed and mailed as it came (no parsing: the free plan's CPU).
@@ -1615,6 +1626,9 @@ export async function form0801Upload(env, request) {
   try {
     const out = await fileForm0801(env, t, hb, reads.length, miss, undefined, reads.map((x) => x.emp_name));
     await f0801SettleSafe(env, t, reads.length, undefined, out);
+    // Review 24/12/2026: this is now the only mail of the training, so a failed one is told on WhatsApp (it said only "filed").
+    await f0801MailFailed(env, t, out);
+    if (f0801MidWay(t)) return jsonResp(Object.assign({ ok: true, form_at: null }, out), 200, cors);
     const at = new Date().toISOString();
     const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(t.id), { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: at }) }).catch(() => null);
     return jsonResp(Object.assign({ ok: true, form_at: p && p.ok ? at : null }, out), 200, cors);
@@ -1687,6 +1701,10 @@ async function readsOf(env, id) {
   const reads = await rr.json();
   return Array.isArray(reads) ? reads : null;
 }
+// 24/12/2026 (Michael: "I do not want a mail every time a worker finishes, one at the end with everyone"): an annual or quality
+// training is signed over days, so a signature files the form and mails nothing. The mail goes once, at the close in the app,
+// or when he asks for it (routine-db talk_file0801). A new worker's field training (one signer) still mails after ten minutes.
+export const f0801MailAtClose = (talk) => !!talk && (talk.kind === KIND_ANN || talk.kind === KIND_QA);
 export async function fileDigital0801(env, talkId, nowMs, opts) {
   const id = encodeURIComponent(String(talkId || ''));
   const reads = await readsOf(env, id);
@@ -1707,7 +1725,7 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   const gate = async () => { const again = await readsOf(env, id); return !!(again && again.length > reads.length); };
   const out = await fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name), { defer, gate });
   if (out.skipped) return { error: 'newer signature', skipped: true };
-  if (defer && out.name) {
+  if (defer && out.name && !f0801MailAtClose(t)) {
     try { if (await f0801Queue(env, t, out)) out.queueHeld = true; } catch (e) { out.queueErr = String((e && e.message) || e).substring(0, 120); }
   }
   if (!defer) await f0801SettleSafe(env, t, reads.length, nowMs, out);
@@ -1797,6 +1815,8 @@ export async function digital0801MailStep(env, nowMs) {
   // Written only if the note is still the one read: a signature filed in between keeps its own (fuller) note.
   const mark = (extra) => stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), key, (cur) => cur === raw ? { value: JSON.stringify(Object.assign({}, q, extra)) } : { write: false });
   const talk = await getTalk(env, q.id);
+  // A note left from before 24/12/2026: an annual / quality training mails at the close.
+  if (talk && !isClosed(talk) && f0801MailAtClose(talk)) { await mark({ sent: new Date(now).toISOString(), skip: 'at close' }); return { id: q.id, skip: 'at close' }; }
   // Closed in the app: the close mailed its own form.
   if (!talk || isClosed(talk)) { await mark({ sent: new Date(now).toISOString(), skip: 'closed' }); return { id: q.id, skip: 'closed' }; }
   const reads = await readsOf(env, encodeURIComponent(q.id));
@@ -2558,6 +2578,8 @@ async function makeLink(env, request, ctx) {
     // form_at (14/10/2026): when the form was filed, so the training screen stops warning "open more than a week".
     try {
       const out = await file0801(env, t, reads);
+      await f0801MailFailed(env, t, out);
+      if (f0801MidWay(t)) return jsonResp(Object.assign({ ok: true, form_at: null }, out), 200, cors);
       const at = new Date().toISOString();
       const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(t.id), { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: at }) }).catch(() => null);
       return jsonResp(Object.assign({ ok: true, form_at: p && p.ok ? at : null }, out), 200, cors);
@@ -2595,6 +2617,7 @@ async function makeLink(env, request, ctx) {
           const full = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(talk.id) + '&select=*', { headers: sbH(env) });
           const t = full.ok ? ((await full.json()) || [])[0] : null;
           filed = await file0801(env, t || talk, reads, undefined, F0801_CLOSE_FETCH);
+          await f0801MailFailed(env, t || talk, filed);
           const fa = new Date().toISOString();
           const q = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(talk.id), { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: fa }) }).catch(() => null);
           if (q && q.ok) filed.form_at = fa;

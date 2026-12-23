@@ -2,7 +2,7 @@
 // two workers signed one after the other on one phone, and two mails "form 08.01" came at 12:41 and 12:42).
 // After a signature the form is filed at once and a note is left in server_state; the five-minute watch
 // (wa-morning -> talk.js digital0801MailStep) mails it once nobody signed for F0801_MAIL_QUIET_MS.
-import { onRequest, makeTalkToken, fileDigital0801, file0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, f0801SettleValue, f0801QueueWrite, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
+import { onRequest, makeTalkToken, fileDigital0801, file0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, f0801SettleValue, f0801QueueWrite, f0801MidWay, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -10,7 +10,8 @@ const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
 const URL0 = 'https://tapugan-safety.pages.dev/api/talk';
 const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', TRUSTEE_NOTIFY_SECRET: 'nsec', GEMINI_API_KEY: 'g' };
 const VID = SB + '/storage/v1/object/public/incidents-photos/talkvid-1.mp4';
-const T = { id: 'a1', d: '2026-12-01', title: 'נהיגה בטוחה במלגזה', body: 'x', s: 'פורסמה', trainer: 'מיכאל', trainer_qual: 'ממונה', trainer_signed_at: '2026-12-01T07:00:00Z', dur: '30', subjects: 'מלגזה', kind: 'annual', video_url: VID };
+// 24/12/2026: the ten-minute mail stays only for a field training; annual and quality mail at the close (the last section).
+const T = { id: 'a1', d: '2026-12-01', title: 'נהיגה בטוחה במלגזה', body: 'x', s: 'פורסמה', trainer: 'מיכאל', trainer_qual: 'ממונה', trainer_signed_at: '2026-12-01T07:00:00Z', dur: '30', subjects: 'מלגזה', kind: 'field', dept: 'חשמל', video_url: VID };
 const w = { talk: T, reads: [], st: new Map(), puts: [], mails: [], gets: [], mailFail: false, stFail: false, readsFail: false };
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
 globalThis.fetch = async (url, init) => {
@@ -61,10 +62,29 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
   check('deferred mail is not an alert after a signature', digital0801AlertText(T, { url: 'https://x', mailed: false, deferred: true }) === null);
   check('queue note write failed (deferred): alert (retro 03/12/2026)', !!digital0801AlertText(T, { url: 'https://x', mailed: false, deferred: true, queueErr: 'sb 500' }));
 
+  console.log('\n1b. annual / quality: signatures file the form and mail nothing; one mail on request or at the close (24/12/2026)');
+  for (const kind of ['annual', 'quality']) {
+    w.talk = { ...T, kind, dept: null }; w.st.clear(); w.reads = []; w.mails = []; w.puts = [];
+    const s1 = await post(); const s2 = await post();
+    check(kind + ': two signatures saved, the form filed each time', s1.status === 200 && s2.status === 200 && w.puts.filter((p) => /08\.01\.(pdf|html)/.test(p)).length >= 2, w.puts);
+    age(F0801_MAIL_QUIET_MS + 60000);
+    check(kind + ': no note, no mail, also after the quiet time', !w.st.has('talk_0801_mail_a1') && (await digital0801MailStep(ENV)) === null && w.mails.length === 0, w.mails.length);
+    w.st.set('talk_0801_mail_a1', { value: JSON.stringify({ id: 'a1', folder: 'f', name: 'n.pdf', n: 2 }), at: new Date(Date.now() - F0801_MAIL_QUIET_MS - 60000).toISOString() });
+    const old = await digital0801MailStep(ENV);
+    check(kind + ': a note from before the change is passed over, no mail', old && old.skip === 'at close' && w.mails.length === 0 && /"sent"/.test(w.st.get('talk_0801_mail_a1').value), old);
+    const now1 = await fileDigital0801(ENV, 'a1');
+    check(kind + ': on request: one mail with everyone (2)', now1.mailed && w.mails.length === 1 && /: 2</.test(w.mails[0].message.body.content), now1);
+  }
+  { const V = { ...T, kind: 'annual' }, src = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
+    check('a form produced while the training is open does not stop the "still open" warning; closed, field or no video: as before', f0801MidWay(V) === true && !f0801MidWay({ ...V, closed_at: 'x' }) && !f0801MidWay({ ...V, kind: 'field' }) && !f0801MidWay({ ...V, video_url: null }));
+    check('the one mail failed: an alert is worded', /08\.01/.test(digital0801AlertText(V, { url: 'https://x', mailed: false, mailErr: 'outlook 503' }) || ''));
+    check('the alert runs on all three ways out: the browser form, the server form, the close', (src.match(/await f0801MailFailed\(env, t(?: \|\| talk)?, (?:out|filed)\);/g) || []).length === 3); }
+  w.talk = T; w.st.clear(); w.reads = []; w.mails = []; w.puts = [];
+
   console.log('\n2. two workers one after the other on one phone (the forklift training, 02/12/2026)');
   const r1 = await post(); const r2 = await post();
   check('both signatures saved', r1.status === 200 && r2.status === 200, [r1.status, r2.status]);
-  check('the form is filed after each signature (same folder)', w.puts.filter((p) => /08\.01\.(pdf|html)/.test(p) && /הדרכה שנתית/.test(p)).length >= 2, w.puts);
+  check('the form is filed after each signature (same folder)', w.puts.filter((p) => /08\.01\.(pdf|html)/.test(p) && /עובד חדש בתחום/.test(p)).length >= 2, w.puts);
   check('no mail at signing', w.mails.length === 0, w.mails.length);
   const note = JSON.parse(w.st.get('talk_0801_mail_a1').value);
   check('one note for the training, with both signers', note.n === 2 && note.id === 'a1' && /08\.01\./.test(note.name), note);

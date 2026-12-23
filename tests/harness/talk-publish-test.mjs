@@ -4,7 +4,7 @@
 // 30 minutes (whatsapp or chat) asks to publish. Never from an office line, a forwarded message or a mail; at most 3 in 30
 // minutes; one publication per message of his; every refusal logged (owner_sign, result refused, via talk_publish).
 import { onRequest, talkPubAskWhy, talkPublishCheck, talkPublishFields, talkPubRowWhy, talkPubState, ownerIsTrainer, PUB_ASK_RE,
-  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF, talkPubStanding, talkStandWhy, talkMadeList, talkPubFp } from './_build/routine-db.mjs';
+  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF, talkPubStanding, talkStandWhy, talkMadeList, talkPubFp, talkPubWaiting, TALK_PUB_ASK_MS } from './_build/routine-db.mjs';
 import { SITE } from './_build/_site.mjs';
 
 let pass = 0, fail = 0;
@@ -386,6 +386,14 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
     reset({ owner: [], talks: [draft({ ts: TS, dur: 'שעה', trainer_signed_at: '2026-12-01T09:00:00Z' })] });
     r = await callIn(TAP, true);
     check('already signed: refused, nothing written', !r.json.ok && !wrote().length, r.json);
+  }
+
+  console.log('\n10b. a question asked at night waits for the morning tap, and is not asked twice in 30 minutes (24/12/2026)');
+  {
+    const now = Date.parse('2026-12-24T00:00:00Z'), row = draft({}), fp = talkPubFp(row), v = (min, o) => JSON.stringify({ k: 'ab12cd34', id: row.id, fp, at: new Date(now - min * 60000).toISOString(), ...o });
+    check('a question of 22:00 still holds at 07:00', TALK_PUB_ASK_MS >= 9 * 3600e3 && TALK_PUB_ASK_MS <= 12 * 3600e3);
+    check('the same draft, asked 5 minutes ago: waiting', talkPubWaiting(v(5), row.id, fp, now) === true);
+    check('31 minutes ago, another training, a changed draft, no question, broken: asked', [talkPubWaiting(v(31), row.id, fp, now), talkPubWaiting(v(5, { id: 'x' }), row.id, fp, now), talkPubWaiting(v(5, { fp: 'y' }), row.id, fp, now), talkPubWaiting(null, row.id, fp, now), talkPubWaiting('{', row.id, fp, now)].every((x) => x === false));
   }
 
   console.log('\n11. talk_publish_ask: only the question goes out, nothing is signed');

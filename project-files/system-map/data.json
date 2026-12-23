@@ -1561,6 +1561,7 @@
     "promise_done",
     "select",
     "state_get",
+    "talk_publish_ask",
     "talk_video_draft",
     "talk_video_wide",
     "task_edit",

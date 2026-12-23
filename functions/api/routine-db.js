@@ -599,7 +599,14 @@ export const HOLD_REF = /^(promise:|watch)/, HOLD_MS = 5 * 60000;
 // wrote in the last hour), or one of the urgent kinds the run names in body.urgent: a hazard, a safety event or
 // accident, the assistant itself failing. Any other value of body.urgent is ignored ('agent').
 export const WA_ME_URGENT = ['hazard', 'incident', 'watchdog'];
-export function waMeKind(body) { const u = String((body && body.urgent) || ''); return WA_ME_URGENT.indexOf(u) >= 0 ? u : 'agent'; }
+// 24/12/2026 (Michael in the questionnaire: "do it: always at once"): the server's own "sign and publish this training?"
+// question (talk_publish_ask) is a signing question, so it never waits for the morning: held, it had no buttons left.
+// askInternal is set only by the server, so no caller can pass the quiet hours with a talkpub: ref.
+export function waMeKind(body) {
+  const u = String((body && body.urgent) || '');
+  if (WA_ME_URGENT.indexOf(u) >= 0) return u;
+  return body && body.askInternal === true && String(body.ref || '').startsWith('talkpub:') ? 'sign' : 'agent';
+}
 export function overlapReply(answers, ref, rows) {
   if (!Array.isArray(rows) || !rows.length) return null;
   const at = Date.parse(answers || '');
@@ -3169,7 +3176,12 @@ export function calMoveRuns(b, nowMs) {
 // found that the server cannot tell Claude Code from the scheduled agents, and in the questionnaire: "do it: one tap of mine on
 // WhatsApp"): any agent asks, Michael gets the question with buttons, and only his tap on that very message makes the server
 // publish and sign (wa-hook fastTalkPub -> talk_publish as agent wa-hook, context.internal). The draft must not change meanwhile.
-export const TALK_PUB_ASK_KEY = 'talk_pub_ask', TALK_PUB_ASK_MS = 2 * 3600e3;
+export const TALK_PUB_ASK_KEY = 'talk_pub_ask', TALK_PUB_ASK_MS = 12 * 3600e3, TALK_PUB_AGAIN_MS = 30 * 60000; // 12 hours (24/12/2026): asked at night, tapped in the morning
+// Pure: the same unchanged training was asked in the last 30 minutes and still waits for his tap: not asked again (review 24/12/2026).
+export function talkPubWaiting(raw, id, fp, nowMs) {
+  let v = null; try { v = JSON.parse(raw || 'null'); } catch (e) { v = null; }
+  return !!(v && v.k && v.id === id && v.fp === fp && nowMs - Date.parse(v.at) < TALK_PUB_AGAIN_MS);
+}
 // works_cond_ask (03/12/2026): Michael's conditions on a work; his words of the last 3 hours count, his tap within 12.
 export const WORKS_COND_ASK_KEY = 'works_cond_ask', WORKS_COND_ASK_MS = 12 * 3600e3, WORKS_COND_SAID_MS = 3 * 3600e3;
 export function worksCondRefOf(about, prev) {
@@ -8305,6 +8317,9 @@ async function routineDbHandle(context) {
       const pv = await fetch(url + '/rest/v1/toolbox_talks?select=trainer,trainer_qual,dur,kind,ts&s=eq.' + encodeURIComponent(TALK_PUB) + '&trainer=not.is.null&order=ts.desc&limit=100', { headers: h, signal: tmo(SB_MS) });
       const pf = talkPublishFields(row, pv.ok ? await pv.json().catch(() => []) : [], { dur: null, subjects: null }, SITE.owner, today, new Date(nowMs).toISOString());
       if (pf.error) return jsonResp({ ok: false, error: 'talk_publish_ask: ' + pf.error + ' (Michael publishes it from the sign link instead)' }, 200, {});
+      const wr = await fetch(url + '/rest/v1/server_state?select=value&key=eq.' + TALK_PUB_ASK_KEY, { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+      const wv = wr && wr.ok ? ((await wr.json().catch(() => []))[0] || null) : null;
+      if (wv && talkPubWaiting(wv.value, row.id, talkPubFp(row), nowMs)) return jsonResp({ ok: false, waiting: true, error: 'this question already waits for his tap on WhatsApp (asked in the last 30 minutes): do not send it again, tell him to tap it there' }, 200, {});
       const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
       askPending = { key: TALK_PUB_ASK_KEY, value: JSON.stringify({ k, id: row.id, ts: row.ts, fp: talkPubFp(row), why, at: new Date(nowMs).toISOString() }) }; // written after the question went out
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: talkPubAskText(row, pf.fields, k), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'talkpub:' + k };
