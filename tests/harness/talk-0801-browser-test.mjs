@@ -8,7 +8,7 @@
 import { createRequire } from 'module';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { onRequest, form0801Html, F0801_MISS, F0801_MISS_HTML, F0801_SERVER_MAX, F0801_MAX_BYTES, F0801_BIG_MSG } from './_build/talk.mjs';
+import { onRequest, form0801Html, F0801_MISS, F0801_MISS_HTML, F0801_SERVER_MAX, F0801_MAX_BYTES, F0801_BIG_MSG, F0801_DIGITAL_BIG_MSG } from './_build/talk.mjs';
 
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); }
