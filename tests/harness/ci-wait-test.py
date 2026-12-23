@@ -41,6 +41,10 @@ rc, o = wait([s(1, "tests", "success", 10), s(5, "harness (0)", "success", 11), 
 check("a real `tests` failure (siblings not cancelled) is red", rc == 1, (rc, o))
 rc, o = wait([s(5, "harness (0)", "cancelled", 11), s(6, "tests", "failure", 11), s(7, "lessons", "success", 11), s(9, "tests", "success", 12), s(8, "harness (0)", "success", 12)])
 check("two runs on one sha: the newest complete run decides", rc == 0, (rc, o))
+rc, o = wait([s(1, "lessons", "failure", 20), {"id": 2, "name": "tests", "status": "queued", "conclusion": None, "check_suite": {"id": 20}}])
+check("a failed lessons job is red before `tests` finishes", rc == 1, (rc, o))
+rc, o = wait([s(1, "harness (3)", "failure", 20), s(2, "lessons", "success", 21), s(3, "tests", "success", 21)])
+check("a failed job of an older run does not count", rc == 0, (rc, o))
 rc, o = wait([r(1, "completed", "success")])
 check("one green run: exit 0 and prints the result", rc == 0 and "completed:success" in o, (rc, o))
 # 07/10/2026: michael-skills has `checks`, not `tests`; an unknown repo keeps `tests`.
