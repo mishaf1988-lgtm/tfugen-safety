@@ -62,7 +62,7 @@ export async function checkState(env, state, now) {
 async function scopeFor(env, sites, mailBasic) {
   if (!mailBasic) return sites ? SCOPES + ' ' + SITES_SCOPE : SCOPES;
   const row = await tokenRow(env);
-  return widerScope(row && row.scope, MAIL_BASIC_SCOPE);
+  return widerScope(row && row.scope, (sites ? SITES_SCOPE + ' ' : '') + MAIL_BASIC_SCOPE);
 }
 
 function back(status, why) {
@@ -126,12 +126,15 @@ export async function onRequest(context) {
     if (!odConfigured(env)) return jsonResp({ error: 'server not configured: set ONEDRIVE_CLIENT_ID and ONEDRIVE_CLIENT_SECRET in Cloudflare' }, 503, cors);
     const sites = body.sites === true, mailBasic = body.mailBasic === true;
     const state = await makeState(env, who.user && who.user.email, undefined, sites, mailBasic);
+    let scope;
+    try { scope = await scopeFor(env, sites, mailBasic); }
+    catch (e) { return jsonResp({ error: 'state store unavailable, try again' }, 503, cors); }
     // 15/10/2026: stateSet throws on a refused write; without the nonce the sign-in would fail at the callback.
     try { await stateSet(env, { [NONCE_KEY]: JSON.parse(unb64urlText(state.split('.')[0])).n }); }
     catch (e) { return jsonResp({ error: 'state store unavailable, try again' }, 503, cors); }
     const q = new URLSearchParams({
       client_id: env.ONEDRIVE_CLIENT_ID, response_type: 'code', redirect_uri: REDIRECT,
-      response_mode: 'query', scope: await scopeFor(env, sites, mailBasic), state, prompt: 'select_account',
+      response_mode: 'query', scope, state, prompt: 'select_account',
     });
     return jsonResp({ url: authorizeUrl(env) + '?' + q.toString() }, 200, cors);
   }
