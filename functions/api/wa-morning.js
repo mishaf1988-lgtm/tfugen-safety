@@ -235,7 +235,8 @@ export function staleLine(list) {
     + '. \u05d8\u05d9\u05d5\u05d8\u05ea \u05d3\u05d7\u05d9\u05e4\u05d4? \u05e2\u05e0\u05d4 "<\u05de\u05e1\u05e4\u05e8> \u05d1\u05e6\u05e2".';
 }
 export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale, actlog) {
-  contra = urgent ? [] : (contra || []);
+  // 23/12/2026 (deep-review): urgent = 'off' is the morning update turned off (run): the urgent form, but a contradiction stays.
+  contra = urgent && urgent !== 'off' ? [] : (contra || []);
   const contraLine = contra.length ? '\u05e9\u05d5\u05e8\u05d4 \u05e1\u05d5\u05ea\u05e8\u05ea \u05d1\u05de\u05e1\u05d3 (\u05d4\u05de\u05e6\u05d1 \u05ea\u05e7\u05d9\u05df \u05d5\u05d4\u05d4\u05e2\u05e8\u05d4 \u05d0\u05d5\u05de\u05e8\u05ea \u05e9\u05e0\u05e4\u05e1\u05dc): ' + contra.slice(0, 3).map((n) => clip(n, 40)).join('; ') + (contra.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (contra.length - 3) : '') + '. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d5\u05dc\u05ea\u05e7\u05df.' : '';
   waiting = waiting || []; disq = disq || [];
   const waitLine = waiting.length ? '\u05de\u05d7\u05db\u05d4 \u05dc\u05ea\u05e1\u05e7\u05d9\u05e8: ' + waiting.slice(0, 3).map((x) => clip(x.n, 40) + ' (\u05e0\u05d1\u05d3\u05e7 ' + dmy(String(x.d).slice(0, 10)) + ')').join('; ') + (waiting.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (waiting.length - 3) : '') + '.' : '';
@@ -972,6 +973,18 @@ export function weekendText(wk, compact, room) {
   return '\n\n' + head + ':\n' + wk.lines.map((x) => '- ' + x).join('\n') + (more ? '\n' + more : '');
 }
 
+// The contractors' steps of the morning, once a day: after the update, or alone when Michael turned it off and nothing is urgent.
+async function dailySteps(env, now) {
+  // 16/11/2026 (contractor link stage 2, _ctrok.js): a contractor still waiting for approval is
+  // asked again, a failed register write is written again, and a permanent contractor's year ending in 30 days gets a new link
+  const ctr = await ctrMorning(env, now).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 11/12/2026 (the plant shutdown, stage 2): the daily picture of an event's contractors, one message per event
+  const board = await eventBoard(env, now.getTime(), ctrSay).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // stage 3: the approved reminders to the shutdown's contractors (ctr_remind_mode)
+  const remind = await remindTick(env, now.getTime(), null).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  return { ctr, board, remind };
+}
+
 // The call itself, with the clock as an argument (tested at 07:47 Israel).
 // 20/10/2026 (Michael: "do it: buttons in WhatsApp"): three questions to tap under the update, inside
 // the window. A tap reaches the assistant as "1. ...", like a typed message.
@@ -999,9 +1012,13 @@ export async function run(env, now, body) {
   const morningOff = !body.force && !prefAllows(prefs, 'morning', g.today, ilDow(now));
   if (morningOff) {
     g.items = (g.items || []).filter(expired);
-    if (!g.items.length && !(g.disq || []).length && !(g.contra || []).length && !(g.failed || []).length && !wk.total) return { ok: true, sent: false, reason: 'msg_prefs: morning update off, nothing urgent', cal, meet };
+    if (!g.items.length && !(g.disq || []).length && !(g.contra || []).length && !(g.failed || []).length && !wk.total) {
+      // 23/12/2026 (deep-review): a quiet morning stops the message only, never the contractors' daily steps
+      const steps = body.dry ? {} : await dailySteps(env, now);
+      return { ok: true, sent: false, reason: 'msg_prefs: morning update off, nothing urgent', cal, meet, ...steps };
+    }
   }
-  const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, true, [], g.disq, g.contra, [], [], [], null)
+  const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null)
     : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog);
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
@@ -1012,13 +1029,7 @@ export async function run(env, now, body) {
   if (!to) return { ok: false, error: 'no owner number in notification_prefs' };
   const r = await sendToOwner(env, to, text, { kind: 'morning', windowOpen: open, choices: open ? MORNING_CHOICES : null });
   if (r.ok) { await stateSet(env, LAST_KEY, g.today).catch(() => {}); await noteLastOut(env, sbFrom(env), text, 'morning'); }
-  // 16/11/2026 (contractor link stage 2, _ctrok.js): after the update, once a day: a contractor still waiting for approval is
-  // asked again, a failed register write is written again, and a permanent contractor's year ending in 30 days gets a new link
-  const ctr = r.ok ? await ctrMorning(env, now).catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
-  // 11/12/2026 (the plant shutdown, stage 2): the daily picture of an event's contractors, one message per event
-  const board = r.ok ? await eventBoard(env, now.getTime(), ctrSay).catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
-  // stage 3: the approved reminders to the shutdown's contractors (ctr_remind_mode)
-  const remind = r.ok ? await remindTick(env, now.getTime(), null).catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
+  const { ctr, board, remind } = r.ok ? await dailySteps(env, now) : { ctr: null, board: null, remind: null };
   // sent: the kept lines are done; one added while this ran (after wk.at) stays for the next update
   if (r.ok && wk.raw.length) {
     await stateSet(env, WEEKEND_LAST_KEY, JSON.stringify({ at: now.toISOString(), list: wk.raw })).catch(() => {});

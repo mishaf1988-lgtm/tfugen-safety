@@ -474,7 +474,13 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('msg_prefs morning off: a failed agent still comes (security review 21/12/2026)', jf.dry && jf.pref === 'morning off' && /\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc/.test(jf.text), jf);
     state.agent_log = '[]';
     const jn = await call({ dry: true });
-    check('msg_prefs morning off and nothing urgent: nothing at all', jn.sent === false && /morning update off/.test(jn.reason || ''), jn);
+    check('msg_prefs morning off and nothing urgent: nothing at all', jn.sent === false && /morning update off/.test(jn.reason || '') && !('remind' in jn), jn);
+    { const before = metas.length, jr = await run(ENV, new Date('2026-10-19T04:47:00Z'), {});
+      check('msg_prefs morning off and nothing urgent: no update, the contractors\' daily steps still run (deep-review 23/12/2026)', jr.sent === false && jr.ctr && !jr.ctr.error && jr.board && !jr.board.error && jr.remind && !jr.remind.error && metas.length === before, jr); }
+    { equip = [{ n: 'extenders', loc: 'x', s: '\u05ea\u05e7\u05d9\u05df', deficiencies: '\u05e0\u05e4\u05e1\u05dc' }];
+      const jc = await call({ dry: true });
+      check('msg_prefs morning off: a row that contradicts the database is said, not "nothing waiting" (deep-review 23/12/2026)', jc.dry && jc.pref === 'morning off' && /\u05e9\u05d5\u05e8\u05d4 \u05e1\u05d5\u05ea\u05e8\u05ea/.test(jc.text) && /extenders/.test(jc.text) && !/\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8/.test(jc.text), jc);
+      equip = []; }
     state.weekend_held = JSON.stringify([{ at: new Date().toISOString(), q: 'n', kind: 'fault', text: 'תקלה שנשמרה בלילה', ref: null }]);
     const jw = await call({ dry: true });
     check('msg_prefs morning off: the list kept from the night still comes (a held fault is never stuck)', jw.dry && /תקלה שנשמרה בלילה/.test(jw.text), jw);
