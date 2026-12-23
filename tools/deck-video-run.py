@@ -37,7 +37,7 @@ WIDE_PER_RUN = 3   # wide copies of older videos a run (each is a render of 5-15
 # same topics as electric, written as teaching, plus the plant's risks; its file carries the day it was made.
 # forklift-safety (01/12/2026, Michael: the forklift drivers' video "in the same form", mostly safety and not what happens in the plant):
 # the same facts as forklift, written as teaching, the plant's cases only as a few examples.
-DAYS = {'electric-safety': '2026-12-01', 'forklift-safety': '2026-12-01'}
+DAYS = {'electric-safety': '2026-12-01', 'forklift-safety': '2026-12-23'}
 NAMES = {'electric-safety': 'בטיחות בחשמל וסיכוני המפעל', 'forklift-safety': 'נהיגה בטוחה במלגזה, הכללים והחוק', 'nh3': 'אמוניה', 'hotwork': 'עבודה באש', 'forklift': 'מלגזה', 'machines': 'מכונה עובדת, לא מכניסים יד',
          'boiler': 'מפעילי דודי קיטור', 'induction': 'קליטת עובד חדש'}
 
