@@ -123,7 +123,7 @@ const srv = async (url, method, headers, body) => {
   reset(READS);
   { const r = await json({ op: 'form0801', id: 'an6' }); check('over ' + F0801_SERVER_MAX + ' signers the server does not build it (413), nothing filed', r.status === 413 && !w.puts.length && w.storage === 0, r.status); }
   { const r = await json({ op: 'close', id: 'an6' }); const j = JSON.parse(r.text);
-    check('an older app closing a big training: closed, and a clear message instead of a form with blank signatures', r.status === 200 && j.ok && j.filed === null && j.fileErr === F0801_BIG_MSG && !w.puts.length && w.storage === 0, j); }
+    check('an older app closing a big training: closed, and a clear message instead of a form with blank signatures', r.status === 200 && j.ok && j.filed === null && j.fileErr === F0801_DIGITAL_BIG_MSG && !w.puts.length && w.storage === 0, j); }
   { const r = await json({ op: 'close', id: 'an6', file: false }); const j = JSON.parse(r.text); check('close with file:false (the new app): closed, the server files nothing', r.status === 200 && j.ok && j.filed === null && !j.fileErr && !w.puts.length, j); }
   reset([READS[0], READS[1], READS[317]].map((x) => ({ ...x })));
   { const r = await json({ op: 'form0801', id: 'an6' }); const j = JSON.parse(r.text); const src = (w.puts.find((p) => p.txt) || {}).txt || '';

@@ -1530,7 +1530,7 @@ async function storageU8(env, url) {
 async function storageB64(env, url) {
   try {
     const u8 = await storageU8(env, url);
-    if (!u8) return null;
+    if (!u8 || !u8.length) return null;   // an empty file is "not loaded", never a blank cell
     // A signature drawn in the app is uploaded as JPEG (_fileUpload compresses images), the workers' as PNG.
     return 'data:' + (u8[0] === 0xFF && u8[1] === 0xD8 ? 'image/jpeg' : 'image/png') + ';base64,' + b64(u8);
   } catch (e) { return null; }
@@ -1615,15 +1615,19 @@ export async function form0801Upload(env, request) {
 // 50 a request), so a copy of each signature is kept in toolbox_sigs (service role only) and read in one request.
 // A signature that is not there yet is fetched from Storage and kept. With more than `budget` of those, nothing is
 // built: `budget` of them are kept for the next try and the caller is told (never a form with signatures left out).
-export function keepSigs(env, rows) {
+// Security review and refutation 23/12/2026: a time limit on both calls (a stuck write held the worker's own request),
+// and no copy of an oversized image (150 of them would not fit the Worker's memory; a real signature is 10-30K).
+export const F0801_SIG_KEEP_MAX = 120000;
+export function keepSigs(env, list) {
+  const rows = list.filter((x) => x.b64.length <= F0801_SIG_KEEP_MAX);
   if (!rows.length) return Promise.resolve(null);
-  return fetch(SB + '/rest/v1/toolbox_sigs?on_conflict=read_id', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(rows) }).catch(() => null);
+  return fetch(SB + '/rest/v1/toolbox_sigs?on_conflict=read_id', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(rows), signal: AbortSignal.timeout(4000) }).catch(() => null);
 }
 async function keptSigs(env, reads) {
   const out = new Map(), ids = reads.filter((x) => x.sig_url).map((x) => encodeURIComponent(x.id));
   if (!ids.length) return out;
   try {
-    const r = await fetch(SB + '/rest/v1/toolbox_sigs?select=read_id,b64&read_id=in.(' + ids.join(',') + ')', { headers: sbH(env) });
+    const r = await fetch(SB + '/rest/v1/toolbox_sigs?select=read_id,b64&read_id=in.(' + ids.join(',') + ')', { headers: sbH(env), signal: AbortSignal.timeout(8000) });
     const rows = r.ok ? await r.json() : [];
     (Array.isArray(rows) ? rows : []).forEach((x) => { if (x && /^data:image/.test(String(x.b64))) out.set(x.read_id, x.b64); });
   } catch (e) { /* no copy: fetched from Storage */ }
@@ -1632,7 +1636,8 @@ async function keptSigs(env, reads) {
 async function sigsOf(env, talk, reads, budget) {
   const kept = await keptSigs(env, reads);
   const need = reads.filter((x) => x.sig_url && !kept.has(x.id));
-  const now = budget && need.length > budget ? need.slice(0, budget) : need;
+  // Shuffled when over the budget: the same unreadable files at the head of the list must not use it up every time.
+  const now = budget && need.length > budget ? need.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).slice(0, budget).map((x) => x[1]) : need;
   const got = await Promise.all(now.map((x) => storageB64(env, x.sig_url)));
   const fresh = [];
   now.forEach((x, i) => { if (got[i]) { kept.set(x.id, got[i]); fresh.push({ read_id: x.id, b64: got[i] }); } });
@@ -1662,6 +1667,7 @@ export const isDigital = (talk) => !!talk && TYPED_KINDS.indexOf(talk.kind) >= 0
 // (F0801_SERVER_MAX); a closed training is not filed again; and when a signature arrived while this form was being built,
 // this (older) form is not filed: the newer signature's own job files the fuller one, never the other way round.
 export const F0801_DIGITAL_MAX = 150;   // signers of one form (size and CPU)
+export const F0801_CLOSE_FETCH = 15;    // the same for a close on the server (under 50 calls with room)
 export const F0801_DIGITAL_FETCH = 10;  // signatures with no copy that one signature's job still fetches
 export const F0801_WARM_MSG = '\u05d8\u05d5\u05e4\u05e1 08.01 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05ea\u05d5\u05d9\u05e7: \u05dc\u05d4\u05e4\u05d9\u05e7 \u05d0\u05d5\u05ea\u05d5 \u05de\u05d4\u05de\u05e1\u05da "\u05de\u05d9 \u05d7\u05ea\u05dd"';
 export const F0801_DIGITAL_BIG_MSG = f0801BigMsg(F0801_DIGITAL_MAX);
@@ -2571,11 +2577,11 @@ async function makeLink(env, request, ctx) {
       try {
         const rr = await fetch(SB + '/rest/v1/toolbox_reads?talk_id=eq.' + encodeURIComponent(talk.id) + '&select=id,emp_name,dept,id_no,sig_url,read_at&order=read_at.asc', { headers: sbH(env) });
         const reads = rr.ok ? await rr.json() : [];
-        if (Array.isArray(reads) && reads.length > F0801_DIGITAL_MAX) fileErr = F0801_BIG_MSG;
+        if (Array.isArray(reads) && reads.length > F0801_DIGITAL_MAX) fileErr = F0801_DIGITAL_BIG_MSG;
         else if (Array.isArray(reads) && reads.length) {
           const full = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(talk.id) + '&select=*', { headers: sbH(env) });
           const t = full.ok ? ((await full.json()) || [])[0] : null;
-          filed = await file0801(env, t || talk, reads, undefined, F0801_SERVER_MAX);
+          filed = await file0801(env, t || talk, reads, undefined, F0801_CLOSE_FETCH);
           const fa = new Date().toISOString();
           const q = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(talk.id), { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: fa }) }).catch(() => null);
           if (q && q.ok) filed.form_at = fa;
