@@ -84,8 +84,8 @@ STATE_PRIVATE = [
 # Pieces of a key that exist only at run time: (file, the expression as written) -> what it can be.
 # '@STATE_WRITE' = the keys op state_set accepts (it refuses any other).
 DYNAMIC = {
-    # the today tab's tap (api/chat.js ?act=1): a promise line (p-) closes in the promises row, any other in waiting (06/12/2026)
-    ('functions/api/chat.js', "id[0] === 'p' ? PROMISE_KEY : WAITING_KEY"): ['promises', 'waiting'],
+    # the today tab's tap (api/chat.js ?act=1): a promise line (p-) closes in the promises row, a check (c-) in michael_checks, any other in waiting (06/12/2026, 23/12/2026)
+    ('functions/api/chat.js', "id[0] === 'p' ? PROMISE_KEY : id[0] === 'c' ? CHECKS_KEY : WAITING_KEY"): ['promises', 'michael_checks', 'waiting'],
     # equipAlert(env, text, ref, nowMs, opts): the induction's hour, or the digital form 08.01's day per training (02/12/2026)
     ('functions/api/talk.js', 'KEY'): ['induction_equip_alert', 'talk_0801_alert_*'],
     # the deferred mail of a digital form 08.01, one note per training (talk.js f0801Queue / digital0801MailStep, 02/12/2026)
