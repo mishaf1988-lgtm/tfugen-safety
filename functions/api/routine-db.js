@@ -20,6 +20,8 @@
 //              deck, 28/10/2026). Trustees without phone or notes. COLUMNS.
 //   state_get  read server_state keys of STATE_READ.
 //   ind_refile  (24/11/2026, Michael) {id, force?, owner_only?}: owner_only (09/12/2026) = the original filed form to Michael only, nothing filed or marked; the signed induction mail again with a fresh correction link, to Michael and HR only (talk.js refileInduction)
+//   talk_close  (24/12/2026, Michael: "I will tell the assistant when to close") {agent, why, id, early_ok?}: an annual / quality
+//               video training is closed and one form 08.01 with everyone is filed and mailed; only on his own words of 30 minutes
 //   talk_file0801 (01/12/2026, Michael: "I want the mail with the training now") {agent, why, id}: form 08.01 of a published
 //               digital training (video) built, filed and mailed now (after a signature the mail waits ten quiet minutes: talk.js digital0801MailStep)
 //   gemini_ask  (23/11/2026, Michael: "build, and start with procedures and regulations only") {agent, task: summarize|translate|second_check, kind, text (or question+answer), to?, source?}:
@@ -297,7 +299,7 @@ import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
-import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST } from './talk.js';
+import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet } from './ctr-req.js';
 import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
@@ -1288,6 +1290,30 @@ export function ownerIsTrainer(trainer, owner) {
   return rest.length >= 2 && rest.indexOf(',') < 0 && rest.split(' ').length <= 4 && !/[<>]/.test(rest);
 }
 // Pure: the request. { id } or { title } (exactly one), dur? and subjects? only to fill what the draft lacks.
+// talk_close (24/12/2026): his newest message with a close word decides. Its other words must name this training better than any
+// other open one; only a message that names nothing ("close the training") takes the only open one, or a newer answer of his that
+// names it. "I will tell you when to close", a question, a "no" / "wait" are not an ask (review 24/12/2026). null, or why not.
+const CLOSE_WORD = /(?:^|[^\u05d0-\u05ea])[\u05d5\u05dc\u05ea]?(?:\u05e1\u05d2\u05d5\u05e8|\u05e1\u05d2\u05e8\u05d9|\u05e1\u05d2\u05d9\u05e8\u05ea|\u05e1\u05d2\u05d9\u05e8\u05d4)(?![\u05d0-\u05ea])/;
+const CLOSE_NO = /(?:^|[^\u05d0-\u05ea])(?:\u05dc\u05d0|\u05d0\u05dc|\u05d7\u05db\u05d4|\u05ea\u05d7\u05db\u05d4|\u05e2\u05d6\u05d5\u05d1|\u05d1\u05d8\u05dc|\u05e2\u05d3\u05d9\u05d9\u05df)(?![\u05d0-\u05ea])/;
+const CLOSE_LATER = /\?|(?:^|[^\u05d0-\u05ea])(?:\u05de\u05ea\u05d9|\u05d0\u05d2\u05d9\u05d3|\u05d0\u05d5\u05de\u05e8|\u05db\u05e9\u05d0\u05d2\u05d9\u05d3|\u05d4\u05d0\u05dd|\u05d0\u05dd|\u05dc\u05de\u05d4|\u05de\u05d7\u05e8)(?![\u05d0-\u05ea])/;
+const CLOSE_FILL = /^(?:\u05e2\u05db\u05e9\u05d9\u05d5|\u05d1\u05d1\u05e7\u05e9\u05d4|\u05ea\u05d5\u05d3\u05d4|\u05d0\u05d5\u05ea\u05d4|\u05d0\u05d5\u05ea\u05d5|\u05d4\u05d6\u05d0\u05ea|\u05d4\u05d6\u05d5|\u05db\u05d1\u05e8|\u05db\u05d5\u05dc\u05dd|\u05d0\u05e4\u05e9\u05e8|\u05d4\u05d9\u05d5\u05dd|\u05d8\u05d5\u05e4\u05e1|\u05d4\u05d8\u05d5\u05e4\u05e1|\u05d7\u05ea\u05d9\u05de\u05d5\u05ea|\u05d4\u05d7\u05ea\u05d9\u05de\u05d5\u05ea|\u05d5\u05dc\u05e9\u05dc\u05d5\u05d7|\u05d5\u05e9\u05dc\u05d7|\u05e9\u05dc\u05d7|\u05ea\u05e9\u05dc\u05d7|\u05d5\u05ea\u05e9\u05dc\u05d7|\u05de\u05d9\u05d9\u05dc|\u05d1\u05de\u05d9\u05d9\u05dc|\u05d4\u05de\u05d9\u05d9\u05dc)$/;
+export function talkCloseAskWhy(rows, title, others) {
+  const own = (Array.isArray(rows) ? rows : []).filter((r) => r && r.text && r.forwarded !== true && r.forwarded !== 'true').map((r) => String(r.text));
+  if (!own.length) return 'no message of Michael in the last 30 minutes';
+  if (CLOSE_NO.test(own[0])) return 'his last message says no or wait';
+  const k = own.findIndex((t) => CLOSE_WORD.test(t));
+  if (k < 0 || CLOSE_NO.test(own[k]) || CLOSE_LATER.test(own[k])) return 'he did not ask to close a training in the last 30 minutes';
+  // the words that may name a training: groups of a word with and without its prefix letter
+  const named = (t) => pubContent(t).filter((g) => !g.some((x) => CLOSE_WORD.test(x) || CLOSE_FILL.test(x)));
+  const rest = Array.isArray(others) ? others : [];
+  const fits = (groups) => {
+    const score = (t) => { const hay = new Set([].concat(...pubContent(t))); return groups.filter((g) => g.some((x) => hay.has(x))).length; };
+    const mine = score(title); return mine > 0 && rest.every((o) => score(o) < mine);
+  };
+  const g = named(own[k]);
+  if (g.length ? fits(g) : (!rest.length || own.slice(0, k).some((t) => fits(named(t))))) return null;
+  return 'his words do not single out this training: ask him which one to close';
+}
 export function talkPublishCheck(b) {
   for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id', 'title', 'dur', 'subjects', 'ts', 'fp'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   if (b.agent !== 'routine-wa-assistant' && b.agent !== 'wa-hook') return { error: 'talk_publish: the WhatsApp assistant only (or his tap, talk_publish_ask)' };
@@ -5176,6 +5202,29 @@ async function routineDbHandle(context) {
       if (!/^[a-z0-9]{6,20}$/.test(rid)) return jsonResp({ ok: false, error: 'id: a toolbox_reads id' }, 400, {});
       const x = await refileInduction(env, rid, body.force === true, body.owner_only === true);
       return jsonResp({ ok: x.status === 200, ...x.body }, 200, {});
+    }
+    if (body.op === 'talk_close') {
+      // 24/12/2026: only on Michael's own words of the last 30 minutes (whatsapp / chat); reversible in the app (reopen)
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'early_ok'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (body.agent !== 'routine-wa-assistant') return jsonResp({ ok: false, error: 'talk_close: the WhatsApp assistant only' }, 400, {});
+      if (String(body.why || '').trim().length < 5) return jsonResp({ ok: false, error: 'why required' }, 400, {});
+      const id = talkIdFix(body.id);
+      if (!TALK_SIGN_ID.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
+      const nowMs = Date.now();
+      const [or, tr] = await Promise.all([
+        fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,forwarded:payload->>forwarded&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(nowMs - TALK_PUB_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }),
+        fetch(url + '/rest/v1/toolbox_talks?select=id,title,d,kind,closed_at&s=eq.' + encodeURIComponent(TALK_PUB) + '&kind=in.(annual,quality)&or=(closed_at.is.null,id.eq.' + encodeURIComponent(id) + ')&limit=200', { headers: h, signal: tmo(SB_MS) }),
+      ]);
+      const said = or.ok ? await or.json().catch(() => null) : null, open = tr.ok ? await tr.json().catch(() => null) : null;
+      if (!Array.isArray(said) || !Array.isArray(open)) return jsonResp({ ok: false, error: 'read ' + or.status + ' / ' + tr.status }, 200, {});
+      const row = open.find((x) => x.id === id);
+      if (!row) return jsonResp({ ok: false, error: 'no published annual / quality training with that id' }, 200, {});
+      const w = talkCloseAskWhy(said, row.title, open.filter((x) => x.id !== id && !x.closed_at).map((x) => x.title));
+      if (w) return jsonResp({ ok: false, error: 'talk_close: ' + w }, 200, {});
+      const fy = Number(talkForYear(row) || 0), ny = Number(new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 4));
+      if (fy > ny && !row.closed_at && body.early_ok !== true) return jsonResp({ ok: false, early: true, error: 'this training is for ' + fy + ', and the yearly plan counts it by the day it is closed: closed now it counts for ' + ny + '. Tell Michael and ask: close now, or after 01/01/' + fy + ' (until then talk_file0801 mails the form with everyone, without closing). His yes to close now: send again with early_ok:true' }, 200, {});
+      const out = await talkCloseFile(env, id);
+      return jsonResp({ ok: !out.error, ...out }, 200, {});
     }
     if (body.op === 'talk_file0801') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

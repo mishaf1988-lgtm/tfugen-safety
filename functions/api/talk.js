@@ -1702,7 +1702,7 @@ async function readsOf(env, id) {
   return Array.isArray(reads) ? reads : null;
 }
 // 24/12/2026 (Michael: "I do not want a mail every time a worker finishes, one at the end with everyone"): an annual or quality
-// training is signed over days, so a signature files the form and mails nothing. The mail goes once, at the close in the app,
+// training is signed over days, so a signature files the form and mails nothing (a short WhatsApp instead, talkSignedStep). The mail goes once, at the close in the app,
 // or when he asks for it (routine-db talk_file0801). A new worker's field training (one signer) still mails after ten minutes.
 export const f0801MailAtClose = (talk) => !!talk && (talk.kind === KIND_ANN || talk.kind === KIND_QA);
 export async function fileDigital0801(env, talkId, nowMs, opts) {
@@ -1714,7 +1714,7 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   const full = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&select=*', { headers: sbH(env) });
   const t = full.ok ? ((await full.json()) || [])[0] : null;
   if (!t || !isDigital(t) || t.s !== S_PUB) return { error: 'not a published digital training' };
-  if (isClosed(t)) return { error: 'closed' };
+  if (isClosed(t) && !(opts && opts.closing)) return { error: 'closed' }; // closing: the assistant's close (talkCloseFile)
   const sg = await sigsOf(env, t, reads, F0801_DIGITAL_FETCH);
   if (sg.over) return { error: F0801_WARM_MSG };
   const html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig);
@@ -1725,10 +1725,11 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   const gate = async () => { const again = await readsOf(env, id); return !!(again && again.length > reads.length); };
   const out = await fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name), { defer, gate });
   if (out.skipped) return { error: 'newer signature', skipped: true };
-  if (defer && out.name && !f0801MailAtClose(t)) {
+  if (defer && out.name) {
     try { if (await f0801Queue(env, t, out)) out.queueHeld = true; } catch (e) { out.queueErr = String((e && e.message) || e).substring(0, 120); }
   }
-  if (!defer) await f0801SettleSafe(env, t, reads.length, nowMs, out);
+  // told up to the last signer in THIS form, not up to now: one who signed while it was mailed is still told (review 24/12/2026)
+  if (!defer) await f0801SettleSafe(env, t, reads.length, nowMs, out, reads[reads.length - 1].read_at);
   return out;
 }
 // One mail per training, not one per signer (02/12/2026, Michael on WhatsApp after the forklift training: two workers
@@ -1757,10 +1758,15 @@ export function f0801QueueWrite(cur, n) {
 // Deep review 16/12/2026: a note held back on purpose (a faster signer's newer note, or one already sent) is not an error:
 // returns true and Michael gets no "the mail will not be sent" alert (that mail does go out, with everyone). Only a real
 // failed write (a status, or still a conflict after the tries) throws and reaches queueErr.
+// The signers already told on WhatsApp (toldAt = the newest read_at told) stay known when a newer note replaces the old one.
+export function f0801Told(cur) {
+  let c = null; try { c = JSON.parse(cur || 'null'); } catch (e) { c = null; }
+  return c && c.toldAt && !isNaN(Date.parse(c.toldAt)) ? { toldAt: c.toldAt } : {};
+}
 async function f0801Queue(env, talk, out) {
-  const value = JSON.stringify({ id: talk.id, folder: out.folder, name: out.name, n: out.n, miss: out.miss || 0, url: out.url || null });
+  const base = { id: talk.id, folder: out.folder, name: out.name, n: out.n, miss: out.miss || 0, url: out.url || null };
   let held = false;
-  const w = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), f0801MailKey(talk.id), (cur) => { held = !f0801QueueWrite(cur, out.n); return held ? { write: false } : { value }; });
+  const w = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), f0801MailKey(talk.id), (cur) => { held = !f0801QueueWrite(cur, out.n); return held ? { write: false } : { value: JSON.stringify(Object.assign({}, base, f0801Told(cur))) }; });
   if (w.written) return false;
   if (held && !w.status && !w.conflict) return true;
   throw new Error('queue ' + (w.status || 'conflict'));
@@ -1768,22 +1774,22 @@ async function f0801Queue(env, talk, out) {
 // Deep review 09/12/2026: a mail sent at once (routine-db talk_file0801) left the signature's note unsent, and ten quiet
 // minutes later the watch mailed the same form again. A mail at once with n signers settles a note of n or fewer
 // (it already went out with them); a note of a newer signer (more than n) stays and is mailed by the watch.
-export function f0801SettleValue(cur, n, atIso) {
+export function f0801SettleValue(cur, n, atIso, toldAt) {
   let v = null; try { v = JSON.parse(cur || 'null'); } catch (e) { v = null; }
   if (!v || v.sent || (v.n || 0) > n) return null;
-  return JSON.stringify(Object.assign({}, v, { sent: atIso, via: 'now' }));
+  return JSON.stringify(Object.assign({}, v, { sent: atIso, via: 'now' }, toldAt ? { toldAt } : {}));
 }
 // Every mail at once settles it: routine-db talk_file0801, the app's "form 08.01 with all signers" button (server-built
 // or browser-built) and a close. Only a digital training (the only one with a note; one or two calls out more), only
 // after the mail went out; a failure is reported in out.settleErr, never thrown.
-async function f0801SettleSafe(env, talk, n, nowMs, out) {
+async function f0801SettleSafe(env, talk, n, nowMs, out, toldAt) {
   if (!out || !out.mailed || !talk || !talk.id || !isDigital(talk)) return;
-  try { await f0801Settle(env, talk.id, n, nowMs); } catch (e) { out.settleErr = String((e && e.message) || e).substring(0, 120); }
+  try { await f0801Settle(env, talk.id, n, nowMs, toldAt); } catch (e) { out.settleErr = String((e && e.message) || e).substring(0, 120); }
 }
-async function f0801Settle(env, talkId, n, nowMs) {
+async function f0801Settle(env, talkId, n, nowMs, toldAt) {
   const at = new Date(nowMs || Date.now()).toISOString();
   return stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), f0801MailKey(talkId), (cur) => {
-    const value = f0801SettleValue(cur, n, at);
+    const value = f0801SettleValue(cur, n, at, toldAt);
     return value ? { value } : { write: false };
   });
 }
@@ -1802,6 +1808,72 @@ export function f0801MailWait(q, reads, nowMs) {
   const last = reads.reduce((m, x) => Math.max(m, Date.parse(x.read_at) || 0), 0);
   return nowMs - last < F0801_MAIL_QUIET_MS;
 }
+// 24/12/2026 (Michael: "a short WhatsApp that worker so and so did it, and how many did the training so far"): an annual or
+// quality training has no mail until its close; the same waiting note sends one short message with who signed since the last
+// one. Workers who sign one after another come in one message. Kind done: kept for the morning at night and on the weekend.
+export const TALK_SIGNED_NAMES = 15;
+export function talkSignedText(talk, reads, toldAt) {
+  const from = Date.parse(toldAt || '') || 0, all = Array.isArray(reads) ? reads : [];
+  const fresh = all.filter((x) => (Date.parse(x.read_at) || 0) > from);
+  if (!fresh.length) return null;
+  const nm = fresh.map((x) => waOneLine(keyboardText(x.emp_name || ''), 40)).filter(Boolean), more = fresh.length - Math.min(nm.length, TALK_SIGNED_NAMES);
+  return '\u05d4\u05d3\u05e8\u05db\u05d4: ' + waOneLine(keyboardText(talk.title || ''), 60) + '\n\u05e1\u05da \u05d4\u05db\u05d5\u05dc \u05e2\u05d1\u05e8\u05d5: ' + all.length // before the names: the morning list cuts a long line
+    + '\n\u05e1\u05d9\u05d9\u05de\u05d5 \u05e2\u05db\u05e9\u05d9\u05d5: ' + nm.slice(0, TALK_SIGNED_NAMES).join(', ') + (more > 0 ? ' \u05d5\u05e2\u05d5\u05d3 ' + more : '');
+}
+async function talkSignedStep(env, talk, pick, reads, now) {
+  const { key, raw, q } = pick, H = sbH(env, { 'Content-Type': 'application/json' }), sentIso = new Date(now).toISOString();
+  const text = talkSignedText(talk, reads, q.toldAt);
+  const last = reads.reduce((m, x) => Math.max(m, Date.parse(x.read_at) || 0), 0);
+  // claimed before the send, as the mail: a failed write never sends the same names every five minutes
+  const claimV = JSON.stringify(Object.assign({}, q, { sent: sentIso, n: Math.max(q.n || 0, reads.length) }, last ? { toldAt: new Date(last).toISOString() } : {}));
+  const claim = await stateCas(SB, H, key, (cur) => cur === raw ? { value: claimV } : { write: false }).catch(() => ({ written: false }));
+  if (!claim.written) return { id: q.id, wait: true, claim: false };
+  if (!text) return { id: q.id, skip: 'told' };
+  let sent = null;
+  try { const to = await ownerWa(env, SB); if (to) sent = await sendToOwner(env, to, text, { kind: 'done', ref: 'talksigned', windowOpen: await ownerWindowOpen(env, SB) }); } catch (e) { sent = null; }
+  if (sent && sent.ok) return { id: q.id, told: true, n: reads.length };
+  // not sent: given back up to three times; after that these names come with the next signer (toldAt stays the old one)
+  const tries = (q.tries || 0) + 1;
+  await stateCas(SB, H, key, (cur) => cur === claimV ? { value: JSON.stringify(Object.assign({}, q, { tries }, tries >= F0801_MAIL_TRIES ? { sent: sentIso, failed: true } : {})) } : { write: false }).catch(() => null);
+  return { id: q.id, told: false, tries };
+}
+// The assistant's close (routine-db talk_close, 24/12/2026, Michael: "I will tell the assistant when to close, and then I get
+// the updated form"): closed first, so nobody signs meanwhile, then one form with everyone, filed and mailed. When the form or
+// the mail failed form_at stays empty, and the same call again only files and mails.
+export async function talkCloseFile(env, talkId) {
+  SB = sbFrom(env);
+  const id = encodeURIComponent(String(talkId || ''));
+  const get = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&select=id,kind,s,video_url,closed_at,first_closed_at,form_at', { headers: sbH(env) });
+  const t = get.ok ? ((await get.json()) || [])[0] : null;
+  if (!t) return { error: get.ok ? 'no such training' : 'read ' + get.status };
+  if (!f0801MailAtClose(t) || !isDigital(t) || t.s !== S_PUB) return { error: 'only a published annual / quality training with a video; another one is closed in the app' };
+  if (t.closed_at && t.form_at) return { already: true, closed_at: t.closed_at };
+  // one close at a time (review 24/12/2026: a second call before the first ended mailed the form twice)
+  const KEY = 'talk_0801_alert_close_run_' + t.id, SH = sbH(env, { 'Content-Type': 'application/json' });
+  const run = await stateCas(SB, SH, KEY, (cur) => Date.now() - (Date.parse(cur || '') || 0) < TALK_CLOSE_LEASE_MS ? { write: false } : { value: new Date().toISOString() }).catch(() => ({ written: false }));
+  if (!run.written) return { error: 'this training is being closed right now: check again in three minutes' };
+  try { return await talkCloseRun(env, talkId, t); } finally { await stateCas(SB, SH, KEY, () => ({ value: '1970-01-01T00:00:00.000Z' })).catch(() => null); }
+}
+export const TALK_CLOSE_LEASE_MS = 3 * 60000;
+async function talkCloseRun(env, talkId, t) {
+  const id = encodeURIComponent(String(talkId || '')), H = sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' });
+  let at = t.closed_at;
+  if (!at) {
+    at = new Date().toISOString();
+    const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&closed_at=is.null', { method: 'PATCH', headers: H, body: JSON.stringify(t.first_closed_at ? { closed_at: at } : { closed_at: at, first_closed_at: at }) });
+    const won = p.ok ? await p.json().catch(() => null) : null;
+    if (!Array.isArray(won) || !won.length) return { error: 'close ' + (p.ok ? 'conflict, try again' : p.status) };
+  }
+  const reads = await readsOf(env, id);
+  if (reads && !reads.length) return { closed_at: at, n: 0, mailed: false, note: 'nobody signed: no form' };
+  const out = await fileDigital0801(env, talkId, undefined, { closing: true }).catch((e) => ({ error: String((e && e.message) || e).substring(0, 160) }));
+  if (out.error || !out.mailed) return { closed_at: at, n: reads ? reads.length : null, mailed: false, name: out.name || null, url: out.url || null, form_error: out.error || out.mailErr || 'mail', retry: true };
+  // a worker who passed the "still open" check just before the close may be saved after the form was read
+  const after = await readsOf(env, id);
+  if (!after || after.length > out.n) return { closed_at: at, n: after ? after.length : out.n, in_form: out.n, mailed: true, name: out.name, url: out.url, retry: true, form_error: after ? 'a signature came in during the close: send the same call again for the full form' : 'the signers could not be read again' };
+  await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id, { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: new Date().toISOString() }) }).catch(() => null);
+  return { closed_at: at, n: out.n, miss: out.miss, mailed: true, name: out.name, url: out.url };
+}
 export async function digital0801MailStep(env, nowMs) {
   SB = sbFrom(env);
   const now = nowMs || Date.now();
@@ -1815,14 +1887,13 @@ export async function digital0801MailStep(env, nowMs) {
   // Written only if the note is still the one read: a signature filed in between keeps its own (fuller) note.
   const mark = (extra) => stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), key, (cur) => cur === raw ? { value: JSON.stringify(Object.assign({}, q, extra)) } : { write: false });
   const talk = await getTalk(env, q.id);
-  // A note left from before 24/12/2026: an annual / quality training mails at the close.
-  if (talk && !isClosed(talk) && f0801MailAtClose(talk)) { await mark({ sent: new Date(now).toISOString(), skip: 'at close' }); return { id: q.id, skip: 'at close' }; }
   // Closed in the app: the close mailed its own form.
   if (!talk || isClosed(talk)) { await mark({ sent: new Date(now).toISOString(), skip: 'closed' }); return { id: q.id, skip: 'closed' }; }
   const reads = await readsOf(env, encodeURIComponent(q.id));
   // Retro 03/12/2026 (2): a failed read (null) is not "nobody signed lately": wait for the next tick, never mail blind.
   if (reads === null) return { id: q.id, wait: true, readErr: true };
   if (f0801MailWait(q, reads, now)) return { id: q.id, wait: true };
+  if (f0801MailAtClose(talk)) return talkSignedStep(env, talk, { key, raw, q }, reads, now);
   // Retro 03/12/2026 (1): claim the note BEFORE the mail (sent + claim), so a failed write after a mail that went out can
   // no longer leave the note unsent and mail the same form every five minutes. The claim is not written (a newer note
   // replaced it, a conflict, or the write failed) = no mail this tick. A mail that fails gives the claim back below.
