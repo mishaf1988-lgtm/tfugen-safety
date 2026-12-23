@@ -95,5 +95,9 @@ check("fact_set before the action does not count", "assistant-facts" in stop(tra
 check("a scheduled agent is not stopped", stop(transcript([rdb({"op": "task_edit", "agent": "routine-mail-filing", "id": "t"})]), sid="f4") == "")
 check("SQL that writes to tasks: stop", "assistant-facts-sql" in stop(transcript([(SQL, {"query": "UPDATE public.tasks set s=1"})]), sid="f5"))
 check("a select, or a write to server_state: no stop", stop(transcript([(SQL, {"query": "select * from tasks"}), (SQL, {"query": "update server_state set value='x'"})]), sid="f6") == "")
+for i, (q, want) in enumerate([
+    ("insert into near_miss (id) values ('nm-1')", True), ("UPDATE public.tasks SET status='done' WHERE id='tsk-1'", True), ("with x as (select 1) update tour_hazards set status='closed' where id='th-1'", True),
+    ("select id, updated_at from tasks", False), ("insert into task_log (id) values (1)", False), ("update server_state set value='tasks' where key='k'", False)]):
+    check("SQL pair %d %s" % (i, "caught" if want else "left alone"), ("assistant-facts-sql" in stop(transcript([(SQL, {"query": q})]), sid="p%d" % i)) == want)
 check("the two cards stay out of the server's list", "assistant-facts" not in open(os.path.join(ROOT, "functions", "_cards.js"), encoding="utf-8").read())
 done()
