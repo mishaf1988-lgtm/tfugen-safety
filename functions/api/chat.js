@@ -15,7 +15,7 @@ import { OD_ROOT, CHAT_DIR, UP_MAX, upKind, scrubPii, empNamesRows } from './rou
 import { ttsUpstream, sayParts, speechText } from './talk.js';
 import { vapidKeys, pushSubOk, pushSave, sendPush, pushPayload } from '../_push.js';
 import { domainLine } from '../_domains.js';
-import { WAITING_KEY, todayBuild, waitingClose } from '../_today.js';
+import { WAITING_KEY, CHECKS_KEY, todayBuild, waitingClose, checkClose } from '../_today.js';
 import { OPEN_KEY } from '../_open.js';
 import { PROMISE_KEY, promiseDone } from '../_wa.js';
 import { stateCas } from '../_cas.js';
@@ -159,11 +159,11 @@ export async function onRequest(context) {
   if (request.method === 'GET' && u.searchParams.get('today') === '1') {
     const since = new Date(Date.now() - 24 * 3600000).toISOString();
     const [st, ag] = await Promise.all([
-      fetch(url + '/rest/v1/server_state?key=in.(' + WAITING_KEY + ',' + PROMISE_KEY + ',' + OPEN_KEY + ')&select=key,value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null),
+      fetch(url + '/rest/v1/server_state?key=in.(' + WAITING_KEY + ',' + PROMISE_KEY + ',' + OPEN_KEY + ',' + CHECKS_KEY + ')&select=key,value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null),
       fetch(url + '/rest/v1/notifications_log?select=payload&event_type=eq.agent_report&ts=gt.' + encodeURIComponent(since) + '&order=ts.desc&limit=400', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null)]);
     if (!st || !ag) return jsonResp({ ok: false, error: 'read failed' }, 200, cors);
     const val = (k) => { const r = st.find((x) => x && x.key === k); return r ? r.value : '[]'; };
-    return jsonResp(Object.assign({ ok: true, now: new Date().toISOString() }, todayBuild(val(WAITING_KEY), val(PROMISE_KEY), ag.map((x) => x && x.payload).filter(Boolean), Date.now(), val(OPEN_KEY))), 200, cors);
+    return jsonResp(Object.assign({ ok: true, now: new Date().toISOString() }, todayBuild(val(WAITING_KEY), val(PROMISE_KEY), ag.map((x) => x && x.payload).filter(Boolean), Date.now(), val(OPEN_KEY), val(CHECKS_KEY))), 200, cors);
   }
   // ?meet=1 (11/12/2026): the agents' meeting. GET = the seats and today's openings (kept at 07:00 by wa-morning, else read now).
   // Only the openings and the seats go to the page; the facts stay on the server for the answers.
@@ -192,11 +192,11 @@ export async function onRequest(context) {
   if (u.searchParams.get('act') === '1') {
     let ab = {}; try { ab = await request.json(); } catch (e) { ab = {}; }
     const id = String(ab.id || ''), state = ab.state === 'dismissed' ? 'dismissed' : 'done', now = new Date().toISOString();
-    if (!/^[wp]-[0-9a-z-]{6,40}$/.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, cors);
+    if (!/^[wpc]-[0-9a-z-]{6,40}$/.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, cors);
     let r = null, cas;
-    try { cas = await stateCas(url, h, id[0] === 'p' ? PROMISE_KEY : WAITING_KEY, (raw) => {
+    try { cas = await stateCas(url, h, id[0] === 'p' ? PROMISE_KEY : id[0] === 'c' ? CHECKS_KEY : WAITING_KEY, (raw) => {
       r = id[0] === 'p' ? promiseDone(raw, { id }, state === 'done' ? '\u05e1\u05d5\u05de\u05df \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4' : '\u05dc\u05d0 \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9', now)
-        : waitingClose(raw, id, state, now, 'michael');
+        : id[0] === 'c' ? checkClose(raw, id, state, now) : waitingClose(raw, id, state, now, 'michael');
       return (r.error || (r.closed !== undefined && (!r.closed || (Array.isArray(r.closed) && !r.closed.length)))) ? { write: false } : { value: JSON.stringify(r.list) };
     }, () => tmo(SB_TIMEOUT_MS)); } catch (e) { return jsonResp({ ok: false, error: 'read failed' }, 200, cors); }
     if (r && r.error) return jsonResp({ ok: false, error: r.error }, r.error === 'chat only' ? 403 : 400, cors);

@@ -894,7 +894,7 @@ export function usageText(c, prev, checks, ym) {
   if (off.length) L.push('- \u05dc\u05d0 \u05d1\u05e9\u05d9\u05de\u05d5\u05e9 \u05d4\u05d7\u05d5\u05d3\u05e9: ' + off.join(', '));
   const off2 = cmd2.concat(app2.map((t) => USAGE_APP[t]));
   if (off2.length) L.push('- \u05d7\u05d5\u05d3\u05e9\u05d9\u05d9\u05dd \u05d1\u05dc\u05d9 \u05e9\u05d9\u05de\u05d5\u05e9 (\u05d0\u05e4\u05e9\u05e8 \u05dc\u05e4\u05e9\u05d8 \u05d0\u05d5 \u05dc\u05db\u05d1\u05d5\u05ea): ' + off2.join(', '));
-  const ck = (Array.isArray(checks) ? checks : []).filter((x) => x && (x.t || typeof x === 'string')).slice(0, USAGE_CHECKS);
+  const ck = (Array.isArray(checks) ? checks : []).filter((x) => x && !x.done && (x.t || typeof x === 'string')).slice(0, USAGE_CHECKS);
   if (ck.length) { L.push('', '\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05e8\u05e7 \u05d0\u05ea\u05d4 \u05d9\u05db\u05d5\u05dc, \u05dc\u05e4\u05d9 \u05d7\u05e9\u05d9\u05d1\u05d5\u05ea:'); ck.forEach((x, i) => L.push((i + 1) + '. ' + clip(String(x.t || x), 140))); }
   let text = keyboard(L.join('\n'));
   while (text.length > USAGE_MAX && L.length > 4) { L.pop(); text = keyboard(L.join('\n')); }
