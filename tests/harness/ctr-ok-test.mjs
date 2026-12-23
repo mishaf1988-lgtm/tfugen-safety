@@ -479,6 +479,16 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   mo = await ctrMorning(WA, new Date(NOW));
   check('gap 4: a second morning changes nothing', !mo.inactive, mo);
 
+  // dev-20261223103004-trch: the morning closes the row, a later extension opens it again
+  reset(); put([xtmp({ de: addD(today, -1), until: addD(today, -1) })]); db.ctr = [{ id: 'ctr26-t1', n: 'אלקטרו', ty: 'זמני', e: addD(today, -1), s: 'פעיל' }];
+  await ctrMorning(WA, new Date(NOW));
+  const rowShut = db.ctr[0].s;
+  const back = await ctrExtend(ENV, { id: 'cabc1234', de: addD(today, 1), why: 'until tomorrow' }, NOW, XD);
+  check('ctr_extend: a row the morning marked inactive is active again after an extension', rowShut === 'לא פעיל' && back.ok && back.reg === 'ctr26-t1' && db.ctr[0].s === 'פעיל' && db.ctr[0].e === addD(today, 1), [rowShut, back, db.ctr]);
+  reset(); put([xtmp()]); db.ctr = [{ id: 'ctr26-t1', n: 'אלקטרו', ty: 'זמני', e: addD(today, 200), s: 'לא פעיל' }];
+  await ctrExtend(ENV, { id: 'cabc1234', de: addD(today, 1), why: 'register end is already later' }, NOW, XD);
+  check('ctr_extend: ... also when the register end needs no change', db.ctr[0].s === 'פעיל' && db.ctr[0].e === addD(today, 200), db.ctr);
+
   console.log(`\nctr-ok-test.mjs            ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('CRASH', e && e.stack); process.exit(1); });
