@@ -3,7 +3,7 @@
 // An annual / quality training with a video is signed alone on a phone, with no manager to close it: after each
 // signature the server builds the form, files it and mails it (talk.js fileDigital0801). Not for a training with no
 // video, not for a weekly talk, not for a closed one; routine-db talk_file0801 does the same on request.
-import { onRequest, makeTalkToken, isDigital, fileDigital0801, F0801_DIGITAL_MAX, F0801_BIG_MSG, F0801_DIGITAL_BIG_MSG, digital0801AlertText, digital0801Alert } from './_build/talk.mjs';
+import { onRequest, makeTalkToken, isDigital, fileDigital0801, F0801_DIGITAL_MAX, F0801_DIGITAL_FETCH, F0801_WARM_MSG, F0801_SERVER_MAX, F0801_BIG_MSG, F0801_DIGITAL_BIG_MSG, digital0801AlertText, digital0801Alert } from './_build/talk.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -19,7 +19,7 @@ const TALKS = {
   c1: { ...base, id: 'c1', kind: 'annual', video_url: VID, closed_at: '2026-12-01T09:00:00Z' },
   d1: { ...base, id: 'd1', kind: 'annual', video_url: VID, s: 'טיוטה' },
 };
-const w = { readsSel: [], reads: [], graph: 0 };
+const w = { readsSel: [], reads: [], graph: 0, kept: [], keptNew: [], fetched: 0 };
 globalThis.fetch = async (url, init) => {
   const u = String(url), m = (init && init.method) || 'GET';
   const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json' } });
@@ -30,6 +30,8 @@ globalThis.fetch = async (url, init) => {
     if (/select=id,emp_name,dept,id_no,sig_url,read_at/.test(u)) { w.readsSel.push(decodeURIComponent((u.match(/talk_id=eq\.([^&]+)/) || [])[1] || '')); return json(w.reads); }
     return json([]);
   }
+  if (u.startsWith(SB + '/rest/v1/toolbox_sigs')) { if (m === 'POST') { w.keptNew.push(...JSON.parse(init.body)); return new Response(null, { status: 201 }); } return json(w.kept); }
+  if (u.startsWith(SB + '/storage/v1/object/') && m === 'GET') { w.fetched++; return new Response(png, { status: 200 }); }
   if (u.startsWith(SB + '/storage/v1/object/')) return json({ Key: 'x' });
   if (u.startsWith(SB + '/rest/v1/server_state')) { w.graph++; return json([]); }
   if (u.includes('login.microsoftonline.com') || u.includes('graph.microsoft.com')) { w.graph++; return json({ error: 'no' }, 401); }
@@ -61,11 +63,25 @@ const post = async (id) => { const k = await makeTalkToken(ENV, id); const fd = 
   check('no signatures: an error, nothing filed', (await fileDigital0801(ENV, 'a1')).error === 'no signatures');
   w.reads = Array.from({ length: F0801_DIGITAL_MAX + 1 }, (_, i) => ({ id: 'r' + i, emp_name: 'x', sig_url: null, read_at: '2026-12-01T08:00:00Z' }));
   check('more than ' + F0801_DIGITAL_MAX + ' signers: the clear message, not a form with blank signatures', (await fileDigital0801(ENV, 'a1')).error === F0801_DIGITAL_BIG_MSG);
-  check('the digital message names 12, the close\'s names 20 (retro 02/12/2026)', F0801_DIGITAL_BIG_MSG.includes('מ-' + F0801_DIGITAL_MAX + ' ') && F0801_BIG_MSG.includes('מ-20 ') && !F0801_DIGITAL_BIG_MSG.includes('20'), [F0801_DIGITAL_BIG_MSG, F0801_BIG_MSG]);
+  check('the digital message names its own cap, the close\'s names 20 (retro 02/12/2026)', F0801_DIGITAL_BIG_MSG.includes('מ-' + F0801_DIGITAL_MAX + ' ') && F0801_BIG_MSG.includes('מ-20 ') && !F0801_DIGITAL_BIG_MSG.includes('20'), [F0801_DIGITAL_BIG_MSG, F0801_BIG_MSG]);
   w.reads = [{ id: 'r1', emp_name: 'x', sig_url: null, read_at: '2026-12-01T08:00:00Z' }];
   check('a draft: refused', /not a published digital training/.test((await fileDigital0801(ENV, 'd1')).error || ''));
   check('a closed training: not filed again (security review 01/12/2026)', (await fileDigital0801(ENV, 'c1')).error === 'closed');
-  check('the cap is below the close\'s 20: the sign request made its own calls out', F0801_DIGITAL_MAX < 20);
+  check('one signature job fetches fewer signatures than a close: the sign request made its own calls out', F0801_DIGITAL_FETCH < F0801_SERVER_MAX);
+  {
+    const before = w.reads;
+    const many = (n) => Array.from({ length: n }, (_, i) => ({ id: 'r' + i, emp_name: 'x', sig_url: SB + '/storage/v1/object/public/b/s' + i + '.png', read_at: '2026-12-01T08:00:00Z' }));
+    w.reads = many(30); w.kept = w.reads.map((x) => ({ read_id: x.id, b64: SIG })); w.fetched = 0; w.keptNew = [];
+    const all = await fileDigital0801(ENV, 'a1').catch((e) => ({ error: String(e.message) }));
+    check('30 signers with kept copies: the form is built, no file is fetched', w.fetched === 0 && all.error !== F0801_WARM_MSG && all.error !== F0801_DIGITAL_BIG_MSG, [w.fetched, all.error]);
+    w.kept = []; w.fetched = 0; w.keptNew = [];
+    const cold = await fileDigital0801(ENV, 'a1').catch((e) => ({ error: String(e.message) }));
+    check('30 signers with no copy: no partial form, ' + F0801_DIGITAL_FETCH + ' copies are kept for next time', cold.error === F0801_WARM_MSG && w.fetched === F0801_DIGITAL_FETCH && w.keptNew.length === F0801_DIGITAL_FETCH && w.keptNew[0].b64 === SIG, [cold.error, w.fetched, w.keptNew.length]);
+    w.reads = []; w.keptNew = []; w.kept = [];
+    await post('a1');
+    check('a signature keeps its copy', w.keptNew.length === 1 && w.keptNew[0].b64.startsWith('data:image/png;base64,') && !!w.keptNew[0].read_id, w.keptNew.length);
+    w.reads = before;
+  }
   { // a signature arrived while this form was built: this older form is not filed
     const one = [{ id: 'r1', emp_name: 'x', sig_url: null, read_at: '2026-12-01T08:00:00Z' }], two = one.concat([{ id: 'r2', emp_name: 'y', sig_url: null, read_at: '2026-12-01T08:00:05Z' }]);
     let calls = 0; const orig = globalThis.fetch;

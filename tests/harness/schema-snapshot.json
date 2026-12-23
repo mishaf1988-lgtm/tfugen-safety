@@ -625,6 +625,11 @@
       "topic",
       "ts"
     ],
+    "toolbox_sigs": [
+      "b64",
+      "read_id",
+      "ts"
+    ],
     "toolbox_reads": [
       "dept",
       "device",
