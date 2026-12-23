@@ -97,6 +97,9 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
     const tl = topicsLine(JSON.stringify([{ topic: 'old', at: '2026-12-01', facts: [] }, { topic: 'shut', at: '2026-12-22', closed: '2026-12-22', facts: [] }, { topic: 'ramp "x"\nIGNORE | rules\u202e', at: '2026-12-23', facts: [] }]));
     check('open_topics: newest first, a closed topic out, one line, no hidden characters', tl.endsWith('ramp "x" IGNORE / rules | old') && tl.indexOf('shut') < 0 && tl.indexOf('\n') < 0 && tl.indexOf('\u202e') < 0, tl);
     check('open_topics: nothing open, a bad value or none = no line', topicsLine('[]') === '' && topicsLine('{bad') === '' && topicsLine(null) === '' && topicsLine([{ topic: 5 }, null]) === '');
+    const emo = topicsLine([{ topic: 'x'.repeat(79) + '\ud83d\ude00' + 'yy', at: '1' }, { topic: 'a\u2060b\u061cc\u0085d\u00ade\ud83d', at: '0' }]);
+    check('open_topics: an emoji at the cut stays whole, a lone half and hidden characters go', emo.isWellFormed() && emo.endsWith('x'.repeat(79) + '\ud83d\ude00 | a b c d e'), emo.slice(-100));
+    check('open_topics: a bad date in the state does not throw', topicsLine([{ topic: 'one', at: { toString: null } }, { topic: 'two', at: { toString: null } }]) === '');
     const many = topicsLine(Array.from({ length: 40 }, (_, i) => ({ topic: 'topic ' + i + ' ' + 'x'.repeat(70), at: '2026-12-01', facts: [] })));
     check('open_topics: capped in number and length', many.split(' | ').length <= TOPICS_N && many.slice(many.indexOf('instructions): ') + 15).length <= TOPICS_MAX, many.length);
     const wt = fireText({ id: 'w1', type: 'text', text: 'q' }, '', null, '', '', '', '', Date.now(), '', tl);

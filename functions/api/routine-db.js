@@ -2010,7 +2010,7 @@ export function nameKnown(rows) {
 // key already there and another value is NOT overwritten: the answer is a conflict with both sources, and only "replace" with a
 // "why" changes it (the old value is kept in prev). One server_state row, through stateCas. Pure: factsApply / factsFind.
 export const FACTS_KEY = 'topic_facts', FACTS_TOPICS = 60, FACTS_PER = 30, FACTS_PREV = 3, FACTS_CLOSED_DAYS = 30;
-const factTxt = (x, n) => scrubPii(String(x == null ? '' : x)).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+const factTxt = (x, n) => Array.from(scrubPii(String(x == null ? '' : x)).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, n).join('');
 export function factsList(raw) { let v = raw; if (typeof v === 'string') { try { v = JSON.parse(v || '[]'); } catch (e) { return []; } } return Array.isArray(v) ? v.filter((t) => t && typeof t.topic === 'string' && Array.isArray(t.facts)) : []; }
 export function factsApply(raw, b, nowIso) {
   const topic = factTxt(b.topic, 80), key = factTxt(b.key, 40), value = factTxt(b.value, 300), src = factTxt(b.src, 200);
@@ -5563,9 +5563,9 @@ async function routineDbHandle(context) {
       // the conversation so far, read before this line is logged (so it is not in it)
       const rr = await fetch(url + '/rest/v1/notifications_log?select=ts,event_type,payload&event_type=in.(owner_in,assistant)&channel=neq.held&order=ts.desc&limit=12', { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null);
       const recent = rr ? recentLine(rr, '', Date.now()) : '';
-      const lr = await fetch(url + '/rest/v1/server_state?key=eq.' + LEARN_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null);
+      const [lr, tr] = await Promise.all([fetch(url + '/rest/v1/server_state?key=eq.' + LEARN_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null),
+        fetch(url + '/rest/v1/server_state?key=eq.' + TOPICS_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null)]);
       const learned = lr && lr[0] ? learnedLine(lr[0].value, LEARNED_MAX) : '';
-      const tr = await fetch(url + '/rest/v1/server_state?key=eq.' + TOPICS_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null);
       const topics = tr && tr[0] ? topicsLine(tr[0].value) : '';
       // a retry of a row that already fired: the same answer, no second run (retro 22/10/2026 (a))
       const od = await fetch(url + askDupQuery('owner_in', 'office', body.row), { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null);

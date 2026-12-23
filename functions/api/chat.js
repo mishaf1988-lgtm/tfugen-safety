@@ -255,9 +255,9 @@ async function chatSend(env, url, h, cors, text, media, choice, tapped) {
     .then((x) => x.ok ? x.json() : null).catch(() => null);
   const recent = rr ? recentLine(rr, '', Date.now()) : '';
   const prev = await lastOut(env, url).catch(() => null);
-  const lr = await fetch(url + '/rest/v1/server_state?key=eq.' + LEARN_KEY + '&select=value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null);
+  const [lr, tr] = await Promise.all([fetch(url + '/rest/v1/server_state?key=eq.' + LEARN_KEY + '&select=value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null),
+    fetch(url + '/rest/v1/server_state?key=eq.' + TOPICS_KEY + '&select=value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null)]);
   const learned = lr && lr[0] ? learnedLine(lr[0].value, LEARNED_MAX) : '';
-  const tr = await fetch(url + '/rest/v1/server_state?key=eq.' + TOPICS_KEY + '&select=value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null);
   const topics = tr && tr[0] ? topicsLine(tr[0].value) : '';
   await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_TIMEOUT_MS),
     body: JSON.stringify([{ id, user_email: 'server', ts: now, event_type: 'owner_in', channel: 'chat',
