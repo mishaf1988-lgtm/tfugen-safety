@@ -2,7 +2,7 @@
 // through a one-hour signed link, YouTube through the no-cookie embed, both allowed by the CSP;
 // the questions show on the Hebrew page only, the first answer to each counts, and the score
 // lands on the signature row (quiz_ok / quiz_n). A bad question is left out, not shown broken.
-import { onRequest, makeTalkToken, ytId, quizOf, quizScore, QZL } from './_build/talk.mjs';
+import { onRequest, makeTalkToken, ytId, quizOf, quizScore, QZL, LANGS } from './_build/talk.mjs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d) : '')); } };
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
@@ -134,6 +134,10 @@ console.log('\n4. an annual training: the questions must be answered (23/12/2026
     const r = await post(g.k, { idep: '\u05d0\u05e8\u05d9\u05d6\u05d4', oname: '\u05d3\u05e0\u05d9 \u05db\u05d4\u05df', ...(qa ? { qa } : {}) });
     check('answers "' + qa + '": ' + want, r.status === want && w.inserts.length === (want === 200 ? 1 : 0), [r.status, w.inserts.length]);
   }
+  TALKS.v1.subjects = 'Lifting';
+  const f2f = LANGS.he.f2f;
+  check('a video training does not say it was given face to face', !!TALKS.v1.video_url && !(await get('v1')).h.includes(f2f));
+  delete TALKS.v1.subjects;
   delete TALKS.v1.kind;
 }
 
