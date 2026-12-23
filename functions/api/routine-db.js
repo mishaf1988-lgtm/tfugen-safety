@@ -2987,6 +2987,15 @@ export function draftTrashAgain(trashed, file, nowMs) {
   if (nowMs - last < DRAFT_TRASH_CONFIRM_MIN * 60000) return 'requested at ' + new Date(last).toISOString().slice(11, 16) + ' UTC: flow 8 takes about 5 minutes. Look in Drafts; ask again only after ' + DRAFT_TRASH_CONFIRM_MIN + ' minutes if it is still there';
   return null;
 }
+// 23/12/2026 ("flows have failed" mail): two answers 5 seconds apart both replaced the same draft, and flow 8 got two requests
+// for one message (a moved message has a new id, so the second finds nothing). By id: asked less than DRAFT_TRASH_CONFIRM_MIN ago.
+export function trashPending(trashed, id, nowMs) {
+  return (Array.isArray(trashed) ? trashed : []).some((t) => {
+    if (!t || !t.file || !t.id || !id || !mailIdSame(t.id, id)) return false;
+    const age = nowMs - Date.parse(t.at || '');
+    return age >= 0 && age < DRAFT_TRASH_CONFIRM_MIN * 60000;
+  });
+}
 // draft_trash by file (09/12/2026): the caller's fields only; the draft itself is found in drafts_made by the handler.
 export function draftFileCheck(b) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
@@ -7575,7 +7584,10 @@ async function routineDbHandle(context) {
           }
         } catch (e) { autoLeft++; }
       }
+      let asked = [];
+      if (reps.length) { const pr = await stateRead([DRAFTS_TRASHED_KEY]).catch(() => []); asked = draftsArr(pr && pr[0] && pr[0].value); }
       for (const c of reps) {
+        if (trashPending(asked, c.id, Date.now())) { trashed.push({ subject: c.subject, already: true }); continue; }
         const tn = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
         try { await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, tn, c.file, 'text/plain'); trashed.push(Object.assign({ subject: c.subject, file: tn, id: c.id }, c.made ? { made: c.made, auto: true } : c.madeFile ? { made: c.madeFile } : {})); } catch (e) { trashed.push({ subject: c.subject, error: 'write' }); if (c.auto) autoLeft++; }
       }
