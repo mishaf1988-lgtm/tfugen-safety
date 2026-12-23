@@ -14,6 +14,10 @@ check('field training with no field: a general folder, never the annual one', f0
 check('a field name with a slash cannot open another folder', f0801Folder({ kind: KIND_FIELD, dept: '../הדרכה שנתית', d: '2026-12-01' }).split('/').length === f0801Folder({ kind: KIND_FIELD, dept: 'חשמל', d: '2026-12-01' }).split('/').length);
 check('annual stays in the annual folder (everyone signs there)', f0801Folder({ kind: 'annual', d: '2026-12-01' }) === F0801_ROOT + '/' + F0801_SUB.annual + '/2026');
 check('annual with a department stays in the annual folder too', f0801Folder({ kind: 'annual', dept: 'אחזקה וחשמל', d: '2026-11-29' }) === F0801_ROOT + '/' + F0801_SUB.annual + '/2026');
+const yr = (title, d, kind) => f0801Folder({ kind: kind || 'annual', title, d }).split('/').pop();
+check('24/12/2026: "for the year 2027" in the title files under 2027 (4 that match)', yr('מלגזות (לשנת 2027)', '2026-12-23') === '2027' && yr('נהיגה בטוחה במלגזה: הכללים והחוק - הדרכה שנתית לשנת 2027', '2026-12-23') === '2027' && yr('לשנת 2027: מלגזות', '2026-12-30') === '2027' && yr('איכות לשנת 2026', '2026-05-01', 'quality') === '2026');
+check('no year, a far year, a longer number, a plain date: the training date (4 that do not)', yr('עדכון 23/12/2027', '2026-12-23') === '2026' && yr('לשנת 2035', '2026-12-23') === '2026' && yr('לשנת 20271', '2026-12-23') === '2026' && yr('הדרכה 2027', '2026-12-23') === '2026');
+check('a weekly or field training ignores the title', yr('בטיחות לשנת 2027', '2026-12-23', 'weekly') === '2026' && yr('חשמל לשנת 2027', '2026-12-23', KIND_FIELD) === '2026');
 check('quality stays', f0801Folder({ kind: 'quality', d: '2027-01-03' }) === F0801_ROOT + '/' + F0801_SUB.quality + '/2027');
 check('a field not on the list ("..", free text): the general folder (security review 01/12/2026)', f0801Folder({ kind: KIND_FIELD, dept: '..', d: '2026-12-01' }).endsWith('/' + F0801_FIELD + '/כללי/2026') && f0801Folder({ kind: KIND_FIELD, dept: 'מחסן', d: '2026-12-01' }).endsWith('/כללי/2026'));
 check('the year from the training date, else the day', f0801Folder({ kind: KIND_FIELD, dept: 'אריזה' }, '2027-02-02').endsWith('/אריזה/2027'));
