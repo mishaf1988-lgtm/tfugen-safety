@@ -421,7 +421,7 @@ export function agentEntry(b, nowIso) {
 export const SECOND_CHECK_AGENTS = ['wa-assistant', 'routine-wa-assistant', 'duet'];  // duet: Claude Duet's connector (13/12/2026)
 // 30/10/2026 (handoff gaps a and b): law and regulation answers count as sensitive too ("\u05ea\u05e7\u05e0" = regulation(s),
 // "\u05d7\u05d5\u05e7" only as a whole word so "\u05d7\u05d5\u05e7\u05e8" does not match), and a refusal ("\u05e1\u05d9\u05e8\u05d1\u05ea\u05d9", "\u05dc\u05d0 \u05e0\u05de\u05d7\u05e7") is not an answer.
-const SECOND_SENSITIVE = /\u05d0\u05de\u05d5\u05e0\u05d9|nh3|\b26\.0[34]\b|\u05d7\u05d5\u05de\u05e8\u05d9\u05dd \u05de\u05e1\u05d5\u05db\u05e0\u05d9\u05dd|\u05d7\u05d5\u05de"\u05e1|\u05ea\u05e7\u05e0|(?:^|\s)[\u05d4\u05d1\u05dc]?\u05d7\u05d5\u05e7(?=[\s,.:;)]|$)/i;
+const SECOND_SENSITIVE = /\u05d0\u05de\u05d5\u05e0\u05d9|nh3|\b26\.0[34]\b|\u05d7\u05d5\u05de\u05e8\u05d9\u05dd \u05de\u05e1\u05d5\u05db\u05e0\u05d9\u05dd|\u05d7\u05d5\u05de"\u05e1|\u05ea\u05e7\u05e0|\u05e4\u05e7\u05d5\u05d3\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea|(?:^|\s)[\u05d4\u05d1\u05dc]?\u05d7\u05d5\u05e7(?=[\s,.:;)]|$)/i;
 const SECOND_REFUSAL = /\u05e1\u05d9\u05e8\u05d1\u05ea\u05d9|\u05e1\u05d9\u05e8\u05d5\u05d1|\u05dc\u05d0 \u05e0\u05de\u05d7\u05e7|\u05dc\u05d0 \u05d0\u05de\u05d7\u05e7/;
 const SECOND_DONE = /\u05d1\u05d5\u05d3\u05e7 \u05e9\u05e0\u05d9|\u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05e0\u05d9\u05d9\u05d4|\u05dc\u05d0 \u05d0\u05d9\u05de\u05ea\u05ea\u05d9 \u05e2\u05d3 \u05d4\u05e1\u05d5\u05e3/;
 const SECOND_SKIPPED = /(?:\u05dc\u05d0(?! \u05d3\u05d9\u05dc\u05d2)|\u05d1\u05dc\u05d9|\u05dc\u05dc\u05d0|(?<!\u05dc\u05d0 )\u05d3\u05d9\u05dc\u05d2\S*) (?:\S+ )?(?:\u05e2\u05dc )?\u05d4?(?:\u05d1\u05d5\u05d3\u05e7 \u05d4?\u05e9\u05e0\u05d9|\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d4?\u05e9\u05e0\u05d9\u05d9?\u05d4)/;
@@ -472,7 +472,16 @@ export function secondCheckGate(e) {
 // a false one. Pure: null = send, or the error text. SECOND_SEND_GATE=off (Cloudflare env) turns it off.
 const SECOND_FIG = /\d+(?:[.,]\d+)? ?(?:\u05d1\u05e8(?![\u05d0-\u05ea])|ppm|\u05de\u05d8\u05e8|\u05de"\u05e7|\u05dc\u05d9\u05d8\u05e8|\u05e7"\u05d2|\u05d8\u05d5\u05df|\u05de\u05e2\u05dc\u05d5\u05ea|dB)|(?:\u05db\u05dc|\u05d0\u05d7\u05ea \u05dc-?|\u05e4\u05e2\u05dd \u05d1-?) ?\d+ (?:\u05d7\u05d5\u05d3\u05e9\u05d9\u05dd|\u05e9\u05e0\u05d9\u05dd|\u05d9\u05de\u05d9\u05dd|\u05e9\u05d1\u05d5\u05e2\u05d5\u05ea|\u05e9\u05e2\u05d5\u05ea)/gi;
 export const SECOND_UNVERIFIED = '\u05dc\u05d0 \u05d0\u05d9\u05de\u05ea\u05ea\u05d9 \u05e2\u05d3 \u05d4\u05e1\u05d5\u05e3';
-const figNums = (t) => (String(t || '').match(SECOND_FIG) || []).map((m) => (m.match(/\d+(?:[.,]\d+)?/) || [''])[0].replace(',', '.')).filter(Boolean);
+// 23/12/2026 (dev-20261223044713-04ij): "once every six months" went out unchecked, the figure was in words. A frequency
+// in words is read as digits, in the answer and in the quote. "every year/month/week" counts only after "once" (not "kol").
+const FREQ_WORDS = { '\u05e2\u05e9\u05e8\u05d9\u05dd \u05d5\u05e9\u05d9\u05e9\u05d4': 26, '\u05e2\u05e9\u05e8\u05d9\u05dd \u05d5\u05e9\u05e9\u05d4': 26, '\u05e2\u05e9\u05e8\u05d9\u05dd \u05d5\u05d0\u05e8\u05d1\u05e2\u05d4': 24, '\u05e9\u05de\u05d5\u05e0\u05d4 \u05e2\u05e9\u05e8': 18, '\u05d7\u05de\u05d9\u05e9\u05d4 \u05e2\u05e9\u05e8': 15, '\u05d0\u05e8\u05d1\u05e2\u05d4 \u05e2\u05e9\u05e8': 14, '\u05e9\u05e0\u05d9\u05dd \u05e2\u05e9\u05e8': 12, '\u05e9\u05e0\u05d9\u05d9\u05dd': 2, '\u05e9\u05ea\u05d9\u05d9\u05dd': 2, '\u05e9\u05e0\u05d9': 2, '\u05e9\u05ea\u05d9': 2, '\u05e9\u05dc\u05d5\u05e9\u05d4': 3, '\u05e9\u05dc\u05d5\u05e9': 3, '\u05d0\u05e8\u05d1\u05e2\u05d4': 4, '\u05d0\u05e8\u05d1\u05e2': 4, '\u05d7\u05de\u05d9\u05e9\u05d4': 5, '\u05d7\u05de\u05e9': 5, '\u05e9\u05d9\u05e9\u05d4': 6, '\u05e9\u05e9\u05d4': 6, '\u05e9\u05e9': 6, '\u05e9\u05d1\u05e2\u05d4': 7, '\u05e9\u05d1\u05e2': 7, '\u05e9\u05de\u05d5\u05e0\u05d4': 8, '\u05ea\u05e9\u05e2\u05d4': 9, '\u05ea\u05e9\u05e2': 9, '\u05e2\u05e9\u05e8\u05d4': 10, '\u05e2\u05e9\u05e8': 10 };
+const FREQ_WHOLE = { '\u05d7\u05e6\u05d9 \u05e9\u05e0\u05d4': ['6', '\u05d7\u05d5\u05d3\u05e9\u05d9\u05dd'], '\u05e9\u05e0\u05ea\u05d9\u05d9\u05dd': ['2', '\u05e9\u05e0\u05d9\u05dd'], '\u05d7\u05d5\u05d3\u05e9\u05d9\u05d9\u05dd': ['2', '\u05d7\u05d5\u05d3\u05e9\u05d9\u05dd'], '\u05e9\u05d1\u05d5\u05e2\u05d9\u05d9\u05dd': ['2', '\u05e9\u05d1\u05d5\u05e2\u05d5\u05ea'], '\u05e9\u05e0\u05d4': ['1', '\u05e9\u05e0\u05d9\u05dd'], '\u05d7\u05d5\u05d3\u05e9': ['1', '\u05d7\u05d5\u05d3\u05e9\u05d9\u05dd'], '\u05e9\u05d1\u05d5\u05e2': ['1', '\u05e9\u05d1\u05d5\u05e2\u05d5\u05ea'] };
+const FREQ_NUM_RE = new RegExp('(?:\\u05db\\u05dc |\\u05d0\\u05d7\\u05ea \\u05dc-?|\\u05e4\\u05e2\\u05dd [\\u05d1\\u05dc]-?) ?(' + Object.keys(FREQ_WORDS).join('|') + ') (\\u05d7\\u05d5\\u05d3\\u05e9\\u05d9\\u05dd|\\u05e9\\u05e0\\u05d9\\u05dd|\\u05d9\\u05de\\u05d9\\u05dd|\\u05e9\\u05d1\\u05d5\\u05e2\\u05d5\\u05ea|\\u05e9\\u05e2\\u05d5\\u05ea)', 'g');
+const FREQ_DUAL_RE = new RegExp('(?:\\u05db\\u05dc |\\u05d0\\u05d7\\u05ea \\u05dc-?|\\u05e4\\u05e2\\u05dd [\\u05d1\\u05dc]-?) ?(\\u05d7\\u05e6\\u05d9 \\u05e9\\u05e0\\u05d4|\\u05e9\\u05e0\\u05ea\\u05d9\\u05d9\\u05dd|\\u05d7\\u05d5\\u05d3\\u05e9\\u05d9\\u05d9\\u05dd|\\u05e9\\u05d1\\u05d5\\u05e2\\u05d9\\u05d9\\u05dd)(?![\\u05d0-\\u05ea])', 'g');
+const FREQ_ONE_RE = new RegExp('(?:\\u05d0\\u05d7\\u05ea \\u05dc-?|\\u05e4\\u05e2\\u05dd [\\u05d1\\u05dc]-?) ?(\\u05e9\\u05e0\\u05d4|\\u05d7\\u05d5\\u05d3\\u05e9|\\u05e9\\u05d1\\u05d5\\u05e2)(?![\\u05d0-\\u05ea])', 'g');
+const freqWhole = (m, w) => '\u05d0\u05d7\u05ea \u05dc-' + FREQ_WHOLE[w].join(' ');
+const freqDigits = (t) => String(t || '').replace(FREQ_NUM_RE, (m, w, unit) => '\u05d0\u05d7\u05ea \u05dc-' + FREQ_WORDS[w] + ' ' + unit).replace(FREQ_DUAL_RE, freqWhole).replace(FREQ_ONE_RE, freqWhole);
+const figNums = (t) => (freqDigits(t).match(SECOND_FIG) || []).map((m) => (m.match(/\d+(?:[.,]\d+)?/) || [''])[0].replace(',', '.')).filter(Boolean);
 export function secondSendGate(b) {
   if (!b || SECOND_CHECK_AGENTS.indexOf(String(b.agent || '')) < 0 || b.askInternal === true) return null;
   const text = String(b.text || '');
@@ -486,7 +495,7 @@ export function secondSendGate(b) {
   const q = String(s.quote || '').replace(/,(?=\d)/g, '.');
   if (String(s.source || '').trim().length < 5 || q.trim().length < 15) return 'second check: "second" needs "source" and "quote" (the sentence from the source, 15 characters or more): ' + how;
   if (q.trim() === text.trim() || text.indexOf(q.trim()) >= 0) return 'second check: the quote is the answer itself, not the source: quote the sentence as it is written in the source';
-  const missing = figs.filter((n) => !new RegExp('(?<![\\d.])' + n.replace('.', '\\.') + '(?![\\d]|\\.\\d)').test(q));
+  const missing = figs.filter((n) => !new RegExp('(?<![\\d.])' + n.replace('.', '\\.') + '(?![\\d]|\\.\\d)').test(freqDigits(q)));
   if (missing.length) return 'second check: ' + missing.join(', ') + ' is in the answer and not in the quote from the source: fix the answer to what the source says, or quote the sentence that has it';
   return null;
 }
