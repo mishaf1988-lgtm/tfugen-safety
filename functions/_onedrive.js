@@ -33,6 +33,14 @@ export const SCOPES = 'offline_access User.Read Files.ReadWrite Mail.Send';
 // write access to the SharePoint sites sviva can reach, for od_swap on the iso site. Never part of SCOPES, so an
 // ordinary sign-in stays as it was; once granted it is kept on refresh through the stored scope (refreshScopes).
 export const SITES_SCOPE = 'Files.ReadWrite.All';
+// Asked only by {op:'start', mailBasic:true} (23/12/2026, Michael: "do it: check the mail permission"): subject,
+// sender and isDraft, no body and no files. If the tenant wants an admin, Microsoft stops on its own page and
+// the current connection stays as it was.
+export const MAIL_BASIC_SCOPE = 'Mail.ReadBasic';
+// What a wider sign-in asks for: the ordinary scopes, everything already granted, and the new one.
+export function widerScope(granted, extra) {
+  return Array.from(new Set((SCOPES + ' ' + refreshScopes(granted) + ' ' + extra).split(' '))).join(' ');
+}
 // A refresh must ask only for what was actually granted, never for SCOPES:
 // asking a refresh for a scope nobody consented to fails the refresh, and with
 // it the OneDrive log. So it asks for the scopes stored with the token.
@@ -202,7 +210,15 @@ export async function accessToken(env) {
   if (row.access_token && row.expires_at && Date.parse(row.expires_at) > Date.now() + 60000) {
     return { token: row.access_token, email: row.user_email, scope: row.scope || '' };
   }
-  const t = await tokenCall(env, { grant_type: 'refresh_token', refresh_token: row.refresh_token, scope: refreshScopes(row.scope) });
+  const ask = (scope) => tokenCall(env, { grant_type: 'refresh_token', refresh_token: row.refresh_token, scope });
+  let scope = refreshScopes(row.scope), t;
+  try { t = await ask(scope); } catch (e) {
+    // An extra permission an admin later withdrew must not take OneDrive and the alert mails down with it.
+    const without = scope.split(' ').filter((x) => x !== MAIL_BASIC_SCOPE).join(' ');
+    if (without === scope || !/invalid_grant|invalid_scope|consent_required|interaction_required/.test(String(e && e.code))) throw e;
+    t = await ask(without);
+    scope = without; row.scope = String(row.scope).split(/\s+/).filter((x) => x !== MAIL_BASIC_SCOPE).join(' ');
+  }
   // Microsoft rotates the refresh token; keep the new one, or the old one if none came back.
   await saveTokens(env, row.user_email, { ...t, refresh_token: t.refresh_token || row.refresh_token, scope: t.scope || row.scope });
   return { token: t.access_token, email: row.user_email, scope: t.scope || row.scope || '' };

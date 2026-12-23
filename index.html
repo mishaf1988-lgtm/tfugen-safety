@@ -23045,9 +23045,10 @@ function _truLogHomeRender(noFetch){
 }
 // One-time sign-in: the server hands back a Microsoft sign-in link it signed.
 window._truSrvConnect=function(sites){
-  if(!confirm(sites?'\u05d7\u05d9\u05d1\u05d5\u05e8 \u05de\u05d7\u05d3\u05e9 \u05e2\u05dd \u05d4\u05e8\u05e9\u05d0\u05d4 \u05dc\u05d0\u05ea\u05e8\u05d9 SharePoint (\u05dc\u05d4\u05d7\u05dc\u05e4\u05ea \u05e7\u05d1\u05e6\u05d9\u05dd \u05d1\u05d0\u05ea\u05e8 iso). \u05d9\u05d9\u05e4\u05ea\u05d7 \u05d3\u05e3 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05e9\u05dc Microsoft: \u05dc\u05d4\u05ea\u05d7\u05d1\u05e8 \u05e2\u05dd \u05d4\u05d7\u05e9\u05d1\u05d5\u05df \u05e9\u05dc\u05da \u05d5\u05dc\u05d0\u05e9\u05e8. \u05dc\u05d4\u05de\u05e9\u05d9\u05da?':'\u05d7\u05d9\u05d1\u05d5\u05e8 \u05d7\u05d3 \u05e4\u05e2\u05de\u05d9: \u05d9\u05d9\u05e4\u05ea\u05d7 \u05d3\u05e3 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05e9\u05dc Microsoft. \u05dc\u05d4\u05ea\u05d7\u05d1\u05e8 \u05e2\u05dd \u05d4\u05d7\u05e9\u05d1\u05d5\u05df \u05e9\u05d1\u05d5 \u05d4\u05e7\u05d5\u05d1\u05e5 \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05d5\u05e4\u05d9\u05e2 (\u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e2\u05e8\u05db\u05ea). \u05d0\u05d7\u05e8\u05d9 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05ea\u05d7\u05d6\u05d5\u05e8 \u05dc\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4.\n\n\u05dc\u05d4\u05de\u05e9\u05d9\u05da?'))return;
+  // sites: true = the SharePoint sites, 'mail' = the Mail.ReadBasic check (?ms_mailbasic=1).
+  if(!confirm(sites==='mail'?'\u05d1\u05d3\u05d9\u05e7\u05ea \u05d4\u05e8\u05e9\u05d0\u05d4 \u05dc\u05e7\u05e8\u05d9\u05d0\u05ea \u05e0\u05d5\u05e9\u05d0 \u05d5\u05e9\u05d5\u05dc\u05d7 \u05e9\u05dc \u05de\u05d9\u05d9\u05dc (\u05d1\u05dc\u05d9 \u05ea\u05d5\u05db\u05df). \u05d9\u05d9\u05e4\u05ea\u05d7 \u05d3\u05e3 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05e9\u05dc Microsoft. \u05d0\u05dd \u05db\u05ea\u05d5\u05d1 \u05e9\u05dd \u05e9\u05e0\u05d3\u05e8\u05e9 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05de\u05e0\u05d4\u05dc, \u05dc\u05e1\u05d2\u05d5\u05e8: \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05de\u05e9\u05ea\u05e0\u05d4. \u05dc\u05d4\u05de\u05e9\u05d9\u05da?':sites?'\u05d7\u05d9\u05d1\u05d5\u05e8 \u05de\u05d7\u05d3\u05e9 \u05e2\u05dd \u05d4\u05e8\u05e9\u05d0\u05d4 \u05dc\u05d0\u05ea\u05e8\u05d9 SharePoint (\u05dc\u05d4\u05d7\u05dc\u05e4\u05ea \u05e7\u05d1\u05e6\u05d9\u05dd \u05d1\u05d0\u05ea\u05e8 iso). \u05d9\u05d9\u05e4\u05ea\u05d7 \u05d3\u05e3 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05e9\u05dc Microsoft: \u05dc\u05d4\u05ea\u05d7\u05d1\u05e8 \u05e2\u05dd \u05d4\u05d7\u05e9\u05d1\u05d5\u05df \u05e9\u05dc\u05da \u05d5\u05dc\u05d0\u05e9\u05e8. \u05dc\u05d4\u05de\u05e9\u05d9\u05da?':'\u05d7\u05d9\u05d1\u05d5\u05e8 \u05d7\u05d3 \u05e4\u05e2\u05de\u05d9: \u05d9\u05d9\u05e4\u05ea\u05d7 \u05d3\u05e3 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05e9\u05dc Microsoft. \u05dc\u05d4\u05ea\u05d7\u05d1\u05e8 \u05e2\u05dd \u05d4\u05d7\u05e9\u05d1\u05d5\u05df \u05e9\u05d1\u05d5 \u05d4\u05e7\u05d5\u05d1\u05e5 \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05d5\u05e4\u05d9\u05e2 (\u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e2\u05e8\u05db\u05ea). \u05d0\u05d7\u05e8\u05d9 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05ea\u05d7\u05d6\u05d5\u05e8 \u05dc\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4.\n\n\u05dc\u05d4\u05de\u05e9\u05d9\u05da?'))return;
   toast('\ud83d\udd17 \u05e4\u05d5\u05ea\u05d7 \u05d0\u05ea Microsoft...');
-  return _truApi('/api/ms-auth',sites===true?{op:'start',sites:true}:{op:'start'}).then(function(j){
+  return _truApi('/api/ms-auth',sites===true?{op:'start',sites:true}:sites==='mail'?{op:'start',mailBasic:true}:{op:'start'}).then(function(j){
     if(j&&j.url){location.href=j.url;return 'redirect';}
     toast('\u26a0\ufe0f \u05d4\u05d7\u05d9\u05d1\u05d5\u05e8 \u05dc\u05d0 \u05d4\u05ea\u05d7\u05d9\u05dc: '+((j&&j.error)||'?'));return 'failed';
   })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05d7\u05d9\u05d1\u05d5\u05e8 \u05dc\u05d0 \u05d4\u05ea\u05d7\u05d9\u05dc: '+((e&&e.message)||e));return 'failed';});
@@ -23068,15 +23069,17 @@ function _truMsSites(){
   // 31/10/2026: opened before signing in, the start was refused ("invalid session token"). The wish is kept in
   // sessionStorage (it survives the sign-in) and the sign-in starts only once a session exists, for up to 15 minutes.
   var q;try{q=new URLSearchParams(location.search);}catch(e){return;}
-  if(q.get('ms_sites')==='1'){
-    try{sessionStorage.setItem('ms_sites_at',String(Date.now()));}catch(e){}
-    try{q.delete('ms_sites');var qs=q.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);}catch(e){}
+  var want=q.get('ms_sites')==='1'?'sites':q.get('ms_mailbasic')==='1'?'mail':'';
+  if(want){
+    try{sessionStorage.setItem('ms_sites_at',String(Date.now()));sessionStorage.setItem('ms_want',want);}catch(e){}
+    try{q.delete('ms_sites');q.delete('ms_mailbasic');var qs=q.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);}catch(e){}
   }
   var at=0;try{at=Number(sessionStorage.getItem('ms_sites_at')||0);}catch(e){}
   if(!at||Date.now()-at>900000){try{sessionStorage.removeItem('ms_sites_at');}catch(e){}return;}
   if(typeof _sbToken==='undefined'||!_sbToken){setTimeout(_truMsSites,2000);return;}
   try{sessionStorage.removeItem('ms_sites_at');}catch(e){}
-  window._truSrvConnect(true);
+  var w='';try{w=sessionStorage.getItem('ms_want')||'';sessionStorage.removeItem('ms_want');}catch(e){}
+  window._truSrvConnect(w==='mail'?'mail':true);
 }
 document.addEventListener('DOMContentLoaded',function(){setTimeout(_truMsSites,2500);});
 // The tile's button: push now, ignoring the "nothing changed" check, and say
