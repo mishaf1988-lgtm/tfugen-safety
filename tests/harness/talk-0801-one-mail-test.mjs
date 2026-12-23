@@ -37,7 +37,7 @@ globalThis.fetch = async (url, init) => {
     if (m === 'PATCH') { if (w.stFail) return json({ error: 'down' }, 500); const cur = w.st.get(key); if (!cur) return json([]); cur.value = rec.value; cur.at = rec.updated_at; return json([rec]); }
   }
   if (u.includes('graph.microsoft.com')) {
-    if (/\/sendMail$/.test(u)) { if (w.mailFail) return json({ error: { message: 'down' } }, 503); w.mails.push(JSON.parse(init.body)); return new Response(null, { status: 202 }); }
+    if (/\/sendMail$/.test(u)) { if (w.mailFail) return json({ error: { message: 'down' } }, 503); w.mails.push(JSON.parse(init.body)); if (w.lateSign) { w.lateSign = false; w.reads.push({ id: 'late', emp_name: 'מאחר', sig_url: null, read_at: new Date().toISOString() }); } return new Response(null, { status: 202 }); }
     if (m === 'PUT') { w.puts.push(decodeURIComponent(u)); return json({ webUrl: 'https://od/f', size: 10 }); }
     if (m === 'POST' && /\/content$/.test(u)) return json({ error: 'pdf' }, 500);
     if (m === 'GET' && /:\/content/.test(u)) { w.gets.push(decodeURIComponent(u)); return new Response(new Uint8Array([1, 2, 3]), { status: 200 }); }
@@ -78,10 +78,10 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
     check(kind + ': ten quiet minutes: one WhatsApp with both names and the total, no mail', wa1 && wa1.told && w.mails.length === 0 && w.wa.length === 1 && /סיימו עכשיו: עובד 0, עובד 1/.test(w.wa[0]) && /סך הכול עברו: 2/.test(w.wa[0]), [wa1, w.wa]);
     check(kind + ': the next tick: nothing more', (await digital0801MailStep(ENV)) === null && w.wa.length === 1);
     await new Promise((r) => setTimeout(r, 5)); await post(); age(F0801_MAIL_QUIET_MS + 60000); await digital0801MailStep(ENV);
-    check(kind + ': a third worker: only the new name, total 3', w.wa.length === 2 && /סיימו עכשיו: עובד 2\n/.test(w.wa[1]) && /עברו: 3/.test(w.wa[1]), w.wa);
+    check(kind + ': a third worker: only the new name, total 3', w.wa.length === 2 && /סיימו עכשיו: עובד 2$/.test(w.wa[1]) && /עברו: 3/.test(w.wa[1]), w.wa);
     await new Promise((r) => setTimeout(r, 5)); await post(); age(F0801_MAIL_QUIET_MS + 60000); w.waFail = true; const wf = await digital0801MailStep(ENV); w.waFail = false;
     age(F0801_MAIL_QUIET_MS + 60000); await digital0801MailStep(ENV);
-    check(kind + ': a failed WhatsApp is sent at the next try, with that name', wf && wf.told === false && w.wa.length === 3 && /עובד 3\n/.test(w.wa[2]), [wf, w.wa]);
+    check(kind + ': a failed WhatsApp is sent at the next try, with that name', wf && wf.told === false && w.wa.length === 3 && /עובד 3$/.test(w.wa[2]), [wf, w.wa]);
     const now1 = await fileDigital0801(ENV, 'a1');
     check(kind + ': on request: one mail with everyone (4)', now1.mailed && w.mails.length === 1 && /: 4</.test(w.mails[0].message.body.content), now1);
   }
@@ -92,10 +92,16 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
     check('close (' + mode + '): closed, one mail with everyone, form_at written', c.mailed && c.n === 2 && w.talk.closed_at && w.talk.first_closed_at && w.talk.form_at && w.mails.length === 1, [c, w.mails.length]);
     check('close again: already, no second mail', (await talkCloseFile(ENV, 'a1')).already === true && w.mails.length === 1);
   }
+  { w.talk = { ...T, kind: 'annual', dept: null, closed_at: null, form_at: null }; w.st.clear(); w.reads = []; w.mails = []; await post();
+    const two = await Promise.all([talkCloseFile(ENV, 'a1'), talkCloseFile(ENV, 'a1')]);
+    check('two closes at once: one mail', w.mails.length === 1 && two.filter((x) => x.mailed).length === 1, two);
+    w.talk.closed_at = null; w.talk.form_at = null; w.st.clear(); w.mails = []; w.lateSign = true;
+    const l1 = await talkCloseFile(ENV, 'a1'); check('a signature saved while the form is mailed: retry, form_at empty', l1.retry && l1.n === 2 && l1.in_form === 1 && !w.talk.form_at, l1);
+    const l2 = await talkCloseFile(ENV, 'a1'); check('the same call again: the form with both', l2.mailed && l2.n === 2 && !l2.retry && w.talk.form_at, l2); }
   w.talk = { ...T }; check('a field training is not closed this way', !!(await talkCloseFile(ENV, 'a1')).error && !w.talk.closed_at);
   { const t = 'נהיגה בטוחה במלגזה: הכללים והחוק - הדרכה שנתית לשנת 2027', o = ['עבודה בגובה'], m = (...x) => x.map((text) => ({ text }));
     check('his words that close (4)', [talkCloseAskWhy(m('תסגור את הדרכת המלגזה'), t, o), talkCloseAskWhy(m('סגור הדרכה'), t, []), talkCloseAskWhy(m('מלגזה', 'לסגור את ההדרכה'), t, o), talkCloseAskWhy(m('כן', 'סגור את המלגזה'), t, o)].every((x) => x === null));
-    check('and that do not (6)', [talkCloseAskWhy([], t, []), talkCloseAskWhy(m('מה עם המלגזה'), t, []), talkCloseAskWhy(m('אל תסגור את המלגזה'), t, []), talkCloseAskWhy(m('לא, חכה', 'סגור את המלגזה'), t, []), talkCloseAskWhy(m('סגור את ההדרכה'), t, o), talkCloseAskWhy([{ text: 'סגור את המלגזה', forwarded: 'true' }], t, [])].every((x) => typeof x === 'string')); }
+    check('and that do not (12)', [talkCloseAskWhy(m('סגור את ההדרכה של הגובה', 'כמה חתמו על נהיגה בטוחה במלגזה'), t, o), talkCloseAskWhy(m('אני אגיד לך מתי לסגור את הדרכת המלגזה'), t, []), talkCloseAskWhy(m('השער סגור'), t, []), talkCloseAskWhy(m('סגור את המפגע'), t, []), talkCloseAskWhy(m('לסגור את המלגזה?'), t, []), talkCloseAskWhy(m('סגור את ההדרכה', 'כמה חתמו על מלגזה'), t, o), talkCloseAskWhy([], t, []), talkCloseAskWhy(m('מה עם המלגזה'), t, []), talkCloseAskWhy(m('אל תסגור את המלגזה'), t, []), talkCloseAskWhy(m('לא, חכה', 'סגור את המלגזה'), t, []), talkCloseAskWhy(m('סגור את ההדרכה'), t, o), talkCloseAskWhy([{ text: 'סגור את המלגזה', forwarded: 'true' }], t, [])].every((x) => typeof x === 'string')); }
   check('text: 20 names are cut to 15 and "more 5"; a broken told note tells everyone', /ועוד 5/.test(talkSignedText({ title: 'x' }, Array.from({ length: 20 }, (_, i) => ({ emp_name: 'א' + i, read_at: '2026-12-24T08:00:00Z' })), null)) && Object.keys(f0801Told('{')).length === 0);
   { const V = { ...T, kind: 'annual' }, src = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
     check('a form produced while the training is open does not stop the "still open" warning; closed, field or no video: as before', f0801MidWay(V) === true && !f0801MidWay({ ...V, closed_at: 'x' }) && !f0801MidWay({ ...V, kind: 'field' }) && !f0801MidWay({ ...V, video_url: null }));

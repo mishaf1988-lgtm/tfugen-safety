@@ -1728,7 +1728,8 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   if (defer && out.name) {
     try { if (await f0801Queue(env, t, out)) out.queueHeld = true; } catch (e) { out.queueErr = String((e && e.message) || e).substring(0, 120); }
   }
-  if (!defer) await f0801SettleSafe(env, t, reads.length, nowMs, out);
+  // told up to the last signer in THIS form, not up to now: one who signed while it was mailed is still told (review 24/12/2026)
+  if (!defer) await f0801SettleSafe(env, t, reads.length, nowMs, out, reads[reads.length - 1].read_at);
   return out;
 }
 // One mail per training, not one per signer (02/12/2026, Michael on WhatsApp after the forklift training: two workers
@@ -1773,22 +1774,22 @@ async function f0801Queue(env, talk, out) {
 // Deep review 09/12/2026: a mail sent at once (routine-db talk_file0801) left the signature's note unsent, and ten quiet
 // minutes later the watch mailed the same form again. A mail at once with n signers settles a note of n or fewer
 // (it already went out with them); a note of a newer signer (more than n) stays and is mailed by the watch.
-export function f0801SettleValue(cur, n, atIso) {
+export function f0801SettleValue(cur, n, atIso, toldAt) {
   let v = null; try { v = JSON.parse(cur || 'null'); } catch (e) { v = null; }
   if (!v || v.sent || (v.n || 0) > n) return null;
-  return JSON.stringify(Object.assign({}, v, { sent: atIso, via: 'now', toldAt: atIso }));
+  return JSON.stringify(Object.assign({}, v, { sent: atIso, via: 'now' }, toldAt ? { toldAt } : {}));
 }
 // Every mail at once settles it: routine-db talk_file0801, the app's "form 08.01 with all signers" button (server-built
 // or browser-built) and a close. Only a digital training (the only one with a note; one or two calls out more), only
 // after the mail went out; a failure is reported in out.settleErr, never thrown.
-async function f0801SettleSafe(env, talk, n, nowMs, out) {
+async function f0801SettleSafe(env, talk, n, nowMs, out, toldAt) {
   if (!out || !out.mailed || !talk || !talk.id || !isDigital(talk)) return;
-  try { await f0801Settle(env, talk.id, n, nowMs); } catch (e) { out.settleErr = String((e && e.message) || e).substring(0, 120); }
+  try { await f0801Settle(env, talk.id, n, nowMs, toldAt); } catch (e) { out.settleErr = String((e && e.message) || e).substring(0, 120); }
 }
-async function f0801Settle(env, talkId, n, nowMs) {
+async function f0801Settle(env, talkId, n, nowMs, toldAt) {
   const at = new Date(nowMs || Date.now()).toISOString();
   return stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), f0801MailKey(talkId), (cur) => {
-    const value = f0801SettleValue(cur, n, at);
+    const value = f0801SettleValue(cur, n, at, toldAt);
     return value ? { value } : { write: false };
   });
 }
@@ -1816,8 +1817,8 @@ export function talkSignedText(talk, reads, toldAt) {
   const fresh = all.filter((x) => (Date.parse(x.read_at) || 0) > from);
   if (!fresh.length) return null;
   const nm = fresh.map((x) => waOneLine(keyboardText(x.emp_name || ''), 40)).filter(Boolean), more = fresh.length - Math.min(nm.length, TALK_SIGNED_NAMES);
-  return '\u05d4\u05d3\u05e8\u05db\u05d4: ' + waOneLine(keyboardText(talk.title || ''), 90) + '\n\u05e1\u05d9\u05d9\u05de\u05d5 \u05e2\u05db\u05e9\u05d9\u05d5: ' + nm.slice(0, TALK_SIGNED_NAMES).join(', ') + (more > 0 ? ' \u05d5\u05e2\u05d5\u05d3 ' + more : '')
-    + '\n\u05e1\u05da \u05d4\u05db\u05d5\u05dc \u05e2\u05d1\u05e8\u05d5: ' + all.length;
+  return '\u05d4\u05d3\u05e8\u05db\u05d4: ' + waOneLine(keyboardText(talk.title || ''), 60) + '\n\u05e1\u05da \u05d4\u05db\u05d5\u05dc \u05e2\u05d1\u05e8\u05d5: ' + all.length // before the names: the morning list cuts a long line
+    + '\n\u05e1\u05d9\u05d9\u05de\u05d5 \u05e2\u05db\u05e9\u05d9\u05d5: ' + nm.slice(0, TALK_SIGNED_NAMES).join(', ') + (more > 0 ? ' \u05d5\u05e2\u05d5\u05d3 ' + more : '');
 }
 async function talkSignedStep(env, talk, pick, reads, now) {
   const { key, raw, q } = pick, H = sbH(env, { 'Content-Type': 'application/json' }), sentIso = new Date(now).toISOString();
@@ -1841,12 +1842,21 @@ async function talkSignedStep(env, talk, pick, reads, now) {
 // the mail failed form_at stays empty, and the same call again only files and mails.
 export async function talkCloseFile(env, talkId) {
   SB = sbFrom(env);
-  const id = encodeURIComponent(String(talkId || '')), H = sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' });
+  const id = encodeURIComponent(String(talkId || ''));
   const get = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&select=id,kind,s,video_url,closed_at,first_closed_at,form_at', { headers: sbH(env) });
   const t = get.ok ? ((await get.json()) || [])[0] : null;
   if (!t) return { error: get.ok ? 'no such training' : 'read ' + get.status };
   if (!f0801MailAtClose(t) || !isDigital(t) || t.s !== S_PUB) return { error: 'only a published annual / quality training with a video; another one is closed in the app' };
   if (t.closed_at && t.form_at) return { already: true, closed_at: t.closed_at };
+  // one close at a time (review 24/12/2026: a second call before the first ended mailed the form twice)
+  const KEY = 'talk_0801_alert_close_run_' + t.id, SH = sbH(env, { 'Content-Type': 'application/json' });
+  const run = await stateCas(SB, SH, KEY, (cur) => Date.now() - (Date.parse(cur || '') || 0) < TALK_CLOSE_LEASE_MS ? { write: false } : { value: new Date().toISOString() }).catch(() => ({ written: false }));
+  if (!run.written) return { error: 'this training is being closed right now: check again in three minutes' };
+  try { return await talkCloseRun(env, talkId, t); } finally { await stateCas(SB, SH, KEY, () => ({ value: '1970-01-01T00:00:00.000Z' })).catch(() => null); }
+}
+export const TALK_CLOSE_LEASE_MS = 3 * 60000;
+async function talkCloseRun(env, talkId, t) {
+  const id = encodeURIComponent(String(talkId || '')), H = sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' });
   let at = t.closed_at;
   if (!at) {
     at = new Date().toISOString();
@@ -1858,6 +1868,9 @@ export async function talkCloseFile(env, talkId) {
   if (reads && !reads.length) return { closed_at: at, n: 0, mailed: false, note: 'nobody signed: no form' };
   const out = await fileDigital0801(env, talkId, undefined, { closing: true }).catch((e) => ({ error: String((e && e.message) || e).substring(0, 160) }));
   if (out.error || !out.mailed) return { closed_at: at, n: reads ? reads.length : null, mailed: false, name: out.name || null, url: out.url || null, form_error: out.error || out.mailErr || 'mail', retry: true };
+  // a worker who passed the "still open" check just before the close may be saved after the form was read
+  const after = await readsOf(env, id);
+  if (!after || after.length > out.n) return { closed_at: at, n: after ? after.length : out.n, in_form: out.n, mailed: true, name: out.name, url: out.url, retry: true, form_error: after ? 'a signature came in during the close: send the same call again for the full form' : 'the signers could not be read again' };
   await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id, { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: new Date().toISOString() }) }).catch(() => null);
   return { closed_at: at, n: out.n, miss: out.miss, mailed: true, name: out.name, url: out.url };
 }

@@ -1290,20 +1290,29 @@ export function ownerIsTrainer(trainer, owner) {
   return rest.length >= 2 && rest.indexOf(',') < 0 && rest.split(' ').length <= 4 && !/[<>]/.test(rest);
 }
 // Pure: the request. { id } or { title } (exactly one), dur? and subjects? only to fill what the draft lacks.
-// talk_close (24/12/2026): his own words of the window, newest first. A close word in one of them, a word of the title in one of
-// them (or this is the only open training), and his newest message is not a "no" / "wait". Returns null, or why not.
+// talk_close (24/12/2026): his newest message with a close word decides. Its other words must name this training better than any
+// other open one; only a message that names nothing ("close the training") takes the only open one, or a newer answer of his that
+// names it. "I will tell you when to close", a question, a "no" / "wait" are not an ask (review 24/12/2026). null, or why not.
 const CLOSE_WORD = /(?:^|[^\u05d0-\u05ea])[\u05d5\u05dc\u05ea]?(?:\u05e1\u05d2\u05d5\u05e8|\u05e1\u05d2\u05e8\u05d9|\u05e1\u05d2\u05d9\u05e8\u05ea|\u05e1\u05d2\u05d9\u05e8\u05d4)(?![\u05d0-\u05ea])/;
 const CLOSE_NO = /(?:^|[^\u05d0-\u05ea])(?:\u05dc\u05d0|\u05d0\u05dc|\u05d7\u05db\u05d4|\u05ea\u05d7\u05db\u05d4|\u05e2\u05d6\u05d5\u05d1|\u05d1\u05d8\u05dc|\u05e2\u05d3\u05d9\u05d9\u05df)(?![\u05d0-\u05ea])/;
+const CLOSE_LATER = /\?|(?:^|[^\u05d0-\u05ea])(?:\u05de\u05ea\u05d9|\u05d0\u05d2\u05d9\u05d3|\u05d0\u05d5\u05de\u05e8|\u05db\u05e9\u05d0\u05d2\u05d9\u05d3|\u05d4\u05d0\u05dd|\u05d0\u05dd|\u05dc\u05de\u05d4|\u05de\u05d7\u05e8)(?![\u05d0-\u05ea])/;
+const CLOSE_FILL = /^(?:\u05e2\u05db\u05e9\u05d9\u05d5|\u05d1\u05d1\u05e7\u05e9\u05d4|\u05ea\u05d5\u05d3\u05d4|\u05d0\u05d5\u05ea\u05d4|\u05d0\u05d5\u05ea\u05d5|\u05d4\u05d6\u05d0\u05ea|\u05d4\u05d6\u05d5|\u05db\u05d1\u05e8|\u05db\u05d5\u05dc\u05dd|\u05d0\u05e4\u05e9\u05e8|\u05d4\u05d9\u05d5\u05dd|\u05d8\u05d5\u05e4\u05e1|\u05d4\u05d8\u05d5\u05e4\u05e1|\u05d7\u05ea\u05d9\u05de\u05d5\u05ea|\u05d4\u05d7\u05ea\u05d9\u05de\u05d5\u05ea|\u05d5\u05dc\u05e9\u05dc\u05d5\u05d7|\u05d5\u05e9\u05dc\u05d7|\u05e9\u05dc\u05d7|\u05ea\u05e9\u05dc\u05d7|\u05d5\u05ea\u05e9\u05dc\u05d7|\u05de\u05d9\u05d9\u05dc|\u05d1\u05de\u05d9\u05d9\u05dc|\u05d4\u05de\u05d9\u05d9\u05dc)$/;
 export function talkCloseAskWhy(rows, title, others) {
   const own = (Array.isArray(rows) ? rows : []).filter((r) => r && r.text && r.forwarded !== true && r.forwarded !== 'true').map((r) => String(r.text));
   if (!own.length) return 'no message of Michael in the last 30 minutes';
   if (CLOSE_NO.test(own[0])) return 'his last message says no or wait';
-  if (!own.some((t) => CLOSE_WORD.test(t) && !CLOSE_NO.test(t))) return 'he did not ask to close a training in the last 30 minutes';
-  const words = (t) => new Set([].concat(...pubContent(t)));
-  const said = words(own.join(' ')), fit = (t) => Array.from(words(t)).filter((x) => said.has(x)).length;
-  const mine = fit(title), rest = (Array.isArray(others) ? others : []).map(fit);
-  if (!rest.length || (mine > 0 && rest.every((n) => n < mine))) return null;
-  return 'more than one training is open and his words do not single out this one: ask him which';
+  const k = own.findIndex((t) => CLOSE_WORD.test(t));
+  if (k < 0 || CLOSE_NO.test(own[k]) || CLOSE_LATER.test(own[k])) return 'he did not ask to close a training in the last 30 minutes';
+  // the words that may name a training: groups of a word with and without its prefix letter
+  const named = (t) => pubContent(t).filter((g) => !g.some((x) => CLOSE_WORD.test(x) || CLOSE_FILL.test(x)));
+  const rest = Array.isArray(others) ? others : [];
+  const fits = (groups) => {
+    const score = (t) => { const hay = new Set([].concat(...pubContent(t))); return groups.filter((g) => g.some((x) => hay.has(x))).length; };
+    const mine = score(title); return mine > 0 && rest.every((o) => score(o) < mine);
+  };
+  const g = named(own[k]);
+  if (g.length ? fits(g) : (!rest.length || own.slice(0, k).some((t) => fits(named(t))))) return null;
+  return 'his words do not single out this training: ask him which one to close';
 }
 export function talkPublishCheck(b) {
   for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id', 'title', 'dur', 'subjects', 'ts', 'fp'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
