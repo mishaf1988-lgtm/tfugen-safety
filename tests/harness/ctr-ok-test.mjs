@@ -352,6 +352,22 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   check('ctr_extend: not to the same or an earlier day', again.ok === false && /after the current end/.test(again.error), again);
   const far = await ctrExtend(ENV, { id: 'cabc1234', de: addD(today, 11), why: 'past the document' }, NOW);
   check('ctr_extend: never past the document that ends first', far.ok === false && /document that ends first/.test(far.error) && ent('cabc1234').de === addD(today, 1), far);
+  // 23/12/2026 (retro): a slot marked as not matching drops its date from first_e; the extension must not pass it
+  check('ctr_extend: refused while a document is marked as not matching', /not matching/.test(ctrExtendCheck(xtmp({ bad_docs: ['ins'] }), addD(today, 1), null, today).error || '')
+    && !ctrExtendCheck(xtmp({ bad_docs: [] }), addD(today, 1), null, today).error);
+  // 23/12/2026 (retro, challenger): a worker's height certificate stays in first_e through ctr_doc_bad / ctr_doc_ok, also
+  // for a request filled before w_e was kept; a date cap comes only from this round's marks
+  { const W = '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4 \u05e9\u05dc X';
+    const b = xtmp({ doc_e: { crane: addD(today, 100) }, w_e: addD(today, 5), w_doc: W });
+    const bad = ctrDocBadCheck(b, ['crane'], NOW).patch;
+    const okp = ctrDocOkCheck(Object.assign({}, b, bad), ['crane'], addD(today, 90), today).patch;
+    check('first_e keeps the worker certificate after ctr_doc_bad and ctr_doc_ok', bad.first_e === addD(today, 5) && okp.first_e === addD(today, 5) && okp.first_doc === W, [bad.first_e, okp.first_e]);
+    const old = ctrDocBadCheck(xtmp({ doc_e: { crane: addD(today, 100) }, first_e: addD(today, 5), first_doc: W }), ['crane'], NOW).patch;
+    check('... also on a request filled before w_e was kept', old.first_e === addD(today, 5) && old.first_doc === W, old);
+    const two = xtmp({ at: '2026-12-20T10:00:00.000Z', bad_docs: ['crane'], bad_log: [{ at: '2026-12-10T10:00:00.000Z', was_e: { crane: addD(today, 10) } }] });
+    check('ctr_doc_ok: a date of an earlier round does not cap the corrected file', !ctrDocOkCheck(two, ['crane'], addD(today, 300), today).error);
+    two.bad_log.push({ at: two.at, was_e: { crane: addD(today, 40) } });
+    check('... and the mark of this round does', /before it was marked/.test(ctrDocOkCheck(two, ['crane'], addD(today, 300), today).error || '')); }
   check('ctr_extend: a bad hour, a past day, no reason are refused', ctrExtendCheck(xtmp(), addD(today, 1), '25:00', today).error === 'te must be HH:MM'
     && ctrExtendCheck(xtmp(), addD(today, -1), null, today).error === 'de in the past'
     && (await ctrExtend(ENV, { id: 'cabc1234', de: addD(today, 2) }, NOW)).error === 'why required');

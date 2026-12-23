@@ -481,6 +481,14 @@ const FREQ_DUAL_RE = new RegExp('(?:\\u05db\\u05dc |\\u05d0\\u05d7\\u05ea \\u05d
 const FREQ_ONE_RE = new RegExp('(?:\\u05d0\\u05d7\\u05ea \\u05dc-?|\\u05e4\\u05e2\\u05dd [\\u05d1\\u05dc]-?) ?(\\u05e9\\u05e0\\u05d4|\\u05d7\\u05d5\\u05d3\\u05e9|\\u05e9\\u05d1\\u05d5\\u05e2)(?![\\u05d0-\\u05ea])', 'g');
 const freqWhole = (m, w) => '\u05d0\u05d7\u05ea \u05dc-' + FREQ_WHOLE[w].join(' ');
 const freqDigits = (t) => String(t || '').replace(FREQ_NUM_RE, (m, w, unit) => '\u05d0\u05d7\u05ea \u05dc-' + FREQ_WORDS[w] + ' ' + unit).replace(FREQ_DUAL_RE, freqWhole).replace(FREQ_ONE_RE, freqWhole);
+// 23/12/2026 (retro): a source writes a yearly duty as "every year" or "every 12 months". A yearly quote covers the
+// answer's "once a year" and nothing else; "every year and a half" or "every third year" is not yearly
+const FREQ_YEAR = '\u05d0\u05d7\u05ea \u05dc-1 \u05e9\u05e0\u05d9\u05dd';
+// what makes it a longer period ("and a half", "third", "fourth"): then it is not yearly, in the quote or in the answer
+const FREQ_LONGER = '(?! (?:\\u05d5(?:\\u05d7\\u05e6\\u05d9|\\u05e8\\u05d1\\u05e2|\\u05e9\\u05dc\\u05d9\\u05e9)|\\u05e9\\u05dc\\u05d9\\u05e9\\u05d9|\\u05e8\\u05d1\\u05d9\\u05e2\\u05d9|\\u05d7\\u05de\\u05d9\\u05e9\\u05d9|\\u05e9\\u05d9\\u05e9\\u05d9|\\u05e9\\u05e0\\u05d9))';
+const FREQ_QUOTE_YEAR_RE = new RegExp('(?:\\u05d1?\\u05db\\u05dc|\\u05de\\u05d3\\u05d9) \\u05e9\\u05e0\\u05d4(?![\\u05d0-\\u05ea])' + FREQ_LONGER + '|(?:\\u05db\\u05dc|\\u05d0\\u05d7\\u05ea \\u05dc-?) ?12 \\u05d7\\u05d5\\u05d3\\u05e9\\u05d9\\u05dd');
+const oneSpace = (t) => String(t || '').replace(/\s+/g, ' ');
+const unquotedFigs = (figs, text, q) => (FREQ_QUOTE_YEAR_RE.test(oneSpace(q)) ? Array.from(new Set(figNums(oneSpace(freqDigits(text)).split(new RegExp(FREQ_YEAR + FREQ_LONGER)).join(' ')))) : figs);
 const figNums = (t) => (freqDigits(t).match(SECOND_FIG) || []).map((m) => (m.match(/\d+(?:[.,]\d+)?/) || [''])[0].replace(',', '.')).filter(Boolean);
 export function secondSendGate(b) {
   if (!b || SECOND_CHECK_AGENTS.indexOf(String(b.agent || '')) < 0 || b.askInternal === true) return null;
@@ -495,7 +503,7 @@ export function secondSendGate(b) {
   const q = String(s.quote || '').replace(/,(?=\d)/g, '.');
   if (String(s.source || '').trim().length < 5 || q.trim().length < 15) return 'second check: "second" needs "source" and "quote" (the sentence from the source, 15 characters or more): ' + how;
   if (q.trim() === text.trim() || text.indexOf(q.trim()) >= 0) return 'second check: the quote is the answer itself, not the source: quote the sentence as it is written in the source';
-  const missing = figs.filter((n) => !new RegExp('(?<![\\d.])' + n.replace('.', '\\.') + '(?![\\d]|\\.\\d)').test(freqDigits(q)));
+  const missing = unquotedFigs(figs, text, q).filter((n) => !new RegExp('(?<![\\d.])' + n.replace('.', '\\.') + '(?![\\d]|\\.\\d)').test(freqDigits(q)));
   if (missing.length) return 'second check: ' + missing.join(', ') + ' is in the answer and not in the quote from the source: fix the answer to what the source says, or quote the sentence that has it';
   return null;
 }

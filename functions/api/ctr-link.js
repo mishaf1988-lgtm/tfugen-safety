@@ -274,6 +274,8 @@ export function checkCtrForm(f, files, t, today) {
   v.missing = missingDocs(byW ? req.filter((k) => k !== CTR_PER_WORKER) : req, have);
   errors.push(...missingMsg(v.missing));
   v.hgtOn = byW;
+  // no height work: a hand-made POST's worker height date is not validated, so it is not kept (security review 23/12/2026)
+  if (!byW && v.workers) v.workers.forEach((o) => { o.hgt = false; o.e = ''; });
   if (byW && !v.workers.some((o) => o.hgt)) errors.push('\u05e1\u05de\u05e0\u05d5 \u05d0\u05d9\u05dc\u05d5 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05d1\u05d2\u05d5\u05d1\u05d4 (\u05dc\u05e4\u05d7\u05d5\u05ea \u05d0\u05d7\u05d3), \u05d5\u05e6\u05e8\u05e4\u05d5 \u05dc\u05db\u05dc \u05d0\u05d7\u05d3 \u05de\u05d4\u05dd \u05d0\u05ea \u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4 \u05e9\u05dc\u05d5.');
   if (byW) v.workers.forEach((o, j) => {
     if (o.hgt && !wHas.has(o.i)) errors.push('\u05e2\u05d5\u05d1\u05d3 ' + (j + 1) + ' (' + o.n + '): \u05d7\u05e1\u05e8 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4 \u05e9\u05dc\u05d5.');
@@ -645,8 +647,9 @@ async function submit(env, request, nowMs, deps) {
   if (!instr) return errPage(INSTR_NOT_READY, 503);
   // claim: sent -> filled, once (a second send at the same moment finds it filled)
   const atIso = new Date(nowMs).toISOString();
+  const wf = firstEnd({ workers: v.workers });
   const claim = { status: CTR_S_FILLED, at: atIso, company: v.company, cnum: v.cnum, contact: v.contact, mobile: v.mobile, email: v.email, works: v.works, place: v.place || null, desc: v.desc, signer: v.signer, workers: v.workers.length,
-    doc_e: v.docE, first_e: v.firstE ? v.firstE.e : null, first_doc: v.firstE ? v.firstE.label : null, ins_e: v.docE.ins || null,
+    doc_e: v.docE, w_e: wf ? wf.e : null, w_doc: wf ? wf.label : null, first_e: v.firstE ? v.firstE.e : null, first_doc: v.firstE ? v.firstE.label : null, ins_e: v.docE.ins || null,
     idwarn: (() => { const w = v.workers.map((o, i) => (idCheckFails(o.id) ? i + 1 : 0)).filter(Boolean); return w.length ? w : null; })() };
   let gone = false;
   const cw = await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), CTR_STATE, (cur) => {
@@ -712,7 +715,8 @@ async function submit(env, request, nowMs, deps) {
   const chk = await chkP;
   const fe = docBad(chk).length ? firstEnd({ docE: docEOk(v.docE, chk), workers: v.workers }) : v.firstE;
   const bad = docBad(chk), docOk = docEOk(v.docE, chk);
-  const chkPatch = bad.length ? { doc_chk: chk, bad_docs: bad, doc_e: docOk, first_e: fe ? fe.e : null, first_doc: fe ? fe.label : null, ins_e: docOk.ins || null } : { doc_chk: chk };
+  const chkPatch = bad.length ? { doc_chk: chk, bad_docs: bad, doc_e: docOk, first_e: fe ? fe.e : null, first_doc: fe ? fe.label : null, ins_e: docOk.ins || null,
+    bad_log: (Array.isArray(entry0.bad_log) ? entry0.bad_log : []).concat([{ docs: bad, was_e: v.docE, at: atIso, why: 'auto check' }]).slice(-10) } : { doc_chk: chk, bad_docs: [] };
   const last = () => stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), CTR_STATE, (cur) => {
     const p = statePatch(cur, t.rid, Object.assign({ files: saved.length, folder, mail, summary: summary.url || null, form: form146 && form146.url || null, form_err: form146 && form146.err || null, reads: reads.n, reads_err: reads.err || null }, chkPatch), (e) => e.at === atIso);
     return p.error ? { write: false } : { value: JSON.stringify(p.list) };

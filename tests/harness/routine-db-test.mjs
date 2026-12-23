@@ -3904,6 +3904,14 @@ const callIn = async (body) => {
     check('send gate: the quote is the answer itself = stopped', /itself/.test(g(ANS, { source: SRC, quote: ANS }) || ''));
     check('send gate: a short quote or no source = stopped', g(ANS, { source: SRC, quote: '150' }) !== null && g(ANS, { source: '', quote: Q150 }) !== null);
     check('send gate: unverified with a reason and the line in the text = sent; without the line = stopped', g(ANS + ' ' + SECOND_UNVERIFIED + ': הקובץ לא נפתח', { unverified: 'the file did not open' }) === null && g(ANS, { unverified: 'the file did not open' }) !== null);
+    { const Y = 'לפי התקנות בודקים את ציוד האמוניה בדיקה אחת לשנה.';
+      const qs = ['יש לבדוק את הציוד לפחות פעם אחת בכל שנה', 'יש לבדוק את הציוד מדי שנה בידי בודק', 'יש לבדוק את הציוד אחת ל-12 חודשים לפחות'];
+      check('send gate: "once a year" matches "every year", "yearly" and "12 months" in the quote', qs.every((q) => g(Y, { source: SRC, quote: q }) === null), qs.map((q) => g(Y, { source: SRC, quote: q })));
+      const no = ['בודקים בכל שנה רביעית את הציוד', 'בודקים כל שנה  וחצי את הציוד', 'בודקים כל שנה ורבע את הציוד', 'בודקים כל שנה וחצי לפחות את הציוד', 'בודקים כל שנה שלישית את הציוד', 'רשומות הבדיקה יישמרו 12 חודשים לפחות'];
+      check('send gate: "every year and a half", "every third year" and "kept 12 months" are not yearly', no.every((q) => g(Y, { source: SRC, quote: q }) !== null), no.map((q) => g(Y, { source: SRC, quote: q })));
+      check('send gate: "a year and a half" in the answer is not covered by a yearly quote', g(Y.replace('אחת לשנה', 'אחת לשנה וחצי'), { source: SRC, quote: qs[1] }) !== null);
+      check('send gate: a yearly quote does not cover another figure of 1', g(Y + ' מרחק 1 מטר.', { source: SRC, quote: qs[1] }) !== null);
+      check('send gate: a yearly answer is still stopped by a 6 month quote', g(Y, { source: SRC, quote: 'יש לבדוק את הציוד אחת ל-6 חודשים לפחות' }) !== null); }
     check('send gate: another agent, or the server\'s own ask, is not gated', g(ANS, null, 'routine-mail-filing') === null && g(ANS, null, 'routine-wa-assistant', { askInternal: true }) === null);
     // real texts from notifications_log (10/2026-11/2026): what must pass with no second
     check('send gate: the first-aid line before the answer (101/102, evacuate, "checking and answering") is never stopped', g('קודם, אם יש דליפה עכשיו: להרחיק אנשים מהאזור, 101 (מד"א) או 102 (כבאות) לפי הצורך, ופינוי לפי נוהל החירום. בודק בנוהל 26.03 ועונה עוד רגע.') === null);
