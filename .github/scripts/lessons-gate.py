@@ -334,6 +334,7 @@ def check(title, body, files):
 
 if __name__ == "__main__":
     files = [l.strip() for l in sys.stdin if l.strip()]
-    ok, why = check(os.environ.get("PR_TITLE", ""), os.environ.get("PR_BODY", ""), files)
-    print("lessons-gate: " + why)
+    # 23/12/2026: every reason in one round (57 branches failed again and again, each time on the next missing line)
+    ok, why = check_all(os.environ.get("PR_TITLE", ""), os.environ.get("PR_BODY", ""), files)
+    print("\n".join("lessons-gate: " + w for w in why) or "lessons-gate: ")
     sys.exit(0 if ok else 1)

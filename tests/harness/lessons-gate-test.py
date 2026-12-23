@@ -196,9 +196,13 @@ try:
 finally:
     os.remove(os.path.join(gate.ROOT, mig))
 
-# 21/11/2026: check_all gives every missing line; check stays the first one (CI prints it)
+# 21/11/2026: check_all gives every missing line; check stays the first one
 ok_all, whys = gate.check_all('x', '', ['functions/_wa.js'])
 check('check_all: an empty description on a server file names all six, in the order check() gave them', not ok_all and len(whys) == 6 and 'retro' in whys[0] and 'skill line' in whys[1] and gate.check('x', '', ['functions/_wa.js'])[1] == whys[0], whys)
+_cli = lambda body: subprocess.run([sys.executable, P], input='chat/x.html\n' if body else 'functions/_wa.js\n', capture_output=True, text=True, env=dict(os.environ, PR_TITLE='Tour screen', PR_BODY=body))
+_bad, _good = _cli(''), _cli(R)
+check('CI prints every missing line in one round (23/12/2026), and fails', _bad.returncode == 1 and _bad.stdout.count('lessons-gate: ') == 6 and 'retro' in _bad.stdout.split('\n')[0], _bad.stdout[:300])
+check('CI on a good description: one line, passes', _good.returncode == 0 and _good.stdout.count('lessons-gate: ') == 1, _good.stdout + _good.stderr)
 check('check_all: a good description is ok with its reason', gate.check_all('Tour screen', R, ['chat/x.html']) == (True, ['not a fix PR']), gate.check_all('Tour screen', R, ['chat/x.html']))
 
 # 17/11/2026 (#2884): CI compared the merge commit with pull_request.base.sha, an older main, so files that other
