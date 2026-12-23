@@ -1,7 +1,7 @@
 // Weekly talk, stage 2 (03/10/2026): the worker's signed link. Runs the real
 // talk.js and _closelink.js with fetch mocked (Supabase REST, Storage sign and
 // upload, the auth/user and app_users role lookups).
-import { onRequest, makeTalkToken, readTalkToken, sigBytes, deviceOf, TALK_TTL_DAYS, LANGS, textOf, langsOf, OTHER, MAX_OUT, idOf, textHash } from './_build/talk.mjs';
+import { onRequest, makeTalkToken, readTalkToken, sigBytes, deviceOf, TALK_TTL_DAYS, LANGS, textOf, langsOf, thaiGate, thaiQuiz, langOfAccept, quizOf, OTHER, MAX_OUT, idOf, textHash } from './_build/talk.mjs';
 import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
 const COLS = JSON.parse(readFileSync(new URL('./db-columns.json', import.meta.url), 'utf8'));
@@ -333,6 +333,21 @@ console.log('\n8. an ID for every signer, and the declaration (03/10/2026)');
   w = world();
   r = await post({ k: tok, emp: OTHER, oname: 'יוסי לוי', oid: 'AB12345', ok: '1', sig: SIG });
   check('outside the list: the ID in id_no too', w.inserts[0] && w.inserts[0].id_no === 'AB12345', w.inserts[0]);
+}
+
+// Thai (23/12/2026): only what a Thai speaker approved, and only as long as nothing changed.
+{
+  const q = [{ q: 'ש', a: ['א', 'ב'], c: 0, t: { th: { q: 'ถ', a: ['ก', 'ข'] }, ru: { q: 'В', a: ['а', 'б'] } } }];
+  const t = { title: 'כותרת', body: 'גוף', body_th: 'ไทย\nข้อความ', quiz: q };
+  const ok = { by: 'Somchai', he: 'כותרת\nגוף', body: t.body_th, quiz: thaiQuiz(q) };
+  const has = (x) => langsOf(thaiGate(x)).includes('th') && quizOf(thaiGate(x), 'th').length === 1;
+  const none = (x) => { const g = thaiGate(x); return !langsOf(g).includes('th') && textOf(g, 'th').lang === 'he' && quizOf(g, 'th').length === 0; };
+  check('thai: approved and unchanged is shown', has({ ...t, th_ok: ok }));
+  check('thai: no approval, or no name: not shown', none(t) && none({ ...t, th_ok: { ...ok, by: ' ' } }));
+  check('thai: the Thai, the Hebrew or a Thai question changed after it: not shown', none({ ...t, th_ok: ok, body_th: 'x' }) && none({ ...t, th_ok: ok, body: 'אחר' })
+    && none({ ...t, th_ok: ok, quiz: [{ ...q[0], t: { th: { q: 'ถ', a: ['ก', 'ค'] } } }] }));
+  check('thai: hiding it keeps the other languages and the stored row', quizOf(thaiGate(t), 'ru').length === 1 && q[0].t.th.q === 'ถ' && t.body_th !== null);
+  check('thai: a Thai phone does not get the Thai pages on its own', langOfAccept('th-TH,th;q=0.9') === 'he' && langOfAccept('th, ru;q=0.8') === 'ru');
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
