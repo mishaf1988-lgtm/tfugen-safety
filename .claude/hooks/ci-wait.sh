@@ -40,6 +40,14 @@ while :; do
         | select(.check_suite.id == null or ((.check_suite.id as $id | $cs | index($id)) == null))]
      | sort_by(.id) | last | if . == null then "" else .status + ":" + (.conclusion // "") end'
   out=$(gh api "repos/$repo/commits/$sha/check-runs?per_page=50" --jq "\"$check\" as \$check | $q" 2>/dev/null) || { echo "ci-wait: gh api failed"; exit 2; }
+  # 23/12/2026 (7-devflow proposal 3): the lessons job fails after 22 seconds and `tests` says so only about 4 minutes
+  # later. A failed lessons or harness job of the newest run (none of its jobs cancelled) is red now.
+  if [ "$check" = tests ]; then
+    early=$(gh api "repos/$repo/commits/$sha/check-runs?per_page=50" --jq '[.check_runs[] | select((.name // "") | test("^(lessons|harness)"))] as $j
+      | ($j | map(.check_suite.id // 0) | max) as $m | [$j[] | select((.check_suite.id // 0) == $m)]
+      | if any(.[]; .conclusion == "cancelled") then "" elif any(.[]; .conclusion == "failure") then "completed:failure" else "" end' 2>/dev/null)
+    [ -n "$early" ] && out="$early"
+  fi
   if [ -n "$out" ] && ! echo "$out" | grep -qE "(queued|in_progress|pending|waiting|requested):"; then
     echo "ci-wait: $br ${sha:0:7} $check = $out"
     if echo "$out" | grep -qE ":(failure|cancelled|timed_out|action_required)"; then

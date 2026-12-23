@@ -116,5 +116,16 @@ def same_task_ff():
     git(work, 'push', '-q', '-u', 'origin', 'routine/brand-new'); open(os.path.join(work, 'e'), 'w').write('1'); git(work, 'add', '-A'); git(work, 'commit', '-qm', 'more')
 check('a second push of the same task (fast-forward, not merged): passes', real('git push origin routine/brand-new', same_task_ff) == {})
 
+# 23/12/2026: the description gate on `gh api .../pulls` (pr-gate.py from here; the MCP create tool is not the way PRs open)
+def rest(body, cmd):
+    fd, path = tempfile.mkstemp(); os.write(fd, body.encode()); os.close(fd)
+    return hook(cmd % path, 'a.txt', PR_GATE_CHANGED='a.txt')
+REST = 'gh api repos/o/tfugen-safety/pulls -f title=t -f head=routine/x -f base=main -F body=@%s'
+check('gh api create with a body missing the lines: refused', rest('x', REST).get('permissionDecision') == 'deny')
+check('gh api PATCH of a PR body missing the lines: refused', rest('x', 'gh api -X PATCH repos/o/tfugen-safety/pulls/12 -F body=@%s').get('permissionDecision') == 'deny')
+good = chr(10).join(['x', chr(1512) + chr(1496) + chr(1512) + chr(1493) + ': ' + chr(1488) + chr(1497) + chr(1503), 'skill: ' + chr(1488) + chr(1497) + chr(1503)])
+check('gh api with a complete body: passes', rest(good, REST) == {}, rest(good, REST))
+check('a merge call under pulls/N/merge is not a description', rest('x', 'gh api -X PUT repos/o/tfugen-safety/pulls/12/merge -F body=@%s') == {})
+
 print('\n%d passed, %d failed' % (passed, failed))
 sys.exit(1 if failed else 0)

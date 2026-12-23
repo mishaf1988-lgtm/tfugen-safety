@@ -49,6 +49,12 @@ RULES = [
     (lambda f: f in ("DECISIONS.md", "project-files/domains/decisions-map.tsv", "project-files/domains/index.json",
                      "project-files/routine-wa-core.md", "project-files/routine-wa-assistant.md")
      or (f.startswith("project-files/wa-topics/") and f.endswith(".md")), "tests/harness/domains-test.py", "07/11/2026: \u05d4\u05d7\u05dc\u05d8\u05d4 \u05d7\u05d3\u05e9\u05d4 \u05d1\u05dc\u05d9 \u05e9\u05d5\u05e8\u05d4 \u05d1\u05de\u05e4\u05ea \u05d4\u05d4\u05d7\u05dc\u05d8\u05d5\u05ea"),
+    # 23/12/2026 (7-devflow proposal 2; three of these went red in CI the same day): static checks, seconds each.
+    (lambda f: f.startswith("functions/"), "tests/harness/state-keys-test.py", "23/12/2026: server_state"),
+    (lambda f: f.startswith(("functions/", "project-files/system-map/", "project-files/routine-"))
+     or f in ("project-files/ACCOUNT-INVENTORY.md", "project-files/power-automate-mail.md"), "tests/harness/system-map-test.py", "23/12/2026: system map (build-map.py)"),
+    (lambda f: f == "project-files/routine-wa-core.md", "tests/harness/wa-core-cap-test.py", "23/12/2026: core cap"),
+    (lambda f: f.startswith("project-files/routine-wa-"), "tests/harness/wa-core-sync-test.py", "23/12/2026: core sync"),
 ]
 
 
@@ -154,6 +160,31 @@ _V = r"(?:\"[^\"]*\"|'[^']*'|\S+)"  # an option value, quoted or not
 GIT = r"(?:\S*/)?git(?:\s+(?:-[Cc]\s+" + _V + r"|-[A-Za-z]\b|--(?:git-dir|work-tree|namespace|exec-path|super-prefix|config-env)(?:=" + _V + r"|\s+" + _V + r")|--[\w-]+(?:=" + _V + r")?))*\s+"
 
 
+REST_PR = re.compile(r"\bgh\s+api\b[^\n;|&]*?\brepos/[^\s/]+/tfugen-safety/pulls(?:/\d+)?(?=[\s\"']|$)([^\n;|&]*)")
+
+
+def rest_pr(cmd, d):
+    """23/12/2026 (7-devflow proposal 1): pr-gate.py ran only on the MCP create_pull_request, and PRs are opened with
+    gh api since 19/12/2026. The body comes from a file (-F body=@file); returns pr-gate's deny JSON, or None."""
+    m = REST_PR.search(cmd)
+    b = m and re.search(r"-F\s+body=@([^\s\"']+)", m.group(1))
+    if not b:
+        return None
+    rest = m.group(1)
+    arg = lambda k: next((x for x in re.search(r"-[fF]\s+" + k + r"=(?:'([^']*)'|\"([^\"]*)\"|(\S+))|$", rest).groups(default="") if x), "")
+    try:
+        here = os.environ.get("CLAUDE_PROJECT_DIR") or d.get("cwd") or "."
+        body = open(os.path.join(here, b.group(1)), encoding="utf-8").read()
+        inp = {"title": arg("title"), "body": body, "head": arg("head")}
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "pr-gate.py")],
+                           input=json.dumps({"tool_name": "create_pull_request", "tool_input": inp, "cwd": here}),
+                           cwd=here, capture_output=True, text=True, encoding="utf-8", timeout=100)
+        out = p.stdout.strip()
+        return out if '"deny"' in out else None
+    except Exception:
+        return None        # no file yet or the gate broke: CI still checks
+
+
 def main():
     try:
         d = json.load(sys.stdin)
@@ -183,6 +214,9 @@ def main():
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                 "permissionDecisionReason": "push-gate (\u05dc\u05e7\u05d7 110): commit \u05e2\u05dc main. \u05e7\u05d5\u05d3\u05dd branch: git checkout -B routine/<name>-<date> origin/main"}}, ensure_ascii=False))
             return
+    deny = rest_pr(cmd, d)
+    if deny:
+        print(deny); return
     if not re.search(r"(^|[;&|\s])" + GIT + r"push\b", cmd):
         print("{}"); return
     # The repo root, not the shell's cwd (the first live run came from tests/harness
