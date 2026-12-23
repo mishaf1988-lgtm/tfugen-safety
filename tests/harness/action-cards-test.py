@@ -84,4 +84,20 @@ t4 = transcript([("Bash", {"command": ox}), ("mcp__Microsoft_365__outlook_email_
 check("a draft checked in Drafts: no stop", stop(t4, sid="t4") == "")
 check("stop_hook_active: never a second round", stop(transcript([form]), sid="t5", active=True) == "")
 check("a missing transcript: no stop, no crash", stop("/nonexistent.jsonl", sid="t6") == "")
+# 23/12/2026 (Michael: full sync of the assistant): an action in a chat with him is recorded for the assistant (fact_set)
+def rdb(d): return ("Bash", {"command": "bash project-files/routine-db.sh '" + json.dumps(d) + "'"})
+task = rdb({"op": "task_edit", "agent": "main-chat", "id": "t"})
+SQL = "mcp__Supabase__execute_sql"
+fact = rdb({"op": "fact_set", "agent": "main-chat", "topic": "x"})
+check("a task changed in the main chat with no fact_set: stop", "assistant-facts" in stop(transcript([task]), sid="f1"))
+check("the same with fact_set after it: no stop", stop(transcript([task, fact]), sid="f2") == "")
+check("fact_set before the action does not count", "assistant-facts" in stop(transcript([fact, task]), sid="f3"))
+check("a scheduled agent is not stopped", stop(transcript([rdb({"op": "task_edit", "agent": "routine-mail-filing", "id": "t"})]), sid="f4") == "")
+check("SQL that writes to tasks: stop", "assistant-facts-sql" in stop(transcript([(SQL, {"query": "UPDATE public.tasks set s=1"})]), sid="f5"))
+check("a select, or a write to server_state: no stop", stop(transcript([(SQL, {"query": "select * from tasks"}), (SQL, {"query": "update server_state set value='x'"})]), sid="f6") == "")
+for i, (q, want) in enumerate([
+    ("insert into near_miss (id) values ('nm-1')", True), ("UPDATE public.tasks SET status='done' WHERE id='tsk-1'", True), ("with x as (select 1) update tour_hazards set status='closed' where id='th-1'", True),
+    ("select id, updated_at from tasks", False), ("insert into task_log (id) values (1)", False), ("update server_state set value='tasks' where key='k'", False)]):
+    check("SQL pair %d %s" % (i, "caught" if want else "left alone"), ("assistant-facts-sql" in stop(transcript([(SQL, {"query": q})]), sid="p%d" % i)) == want)
+check("the two cards stay out of the server's list", "assistant-facts" not in open(os.path.join(ROOT, "functions", "_cards.js"), encoding="utf-8").read())
 done()
