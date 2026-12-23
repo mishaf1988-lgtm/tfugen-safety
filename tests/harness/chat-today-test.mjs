@@ -52,6 +52,8 @@ check('today: an open check joins, a done one does not, ideas come last', tc.wai
 check('today: at most CHECKS_TODAY checks', todayBuild('[]', '[]', [], NOWMS, '[]', Array.from({ length: CHECKS_TODAY + 3 }, (_, i) => ({ t: 'בדיקה מספר ' + i, since: '2026-12-01' }))).waitTotal === CHECKS_TODAY);
 const cid = checkId('לבדוק בטלפון שהמספר מופיע'), cc = checkClose(checks, cid, 'done', NOW);
 check('check close: marked done with the time', cc.closed && cc.list[0].done === 'done' && cc.list[0].done_at === NOW && checkClose(JSON.stringify(cc.list), cid, 'done', NOW).already === 'done', cc);
+const dup = checkClose(JSON.stringify([{ t: 'אותה בדיקה' }, { t: 'אותה בדיקה' }]), checkId('אותה בדיקה'), 'done', NOW);
+check('check close: two rows with the same text are both closed', dup.list.every((x) => x.done === 'done'), dup);
 check('check close: an unknown id is an error', !!checkClose(checks, 'c-0000000', 'done', NOW).error);
 check('check id passes the id filter shape', /^c-[0-9a-z-]{6,40}$/.test(checkId('a')), checkId('a'));
 
@@ -110,7 +112,7 @@ check('POST ?act=1 on a promise: closed, with a note, no WhatsApp call', r.j.ok 
     if (url.startsWith(SB + '/auth/v1/user')) return json({ id: 'u1', email: 'admin@tfugen.local' });
     if (url.startsWith(SB + '/rest/v1/app_users')) return json([{ role: 'admin', active: true }]);
     return json([], 200); };
-  for (const id of ['w-20261206101153-e33v', 'p-20261122044648-sf75', 'w-1abc2d9']) { const x = await call('/api/chat?act=1', 'POST', ADM, { id, state: 'done' }); check('id filter, must pass: ' + id, !(x.j && x.j.error === 'bad id'), x); }
+  for (const id of ['w-20261206101153-e33v', 'p-20261122044648-sf75', 'w-1abc2d9', 'c-0hg2frc']) { const x = await call('/api/chat?act=1', 'POST', ADM, { id, state: 'done' }); check('id filter, must pass: ' + id, !(x.j && x.j.error === 'bad id'), x); }
   for (const id of ['x-123456789', 'w-12', 'w-../../etc/passwd']) { const x = await call('/api/chat?act=1', 'POST', ADM, { id, state: 'done' }); check('id filter, must be refused: ' + id, x.s === 400 && x.j.error === 'bad id', x); }
   check('the refused ids wrote nothing', JSON.stringify(store) === before);
 }

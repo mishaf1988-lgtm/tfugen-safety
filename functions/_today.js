@@ -54,11 +54,13 @@ export function waitingClose(raw, id, state, nowIso, by, note) {
 
 // Marks one check done. Same answers as waitingClose. Pure.
 export function checkClose(raw, id, state, nowIso) {
-  const list = parse(raw), x = list.find((y) => y && y.t && checkId(y.t) === id);
-  if (!x) return { error: 'no line with this id' };
-  if (x.done) return { list, closed: null, already: x.done };
-  x.done = state === 'dismissed' ? 'dismissed' : 'done'; x.done_at = nowIso;
-  return { list, closed: x };
+  // two rows with the same text share the id: the tap closes both (security review 23/12/2026)
+  const list = parse(raw), same = list.filter((y) => y && y.t && checkId(y.t) === id);
+  if (!same.length) return { error: 'no line with this id' };
+  const open = same.filter((y) => !y.done);
+  if (!open.length) return { list, closed: null, already: same[0].done };
+  open.forEach((x) => { x.done = state === 'dismissed' ? 'dismissed' : 'done'; x.done_at = nowIso; });
+  return { list, closed: open[0] };
 }
 
 const ageH = (at, nowMs) => { const t = Date.parse(at); return isNaN(t) ? null : Math.max(0, Math.round((nowMs - t) / 3600000)); };
