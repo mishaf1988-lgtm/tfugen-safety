@@ -10,6 +10,11 @@ export const WAITING_KEY = 'waiting', WAITING_MAX = 60, TODAY_SHOW = 30, OPEN_TO
 // kinds a tap may close. 'approval' = anything that ends in mail, deletion, Microsoft 365 or money: chat only.
 export const WAITING_KINDS = ['decision', 'approval', 'idea', 'chrome', 'other'];
 export const TAP_KINDS = ['decision', 'idea', 'chrome', 'other'];
+// Michael's own checks (server_state michael_checks, [{t, since}], rewritten at every handoff; 23/12/2026: they join the tab).
+// A tap marks the row done in that record; the next handoff rewrites the list.
+export const CHECKS_KEY = 'michael_checks', CHECKS_TODAY = 8;
+// a stable id from the text (the rows have none): the tap finds the same row again. Pure.
+export function checkId(t) { let n = 5381; const s = String(t); for (let i = 0; i < s.length; i++) n = (Math.imul(n, 33) ^ s.charCodeAt(i)) >>> 0; return 'c-' + n.toString(36).padStart(7, '0'); }
 
 const clean = (x, n) => stripInternalIds(String(x === undefined || x === null ? '' : x)).replace(/[\u2013\u2014\u05be]/g, '-').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const parse = (raw) => { let l = []; try { l = typeof raw === 'string' ? JSON.parse(raw || '[]') : (raw || []); } catch (e) { l = []; } return Array.isArray(l) ? l : []; };
@@ -47,6 +52,15 @@ export function waitingClose(raw, id, state, nowIso, by, note) {
   return { list, closed: x };
 }
 
+// Marks one check done. Same answers as waitingClose. Pure.
+export function checkClose(raw, id, state, nowIso) {
+  const list = parse(raw), x = list.find((y) => y && y.t && checkId(y.t) === id);
+  if (!x) return { error: 'no line with this id' };
+  if (x.done) return { list, closed: null, already: x.done };
+  x.done = state === 'dismissed' ? 'dismissed' : 'done'; x.done_at = nowIso;
+  return { list, closed: x };
+}
+
 const ageH = (at, nowMs) => { const t = Date.parse(at); return isNaN(t) ? null : Math.max(0, Math.round((nowMs - t) / 3600000)); };
 
 // The three areas, from four raw values (the waiting row, the promises row, agent_report rows of the last 24 hours). Pure.
@@ -55,14 +69,16 @@ const ageH = (at, nowMs) => { const t = Date.parse(at); return isNaN(t) ? null :
 //   next   = open promises with a check time in the next 48 hours, nearest first
 // openRaw (14/12/2026, _open.js): Michael's open items in state me / work join "wait" (no tap: closing needs 'seen' in the
 // source, so it goes through the chat); the "other" list stays in the assistant's lists on WhatsApp.
-export function todayBuild(waitingRaw, promisesRaw, agentRows, nowMs, openRaw) {
+export function todayBuild(waitingRaw, promisesRaw, agentRows, nowMs, openRaw, checksRaw) {
   const items = [];
   // security review 14/12/2026: at most OPEN_TODAY open items, so old ones cannot push tappable lines off the tab
   parse(openRaw).filter((x) => x && (x.state === 'me' || x.state === 'work') && x.what && !(x.snooze && x.snooze > new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }))).slice(-OPEN_TODAY).forEach((x) => { items.push({ id: x.id, kind: x.state === 'work' ? 'open_work' : 'open', title: x.what + (x.due ? ' (' + x.due.split('-').reverse().join('/') + ')' : ''), src: x.src || '', at: x.at, tap: false }); });
   parse(waitingRaw).forEach((x) => { if (x && x.state === 'open' && x.title) items.push({ id: x.id, kind: x.kind, title: x.title, src: x.agent, at: x.at, tap: TAP_KINDS.indexOf(x.kind) >= 0 }); });
   const proms = parse(promisesRaw).filter((x) => x && x.status === 'open' && x.text);
   proms.forEach((x) => items.push({ id: x.id, kind: 'promise', title: String(x.text), src: x.agent || '', at: x.at, tap: true }));
-  items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  parse(checksRaw).filter((x) => x && x.t && !x.done).slice(0, CHECKS_TODAY).forEach((x) => { items.push({ id: checkId(x.t), kind: 'check', title: clean(x.t, 400), src: '', at: x.since, tap: true }); });
+  // ideas last (23/12/2026): 17 old ideas were the oldest lines and pushed what blocks people off the screen
+  items.sort((a, b) => (a.kind === 'idea') - (b.kind === 'idea') || Date.parse(a.at) - Date.parse(b.at));
   const wait = items.slice(0, TODAY_SHOW).map((x) => Object.assign({ h: ageH(x.at, nowMs) }, x));
   const by = {};
   (Array.isArray(agentRows) ? agentRows : []).forEach((r) => { if (r && r.agent && r.at && (!by[r.agent] || Date.parse(r.at) > Date.parse(by[r.agent].at))) by[r.agent] = r; });

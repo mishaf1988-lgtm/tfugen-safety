@@ -1,7 +1,7 @@
 // The "today" tab of /chat (06/12/2026, Michael: "open an app in the morning, very simple, all my activity in one place").
 // _today.js (the shared record server_state.waiting and the three areas), /api/chat?today=1 and ?act=1, and the page in a real Chromium.
 import { createRequire } from 'module';
-import { waitingAdd, waitingClose, todayBuild, WAITING_MAX, TAP_KINDS } from './_build/_today.mjs';
+import { waitingAdd, waitingClose, todayBuild, checkId, checkClose, CHECKS_TODAY, WAITING_MAX, TAP_KINDS } from './_build/_today.mjs';
 import { onRequest } from './_build/chat.mjs';
 import { CHAT_PAGE } from './_build/chat-page.mjs';
 
@@ -43,6 +43,17 @@ check('today: a promise and an idea may be tapped, an approval may not', t.wait.
 check('today: one line per agent, the newest report, the failed one first', t.agents.map((x) => x.agent + ':' + x.ok).join() === 'a2:false,a1:true,a3:true' && t.agents[1].line === 'חדש', t.agents);
 check('today: next = an open promise with a check inside 48 hours only', t.next.length === 1 && t.next[0].id === 'p-20261205020000-ab12', t.next);
 check('today: an empty record gives empty areas, not a crash', JSON.stringify(todayBuild(undefined, 'not json', null, NOWMS)) === JSON.stringify({ wait: [], waitTotal: 0, agents: [], next: [] }));
+
+// ---- Michael's checks and the ideas order (23/12/2026)
+const checks = JSON.stringify([{ t: 'לבדוק בטלפון שהמספר מופיע', since: '2026-12-01' }, { t: 'בדיקה שכבר בוצעה', since: '2026-12-01', done: 'done' }]);
+const oldIdea = JSON.stringify([{ id: 'w-9', at: H(900), agent: 'x1', kind: 'idea', title: 'רעיון ישן מאוד', state: 'open' }, { id: 'w-8', at: H(1), agent: 'x1', kind: 'decision', title: 'החלטה חדשה', state: 'open' }]);
+const tc = todayBuild(oldIdea, '[]', [], NOWMS, '[]', checks);
+check('today: an open check joins, a done one does not, ideas come last', tc.wait.map((x) => x.kind).join() === 'check,decision,idea' && tc.wait[0].tap === true && tc.wait[0].id === checkId('לבדוק בטלפון שהמספר מופיע') && tc.waitTotal === 3, tc.wait);
+check('today: at most CHECKS_TODAY checks', todayBuild('[]', '[]', [], NOWMS, '[]', Array.from({ length: CHECKS_TODAY + 3 }, (_, i) => ({ t: 'בדיקה מספר ' + i, since: '2026-12-01' }))).waitTotal === CHECKS_TODAY);
+const cid = checkId('לבדוק בטלפון שהמספר מופיע'), cc = checkClose(checks, cid, 'done', NOW);
+check('check close: marked done with the time', cc.closed && cc.list[0].done === 'done' && cc.list[0].done_at === NOW && checkClose(JSON.stringify(cc.list), cid, 'done', NOW).already === 'done', cc);
+check('check close: an unknown id is an error', !!checkClose(checks, 'c-0000000', 'done', NOW).error);
+check('check id passes the id filter shape', /^c-[0-9a-z-]{6,40}$/.test(checkId('a')), checkId('a'));
 
 // ---- the API
 const SB = 'https://sb.test';
@@ -103,13 +114,27 @@ check('POST ?act=1 on a promise: closed, with a note, no WhatsApp call', r.j.ok 
   for (const id of ['x-123456789', 'w-12', 'w-../../etc/passwd']) { const x = await call('/api/chat?act=1', 'POST', ADM, { id, state: 'done' }); check('id filter, must be refused: ' + id, x.s === 400 && x.j.error === 'bad id', x); }
   check('the refused ids wrote nothing', JSON.stringify(store) === before);
 }
+{
+  store.michael_checks = { value: checks, updated_at: '2026-12-06T07:00:00.000Z' };
+  globalThis.fetch = async (u, init) => { const url = String(u), m = (init && init.method) || 'GET', json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
+    if (url.startsWith(SB + '/auth/v1/user')) return json({ id: 'u1', email: 'admin@tfugen.local' });
+    if (url.startsWith(SB + '/rest/v1/app_users')) return json([{ role: 'admin', active: true }]);
+    if (url.startsWith(SB + '/rest/v1/server_state') && m === 'GET') { const inm = url.match(/key=in\.\(([^)]*)\)/); if (inm) return json(inm[1].split(',').filter((k) => store[k]).map((k) => ({ key: k, value: store[k].value }))); const k = decodeURIComponent((url.match(/key=eq\.([^&]*)/) || [])[1] || ''); return json(store[k] ? [{ value: store[k].value, updated_at: store[k].updated_at }] : []); }
+    if (url.startsWith(SB + '/rest/v1/server_state') && m === 'PATCH') { const k = decodeURIComponent(url.match(/key=eq\.([^&]*)/)[1]); store[k] = { value: JSON.parse(init.body).value, updated_at: new Date().toISOString() }; return json([{ key: k }]); }
+    if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'GET') return json([]);
+    return new Response('', { status: 201 }); };
+  let x = await call('/api/chat?today=1', 'GET', ADM);
+  check('GET ?today=1 reads michael_checks', x.j && x.j.wait.some((w) => w.id === cid), x.j);
+  x = await call('/api/chat?act=1', 'POST', ADM, { id: cid, state: 'done' });
+  check('POST ?act=1 on a check: marked done in michael_checks', x.j && x.j.ok && JSON.parse(store.michael_checks.value)[0].done === 'done', { x, v: store.michael_checks.value });
+}
 globalThis.fetch = realFetch;
 
 // ---- the page, in a real Chromium
 (async () => {
   const html = CHAT_PAGE.replace('__PLAYER__', 'window.tapSay=function(){}').replace('__SITE__', JSON.stringify({ supabaseUrl: 'https://sb.test', supabaseKey: 'k', loginDomain: 'x.test' }));
   const b = await pw.chromium.launch(), p = await b.newPage({ viewport: { width: 390, height: 800 } });
-  let today = { ok: true, wait: [{ id: 'w-1', kind: 'idea', title: 'רעיון <b>מסוכן</b> לבדיקה', src: 'x1', at: NOW, h: 5, tap: true }, { id: 'w-2', kind: 'approval', title: 'לשלוח מייל לספק', src: 'x1', at: NOW, h: 1, tap: false }], waitTotal: 2,
+  let today = { ok: true, wait: [{ id: 'w-1', kind: 'decision', title: 'רעיון <b>מסוכן</b> לבדיקה', src: 'x1', at: NOW, h: 5, tap: true }, { id: 'w-2', kind: 'approval', title: 'לשלוח מייל לספק', src: 'x1', at: NOW, h: 1, tap: false }], waitTotal: 2,
     agents: [{ agent: 'mail-filing', at: NOW, ok: false, line: 'תקוע' }, { agent: 'expiry', at: NOW, ok: true, line: 'הכול תקין' }], next: [{ id: 'p-20261205020000-ab12', title: 'בדיקת צנרת גז', at: F(10) }] };
   const acts = [];
   await p.route(/\/api\/chat(\?|$)/, (r) => { const u = r.request().url(), m = r.request().method();
@@ -133,6 +158,11 @@ globalThis.fetch = realFetch;
   await p.click('#wl .w .ac button');
   check('open in chat: the chat tab, the box holds the subject', await p.$eval('#log', (e) => !e.classList.contains('hide')) && /לשלוח מייל לספק/.test(await p.$eval('#x', (e) => e.value)));
   await p.click('#tt');
+  today = { ok: true, wait: [{ id: 'w-3', kind: 'decision', title: 'החלטה', src: 'x1', at: NOW, h: 1, tap: true }, { id: 'w-4', kind: 'idea', title: 'רעיון ראשון', src: 'x1', at: NOW, h: 1, tap: true }, { id: 'w-5', kind: 'idea', title: 'רעיון שני', src: 'x1', at: NOW, h: 1, tap: true }], waitTotal: 3, agents: [], next: [] };
+  await p.click('#rf'); await p.waitForSelector('#wl details.ids');
+  check('ideas are folded into one line', (await p.$eval('#wl details.ids summary', (e) => e.textContent)) === '2 רעיונות מחכים' && !(await p.isVisible('#wl details.ids .w')) && (await p.isVisible('#wl > .w')));
+  await p.click('#wl details.ids summary'); await p.click('#rf'); await p.waitForTimeout(300);
+  check('an open ideas fold stays open after a refresh', await p.$eval('#wl details.ids', (e) => e.open));
   check('the today tab comes back with its tab button on', await p.$eval('#today', (e) => !e.classList.contains('hide')) && await p.$eval('#tt', (e) => e.classList.contains('on')));
   today = { ok: true, wait: [], waitTotal: 0, agents: [], next: [] };
   await p.click('#rf'); await p.waitForFunction(() => /אין כרגע מה שמחכה לך/.test(document.getElementById('wl').textContent));
