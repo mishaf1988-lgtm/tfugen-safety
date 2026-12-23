@@ -4689,7 +4689,8 @@ export function checkedText(checked) { return checkedParse(checked).text; }
 export function checkedWhere(checked) {
   if (checkedParse(checked).keys.length) return true;
   const free = checked && typeof checked === 'object' ? checked.note : checked;
-  return typeof free === 'string' && free.trim().length >= 8;
+  // dashes or zero-width characters alone name nothing (security review)
+  return typeof free === 'string' && free.replace(/[\u200b-\u200f\u2060\ufeff]/g, '').trim().length >= 8 && (free.match(/[a-z0-9\u05d0-\u05ea]/gi) || []).length >= 3;
 }
 // 19/12/2026 (security review of #3649): a double space, NBSP, a maqaf, ZWJ or RLM between the words passed the gate;
 // the text is folded the way waitClean folds it, and capped so the patterns stay linear.
@@ -4724,7 +4725,7 @@ export function claimGate(text, checkedIn, opt) {
   // already saved" about the same file it made at 12:15, without the ID column he asked for): saved / fixed / a new
   // version needs "checked" naming the file and what changed in it, after reading it (read_resource, folder listing).
   if (SAVED_RE.test(t) && SAVED_FILE_RE.test(t) && !/(read_resource|\u05e7\u05e8\u05d0\u05ea\u05d9|\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4|od_put_pdf|\.pdf|\.docx|\.xlsx)/i.test(String(checked || ''))) return 'the text says a file was saved / fixed / a new version: read it first (read_resource on the file, or the folder listing for a new name), then send with "checked":"<file name>: <what changed in it>" (01/11/2026)';
-  if (CLAIM_RE.test(t) && !checkedWhere(checkedIn)) return 'the text says missing / expired / waits for you: add "checked" with where you checked (outlook_email_search in Sent Items and the thread, the table and its row) (23/10/2026)';
+  if (CLAIM_RE.test(t) && !checkedWhere(checkedIn)) return 'the text says missing / expired / waits for you: add "checked" with where you checked (outlook_email_search in Sent Items and the thread, the table and its row; in an object, a file name goes in "note") (23/10/2026)';
   // 19/12/2026 (review of #3649): a *_ask op (askInternal, set only by the server) asks Michael בצע / לא about a row
   // whose own text may say "לא קיים" (a hazard); it is a question, not a search result, and it takes no "checked".
   const sg = opt && opt.ask ? null : searchGate(t, checkedIn);

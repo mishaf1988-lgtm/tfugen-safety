@@ -1149,7 +1149,7 @@ const callIn = async (body) => {
       check('checkedParse: a structured checked still feeds the older gates as text (Drafts, 8 characters)',
         checkedParse({ sources: ['mail_drafts', 'db'], since: '2026-07-26' }).text === 'sources: mail_drafts, db; since 2026-07-26' && claimGate('אישור הגז פג.', ['db', 'mail_sent', 'od_safety']) === null && !!claimGate('אישור הגז פג.', []));
       { const { factGate } = await import('./_build/routine-db.mjs');
-        const empty = [{}, { sources: [] }, { sources: ['nonsense'] }, { since: '2026-07-01' }, { note: {} }, [], ['nonsense'], '', 'abc'];
+        const empty = [{}, { sources: [] }, { sources: ['nonsense'] }, { since: '2026-07-01' }, { note: {} }, [], ['nonsense'], '', 'abc', '--------', '\u200b'.repeat(8)];
         const named = [['db'], { sources: ['db'] }, { note: 'docs row 12' }, 'docs row 12'];
         check('claim gate: an empty / unknown "checked" object does not pass missing / arrived today; one known source does (23/12/2026)',
           empty.every((c) => !!claimGate('אישור הגז פג.', c) && !!factGate('הגיעו היום 3 תסקירים', c) && !!claimGate('הגיעו היום 3 תסקירים', c))
