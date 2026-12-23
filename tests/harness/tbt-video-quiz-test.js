@@ -74,7 +74,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     openModal('m-tbt'); fill(); _tbtQuizLoad([{ q: 'כמה נקודות?', a: ['אחת', 'שתיים', 'שלוש', ''], c: 2 }, { q: 'מה בודקים?', a: ['סולם', 'מוזיקה', '', ''], c: 0 }]);
     const reqs = [];
     window.fetch = (u, init) => { const b = JSON.parse(init.body); const p = b.messages[0].content; reqs.push(p);
-      const lang = /to (Arabic|Russian|Amharic)/.exec(p)[1];
+      const lang = /to (Arabic|Russian|Amharic|Thai)/.exec(p)[1];
       if (/quiz questions/.test(p)) {
         const src = JSON.parse(p.slice(p.indexOf('[')));
         const out = lang === 'Russian' ? src.slice(0, 1) : src.map((x) => ({ q: lang + ': ' + x.q, a: x.a.map((a) => a ? lang + '-' + a : '') }));
@@ -115,7 +115,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('the AI text is cleaned to keyboard characters, the right answer marked', r.aiQ === 'מה עושים לפני עלייה-לסולם?' && r.aiRight, r.aiQ);
   check('written questions are replaced only after asking', r.aiKept === 'kept' && r.aiKeptRows === 2);
   check('an AI failure says so and frees the button', r.aiFail === 'fail' && r.aiFailBtn === false);
-  check('the translate button also translates the questions, one call per language', r.trReqs === 3, r.trReqs);
+  check('the translate button also translates the questions, one call per language', r.trReqs === 4, r.trReqs);
   check('a translated question shows which languages it has', /ערבית/.test(r.trTag || '') && /אמהרית/.test(r.trTag || '') && !/רוסית/.test(r.trTag || ''), r.trTag);
   check('a language whose answer came back wrong is reported, not saved', /שאלות ברוסית/.test(r.trToast || ''), r.trToast);
   check('saved: the translations ride on the question, in the same places', r.trSaved.q0 && r.trSaved.q0.ar.q === 'Arabic: כמה נקודות?' && r.trSaved.q0.ar.a[3] === '' && r.trSaved.q0.am && !r.trSaved.q0.ru, r.trSaved);
