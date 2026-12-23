@@ -1148,6 +1148,12 @@ const callIn = async (body) => {
         && claimGate('ביקשתי להעביר לסל את הטיוטה הישנה') === null && searchGate('חיפשתי גם בפריטים שנמחקו, המייל שם') === null && searchGate('הקובץ הועבר לסל') === null);
       check('checkedParse: a structured checked still feeds the older gates as text (Drafts, 8 characters)',
         checkedParse({ sources: ['mail_drafts', 'db'], since: '2026-07-26' }).text === 'sources: mail_drafts, db; since 2026-07-26' && claimGate('אישור הגז פג.', ['db', 'mail_sent', 'od_safety']) === null && !!claimGate('אישור הגז פג.', []));
+      { const { factGate } = await import('./_build/routine-db.mjs');
+        const empty = [{}, { sources: [] }, { sources: ['nonsense'] }, { since: '2026-07-01' }, { note: {} }, [], ['nonsense'], '', 'abc'];
+        const named = [['db'], { sources: ['db'] }, { note: 'docs row 12' }, 'docs row 12'];
+        check('claim gate: an empty / unknown "checked" object does not pass missing / arrived today; one known source does (23/12/2026)',
+          empty.every((c) => !!claimGate('אישור הגז פג.', c) && !!factGate('הגיעו היום 3 תסקירים', c) && !!claimGate('הגיעו היום 3 תסקירים', c))
+          && named.every((c) => claimGate('אישור הגז פג.', c) === null && factGate('הגיעו היום 3 תסקירים', c) === null)); }
       const w1 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'לא מצאתי את התסקיר של המלגזה.', checked: 'בדקתי במייל ובתיקייה' });
       check('wa_me: "לא מצאתי" with a free text checked is refused (400) before anything is sent', w1.status === 400 && /not found/.test(w1.json.error), w1.json);
       const a1 = await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: 'x', for_michael: 'לא נמצא תסקיר למלגזה 4' });
