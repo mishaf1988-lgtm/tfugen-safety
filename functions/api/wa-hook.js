@@ -736,11 +736,16 @@ export async function fastDtrash(env, r, seen, deps) {
   if (!st || st.k !== r.id || Date.now() - Date.parse(st.at) > DTRASH_ASK_MS || !/^\d{8}-[0-9a-f]{16}\.txt$/.test(String(st.file || ''))) return DTRASH_GONE;
   await sbJson(env, 'server_state?key=eq.' + DTRASH_ASK_KEY, { method: 'DELETE' });
   if (!r.yes) return DTRASH_NO;
-  const tb = { op: 'draft_trash', agent: 'wa-hook-trash', why: 'Michael tapped: move to the bin (' + String(st.why || '').slice(0, 150) + ')', file: st.file };
+  // st.id (23/12/2026, a reply draft): by the id and subject kept with the question; the server checks them again
+  const tb = Object.assign({ op: 'draft_trash', agent: 'wa-hook-trash', why: 'Michael tapped: move to the bin (' + String(st.why || '').slice(0, 150) + ')' },
+    st.id ? { id: st.id, subject: st.subject, to: st.to, of: st.file } : { file: st.file });
   const j = deps && deps.trash ? await deps.trash(tb) : await (await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST',
     headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' }, body: JSON.stringify(tb) }) })).json().catch(() => ({}));
   if (j.ok && j.gone) return DTRASH_ALREADY;
   if (j.ok && j.requested) return DTRASH_ASKED;
+  // asked in the last minutes (or already gone) by another path: that is the answer, not a task for the assistant
+  if (/^requested at /.test(String(j.error || ''))) return DTRASH_ASKED;
+  if (/^already moved/.test(String(j.error || ''))) return DTRASH_ALREADY;
   if (seen) seen.dtrash_error = String(j.error || 'no answer').slice(0, 200);
   return null;
 }

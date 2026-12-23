@@ -3012,7 +3012,8 @@ export function draftTrashCheck(b, made, nowMs, idInfo) {
   // message". Compared through mailIdSame; the flow gets its own spelling of the id, the one it can find.
   const same = hits.filter((m) => m.file && ids[m.file] && mailIdSame(ids[m.file], id)), hit = same[0];
   if (same.some((m) => ids[m.file] !== ids[hit.file])) return { error: 'id matches two drafts the server made (security review 09/12/2026): leave it' };
-  if (hit) return Object.assign(out, { id: ids[hit.file], file: JSON.stringify({ id: ids[hit.file], subject }), exact: true });
+  // madeFile (23/12/2026): kept on the drafts_trashed line as .made, so draft_trash_ask by file knows this draft was asked
+  if (hit) return Object.assign(out, { id: ids[hit.file], file: JSON.stringify({ id: ids[hit.file], subject }), exact: true, madeFile: hit.file });
   // not the id of any draft the server made with these recipients and subject: allowed only for a draft whose id was never reported
   const unknown = hits.filter((m) => !(m.file && ids[m.file]) && !(live && Date.parse(m.at) >= live));
   if (!unknown.length) return { error: hits.some((m) => m.file && ids[m.file]) ? 'id does not match the draft the server made (recipients and subject match, the id is another message): moving it would be Michael\'s own mail' : 'the flow has not reported the id of this draft yet (folder _\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05e9\u05e0\u05d5\u05e6\u05e8\u05d5): wait a minute and try again, or leave it' };
@@ -7400,16 +7401,21 @@ async function routineDbHandle(context) {
       return jsonResp({ ok: true, requested: true, file: OD_DRAFT_TRASH + '/' + name, subject: m.subject, retry, note: DRAFT_TRASH_NOTE }, 200, {});
     }
     if (body.op === 'draft_trash') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'subject', 'to', 'file'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'subject', 'to', 'file', 'of'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const rows = await stateRead([DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY]).catch(() => []);
       const val = (k) => { const r = (rows || []).find((x) => x && x.key === k); try { const v = JSON.parse((r && r.value) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
       const at = await accessToken(env);
-      const made1 = val(DRAFTS_MADE_KEY);
+      // of (23/12/2026, the tap on a reply draft): only the draft of that request file, so the id is read for it whatever the
+      // number of drafts to the same recipients (draftIds reads 8); it only narrows, and the match must be exact
+      const made1 = val(DRAFTS_MADE_KEY).filter((m) => body.of === undefined || (m && m.file === String(body.of)));
       const c = draftTrashCheck(body, made1, Date.now(), await draftIds(at, draftTrashHits(body, made1, Date.now()).map((m) => m.file).filter(Boolean)));
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      if (body.of !== undefined && !c.exact) return jsonResp({ ok: false, error: 'the id of this draft could not be matched now: nothing was moved' }, 400, {});
+      const again = c.madeFile ? draftTrashAgain(val(DRAFTS_TRASHED_KEY), c.madeFile, Date.now()) : null;
+      if (again) return jsonResp({ ok: false, error: again }, 400, {});
       const name = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
       await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, name, c.file, 'text/plain');
-      const line = { at: new Date().toISOString(), subject: c.subject, file: name, id: c.id, agent: body.agent, why: String(body.why).slice(0, 200) };
+      const line = Object.assign({ at: new Date().toISOString(), subject: c.subject, file: name, id: c.id, agent: body.agent, why: String(body.why).slice(0, 200) }, c.madeFile ? { made: c.madeFile } : {});
       // stateCas (12/11/2026, ideas-lab 12): two drafts trashed at once kept only one line; now added on the list as it is
       await stateCas(url, h, DRAFTS_TRASHED_KEY, (raw) => ({ value: JSON.stringify([line].concat(draftsArr(raw)).slice(0, 100)) }), () => tmo(SB_MS)).catch(() => null);
       return jsonResp({ ok: true, requested: true, file: OD_DRAFT_TRASH + '/' + name, exact: !!c.exact, note: DRAFT_TRASH_NOTE }, 200, {});
@@ -7560,7 +7566,7 @@ async function routineDbHandle(context) {
       }
       for (const c of reps) {
         const tn = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
-        try { await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, tn, c.file, 'text/plain'); trashed.push(Object.assign({ subject: c.subject, file: tn, id: c.id }, c.made ? { made: c.made, auto: true } : {})); } catch (e) { trashed.push({ subject: c.subject, error: 'write' }); if (c.auto) autoLeft++; }
+        try { await putFile(at.token, OD_ROOT + OD_DRAFT_TRASH, tn, c.file, 'text/plain'); trashed.push(Object.assign({ subject: c.subject, file: tn, id: c.id }, c.made ? { made: c.made, auto: true } : c.madeFile ? { made: c.madeFile } : {})); } catch (e) { trashed.push({ subject: c.subject, error: 'write' }); if (c.auto) autoLeft++; }
       }
       if (trashed.length) {
         const now = new Date().toISOString();
@@ -8410,7 +8416,7 @@ async function routineDbHandle(context) {
     // draft_trash_ask (20/12/2026): see DTRASH_ASK_KEY. Only a draft this server made (drafts_made, 30 days), not already moved
     // or waiting for flow 8; nothing moves before Michael's tap. The request is kept after the question went out.
     if (body.op === 'draft_trash_ask') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'file', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'file', 'id', 'subject', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const c = draftFileCheck(body);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       const why = String(body.why || '').replace(/\s+/g, ' ').trim();
@@ -8422,8 +8428,20 @@ async function routineDbHandle(context) {
       if (!m) return jsonResp({ ok: false, error: 'file: not a draft the server made in the last 30 days (state_get drafts_made)' }, 400, {});
       const again = draftTrashAgain(av(DRAFTS_TRASHED_KEY), c.file, Date.now());
       if (again) return jsonResp({ ok: false, error: again }, 400, {});
+      // 23/12/2026 (Michael tapped "move to the bin" and nothing moved): the server may not read mail, so by file alone it
+      // cannot know the subject Outlook gave a REPLY draft. id + subject as Drafts shows them, checked now against the id flow 3
+      // reported for THIS file (exact only), and kept with the question; the tap then runs draft_trash by id.
+      let byId = null;
+      if (body.id !== undefined || body.subject !== undefined) {
+        const rb = { agent: body.agent, why: body.why, id: body.id, subject: body.subject, to: m.to };
+        const at = await accessToken(env);
+        const d = draftTrashCheck(rb, [m], Date.now(), await draftIds(at, [c.file]));
+        if (d.error) return jsonResp({ ok: false, error: d.error }, 400, {});
+        if (!d.exact) return jsonResp({ ok: false, error: 'the flow has not reported the id of this draft yet: wait a minute and ask again' }, 400, {});
+        byId = { id: d.id, subject: d.subject, to: m.to };
+      } else if (m.reply) return jsonResp({ ok: false, error: 'a reply draft: add id and subject exactly as outlook_email_search (folderName Drafts) shows them, or the tap cannot move it' }, 400, {});
       const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
-      askPending = { key: DTRASH_ASK_KEY, value: JSON.stringify({ k, file: c.file, why, at: new Date().toISOString() }) }; // written after the question went out (retro 27/10/2026 (c))
+      askPending = { key: DTRASH_ASK_KEY, value: JSON.stringify(Object.assign({ k, file: c.file, why, at: new Date().toISOString() }, byId || {})) }; // written after the question went out (retro 27/10/2026 (c))
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: dtrashAskText(m, why), choices: ['\u05d4\u05e2\u05d1\u05e8 \u05dc\u05e1\u05dc', '\u05dc\u05d0'], ref: 'dtrash:' + k };
     }
     // msg_pref_get (21/12/2026, _msgpref.js): Michael's settings for the proactive messages, and the text to show him as is

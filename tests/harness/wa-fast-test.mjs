@@ -432,6 +432,10 @@ await (async () => {
   check('the draft is no longer a draft (sent or deleted): says so', a === DTRASH_ALREADY);
   w = db(); trashed.reply = { ok: false, error: 'Michael edited this draft after it was made: not moved' }; const seen = {}; a = await fastDtrash(ENV, { id: 'ab12cd34', yes: true }, seen, { trash });
   check('draft_trash refuses (e.g. Michael edited it): null for the assistant, the reason kept in seen, never claims it moved', a === null && /edited/.test(seen.dtrash_error || ''), { a, seen });
+  trashed.length = 0; trashed.reply = null; w = db({ id: 'AAMkx', subject: 'RE: quote', to: 'a@x.co.il' }); a = await fastDtrash(ENV, { id: 'ab12cd34', yes: true }, {}, { trash });
+  check('a reply draft (the question kept id and subject): draft_trash by id, not by file', a === DTRASH_ASKED && trashed[0].id === 'AAMkx' && trashed[0].subject === 'RE: quote' && trashed[0].to === 'a@x.co.il' && trashed[0].file === undefined && trashed[0].of === FILE, { a, trashed });
+  w = db(); trashed.reply = { ok: false, error: 'requested at 09:03 UTC: flow 8 takes about 5 minutes' }; a = await fastDtrash(ENV, { id: 'ab12cd34', yes: true }, {}, { trash });
+  check('already asked a few minutes ago: says it was asked, no task for the assistant', a === DTRASH_ASKED, { a });
   w = db(); a = await fastDtrash(ENV, { id: 'ab12cd34', yes: true }, {}, { trash: () => { throw new Error('boom'); } }).catch(() => 'threw');
   check('a failure while asking: no false "moved" answer', a !== DTRASH_ASKED);
 })();
