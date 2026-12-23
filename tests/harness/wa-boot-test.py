@@ -106,7 +106,7 @@ G3 = [q for q in qs if q["id"] == "g3"][0]["q"]
 copy = tempfile.mkdtemp()
 try:
     shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(copy, "tools"))
-    for d in ("project-files/wa-topics", "project-files/research/promptfoo-golden"):
+    for d in ("project-files/wa-topics", "project-files/research/promptfoo-golden", "project-files/handoffs"):
         shutil.copytree(os.path.join(ROOT, d), os.path.join(copy, d))
     shutil.copy(wb.CORE, os.path.join(copy, "project-files"))
     keep = os.path.join(copy, "project-files", "agent-common.md")
@@ -123,7 +123,7 @@ try:
                            input=msg, capture_output=True, text=True, encoding="utf-8")
         return r.returncode, [rel for rel in wb.ANSWER_FILES if os.path.exists(os.path.join(copy, rel))]
 
-    check("there are 4 answer paths and all exist in the repo", len(wb.ANSWER_FILES) == 4 and all(os.path.exists(os.path.join(ROOT, p)) for p in wb.ANSWER_FILES), wb.ANSWER_FILES)
+    check("there are 5 answer paths and all exist in the repo", len(wb.ANSWER_FILES) == 5 and all(os.path.exists(os.path.join(ROOT, p)) for p in wb.ANSWER_FILES), wb.ANSWER_FILES)
     for label, msg in (("the drill row header", "[מהמשרד של מיכאל, דרך הדוור: שורה drill-gold-261223-g3]\ntext: x"),
                        ("the row in JSON", '{"row": "drill-gold-261223-g3"}'),
                        ("only the question text", G3)):

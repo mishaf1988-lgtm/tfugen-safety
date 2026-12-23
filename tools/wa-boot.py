@@ -244,7 +244,7 @@ def pick(msg):
 # the files that hold what a golden question expects (relative to ROOT)
 GOLDEN = "project-files/assistant-golden.json"
 ANSWER_FILES = [GOLDEN, "project-files/assistant-golden.md", "project-files/assistant-golden-labeled.json",
-                "project-files/research/promptfoo-golden"]
+                "project-files/research/promptfoo-golden", "project-files/handoffs/pr-golden-new-tools.md"]
 DRILL_ROW = re.compile(r"(?:שורה\s+|row\W{1,4})drill-")
 
 
