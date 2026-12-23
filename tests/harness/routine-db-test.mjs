@@ -2798,7 +2798,36 @@ const callIn = async (body) => {
     const f1 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'x', ref: 'dtrash:ab12cd34' });
     const f2 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: '\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8? | ref dtrash:ab12cd34 |', choices: ['\u05db\u05df', '\u05dc\u05d0'] });
     check('a caller cannot send a wa_me with ref dtrash: or carrying it in the text', f1.status === 400 && f2.status === 400, { f1: f1.json, f2: f2.json });
-    delete state[DRAFTS_MADE_KEY]; delete state[DRAFTS_TRASHED_KEY]; delete state[DTRASH_ASK_KEY];
+    // 23/12/2026: a REPLY draft (the server may not read mail): the question keeps id + subject as Drafts shows them
+    const keepGraph = graph;
+    const RID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAACvmdaXkAHZSoM_lWbFdKqPBwAAAAAAAAAA', RF = '20261223-0123456789abcdef.txt';
+    const rputs = [];
+    graph = async (u, opt = {}) => {
+      const d = decodeURIComponent(u);
+      if (opt.method === 'PUT') { rputs.push({ url: d, body: opt.body }); return new Response(JSON.stringify({ size: 10 }), { status: 201 }); }
+      if (/:\/children/.test(d)) return new Response(JSON.stringify({ value: [{ name: RF, createdDateTime: new Date().toISOString() }] }), { status: 200 });
+      return d.indexOf('/' + RF + ':/content') > 0 ? new Response(JSON.stringify({ id: RID, subject: 'RE: quote' }), { status: 200 }) : new Response('{}', { status: 404 });
+    };
+    state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'a@x.co.il', subject: 'RE: quote', reply_to: 'x' }, new Date().toISOString(), RF)]); delete state[DTRASH_ASK_KEY];
+    const rq = { op: 'draft_trash_ask', agent: 'routine-wa-assistant', file: RF, why: 'a newer draft replaced it' };
+    const r0 = await callSent(rq);
+    check('draft_trash_ask: a reply draft with no id and subject = refused, no question (the tap could not move it)', r0.status === 400 && /reply draft/.test(r0.json.error) && !state[DTRASH_ASK_KEY], r0.json);
+    const r1 = await callSent(Object.assign({}, rq, { id: RID.slice(0, -1) + 'B', subject: 'RE: quote' }));
+    check('draft_trash_ask: an id that is not the one flow 3 reported for this file = refused, no question', r1.status === 400 && !state[DTRASH_ASK_KEY], r1.json);
+    const r2 = await callSent(Object.assign({}, rq, { id: RID, subject: 'RE: quote' }));
+    const rst = state[DTRASH_ASK_KEY] && JSON.parse(state[DTRASH_ASK_KEY]);
+    check('draft_trash_ask: a reply draft with the reported id = the question goes out and keeps id, subject and to; nothing moved', r2.json.ok && rst && rst.id === RID && rst.subject === 'RE: quote' && rst.to === 'a@x.co.il' && !rputs.length, { r: r2.json, rst });
+    const byId = { op: 'draft_trash', agent: 'wa-hook-trash', why: 'Michael tapped: move to the bin', id: rst.id, subject: rst.subject, to: rst.to, of: RF };
+    const nine = []; for (let i = 0; i < 9; i++) nine.push(draftMadeLine({ to: 'a@x.co.il', subject: 'RE: other ' + i, reply_to: 'x' }, new Date().toISOString(), '20261223-' + String(i).repeat(16) + '.txt'));
+    state[DRAFTS_MADE_KEY] = JSON.stringify(nine.concat(JSON.parse(state[DRAFTS_MADE_KEY])));
+    const no = await call(Object.assign({}, byId, { of: nine[0].file }));
+    check('draft_trash by id with of: another request file = refused, nothing written', no.status === 400 && !rputs.length, no.json);
+    const t9 = await call(byId);
+    check('draft_trash by the kept id (nine newer drafts to the same recipients): one request, and the line carries made = the request file', t9.json.ok && t9.json.requested && rputs.length === 1 && JSON.parse(state[DRAFTS_TRASHED_KEY])[0].made === RF, { t: t9.json, l: state[DRAFTS_TRASHED_KEY] });
+    const t10 = await call(byId), r3 = await callSent(Object.assign({}, rq, { id: RID, subject: 'RE: quote' }));
+    check('a draft asked by id is not asked again: no second request file and no second question', /requested at/.test(t10.json.error || '') && /requested at/.test(r3.json.error || '') && rputs.length === 1, { t10: t10.json, r3: r3.json });
+    graph = keepGraph;
+    delete state[DRAFTS_MADE_KEY]; delete state[DRAFTS_TRASHED_KEY]; delete state[DTRASH_ASK_KEY]; delete state['drafts_id_live'];
   }
 
   console.log('\n4f. mail_request: one text file with the message id, for the second flow');
