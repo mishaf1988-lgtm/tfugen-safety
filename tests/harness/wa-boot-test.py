@@ -138,5 +138,25 @@ finally:
 env = dict(os.environ)
 r = subprocess.run([sys.executable, "-c", "import importlib.util,sys;s=importlib.util.spec_from_file_location('w',sys.argv[1]);w=importlib.util.module_from_spec(s);s.loader.exec_module(w);w.ROUTES['gone.md']=[];sys.exit(w.main(['--all','x']))", TOOL], capture_output=True, text=True)
 check("the script exits 2 with a message on a missing topic file", r.returncode == 2 and "gone.md" in r.stderr, (r.returncode, r.stderr))
+# writing rules (23/12/2026): tagged in the notebook, printed from the core always, never retrieved; a rule that names a golden
+# question is printed for that question; a cut is said
+import json
+core = open(os.path.join(ROOT, "project-files", "routine-wa-core.md"), encoding="utf-8").read()
+nbl = [ln for ln in open(os.path.join(ROOT, "project-files", "wa-topics", "notebook.md"), encoding="utf-8").read().split("\n") if ln.startswith("- [")]
+check("the core holds the writing rules block, and the notebook has tagged rules", "0\u05d22. " in core and sum(wb.STYLE_TAG in ln for ln in nbl) >= 20)
+qs = {q["id"]: q["q"] for q in json.load(open(os.path.join(ROOT, "project-files", "assistant-golden.json"), encoding="utf-8"))["questions"]}
+missed, tagged = [], []
+for q in qs.values():
+    tagged += [ln for ln in wb.pick(q)[1] if wb.STYLE_TAG in ln]
+for ln in nbl:
+    if wb.STYLE_TAG in ln:
+        continue
+    for g in sorted(set(re.findall(r"\bg\d{1,2}\b", ln))):
+        if g in qs and ln.strip() not in [x.strip() for x in wb.pick(qs[g])[1]]:
+            missed.append((g, ln[:60]))
+check("a notebook rule that names a golden question is printed for that question", not missed, missed)
+check("a tagged writing rule is never retrieved by the message", not tagged, tagged[:1])
+check("cut notebook matches are said, with their number", wb.pick(qs["g11"])[4] > 0 and re.search(r"\(\u05d5\u05e2\u05d5\u05d3 \d+ ", wb.build(qs["g11"])) is not None)
+
 print("\n%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

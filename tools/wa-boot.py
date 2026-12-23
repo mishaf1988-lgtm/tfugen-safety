@@ -31,8 +31,9 @@ TOPICS = os.path.join(ROOT, "project-files", "wa-topics")
 NOTEBOOK = "notebook.md"
 MAX_SECTIONS = 3
 TOPIC_CHARS = 12000
-NB_LINES = 5
-NB_CHARS = 2000
+NB_LINES = 8
+NB_CHARS = 4500
+STYLE_TAG = "[\u05e0\u05d5\u05e1\u05d7]"  # writing rules: printed always, from the core's 0\u05d22, never retrieved
 PAGE_BYTES = 27000
 SPLIT_AT = 4000  # a rule paragraph longer than this is cut at its bold sub-titles ("**...**")
 
@@ -201,7 +202,7 @@ def score(sec_text, ms, df):
 
 
 def pick(msg):
-    """(chosen sections, notebook lines, not printed [(file, [(id, title)])], files not routed)."""
+    """(chosen sections, notebook lines, not printed [(file, [(id, title)])], files not routed, notebook matches cut)."""
     check_routes()
     ms = stems(msg)
     files = routed(msg)
@@ -225,10 +226,10 @@ def pick(msg):
     got = {sid for _, sid, _, _ in chosen}
     left = [(f, [(sid, title) for sid, title, _ in secs if sid.startswith(f + "#") and sid not in got]) for f in files]
     # notebook lines (the core's step 0ג1)
-    nb = sections(NOTEBOOK, read_topic(NOTEBOOK))
+    nb = [s for s in sections(NOTEBOOK, read_topic(NOTEBOOK)) if STYLE_TAG not in s[2]]
     ndf = {w: sum(1 for _, _, t in nb if has(t.lower(), st)) for w, st in ms.items()}
     nrank = sorted((-score(t, ms, ndf), -i, sid, t) for i, (sid, _, t) in enumerate(nb) if score(t, ms, ndf) > 0)
-    nlines, nused = [], 0
+    matched, nlines, nused = len(nrank), [], 0
     for _, negi, sid, t in nrank:
         if len(nlines) >= NB_LINES:
             break
@@ -238,7 +239,7 @@ def pick(msg):
         nused += len(t)
     nlines.sort()
     not_routed = [f for f in ROUTES if f not in files and f != NOTEBOOK]
-    return chosen, [t for _, t in nlines], left, not_routed
+    return chosen, [t for _, t in nlines], left, not_routed, matched - len(nlines)
 
 
 # the files that hold what a golden question expects (relative to ROOT)
@@ -283,7 +284,7 @@ def build(msg, topics_only=False):
     core = open(CORE, encoding="utf-8").read()
     if core.count("\n---\n") < 2:
         raise BootError("routine-wa-core.md lost its two '---' lines")
-    chosen, nlines, left, not_routed = pick(msg)
+    chosen, nlines, left, not_routed, cut = pick(msg)
     out = []
     if not topics_only:
         out.append("=== wa-boot: הליבה, project-files/routine-wa-core.md (הקובץ כולו) ===")
@@ -296,6 +297,8 @@ def build(msg, topics_only=False):
         out.append(text.strip("\n"))
     out.append("=== wa-boot: שורות מהמחברת (wa-topics/notebook.md) שמתאימות להודעה (" + str(len(nlines)) + ") ===")
     out.extend(t.strip() for t in nlines)
+    if cut:  # 23/12/2026: the assistant could not know that matching rules were cut
+        out.append("(\u05d5\u05e2\u05d5\u05d3 " + str(cut) + " \u05db\u05dc\u05dc\u05d9\u05dd \u05de\u05ea\u05d0\u05d9\u05de\u05d9\u05dd \u05dc\u05d0 \u05d4\u05d5\u05d3\u05e4\u05e1\u05d5: grep -i \"<\u05de\u05d9\u05dc\u05d4>\" project-files/wa-topics/notebook.md)")
     parts = []
     for f, secs in left:
         if secs:
