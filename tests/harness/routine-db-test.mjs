@@ -3923,6 +3923,10 @@ const callIn = async (body) => {
     check('send gate: once a year, every three months, every half year, every two years, fourteen months in words are gated', [
       'לפי התקנות בדיקה אחת לשנה', 'לפי התקנות בודקים כל שלושה חודשים', 'לפי התקנות פעם בחצי שנה', 'לפי התקנות כל שנתיים', 'לפי התקנות אחת לארבעה עשר חודשים'].every((t) => g(t) !== null));
     check('send gate: "once a week you get an update" (no sensitive word) passes, and "every year we" under a regulation is not a figure', g('אחת לשבוע נשלח לך עדכון') === null && g('לפי התקנות כל שנה מתעדכנת הרשימה') === null);
+    // pairs (lesson 388): real lines from the factory's documents and messages, under a sensitive word
+    check('send gate pairs: three real frequencies in words are gated', [
+      'תקנה 11: הדרכה בקבלה לעבודה ואחת לשנה, ותרגול כיבוי וחירום', 'אמוניה: תרגול עם רישום העובדים והמועדים אחת לחצי שנה', CRANE].every((t) => g(t) !== null));
+    check('send gate pairs: three lines with no frequency pass', ['לפי התקנות נשלח לך עדכון השבוע', 'אמוניה: שני עובדים מהמשמרת עברו הדרכה', 'לפי התקנות שנה שעברה לא נמצא רישום'].every((t) => g(t) === null));
     check('send gate: the log keeps source and quote (cut), nothing else, and null for no second', JSON.stringify(secondLog({ source: 'a', quote: 'q'.repeat(900), x: 1 })) === JSON.stringify({ source: 'a', quote: 'q'.repeat(500) }) && secondLog(null) === null && secondLog({}) === null);
     const t0 = Date.parse('2026-11-11T08:00:00Z');
     const v1 = secondValve(null, t0), v2 = secondValve(JSON.stringify(v1.state), t0 + 60000), v3 = secondValve(v2.state, t0 + 120000);
