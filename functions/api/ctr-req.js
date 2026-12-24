@@ -603,27 +603,51 @@ export function stopOkWaDue(links, today) {
     && MOBILE_RE.test(normMobile(e.mobile)) && /^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) && e.de >= today);
 }
 const okPatch = (url, h, id, patch) => stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, id, patch, (e) => e.status === 'approved'); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+// 24/12/2026: taken under compare-and-swap before the send (what = 'mail' | 'wa'), so two runs together send one approval.
+// The mark is a lease (ok_mail_try / ok_wa_try), not ok_*_at itself: a run that died in the middle does not leave "sent" on an
+// approval that never went; after STOP_OK_TRY_MS it can be taken again. A mark older than ok_at belongs to an earlier approval.
+// A WhatsApp try is counted here, once per send (security review 20/12/2026: a lost write cannot resend past STOP_OK_WA_N).
+// {v} = ours | {busy} = another run is sending, or it was sent | {err} = the state could not be written: nothing may be sent.
+export const STOP_OK_TRY_MS = 15 * 60000;
+async function okClaim(url, h, id, what, nowMs, max) {
+  const at = 'ok_' + what + '_at', tr = 'ok_' + what + '_try', v = new Date(nowMs).toISOString() + '#' + newNonce();
+  let no = 'err';
+  const w = await stateCas(url, h, CTR_STATE, (cur) => {
+    no = 'err';
+    const c = stateList(cur).find((x) => x.id === id);
+    if (!c || c.status !== 'approved') return { write: false };
+    const n = Number(c.ok_wa_n) || 0, sent = c[at] && !(c.ok_at && String(c[at]) < String(c.ok_at));
+    if (sent || nowMs - Date.parse(String(c[tr] || '').split('#')[0]) < STOP_OK_TRY_MS || (max && n >= max)) { no = 'busy'; return { write: false }; }
+    return { value: JSON.stringify(statePatch(cur, id, Object.assign({ [tr]: v }, what === 'wa' ? { ok_wa_n: n + 1 } : {})).list) };
+  }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+  return w && w.written ? { v } : { [w && !w.status && !w.conflict ? no : 'err']: true };
+}
+// The send failed: the lease is given back (only our own), so the next run can try.
+const okRelease = (url, h, id, what, v, patch) => stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, id, Object.assign({ ['ok_' + what + '_try']: null }, patch || {}), (e) => e['ok_' + what + '_try'] === v); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
 async function tplApproved(env, d, name) {
   if (!env.META_ACCESS_TOKEN || !env.META_PHONE_NUMBER_ID) return false;
   const t = await (d.templates || ctrTemplates)(env, false).catch(() => null);
   return !!((t && t.templates) || []).find((x) => x.name === name && x.status === 'APPROVED' && x.category === 'UTILITY');
 }
-// One WhatsApp of the approval. 'sent' | 'pending' (template not approved yet) | 'no mobile' | 'test' | 'err'.
-async function stopOkWa(env, url, h, e, link, nowMs, d, mode, okTpl) {
+// One WhatsApp of the approval. 'sent' | 'pending' (template not approved yet) | 'no mobile' | 'test' | 'busy' (another run) | 'err'.
+async function stopOkWa(env, url, h, e, link, nowMs, d, mode, okTpl, max) {
   if (!MOBILE_RE.test(normMobile(e.mobile))) return 'no mobile';
   if (!okTpl) return 'pending';
   if (mode === 'test') {
     const owner = normMobile(await (d.ownerWa || ownerWa)(env, url).catch(() => '')).replace(/^972/, '0');
     if (!owner || normMobile(e.mobile) !== owner) return 'test';
   }
+  const c = await okClaim(url, h, e.id, 'wa', nowMs, max);
+  if (!c.v) return c.busy ? 'busy' : 'err';
   const w = await (d.metaPost || metaPost)(env, waStopOk(e, link)).catch(() => ({ ok: false }));
   const wid = w.ok && w.parsed && Array.isArray(w.parsed.messages) && w.parsed.messages[0] && /^wamid\.[A-Za-z0-9=_\-.]{8,200}$/.test(String(w.parsed.messages[0].id || '')) ? String(w.parsed.messages[0].id) : null;
   const at = new Date(nowMs).toISOString();
-  await okPatch(url, h, e.id, w.ok ? { ok_wa_at: at, ok_wa_id: wid, ok_wa_err: null, ok_wa_deliv: null, ok_wa_fail: null, ok_wa_n: (Number(e.ok_wa_n) || 0) + 1 } : { ok_wa_err: at, ok_wa_n: (Number(e.ok_wa_n) || 0) + 1 });
-  // security review 20/12/2026: every try counts, a sent one too, so a lost write cannot resend it past STOP_OK_WA_N
+  if (w.ok) await okPatch(url, h, e.id, { ok_wa_at: at, ok_wa_id: wid, ok_wa_err: null, ok_wa_deliv: null, ok_wa_fail: null, ok_wa_try: null });
+  else await okRelease(url, h, e.id, 'wa', c.v, { ok_wa_err: at });
   return w.ok ? 'sent' : 'err';
 }
 // Right after Michael's "\u05d1\u05e6\u05e2" (_ctrok.js fastCtrOk). {ok, wa} when the mail went out; {skip} / {err} = the caller keeps the draft.
+// {busy} = another run is sending this approval or has sent it: no second mail and no draft.
 export async function stopOkSend(env, e, nowMs, deps) {
   const url = sbFrom(env), h = sbH(env, { 'Content-Type': 'application/json' });
   const d = Object.assign({}, remindDeps, deps || {});
@@ -636,13 +660,16 @@ export async function stopOkSend(env, e, nowMs, deps) {
   if (mode === 'test' && String(e.email).toLowerCase() !== String(od.email || '').toLowerCase()) return { skip: 'test' };
   const link = await (d.workerLink || workerLink)(env, { kind: e.kind, de: e.de }, e, nowMs).catch(() => null);
   if (!link) return { skip: 'no link' };
+  const c = await okClaim(url, h, e.id, 'mail', nowMs);
+  if (!c.v) return c.busy ? { busy: true } : { err: 'state not written' };
   const err = await mailOut(d, od, e.email, stopOkSubject(e), remindHtml(stopOkText(e, link), link));
+  if (err) await okRelease(url, h, e.id, 'mail', c.v);
   const at = new Date(nowMs).toISOString();
   await globalThis.fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), signal: AbortSignal.timeout(FETCH_MS),
     body: JSON.stringify([{ id: 'co' + nowMs.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: at, event_type: 'ctr_ok_mail', channel: err ? 'email_error' : 'email',
       payload: { ref: e.id, company: String(e.company || '').slice(0, 80), to_domain: String(e.email).split('@')[1] || '', detail: err ? err.replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<mail>') : null } }]) }).catch(() => {});
   if (err) return { err };
-  await okPatch(url, h, e.id, { wlink: 'mail', wlink_at: at, ok_mail_at: at });
+  await okPatch(url, h, e.id, { wlink: 'mail', wlink_at: at, ok_mail_at: at, ok_mail_try: null });
   const wa = await stopOkWa(env, url, h, e, link, nowMs, d, mode, await tplApproved(env, d, CTR_TPL_OK));
   return { ok: true, wa };
 }
@@ -655,7 +682,7 @@ async function stopOkCatchup(env, url, h, all, nowMs, d, mode) {
   for (const e of due) {
     const link = await (d.workerLink || workerLink)(env, { kind: e.kind, de: e.de }, e, nowMs).catch(() => null);
     if (!link) { out.err++; continue; }
-    const r = await stopOkWa(env, url, h, e, link, nowMs, d, mode, true);
+    const r = await stopOkWa(env, url, h, e, link, nowMs, d, mode, true, STOP_OK_WA_N);
     if (r === 'sent') out.sent++; else if (r === 'err') out.err++;
   }
   return out;
