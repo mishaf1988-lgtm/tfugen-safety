@@ -613,11 +613,14 @@ export function fastRoute(m, about, prev) {
   // "1 3" / "all" / "none", a reply to it or right after it; a tap counts only on that very message (security review
   // 14/12/2026: a "no" tapped on an older question must not drop the batch). Never a forwarded message, a caption of a
   // photo or file, or a quote of another message whose row was not found (refute run 14/12/2026). Applied here, in the server.
+  // 24/12/2026 (dev-20261224130517-v1jh): a tapped button arrives with its number ("1. \u05d4\u05db\u05dc", choicesPayload adds it),
+  // and the pick read it as a sentence. Only on a tap, and only the tapped button's own number; a typed "1 3" stays.
+  const said = m && m.choice ? raw.replace(new RegExp('^' + Number(m.choice) + '\\.\\s+'), '') : raw;
   const osid = openSugRefOf(about, prev);
-  if (osid && !m.forwarded && !m.media && (about || (!m.context && (m.choice === undefined || m.choice === null)) || tapIsPrev(m, prev)) && openSugPick(raw, OPEN_SUG_SHOW)) return { kind: 'open_sug', id: osid, text: raw };
+  if (osid && !m.forwarded && !m.media && (about || (!m.context && (m.choice === undefined || m.choice === null)) || tapIsPrev(m, prev)) && openSugPick(said, OPEN_SUG_SHOW)) return { kind: 'open_sug', id: osid, text: said };
   // 14/12/2026: an answer to "did I understand right?" (routine-db learn_check_ask), the same rule as the open items above
   const lcid = learnCheckRefOf(about, prev);
-  if (lcid && !m.forwarded && !m.media && (about || (!m.context && (m.choice === undefined || m.choice === null)) || tapIsPrev(m, prev)) && learnCheckPick(raw, LC_SHOW)) return { kind: 'learn_check', id: lcid, text: raw };
+  if (lcid && !m.forwarded && !m.media && (about || (!m.context && (m.choice === undefined || m.choice === null)) || tapIsPrev(m, prev)) && learnCheckPick(said, LC_SHOW)) return { kind: 'learn_check', id: lcid, text: said };
   // 16/11/2026 (contractor link stage 2, _ctrok.js): an answer to "approve the contractor?" counts only as a tap on that
   // very question or a reply to it, like a delete; the reason after "no" is any text right after the reason question.
   const ca = ctrRefOf('ctra', about, prev);

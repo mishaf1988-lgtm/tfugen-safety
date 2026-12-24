@@ -47,6 +47,12 @@ check('route: "1 3" right after it', JSON.stringify(fastRoute({ text: '1 3' }, '
 check('route: a tap on "הכל" of that message', fastRoute({ text: 'הכל', choice: 1, tapped: bt.text }, '', prev).kind === 'learn_check');
 check('route: a forwarded, a photo caption, a quote not found, a tap on another message: not a pick',
   ![{ text: 'הכל', forwarded: true }, { text: '1', media: { id: '123456' } }, { text: '1', context: 'wamid.X' }, { text: 'לא', choice: 2, tapped: 'שאלה אחרת לגמרי כאן' }].some((m) => (fastRoute(m, '', prev) || {}).kind === 'learn_check'));
+// 24/12/2026: the real shape of a tap: the button title carries its number (choicesPayload)
+check('route: a tap on "1. הכל" / "2. אף אחד" is a pick, without the number', [['הכל', 1, 'all'], ['אף אחד', 2, 'none']].every(([w, n, k]) => {
+  const r = fastRoute({ text: n + '. ' + w, choice: n, tapped: bt.text }, '', prev);
+  return r && r.kind === 'learn_check' && r.text === w && learnCheckPick(r.text, 3)[k] === true;
+}));
+check('route: a tap on "1. אף אחד" too, and a typed "1 3" stays as typed', fastRoute({ text: '1. אף אחד', choice: 1, tapped: bt.text }, '', prev).text === 'אף אחד' && fastRoute({ text: '1 3' }, '', prev).text === '1 3');
 check('route: a sentence goes to the assistant', (fastRoute({ text: 'למה שאלת על 3?' }, '', prev) || {}).kind !== 'learn_check');
 
 // ---- routine-db

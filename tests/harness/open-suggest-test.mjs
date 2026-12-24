@@ -88,6 +88,12 @@ check('pick: "1-3" is not read as 1 and 3 (goes to the assistant)', openSugPick(
 check('suggest: a number inside the text is removed too', S('[]', { what: 'לבדוק את X 2. לשלם לספק', src: 'מייל 3. משהו' }).list[0].what === 'לבדוק את X לשלם לספק');
 check('suggest: a number at the start of the text is removed', S('[]', { what: '2. לשלוח את הטופס לאילנה', src: 'מייל' }).list[0].what === 'לשלוח את הטופס לאילנה');
 check('route: "1 3" after another message is not a pick', (fastRoute({ text: '1 3' }, '', { ref: 'brief', text: 'x', at: NOW }) || {}).kind !== 'open_sug');
+// 24/12/2026: the real shape of a tap: the button title carries its number (choicesPayload)
+check('route: a tap on "1. הכל" / "2. אף אחד" is a pick, without the number', [['הכל', 1, 'all'], ['אף אחד', 2, 'none']].every(([w, n, k]) => {
+  const r = fastRoute({ text: n + '. ' + w, choice: n, tapped: bt.text }, '', prev);
+  return r && r.kind === 'open_sug' && r.text === w && openSugPick(r.text, 3)[k] === true;
+}));
+check('route: a tap on "1. אף אחד" too, and a typed "1 3" stays as typed', fastRoute({ text: '1. אף אחד', choice: 1, tapped: bt.text }, '', prev).text === 'אף אחד' && fastRoute({ text: '1 3' }, '', prev).text === '1 3');
 check('route: a sentence after the message goes to the assistant', (fastRoute({ text: 'מה זה הפריט השלישי?' }, '', prev) || {}).kind !== 'open_sug');
 
 // ---- routine-db, with a server_state in memory
