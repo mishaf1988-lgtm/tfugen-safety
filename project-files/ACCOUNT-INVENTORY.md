@@ -43,7 +43,7 @@
 | `trig_01Eyc9eaTGVavhUf9xNvJYNK` | הרדאר מלמד את העוזר | ב' 08:37 | `routine-radar-learn.md` | `session_01HFfaw8uFSCNFv6d3fgnBD3` |
 | `trig_01Xx4uqzZmT1J9xFW4ADZQf4` (מ-01/11/2026, C68; הישן `trig_01F6R3kkBFwxJMhrgVDJqvbF` מושהה) | חוקר ההמצאות. מודל: סונט 5.5; המעבר ל-5.6 מחכה למיכאל באתר (22/12/2026) | ו' 08:47 | `routine-inventor.md` | שיחה חדשה בכל ריצה, סונט |
 | `trig_013mrn2cFrC79hD8vnTpbHd9` (**כבוי 19/12/2026**, מיכאל בשאלון: "בצע: לעצור את ההדרכה והתזכורת"; DECISIONS 19/12/2026) | הדרכה שבועית מהשטח | א' 05:53 | `routine-talk-field.md` | משימת צ'אט מתוזמנת (Cowork), שיחה חדשה בכל ריצה, בלי מאגר (28/10/2026; המזהה הקודם `trig_01VcYN6AFgRJTbxpmf3MYXdN` כבוי) |
-| `trig_01SzAJJc2RDFcLoAeBEcWonK` | רדאר רגולציה שבועי. **מודל: סונט 5.6 מ-22/12/2026** | א' 08:17 | הפרומפט בטריגר עצמו (לא בקובץ) | שיחה חדשה בכל ריצה |
+| `trig_01SzAJJc2RDFcLoAeBEcWonK` | רדאר רגולציה שבועי. **מודל: סונט 5.6 מ-22/12/2026** | א' 08:17 | `routine-radar.md` | שיחה חדשה בכל ריצה |
 | `trig_01BimkS5EroGgvLB1tZo6zQo` | תור משימות מ-Claude Code (Cowork) | א'-ה' 08:19, 12:19, 16:19 (מ-01/11/2026, בדיקת החיסכון; קודם כל שעה) | הפרומפט בטריגר; הכללים ב-`cowork-queue.md` | Cowork, קשור למחשב של מיכאל |
 | `trig_01KbPdvSKByzWde1Tbz5CJok` | משרד הסוכנים: עדכון בוקר. **מודל: סונט 5.6 מ-22/12/2026** (קודם ברירת המחדל של החשבון, אופוס) | כל יום 07:38 | `routine-office.md` | שיחה חדשה בכל ריצה (`create_new_session_on_fire`, מ-03/12/2026, מיכאל: "בצע: לפצל", בקשה `dev-20261202102333-lulx`; `routine-rotation.md` 4ב). הטריגר הקודם בשיחה הקבועה כבוי. |
 | `trig_01Q5f9w8YoUWQs4cVJXRBJi5` | תפוגות שנתקעו אצל ספק | ב' 08:17 | `routine-supplier-followup.md` | `session_01HFfaw6mwqVojvPHsau4fcw` |
