@@ -160,13 +160,13 @@ _V = r"(?:\"[^\"]*\"|'[^']*'|\S+)"  # an option value, quoted or not
 GIT = r"(?:\S*/)?git(?:\s+(?:-[Cc]\s+" + _V + r"|-[A-Za-z]\b|--(?:git-dir|work-tree|namespace|exec-path|super-prefix|config-env)(?:=" + _V + r"|\s+" + _V + r")|--[\w-]+(?:=" + _V + r")?))*\s+"
 
 
-REST_PR = re.compile(r"\bgh\s+api\b[^\n;|&]*?\brepos/[^\s/]+/tfugen-safety/pulls(?:/\d+)?(?=[\s\"']|$)([^\n;|&]*)")
+REST_PR = re.compile(r"\bgh\s+api\b[^\n;|&]*?\brepos/[^\s/]+/tfugen-safety/pulls(?:/\d+)?(?=[\s\"']|$)((?:\"[^\"]*\"|'[^']*'|[^\n;|&\"'])*)")
 
 
 def rest_pr(cmd, d):
     """23/12/2026 (7-devflow proposal 1): pr-gate.py ran only on the MCP create_pull_request, and PRs are opened with
     gh api since 19/12/2026. The body comes from a file (-F body=@file); returns pr-gate's deny JSON, or None."""
-    m = REST_PR.search(cmd)
+    m = REST_PR.search(cmd.replace("\\\n", " "))
     b = m and re.search(r"-F\s+body=@([^\s\"']+)", m.group(1))
     if not b:
         return None
