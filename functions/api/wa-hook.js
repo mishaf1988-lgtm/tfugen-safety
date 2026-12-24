@@ -25,7 +25,7 @@ import { worksCondApprove } from './works.js';
 import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
 import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, MSG_PREF_ASK_MS, msgPrefRefOf, msgPrefCheck, msgPrefApply, msgPrefDoneText, MSG_PREF_NO, MSG_PREF_GONE } from '../_msgpref.js';
 import { OPEN_KEY, OPEN_SUG_KEY, OPEN_SUG_MS, OPEN_SUG_SHOW, OPEN_SUG_GONE, openSugRefOf, openSugPick, openSugApply, openSugDoneText } from '../_open.js';
-import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, dtrashRefOf, DTRASH_ASK_KEY, DTRASH_ASK_MS, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
+import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, dtrashRefOf, DTRASH_ASK_KEY, DTRASH_ASK_MS, smallSays, smallSpend, SMALL_OK_KEY, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signHashOpts, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
 
 export const FAIL_TEXT = '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05e2\u05d5\u05d6\u05e8. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.';
@@ -772,14 +772,14 @@ export async function fastMsgPref(env, r) {
   if (!out || !(w && w.written)) return null;
   return msgPrefDoneText(out, day);
 }
-async function fastTourClose(env, r) {
+export async function fastTourClose(env, r) {
   const rows = await sbJson(env, 'server_state?key=eq.' + TOUR_CLOSE_KEY + '&select=value');
   let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
-  if (!st || st.id !== r.id || Date.now() - Date.parse(st.at) > TOUR_CLOSE_MS) return TOUR_CLOSE_GONE;
+  if (!st || !st.k || st.k !== r.id || !(Date.now() - Date.parse(st.at) <= TOUR_CLOSE_MS)) return TOUR_CLOSE_GONE;
   await sbJson(env, 'server_state?key=eq.' + TOUR_CLOSE_KEY, { method: 'DELETE' });
   if (!r.yes) return TOUR_CLOSE_NO;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
-  const after = await sbJson(env, 'tour_hazards?id=eq.' + encodeURIComponent(r.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN), { method: 'PATCH', headers: { Prefer: 'return=representation' },
+  const after = await sbJson(env, 'tour_hazards?id=eq.' + encodeURIComponent(st.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN), { method: 'PATCH', headers: { Prefer: 'return=representation' },
     body: JSON.stringify({ s: TOUR_CLOSED, closed_d: today, closed_by: '\u05de\u05d9\u05db\u05d0\u05dc', close_note: String(st.note || '').slice(0, 300) }) });
   if (!Array.isArray(after) || after.length !== 1) return null;
   // 14/12/2026: a hazard from an investigation also marks its action done in the accident (inc.p); a failure there does not undo the close
@@ -1135,6 +1135,7 @@ async function handle(env, raw) {
       if (v.ok) m.text = VOICE_MARK + v.text; else m.voiceErr = v.error;
     }
     const tLog = Date.now(), myIso = new Date(tLog).toISOString();
+    m.at = myIso; // the ts of its owner_in row (runFast marks a used approval by it)
     await logIn(env, m, myIso);
     // 20/10/2026 (Michael in the questionnaire: "do it: an immediate 'got it' from the server"): the
     // assistant takes 30-60 seconds, so the server answers first, before the fire (which itself took
@@ -1234,7 +1235,18 @@ async function handle(env, raw) {
 // same as WhatsApp", and in the questionnaire "do it: immediate signing"). true = answered here (no ack, no
 // Routine). chat = the line came from /chat: an answer counts even when WhatsApp refused it, since sendToOwner
 // logs it for the chat anyway. m.text may be rewritten (sign_reply) for the assistant.
+// 24/12/2026: a "\u05d1\u05e6\u05e2" used here is marked in small_ok_used by the ts of its owner_in row (m.at), so the same message cannot
+// also open a small write (one "\u05d1\u05e6\u05e2" = one write, DECISIONS 11/12/2026). A yes is marked BEFORE its action: a message a
+// small write already used, or a mark that cannot be saved, runs nothing here and goes to the assistant.
 export async function runFast(env, owner, m, fr0, seen, chat) {
+  const spend = () => stateCasEnv(env, SMALL_OK_KEY, (cur) => smallSpend(cur, m.at, true)).then((r) => !!(r && r.written)).catch(() => false);
+  const says = !!m.at && smallSays(m.text), yes = fr0.yes === true;
+  if (says && yes && !(await spend())) { seen.fast_fail = 'approval_mark'; return false; }
+  const done = await runFastIn(env, owner, m, fr0, seen, chat);
+  if (says && !yes && done) await spend();
+  return done;
+}
+async function runFastIn(env, owner, m, fr0, seen, chat) {
   let ans = null, ref = null, choices = null;
   try {
     if (fr0.kind === 'sign_ask') {
