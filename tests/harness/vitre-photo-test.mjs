@@ -149,6 +149,14 @@ console.log('\n5. only OUR Storage may be fetched: the service key goes nowhere 
   check('a signed link to our Storage is accepted (token dropped, fetched with the service key)', r.status === 200 && r.json.photo.ok && storageGets(w)[0].u === SB + '/storage/v1/object/incidents-photos/tru-abc.jpg', storageGets(w).map(c => c.u));
 }
 
+{
+  for (const good of ['incidents-photos/vitre-tr-12.png', 'authenticated/incidents-photos/thz-1766000000000.jpg']) {
+    const w = world();
+    const r = await run(Object.assign({}, NOTE, { photo: SB + '/storage/v1/object/' + good }), WITH_KEY);
+    check('a flat file of the photos bucket is accepted: ' + good, r.status === 200 && r.json.photo.ok, r.json);
+  }
+}
+
 console.log('\n6. a photo link cannot make a bad DataKey');
 {
   const w = world();
