@@ -107,10 +107,10 @@ function world(o) {
       if (o.missing) return json({ error: { code: 'itemNotFound' } }, 404);
       // o.years: the years whose folder holds the files; another year's file
       // exists only once something was PUT there (the roll-over, review 24).
-      if (o.years) { const du = decodeURIComponent(u).split('?')[0], y = /13_סיורי מפגעים\/(\d{4})\//.exec(du); if (y && o.years.indexOf(+y[1]) < 0 && !w.puts.some((p) => du.endsWith(p.path.replace(/:\/content$/, '')))) return json({ error: { code: 'itemNotFound' } }, 404); }
-      return json({ id: 'i1', cTag: w.meta.cTag, lastModifiedDateTime: '2026-09-28T10:37:00Z', webUrl: 'https://od/file', '@microsoft.graph.downloadUrl': 'https://dl/file' });
+      if (o.years) { const du = decodeURIComponent(u).split('?')[0].replace(/:\/content$/, ''), y = /13_סיורי מפגעים\/(\d{4})\//.exec(du); if (y && o.years.indexOf(+y[1]) < 0 && !w.puts.some((p) => du.endsWith(p.path.replace(/:\/content$/, '')))) return json({ error: { code: 'itemNotFound' } }, 404); }
+      if (/:\/content$/.test(u)) { w.dl = (w.dl || 0) + 1; if (!/^Bearer \S+/.test((init && init.headers && init.headers.Authorization) || '')) return json({}, 401); return new Response(w.file, { status: 200 }); }
+      return json({ id: 'i1', cTag: w.meta.cTag, lastModifiedDateTime: '2026-09-28T10:37:00Z', webUrl: 'https://od/file' });
     }
-    if (u === 'https://dl/file') return new Response(w.file, { status: 200 });
     if (u.startsWith(SB + '/storage/v1/object/sign/')) { w.signs = (w.signs || 0) + 1; return json(JSON.parse(init.body).paths.map((p) => ({ path: p, signedURL: '/object/sign/incidents-photos/' + p + '?token=t' }))); }
     if (u.startsWith(SB + '/storage/v1/render/image/')) { w.thumbs = (w.thumbs || 0) + 1; return new Response(o.badThumb ? new Uint8Array([1, 2, 3]) : JPEG, { status: 200 }); }
     if (u.startsWith('https://graph.microsoft.com/') && m === 'PUT') {
@@ -555,8 +555,8 @@ const sheetOf = async (bytes, name) => entryText(readZip(bytes).find((e) => e.na
       if (u.startsWith(SB + '/rest/v1/oauth_tokens')) return json([{ user_email: 'sviva@tapugan.co.il', refresh_token: 'rt', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite' }]);
       if (m === 'GET' && /ארכיון\/חודשי\//.test(du)) return o.monthlyThere ? json({ id: 'x' }) : json({ error: {} }, 404);
       if (m === 'GET' && /גרסאות שנדרסו:\/children/.test(du)) return json({ value: o.children || [] });
-      if (m === 'GET' && /2026\/ניהול סיורי מפגעים\.xlsm\?/.test(du)) return json({ id: 'f', '@microsoft.graph.downloadUrl': 'https://dl/file' });
-      if (u === 'https://dl/file') return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+      if (m === 'GET' && /2026\/ניהול סיורי מפגעים\.xlsm\?/.test(du)) return json({ id: 'f' });
+      if (m === 'GET' && /2026\/ניהול סיורי מפגעים\.xlsm:\/content$/.test(du)) return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
       if (m === 'PUT') { a.puts.push(du.split('/root:/')[1]); return json({ cTag: 'c' }); }
       if (m === 'DELETE') { a.dels.push(du.split('/items/')[1]); return new Response(null, { status: 204 }); }
       return json({ error: 'unexpected ' + u }, 599);
@@ -637,7 +637,7 @@ const sheetOf = async (bytes, name) => entryText(readZip(bytes).find((e) => e.na
 
     const src = (f) => fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '../../functions/', f), 'utf8');
     const hd = src('api/hazard-deck.js'), hr = src('api/hazard-report.js'), wd = src('_watchdog.js'), hf = src('api/hazard-file.js');
-    check('the deck moves with the year (yearItem), and is written in that year\'s folder', /yearItem\(token, DECK\.name, DECK\.type, ilYear/.test(hd) && /const FOLDER = folderFor\(ilYear/.test(hd) && !/import \{[^}]*\bFOLDER\b/.test(hd));
+    check('the deck moves with the year (yearItem), and is written in that year\'s folder', (hd.match(/const year = ilYear\([^\n]*\n\s*const \{ mr \} = await yearItem\(token, DECK\.name, DECK\.type, year,/g) || []).length === 2 && (hd.match(/odContent\(token, folderFor\(year\), DECK\.name\)/g) || []).length === 2 && /const FOLDER = folderFor\(ilYear/.test(hd) && !/import \{[^}]*\bFOLDER\b/.test(hd));
     check('the department report reads this year\'s workbook, last year\'s until the copy exists', /book0\(ilYear\(\)\)/.test(hr) && /r\.status === 404\) r = await book0\(ilYear\(\) - 1\)/.test(hr));
     check('the watchdog\'s numbers are the file\'s (205 rows, warn at 164)', /FILE_ROWS = 205, FULL_WARN = 164/.test(wd) && /MAX_ROW = 206/.test(hf));
   }
