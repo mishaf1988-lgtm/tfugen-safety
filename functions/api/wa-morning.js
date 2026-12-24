@@ -685,6 +685,8 @@ export async function watch(env, now, partIn) {
   // the deck on the meeting day, the deferred mail of a digital form 08.01; 3 = the monthly steps, works, the form check, staging
   const oc = await (inPart(part, 2) ? ocrAuto(env, now) : skip()).catch(() => null);
   const pc = await (inPart(part, 1) ? promiseCheck(env, now) : skip()).catch(() => null);
+  // On purpose the day-old check waits too while reminders are paused (DECISIONS 21/12/2026); the promise is not marked, so
+  // it comes back after the pause. One with a check_at is woken by promiseCheck above anyway (24/12/2026).
   const pr = await (inPart(part, 1) && remindOn ? promiseRemind(env, now) : skip()).catch(() => null);
   const dv = await (inPart(part, 2) && remindOn ? devRemind(env, now) : skip()).catch(() => null);
   const dk = await (inPart(part, 2) ? deckWatch(env, now) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
@@ -970,15 +972,23 @@ export function weekendText(wk, compact, room) {
   // lines that do not fit in the room left are counted in "and N more" instead of being cut by WhatsApp
   if (room != null) {
     const all = wk.lines;
-    for (let n = all.length; n >= 0; n--) {
-      const t = weekendText({ lines: all.slice(0, n), more: (wk.more || 0) + all.length - n, total: wk.total, night: wk.night }, compact);
-      if (t.length <= room || n === 0) return n ? t : weekendText({ lines: [], more: wk.total, total: wk.total, head: true, night: wk.night }, compact);
-    }
+    // 24/12/2026 (retro): a "who finished the training" line comes whole, with its names, but never at the cost of another line:
+    // when the whole form shows fewer lines than the short one, that line is cut like the others
+    const fit = (whole) => {
+      for (let n = all.length; n > 0; n--) {
+        const t = weekendText({ lines: all.slice(0, n), whole, more: (wk.more || 0) + all.length - n, total: wk.total, night: wk.night }, compact);
+        if (t.length <= room) return { n, t };
+      }
+      return { n: 0, t: weekendText({ lines: [], more: wk.total, total: wk.total, head: true, night: wk.night }, compact) };
+    };
+    const short = fit(null), long = (wk.whole || []).some(Boolean) ? fit(wk.whole) : short;
+    return (long.n >= short.n ? long : short).t;
   }
   if (wk.head) return compact ? SEP + head + ': \u05dc\u05db\u05ea\u05d5\u05d1 "\u05de\u05d4 \u05e0\u05d3\u05d7\u05d4" \u05d5\u05d0\u05e9\u05dc\u05d7.' : '\n\n' + head + ': \u05dc\u05db\u05ea\u05d5\u05d1 "\u05de\u05d4 \u05e0\u05d3\u05d7\u05d4" \u05d5\u05d0\u05e9\u05dc\u05d7.';
   const more = wk.more ? '\u05d5\u05e2\u05d5\u05d3 ' + wk.more + ': \u05dc\u05db\u05ea\u05d5\u05d1 "\u05de\u05d4 \u05e0\u05d3\u05d7\u05d4" \u05d5\u05d0\u05e9\u05dc\u05d7.' : '';
-  if (compact) return SEP + head + ': ' + listEnd(wk.lines.map((x) => clip(x, 70))) + (more ? ' ' + more : '');
-  return '\n\n' + head + ':\n' + wk.lines.map((x) => '- ' + x).join('\n') + (more ? '\n' + more : '');
+  const full = (i) => (wk.whole && wk.whole[i]) || null;
+  if (compact) return SEP + head + ': ' + listEnd(wk.lines.map((x, i) => full(i) || clip(x, 70))) + (more ? ' ' + more : '');
+  return '\n\n' + head + ':\n' + wk.lines.map((x, i) => '- ' + (full(i) || x)).join('\n') + (more ? '\n' + more : '');
 }
 
 // The contractors' steps of the morning, once a day: after the update, or alone when Michael turned it off and nothing is urgent.

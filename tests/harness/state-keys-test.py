@@ -56,6 +56,8 @@ STATE_PRIVATE = [
     'cal_sent', 'dev_warned', 'ocr_auto', 'deck_check',
     # once-a-day counters and probes of routine-db
     'fire_probe_day', 'hazard_probe_day', 'invoice_set_day', 'task_add_day', 'task_done_day', 'skip_moved',
+    # thz_add calls of the last 2 minutes: the reserved number and ref (24/12/2026)
+    'thz_add_claims',
     'work_claims',
     # the hazard workbooks (hazard-file.js): signatures, cTags, run results per file
     'hazard_xlsm_at', 'hazard_xlsm_ctag', 'hazard_xlsm_dismissed', 'hazard_xlsm_dropped', 'hazard_xlsm_err', 'hazard_xlsm_err_at',
@@ -74,7 +76,7 @@ STATE_PRIVATE = [
     'trustee_log_at', 'trustee_log_diag', 'trustee_log_err', 'trustee_log_ok_at', 'trustee_log_sig', 'trustee_log_url',
     'trustee_photos', 'trustee_photos_url', 'notify_cap_day', 'notify_fail',
     # the maintenance desk link (maint-hook.js)
-    'maint_closed', 'maint_err', 'maint_from', 'maint_sent',
+    'maint_closed', 'maint_err', 'maint_from', 'maint_sent', 'maint_tell',
     # results of scheduled server jobs, shown in the app or in the weekly mail (the app reads them through its own endpoints)
     'skip_seen', 'sync_watch', 'mail_inbox_at', 'mail_inbox_done',
     'mail_inbox_since', 'registry_probe', 'vitre_sync', 'weekly_digest',
