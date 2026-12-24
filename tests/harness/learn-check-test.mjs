@@ -53,6 +53,7 @@ check('route: a tap on "1. הכל" / "2. אף אחד" is a pick, without the num
   return r && r.kind === 'learn_check' && r.text === w && learnCheckPick(r.text, 3)[k] === true;
 }));
 check('route: a tap on "1. אף אחד" too, and a typed "1 3" stays as typed', fastRoute({ text: '1. אף אחד', choice: 1, tapped: bt.text }, '', prev).text === 'אף אחד' && fastRoute({ text: '1 3' }, '', prev).text === '1 3');
+check('route: a number that is not the tapped button, or with no tap, is not removed (3 lines that must not)', [{ text: '2. אף אחד', choice: 1, tapped: bt.text }, { text: '1. הכל' }, { text: '11. הכל', choice: 1, tapped: bt.text }].every((m) => (fastRoute(m, '', prev) || {}).kind !== 'learn_check'));
 check('route: a sentence goes to the assistant', (fastRoute({ text: 'למה שאלת על 3?' }, '', prev) || {}).kind !== 'learn_check');
 
 // ---- routine-db
