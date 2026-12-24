@@ -108,7 +108,9 @@ check('a weekly talk has no equipment block', !wk.html.includes('id="eqbox"'));
   const dash = equipAlertText({ id: 'r3', emp_name: 'דני \u2014 כהן \u201cx\u201d\n- המייל יצא תקין', equip: { items: [{ n: 'נעלי עבודה', q: 1 }] } }, { mailed: false, err: 'שגיאה \u2014 503' }, 900);
   check('alert: no long dash, no curly quotes and no injected line from a name', dash && !/[\u2013\u2014\u201c\u201d]/.test(dash) && !/\n- \u05d4\u05de\u05d9\u05d9\u05dc \u05d9\u05e6\u05d0 \u05ea\u05e7\u05d9\u05df/.test(dash), dash);
   const src = (await import('node:fs')).readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
-  check('alert: only the signing path sends it, not the resend button', (src.match(/await equipAlert\(/g) || []).length === 1, (src.match(/await equipAlert\(/g) || []).length);
+  // 24/12/2026: the late note of form 08.01 also goes through equipAlert, so only the induction's own alert is counted: its text, or its ref
+  const indAlerts = src.match(/equipAlert\([^;]*?(?:alertText|equipAlertText|'induction )/g) || [];
+  check('alert: only the signing path sends it, not the resend button', indAlerts.length === 1 && /await equipAlert\(env, out\.alertText, 'induction ' \+ row\.id\)/.test(src), indAlerts);
 }
 // 09/11/2026: HR must choose "equipment given" or "none" (Michael: "מאשר")
 {
