@@ -1718,17 +1718,17 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   const sg = await sigsOf(env, t, reads, F0801_DIGITAL_FETCH);
   if (sg.over) return { error: F0801_WARM_MSG };
   const html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig);
-  const defer = !!(opts && opts.defer);
+  // 24/12/2026: defer writes the waiting note once the form is filed. When it could not be written nobody would mail the form:
+  // false = mail it now, with the file at hand. An annual / quality training has no mail before its close (Michael,
+  // 24/12/2026): there it stays an alert.
+  const defer = opts && opts.defer ? async (o) => {
+    try { if (await f0801Queue(env, t, o)) o.queueHeld = true; return true; } catch (e) { o.queueErr = String((e && e.message) || e).substring(0, 120); return f0801MailAtClose(t); }
+  } : null;
   // Deep review 16/12/2026: the "newer signature" check runs right before the form goes into the folder (gate), not
   // before the PDF: a slow signer's job (5 signers) used to pass it, convert, and then trash the faster signer's form
   // (6 signers, same file name), and the deferred mail attached the 5. A failed read files as before.
   const gate = async () => { const again = await readsOf(env, id); return !!(again && again.length > reads.length); };
-  // 24/12/2026: the waiting note could not be written, so nobody would mail the form. false = mail it now, with the file at
-  // hand. An annual / quality training has no mail before its close (Michael, 24/12/2026): there it stays an alert.
-  const queue = async (o) => {
-    try { if (await f0801Queue(env, t, o)) o.queueHeld = true; return true; } catch (e) { o.queueErr = String((e && e.message) || e).substring(0, 120); return f0801MailAtClose(t); }
-  };
-  const out = await fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name), { defer, gate, queue });
+  const out = await fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name), { defer, gate });
   if (out.skipped) return { error: 'newer signature', skipped: true };
   // told up to the last signer in THIS form, not up to now: one who signed while it was mailed is still told (review 24/12/2026)
   // and after a mail in place of the note: a write that was saved though its answer was lost must not mail again
@@ -1988,8 +1988,8 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names, opts) {
   // The name OneDrive gave (a 'rename' after a failed move to the to-delete folder): the deferred mail downloads this one.
   if (filed.name) out.name = filed.name;
   // A digital training's signature: the mail waits for the five-minute watch (fileDigital0801, one mail per training).
-  // queue writes the waiting note; it returns false when the note was not written and the mail goes now.
-  if (opts && opts.defer && (!opts.queue || await opts.queue(out))) { out.deferred = true; return out; }
+  // defer writes the waiting note; false = it was not written, and the mail goes now.
+  if (opts && opts.defer && await opts.defer(out)) { out.deferred = true; return out; }
   await mail0801(od, talk, out, bytes, type, name);
   return out;
 }
