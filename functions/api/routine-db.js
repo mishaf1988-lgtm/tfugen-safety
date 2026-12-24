@@ -2972,6 +2972,24 @@ export function sameTopic(a, b) {
   let n = 0; A.forEach((w) => { if (B.has(w)) n++; });
   return n >= AUTO_SUP_MIN_WORDS && n / Math.min(A.size, B.size) >= AUTO_SUP_SHARE;
 }
+// 24/12/2026 (dev-20261224044659-t0qb, parallel-answers: a button tap and a voice message ran two runs, and two reply drafts
+// with contradicting numbers were made 124 seconds apart). Before the write, an earlier draft of the assistant to the same
+// recipients on the same topic from the last DRAFT_TWIN_MS stops the new one once; it goes with replaces or overlap_ok.
+// Replies too (autoSupersedeHits skips them). self = the new request's own file, so a retry of the same draft passes.
+export const DRAFT_TWIN_MS = 5 * 60e3;
+export function draftTwin(req, made, texts, nowMs, gone, self) {
+  const to = mailSet(req && req.to);
+  const g = gone instanceof Set ? gone : new Set(gone || []);
+  const m = to && draftsArr(made).find((x) => {
+    if (!x || x.to !== to || (x.file && (x.file === self || g.has(x.file)))) return false;
+    const age = nowMs - Date.parse(x.at || '');
+    return age >= 0 && age < DRAFT_TWIN_MS && sameTopic(x.subject, req.subject);
+  });
+  if (!m) return null;
+  // by the request file (security review 24/12/2026: by recipients and subject it could show another draft's text)
+  const t = draftsArr(texts).find((x) => x && (m.file && x.file ? x.file === m.file : x.to === to && x.subject === m.subject));
+  return { hm: new Date(Date.parse(m.at)).toLocaleTimeString('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' }), subject: m.subject, text: String((t && t.body) || '').slice(0, 600) };
+}
 // req = the new draft request; made = drafts_made (newest first); gone = request files already moved (drafts_trashed .made);
 // self = the new request's own file (the same draft again the same day overwrites it). New mails only, newest first.
 export function autoSupersedeHits(req, made, nowMs, gone, self) {
@@ -7550,7 +7568,7 @@ async function routineDbHandle(context) {
       return jsonResp({ ok: true, file: OD_BUNDLE + '/' + name, size: f.size || null, mails: body.ids.length, subject: d.subject, subjects: JSON.parse(d.file).subjects, subject_checked: checked, note: 'one draft with the attachments of all the mails appears in Drafts within about 5 minutes; check Drafts before telling Michael it is there' }, 200, {});
     }
     if (body.op === 'mail_draft') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'to', 'cc', 'subject', 'body', 'attach', 'reply_to', 'checked', 'thread_checked', 'replaces', 'item'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'to', 'cc', 'subject', 'body', 'attach', 'reply_to', 'checked', 'thread_checked', 'replaces', 'item', 'overlap_ok'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       if (mentionsQuoteValidity(body.body)) return jsonResp({ ok: false, error: 'the draft gives a quote validity date: drop it (Michael 26/10 and 27/10/2026)' }, 400, {});
       const attGate = draftAttachGate(body);
       if (attGate) return jsonResp({ ok: false, error: attGate }, 400, {});
@@ -7602,6 +7620,12 @@ async function routineDbHandle(context) {
       // is the day and the content's hash, so the same draft again the same day overwrites its own file,
       // which the flow ("when a file is created") does not see as new.
       const name = new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + (await digest(d.file)).slice(0, 16) + '.txt';
+      if (String(body.agent) === 'routine-wa-assistant' && body.overlap_ok !== true && !reps.length) {
+        const tr = await stateRead([DRAFTS_MADE_KEY, DRAFTS_TEXT_KEY, DRAFTS_TRASHED_KEY]).catch(() => []);
+        const tv = (k) => draftsArr(((tr || []).find((x) => x && x.key === k) || {}).value);
+        const tw = draftTwin(rq, tv(DRAFTS_MADE_KEY), tv(DRAFTS_TEXT_KEY), Date.now(), new Set(tv(DRAFTS_TRASHED_KEY).map((x) => x && x.made).filter(Boolean)), name);
+        if (tw) return jsonResp({ ok: false, error: 'overlap: a draft to the same recipients on the same topic was made at ' + tw.hm + ' ("' + tw.subject + '"): "' + tw.text + '". Yours repeats it = do not make a second one. It changes something = send it again with "replaces" (that draft) or "overlap_ok": true, and tell Michael which of the two is current' }, 400, {});
+      }
       const f = await putFile(at.token, OD_ROOT + OD_DRAFT, name, d.file, 'text/plain');
       // 26/10/2026: what draft_trash may later move to Deleted Items (only drafts made here)
       try {
@@ -7611,7 +7635,7 @@ async function routineDbHandle(context) {
       } catch (e) { /* the draft request is written; only its later deletion needs this line */ }
       try { await draftIds(at, []); } catch (e) { /* only marks when flow 3 started reporting ids */ }
       try {
-        const tl = draftTextLine(body, new Date().toISOString());
+        const tl = Object.assign(draftTextLine(body, new Date().toISOString()), { file: name });
         await stateCas(url, h, DRAFTS_TEXT_KEY, (raw) => ({ value: JSON.stringify([tl].concat(draftsArr(raw)).slice(0, DRAFTS_TEXT_MAX)) }), () => tmo(SB_MS));
       } catch (e) { /* only the quality checker reads this */ }
       let vs = null;
