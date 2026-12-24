@@ -98,7 +98,8 @@ export function heightSubject(list, today) {
   const ex = list.filter((x) => x.days < 0).length;
   return SITE.name + ': \u05d0\u05d9\u05e9\u05d5\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4 ' + fd(today) + ' - ' + ex + ' \u05e4\u05d2\u05d5, ' + (list.length - ex) + ' \u05d9\u05e4\u05d5\u05d2\u05d5 \u05d1-' + EXP_DAYS + ' \u05d9\u05d5\u05dd';
 }
-export function heightHtml(list, today, skipped) {
+// unchecked (24/12/2026): the employee register could not be read, so no name was checked and contractors without a tag may be listed.
+export function heightHtml(list, today, skipped, unchecked) {
   const ex = list.filter((x) => x.days < 0), soon = list.filter((x) => x.days >= 0);
   const tbl = (items) => '<table style="border-collapse:collapse;width:100%;margin-bottom:8px"><tr>' + ['\u05e2\u05d5\u05d1\u05d3', '\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3', '\u05de\u05e6\u05d1'].map((t) => '<th style="' + cell + ';background:#1f3864;color:#fff">' + esc(t) + '</th>').join('') + '</tr>'
     + items.map((x) => '<tr style="background:' + (x.days < 0 ? '#fde8e8' : '#fff') + '"><td style="' + cell + '">' + esc(x.w || '\u05d1\u05dc\u05d9 \u05e9\u05dd') + '</td><td style="' + cell + ';white-space:nowrap">' + fd(x.e) + '</td><td style="' + cell + '">' + esc(expWhen(x)) + '</td></tr>').join('') + '</table>';
@@ -106,6 +107,7 @@ export function heightHtml(list, today, skipped) {
   return '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px">'
     + '<h2 style="color:#1f3864">\u05d0\u05d9\u05e9\u05d5\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4: \u05e4\u05d2 \u05d0\u05d5 \u05d9\u05e4\u05d5\u05d2 \u05d1-' + EXP_DAYS + ' \u05d9\u05d5\u05dd</h2>'
     + '<p>\u05e0\u05db\u05d5\u05df \u05dc-' + fd(today) + '. \u05e0\u05e9\u05dc\u05d7 \u05d1\u05e0\u05e4\u05e8\u05d3 \u05de\u05d4\u05e1\u05d9\u05db\u05d5\u05dd \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9, \u05dc\u05d1\u05e7\u05e9\u05ea\u05da (22/11/2026). \u05d4\u05ea\u05d5\u05e7\u05e3 \u05dc\u05e4\u05d9 \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4.</p>'
+    + (unchecked ? '<p style="color:#b45309;font-weight:bold">' + esc('\u05dc\u05d0 \u05e0\u05d1\u05d3\u05e7 \u05de\u05d5\u05dc \u05d4\u05de\u05e8\u05e9\u05dd: \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d4, \u05d5\u05dc\u05db\u05df \u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05de\u05d5\u05e4\u05d9\u05e2\u05d9\u05dd \u05db\u05d0\u05df \u05d2\u05dd \u05de\u05d9 \u05e9\u05d0\u05d9\u05e0\u05dd \u05e2\u05d5\u05d1\u05d3\u05d9 \u05ea\u05e4\u05d5\u05d2\u05df.') + '</p>' : '')
     + (ex.length ? h3('\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e3', ex.length) + tbl(ex) : '')
     + (soon.length ? h3('\u05d9\u05e4\u05d5\u05d2 \u05d1-' + EXP_DAYS + ' \u05d9\u05d5\u05dd', soon.length) + tbl(soon) : '')
     + (skipped > 0 ? '<p style="color:#555">' + skipped + ' ' + esc('\u05dc\u05d0 \u05d4\u05d5\u05e6\u05d2\u05d5: \u05de\u05e1\u05d5\u05de\u05e0\u05d9\u05dd \u05e7\u05d1\u05dc\u05df, \u05d0\u05d5 \u05e9\u05d0\u05d9\u05e0\u05dd \u05d1\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd.') + '</p>' : '')
@@ -646,13 +648,16 @@ export async function expiries(env, today) {
   const pj = (k, d) => { try { return JSON.parse((qs[k] && qs[k].value) || 'null') || d; } catch (e) { return d; } };
   const expiring = markNoTask(attachQuotes(expiringOf(lists.concat(recurringOf(sets)), today), pj(VENDOR_KEY, []), pj(QUOTE_KEY, {}), today), links);
   const trList = lists.find((x) => x[5] === 'tr');
+  // 24/12/2026: a failed read made every name "known" in silence. Read twice; still nothing = the height mail says so.
   let empNames = null;
-  try {
-    const r = await fetch(base + 'emp?select=n&limit=1000', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
-    if (r.ok) { const j = await r.json(); empNames = Array.isArray(j) && j.length ? j.map((x) => x.n) : null; }
-  } catch (e) { empNames = null; }
+  for (let i = 0; i < 2 && !empNames; i++) {
+    try {
+      const r = await fetch(base + 'emp?select=n&limit=1000', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+      if (r.ok) { const j = await r.json(); empNames = Array.isArray(j) && j.length ? j.map((x) => x.n) : null; }
+    } catch (e) { empNames = null; }
+  }
   const hs = heightSplit(trList ? trList[3] : [], today, empNames);
-  return { expiring, expFail: failed, never: neverOf(sets), eqiFail: eqf, height: hs.list, heightSkipped: hs.skipped, heightUnknown: hs.unknown, heightFail: !trList };
+  return { expiring, expFail: failed, never: neverOf(sets), eqiFail: eqf, height: hs.list, heightSkipped: hs.skipped, heightUnknown: hs.unknown, heightUnchecked: !empNames, heightFail: !trList };
 }
 
 // BACKLOG 12.9 (09/10/2026): an item that expired over NO_TASK_DAYS ago and has no open task
@@ -1012,7 +1017,7 @@ async function build(env) {
   const d = digestOf(buildRegister(hazards, reports, tasks).rows, today);
   const meta = { plan: pl, meeting: meetingDate(today, v('deck_meeting_date')), deckAt: v('deck_at'), watchOpen, emptyRegs: empty, expiring: exp.expiring, expFail: exp.expFail, never: exp.never, eqiFail: exp.eqiFail, heightFail: !!exp.heightFail, talk: tk ? talkLine(tk.talks, tk.reads, tk.emps, today) : null, deptTalks: tk ? deptTalkLines(tk.dtalks, tk.reads, tk.emps, today) : null, openTyped: tk ? openTypedLines(tk.talks, today) : null, odNew: odScanFiles(v('od_scan'), Date.now()), upload: uploadLine(ul, Date.now()), nevo: nevoLine(v('nevo_versions'), Date.now()), agents: agentsLine(v('agent_log'), Date.now()), mf: mailFilingLine(v('mail_filing'), Date.now()), vd: validityLine(v('validity_run'), Date.now()), asst: assistantLine(aq, Date.now()), xg: xlsxGapsLine(v('xlsx_gaps'), Date.now()), locks: guessLocksLine(v('guess_locks'), Date.now()), pendAct: pendingActionsLine(hazards, reports), pwAge: passwordAgeLines(st, env, Date.now()), stateFail: stFail };
   let last = null; try { last = JSON.parse(v(STATE_KEY) || 'null'); } catch (e) { last = null; }
-  return { today, d, meta, last, html: digestHtml(d, today, meta), subject: digestSubject(d, today), height: exp.height || [], heightSkipped: exp.heightSkipped || 0, heightUnknown: exp.heightUnknown || 0 };
+  return { today, d, meta, last, html: digestHtml(d, today, meta), subject: digestSubject(d, today), height: exp.height || [], heightSkipped: exp.heightSkipped || 0, heightUnknown: exp.heightUnknown || 0, heightUnchecked: !!exp.heightUnchecked };
 }
 
 export async function onRequest(context) {
@@ -1036,13 +1041,13 @@ export async function onRequest(context) {
     // not in the employee register (a spelling difference) still sends the height mail, with the "not shown" line,
     // even when nothing else is listed; contractor-tagged rows alone do not.
     const heightDue = b.height.length > 0 || b.heightUnknown > 0;
-    if (op !== 'send') return jsonResp({ ok: true, today: b.today, counts, digest: b.d, meta: b.meta, subject: b.subject, html: b.html, last: b.last, height: b.height, heightSkipped: b.heightSkipped, heightHtml: heightDue ? heightHtml(b.height, b.today, b.heightSkipped) : '' }, 200, cors);
+    if (op !== 'send') return jsonResp({ ok: true, today: b.today, counts, digest: b.d, meta: b.meta, subject: b.subject, html: b.html, last: b.last, height: b.height, heightSkipped: b.heightSkipped, heightHtml: heightDue ? heightHtml(b.height, b.today, b.heightSkipped, b.heightUnchecked) : '' }, 200, cors);
     const lastAt = b.last && b.last.ok && b.last.at ? Date.parse(b.last.at) : 0;
     // 27/11/2026 (retro 23/11/2026 item 3): the weekly mail went but the height mail did not (send failed, or tr
     // not read). Within REPEAT_MS the next slot sends only the height mail, keeping the original at so the
     // weekly mail is not sent again.
     const lst = b.last || {};
-    const sendHeight = (token, to) => sendMail(token, to, heightSubject(b.height, b.today), heightHtml(b.height, b.today, b.heightSkipped));
+    const sendHeight = (token, to) => sendMail(token, to, heightSubject(b.height, b.today), heightHtml(b.height, b.today, b.heightSkipped, b.heightUnchecked));
     if (lastAt && Date.now() - lastAt < REPEAT_MS && body.force !== true && (lst.heightError || lst.heightFail) && heightDue) {
       const hrec = Object.assign({}, lst);
       let hs = false;
