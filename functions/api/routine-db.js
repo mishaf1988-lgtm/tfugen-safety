@@ -295,7 +295,7 @@ import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
 import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY, openLoad } from '../_open.js';
 import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
-import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, answerRow, logDay, logList } from '../_claudelog.js';
+import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, ctrRefilePartialRow, answerRow, logDay, logList } from '../_claudelog.js';
 import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun, signHashOpts, sha256Hex } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
@@ -3920,6 +3920,16 @@ export const OD_ROOT_BACKUP = /^\u05dc\u05d5\u05d7 \u05d1\u05e7\u05e8\u05d4 - \u
 export const OD_TRASH_EXTRA = /\.(ppsx|pps|ppt|html?)$/i;
 // tables whose file_url may point at a folder: od_trash refuses an empty folder any of them links to
 export const OD_TRASH_LINKED = ['inc', 'docs', 'equip_inspections', 'tr', 'toolbox_talks'];
+// 24/12/2026: the LIKE patterns that find a folder inside a file_url. The address from Graph is percent-encoded (Hebrew as %D7..),
+// a hand-written one is not, so both. A sign some encoders leave as is (, & ' ( ) and more) is a wildcard; % and _ are escaped,
+// so an encoded letter is only itself. ilike: %d7 and %D7 are the same. The third: a browser address (onedrive.aspx?id=%2F..),
+// where the slash is %2F and _ - . may be encoded too. Pure.
+export function odLinkPatterns(path) {
+  const lit = (x) => x.replace(/[%_]/g, '\\$&');
+  const make = (f) => '*' + Array.from(String(path)).map((ch) => (/[A-Za-z0-9._~\/-]/.test(ch) ? lit(ch) : f(ch))).join('') + '*';
+  return [make((ch) => (ch.charCodeAt(0) < 128 ? '*' : ch)), make((ch) => (ch.charCodeAt(0) < 128 && ch !== ' ' ? '*' : lit(encodeURIComponent(ch)))),
+    '*' + Array.from(String(path)).map((ch) => (/[A-Za-z0-9]/.test(ch) ? ch : ch === '/' || ch === ' ' || ch.charCodeAt(0) > 127 ? lit(encodeURIComponent(ch)) : '*')).join('') + '*'];
+}
 export function odTrashCheck(b, strict) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
@@ -4076,6 +4086,9 @@ export function odSwapCheck(b) {
   if (nw.length < 2 || nw.length > 10 || nw.some(bad) || !ext(nw[nw.length - 1])) return { error: 'bad new' };
   if (OD_SWAP_NEW_TOPS.indexOf(nw[0]) < 0 || OD_TRIGGER_DIRS.indexOf(nw[0]) >= 0 || OD_NO_DIR.test(nw.join('/'))) return { error: 'bad new' };
   if (ext(old[old.length - 1]) !== ext(nw[nw.length - 1])) return { error: 'type differs' };
+  // 24/12/2026: the new file is put beside the old one before the old one moves, never overwriting, so the same name can never
+  // work (OneDrive names ignore case); flow 10 would fail on it silently after an ok:true
+  if (old[old.length - 1].toLowerCase() === nw[nw.length - 1].toLowerCase()) return { error: 'new has the same name as old: save the new file under another name (a date) first' };
   const dir = old.slice(0, -1).join('/');
   const base = iso ? '' : OD_DESKTOP;
   return { iso, drive: iso ? 'drives/' + ISO_DRIVE : 'me/drive', base, old: base + old.join('/'), dir: base + dir, oldName: old[old.length - 1], newFull: OD_ROOT + nw.join('/'), newName: nw[nw.length - 1], type: ext(nw[nw.length - 1]) };
@@ -5215,7 +5228,7 @@ export async function onRequest(context) {
       const row0 = reqBody && logLine(reqBody, new Date().toISOString());
       const out = row0 ? await res.clone().json() : null;
       const body = out && out.ok === true ? reqBody : null;
-      const row = (body && answerRow(row0, reqBody, out)) || (out && reqBody.op === 'ocr_txt' ? ocrPartialRow(row0, out) : null) || (out && reqBody.op === 'hazard_rcpt' ? hazardRcptPartialRow(row0, out) : null);
+      const row = (body && answerRow(row0, reqBody, out)) || (out && reqBody.op === 'ocr_txt' ? ocrPartialRow(row0, out) : null) || (out && reqBody.op === 'hazard_rcpt' ? hazardRcptPartialRow(row0, out) : null) || (out && reqBody.op === 'ctr_refile' ? ctrRefilePartialRow(row0, out) : null);
       // security review 02/11/2026: a forward the server could not check (403) is not "done" yet; flow 11 checks the subject
       if (row && (out.subject_checked === 'flow 11' || out.subject_checked === 'flow 12')) row[4] = '\u05e0\u05e9\u05dc\u05d7 \u05dc\u05d6\u05e8\u05d9\u05de\u05d4, \u05d4\u05e0\u05d5\u05e9\u05d0 \u05e0\u05d1\u05d3\u05e7 \u05e9\u05dd';
       const env = context.env;
@@ -7031,9 +7044,12 @@ async function routineDbHandle(context) {
       let oldU = '', newU = '', moved = false, mergeOut = null;
       if (src.status === 404 && taken.ok && (await taken.clone().json().catch(() => ({}))).folder) {
         newU = String((await taken.json()).webUrl || '');
-        const tail = '/' + encodeURIComponent(plan.dirName) + '/' + encodeURIComponent(plan.name);
-        if (!newU.endsWith(tail)) return jsonResp({ ok: false, error: 'source 404, the event folder address is not as expected' }, 200, {});
-        oldU = newU.slice(0, -tail.length) + '/' + encodeURIComponent(plan.from.split('/').slice(-2)[0]) + '/' + encodeURIComponent(plan.name);
+        // 24/12/2026 (security review): compared after decoding, since Graph may leave , ' ( ) as they are or encode them. The company
+        // folder's part of the old address is the one Graph gave in the new address, so its encoding is the stored links' own.
+        const dec = (x) => { try { return decodeURIComponent(x); } catch (e) { return x; } };
+        const seg = newU.split('/'), last = seg.pop(), evDir = seg.pop();
+        if (dec(last) !== plan.name || dec(evDir || '') !== plan.dirName) return jsonResp({ ok: false, error: 'source 404, the event folder address is not as expected' }, 200, {});
+        oldU = seg.join('/') + '/' + encodeURIComponent(plan.from.split('/').slice(-2)[0]) + '/' + last;
         if (body.dry === true) return jsonResp({ ok: true, dry: true, id: rid, from: plan.from, to: plan.folder, relink: true }, 200, {});
       } else {
         if (!src.ok) return jsonResp({ ok: false, error: 'source ' + src.status }, 200, {});
@@ -7105,33 +7121,44 @@ async function routineDbHandle(context) {
           oldU = String(sj.webUrl || ''); newU = String(mj.webUrl || ''); moved = true;
         }
       }
+      // 24/12/2026: the rows first, ctr_links last. Its folder is what a second run reads as "already there", so it changes only when
+      // every link was pointed; anything that failed = ok:false, and the same call again only points the links (relinked).
       const out = Object.assign({ ok: true, id: rid, moved, relinked: !moved, from: plan.from, to: plan.folder, state: false, reads: 0, reg: null }, mergeOut || {});
       const sw = (v) => swapPrefix(v, oldU, newU);
+      const failed = [];
+      if (!oldU || !newU) failed.push('folder address');
+      else {
+        const rr = await fetch(url + '/rest/v1/toolbox_reads?talk_id=eq.' + encodeURIComponent('ctr-' + rid) + '&select=id,doc_url,equip', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+        const rows = rr && rr.ok ? await rr.json().catch(() => null) : null;
+        if (!Array.isArray(rows)) failed.push('toolbox_reads read');
+        for (const r of rows || []) {
+          const patch = {};
+          if (sw(r.doc_url) !== r.doc_url) patch.doc_url = sw(r.doc_url);
+          if (r.equip && Array.isArray(r.equip.files) && r.equip.files.some((f) => sw(f) !== f)) patch.equip = Object.assign({}, r.equip, { files: r.equip.files.map(sw) });
+          if (!Object.keys(patch).length) continue;
+          const pr = await fetch(url + '/rest/v1/toolbox_reads?id=eq.' + encodeURIComponent(r.id), { method: 'PATCH', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), body: JSON.stringify(patch), signal: tmo(SB_MS) }).catch(() => null);
+          if (pr && pr.ok) out.reads++; else failed.push('toolbox_reads ' + r.id);
+        }
+        if (entry.reg && /^[a-z0-9-]{2,40}$/.test(String(entry.reg))) {
+          const cr = await fetch(url + '/rest/v1/ctr?id=eq.' + encodeURIComponent(entry.reg) + '&select=id,file_url', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+          const regs = cr && cr.ok ? await cr.json().catch(() => null) : null;
+          if (!Array.isArray(regs)) failed.push('ctr read');
+          const row = (regs || [])[0];
+          if (row && sw(row.file_url) !== row.file_url) {
+            const pr = await fetch(url + '/rest/v1/ctr?id=eq.' + encodeURIComponent(row.id), { method: 'PATCH', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), body: JSON.stringify({ file_url: sw(row.file_url) }), signal: tmo(SB_MS) }).catch(() => null);
+            out.reg = !!(pr && pr.ok);
+            if (!out.reg) failed.push('ctr ' + row.id);
+          }
+        }
+      }
+      if (failed.length) return jsonResp(Object.assign(out, { ok: false, error: 'links not all updated, run ctr_refile again', failed: failed.slice(0, 20) }), 200, {});
       const w = await stateCas(url, h, CTR_STATE, (cur) => {
         const e = stateList(cur).find((x) => x.id === rid);
         const p = e ? statePatch(cur, rid, { folder: plan.folder, summary: sw(e.summary), form: sw(e.form), refiled_at: new Date().toISOString() }) : { error: 'missing' };
         return p.error ? { write: false } : { value: JSON.stringify(p.list) };
       }, () => tmo(SB_MS)).catch(() => null);
       out.state = !!(w && w.written);
-      if (oldU && newU) {
-        const rr = await fetch(url + '/rest/v1/toolbox_reads?talk_id=eq.' + encodeURIComponent('ctr-' + rid) + '&select=id,doc_url,equip', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
-        for (const r of (rr && rr.ok ? await rr.json().catch(() => []) : [])) {
-          const patch = {};
-          if (sw(r.doc_url) !== r.doc_url) patch.doc_url = sw(r.doc_url);
-          if (r.equip && Array.isArray(r.equip.files) && r.equip.files.some((f) => sw(f) !== f)) patch.equip = Object.assign({}, r.equip, { files: r.equip.files.map(sw) });
-          if (!Object.keys(patch).length) continue;
-          const pr = await fetch(url + '/rest/v1/toolbox_reads?id=eq.' + encodeURIComponent(r.id), { method: 'PATCH', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), body: JSON.stringify(patch), signal: tmo(SB_MS) }).catch(() => null);
-          if (pr && pr.ok) out.reads++;
-        }
-        if (entry.reg && /^[a-z0-9-]{2,40}$/.test(String(entry.reg))) {
-          const cr = await fetch(url + '/rest/v1/ctr?id=eq.' + encodeURIComponent(entry.reg) + '&select=id,file_url', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
-          const row = cr && cr.ok ? ((await cr.json().catch(() => [])) || [])[0] : null;
-          if (row && sw(row.file_url) !== row.file_url) {
-            const pr = await fetch(url + '/rest/v1/ctr?id=eq.' + encodeURIComponent(row.id), { method: 'PATCH', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), body: JSON.stringify({ file_url: sw(row.file_url) }), signal: tmo(SB_MS) }).catch(() => null);
-            out.reg = !!(pr && pr.ok);
-          }
-        }
-      }
+      if (!out.state) return jsonResp(Object.assign(out, { ok: false, error: 'ctr_links not written, run ctr_refile again' }), 200, {});
       return jsonResp(out, 200, {});
     }
     if (body.op === 'ctr_close') {
@@ -8214,8 +8241,12 @@ async function routineDbHandle(context) {
       if (!pj.folder) return jsonResp({ ok: false, error: 'parent is not a folder' }, 200, {});
       const taken = await fetch(G + enc(c.parent + '/' + c.name) + '?select=id,folder', { headers: gh, signal: tmo(GRAPH_MS) });
       if (taken.status !== 404) {
-        // Already there as a folder is not an error for the caller, nothing is changed.
-        if (taken.ok) { const tj = await taken.json().catch(() => ({})); return jsonResp({ ok: true, created: false, exists: !!tj.folder, path: c.parent + '/' + c.name }, 200, {}); }
+        // Already there as a folder is not an error for the caller, nothing is changed. A FILE of that name is (24/12/2026).
+        if (taken.ok) {
+          const tj = await taken.json().catch(() => ({}));
+          if (!tj.folder) return jsonResp({ ok: false, created: false, exists: false, error: 'a file with that name is already there, not a folder' }, 200, {});
+          return jsonResp({ ok: true, created: false, exists: true, path: c.parent + '/' + c.name }, 200, {});
+        }
         return jsonResp({ ok: false, error: 'name check ' + taken.status }, 200, {});
       }
       const mk = await fetch('https://graph.microsoft.com/v1.0/me/drive/items/' + encodeURIComponent(pj.id) + '/children', {
@@ -8380,10 +8411,13 @@ async function routineDbHandle(context) {
       const taken = await fetch(G + enc(arcPath + '/' + c.oldName) + '?select=id', { headers: gh, signal: tmo(GRAPH_MS) });
       if (taken.status !== 404) return jsonResp({ ok: false, error: 'name taken in archive' }, 200, {});
       // the new file first, never overwriting: when this fails nothing has changed
-      // a retry after a failed move: the same file (same size) is already there, so only the move is left
-      const there = await fetch(G + enc(c.dir + '/' + c.newName) + '?select=id,size', { headers: gh, signal: tmo(GRAPH_MS) });
+      // a retry after a failed move: the same file is already there, so only the move is left. 24/12/2026: the same means another
+      // item than the old one, the same size AND the same content hash; no hash from OneDrive = not the same, the put refuses (409)
+      const there = await fetch(G + enc(c.dir + '/' + c.newName) + '?select=id,file,size', { headers: gh, signal: tmo(GRAPH_MS) });
       const thereJ = there.ok ? await there.json().catch(() => ({})) : {};
-      if (!(there.ok && thereJ.size === bytes.length)) {
+      if (there.ok && thereJ.id === oj.id) return jsonResp({ ok: false, error: 'new and old are the same item (nothing changed)' }, 200, {});
+      const xor = (j) => (j && j.file && j.file.hashes && j.file.hashes.quickXorHash) || '';
+      if (!(there.ok && thereJ.id && thereJ.size === bytes.length && xor(nj) && xor(thereJ) === xor(nj))) {
         const up = await fetch(G + enc(c.dir + '/' + c.newName) + ':/content?@microsoft.graph.conflictBehavior=fail', {
           method: 'PUT', headers: { Authorization: 'Bearer ' + at.token, 'Content-Type': OD_PUT_TYPES[c.type] }, body: bytes, signal: tmo(FILE_TIMEOUT_MS),
         });
@@ -8442,8 +8476,8 @@ async function routineDbHandle(context) {
         if (!sj.folder) return jsonResp({ ok: false, error: 'source is not a folder' }, 200, {});
         if (sj.folder.childCount !== 0) return jsonResp({ ok: false, error: 'folder is not empty' }, 200, {});
         // security review 17/11/2026: an empty folder a row links to (an employee's accident folder) stays; a failed read refuses too
-        for (const t of OD_TRASH_LINKED) {
-          const lr = await fetch(url + '/rest/v1/' + t + '?select=id&limit=1&file_url=like.' + encodeURIComponent('*' + c.from + '*'), { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+        for (const t of OD_TRASH_LINKED) for (const pat of odLinkPatterns(c.from)) {
+          const lr = await fetch(url + '/rest/v1/' + t + '?select=id&limit=1&file_url=ilike.' + encodeURIComponent(pat), { headers: h, signal: tmo(SB_MS) }).catch(() => null);
           if (!lr || !lr.ok) return jsonResp({ ok: false, error: 'link check ' + t + ' ' + (lr ? lr.status : 'failed') }, 200, {});
           if ((await lr.json().catch(() => [1])).length) return jsonResp({ ok: false, error: 'folder is linked from ' + t }, 200, {});
         }
