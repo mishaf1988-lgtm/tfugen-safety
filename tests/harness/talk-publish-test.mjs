@@ -408,6 +408,9 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
     begin({ sig: 503 }); a = await fastTalkPub(ENV, { id: K, yes: true });
     const kept = JSON.parse(row.value); sigStatus = 200; const b = await fastTalkPub(ENV, { id: K, yes: true });
     check('the signature could not be read: kept; the second tap publishes once, not refused as used', a && a.ref === 'talkpub:' + K && kept.k === K && !kept.busy && typeof b === 'string' && b.includes('https:') && talks[0].s === TALK_PUB && wrote().length === 1, { a, b });
+    begin(); state = JSON.stringify([{ ask: 'tap:' + talks[0].id + ':' + TS, id: talks[0].id, at: new Date().toISOString() }]);
+    a = await fastTalkPub(ENV, { id: K, yes: true }); const c = await fastTalkPub(ENV, { id: K, yes: true });
+    check('a run that marked the tap and died before the signature: kept, and the next tap publishes', a && a.ref === 'talkpub:' + K && typeof c === 'string' && c.includes('https:') && talks[0].s === TALK_PUB && wrote().length === 1, { a, c });
     globalThis.fetch = real;
   }
 

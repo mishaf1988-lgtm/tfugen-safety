@@ -857,20 +857,23 @@ export function calInviteManyText(done, failed) {
 export const CAL_MOVE_NO = '\u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6. \u05d4\u05d0\u05d9\u05e8\u05d5\u05e2 \u05e0\u05e9\u05d0\u05e8 \u05d1\u05e9\u05e2\u05d4 \u05e9\u05dc\u05d5.', CAL_MOVE_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05dc\u05d4\u05d6\u05d6\u05d4 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1.';
 export function calMovedText(j) { return '\u05d4\u05d0\u05d9\u05e8\u05d5\u05e2 \u05d9\u05d6\u05d5\u05d6 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-3 \u05d3\u05e7\u05d5\u05ea, \u05dc-' + j.start.slice(8, 10) + '/' + j.start.slice(5, 7) + '/' + j.start.slice(0, 4) + ' ' + j.start.slice(11) + '-' + j.end.slice(11) + '.'; }
 // several moves (03/12/2026): how many moved, and which did not (subject and its new day), so he knows what to ask again
-export function calMovedManyText(done, failed, retry) {
+// retry = the moves of failed with no clear answer (refutation 24/12/2026: the file may have been written before the cut), so
+// they are "not clear", never "not moved"; kept = they wait for another tap
+export function calMovedManyText(done, failed, retry, kept) {
   const dmy = (x) => String(x).slice(8, 10) + '/' + String(x).slice(5, 7) + '/' + String(x).slice(0, 4);
   const names = (l) => l.map((m) => String(m.subject || '').slice(0, 60) + ' (' + dmy(m.start) + ')').join(', ');
-  const again = retry && retry.length ? '\n' + ASK_AGAIN + (failed.length > retry.length ? ' (' + names(retry) + ')' : '') : '';
-  if (!done.length) return '\u05d0\u05e3 \u05d0\u05d9\u05e8\u05d5\u05e2 \u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6: ' + names(failed) + '.' + (again || ' \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1.');
-  return done.length + ' \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05d9\u05d5\u05d6\u05d6\u05d5 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-3 \u05d3\u05e7\u05d5\u05ea.'
-    + (failed.length ? '\n\u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6\u05d5: ' + names(failed) + '.' + (again || ' \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1 \u05e2\u05dc\u05d9\u05d4\u05dd.') : '');
+  const open = retry || [], no = failed.filter((m) => open.indexOf(m) < 0), out = [];
+  if (done.length) out.push(done.length + ' \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05d9\u05d5\u05d6\u05d6\u05d5 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-3 \u05d3\u05e7\u05d5\u05ea.');
+  if (no.length) out.push((done.length || open.length ? '\u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6\u05d5: ' + names(no) + '. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1 \u05e2\u05dc\u05d9\u05d4\u05dd.' : '\u05d0\u05e3 \u05d0\u05d9\u05e8\u05d5\u05e2 \u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6: ' + names(no) + '. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1.'));
+  if (open.length) out.push('\u05dc\u05d0 \u05d1\u05e8\u05d5\u05e8 \u05d0\u05dd \u05d4\u05d5\u05d6\u05d6: ' + names(open) + '.' + (kept ? '\n' + ASK_AGAIN_MOVE : ' \u05db\u05d3\u05d0\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05d9\u05d5\u05de\u05df.'));
+  return out.join('\n');
 }
 // 24/12/2026: the request used to be deleted before the action, so one failed call lost it and his next tap found nothing.
 // Now a tap takes it (busy, through stateCas: of two taps at once only one gets it), a finished action ends it, and an action
 // that failed for a passing reason puts it back. A take whose run died is free again after ASK_BUSY_MS. Only the run that took
 // it (the token) ends it or puts it back, and never over a newer question (another k).
 export const ASK_BUSY_MS = 3 * 60e3, ASK_BUSY = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05db\u05d1\u05e8 \u05d1\u05d8\u05d9\u05e4\u05d5\u05dc. \u05d0\u05dd \u05dc\u05d0 \u05de\u05d2\u05d9\u05e2\u05d4 \u05ea\u05e9\u05d5\u05d1\u05d4 \u05ea\u05d5\u05da 3 \u05d3\u05e7\u05d5\u05ea, \u05dc\u05dc\u05d7\u05d5\u05e5 \u05e9\u05d5\u05d1.';
-export const ASK_AGAIN = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05e9\u05de\u05d5\u05e8\u05d4. \u05dc\u05e0\u05d9\u05e1\u05d9\u05d5\u05df \u05e0\u05d5\u05e1\u05e3: \u05dc\u05dc\u05d7\u05d5\u05e5 "\u05d1\u05e6\u05e2".', ASK_CHOICES = ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'];
+export const ASK_AGAIN = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05e9\u05de\u05d5\u05e8\u05d4. \u05dc\u05e0\u05d9\u05e1\u05d9\u05d5\u05df \u05e0\u05d5\u05e1\u05e3: \u05dc\u05dc\u05d7\u05d5\u05e5 "\u05d1\u05e6\u05e2".', ASK_AGAIN_MOVE = '\u05dc\u05d7\u05d9\u05e6\u05d4 \u05e2\u05dc "\u05d1\u05e6\u05e2" \u05ea\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1, \u05d1\u05dc\u05d9 \u05d4\u05d6\u05d6\u05d4 \u05db\u05e4\u05d5\u05dc\u05d4.', ASK_CHOICES = ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'];
 export async function askTake(env, key, id, ms, nowMs) {
   const tok = new Date(nowMs).toISOString() + ' ' + crypto.randomUUID();
   let out = {};
@@ -912,14 +915,14 @@ export async function fastCalMove(env, r, deps) {
   const list = Array.isArray(st.mvs) ? st.mvs : st.mv ? [st.mv] : [];
   const done = [], failed = [], retry = [];
   for (const mv of list) {
-    const j = await op(env, Object.assign({}, mv, { op: 'cal_move', agent: 'wa-hook', why: String(mv.why || 'move').slice(0, 200), approved: '\u05d1\u05e6\u05e2 (\u05db\u05e4\u05ea\u05d5\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4)' }));
+    const j = await op(env, Object.assign({}, mv, { op: 'cal_move', req: r.id, agent: 'wa-hook', why: String(mv.why || 'move').slice(0, 200), approved: '\u05d1\u05e6\u05e2 (\u05db\u05e4\u05ea\u05d5\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4)' }));
     if (j.ok) done.push(j); else { failed.push(mv); if (askPassing(j)) retry.push(mv); }
   }
   // only the moves that did not go through wait for the next tap
   const { busy, ...keep } = st;
   const kept = await askEnd(env, CAL_MOVE_ASK_KEY, t.tok, retry.length ? Object.assign(keep, Array.isArray(st.mvs) ? { mvs: retry } : {}) : null) && retry.length > 0;
-  if (!Array.isArray(st.mvs) && (done.length || !kept)) return done.length ? calMovedText(done[0]) : null;
-  const text = calMovedManyText(done, failed, kept ? retry : null);
+  if (!Array.isArray(st.mvs) && !retry.length) return done.length ? calMovedText(done[0]) : null;
+  const text = calMovedManyText(done, failed, retry, kept);
   // the code opens the text: in /chat a tap is matched by the start of the message, so two such messages must differ
   return kept ? { text: '[' + r.id + '] ' + text, ref: 'calmove:' + r.id, choices: ASK_CHOICES } : text;
 }
@@ -937,8 +940,9 @@ export async function fastTalkPub(env, r, deps) {
     await askEnd(env, TALK_PUB_ASK_KEY, t.tok, null);
     return String(j.text || '') + (j.group_url ? '\n' + TALK_PUB_GROUP + j.group_url : '');
   }
-  const said = '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd: ' + String(j.why || j.error || j.status).slice(0, 120);
-  if (!askPassing(j)) { await askEnd(env, TALK_PUB_ASK_KEY, t.tok, null); return j.why === 'published' ? TALK_PUB_ALREADY : said; }
+  const said = j.why === 'used' ? '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd: \u05d4\u05e0\u05d9\u05e1\u05d9\u05d5\u05df \u05d4\u05e7\u05d5\u05d3\u05dd \u05e0\u05e7\u05d8\u05e2 \u05dc\u05e4\u05e0\u05d9 \u05d4\u05e4\u05e8\u05e1\u05d5\u05dd.' : '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd: ' + String(j.why || j.error || j.status).slice(0, 120);
+  // "used" here = an earlier tap on this very draft marked it and died before the row was written (refutation 24/12/2026)
+  if (!askPassing(j) && j.why !== 'used') { await askEnd(env, TALK_PUB_ASK_KEY, t.tok, null); return j.why === 'published' ? TALK_PUB_ALREADY : said; }
   // security review 24/12/2026: a call cut after the row was written is not "not published". The row itself says.
   const now = await sbJson(env, 'toolbox_talks?select=s&id=eq.' + encodeURIComponent(st.id)).catch(() => null);
   const s = Array.isArray(now) && now[0] ? now[0].s : null;

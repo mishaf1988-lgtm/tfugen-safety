@@ -536,6 +536,9 @@ await (async () => {
   check('publish, a final refusal (the draft changed): said, nothing waits, the mark stays', typeof a === 'string' && a.indexOf('changed') > 0 && d.get('talk_pub_ask') === null && d.get('talk_publish').length === 1, a);
   d = db({ talk_pub_ask: ask }); o = runner([pub]);
   check('publish, "no": nothing runs, nothing waits', await fastTalkPub(ENV, no, o) === TALK_PUB_NO && !o.calls.length && d.get('talk_pub_ask') === null);
+  d = db({ talk_pub_ask: ask, talk_publish: [{ ask: 'tap:tt1:T1', id: 'tt1', at }] }); o = runner([{ ok: false, status: 400, why: 'used', error: 'x' }, pub]);
+  a = await fastTalkPub(ENV, yes, o);
+  check('publish, an earlier run marked the tap and died: the draft is still a draft, so the mark goes and the request stays; the next tap publishes', a && a.ref === 'talkpub:' + ID && d.get('talk_publish').length === 0 && await fastTalkPub(ENV, yes, o) === 'published', a);
   { const cut = { ok: false, status: 0, error: 'timeout' };
     d = db({ talk_pub_ask: ask }); talkS = 'פורסמה'; a = await fastTalkPub(ENV, yes, runner([cut]));
     check('publish, the answer was cut after the row was written: says it is published, nothing waits', a === TALK_PUB_ALREADY && d.get('talk_pub_ask') === null, a);
@@ -544,6 +547,30 @@ await (async () => {
     a = await fastTalkPub(ENV, yes, runner([{ ok: false, status: 400, why: 'published', error: 'x' }]));
     check('publish, the next tap finds it published: says so', a === TALK_PUB_ALREADY && d.get('talk_pub_ask') === null, a); talkS = 'טיוטה'; }
   check('passing or final', [{ status: 0 }, { status: 200, error: 'read 503' }, { status: 200, why: 'limit' }].every(askPassing) && ![{ ok: true, status: 200 }, { status: 400 }, { status: 403 }, { status: 200, why: 'missing' }].some(askPassing));
+  // refutation 24/12/2026, on the real cal_move: OneDrive keeps files, and a write can be cut after it arrived
+  { const real = globalThis.fetch, day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), files = {}; let cut = 0;
+    const M = (n) => ({ id: 'AAMkAGIabcdefghijklmnop1234567890abcdefghijklmnop' + n, subject: 'course ' + n, start: day + 'T08:00', end: day + 'T10:00', why: 'asked to move' });
+    const drive = (rows) => { const dd = db(rows), sbf = globalThis.fetch; Object.keys(files).forEach((k) => delete files[k]);
+      globalThis.fetch = async (url, init) => {
+        const u = String(url), json = (x, st = 200) => new Response(JSON.stringify(x), { status: st });
+        if (u.includes('/oauth_tokens')) return json([{ user_email: 'm', refresh_token: 'r', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite.All' }]);
+        if (u.includes('graph.microsoft.com') && init && init.method === 'PUT') {
+          const nm = u.split('/').pop().replace(/:$/, ''), key = decodeURIComponent(u);
+          if (files[key] && u.includes('conflictBehavior=fail')) return json({ error: { message: 'An item with the same name already exists' } }, 409);
+          files[key] = init.body; if (cut > 0) { cut--; throw new Error('The operation was aborted due to timeout'); }
+          return json({ size: 1, name: nm }, 201); }
+        return sbf(url, init); };
+      return dd; };
+    d = drive({ cal_move_ask: { k: ID, at, mv: M(1) } }); cut = 1;
+    a = await fastCalMove(ENV, yes);
+    const t1 = a && a.text, n1 = Object.keys(files).length, b = await fastCalMove(ENV, yes);
+    check('a move cut after its file was written: "not clear", never "not moved"; the next tap writes no second file', n1 === 1 && /לא ברור אם הוזז/.test(t1) && !/לא הוזז/.test(t1) && typeof b === 'string' && b.indexOf('/' + day.slice(5, 7) + '/') > 0 && Object.keys(files).length === 1, { t1, b, files: Object.keys(files) });
+    const three = { k: ID, at, mvs: [M(1), M(2), M(3)] };
+    d = drive({ cal_move_ask: three }); await fastCalMove(ENV, yes); const all = Object.keys(files);
+    d.set('cal_move_ask', Object.assign({}, three, { busy: new Date(Date.now() - 10 * 60e3).toISOString() + ' dead' })); delete files[all[2]];
+    const c3 = await fastCalMove(ENV, yes);
+    check('three moves, the run died after two: the next tap writes only the third', all.length === 3 && Object.keys(files).sort().join() === all.sort().join() && String(c3).indexOf('3 ') === 0, { c3, n: Object.keys(files) });
+    globalThis.fetch = real; }
   // the whole way: runFast, the real cal_move with OneDrive down, WhatsApp mocked
   { const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
     d = db({ cal_move_ask: { k: ID, at, mv: { id: 'AAMkAGIabcdefghijklmnop1234567890abcdefghijklmnop', subject: 'course', start: day + 'T08:00', end: day + 'T10:00', why: 'asked to move' } } });
