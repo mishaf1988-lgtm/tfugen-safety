@@ -644,11 +644,12 @@ export function fastRoute(m, about, prev) {
   if (cr && (cr.by === 'about' || !about) && (m.choice === undefined || m.choice === null) && raw.length >= 3 && raw.length <= 600 && (cr.by === 'about' || !/\?\s*$/.test(raw))) {
     // 24/12/2026: only a reply to the question is a reason at once (or "only a test", 17/11/2026); any other text is shown to
     // him first. A file or a forwarded message that only follows the question is not a reason.
-    if (cr.by === 'about' || ctrIsTest(raw)) return { kind: 'ctr_reason', id: cr.rid, text: raw };
+    if (cr.by === 'about' || (ctrIsTest(raw) && !m.forwarded && !m.media)) return { kind: 'ctr_reason', id: cr.rid, text: raw };
     if (!m.forwarded && !m.media) return { kind: 'ctr_reason_ask', id: cr.rid, text: raw };
   }
   const cq = ctrRefOf('ctrq', about, prev);
-  if (cq && !m.forwarded && !m.media && (about || m.choice === undefined || m.choice === null || tapIsPrev(m, prev))) { const yes = raw === '\u05d6\u05d5 \u05d4\u05e1\u05d9\u05d1\u05d4' ? true : signAnswer(m); if (yes !== null) return { kind: 'ctr_reason_sure', id: cq.rid, yes }; }
+  // a reply to a message that was not found (m.context, no about) is not an answer to the newest question
+  if (cq && !m.forwarded && !m.media && (about || (!m.context && (m.choice === undefined || m.choice === null || tapIsPrev(m, prev))))) { const yes = raw === '\u05d6\u05d5 \u05d4\u05e1\u05d9\u05d1\u05d4' ? true : signAnswer(m); if (yes !== null) return { kind: 'ctr_reason_sure', id: cq.rid, yes }; }
   const ask = signAskOf(raw);
   // 22/10/2026 18:31 (Michael: "the assistant gets tangled again"): the assistant wrote "sending you the Negev permit to
   // sign", Michael answered "sign in my name", and the server, with no file name, sent the newest PDFs in the folder

@@ -181,6 +181,8 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
     const y = fastRoute({ text: '1. זו הסיבה', choice: 1 }, ab, null), n = fastRoute({ text: '2. לא', choice: 2 }, ab, null);
     check('the taps are routed, and the typed words right after it', y.kind === 'ctr_reason_sure' && y.id === id && y.yes === true && n.yes === false && ['זו הסיבה', 'כן'].every((t) => fastRoute({ text: t }, '', CP).yes === true) && fastRoute({ text: 'לא' }, '', CP).yes === false);
     check('another sentence after it, or a tap on another message: not an answer to it', k({ text: 'תזכיר לי מחר' }, '', CP) !== 'ctr_reason_sure' && k({ text: '1. זו הסיבה', choice: 1, tapped: '[czzzzzzzz] לרשום את זה' }, '', CP) !== 'ctr_reason_sure' && k({ text: '1. זו הסיבה', choice: 1, tapped: a.text.slice(0, 200) }, '', CP) === 'ctr_reason_sure');
+    check('"only a test" forwarded, or as a caption of a file: does not close the request (security review 24/12/2026)', [{ forwarded: true }, { media: { id: '1' } }].every((x) => !/^ctr_reason/.test(k(Object.assign({ text: 'זה רק ניסיון' }, x)) || '')));
+    check('"yes" in reply to a message that was not found: not an approval of the reason', ['כן', 'זו הסיבה'].every((t) => k({ text: t, context: 'wamid.OLD' }, '', CP) !== 'ctr_reason_sure') && k({ text: 'כן', context: 'wamid.Q' }, ab, null) === 'ctr_reason_sure');
     const D = { draft: async () => ({ ok: true }) }, b = await fastCtrReasonAsk(ENV, { id: 'cabc1234', text: 'חסר ביטוח' }, NOW);
     check('a tap on the older question records nothing', /כבר לא נמצאת/.test((await fastCtrReasonSure(ENV, y, NOW, D)).text) && !ent('cabc1234').rej);
     r = await fastCtrReasonSure(ENV, { id: b.ref.slice(5), yes: true }, NOW, D);
