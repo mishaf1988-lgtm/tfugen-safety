@@ -94,7 +94,7 @@ export { recentLine, RECENT_H, RECENT_N, RECENT_MAX } from '../_wa.js';
 import { domainLine } from '../_domains.js';
 import { stateCas } from '../_cas.js';
 import { meetBrief, meetWaText } from '../_meet.js';
-import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, CTR_TEST_CHOICE, ctrCondRefOf, fastCtrCond, CTR_COND_ASK_KEY, ctrAsk, ctrEntries } from '../_ctrok.js';
+import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, fastCtrChannel, CTR_CH_CHOICES, CTR_TEST_CHOICE, ctrCondRefOf, fastCtrCond, CTR_COND_ASK_KEY, ctrAsk, ctrEntries } from '../_ctrok.js';
 // at = when the server logged the message, to the millisecond (atMs), not Meta's timestamp: 29/10/2026 13:09, three
 // photos and a line sent together carried the same second, two runs passed the same answers, and overlapReply took
 // the second run's reply for the first run's own message, so both answers went out (13:10 and 13:11).
@@ -630,6 +630,9 @@ export function fastRoute(m, about, prev) {
   if (ccid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'ctr_cond', id: ccid, yes }; }
   const cm = ctrRefOf('ctrm', about, prev);
   if (cm && (cm.by === 'about' || tapIsPrev(m, prev)) && (Number(m.choice) === 1 || Number(m.choice) === 2 || raw === '1' || raw === '2')) return { kind: 'ctr_match', id: cm.rid, n: Number(m.choice || raw) };
+  // 24/12/2026: mail / WhatsApp / both after the reason
+  const cw = ctrRefOf('ctrw', about, prev);
+  if (cw && (cw.by === 'about' || tapIsPrev(m, prev) || (!about && (m.choice === undefined || m.choice === null)))) { const n = Number(m.choice) || CTR_CH_CHOICES.indexOf(raw) + 1; if (n >= 1 && n <= 3) return { kind: 'ctr_ch', id: cw.rid, n }; }
   const cr = ctrRefOf('ctrr', about, prev);
   if (cr && (cr.by === 'about' || tapIsPrev(m, prev)) && Number(m.choice) === 1) return { kind: 'ctr_reason', id: cr.rid, text: CTR_TEST_CHOICE, test: true };
   if (cr && (cr.by === 'about' || !about) && (m.choice === undefined || m.choice === null) && raw.length >= 3 && raw.length <= 600 && (cr.by === 'about' || !/\?\s*$/.test(raw))) return { kind: 'ctr_reason', id: cr.rid, text: raw };
@@ -1314,7 +1317,7 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
       return false;
       }
     }
-    else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason' || fr0.kind === 'ctr_cond') {
+    else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason' || fr0.kind === 'ctr_ch' || fr0.kind === 'ctr_cond') {
       const draft = async (b) => { const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST', headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) }); return res.json().catch(() => ({})); };
       let cst = null;
       if (fr0.kind === 'ctr_cond') {
@@ -1322,7 +1325,7 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
         try { cst = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { cst = null; }
         if (cst && cst.k === fr0.id) await sbJson(env, 'server_state?key=eq.' + CTR_COND_ASK_KEY, { method: 'DELETE' }); // one tap only
       }
-      const o = fr0.kind === 'ctr_cond' ? await fastCtrCond(env, fr0, cst, Date.now(), { draft }) : fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : await fastCtrReason(env, fr0, Date.now(), { draft });
+      const o = fr0.kind === 'ctr_cond' ? await fastCtrCond(env, fr0, cst, Date.now(), { draft }) : fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : fr0.kind === 'ctr_ch' ? await fastCtrChannel(env, fr0, Date.now(), { draft }) : await fastCtrReason(env, fr0, Date.now(), { draft });
       ans = o.text; ref = o.ref; choices = o.choices || null;
     }
     else if (fr0.kind === 'account') { ans = await fastAccount(env, fr0); ref = 'account'; }
@@ -1333,7 +1336,7 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
     else { const g = await gather(env, new Date()); ans = buildBrief(g.items, g.failed, g.today, false, [], null, null, null, true, g.waiting, g.disq); ref = 'brief'; }
   } catch (e) { ans = null; }
   const sr = ans ? await sendToOwner(env, owner, ans, Object.assign({ kind: 'reply', windowOpen: true, noTemplate: true }, choices ? { choices } : {})).catch(() => null) : null;
-  if (sr && (sr.ok || (chat && ans))) { seen.fast = fr0.kind; await noteLastOut(env, sbFrom(env), ans, ref); await logOut(env, ans, sr, /^(ctr[mr]:|signmail$)/.test(String(ref || '')) ? ref : null); return true; }
+  if (sr && (sr.ok || (chat && ans))) { seen.fast = fr0.kind; await noteLastOut(env, sbFrom(env), ans, ref); await logOut(env, ans, sr, /^(ctr[mrw]:|signmail$)/.test(String(ref || '')) ? ref : null); return true; }
   seen.fast_fail = fr0.kind;
   return false;
 }

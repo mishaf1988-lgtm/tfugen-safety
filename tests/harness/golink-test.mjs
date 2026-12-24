@@ -16,6 +16,7 @@ for (const [name, u, kind] of [['editUrl', editUrl(T), 'edit'], ['worksUrl', wor
   check(name + ': a /go link, no /api and no ?', u.indexOf('/go/' + kind + '/') > 0 && u.indexOf('/api/') < 0 && u.indexOf('?') < 0, u);
   check(name + ': the route sends it to the old handler with the same token', goTarget(kind, decodeURIComponent(u.split('/go/' + kind + '/')[1])) === GO_TARGETS[kind] + encodeURIComponent(T), u);
 }
+check('wa: the WhatsApp message link goes to ctr-req', goTarget('wa', T) === '/api/ctr-req?w=' + encodeURIComponent(T));
 check('an unknown kind is refused', goTarget('admin', T) === null && goTarget('__proto__', T) === null && goTarget('constructor', T) === null);
 check('a token of another shape is refused', ['', 'x', '../../api/x', 'a.b.c', T + '/x', T + '?a=1', 'https://evil.example', T.replace('.', '%2e')].every((t) => goTarget('edit', t) === null));
 check('the target is always a local path', Object.values(GO_TARGETS).every((p) => /^\/api\/[a-z-]+\?[a-z]+(=|&)/.test(p) && p.indexOf('//') < 0));

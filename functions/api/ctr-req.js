@@ -167,6 +167,54 @@ export const waLink = (mobile, text) => 'https://wa.me/' + intlMobile(mobile) + 
 export const mailLink = (email, subject, text) => 'mailto:' + encodeURIComponent(email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text);
 
 // ---- the list op (routine-db ctr_batch) ----
+// 24/12/2026 (dev-20261224103326-cits, Michael: "why did I not get the option to send by WhatsApp as well as by mail?"): a
+// message to a contractor that Michael sends from his own phone. The server sends nothing: it keeps the text (server_state,
+// not in STATE_READ) and gives Michael a short /go/wa link, which opens WhatsApp on the contractor's number with the text.
+export const CTR_WA_KEY = 'ctr_wa_msgs', CTR_WA_PREFIX = 'ctr-wa:v1:';
+export const CTR_WA_DAYS = 7, CTR_WA_KEEP = 100, CTR_WA_MAX = 1800;   // KEEP per source, above a whole batch (BATCH_MAX 80); MAX: a 600-character reason with its frame and link
+export const ctrWaMobileOk = (m) => MOBILE_RE.test(normMobile(m));
+async function ctrWaState(env, key) {
+  const r = await fetch(sbFrom(env) + '/rest/v1/server_state?select=value&key=eq.' + key, { headers: sbH(env), signal: AbortSignal.timeout(FETCH_MS) });
+  if (!r.ok) throw new Error('server_state ' + r.status);
+  return ((await r.json()) || [])[0] || null;
+}
+async function ctrWaList(env) {
+  const r = await fetch(sbFrom(env) + '/rest/v1/server_state?select=value&key=eq.' + CTR_WA_KEY, { headers: sbH(env), signal: AbortSignal.timeout(FETCH_MS) });
+  if (!r.ok) throw new Error('server_state ' + r.status);
+  const rows = await r.json();
+  let v = null; try { v = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (e) { v = null; }
+  return Array.isArray(v) ? v.filter((x) => x && x.id && x.to && x.text) : [];
+}
+export const ctrWaShort = async (env, id, nowMs) => { const t = await makeLinkToken(env, CTR_WA_PREFIX, id, CTR_WA_DAYS, nowMs); return t ? goUrl(SITE.appUrl, 'wa', t) : null; };
+// {id, url} or null (no valid mobile, an empty or too long text, the write failed).
+export async function ctrWaSave(env, m, nowMs) {
+  const text = String((m && m.text) || '').replace(/[\x00-\x09\x0b-\x1f\x7f]/g, ' ').replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '').trim();   // a lone surrogate breaks encodeURIComponent
+  if (!ctrWaMobileOk(m && m.mobile) || !text || text.length > CTR_WA_MAX) return null;
+  const id = 'w' + nowMs.toString(36) + Math.random().toString(36).slice(2, 6);
+  const url = await ctrWaShort(env, id, nowMs);
+  if (!url) return null;
+  const rec = { id, rid: String(m.rid || ''), src: m.src === 'fix' ? 'fix' : 'agent', to: normMobile(m.mobile), text, at: new Date(nowMs).toISOString() };
+  const w = await stateCas(sbFrom(env), sbH(env, { 'Content-Type': 'application/json' }), CTR_WA_KEY, (cur) => {
+    let v = null; try { v = JSON.parse(typeof cur === 'string' ? cur : JSON.stringify(cur)); } catch (e) { v = null; }
+    const live = (Array.isArray(v) ? v : []).filter((x) => x && nowMs - (Date.parse(x.at) || 0) <= CTR_WA_DAYS * 864e5);
+    const n = {};   // counted per source: agent links never push out a waiting fix message
+    return { value: JSON.stringify([rec, ...live].filter((x) => (n[x.src] = (n[x.src] || 0) + 1) <= CTR_WA_KEEP)) };
+  }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+  return w && w.written ? { id, url } : null;
+}
+// The newest fix message (the server's own, not an agent's) kept for a request, not older than maxMs.
+export async function ctrWaLast(env, rid, nowMs, maxMs) {
+  return (await ctrWaList(env)).find((x) => x.rid === rid && x.src === 'fix' && nowMs - (Date.parse(x.at) || 0) <= maxMs) || null;
+}
+// GET /api/ctr-req?w=<token> (through /go/wa): on to WhatsApp. Reads only.
+async function ctrWaOpen(env, tok, nowMs) {
+  const t = await readLinkToken(env, CTR_WA_PREFIX, tok, nowMs);
+  const rec = t && t.id ? (await ctrWaList(env)).find((x) => x.id === t.id) : null;
+  // a request closed or revoked since (security review 24/12/2026): the link shows nothing
+  const e = rec ? stateList(((await ctrWaState(env, CTR_STATE)) || {}).value).find((x) => x.id === rec.rid) : null;
+  if (!rec || !e || e.status === 'closed') return errPage('\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d4\u05d5\u05d3\u05e2\u05d4 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d7\u05d3\u05e9.', 404);
+  return new Response(null, { status: 302, headers: { Location: waLink(rec.to, rec.text), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+}
 export const BATCH_FIELDS = ['op', 'agent', 'why', 'rows', 'ins', 'ev', 'evn', 'req'];
 export const ROW_FIELDS = ['company', 'contact', 'mobile', 'email', 'works', 'ds', 'de'];
 export function batchCheck(b, today) {
@@ -968,6 +1016,7 @@ export async function onRequest(context) {
     if (!env.SUPABASE_SERVICE_ROLE_KEY) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
     if (request.method === 'GET') {
       const sp = new URL(request.url).searchParams;
+      if (sp.get('w')) return await ctrWaOpen(env, sp.get('w'), nowMs);
       if (sp.get('b')) return await boardPage(env, sp.get('b'), nowMs);
       return await showPage(env, sp.get('k') || '', nowMs);
     }
