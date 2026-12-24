@@ -216,7 +216,7 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
 
   console.log('\n8b. a failure before anything was written gives his message back, once (24/12/2026)');
   for (const [name, brk] of [['no signature image', () => { sigStatus = 500; }], ['a signature that is not a PNG', () => { sigBytes = new Uint8Array([1, 2, 3]); }], ['an upload that failed', () => { upStatus = 500; }],
-    ['a write the database refused', () => { patchStatus = 400; }], ['a row that changed meanwhile', () => { patchRows = []; }]]) {
+    ['a write the database refused', () => { patchStatus = 400; }]]) {
     reset(); brk();
     const f1 = await call(GOOD);
     sigStatus = 200; sigBytes = PNG(); upStatus = 200; patchStatus = 200; patchRows = null; calls = [];
@@ -231,6 +231,18 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
     patchStatus = 200; calls = [];
     const f2 = await call(GOOD);
     check(name + ': it may have been published, so the message stays used', !f1.json.ok && f1.json.released === false && /may have been published/.test(f1.json.error) && !f2.json.ok && f2.json.why === 'used' && !wrote().length, { f1: f1.json, f2: f2.json });
+  }
+  reset(); patchRows = [];
+  const c1 = await call(GOOD);
+  patchRows = null; calls = [];
+  const c2 = await call(GOOD);
+  check('a row that changed meanwhile: the message stays used', !c1.json.ok && c1.json.released === false && /changed meanwhile/.test(c1.json.error) && c2.json.why === 'used' && !wrote().length, { c1: c1.json, c2: c2.json });
+  for (const [name, ed] of [['its content', { subjects: 'edited by a manager' }], ['only its ts', { ts: '2026-12-24T10:00:00.000Z' }]]) {
+    reset(); upStatus = 500;
+    const e1 = await call(GOOD);
+    upStatus = 200; Object.assign(talks[0], ed); calls = [];
+    const e2 = await call(GOOD);
+    check('a draft edited after the failure (' + name + '): not signed on the old request', e1.json.released === true && !e2.json.ok && e2.json.why === 'used' && !wrote().length, { e1: e1.json, e2: e2.json });
   }
   reset(); upStatus = 500;
   await call(GOOD);

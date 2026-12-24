@@ -1492,16 +1492,17 @@ export function talkPublishFields(row, prev, c, owner, today, nowIso) {
     eff_desc: row.eff_desc || TALK_EFF_DEF, eff_ok: typeof row.eff_ok === 'boolean' ? row.eff_ok : true, eff_by: trainer, trainer_signed_at: nowIso, ts: nowIso } };
 }
 // Pure: the publications of the window, and whether this ask was used (server_state talk_publish).
-export const talkPubUsed = (x, rowId) => (x.ask ? x.ask : x.was && x.id !== rowId ? x.was : null);
-export function talkPubState(raw, nowMs, askId, rowId) {
+export const talkPubUsed = (x, rowId, fp) => (x.ask ? x.ask : x.was && !(fp && x.id === rowId && x.fp === fp) ? x.was : null);
+export function talkPubState(raw, nowMs, askId, rowId, fp) {
   let l = []; try { l = JSON.parse(raw || '[]'); } catch (e) { l = []; }
   l = (Array.isArray(l) ? l : []).filter((x) => x && Date.parse(x.at) >= nowMs - 30 * 864e5).slice(-50);
-  return { list: l, n: l.filter((x) => Date.parse(x.at) >= nowMs - TALK_PUB_MS).length, used: !!askId && l.some((x) => talkPubUsed(x, rowId) === askId) };
+  return { list: l, n: l.filter((x) => Date.parse(x.at) >= nowMs - TALK_PUB_MS).length, used: !!askId && l.some((x) => talkPubUsed(x, rowId, fp) === askId) };
 }
 // 24/12/2026: a publication that failed before anything was written gives Michael's message back (it was burned: his next try got
 // "used already", and after a tap the same row could never be asked again). Only this run's own line (same message, training and
 // time) is changed: the line stays, so the limit of TALK_PUB_MAX in 30 minutes still counts it, and its `ask` becomes `was`: the message
-// is good again for the SAME training only, never for another draft that is now the only one waiting.
+// is good again for the SAME training only, never for another draft that is now the only one waiting, and only while the draft is
+// exactly what it was (fp, a hash of talkPubFp: its content and ts; security review 24/12/2026: a draft edited after the failure was signed unasked).
 // Pure: the new value, or null when the line is not there.
 export function talkPubRelease(raw, askId, id, at) {
   let l = []; try { l = JSON.parse(raw || '[]'); } catch (e) { return null; }
@@ -7221,8 +7222,9 @@ async function routineDbHandle(context) {
       const cand = cr.ok ? await cr.json().catch(() => null) : null;
       if (!Array.isArray(cand)) return jsonResp({ ok: false, error: 'read drafts ' + cr.status }, 200, {});
       const others = cand.filter((x) => x && x.id !== row.id).map((x) => String(x.title || ''));
+      const fpNow = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(talkPubFp(row))))).map((x) => x.toString(16).padStart(2, '0')).join('');
       const sr0 = await stateRead([TALK_PUB_KEY]).catch(() => []);
-      const used = talkPubState(((sr0 || [])[0] || {}).value, nowMs, null).list.map((x) => talkPubUsed(x, row.id)).filter(Boolean);
+      const used = talkPubState(((sr0 || [])[0] || {}).value, nowMs, null).list.map((x) => talkPubUsed(x, row.id, fpNow)).filter(Boolean);
       const mr = await stateRead([TALK_MADE_KEY]).catch(() => []);
       if (tap && (row.ts !== c.ts || talkPubFp(row) !== c.fp)) return refused('changed', 'talk_publish: the draft changed after Michael was asked; ask him again');
       const standing = tap || talkPubStanding(row, url, talkMadeList(((mr || [])[0] || {}).value, nowMs));
@@ -7237,10 +7239,10 @@ async function routineDbHandle(context) {
       // the rate limit and one publication per message of his, written before anything else
       let limited = false, usedNow = false;
       const cas = await stateCas(url, h, TALK_PUB_KEY, (raw) => {
-        const st = talkPubState(raw, nowMs, w.ask.id, row.id);
+        const st = talkPubState(raw, nowMs, w.ask.id, row.id, fpNow);
         if (st.n >= TALK_PUB_MAX) { limited = true; return { write: false }; }
         if (st.used) { usedNow = true; return { write: false }; }
-        return { value: JSON.stringify(st.list.concat([{ ask: w.ask.id, id: row.id, at: nowIso, ...(standing ? { standing: true } : {}) }])) };
+        return { value: JSON.stringify(st.list.concat([{ ask: w.ask.id, id: row.id, at: nowIso, fp: fpNow, ...(standing ? { standing: true } : {}) }])) };
       }, () => tmo(SB_MS)).catch(() => ({ written: false }));
       if (limited) return refused('limit', 'talk_publish: ' + TALK_PUB_MAX + ' publications in 30 minutes already', 200);
       if (usedNow) return refused('used', 'talk_publish: that message of Michael was used already');
@@ -7271,10 +7273,14 @@ async function routineDbHandle(context) {
       const pw = await fetch(url + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(row.id) + guard, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, signal: tmo(SB_MS),
         body: JSON.stringify({ ...pf.fields, trainer_sig_url: sigUrl }) }).catch(() => null);
       const got = pw && pw.ok ? await pw.json().catch(() => null) : null;
-      // surely not written: the database refused the write (4xx, but not a timeout on the way), or no row matched the guard
+      // surely not written: the database refused the write (4xx, but not a timeout on the way)
       if (pw && pw.status >= 400 && pw.status < 500 && pw.status !== 408 && pw.status !== 499) return giveBack('write ' + pw.status + '; nothing was published');
-      if (Array.isArray(got) && !got.length) return giveBack('the training changed meanwhile (published or signed); nothing was written');
       if (!Array.isArray(got) || got.length !== 1) {
+        // no row matched the guard: the draft is not the one he asked for any more, so his message stays used
+        if (Array.isArray(got) && !got.length) {
+          await logOwner({ title: ('talk_publish failed: ' + row.title).slice(0, 120), result: 'failed', id: row.id, ask: w.ask.id, released: false, error: 'changed meanwhile' });
+          return jsonResp({ ok: false, error: 'the training changed meanwhile (published, signed or edited); nothing was written. His request stays used: ask him again', released: false }, 200, {});
+        }
         // no answer, a server error or an unreadable answer: it may have been published, so the message stays used
         const st = pw ? String(pw.status) : 'no answer';
         await logOwner({ title: ('talk_publish failed: ' + row.title).slice(0, 120), result: 'failed', id: row.id, ask: w.ask.id, released: false, error: 'write ' + st });
