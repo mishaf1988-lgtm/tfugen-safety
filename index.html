@@ -14314,6 +14314,7 @@ function _collectVirtualTasks(){
   function _mapStatus(s){return s==='\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc'?_TSK_PROG:s;}
   // 24/12/2026: a critical NCR and a critical incident are critical tasks too (an incident's `r` is its notes, not an owner)
   function _vPri(p){return p==='\u05e7\u05e8\u05d9\u05d8\u05d9'||p==='\u05d7\u05de\u05d5\u05e8'?'\u05e7\u05e8\u05d9\u05d8\u05d9':(p==='\u05d2\u05d1\u05d5\u05d4\u05d4'||p==='\u05d2\u05d1\u05d5\u05d4'?'\u05d2\u05d1\u05d5\u05d4':_TSK_PRI_DEF);}
+  function _vCut(t){t=String(t||'');return t.length>60?t.substring(0,60).trim()+'...':t;}
   // Inspection Types \u2014 surface as virtual tasks when next_due is within 30 days
   (DB.inspection_types||[]).forEach(function(it){
     if(!it.active||!it.next_due)return;
@@ -14325,11 +14326,11 @@ function _collectVirtualTasks(){
   });
   (DB.ncr||[]).forEach(function(n){
     if(!_isOpenish(n.s))return;
-    virt.push({id:'v:ncr:'+n.id,title:(n.num?n.num+' - ':'')+String(n.d||'').substring(0,60),assignee:n.o||null,due:n.u||null,status:_mapStatus(n.s),priority:_vPri(n.p),source_table:'ncr',source_id:n.id,notes:null,isVirtual:true});
+    virt.push({id:'v:ncr:'+n.id,title:(n.num?n.num+' - ':'')+_vCut(n.d),assignee:n.o||null,due:n.u||null,status:_mapStatus(n.s),priority:_vPri(n.p),source_table:'ncr',source_id:n.id,notes:null,isVirtual:true});
   });
   (DB.inc||[]).forEach(function(i){
     if(!_isOpenish(i.s))return;
-    virt.push({id:'v:inc:'+i.id,title:'\u05ea\u05e7\u05e8\u05d9\u05ea: '+String(i.d||'').substring(0,60),assignee:null,due:null,status:_mapStatus(i.s),priority:_vPri(i.sv),source_table:'inc',source_id:i.id,notes:null,isVirtual:true});
+    virt.push({id:'v:inc:'+i.id,title:'\u05ea\u05e7\u05e8\u05d9\u05ea: '+_vCut(i.d),assignee:null,due:null,status:_mapStatus(i.s),priority:_vPri(i.sv),source_table:'inc',source_id:i.id,notes:null,isVirtual:true});
   });
   (DB.near_miss||[]).forEach(function(m){
     if(!_isOpenish(m.s))return;
@@ -14339,7 +14340,7 @@ function _collectVirtualTasks(){
     // honest status for it \u2014 it is being handled, under the NCR \u2014 so the
     // duplicate is removed here rather than by inventing a fourth status.
     if(m.ncr_id&&(DB.ncr||[]).some(function(n){return n.id===m.ncr_id;}))return;
-    virt.push({id:'v:near_miss:'+m.id,title:'\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2: '+String(m.descr||'').substring(0,60),assignee:m.rep||null,due:null,status:_mapStatus(m.s),priority:m.sev==='\u05d7\u05de\u05d5\u05e8'?'\u05e7\u05e8\u05d9\u05d8\u05d9':_TSK_PRI_DEF,source_table:'near_miss',source_id:m.id,notes:null,isVirtual:true});
+    virt.push({id:'v:near_miss:'+m.id,title:'\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2: '+_vCut(m.descr),assignee:m.rep||null,due:null,status:_mapStatus(m.s),priority:m.sev==='\u05d7\u05de\u05d5\u05e8'?'\u05e7\u05e8\u05d9\u05d8\u05d9':_TSK_PRI_DEF,source_table:'near_miss',source_id:m.id,notes:null,isVirtual:true});
   });
   function _addExp(tbl,nameFn,ownerFn){
     (DB[tbl]||[]).forEach(function(r){

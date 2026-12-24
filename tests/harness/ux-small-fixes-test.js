@@ -40,6 +40,12 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('incident: critical like severe', ['i0', 'i1', 'i2'].map((k) => v[k][0]).join() === 'קריטי,קריטי,רגיל', v);
   check('the notes of an incident are not its owner', ['i0', 'i1', 'i2'].every((k) => v[k][1] === null), v);
 
+  const cut = await page.evaluate(() => {
+    const long = 'מעקה רופף '.repeat(12); DB.ncr = [{ id: 'n', d: long, s: 'פתוח' }]; DB.inc = [{ id: 'i', d: long, s: 'פתוח' }]; DB.near_miss = [{ id: 'm', descr: 'קצר', s: 'פתוח' }, { id: 'l', descr: long, s: 'פתוח' }];
+    const m = {}; _collectVirtualTasks().forEach((t) => { m[t.source_id] = t.title; }); DB.near_miss = []; return m;
+  });
+  check('a cut title ends with ..., a short one does not', ['n', 'i', 'l'].every((k) => cut[k].endsWith('...')) && cut.m.endsWith('קצר'), cut);
+
   console.log('hazard statements');
   const lost = await page.evaluate(() => ['H314, H290', 'H360FD; H350i', 'H300+H310', 'Skin Corr. 1B H314', '', '314, 290', 'H314, 290', 'H314 EUH066'].map(_hzmHLost));
   check('readable text loses nothing', lost.slice(0, 5).every((x) => x === ''), lost);
