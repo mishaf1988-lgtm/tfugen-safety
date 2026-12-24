@@ -712,5 +712,44 @@ console.log('\n9. ctr_refile: a shutdown contractor filed under the year moves w
   globalThis.fetch = prev;
 }
 
+console.log('\n11. a second send the same day: the PDF is made from this send\'s source, not from the one already there (24/12/2026)');
+{
+  // a OneDrive that keeps files: 'rename' gives a new name, and the PDF is whatever the converted file holds
+  const drive = new Map(), dec = (b) => Buffer.from(b).toString();
+  const putFile = async (token, folder, name, bytes, type, conflict) => {
+    let at = name; for (let i = 1; conflict === 'rename' && drive.has(folder + '/' + at); i++) at = name.replace(/(\.\w+)$/, ' ' + i + '$1');
+    drive.set(folder + '/' + at, new Uint8Array(bytes)); return { webUrl: 'https://od.example/' + encodeURIComponent(at), name: at };
+  };
+  const graphPdf = async (token, seg) => { const src = drive.get(seg.split('/').map(decodeURIComponent).join('/')); return src ? new Uint8Array(Buffer.concat([Buffer.from('%PDF' + ' '.repeat(900)), Buffer.from(src)])) : null; };
+  const keep = { putFile: ctrDeps.putFile, graphPdf: ctrDeps.graphPdf };
+  Object.assign(ctrDeps, { putFile, graphPdf });
+  reset();
+  db.state.ctr_instructions = { value: 'הוראות הבטיחות לקבלני חוץ: לבוש, היתרי עבודה, פינוי, דיווח.', updated_at: 'x' };
+  const j = await (await rdbRequest({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-123', 'content-type': 'application/json' }, body: JSON.stringify({ op: 'ctr_link', kind: 'perm', ins: true, company: 'בונים' }) }), env: ENV })).json();
+  link = j.url; rid = j.id;
+  const files = () => ({ ins: [['a.pdf', PDF()]], wf_0: [['b.pdf', PDF()]], wf_1: [['b2.pdf', PDF()]], frkl: [['d.pdf', PDF()]] });
+  const first = await post({ ...good, desc: 'תיאור ראשון' }, files());
+  // Michael said "no": the request is open again (status sent), and the contractor sends again within the same minute
+  const list = stateList(db.state[CTR_STATE].value); list[0].status = 'sent'; list[0].at = null;
+  db.state[CTR_STATE] = { value: JSON.stringify(list), updated_at: 'y' };
+  db.mails = [];
+  const second = await post({ ...good, desc: 'תיאור שני', signer: 'רינה לוי' }, files());
+  const att = (re) => dec(Buffer.from((db.mails[0].att.find((x) => re.test(x.name)) || { contentBytes: '' }).contentBytes, 'base64'));
+  check('both sends passed', first.status === 200 && second.status === 200 && db.mails.length === 1, [first.status, second.status, db.mails.length]);
+  const sum = att(/טופס אישור.*\.pdf$/);
+  check('the summary PDF of the second send is the second one', sum.indexOf('תיאור שני') > 0 && sum.indexOf('תיאור ראשון') < 0, sum.slice(900, 1100));
+  const forms = [...drive.keys()].filter((k) => /146\.03 .*\.docx$/.test(k)), mailed = att(/146\.03.*\.pdf$/).slice(904);
+  check('the form 146.03 PDF of the second send is made from the second Word file', forms.length === 2 && mailed === dec(drive.get(forms[1])) && mailed !== dec(drive.get(forms[0])), forms);
+  Object.assign(ctrDeps, keep);
+
+  drive.clear();
+  const talk = (body) => ({ id: 'ctr-cxx000001', dept: 'בונים', title: 'הוראות', body });
+  const row = { id: 'r1', emp_name: 'ישראל ישראלי', id_no: '012345678' };
+  const got = [];
+  const deps = { accessToken: ctrDeps.accessToken, putFile, graphPdf, sendMailTo: async () => true };
+  for (const body of ['ההוראות הישנות', 'ההוראות החדשות']) { const o = await fileCtrSign(ENV, talk(body), row, PNG(), NOW, deps); got.push(dec(drive.get(o.folder + '/' + decodeURIComponent(o.url.split('/').pop())))); }
+  check('a worker\'s second confirmation the same day: the filed PDF holds what he signed now', got[1].indexOf('ההוראות החדשות') > 0 && got[1].indexOf('ההוראות הישנות') < 0 && got[0].indexOf('ההוראות הישנות') > 0, got.map((x) => x.slice(900, 1000)));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
