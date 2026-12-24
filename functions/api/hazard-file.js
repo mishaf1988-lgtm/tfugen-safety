@@ -515,6 +515,10 @@ export function diffEdits(fileRows, last, hazards, reports, today) {
     // The location too (24/12/2026): the same hazard in another place, same day, is another hazard.
     // A row with no location still matches: nothing in it says it is elsewhere.
     if ((hazards || []).concat(fresh).some((h) => !madeIds.has('h:' + h.id) && norm(h.descr) === descr && norm(h.dept) === dept && (!norm(v[4]) || norm(h.loc) === norm(v[4])) && norm(h.d) === (isYmd(norm(v[1])) ? norm(v[1]) : ''))) return;
+    // A second row like one of last.made: judged by that row as it was read, as on the run that opened it (the hazard
+    // itself is left out above, its location may have changed since).
+    const ymd = (x) => (isYmd(norm(x)) ? norm(x) : '');
+    if (Object.values(madeAt).some((i) => { const w = made[i].v; return norm(w[5]) === descr && deptOf(w[3]) === dept && (!norm(v[4]) || norm(w[4]) === norm(v[4])) && ymd(w[1]) === ymd(v[1]); })) return;
     let n = /^\d+$/.test(key) && !usedN.has(+key) ? +key : maxN + 1;
     usedN.add(n); maxN = Math.max(maxN, n);
     const rs = norm(v[7]).split(/\s*\+\s*/);

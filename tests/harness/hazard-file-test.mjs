@@ -757,6 +757,21 @@ const sheetOf = async (bytes, name) => entryText(readZip(bytes).find((e) => e.na
       const pc = (qc.hz || []).filter((x) => x.m === 'POST');
       check('... and a real second row in that location is still opened, once', pc.length === 1 && pc[0].body.length === 1 && pc[0].body[0].loc === 'גג', qc.hz);
     }
+    // Second review of PR 3776: two new rows alike (the same location, or the second without one), the write refused
+    for (const [name, loc2] of [['the same location', 'מחסן'], ['the second without a location', null]]) {
+      const two = base.concat([base[4].slice()]); two[5][4] = loc2;
+      const file = await patchSheetRows(out, two, RO);
+      const q1 = world({ file, state: s1, cTag: 'saved-in-excel', locked: true });
+      await runFile(ENV, 'xlsm', false);
+      const p1 = (q1.hz || []).filter((x) => x.m === 'POST'), nu = p1[0].body[0];
+      const res = [];
+      for (const l of [nu.loc, 'חצר']) {
+        const q2 = world({ file, state: q1.state, cTag: 'saved-in-excel', hazards: HZ.concat([Object.assign({}, nu, { loc: l })]) });
+        const z2 = await runFile(ENV, 'xlsm', false);
+        res.push(z2.pushed && !(q2.hz || []).some((x) => x.m === 'POST'));
+      }
+      check('two new rows alike, ' + name + ', and 423: one hazard, also on the next run and after its location changed in the app', p1.length === 1 && p1[0].body.length === 1 && res[0] && res[1], [p1.map((x) => x.body.length), res]);
+    }
     // The hazard was opened and a later write of the same run failed: the row is remembered all the same.
     {
       const q1 = world({ file: xEdited, state: s1, cTag: 'saved-in-excel', patchFail: true });
