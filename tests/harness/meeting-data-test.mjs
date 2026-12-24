@@ -45,6 +45,10 @@ const row = (n, date, dept, sev, due, s, closed) => [n, d(date), 1, dept, '', '�
   const hc = meetingHazards(cl, '2026-12-15'), hn = meetingHazards(cl, '2026-12-22');
   check('meeting day 15.12: closures of 15.12, 14.12 and 09.12 are this week, 08.12 belongs to the previous meeting', hc.total.closedThisWeek === 3 && hc.closedThisWeek.map((x) => x.id).join() === '11,12,14', hc.closedThisWeek);
   check('the next meeting (22.12) starts the day after: nothing counted twice', hn.total.closedThisWeek === 0, hn.total);
+  // the two windows are one day apart by decision (13/10/2026 and 15/12/2026): each day is counted once in each of them
+  const sameDay = [row(15, '2026-12-08', 'מעצבים', 'גבוהה', null, 'סגור', '2026-12-08')];
+  const s8 = meetingHazards(sameDay, '2026-12-08').total, s15 = meetingHazards(sameDay, '2026-12-15').total;
+  check('opened and closed on a meeting day: closed at that meeting, new at the next, once in each', s8.closedThisWeek === 1 && s8.newThisWeek === 0 && s15.closedThisWeek === 0 && s15.newThisWeek === 1 && s15.newClosed === 1, [s8, s15]);
   check('the month and the month before', h.month.month === '2026-09' && h.month.openedThisMonth === 7 && h.month.prevMonth === '2026-08' && h.month.openedPrevMonth === 0, h.month);
   // committee metrics (upgrade review 26): late, closed on time, days to close
   check('late per department = open with a target before the meeting (as pastDue)', by('חומר גלם').late === 1 && by('תוצג').late === 1 && by('ייצור טוגנים').late === 0 && h.total.late === h.summary.pastDue, [by('חומר גלם'), h.total]);

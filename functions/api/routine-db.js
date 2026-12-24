@@ -1884,6 +1884,24 @@ export function smallApprovedErr(b) {
   return ap.length <= 300 && SMALL_DO.test(ap) && !SMALL_BAD.test(ap) ? '' : 'approved: Michael\'s own words with "\u05d1\u05e6\u05e2" (his message exactly), after he saw every value (up to 300 characters)';
 }
 export const SMALL_OK_KEY = 'small_ok_used';
+// 24/12/2026: a "\u05d1\u05e6\u05e2" that answered a question of the server itself (the fast lane of wa-hook, e.g. closing a tour finding) was not
+// marked, so the same message still opened one more small write. The key now holds { w, f }: w = the newest message a small
+// write used (a plain ts before this day), f = [ts] of the messages the fast lane used. f is a list and not the same line
+// "nothing older", so an older "\u05d1\u05e6\u05e2" whose write is still on its way is not lost when he taps another question meanwhile.
+export const smallSays = (t) => SMALL_DO.test(String(t || ''));
+export function smallSpent(raw) {
+  const s = String(raw === undefined || raw === null ? '' : raw);
+  if (s.charAt(0) !== '{') return { w: s, f: [] };
+  const j = JSON.parse(s); // not readable = throws, and the write is refused
+  return { w: String(j.w || ''), f: Array.isArray(j.f) ? j.f.map(String) : [] };
+}
+// Pure: the mutate of stateCas. fast = the fast lane takes this message; else a small write does. One message, one of them.
+export function smallSpend(raw, ts, fast) {
+  const c = smallSpent(raw), t = Date.parse(ts), w = c.w ? Date.parse(c.w) : 0;
+  if (!(t > 0) || !(w >= 0) || c.f.some((x) => Date.parse(x) === t) || (fast ? w === t : w >= t)) return { write: false };
+  const f = c.f.filter((x) => t - Date.parse(x) < SMALL_OK_MS + 60 * 60 * 1000); // older ones are past the 2 hours anyway
+  return { value: JSON.stringify(fast ? { w: c.w, f: f.concat([ts]) } : { w: ts, f }) };
+}
 // Pure (security review 11/12/2026): the newest message of Michael in `rows` ([{ts, text, title, voice, forwarded, media_id}]) that IS the
 // approval quoted in `approved` (same words), says "\u05d1\u05e6\u05e2" as a word, is not negated ("\u05dc\u05d0, \u05d1\u05e6\u05e2"), not by voice, not
 // forwarded from someone else and not a file. Returns its ts, or ''. Before this, any "\u05d1\u05e6\u05e2" of the last hours opened any write.
@@ -1914,12 +1932,15 @@ async function pdfAgainCheck(url, h, names) {
 }
 async function smallOwnerOk(url, h, approved) {
   const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,title:payload->>title,voice:payload->>voice,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-  return smallApproval(rows, approved);
+  // a message the fast lane used is skipped, so an earlier unused one with the same words is still found; smallOwnerUse decides
+  const st = await fetch(url + '/rest/v1/server_state?select=value&key=eq.' + SMALL_OK_KEY, { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  let f = []; try { f = smallSpent(st && st[0] ? st[0].value : '').f.map((x) => Date.parse(x)); } catch (e) { f = []; }
+  return smallApproval((rows || []).filter((r) => !(r && f.indexOf(Date.parse(r.ts)) >= 0)), approved);
 }
 // One "\u05d1\u05e6\u05e2" = one write: the ts of the message used is saved with compare and set (two calls at once cannot both use it), and a ts not
 // newer than the saved one is refused. Called right before the single write, after every check.
 async function smallOwnerUse(url, h, ts) {
-  const r = await stateCas(url, h, SMALL_OK_KEY, (cur) => (cur && String(cur) >= ts ? { write: false } : { value: ts }), () => tmo(SB_MS)).catch(() => null);
+  const r = await stateCas(url, h, SMALL_OK_KEY, (cur) => smallSpend(cur, ts, false), () => tmo(SB_MS)).catch(() => null);
   return !!(r && r.written);
 }
 async function smallEmpNames(url, h) {
@@ -4165,7 +4186,7 @@ const SENT_RE = /(\u05e9\u05dc\u05d7\u05ea\u05d9 (\u05d0\u05ea )?(\u05d4)?\u05de
 export const DRAFT_READY_RE = /\u05d4\u05db\u05e0\u05ea\u05d9[^.\n]{0,14}\u05d8\u05d9\u05d5\u05d8|\u05d8\u05d9\u05d5\u05d8\S*\s+(\u05de\u05d5\u05db\u05e0|\u05e0\u05de\u05e6\u05d0)|(\u05e0\u05de\u05e6\u05d0|\u05de\u05d7\u05db)\S*\s+\u05d1-?Drafts/i;
 // 26/10/2026 (Michael in the questionnaire: "do it: only after my do-it"): a tour finding (tour_hazards) the
 // assistant may close. It asks with tour_close_ask; the server keeps the request in TOUR_CLOSE_KEY and sends the
-// question with ref tourclose:<id>; only Michael's "\u05d1\u05e6\u05e2" on that very message closes it (wa-hook fastRoute).
+// question with ref tourclose:<k> (random, 24/12/2026: with the id, a tap on an older question closed with the newest note); only Michael's "\u05d1\u05e6\u05e2" on that very message closes it (wa-hook fastRoute).
 export const TOUR_SEVS = ['\u05d2\u05d1\u05d5\u05d4\u05d4', '\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea', '\u05e0\u05de\u05d5\u05db\u05d4'];
 export const TOUR_CLOSE_KEY = 'tour_close_ask', TOUR_CLOSE_MS = 24 * 3600e3, TOUR_OPEN = '\u05e4\u05ea\u05d5\u05d7', TOUR_CLOSED = '\u05e1\u05d2\u05d5\u05e8';
 // 03/11/2026: thz_add makes th-<8 hex> and the app th-<base36 time + 4>, so the id is th- and 1-24 lowercase letters
@@ -4207,8 +4228,9 @@ export function tourTextDiff(cur, patch, why, day) {
 }
 export function tourRefOf(about, prev) {
   const a = String(about || '');
-  if (a) { const m = /\| ref tourclose:(th-[0-9a-z]{1,24}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
-  const r = /^tourclose:(th-[0-9a-z]{1,24})$/.exec(String((prev && prev.ref) || ''));
+  // the random k of that very question (24/12/2026); th-<id> = a question from before, answered as no longer valid
+  if (a) { const m = /\| ref tourclose:([a-z0-9]{8}|th-[0-9a-z]{1,24}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
+  const r = /^tourclose:([a-z0-9]{8}|th-[0-9a-z]{1,24})$/.exec(String((prev && prev.ref) || ''));
   return r ? r[1] : null;
 }
 // 14/12/2026 (Michael: "close the defect and fix all the parameters", the guard of the accident of 10/12/2026): a tour hazard
@@ -8806,8 +8828,9 @@ async function routineDbHandle(context) {
       const row = rr.ok ? ((await rr.json().catch(() => []))[0] || null) : null;
       if (!row) return jsonResp({ ok: false, error: 'no such tour finding' }, 400, {});
       if (row.s !== TOUR_OPEN) return jsonResp({ ok: false, error: 'already closed (s=' + row.s + ')' }, 200, {});
-      askPending = { key: TOUR_CLOSE_KEY, value: JSON.stringify({ id, note, at: new Date().toISOString() }) }; // written after the question went out (retro 27/10/2026 (c))
-      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: tourCloseAskText(row, note), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'tourclose:' + id };
+      const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+      askPending = { key: TOUR_CLOSE_KEY, value: JSON.stringify({ k, id, note, at: new Date().toISOString() }) }; // written after the question went out (retro 27/10/2026 (c))
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: tourCloseAskText(row, note), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'tourclose:' + k };
     }
     if (body.op === 'wa_me') {
       body.text = addYear(plainMarks(body.text), Date.now());

@@ -5,7 +5,7 @@
 // Kind 'incident' is a NOW kind: an accident is the exception to the Friday and Saturday quiet (_wa.js OWNER_NOW_KINDS).
 // A row created more than a day ago (a back-dated import, a restore) is marked seen without a message.
 import { stateCas } from './_cas.js';
-import { sbFrom } from './_shared.js';
+import { SB_TIMEOUT_MS, sbFrom, tmo } from './_shared.js';
 import { keyboardText, ownerWa, ownerWindowOpen, sendToOwner, waOneLine } from './_wa.js';
 const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; };
 export const INC_ARRIVE_KEY = 'inc_arrival_seen';
@@ -54,10 +54,10 @@ export async function incArrivalStep(env, nowMs, deps) {
   const now = nowMs || Date.now();
   const d = Object.assign({ ownerWa, ownerWindowOpen, sendToOwner }, deps || {});
   const H = sbH(env, { 'Content-Type': 'application/json' });
-  const rr = await fetch(SB + '/rest/v1/inc?select=id,dt,ty,sv,l,created_at&created_at=not.is.null&order=created_at.desc&limit=' + INC_ARRIVE_READ, { headers: sbH(env) });
+  const rr = await fetch(SB + '/rest/v1/inc?select=id,dt,ty,sv,l,created_at&created_at=not.is.null&order=created_at.desc&limit=' + INC_ARRIVE_READ, { headers: sbH(env), signal: tmo(SB_TIMEOUT_MS) });
   if (!rr.ok) return { error: 'inc ' + rr.status };
   const rows = await rr.json();
-  const sr = await fetch(SB + '/rest/v1/server_state?select=value&key=eq.' + INC_ARRIVE_KEY, { headers: sbH(env) });
+  const sr = await fetch(SB + '/rest/v1/server_state?select=value&key=eq.' + INC_ARRIVE_KEY, { headers: sbH(env), signal: tmo(SB_TIMEOUT_MS) });
   if (!sr.ok) return { error: 'state ' + sr.status };
   const raw = ((await sr.json())[0] || {}).value;
   const n = incArriveNew(raw, rows, now);
