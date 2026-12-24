@@ -14,14 +14,19 @@ const GOOD = { op: 'talk_video_draft', agent: 'dev-fire', why: 'refresher for fo
 const MP4 = (sec = 600) => { const b = new Uint8Array(96); b.set([0, 0, 0, 32, 0x66, 0x74, 0x79, 0x70], 0); const dv = new DataView(b.buffer); b.set([0x6d, 0x76, 0x68, 0x64], 36); dv.setUint32(52, 1000); dv.setUint32(56, Math.round(sec * 1000)); return b; };
 
 let talks = [], calls = [], video = MP4(), videoStatus = 200, upStatus = 200, noWide = false, noHd = true, baseVideo = MP4(), baseStatus = 200;
-// od_put_video (30/11/2026): the Graph upload session and its own state row
-let vidState = null, vidTaken = false, sessStatus = 200, sessUrl = 'https://tapugan-my.sharepoint.com/up/abc', got = [], pieceStatus = null;
+// od_put_video (30/11/2026): the waiting pieces in the bucket, the one PUT to Graph and its own state row
+let vidState = null, vidTaken = false, putStatus = 201, pieceStatus = 200, pieces = new Map(), got = [];
 globalThis.fetch = async (url, opt = {}) => {
   const method = opt.method || 'GET';
   calls.push({ url, method, body: opt.body });
   if (url.startsWith(SB + '/rest/v1/oauth_tokens')) return new Response(JSON.stringify([{ user_email: 'm@x', refresh_token: 'rt', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite' }]), { status: 200 });
-  if (url.startsWith(sessUrl)) { const m = /bytes (\d+)-(\d+)\/(\d+)/.exec(opt.headers['Content-Range']); got.push({ from: +m[1], to: +m[2], total: +m[3], len: opt.body.length, auth: 'Authorization' in opt.headers }); const st = pieceStatus || (+m[2] + 1 === +m[3] ? 201 : 202); return new Response(JSON.stringify(st === 201 ? { size: +m[3] } : { nextExpectedRanges: [(+m[2] + 1) + '-'] }), { status: st }); }
-  if (url.startsWith('https://graph.microsoft.com/') && url.includes(':/createUploadSession')) return new Response(JSON.stringify(sessStatus === 200 ? { uploadUrl: sessUrl, expirationDateTime: new Date(Date.now() + 36e5).toISOString() } : {}), { status: sessStatus });
+  if (url.startsWith(SB + '/storage/v1/object/incidents-photos/od-up/')) {
+    const name = url.split('/incidents-photos/')[1];
+    if (method === 'POST') { if (pieceStatus === 200) pieces.set(name, opt.body.slice()); return new Response('{}', { status: pieceStatus }); }
+    return pieces.has(name) ? new Response(pieces.get(name), { status: 200 }) : new Response('no', { status: 404 });
+  }
+  if (url === SB + '/storage/v1/object/incidents-photos' && method === 'DELETE') { for (const n of JSON.parse(opt.body).prefixes) pieces.delete(n); return new Response('[]', { status: 200 }); }
+  if (url.startsWith('https://graph.microsoft.com/') && method === 'PUT') { got.push({ url, bytes: opt.body, auth: opt.headers.Authorization }); return new Response(JSON.stringify(putStatus === 201 ? { size: opt.body.length } : {}), { status: putStatus }); }
   if (url.startsWith('https://graph.microsoft.com/') && url.includes('?select=id')) return new Response('{}', { status: vidTaken ? 200 : 404 });
   if (url.startsWith('https://graph.microsoft.com/') && noHd && decodeURIComponent(url).includes(TALK_HD_SUFFIX)) return new Response('{}', { status: 404 });
   if (url.startsWith(SB + '/rest/v1/server_state') && (decodeURIComponent(url).includes(OD_VID_KEY) || String(opt.body || '').includes(OD_VID_KEY))) {
@@ -208,36 +213,40 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   badV({ offset: OD_VID_CHUNK, b64: b64(file.slice(0, 10)) }, 'a short piece in the middle refused');
   badV({ b64: b64(new Uint8Array(OD_VID_CHUNK)) }, 'a first piece that is not an mp4 refused');
   badV({ b64: 'A'.repeat(Math.ceil(OD_VID_CHUNK / 3) * 4 + 8) }, 'a piece over the size refused before decoding');
-  check('odVidSession: another name, a wrong offset, an expired session or a foreign URL = null', (() => { const ok = { name: NAME, size: SIZE, next: 0, url: sessUrl, exp: new Date(Date.now() + 6e4).toISOString() }; const c = { name: NAME, size: SIZE, offset: 0 }; return odVidSession(JSON.stringify(ok), c, Date.now()) && !odVidSession(JSON.stringify({ ...ok, name: 'x' }), c, Date.now()) && !odVidSession(JSON.stringify(ok), { ...c, offset: OD_VID_CHUNK }, Date.now()) && !odVidSession(JSON.stringify({ ...ok, exp: '2020-01-01T00:00:00Z' }), c, Date.now()) && !odVidSession(JSON.stringify({ ...ok, url: 'https://evil.com/up' }), c, Date.now()) && !odVidSession(JSON.stringify({ ...ok, url: 'http://x.sharepoint.com/up' }), c, Date.now()) && !odVidSession('{broken', c, Date.now()); })());
+  check('odVidSession: another name, a wrong offset, an expired upload, a bad id or a missing hash = null', (() => { const ok = { name: NAME, size: SIZE, next: 0, id: 'a'.repeat(32), sha: [], exp: new Date(Date.now() + 6e4).toISOString() }; const c = { name: NAME, size: SIZE, offset: 0 }; const n = Date.now(); return !!odVidSession(JSON.stringify(ok), c, n) && !odVidSession(JSON.stringify({ ...ok, name: 'x' }), c, n) && !odVidSession(JSON.stringify(ok), { ...c, offset: OD_VID_CHUNK }, n) && !odVidSession(JSON.stringify({ ...ok, exp: '2020-01-01T00:00:00Z' }), c, n) && !odVidSession(JSON.stringify({ ...ok, id: '../x' }), c, n) && !odVidSession(JSON.stringify({ ...ok, sha: ['x'] }), c, n) && !odVidSession('{broken', c, n); })());
+  const same = (u8) => u8.length === file.length && Buffer.compare(Buffer.from(u8), Buffer.from(file)) === 0;
   vidState = null; got = []; calls = [];
   r = await call(piece(OD_VID_CHUNK));
-  check('a middle piece with no session: refused, nothing sent', !r.json.ok && /start again/.test(r.json.error) && !got.length, r.json);
+  check('a middle piece with no upload: refused, nothing sent', !r.json.ok && /start again/.test(r.json.error) && !got.length && !pieces.size, r.json);
   r = await call(piece(0));
-  const sess = calls.find((c) => c.url.includes(':/createUploadSession'));
-  check('first piece: a session in the decks folder with conflictBehavior fail', r.json.ok && r.json.next === OD_VID_CHUNK && sess && decodeURIComponent(sess.url).includes(TALK_VID_DIR + '/' + NAME) && JSON.parse(sess.body).item['@microsoft.graph.conflictBehavior'] === 'fail', r.json);
-  check('the upload URL is not in the answer', !JSON.stringify(r.json).includes('sharepoint'), r.json);
-  check('the session is kept on the server, waiting for the next piece', !!vidState && JSON.parse(vidState).next === OD_VID_CHUNK && JSON.parse(vidState).url === sessUrl, vidState);
+  check('first piece: waits in the bucket, nothing to Graph yet', r.json.ok && r.json.next === OD_VID_CHUNK && pieces.size === 1 && !got.length, r.json);
+  check('no upload session is asked from Microsoft', !calls.some((c) => c.url.includes('createUploadSession')));
+  check('the upload is kept on the server with the piece hash', JSON.parse(vidState).next === OD_VID_CHUNK && JSON.parse(vidState).sha.length === 1, vidState);
   r = await call(piece(0));
-  check('the same first piece again opens a new session (a retry), never a mixed file', r.json.ok && got.length === 2 && got[1].from === 0);
+  check('the same first piece again starts over and drops the old piece', r.json.ok && pieces.size === 1);
   r = await call(piece(OD_VID_CHUNK * 2));
-  check('a piece out of order is refused', !r.json.ok && got.length === 2, r.json);
+  check('a piece out of order is refused', !r.json.ok && !got.length, r.json);
   r = await call(piece(OD_VID_CHUNK));
-  check('second piece goes on', r.json.ok && r.json.done === false && r.json.next === OD_VID_CHUNK * 2, r.json);
+  check('second piece goes on', r.json.ok && r.json.done === false && r.json.next === OD_VID_CHUNK * 2 && pieces.size === 2, r.json);
+  putStatus = 503; r = await call(piece(OD_VID_CHUNK * 2)); putStatus = 201;
+  check('Graph fails on the whole file: an error, the pieces stay', !r.json.ok && /503/.test(r.json.error) && pieces.size === 2, r.json);
+  got = []; r = await call(piece(OD_VID_CHUNK * 2));
+  check('the last piece again: done, the size Graph reports', r.json.ok && r.json.done === true && r.json.size === SIZE, r.json);
+  check('one PUT of the whole file, in order, with the token, never replacing', got.length === 1 && same(got[0].bytes) && got[0].auth === 'Bearer at' && got[0].url.endsWith(':/content?@microsoft.graph.conflictBehavior=fail') && decodeURIComponent(got[0].url).includes(TALK_VID_DIR + '/' + NAME), got.map((g) => g.url));
+  check('the waiting pieces are dropped and the upload cleared', !pieces.size && JSON.stringify(JSON.parse(vidState)) === '{}', vidState);
+  vidState = null; got = []; await call(piece(0)); await call(piece(OD_VID_CHUNK));
+  { const key = [...pieces.keys()][0]; const bad = pieces.get(key).slice(); bad[100] ^= 1; pieces.set(key, bad); }
   r = await call(piece(OD_VID_CHUNK * 2));
-  check('last piece: done, the size Graph reports', r.json.ok && r.json.done === true && r.json.size === SIZE, r.json);
-  check('the pieces cover the file in order, with no token on the upload URL', got.slice(1).map((g) => g.from + '-' + g.to).join(',') === '0-' + (OD_VID_CHUNK - 1) + ',' + OD_VID_CHUNK + '-' + (2 * OD_VID_CHUNK - 1) + ',' + 2 * OD_VID_CHUNK + '-' + (SIZE - 1) && got.every((g) => !g.auth && g.total === SIZE), got);
-  check('the finished session is cleared', JSON.stringify(JSON.parse(vidState)) === '{}', vidState);
+  check('a waiting piece that was changed: nothing goes to OneDrive', !r.json.ok && /changed/.test(r.json.error) && !got.length, r.json);
+  vidState = null; pieces.clear(); await call(piece(0)); await call(piece(OD_VID_CHUNK)); pieces.clear();
+  r = await call(piece(OD_VID_CHUNK * 2));
+  check('a waiting piece that is gone: nothing goes to OneDrive', !r.json.ok && !got.length, r.json);
   vidTaken = true; calls = []; r = await call(piece(0)); vidTaken = false;
-  check('a name already in the folder: refused, no session opened', !r.json.ok && /taken/.test(r.json.error) && !calls.some((c) => c.url.includes('createUploadSession')), r.json);
-  sessUrl = 'https://evil.example/up'; vidState = null; got = []; r = await call(piece(0)); sessUrl = 'https://tapugan-my.sharepoint.com/up/abc';
-  check('an upload URL off Microsoft hosts is never used', !r.json.ok && !got.length && vidState === null, r.json);
-  pieceStatus = 409; r = await call(piece(0)); pieceStatus = null;
+  check('a name already in the folder: refused, no piece saved', !r.json.ok && /taken/.test(r.json.error) && !calls.some((c) => c.url.includes('/od-up/')), r.json);
+  vidState = null; pieceStatus = 500; r = await call(piece(0)); pieceStatus = 200;
+  check('the bucket refuses a piece: an error, no upload kept', !r.json.ok && /not saved/.test(r.json.error) && vidState === null, r.json);
+  vidState = null; got = []; await call(piece(0)); await call(piece(OD_VID_CHUNK)); putStatus = 409; r = await call(piece(OD_VID_CHUNK * 2)); putStatus = 201;
   check('Graph refuses (a file appeared meanwhile): name taken', !r.json.ok && /taken/.test(r.json.error), r.json);
-  // adversarial run 30/11/2026
-  vidState = null; got = []; pieceStatus = 201; r = await call(piece(0)); pieceStatus = null;
-  check('Graph says "done" on the first piece of three: not done, the session cleared', !r.json.ok && !r.json.done && JSON.stringify(JSON.parse(vidState)) === '{}', r.json);
-  vidState = null; r = await call(piece(0)); r = await call(piece(OD_VID_CHUNK)); pieceStatus = 202; r = await call(piece(OD_VID_CHUNK * 2)); pieceStatus = null;
-  check('Graph says "go on" after the last piece: an error to start again, not stuck', !r.json.ok && /start again/.test(r.json.error) && JSON.stringify(JSON.parse(vidState)) === '{}', r.json);
   badV({ name: 'א'.repeat(121) + TALK_HD_SUFFIX }, 'a name over 120 characters refused (talk_video_wide could not take it to Storage)');
   badV({ name: 'abc‮dcba' + TALK_HD_SUFFIX }, 'a hidden direction mark in the name refused');
   badV({ name: 'abc​d' + TALK_HD_SUFFIX }, 'a zero-width space in the name refused');
