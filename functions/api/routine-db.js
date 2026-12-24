@@ -1126,11 +1126,12 @@ export function odVidCheck(b) {
 // and has not expired; else null.
 export function odVidSession(raw, c, nowMs) {
   let s; try { s = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return null; }
-  if (!s || typeof s !== 'object' || s.name !== c.name || s.size !== c.size || s.next !== c.offset || !/^[a-f0-9]{32}$/.test(String(s.id || ''))) return null;
+  if (!s || typeof s !== 'object' || s.name !== c.name || s.size !== c.size || s.next !== c.offset) return null;
   if (!Array.isArray(s.sha) || s.sha.length !== c.offset / OD_VID_CHUNK || !(Date.parse(s.exp) > nowMs)) return null;
   return s;
 }
-export const odVidPiece = (id, offset) => 'od-up/' + id + '-' + offset + '.mp4';
+// One upload waits at a time, so the pieces have fixed names and each upload writes over the last one's.
+export const odVidPiece = (offset) => 'od-up/piece-' + offset / OD_VID_CHUNK + '.mp4';
 // A waiting piece straight into its place in the whole file (security review 24/12/2026: a second 6.5MB buffer per
 // piece took the last request close to the Worker's memory limit). false = not exactly into.length bytes.
 async function odVidInto(res, into) {
@@ -1144,12 +1145,9 @@ async function odVidInto(res, into) {
     into.set(value, at); at += value.length;
   }
 }
-// Best effort: a piece left behind is only storage, never a reason to fail the upload.
-async function odVidDrop(url, k, id, upTo) {
-  if (!/^[a-f0-9]{32}$/.test(String(id || '')) || !(upTo > 0)) return;
-  const prefixes = [];
-  for (let o = 0; o < Math.min(upTo, TALK_VID_MAX); o += OD_VID_CHUNK) prefixes.push(odVidPiece(id, o));
-  await fetch(url + '/storage/v1/object/incidents-photos', { method: 'DELETE', headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes }), signal: tmo(SB_MS) }).catch(() => null);
+// Best effort, after a finished upload: the waiting pieces are emptied (written over, nothing is deleted).
+async function odVidEmpty(url, k, upTo) {
+  for (let o = 0; o < upTo; o += OD_VID_CHUNK) await fetch(url + '/storage/v1/object/incidents-photos/' + odVidPiece(o), { method: 'POST', body: new Uint8Array(0), headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'video/mp4', 'x-upsert': 'true' }, signal: tmo(SB_MS) }).catch(() => null);
 }
 // Pure: the length in seconds of an mp4 from its movie header (mvhd), or null. Security review 30/11/2026: talk_video_wide
 // adds a copy to a training that may already be signed and can never be replaced, so the copy must be the same video:
@@ -7759,16 +7757,14 @@ async function routineDbHandle(context) {
         const at = await accessToken(env);
         const taken = await fetch(G + path + '?select=id', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) });
         if (taken.status !== 404) return jsonResp({ ok: false, error: taken.ok ? 'name taken (a file is never replaced)' : 'name check ' + taken.status }, 200, {});
-        let old = null; try { old = JSON.parse(raw); } catch (e) { old = null; }
-        if (old && old.id) await odVidDrop(url, k, old.id, old.size);
-        s = { name: c.name, size: c.size, next: 0, id: crypto.randomUUID().replace(/-/g, ''), sha: [], exp: new Date(Date.now() + 36e5).toISOString() };
+        s = { name: c.name, size: c.size, next: 0, sha: [], exp: new Date(Date.now() + 36e5).toISOString() };
       } else {
         s = odVidSession(raw, c, Date.now());
         if (!s) return jsonResp({ ok: false, error: 'no upload waits for this piece (start again from offset 0)' }, 200, {});
       }
       const end = c.offset + c.bytes.length;
       if (end < c.size) {
-        const put = await fetch(url + '/storage/v1/object/incidents-photos/' + odVidPiece(s.id, c.offset), { method: 'POST', body: c.bytes, headers: { ...sbk, 'Content-Type': 'video/mp4', 'x-upsert': 'true' }, signal: tmo(FILE_TIMEOUT_MS) });
+        const put = await fetch(url + '/storage/v1/object/incidents-photos/' + odVidPiece(c.offset), { method: 'POST', body: c.bytes, headers: { ...sbk, 'Content-Type': 'video/mp4', 'x-upsert': 'true' }, signal: tmo(FILE_TIMEOUT_MS) });
         if (!put.ok) return jsonResp({ ok: false, error: 'piece not saved ' + put.status }, 200, {});
         const next = { ...s, next: end, sha: s.sha.concat(await sha256Hex(c.bytes)) };
         // offset 0 replaces whatever was there; a later piece only moves its own upload forward
@@ -7782,7 +7778,7 @@ async function routineDbHandle(context) {
       whole.set(c.bytes, c.offset);
       for (let i = 0; i < s.sha.length; i++) {
         const o = i * OD_VID_CHUNK;
-        const g = await fetch(url + '/storage/v1/object/incidents-photos/' + odVidPiece(s.id, o), { headers: sbk, signal: tmo(FILE_TIMEOUT_MS) });
+        const g = await fetch(url + '/storage/v1/object/incidents-photos/' + odVidPiece(o), { headers: sbk, signal: tmo(FILE_TIMEOUT_MS) });
         const part = whole.subarray(o, o + OD_VID_CHUNK);
         if (!g.ok || !await odVidInto(g, part) || await sha256Hex(part) !== s.sha[i]) return jsonResp({ ok: false, error: 'a waiting piece is missing or changed (start again from offset 0)' }, 200, {});
       }
@@ -7792,7 +7788,7 @@ async function routineDbHandle(context) {
       // a failed PUT keeps the upload, so the last piece alone can be sent again
       if (up.status !== 200 && up.status !== 201) return jsonResp({ ok: false, error: up.status === 409 ? 'name taken (a file is never replaced)' : 'put ' + up.status }, 200, {});
       if (c.offset) {
-        await odVidDrop(url, k, s.id, c.offset);
+        await odVidEmpty(url, k, c.offset);
         await stateCas(url, h, OD_VID_KEY, (now) => (odVidSession(now, c, Date.now()) ? { value: '{}' } : { write: false }), () => tmo(SB_MS)).catch(() => null);
       }
       return jsonResp({ ok: true, done: true, path: TALK_VID_DIR + '/' + c.name, size: uj.size || null }, 200, {});

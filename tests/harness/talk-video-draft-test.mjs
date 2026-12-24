@@ -22,10 +22,9 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url.startsWith(SB + '/rest/v1/oauth_tokens')) return new Response(JSON.stringify([{ user_email: 'm@x', refresh_token: 'rt', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite' }]), { status: 200 });
   if (url.startsWith(SB + '/storage/v1/object/incidents-photos/od-up/')) {
     const name = url.split('/incidents-photos/')[1];
-    if (method === 'POST') { if (pieceStatus === 200) pieces.set(name, opt.body.slice()); return new Response('{}', { status: pieceStatus }); }
+    if (method === 'POST') { if (pieceStatus === 200) { if (opt.body.length) pieces.set(name, opt.body.slice()); else pieces.delete(name); } return new Response('{}', { status: pieceStatus }); }
     return pieces.has(name) ? new Response(pieces.get(name), { status: 200 }) : new Response('no', { status: 404 });
   }
-  if (url === SB + '/storage/v1/object/incidents-photos' && method === 'DELETE') { for (const n of JSON.parse(opt.body).prefixes) pieces.delete(n); return new Response('[]', { status: 200 }); }
   if (url.startsWith('https://graph.microsoft.com/') && method === 'PUT') { got.push({ url, bytes: opt.body, auth: opt.headers.Authorization }); return new Response(JSON.stringify(putStatus === 201 ? { size: opt.body.length } : {}), { status: putStatus }); }
   if (url.startsWith('https://graph.microsoft.com/') && url.includes('?select=id')) return new Response('{}', { status: vidTaken ? 200 : 404 });
   if (url.startsWith('https://graph.microsoft.com/') && noHd && decodeURIComponent(url).includes(TALK_HD_SUFFIX)) return new Response('{}', { status: 404 });
@@ -213,7 +212,7 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   badV({ offset: OD_VID_CHUNK, b64: b64(file.slice(0, 10)) }, 'a short piece in the middle refused');
   badV({ b64: b64(new Uint8Array(OD_VID_CHUNK)) }, 'a first piece that is not an mp4 refused');
   badV({ b64: 'A'.repeat(Math.ceil(OD_VID_CHUNK / 3) * 4 + 8) }, 'a piece over the size refused before decoding');
-  check('odVidSession: another name, a wrong offset, an expired upload, a bad id or a missing hash = null', (() => { const ok = { name: NAME, size: SIZE, next: 0, id: 'a'.repeat(32), sha: [], exp: new Date(Date.now() + 6e4).toISOString() }; const c = { name: NAME, size: SIZE, offset: 0 }; const n = Date.now(); return !!odVidSession(JSON.stringify(ok), c, n) && !odVidSession(JSON.stringify({ ...ok, name: 'x' }), c, n) && !odVidSession(JSON.stringify(ok), { ...c, offset: OD_VID_CHUNK }, n) && !odVidSession(JSON.stringify({ ...ok, exp: '2020-01-01T00:00:00Z' }), c, n) && !odVidSession(JSON.stringify({ ...ok, id: '../x' }), c, n) && !odVidSession(JSON.stringify({ ...ok, sha: ['x'] }), c, n) && !odVidSession('{broken', c, n); })());
+  check('odVidSession: another name, a wrong offset, an expired upload, a missing hash = null', (() => { const ok = { name: NAME, size: SIZE, next: 0, sha: [], exp: new Date(Date.now() + 6e4).toISOString() }; const c = { name: NAME, size: SIZE, offset: 0 }; const n = Date.now(); return !!odVidSession(JSON.stringify(ok), c, n) && !odVidSession(JSON.stringify({ ...ok, name: 'x' }), c, n) && !odVidSession(JSON.stringify(ok), { ...c, offset: OD_VID_CHUNK }, n) && !odVidSession(JSON.stringify({ ...ok, exp: '2020-01-01T00:00:00Z' }), c, n) && !odVidSession(JSON.stringify({ ...ok, sha: ['x'] }), c, n) && !odVidSession('{broken', c, n); })());
   const same = (u8) => u8.length === file.length && Buffer.compare(Buffer.from(u8), Buffer.from(file)) === 0;
   vidState = null; got = []; calls = [];
   r = await call(piece(OD_VID_CHUNK));
@@ -223,7 +222,7 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   check('no upload session is asked from Microsoft', !calls.some((c) => c.url.includes('createUploadSession')));
   check('the upload is kept on the server with the piece hash', JSON.parse(vidState).next === OD_VID_CHUNK && JSON.parse(vidState).sha.length === 1, vidState);
   r = await call(piece(0));
-  check('the same first piece again starts over and drops the old piece', r.json.ok && pieces.size === 1);
+  check('the same first piece again starts over, on the same fixed name', r.json.ok && pieces.size === 1);
   r = await call(piece(OD_VID_CHUNK * 2));
   check('a piece out of order is refused', !r.json.ok && !got.length, r.json);
   r = await call(piece(OD_VID_CHUNK));
@@ -233,7 +232,7 @@ const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.includes('
   got = []; r = await call(piece(OD_VID_CHUNK * 2));
   check('the last piece again: done, the size Graph reports', r.json.ok && r.json.done === true && r.json.size === SIZE, r.json);
   check('one PUT of the whole file, in order, with the token, never replacing', got.length === 1 && same(got[0].bytes) && got[0].auth === 'Bearer at' && got[0].url.endsWith(':/content?@microsoft.graph.conflictBehavior=fail') && decodeURIComponent(got[0].url).includes(TALK_VID_DIR + '/' + NAME), got.map((g) => g.url));
-  check('the waiting pieces are dropped and the upload cleared', !pieces.size && JSON.stringify(JSON.parse(vidState)) === '{}', vidState);
+  check('the waiting pieces are emptied, nothing deleted, and the upload cleared', !pieces.size && !calls.some((c) => c.method === 'DELETE') && JSON.stringify(JSON.parse(vidState)) === '{}', vidState);
   vidState = null; got = []; await call(piece(0)); await call(piece(OD_VID_CHUNK));
   { const key = [...pieces.keys()][0]; const bad = pieces.get(key).slice(); bad[100] ^= 1; pieces.set(key, bad); }
   r = await call(piece(OD_VID_CHUNK * 2));
