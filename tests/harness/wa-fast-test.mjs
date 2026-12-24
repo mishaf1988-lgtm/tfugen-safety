@@ -2,7 +2,7 @@
 // A number 1-4 that answers a hazard alert, and "what is urgent" / "expiries", are answered by wa-hook
 // itself by rules; everything else, and anything unclear, still goes to the assistant.
 import { talkPubAskText } from './_build/routine-db.mjs';
-import { failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
+import { failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, fastHazard, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
 import { HAZARD_OPTIONS, hazardAsk, assistantFire, pickFire, accountOf, fireUrlOf, fastModel, fastFire, ASSISTANT_FAST_TRIGGER } from './_build/_wa.mjs';
 import { rateAgain } from './_build/chat.mjs';
 
@@ -460,6 +460,30 @@ await (async () => {
   const on = { ASSISTANT_FAST_FIRE_TOKEN: 'k', ASSISTANT_FAST_ON: '1' };
   check('fastFire: only with the token and the switch ASSISTANT_FAST_ON, only the main account', fastFire({}, old) === null && fastFire({ ASSISTANT_FAST_FIRE_TOKEN: 'k' }, old) === null && fastFire(on, { which: 'new' }) === null
     && fastFire(on, old).url === fireUrlOf(ASSISTANT_FAST_TRIGGER) && fastFire(on, old).which === 'fast');
+}
+console.log('\n9. the hazard answer does not overwrite a line added meanwhile (24/12/2026)');
+for (const [src, table, col] of [['trustee_hazard', 'trustee_reports', 'mgr_note'], ['near_miss', 'near_miss', 'notes']]) {
+  for (const before of ['old line', null]) {
+    for (const added of [false, true]) {
+      // a one-row table that honours the filter on the note column, as PostgREST does
+      let val = before;
+      const patches = [];
+      globalThis.fetch = async (u, init) => {
+        const url = new URL(String(u)), method = (init && init.method) || 'GET';
+        const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (method === 'GET') { const row = { id: 'r9', [col]: val }; if (added) val = (val ? val + ' | ' : '') + 'added meanwhile'; return json([row]); }
+        const f = url.searchParams.get(col);
+        patches.push(url.pathname + url.search);
+        if (f !== null && f !== (val === null ? 'is.null' : 'eq.' + val)) return json([]);
+        val = JSON.parse(init.body)[col];
+        return json([{ id: 'r9', [col]: val }]);
+      };
+      const ans = await fastHazard({ SUPABASE_SERVICE_ROLE_KEY: 'srv' }, { src, id: 'r9', choice: 2 });
+      const name = table + '.' + col + (before ? '' : ' (empty)') + ': ';
+      if (added) check(name + 'a line added between read and write stays; no confirmation, the assistant answers', ans === null && val === (before ? before + ' | ' : '') + 'added meanwhile' && patches.length === 1, { ans, val, patches });
+      else check(name + 'unchanged row: the choice is appended and confirmed', ans === fastHazardText(2, true) && String(val).startsWith(before ? before + ' | ' : HAZARD_OPTIONS[1]) && String(val).includes(HAZARD_OPTIONS[1]), { ans, val, patches });
+    }
+  }
 }
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -92,7 +92,7 @@ async function note(env, value) {
 // recentLine moved to _wa.js (23/10/2026) so routine-db (office_ask) uses it too; re-exported for the tests.
 export { recentLine, RECENT_H, RECENT_N, RECENT_MAX } from '../_wa.js';
 import { domainLine } from '../_domains.js';
-import { stateCas } from '../_cas.js';
+import { stateCas, asRead } from '../_cas.js';
 import { meetBrief, meetWaText } from '../_meet.js';
 import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, fastCtrChannel, CTR_CH_CHOICES, CTR_TEST_CHOICE, ctrCondRefOf, fastCtrCond, CTR_COND_ASK_KEY, ctrAsk, ctrEntries } from '../_ctrok.js';
 // at = when the server logged the message, to the millisecond (atMs), not Meta's timestamp: 29/10/2026 13:09, three
@@ -921,7 +921,7 @@ export async function fastWorksCond(env, r) {
   try { res = await worksCondApprove(env, st, Date.now()); } catch (e) { res = { err: 'error', why: String((e && e.message) || e).slice(0, 120) }; }
   return worksCondDoneText(res);
 }
-async function fastHazard(env, r) {
+export async function fastHazard(env, r) {
   const t = HAZARD_NOTE_TABLE[r.src];
   const rows = await sbJson(env, t[0] + '?select=id,' + t[1] + '&id=eq.' + encodeURIComponent(r.id));
   if (!Array.isArray(rows) || rows.length !== 1) return null;
@@ -929,7 +929,8 @@ async function fastHazard(env, r) {
   const c = hazardChoiceNote(rows[0][t[1]], r.choice, today);
   if (c.error) return null;
   if (c.changed) {
-    const after = await sbJson(env, t[0] + '?id=eq.' + encodeURIComponent(r.id), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ [t[1]]: c.note }) });
+    // only while the note is as read, as routine-db hazard_choice (24/12/2026): 0 rows = a line was added meanwhile, the assistant answers
+    const after = await sbJson(env, t[0] + '?id=eq.' + encodeURIComponent(r.id) + asRead(rows[0], [t[1]]), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ [t[1]]: c.note }) });
     if (!Array.isArray(after) || after.length !== 1) return null;
   }
   return fastHazardText(r.choice, c.changed);
