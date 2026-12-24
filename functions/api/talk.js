@@ -1723,13 +1723,16 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   // before the PDF: a slow signer's job (5 signers) used to pass it, convert, and then trash the faster signer's form
   // (6 signers, same file name), and the deferred mail attached the 5. A failed read files as before.
   const gate = async () => { const again = await readsOf(env, id); return !!(again && again.length > reads.length); };
-  const out = await fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name), { defer, gate });
+  // 24/12/2026: the waiting note could not be written, so nobody would mail the form. false = mail it now, with the file at
+  // hand. An annual / quality training has no mail before its close (Michael, 24/12/2026): there it stays an alert.
+  const queue = async (o) => {
+    try { if (await f0801Queue(env, t, o)) o.queueHeld = true; return true; } catch (e) { o.queueErr = String((e && e.message) || e).substring(0, 120); return f0801MailAtClose(t); }
+  };
+  const out = await fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name), { defer, gate, queue });
   if (out.skipped) return { error: 'newer signature', skipped: true };
-  if (defer && out.name) {
-    try { if (await f0801Queue(env, t, out)) out.queueHeld = true; } catch (e) { out.queueErr = String((e && e.message) || e).substring(0, 120); }
-  }
   // told up to the last signer in THIS form, not up to now: one who signed while it was mailed is still told (review 24/12/2026)
-  if (!defer) await f0801SettleSafe(env, t, reads.length, nowMs, out, reads[reads.length - 1].read_at);
+  // and after a mail in place of the note: a write that was saved though its answer was lost must not mail again
+  if (!defer || out.mailed) await f0801SettleSafe(env, t, reads.length, nowMs, out, reads[reads.length - 1].read_at);
   return out;
 }
 // One mail per training, not one per signer (02/12/2026, Michael on WhatsApp after the forklift training: two workers
@@ -1929,7 +1932,7 @@ export function digital0801AlertText(talk, res) {
   else if (res.error) bad.push(F0801_ALERT_SAY[res.error] || waOneLine(keyboardText(String(res.error)), 120));
   else {
     if (!res.url) bad.push('\u05d4\u05d8\u05d5\u05e4\u05e1 \u05dc\u05d0 \u05ea\u05d5\u05d9\u05e7 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4');
-    if (res.queueErr) bad.push('\u05e4\u05ea\u05e7 \u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05ea\u05d5\u05e8 \u05dc\u05d0 \u05e0\u05db\u05ea\u05d1, \u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05d9\u05e9\u05dc\u05d7');
+    if (res.queueErr && res.deferred) bad.push(f0801MailAtClose(talk) ? '\u05d4\u05d8\u05d5\u05e4\u05e1 \u05ea\u05d5\u05d9\u05e7, \u05d0\u05d1\u05dc \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05e2\u05dc \u05de\u05d9 \u05e9\u05d7\u05ea\u05dd \u05dc\u05d0 \u05ea\u05d9\u05e9\u05dc\u05d7' : '\u05e4\u05ea\u05e7 \u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05ea\u05d5\u05e8 \u05dc\u05d0 \u05e0\u05db\u05ea\u05d1, \u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05d9\u05e9\u05dc\u05d7');
     if (!res.mailed && !res.deferred) bad.push('\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05d9\u05e6\u05d0' + (res.mailErr ? ' (' + ((/^outlook \d+/.exec(String(res.mailErr)) || ['error'])[0]) + ')' : ''));
   }
   if (!bad.length) return null;
@@ -1985,7 +1988,8 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names, opts) {
   // The name OneDrive gave (a 'rename' after a failed move to the to-delete folder): the deferred mail downloads this one.
   if (filed.name) out.name = filed.name;
   // A digital training's signature: the mail waits for the five-minute watch (fileDigital0801, one mail per training).
-  if (opts && opts.defer) { out.deferred = true; return out; }
+  // queue writes the waiting note; it returns false when the note was not written and the mail goes now.
+  if (opts && opts.defer && (!opts.queue || await opts.queue(out))) { out.deferred = true; return out; }
   await mail0801(od, talk, out, bytes, type, name);
   return out;
 }
