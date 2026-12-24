@@ -1,7 +1,7 @@
 // Wake the assistant on a mail from someone Michael waits for (21/12/2026, dev-20261221172820-9z0u).
 // A new file from flow 1 in the mail inbox folder + something waiting for another = one wake now; quiet at night and on the
 // weekend; one wake per 20 minutes; the first run only marks; Michael's own sent files never wake.
-import { mwNew, mwMark, mwHold, mwWaiting, mwText, mailWakeStep, MAIL_WAKE_HEAD, MAIL_WAKE_KEY, MW_KEEP, MW_DAY_MAX } from './_build/_mailwake.mjs';
+import { mwNew, mwMark, mwHold, mwWaiting, mwText, mwErrClear, mailWakeStep, MAIL_WAKE_HEAD, MAIL_WAKE_ERR_KEY, MAIL_WAKE_KEY, MW_KEEP, MW_DAY_MAX } from './_build/_mailwake.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -49,21 +49,28 @@ check('the waiting list is in the text', /cabc123456/.test(t) && /o1/.test(t) &&
 console.log('\n4. the step (fake Graph, state and fire)');
 const realFetch = globalThis.fetch;
 const env = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k' };
-async function run(state, files, nowMs, failFire) {
+async function run(state, files, nowMs, failFire, x) {
+  x = x || {}; const urls = [];
   const store = Object.assign({}, state); let fires = []; const logs = [];
   globalThis.fetch = async (url, o) => {
     url = String(url); o = o || {};
     const J = (v, st) => ({ ok: (st || 200) < 300, status: st || 200, json: async () => v });
-    if (url.includes('graph.microsoft.com')) return J({ value: files });
+    if (url.includes('graph.microsoft.com')) { urls.push(url); return x.listStatus ? { ok: false, status: x.listStatus, text: async () => 'bad list' } : J({ value: files }); }
     if (url.includes('notifications_log')) { logs.push(JSON.parse(o.body)); return J([]); }
     if (url.includes('server_state?select=key,value&key=in.')) return J(Object.keys(store).map((k) => ({ key: k, value: store[k] })));
-    if (url.includes('server_state?select=value,updated_at')) return J(store[MAIL_WAKE_KEY] !== undefined ? [{ value: store[MAIL_WAKE_KEY], updated_at: '2026-12-21T00:00:00Z' }] : []);
-    if (url.includes('server_state')) { const b = JSON.parse(o.body); store[MAIL_WAKE_KEY] = Array.isArray(b) ? b[0].value : b.value; return J([{ ok: 1 }]); }
+    // one row per key, as in the real table (the error key and the mark key are two rows)
+    const key = decodeURIComponent((/[?&]key=eq\.([^&]+)/.exec(url) || [])[1] || '');
+    if (url.includes('server_state?select=value,updated_at')) { urls.push('read ' + key); return J(store[key] !== undefined ? [{ value: store[key], updated_at: '2026-12-21T00:00:00Z' }] : []); }
+    if (url.includes('server_state')) {
+      const b = JSON.parse(o.body), k = Array.isArray(b) ? b[0].key : key, v = Array.isArray(b) ? b[0].value : b.value;
+      if (x.failWrite && x.failWrite(k, fires.length)) return J({}, 500);
+      store[k] = v; return J([{ ok: 1 }]);
+    }
     return J({}, 404);
   };
   try {
     const r = await mailWakeStep(env, nowMs || NOW, { token: async () => 'T', fireNow: async () => ({ url: 'u', token: 't' }), fire: async (af, text) => { fires.push(text); if (failFire) return { ok: false, status: 500 }; return { ok: true, status: 200, json: async () => ({}) }; } });
-    return { r, store, fires, logs };
+    return { r, store, fires, logs, urls };
   } finally { globalThis.fetch = realFetch; }
 }
 const wait = { ctr_links: JSON.stringify(ctr), open_items: JSON.stringify(open) };
@@ -80,6 +87,24 @@ s = await run(Object.assign({ [MAIL_WAKE_KEY]: seen }, wait), [f('old.pdf', 6e5)
 check('no new file: nothing at all', s.r === null && s.fires.length === 0);
 s = await run(Object.assign({ [MAIL_WAKE_KEY]: seen }, wait), [f('2026-12-21 0950 - fail.pdf', 6e5)], undefined, true);
 check('the fire failed: the file is NOT left marked (retry later), error logged', s.fires.length === 1 && !JSON.parse(s.store[MAIL_WAKE_KEY]).seen.includes('2026-12-21 0950 - fail.pdf') && s.logs[0][0].channel === 'routine_error', s.r);
+
+console.log('\n4b. the error key (24/12/2026: written on a failure, never cleared)');
+const errOf = (q) => JSON.parse(q.store[MAIL_WAKE_ERR_KEY] || 'null');
+const oldErr = JSON.stringify({ at: '2026-12-21T08:00:00.000Z', err: 'list 400 old' });
+s = await run({ [MAIL_WAKE_KEY]: seen }, [], undefined, false, { listStatus: 503 });
+check('a failed list leaves its status in the error key', /^list 503/.test(s.r.error) && /^list 503/.test(errOf(s).err), s.store);
+s = await run({ [MAIL_WAKE_KEY]: seen, [MAIL_WAKE_ERR_KEY]: oldErr }, [f('old.pdf', 6e5)]);
+check('a good run with no new file clears it, the old one kept as last', errOf(s).err === null && errOf(s).last.err === 'list 400 old' && errOf(s).at === new Date(NOW).toISOString(), s.store);
+s = await run(Object.assign({ [MAIL_WAKE_KEY]: seen, [MAIL_WAKE_ERR_KEY]: oldErr }, wait), [f('2026-12-21 0950 - b.pdf', 6e5)]);
+check('a good run that wakes clears it too, and the mark key is not touched by it', s.r.woke === true && errOf(s).err === null && JSON.parse(s.store[MAIL_WAKE_KEY]).n === 1, s.store);
+s = await run({ [MAIL_WAKE_KEY]: seen, [MAIL_WAKE_ERR_KEY]: oldErr }, [], undefined, false, { listStatus: 503 });
+check('a second failure replaces the error, it does not clear it', /^list 503/.test(errOf(s).err), s.store);
+s = await run({ [MAIL_WAKE_KEY]: seen, [MAIL_WAKE_ERR_KEY]: mwErrClear(oldErr, NOW) }, [f('old.pdf', 6e5)]);
+check('already clear, or no key: no request on the error key', !s.urls.includes('read ' + MAIL_WAKE_ERR_KEY) && mwErrClear(undefined, NOW) === null, s.urls);
+check('an error newer than this run is not cleared', mwErrClear(JSON.stringify({ at: new Date(NOW + 1000).toISOString(), err: 'x' }), NOW) === null);
+check('the list asks for the newest files first (#3701)', /\$orderby=lastModifiedDateTime desc/.test(decodeURIComponent(s.urls[0])), s.urls);
+s = await run(Object.assign({ [MAIL_WAKE_KEY]: seen, [MAIL_WAKE_ERR_KEY]: oldErr }, wait), [f('2026-12-21 0950 - c.pdf', 6e5)], undefined, true, { failWrite: (k, fired) => k === MAIL_WAKE_KEY && fired > 0 });
+check('the fire failed and the unmark failed: in the log row and in the result, the error key is not cleared', s.logs[0][0].payload.unmark_error === 'unmark 500' && s.r.error === 'unmark 500' && errOf(s).err === 'list 400 old', [s.r, s.logs]);
 
 console.log('\n5. wiring');
 const morning = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');
