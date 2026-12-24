@@ -276,10 +276,10 @@ export function subBudget(limit) {
   return { limit: limit || SUB_LIMIT, used: 0, spend(n) { this.used += n; return this; }, left() { return this.limit - this.used; } };
 }
 // After the reads, a whole write needs at most: state read 1, token 4 (read,
-// refresh, save x2), the item 4 (with the new year's copy), download 1, pulled
+// refresh, save x2), the item 5 (with the new year's copy), download 2 (its redirect), pulled
 // state 1, not-taken list 1, kept copy 1, photo links 2 (one per bucket),
 // upload 1, state 1, error record 1.
-export const FILE_MIN = 18;
+export const FILE_MIN = 20;
 // What is still to come once the edits are written (from 'pulled state' on).
 const AFTER_PULL = 8;
 // What is still to come once the thumbnails are fetched: upload, state, error record.
