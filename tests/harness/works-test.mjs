@@ -164,6 +164,10 @@ console.log('\n3. the keywords');
 check('welding / lift platform / tank / roof / crane / panel / isolation / solvent each name their kind', kindsIn('ריתוך צנרת').join() === 'hot' && kindsIn('עם במת הרמה').join() === 'hgt' && kindsIn('ניקוי מיכל').join() === 'cnf'
   && kindsIn('תיקון על הגג').join() === 'rof' && kindsIn('הרמה עם מנוף').join() === 'lft' && kindsIn('תיקון לוח').join() === 'elc' && kindsIn('נעילת מגוף').join() === 'eng' && kindsIn('ניקוי עם ממס').join() === 'chm');
 check('pairs that must not match: "avur" (for) is not a pit, "mitachat" is not electrical, plain painting is nothing', kindsIn('עבור המחלקה').length === 0 && kindsIn('צביעת קיר מתחת לחלון').length === 0 && kindsIn('החלפת נורה במשרד').length === 0);
+check('hot and ammonia lines are isolation work (24/12/2026)', ['החלפת אטם קיטור', 'פירוק ברז בקו שמן חם', 'תיקון נזילה בצנרת שמן תרמי', 'החלפת משאבת אמוניה', 'ניקוז קו שמן והחלפת משאבה', 'פתיחת מגוף בקו השמן', 'החלפת אטמים במשאבת שמן', 'טיפול בחדר הדוודים', 'תיקון קו מים חמים'].every((t) => kindsIn(t).join() === 'eng'));
+check('and what is not one of them stays quiet: a sink tap, a metal shelf, a fridge gasket, washing with hot water, a man named David', ['החלפת ברז בכיור', 'התקנת מדף ברזל', 'החלפת אטם בדלת מקרר', 'שטיפה במים חמים', 'לתאם עם דוד', 'לתאם עם דודי', 'החלפת שמן למלגזה', 'צביעת צנרת'].every((t) => kindsIn(t).length === 0));
+check('steam welding names both kinds', kindsIn('ריתוך צינור קיטור').join() === 'hot,eng');
+check('isolation without the zero-energy tick: a yellow note, not a block', (() => { const l = { pts: 'מגוף 3', lby: 'נחום' }; const a = assess({ chk: { eng: { items: [0] }, loto: { ...l, items: [] } }, files: 0 }, ['eng']), b = assess({ chk: { eng: { items: [0] }, loto: { ...l, items: [0] } }, files: 0 }, ['eng']); return a.gate.length === 0 && a.notes.length === 1 && /אפס אנרגיה/.test(a.notes[0]) && b.notes.length === 0; })());
 check('prefix letters: "u-ve-ritukh", "la-gag"', kindsIn('ובריתוך').join() === 'hot' && kindsIn('עלייה לגג').join() === 'rof');
 
 console.log('\n4. the contractor check');
@@ -208,7 +212,8 @@ check('the ticked measures are kept per kind, with the fire watch', a.safety.inc
 const pa = parseSafety(a.safety);
 check('...and read back the same (the page that opens again)', JSON.stringify(pa.chk.hgt.items) === '[0,1,4]' && JSON.stringify(pa.chk.hot.items) === '[0,1,2]' && pa.chk.hot.fw === 'משה', pa);
 check('the Friday\'s representative and phone are on every work (no first-aider, Michael 05/11/2026)', pa.chk.week && pa.chk.week.rep === 'יוסי לוי' && pa.chk.week.rph === '050-7654321' && !pa.chk.week.aid && !parseSafety(b.safety).chk.week.aid);
-check('a valid contractor, fire watch given: nothing red, nothing missing for approval', !a.safety.includes(CHECK_MARK) && !a.safety.includes(GATE_MARK), a.safety);
+// 24/12/2026: W1 replaces a steam trap and nobody ticked isolation: that is the one red flag, and it does not block.
+check('a valid contractor, fire watch given: the one red flag is the steam trap with no isolation, nothing missing for approval', a.safety.split(CHECK_MARK).length === 2 && a.safety.includes(CHECK_MARK.trim() + ' בתיאור יש ניתוק אנרגיה, ולא סומן') && !a.safety.includes(GATE_MARK), a.safety);
 check('a height work with no attachment: a yellow note, not a block', a.safety.includes(NOTE_LINE + 'לא צורפו אישורים'), a.safety);
 check('expired contractor and a kind with no measure: red flags', b.safety.includes(CHECK_MARK) && b.safety.includes('פג ב-01/10/2026') && b.safety.includes('חלל מוקף: לא סומן אף אמצעי'), b.safety);
 check('confined space without a gas test: missing for approval, naming what', b.safety.includes(GATE_MARK + 'חלל מוקף: חסרה בדיקת גזים מלאה (חמצן O2 (%)'), b.safety);
