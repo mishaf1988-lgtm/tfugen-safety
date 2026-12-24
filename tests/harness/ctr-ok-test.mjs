@@ -4,9 +4,9 @@
 // No asks for the reason, then makes a draft to the contractor with a fresh link, and the page keeps what was typed.
 // The morning update asks again what is still waiting and makes a new link 30 days before a permanent year ends.
 // Mocked network, nothing leaves.
-import { ctrExtendMail, ctrRefOf, ctrEnd, ctrAskText, normName, matchCtr, ctrNewRow, ctrUpdate, renewDue, ctrDraftBody, fastCtrOk, fastCtrMatch, fastCtrReason, fastCtrChannel, CTR_CH_CHOICES, ctrIsTest, CTR_TEST_CHOICE, ctrAsk, ctrMorning, nagDue, endedDue, ctrTestName, ctrWorkerBody, ctrExtend, ctrExtendCheck, ctrDocBad, ctrDocBadCheck, ctrWorksDrop, ctrWorksDropCheck, ctrDocOk, ctrDocOkCheck, HHMM_RE,
+import { ctrExtendMail, ctrRefOf, ctrEnd, ctrAskText, normName, matchCtr, ctrNewRow, ctrUpdate, renewDue, ctrDraftBody, fastCtrOk, fastCtrMatch, fastCtrReason, fastCtrReasonAsk, fastCtrReasonSure, CTR_RSN_CHOICES, fastCtrChannel, CTR_CH_CHOICES, ctrIsTest, CTR_TEST_CHOICE, ctrAsk, ctrMorning, nagDue, endedDue, ctrTestName, ctrWorkerBody, ctrExtend, ctrExtendCheck, ctrDocBad, ctrDocBadCheck, ctrWorksDrop, ctrWorksDropCheck, ctrDocOk, ctrDocOkCheck, HHMM_RE,
   CTR_S_OK, CTR_S_REJ, CTR_RENEW_KEY, CTR_TRAINED, idWarnLine, ctrRegister } from './_build/_ctrok.mjs';
-import { fastRoute, aboutLine } from './_build/wa-hook.mjs';
+import { fastRoute, aboutLine, runFast } from './_build/wa-hook.mjs';
 import { onRequest as ctrReqRoute, CTR_WA_KEY } from './_build/ctr-req.mjs';
 import { onRequest as routineDb } from './_build/routine-db.mjs';
 import { formHtml, readCtrToken, ctrDeps, workerLink } from './_build/ctr-link.mjs';
@@ -97,7 +97,7 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   check('a tap on בצע', JSON.stringify(fastRoute({ text: '1. בצע', choice: 1 }, about, null)) === JSON.stringify({ kind: 'ctr_ok', id: 'cabc1234', yes: true }));
   check('a tap on לא', fastRoute({ text: '2. לא', choice: 2 }, about, null).yes === false);
   check('a bare "בצע" that only follows the question is not an approval', (() => { const r = fastRoute({ text: 'בצע' }, '', { ref: 'ctra:cabc1234', text: 'קבלן שלח' }); return !r || r.kind !== 'ctr_ok'; })());
-  check('the reason after the reason question', JSON.stringify(fastRoute({ text: 'חסר רישיון חשמלאי לעובד השני' }, '', { ref: 'ctrr:cabc1234', text: 'מה לא תקין' })) === JSON.stringify({ kind: 'ctr_reason', id: 'cabc1234', text: 'חסר רישיון חשמלאי לעובד השני' }));
+  check('the reason in reply to the reason question', JSON.stringify(fastRoute({ text: 'חסר רישיון חשמלאי לעובד השני' }, 'assistant | y | ref ctrr:cabc1234 | t', null)) === JSON.stringify({ kind: 'ctr_reason', id: 'cabc1234', text: 'חסר רישיון חשמלאי לעובד השני' }));
   check('a question after the reason question goes to the assistant', (() => { const r = fastRoute({ text: 'מה דחוף היום?' }, '', { ref: 'ctrr:cabc1234' }); return !r || r.kind !== 'ctr_reason'; })());
   check('a reply to another message is not a reason', (() => { const r = fastRoute({ text: 'מה דחוף היום' }, 'assistant | y | ref del:abcdefgh | t', { ref: 'ctrr:cabc1234' }); return !r || r.kind !== 'ctr_reason'; })());
   const aboutM = aboutLine({ event_type: 'assistant', payload: { title: 'x', ref: 'ctrm:cabc1234' }, ts: 't' });
@@ -166,6 +166,40 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   reset(); put([filled({ kind: 'temp', ds: today, de: addD(today, 5) })]);
   await fastCtrOk(ENV, { id: 'cabc1234', yes: true }, NOW);
   check('temp: until the job ends, marked temporary', db.ctr[0].e === addD(today, 5) && /^זמני/.test(db.ctr[0].ty), db.ctr[0]);
+
+  console.log('\n4c. a text that is not a reply to "what is wrong?" is a reason only after his tap (24/12/2026)');
+  {
+    const P = { ref: 'ctrr:cabc1234', text: 'מה לא תקין אצל אלקטרו?' }, k = (m, ab, pr) => (fastRoute(m, ab || '', pr === undefined ? P : pr) || {}).kind;
+    check('typed after the question, no reply: shown first', ['תזכיר לי מחר', 'תודה', 'חסר רישיון חשמלאי'].every((t) => k({ text: t }) === 'ctr_reason_ask'));
+    check('a reply to the question, and "only a test": as before, at once', k({ text: 'חסר ביטוח' }, 'assistant | y | ref ctrr:cabc1234 | t') === 'ctr_reason' && k({ text: 'זה רק ניסיון' }) === 'ctr_reason');
+    check('a question, a forwarded message, a file after it: to the assistant', k({ text: 'מה דחוף היום?' }) !== 'ctr_reason_ask' && !/^ctr_reason/.test(k({ text: 'הועבר מהקבלן', forwarded: true }) || '') && !/^ctr_reason/.test(k({ text: 'צילום מהשטח', media: { id: '1' } }) || ''));
+    const waiting = () => { reset(); put([filled({ status: CTR_S_REJ, rej_at: new Date(NOW).toISOString() })]); };
+    waiting();
+    const a = await fastCtrReasonAsk(ENV, { id: 'cabc1234', text: 'חסר רישיון חשמלאי' }, NOW), e1 = ent('cabc1234'), id = a.ref.slice(5);
+    check('the question shows his words and two buttons; nothing recorded yet', a.text.indexOf('[' + id + ']') === 0 && a.text.indexOf('"חסר רישיון חשמלאי"') > 0 && JSON.stringify(a.choices) === JSON.stringify(CTR_RSN_CHOICES) && e1.status === CTR_S_REJ && !e1.rej && !BAD.test(a.text), { a, e1 });
+    const ab = 'assistant | y | ref ' + a.ref + ' | t', CP = { ref: a.ref, text: a.text };
+    const y = fastRoute({ text: '1. זו הסיבה', choice: 1 }, ab, null), n = fastRoute({ text: '2. לא', choice: 2 }, ab, null);
+    check('the taps are routed, and the typed words right after it', y.kind === 'ctr_reason_sure' && y.id === id && y.yes === true && n.yes === false && ['זו הסיבה', 'כן'].every((t) => fastRoute({ text: t }, '', CP).yes === true) && fastRoute({ text: 'לא' }, '', CP).yes === false);
+    check('another sentence after it, or a tap on another message: not an answer to it', k({ text: 'תזכיר לי מחר' }, '', CP) !== 'ctr_reason_sure' && k({ text: '1. זו הסיבה', choice: 1, tapped: '[czzzzzzzz] לרשום את זה' }, '', CP) !== 'ctr_reason_sure' && k({ text: '1. זו הסיבה', choice: 1, tapped: a.text.slice(0, 200) }, '', CP) === 'ctr_reason_sure');
+    check('"only a test" forwarded, or as a caption of a file: does not close the request (security review 24/12/2026)', [{ forwarded: true }, { media: { id: '1' } }].every((x) => !/^ctr_reason/.test(k(Object.assign({ text: 'זה רק ניסיון' }, x)) || '')));
+    check('"yes" in reply to a message that was not found: not an approval of the reason', ['כן', 'זו הסיבה'].every((t) => k({ text: t, context: 'wamid.OLD' }, '', CP) !== 'ctr_reason_sure') && k({ text: 'כן', context: 'wamid.Q' }, ab, null) === 'ctr_reason_sure');
+    const D = { draft: async () => ({ ok: true }) }, b = await fastCtrReasonAsk(ENV, { id: 'cabc1234', text: 'חסר ביטוח' }, NOW);
+    check('a tap on the older question records nothing', /כבר לא נמצאת/.test((await fastCtrReasonSure(ENV, y, NOW, D)).text) && !ent('cabc1234').rej);
+    r = await fastCtrReasonSure(ENV, { id: b.ref.slice(5), yes: true }, NOW, D);
+    check('"this is the reason": recorded, and goes on to mail / WhatsApp; a second tap finds nothing', r.ref === 'ctrw:cabc1234' && ent('cabc1234').rej === 'חסר ביטוח' && ent('cabc1234').rej_ask === null && /כבר לא נמצאת/.test((await fastCtrReasonSure(ENV, { id: b.ref.slice(5), yes: true }, NOW, D)).text), { r, e: ent('cabc1234') });
+    // the whole way through the fast lane
+    waiting();
+    const W2 = Object.assign({}, WA, { OWNER_WA: '972500000000' }), m1 = { id: 'w1', text: 'תזכיר לי מחר' }, s1 = {};
+    const ran = await runFast(W2, '972500000000', m1, fastRoute(m1, '', P), s1), last = db.logs.filter((l) => l.event_type === 'assistant').pop();
+    check('runFast: the question goes out with buttons, logged with the ref a tap needs', ran === true && db.meta.length === 1 && db.meta[0].type === 'interactive' && /^ctrq:c[a-z0-9]{8}$/.test(last.payload.ref), { ran, s1, meta: db.meta, last });
+    const m2 = { id: 'w2', text: '2. לא', choice: 2 }, s2 = {}, went = await runFast(W2, '972500000000', m2, fastRoute(m2, aboutLine(Object.assign({ ts: 't' }, last)), null), s2);
+    check('runFast: "no" = his own words go on to the assistant, nothing sent and nothing recorded', went === false && m2.text === 'תזכיר לי מחר' && !m2.choice && db.meta.length === 1 && ent('cabc1234').status === CTR_S_REJ && !ent('cabc1234').rej && ent('cabc1234').rej_ask === null, { went, m2, s2 });
+    put([filled({ status: 'sent' })]);
+    const m3 = { id: 'w3', text: 'תודה' };
+    check('nothing waits for a reason any more: his message goes to the assistant, no question', await runFast(W2, '972500000000', m3, fastRoute(m3, '', P), {}) === false && m3.text === 'תודה' && db.meta.length === 1);
+    const rw = await (await routineDb({ env: ENV, request: new Request('https://x.test/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-123', 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'wa_me', agent: 'wa', text: 'לרשום?', ref: 'ctrq:cabc12345' }) }) })).json();
+    check('an agent cannot send that question itself', rw.ok === false && /reserved/.test(rw.error), rw);
+  }
 
   console.log('\n5. no, the reason, the draft, the page');
   reset(); put([filled()]);
