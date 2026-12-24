@@ -2372,6 +2372,8 @@ const callIn = async (body) => {
       const now = Date.now(), made = (ms) => [draftMadeLine(T, new Date(now - ms).toISOString(), 'a.txt')];
       const tw = (ms, o, gone) => draftTwin(Object.assign({}, T, o), made(ms), [], now, gone, 'b.txt');
       check('draftTwin: 124 s and a reply in the thread are caught; 10 minutes, another topic or a trashed draft are not', !!tw(124000) && !!tw(124000, { reply_to: 'X', subject: 'RE: forklift course price' }) && !tw(600000) && !tw(DRAFT_TWIN_MS) && !tw(60000, { subject: 'gas certificate' }) && !tw(60000, {}, new Set(['a.txt'])));
+      const tf = draftTwin(T, made(60000), [{ to: T.to, subject: T.subject, body: 'newer, removed', file: 'c.txt' }, { to: T.to, subject: T.subject, body: 'the one', file: 'a.txt' }], now, null, 'b.txt');
+      check('draftTwin shows the text of the draft it found, by its request file', tf && tf.text === 'the one', tf);
       [DRAFTS_MADE_KEY, DRAFTS_TEXT_KEY, DRAFTS_TRASHED_KEY].forEach((k, i) => { if (keep[i] === undefined) delete state[k]; else state[k] = keep[i]; });
       puts = [];
     }

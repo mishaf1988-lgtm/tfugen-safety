@@ -2986,7 +2986,8 @@ export function draftTwin(req, made, texts, nowMs, gone, self) {
     return age >= 0 && age < DRAFT_TWIN_MS && sameTopic(x.subject, req.subject);
   });
   if (!m) return null;
-  const t = draftsArr(texts).find((x) => x && x.to === to && x.subject === m.subject);
+  // by the request file (security review 24/12/2026: by recipients and subject it could show another draft's text)
+  const t = draftsArr(texts).find((x) => x && (m.file && x.file ? x.file === m.file : x.to === to && x.subject === m.subject));
   return { hm: new Date(Date.parse(m.at)).toLocaleTimeString('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' }), subject: m.subject, text: String((t && t.body) || '').slice(0, 600) };
 }
 // req = the new draft request; made = drafts_made (newest first); gone = request files already moved (drafts_trashed .made);
@@ -7634,7 +7635,7 @@ async function routineDbHandle(context) {
       } catch (e) { /* the draft request is written; only its later deletion needs this line */ }
       try { await draftIds(at, []); } catch (e) { /* only marks when flow 3 started reporting ids */ }
       try {
-        const tl = draftTextLine(body, new Date().toISOString());
+        const tl = Object.assign(draftTextLine(body, new Date().toISOString()), { file: name });
         await stateCas(url, h, DRAFTS_TEXT_KEY, (raw) => ({ value: JSON.stringify([tl].concat(draftsArr(raw)).slice(0, DRAFTS_TEXT_MAX)) }), () => tmo(SB_MS));
       } catch (e) { /* only the quality checker reads this */ }
       let vs = null;
