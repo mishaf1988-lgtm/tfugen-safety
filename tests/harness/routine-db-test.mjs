@@ -2103,6 +2103,20 @@ const callIn = async (body) => {
       check('pure: calLogAdd puts the new line on top, keeps CAL_MOVED_MAX, and a broken row starts a new list', JSON.parse(calLogAdd('[{"a":1}]', { a: 2 }))[0].a === 2 && JSON.parse(calLogAdd(JSON.stringify(Array.from({ length: 40 }, (_, i) => ({ i }))), { a: 0 })).length === 30 && calLogAdd('{bad', { a: 1 }) === '[{"a":1}]' && calLogAdd('{"x":1}', { a: 1 }) === '[{"a":1}]');
       state[CAL_MOVED_KEY] = cmBefore; stateVer[CAL_MOVED_KEY] = cmVer; if (cmBefore === undefined) { delete state[CAL_MOVED_KEY]; delete stateVer[CAL_MOVED_KEY]; }
     }
+    // 24/12/2026 (refutation of #3780): the same move of the same question is one file, never written over
+    { const g0 = graph, files = {}, cm0 = state[CAL_MOVED_KEY];
+      graph = async (url, opt = {}) => {
+        if (opt.method !== 'PUT') return new Response('{}', { status: 400 });
+        const nm = decodeURIComponent(url).split('/').slice(-2).join('/');
+        if (files[nm]) return new Response(JSON.stringify({ error: { code: 'nameAlreadyExists', message: 'An item with the same name already exists under the parent' } }), { status: 409 });
+        files[nm] = opt.body; return new Response(JSON.stringify({ size: 10 }), { status: 201 });
+      };
+      const R = Object.assign({}, ok, { req: 'ab12cd34' }), a = await callIn(R), b = await callIn(R), c = await callIn(Object.assign({}, R, { req: 'zz99zz99' })), d2 = await callIn(Object.assign({}, R, { end: D + 'T16:00' }));
+      const n = Object.keys(files);
+      check('cal_move with req: a second write of the same move is the same file (ok, already), logged once; another question or another hour is another file', a.json.ok && !a.json.already && b.json.ok && b.json.already === true && b.json.file === a.json.file && c.json.ok && d2.json.ok && n.length === 3 && n.every((x) => /^mv-[a-z0-9]{8}-[0-9a-f]{16}\.txt:?/.test(x) && x.indexOf('conflictBehavior=fail') > 0) && String(state[CAL_MOVED_KEY]).split(a.json.file.split('/').pop()).length === 2, { a: a.json, b: b.json, n });
+      graph = async () => new Response(JSON.stringify({ error: { message: 'The resource is locked' } }), { status: 409 });
+      check('cal_move: a 409 that is not "exists" is a failure, and a bad req is refused', !(await callIn(R)).json.ok && (await callIn(Object.assign({}, ok, { req: '../x' }))).status === 400);
+      graph = g0; state[CAL_MOVED_KEY] = cm0; }
     puts = [];
     const bad = async (o) => (await callIn(Object.assign({}, ok, o))).status === 400;
     check('refused, nothing written: no "\u05d1\u05e6\u05e2", end before start, a past day, a bad time, a bad id, an extra field', await bad({ approved: 'ok' }) && await bad({ end: D + 'T07:00' }) && await bad({ start: '2020-01-01T08:00', end: '2020-01-01T09:00' }) && await bad({ start: D + ' 08:00' }) && await bad({ id: ID + '?x' }) && await bad({ attendees: 'a@b' }) && !puts.length);
@@ -2344,6 +2358,8 @@ const callIn = async (body) => {
         await bad({ moves: [mvA] }) && await bad({ moves: Array.from({ length: CAL_MOVE_MAX + 1 }, (_, n) => Object.assign({}, mvA, { id: ID.slice(0, -2) + String(n).padStart(2, '0') })) }) && await bad({ moves: [mvA, Object.assign({}, mvB, { id: ID })] })
         && await bad({ id: ID }) && await bad({ moves: [mvA, Object.assign({}, mvB, { to: 'a@b.c' })] }) && await bad({ moves: [mvA, Object.assign({}, mvB, { start: '2020-01-01T08:00', end: '2020-01-01T15:00' })] }) && await bad({ moves: [mvA, Object.assign({}, mvB, { approved: 'בצע' })] }));
       const rr = calMoveRuns({ agent: 'a-b', why: 'moved days', moves: [mvA, mvB] }, Date.now());
+      check('a move question opens with its code, so two questions differ in their first 150 characters (24/12/2026)', calMoveAskText(rr.checks[0], {}, 'ab12cd34').indexOf('[ab12cd34] ') === 0 && calMoveManyAskText(rr.checks, rr.runs, {}, 'ab12cd34').indexOf('[ab12cd34] ') === 0
+        && /calMoveAskText\(rs\.checks\[0\], body, k\) : calMoveManyAskText\(rs\.checks, rs\.runs, body, k\)/.test((await import('node:fs')).readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8')));
       const mt = calMoveManyAskText(rr.checks, rr.runs, { who: 'Shlomi' }), dmy = (x) => x.slice(8, 10) + '/' + x.slice(5, 7) + '/' + x.slice(0, 4);
       check('the many question: the count, a numbered line per move with the old and the new time in DD/MM/YYYY, and who gets an update', mt.indexOf(' 2 ') > 0 && mt.indexOf('\n1. x course: ') > 0 && mt.indexOf('\n2. x course 2: ') > 0 && mt.indexOf(dmy(D2) + ' 09:00') > 0 && mt.indexOf(dmy(D2) + ' 08:00-15:00') > 0 && mt.indexOf('Shlomi') > 0, mt);
       { const big = Array.from({ length: CAL_MOVE_MAX }, (_, n) => Object.assign({}, mvA, { id: ID.slice(0, -2) + String(n).padStart(2, '0'), subject: 'y'.repeat(80) }));
