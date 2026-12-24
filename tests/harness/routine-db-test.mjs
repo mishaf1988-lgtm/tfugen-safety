@@ -1827,7 +1827,7 @@ const callIn = async (body) => {
     x = await call({ ...base, name: 'old' });
     check('a folder with that name already there: nothing created, nothing changed, ok with created=false', x.json.ok && x.json.created === false && x.json.exists === true && !calls.some((c) => c.method === 'POST' && /\/children$/.test(c.url)), x.json);
     x = await call({ ...base, name: 'a.pdf' });
-    check('a FILE with that name: nothing created, exists=false so the caller sees it is not a folder', x.json.ok && x.json.created === false && x.json.exists === false, x.json);
+    check('a FILE with that name: nothing created, ok:false so the caller does not go on as if the folder is there (24/12/2026)', x.json.ok === false && x.json.created === false && x.json.exists === false && /not a folder/.test(x.json.error), x.json);
     reset();
     x = await call({ ...base, parent: '07_env/missing' });
     check('parent that does not exist: refused, nothing created', !x.json.ok && /parent 404/.test(x.json.error) && Object.keys(drive).length === 3, x.json);
