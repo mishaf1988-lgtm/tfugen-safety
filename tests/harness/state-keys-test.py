@@ -73,7 +73,7 @@ STATE_PRIVATE = [
     'trustee_log_at', 'trustee_log_diag', 'trustee_log_err', 'trustee_log_ok_at', 'trustee_log_sig', 'trustee_log_url',
     'trustee_photos', 'trustee_photos_url', 'notify_cap_day', 'notify_fail',
     # the maintenance desk link (maint-hook.js)
-    'maint_closed', 'maint_err', 'maint_from', 'maint_sent',
+    'maint_closed', 'maint_err', 'maint_from', 'maint_sent', 'maint_tell',
     # results of scheduled server jobs, shown in the app or in the weekly mail (the app reads them through its own endpoints)
     'skip_seen', 'sync_watch', 'mail_inbox_at', 'mail_inbox_done',
     'mail_inbox_since', 'registry_probe', 'vitre_sync', 'weekly_digest',
