@@ -153,6 +153,7 @@ console.log('\n5. client: note parsing, the call, the note afterwards (index.htm
     const ctx = {
       fetch: fetchImpl, toast: (m) => log.toasts.push(m), sbUpd: (t, r) => log.upd.push({ t, r: Object.assign({}, r) }), sdb: () => log.sdb++,
       SITE: clientSite(), rTrustees: () => {}, _sbToken: 'tok', _currentUser: user === undefined ? { username: 'michael' } : user, _VITRE_SMS_ON: true,
+      _ilToday: () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }),
       fd: (d) => { const p = String(d).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
     };
     const fn = new Function(...Object.keys(ctx), src + '\nreturn { apptOf: _truVitreApptOf, closedIn: _truVitreClosedIn, close: _truVitreClose };');
