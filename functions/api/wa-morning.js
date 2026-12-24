@@ -677,6 +677,9 @@ export async function watch(env, now, partIn) {
   // the deck on the meeting day, the deferred mail of a digital form 08.01; 3 = the monthly steps, works, the form check, staging
   const oc = await (inPart(part, 2) ? ocrAuto(env, now) : skip()).catch(() => null);
   const pc = await (inPart(part, 1) ? promiseCheck(env, now) : skip()).catch(() => null);
+  // 24/12/2026 (checked after lesson 395): on purpose both the reminder and its day-old check wait while reminders are paused
+  // (DECISIONS 21/12/2026: they come back when the pause ends). Nothing is lost: the promise is not marked, so the first tick
+  // after the pause checks it, and a promise with a check_at (every new one, 02/11/2026) is woken by promiseCheck above anyway.
   const pr = await (inPart(part, 1) && remindOn ? promiseRemind(env, now) : skip()).catch(() => null);
   const dv = await (inPart(part, 2) && remindOn ? devRemind(env, now) : skip()).catch(() => null);
   const dk = await (inPart(part, 2) ? deckWatch(env, now) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));

@@ -293,6 +293,19 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
       const sd = JSON.parse(state.promises)[0];
       check('default check: the assistant is woken once at 24 hours, and the day-old reminder does not wake it again', fires.length === 1 && sd.checks === 1 && !!sd.reminded_at, { fires: fires.length, sd });
     }
+    { // 24/12/2026 (after lesson 395): reminders paused = the day-old check waits too, on purpose, and nothing is lost
+      const D0 = Date.parse('2026-11-02T08:00:00.000Z'), DAY = 864e5;
+      const OLD = JSON.stringify([{ id: 'p-20261102080000-old1', at: new Date(D0).toISOString(), agent: 'x', text: 'an old promise with no check', status: 'open' }]);
+      const pause = JSON.stringify({ reminder: { mode: 'off', until: '2026-11-04', dow: null, words: 'x', at: 'x' } });
+      state = { promises: OLD, msg_prefs: pause }; fires.length = 0;
+      const wp = await run(E, new Date(D0 + 2 * DAY), { watch: true }); await run(E, new Date(D0 + 2 * DAY + 3e5), { watch: true });
+      check('reminders paused: a day-old promise is left as it is (no mark, no check, no wake)', fires.length === 0 && !wp.promises && state.promises === OLD, { wp, p: state.promises });
+      const wa = await run(E, new Date(D0 + 3 * DAY), { watch: true }); await run(E, new Date(D0 + 3 * DAY + 3e5), { watch: true });
+      check('the pause ended: the same promise goes to the assistant as a check, once', wa.promises && wa.promises.checks === 1 && fires.length === 1 && /p-20261102080000-old1/.test(fires[0].text), { wa, n: fires.length });
+      state = { promises: JSON.stringify(promiseAdd('[]', { agent: 'routine-wa-assistant', text: 'a new promise with its own check' }, new Date(D0).toISOString()).list), msg_prefs: pause }; fires.length = 0;
+      await run(E, new Date(D0 + DAY + 6e4), { watch: true });
+      check('reminders paused: a promise with its own check time (every new one) still wakes the assistant', fires.length === 1, fires.length);
+    }
     globalThis.fetch = f0; state = {}; logs = [];
   }
 
