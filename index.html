@@ -20631,7 +20631,7 @@ function _insScore(sc){
 function rIns(){
   var tb=g('tb-ins');if(!tb)return;
   if(!DB.ins.length){tb.innerHTML='<tr><td colspan="7" class="et" data-label="">\ud83d\udeb6<br>\u05d0\u05d9\u05df \u05e1\u05d9\u05d5\u05e8\u05d9\u05dd<br><button class="et-cta" onclick="openModal(\'m-ins\')">+ \u05e1\u05d9\u05d5\u05e8 \u05e8\u05d0\u05e9\u05d5\u05df</button></td></tr>';return;}
-  tb.innerHTML=DB.ins.map(function(i){return '<tr><td>'+_insDate(i.d)+'</td><td>'+esc(i.a?esc(i.a):'-')+'</td><td>'+esc(i.i?esc(i.i):'-')+'</td><td>'+_insScore(i.sc)+'</td><td>'+esc(String(i.fn||'').substring(0,30))+(String(i.fn||'').length>30?'...':'')+'</td><td>'+sb(i.s)+'</td><td><button class="btn btn-d btn-sm" data-vtbl="ins" data-vid="'+esc(i.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="ins" data-did="'+esc(i.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';}).join('');
+  tb.innerHTML=DB.ins.map(function(i){return '<tr><td>'+_insDate(i.d)+'</td><td>'+esc(i.a?esc(i.a):'-')+'</td><td>'+esc(i.i?esc(i.i):'-')+'</td><td>'+_insScore(i.sc)+'</td><td>'+esc(String(i.fn||'').replace(/^([^]{30})[^]+$/,'$1...'))+'</td><td>'+sb(i.s)+'</td><td><button class="btn btn-d btn-sm" data-vtbl="ins" data-vid="'+esc(i.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="ins" data-did="'+esc(i.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';}).join('');
 }
 function rDrl(){
   var tb=g('tb-drl');if(!tb)return;
