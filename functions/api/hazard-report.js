@@ -255,10 +255,11 @@ async function loadAll(env, token) {
   // A save in Excel the server has not taken yet (upgrade review 16, 29/09): the
   // sheets differ from the ones the server last wrote (hazard-file.js keeps
   // their digest). A report sent now would list what the manager just closed there.
-  const st = await stateGet(env, ['hazard_xlsm_sheets']).catch(() => ({}));
-  const ours = st.hazard_xlsm_sheets && st.hazard_xlsm_sheets.value;
+  // 24/12/2026: a failed read used to read as "in sync" and both mails went out. Now it is "not checked".
+  const st = await stateGet(env, ['hazard_xlsm_sheets'], true).catch(() => null);
+  const ours = st && st.hazard_xlsm_sheets && st.hazard_xlsm_sheets.value;
   const unsynced = !!ours && ours !== await sheetsDigest(book).catch(() => ours);
-  return { rows: reg.rows, urls, idOf, raw, rcpt: parseRecipients(rc, await rcptExtra(env)), texts: { open: t1 && t1.v[11], sign: t2 && t2.v[11] }, unsynced };
+  return { rows: reg.rows, urls, idOf, raw, rcpt: parseRecipients(rc, await rcptExtra(env)), texts: { open: t1 && t1.v[11], sign: t2 && t2.v[11] }, unsynced, unchecked: !st };
 }
 
 // When each department last got a status mail (14/10/2026, Michael: "when I
@@ -321,7 +322,7 @@ export async function onRequest(context) {
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     // A save in Excel not taken yet: neither mail goes out unless the manager saw the warning
     // (24/12/2026: the status mail skipped this check and went out with the old rows).
-    const stale = data.unsynced && body.anyway !== true ? () => jsonResp({ ok: false, unsynced: true, error: '\u05d9\u05e9 \u05d1\u05e7\u05d5\u05d1\u05e5 \u05e9\u05de\u05d9\u05e8\u05d4 \u05de-Excel \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e7\u05dc\u05d8\u05d4. \u05e7\u05dc\u05d5\u05d8 \u05d0\u05d5\u05ea\u05d4 \u05e7\u05d5\u05d3\u05dd.' }, 200, cors) : null;
+    const stale = data.unsynced && body.anyway !== true ? () => jsonResp({ ok: false, unsynced: true, error: '\u05d9\u05e9 \u05d1\u05e7\u05d5\u05d1\u05e5 \u05e9\u05de\u05d9\u05e8\u05d4 \u05de-Excel \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e7\u05dc\u05d8\u05d4. \u05e7\u05dc\u05d5\u05d8 \u05d0\u05d5\u05ea\u05d4 \u05e7\u05d5\u05d3\u05dd.' }, 200, cors) : data.unchecked && body.anyway !== true ? () => jsonResp({ ok: false, error: '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d0\u05dd \u05d9\u05e9 \u05e9\u05de\u05d9\u05e8\u05d4 \u05de-Excel \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e7\u05dc\u05d8\u05d4, \u05dc\u05db\u05df \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05db\u05dc\u05d5\u05dd. \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1.' }, 200, cors) : null;
     // The status mail (14/10/2026): one per department ticked, to the same
     // people as the department report. "since" = that department's last status,
     // or a week back; a department with nothing open and nothing closed is skipped.
