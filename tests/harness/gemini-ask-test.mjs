@@ -77,7 +77,7 @@ async function op(body, { env = ENV, emp = [{ n: 'דוד לוי' }, { n: 'שרה
 }
 for (const [label, text, why] of [['a phone number', DOC + ' להתקשר 052-1234567', 'pii'], ['an ID number', DOC + ' ת.ז. 123456789', 'pii'], ['a mail', DOC + ' a@b.co.il', 'pii'], ['a medical word', DOC + ' כולל אישור רפואי', 'medical'], ['an employee name', DOC + ' אושר על ידי דוד לוי', 'name']]) {
   const r = await op({ ...base, text });
-  check('op: ' + label + ' = refused whole, Google never called, the log row has the reason and no text, fallback to Claude', r.json.ok === false && r.json.blocked === why && r.json.fallback === 'claude' && r.log.gem === 0 && r.log.posts.length === 1 && r.log.posts[0].channel === 'blocked' && r.log.posts[0].payload.blocked === why && !JSON.stringify(r.log.posts[0]).includes('052'), r.json);
+  check('op: ' + label + ' = refused whole, Google never called, the log row has the reason and no text, fallback to Claude', r.json.ok === false && r.json.blocked === why && r.json.fallback === 'claude' && r.log.gem === 0 && r.log.posts.length === 1 && r.log.posts[0].channel === 'blocked' && r.log.posts[0].payload.blocked === why && !/052|123456789|@/.test(JSON.stringify(r.log.posts[0].payload)), r.json);
 }
 {
   const r = await op({ ...base, kind: 'certificate' });
