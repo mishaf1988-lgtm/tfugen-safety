@@ -23,6 +23,8 @@ function world(reports, o) {
     if (u.startsWith(SB + '/rest/v1/trustee_tasks') || u.startsWith(SB + '/rest/v1/locations')) return json([]);
     if (u.startsWith(SB + '/rest/v1/server_state')) {
       if (m === 'POST') { JSON.parse(body).forEach((r) => { w.state[r.key] = r.value; }); return new Response(null, { status: 201 }); }
+      w.reads = (w.reads || 0) + 1;
+      if (o.readFail && o.readFail.includes(w.reads)) return o.readThrow ? Promise.reject(new Error('timeout')) : json({ message: 'x' }, 503);
       return json(Object.keys(w.state).map((k) => ({ key: k, value: w.state[k], updated_at: 'x' })));
     }
     if (u.startsWith(SB + '/rest/v1/oauth_tokens')) {
@@ -133,6 +135,26 @@ console.log('\n6. copies done while the log was locked, then unlocked: the log i
   const r3 = await runLog(ENV, false);
   check('a changed OneDrive link rewrites the log', r3.pushed === true && w3.lastLog.indexOf('p/NEW') >= 0, r3);
   check('and saves a new signature', w3.state.trustee_log_sig && w3.state.trustee_log_sig !== sigNoPhotos);
+}
+
+console.log('\n7. the photo map cannot be read: it is never written over (24/12/2026)');
+{
+  const MAP = JSON.stringify({ a1: 'https://od/1', a2: 'https://od/2', a3: 'https://od/3' });
+  const reps = ['a1', 'a2', 'a3', 'a4'].map((id, i) => rep(id, '2026-09-2' + i));
+  for (const [name, o, force] of [
+    ['the first read answers 503', { readFail: [1] }, false],
+    ['the second read answers 503', { readFail: [2] }, false],
+    ['the second read times out', { readFail: [2], readThrow: true }, false],
+    ['a forced run, its read answers 503', { readFail: [1] }, true],
+  ]) {
+    const w = world(reps, { ...o, state: { trustee_photos: MAP } });
+    const r = await runLog(ENV, force);
+    check(name + ': the map stays, nothing uploaded, ok false', w.state.trustee_photos === MAP && !w.photoPuts.length && !w.logPuts && r.ok === false, [r, w.state]);
+  }
+  const w = world(reps, { state: { trustee_photos: MAP } });
+  const r = await runLog(ENV, false);
+  const m = JSON.parse(w.state.trustee_photos);
+  check('the next run, reads fine: the one new photo is added, the three old links kept', r.pushed && w.photoPuts.length === 1 && m.a1 === 'https://od/1' && m.a3 === 'https://od/3' && !!m.a4, m);
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

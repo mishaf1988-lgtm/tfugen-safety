@@ -572,6 +572,37 @@ console.log('the approval of a shutdown contractor, sent by itself (20/12/2026, 
   await ctrWaStatus(W, { entry: [{ changes: [{ value: { statuses: [{ id: before.ok_wa_id, status: 'delivered', timestamp: String(Math.floor(NOW / 1000)) }] } }] }] }, NOW);
   const af = links()[0];
   check('delivery of the approval message kept on its own field', !!af.ok_wa_deliv && af.ok_wa_id === before.ok_wa_id && !af.wa_deliv && !('__ok' in af), af);
+  // 24/12/2026: two runs at the same moment
+  db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' };
+  const put = (o) => { db.state[CTR_STATE] = { value: JSON.stringify([A(o)]), updated_at: 'x' }; mails.length = 0; wa.length = 0; };
+  const D = { ...deps, templates: okT };
+  put();
+  const two = await Promise.all([stopOkSend(W, A(), NOW, D), stopOkSend(W, A(), NOW, D)]);
+  check('two approvals together: one mail, one WhatsApp, the other says busy', mails.length === 1 && wa.length === 1 && two.filter((x) => x.ok && x.wa === 'sent').length === 1 && two.filter((x) => x.busy).length === 1, { two, m: mails.length, w: wa.length });
+  check('after the send: marked, no lease left, one try counted', links()[0].ok_mail_at && links()[0].ok_wa_at && !links()[0].ok_mail_try && !links()[0].ok_wa_try && links()[0].ok_wa_n === 1, links()[0]);
+  check('later again: still one mail', (await stopOkSend(W, A(), NOW + 36e5, D)).busy && mails.length === 1 && wa.length === 1);
+  put({ ok_mail_at: 'x' });
+  await Promise.all([remindTick(W, NOW, D), remindTick(W, NOW, D)]);
+  check('two morning runs together: one WhatsApp', wa.length === 1 && links()[0].ok_wa_n === 1, { w: wa.length, l: links()[0] });
+  put();
+  const bad = await stopOkSend(W, A(), NOW, { ...D, sendMailTo: async () => { throw new Error('down'); } });
+  check('a failed mail gives the lease back, and the next run sends', bad.err && !links()[0].ok_mail_at && !links()[0].ok_mail_try && (await stopOkSend(W, A(), NOW, D)).ok && mails.length === 1, bad);
+  put({ ok_mail_at: 'x' });
+  await remindTick(W, NOW, { ...D, metaPost: async () => ({ ok: false }) });
+  const f1 = links()[0];
+  await remindTick(W, NOW, D);
+  check('a failed WhatsApp gives the lease back, counted, and the next run sends', !f1.ok_wa_at && !f1.ok_wa_try && f1.ok_wa_err && f1.ok_wa_n === 1 && wa.length === 1 && links()[0].ok_wa_n === 2, f1);
+  put({ ok_mail_try: new Date(NOW - 60000).toISOString() + '#a' });
+  const held = await stopOkSend(W, A(), NOW, D);
+  check('a run that died in the middle: held for 15 minutes, then sent', held.busy && mails.length === 0 && (await stopOkSend(W, A(), NOW + 16 * 60000, D)).ok && mails.length === 1, held);
+  put({ ok_at: new Date(NOW).toISOString(), ok_mail_at: new Date(NOW - 864e5).toISOString(), ok_wa_at: new Date(NOW - 864e5).toISOString() });
+  check('approved again after an earlier approval: sent again', (await stopOkSend(W, A(), NOW, D)).wa === 'sent' && mails.length === 1 && wa.length === 1);
+  put();
+  const realF = globalThis.fetch;
+  globalThis.fetch = async (u, i) => (i && i.method === 'PATCH' ? new Response('', { status: 503 }) : realF(u, i));
+  const dn = await stopOkSend(W, A(), NOW, D);
+  globalThis.fetch = realF;
+  check('the state cannot be written: nothing is sent, the caller keeps the draft', dn.err && !dn.busy && mails.length === 0, dn);
   db.state[CTR_STATE] = keepL; if (keepM) db.state[REMIND_MODE] = keepM; else delete db.state[REMIND_MODE];
 }
 

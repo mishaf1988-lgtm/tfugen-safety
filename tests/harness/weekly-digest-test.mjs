@@ -184,6 +184,7 @@ const ROWS = [
     globalThis.fetch = async (url, init) => {
       const u = String(url), mth = (init && init.method) || 'GET';
       const json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
+      if (u.startsWith(SB + '/rest/v1/emp?select=n&')) { w.empReads = (w.empReads || 0) + 1; if (w.empReads <= (o.empFail || 0)) return json({ error: 'x' }, 500); }
       if (o.empNames && u.startsWith(SB + '/rest/v1/emp?select=n&')) return json(o.empNames.map((n) => ({ n })));
       if (u.includes('&e=lte.')) { const t = u.slice((SB + '/rest/v1/').length).split('?')[0]; (w.expUrls = w.expUrls || []).push(u); if (o.expFail === t) return json({ error: 'x' }, 500); return json((o.exp || {})[t] || []); }
       const rec = ['drl', 'auds', 'mgmt_reviews', 'leg', 'env'].find((t) => u.startsWith(SB + '/rest/v1/' + t + '?'));
@@ -301,6 +302,16 @@ const ROWS = [
   c = await call({ empNames: ['יוסי כהן'], exp: { tr: [{ id: 't4', n: 'עבודה בגובה', w: 'יוסף כהנא', e: plus(-2, now) }] } }, { op: 'send', force: true }, 'nsec');
   const mu = c.w.mails[1] && c.w.mails[1].message.body.content;
   check('height mail: only a name not in the register (spelling) = the height mail still goes, with "1 not shown"', c.w.mails.length === 2 && c.j.heightSent === true && /1 לא הוצגו/.test(mu) && /0 פגו, 0 יפוגו/.test(c.w.mails[1].message.subject), [c.w.mails.length, c.j]);
+  // 24/12/2026: the employee register not read = every name counted as known, and the mail said nothing.
+  const EF = { empNames: ['יוסי'], exp: { tr: [{ id: 't2', n: 'עבודה בגובה', w: 'יוסי', e: plus(-5, now) }, { id: 't5', n: 'עבודה בגובה', w: 'זר גמור', e: plus(-4, now) }] } };
+  c = await call({ ...EF, empFail: 1 }, { op: 'send', force: true }, 'nsec');
+  let me = c.w.mails[1] && c.w.mails[1].message.body.content;
+  check('register: the first read fails, the second answers = checked as usual, no warning line', c.w.empReads === 2 && /יוסי/.test(me) && !/זר גמור/.test(me) && /1 לא הוצגו/.test(me) && !/לא נבדק מול המרשם/.test(me), [c.w.empReads, me && me.slice(-300)]);
+  c = await call({ ...EF, empFail: 2 }, { op: 'send', force: true }, 'nsec');
+  me = c.w.mails[1] && c.w.mails[1].message.body.content;
+  check('register: both reads fail = the names are listed, with a line that they were not checked', c.w.empReads === 2 && /זר גמור/.test(me) && /לא נבדק מול המרשם/.test(me), [c.w.empReads, me && me.slice(0, 500)]);
+  c = await call(EF, { op: 'send', force: true }, 'nsec');
+  check('register: read at once = one read, no warning line', c.w.empReads === 1 && !/לא נבדק מול המרשם/.test(c.w.mails[1].message.body.content), c.w.empReads);
   check('height mail: only a contractor row = no height mail (contractors are left out on purpose, 29/11/2026)', (await call({ empNames: ['יוסי'], exp: { tr: [{ id: 't3', n: 'עבודה בגובה', w: 'רון', c: 'קבלן: נגב', e: plus(-3, now) }] } }, { op: 'send', force: true }, 'nsec')).w.mails.length === 1);
   check('heightSplit: unknown counts only the register misses, not contractor tags', (() => { const r = heightSplit([{ n: 'עבודה בגובה', w: 'א ב', e: plus(-1, now) }, { n: 'עבודה בגובה', w: 'ג', c: 'קבלן: x', e: plus(-1, now) }], now, ['ד']); return r.skipped === 2 && r.unknown === 1 && !r.list.length; })());
   check('height: no height row = one mail only', (await call({ exp: { tr: [{ id: 't1', n: 'מלגזה', w: 'דוד', e: plus(-2, now) }] } }, { op: 'send', force: true }, 'nsec')).w.mails.length === 1);

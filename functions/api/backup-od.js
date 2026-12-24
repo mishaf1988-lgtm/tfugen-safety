@@ -17,6 +17,8 @@
 //   _Backups/monthly  the first complete backup of each month, MONTHLY_KEEP kept
 //   _Backups/photos   every photo of incidents-photos not yet there, never pruned:
 //                     a photo deleted in the app stays here, that is the point
+//                     Since 24/12/2026 also the files of the works form (works/<friday>/<n>/<file>, until
+//                     then only the root of the bucket was read): flat, '/' written as '__' (photoOdName).
 //   _Backups/talks    the weekly talk and who signed it (toolbox_talks + toolbox_reads,
 //                     and since 15/10/2026 the annual training plan, train_plan;
 //                     two reads), one file a day, newest TALKS_KEEP kept (03/10/2026,
@@ -91,6 +93,18 @@ export const PLAN_Q = 'train_plan?select=*&order=id.asc';
 const TALKS_RE = /^talks-(\d{2})-(\d{2})-(\d{4})\.json$/;
 // The worker runs once a day; a newest file older than this means it stopped.
 export const FRESH_MS = 36 * 3600 * 1000;
+// The works files: every week is a folder and every work in it another, so listing all of them every
+// night grows without end. Each run lists the WORKS_RECENT newest weeks (files are added only around
+// their Friday) and then older weeks from where the last run stopped (photos.cursor in backup_od),
+// up to DIR_MAX list requests, wrapping round at the end.
+export const WORKS_DIR = 'works', WORKS_RECENT = 3, DIR_MAX = 60;
+export function photoOdName(path) { return String(path).split('/').join('__'); }
+// The weeks to list this run, in order: the newest first, then the older ones from the cursor on.
+export function walkOrder(weeks, cursor) {
+  const all = weeks.slice().sort().reverse(), old = all.slice(WORKS_RECENT);
+  const i = cursor ? old.findIndex((w) => w <= cursor) : 0;
+  return { recent: all.slice(0, WORKS_RECENT), old: i > 0 ? old.slice(i).concat(old.slice(0, i)) : old };
+}
 const SUB_DEFAULT = 150; // per-invocation budget on Workers Paid (07/12/2026)
 const RESERVE = 6; // token read + refresh + token save (2) + state write + slack
 const SB_DEFAULT = SB_LIVE;
@@ -140,21 +154,59 @@ async function run(env) {
   const f = (url, init) => { if (used >= limit) throw new Error('subrequest budget exhausted'); used++; return fetch(url, init && init.signal ? init : { ...(init || {}), signal: tmo(FILE_MS) }); };
   const left = () => limit - used;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
-  const rec = { at: new Date().toISOString(), ok: false, daily: { copied: [], pruned: 0 }, monthly: { copied: null, pruned: 0 }, photos: { copied: 0, left: 0, total: 0 }, newest: null, errors: [] };
+  const rec = { at: new Date().toISOString(), ok: false, daily: { copied: [], pruned: 0 }, monthly: { copied: null, pruned: 0 }, photos: { copied: 0, left: null, total: null }, newest: null, errors: [] };
   const err = (where, e) => rec.errors.push(where + ': ' + String((e && e.message) || e).substring(0, 160));
+
+  // Many files can fail for one reason (a full OneDrive): the first is named, the rest are counted.
+  const errMany = (where, list) => { if (list.length) err(where, String((list[0] && list[0].message) || list[0]).substring(0, 120) + (list.length > 1 ? ' (+' + (list.length - 1) + ')' : '')); };
 
   const { token } = await accessToken(env);
   const gh = { Authorization: 'Bearer ' + token };
 
-  async function bucketList(bucket) {
-    const out = [];
+  // The files directly under dir ('' = the root) and the names of its sub-folders.
+  async function bucketDir(bucket, dir) {
+    const out = { files: [], dirs: [] }, prefix = dir ? dir + '/' : '';
     for (let offset = 0; ; offset += 1000) {
-      const r = await f(sbUrl + '/storage/v1/object/list/' + bucket, { method: 'POST', headers: { ...sbh, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: '', limit: 1000, offset, sortBy: { column: 'name', order: 'asc' } }) });
+      const r = await f(sbUrl + '/storage/v1/object/list/' + bucket, { method: 'POST', headers: { ...sbh, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix, limit: 1000, offset, sortBy: { column: 'name', order: 'asc' } }) });
       if (!r.ok) throw new Error('list ' + bucket + ' ' + r.status);
       const rows = await r.json();
-      (rows || []).forEach((x) => { if (x && x.name && x.id) out.push(x.name); }); // folders have no id
+      (rows || []).forEach((x) => { if (x && x.name) { if (x.id) out.files.push(prefix + x.name); else out.dirs.push(x.name); } }); // folders have no id
       if (!rows || rows.length < 1000) return out;
     }
+  }
+  const bucketList = async (bucket) => (await bucketDir(bucket, '')).files;
+  // The works files of this run (see WORKS_DIR). weeks_left = older weeks waiting for the next runs.
+  // A folder that cannot be listed is an error by name and the rest go on.
+  async function worksFiles(cursor) {
+    const out = { files: [], next: cursor || null, weeksLeft: 0 }, bad = [];
+    let lists = 0;
+    const can = () => lists < DIR_MAX && left() > 6; // keep room to copy what was found
+    const list = async (dir) => { lists++; return bucketDir('incidents-photos', dir); };
+    // false = the budget ended inside the week; what was found is still copied.
+    const week = async (w) => {
+      let ns;
+      try { ns = await list(WORKS_DIR + '/' + w); } catch (e) { bad.push(e); return true; }
+      out.files.push(...ns.files);
+      for (const n of ns.dirs) {
+        if (!can()) return false;
+        try { out.files.push(...(await list(WORKS_DIR + '/' + w + '/' + n)).files); } catch (e) { bad.push(e); }
+      }
+      return true;
+    };
+    const top = await list(WORKS_DIR);
+    out.files.push(...top.files);
+    const { recent, old } = walkOrder(top.dirs, cursor);
+    let cut = 0;
+    for (const w of recent) if (!can() || !(await week(w))) cut++;
+    let done = 0;
+    for (const w of old) { if (!can() || !(await week(w))) break; done++; }
+    out.weeksLeft = old.length - done;
+    out.next = out.weeksLeft ? old[done] : null;
+    // One old week bigger than a whole run would hold the cursor for good: say so.
+    if (!cut && old.length && !done && lists >= DIR_MAX) err('photos', 'works: week ' + old[0] + ' is too big to list in one run');
+    if (cut) err('photos', 'works: ' + cut + ' of the newest weeks not fully listed');
+    errMany('photos', bad);
+    return out;
   }
   async function odList(path) {
     const out = [];
@@ -169,11 +221,11 @@ async function run(env) {
     }
     return out;
   }
-  async function copy(bucket, name, folder, type) {
-    const r = await f(sbUrl + '/storage/v1/object/' + bucket + '/' + encodeURIComponent(name), { headers: sbh });
+  async function copy(bucket, name, folder, type, as) {
+    const r = await f(sbUrl + '/storage/v1/object/' + bucket + '/' + name.split('/').map(encodeURIComponent).join('/'), { headers: sbh });
     if (!r.ok) throw new Error('read ' + name + ' ' + r.status);
     const bytes = await r.arrayBuffer();
-    const p = await f(GRAPH + '/root:/' + seg(folder) + '/' + encodeURIComponent(name) + ':/content', { method: 'PUT', headers: { ...gh, 'Content-Type': type || r.headers.get('content-type') || 'application/octet-stream' }, body: bytes });
+    const p = await f(GRAPH + '/root:/' + seg(folder) + '/' + encodeURIComponent(as || name) + ':/content', { method: 'PUT', headers: { ...gh, 'Content-Type': type || r.headers.get('content-type') || 'application/octet-stream' }, body: bytes });
     if (!p.ok) throw new Error('onedrive put ' + name + ' ' + p.status);
   }
   async function prune(items, keep, by) {
@@ -196,7 +248,12 @@ async function run(env) {
     const od = await odList(DAILY);
     // Only the newest DAILY_KEEP are wanted there; an older one would be pruned at once.
     const todo = missing(bucket.slice().sort().reverse().slice(0, DAILY_KEEP), od.map((x) => x.name));
-    for (const n of todo) { await copy('backups', n, DAILY, 'application/json'); rec.daily.copied.push(n); od.push({ id: null, name: n }); }
+    // One file that fails does not stop the others or the prune (24/12/2026).
+    const bad = [];
+    for (const n of todo) {
+      try { await copy('backups', n, DAILY, 'application/json'); rec.daily.copied.push(n); od.push({ id: null, name: n }); } catch (e) { bad.push(e); }
+    }
+    errMany('daily', bad);
     rec.daily.pruned = await prune(od, DAILY_KEEP);
   } catch (e) { err('daily', e); }
 
@@ -228,19 +285,34 @@ async function run(env) {
     rec.talks.pruned = await prune(od, TALKS_KEEP, talksPrune);
   } catch (e) { err('talks', e); }
 
-  // 4. photos: whatever the budget leaves, never pruned.
+  // 4. photos: whatever the budget leaves, never pruned. A file that fails is skipped and tried
+  // again tomorrow, so one bad file does not hold back all those after it (24/12/2026).
+  const bad = [];
+  let todo = null, tried = 0, prev = null, walk = null;
   try {
-    const src = await bucketList('incidents-photos');
+    const root = await bucketDir('incidents-photos', '');
     const od = await odList(PHOTOS);
-    const todo = missing(src, od.map((x) => x.name));
+    if (root.dirs.includes(WORKS_DIR)) {
+      used++;
+      try { const st = await stateGet(env, [STATE_KEY]); prev = (JSON.parse((st[STATE_KEY] && st[STATE_KEY].value) || '{}').photos || {}).cursor || null; } catch (e) { prev = null; } // unread = from the newest again
+      try { walk = await worksFiles(prev); } catch (e) { err('photos', e); }
+    }
+    const src = root.files.concat(walk ? walk.files : []);
+    const have = new Set(od.map((x) => x.name));
+    todo = src.filter((n) => !have.has(photoOdName(n)));
     rec.photos.total = src.length;
     for (const n of todo) {
-      if (rec.photos.copied >= PHOTO_MAX || left() < 2) break;
-      await copy('incidents-photos', n, PHOTOS);
-      rec.photos.copied++;
+      if (rec.photos.copied >= PHOTO_MAX || bad.length >= PHOTO_MAX || left() < 2) break;
+      tried++;
+      try { await copy('incidents-photos', n, PHOTOS, null, photoOdName(n)); rec.photos.copied++; } catch (e) { bad.push(e); }
     }
-    rec.photos.left = todo.length - rec.photos.copied;
   } catch (e) { err('photos', e); }
+  errMany('photos', bad);
+  // null = the lists could not be read, so nobody knows how many are left (not 0).
+  if (todo) rec.photos.left = todo.length - rec.photos.copied;
+  // The cursor moves on only when every file found was tried; otherwise the same weeks again tomorrow.
+  if (walk) rec.photos.weeks_left = walk.weeksLeft;
+  rec.photos.cursor = walk && todo && tried === todo.length ? walk.next : prev;
 
   // 5. "לא לתיוק": files older than SKIP_DAYS, through the same prune (one DELETE call site),
   // after the photos and only with budget left: the backups come first, these can wait a day.
