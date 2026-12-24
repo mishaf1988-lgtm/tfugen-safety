@@ -53,7 +53,9 @@ ROUTES = {
     # 20/12/2026: live view of the assistant's browser (wa-topics/live-view.md)
     "live-view.md": ["צפייה חיה", "תן לי לראות", "לראות מה אתה עושה", "דפדפן"],
     "mailwake.md": ["מייל ממי שמחכים לו", "מחכים לו", "מסמכי קבלן", "מסמכים מקבלן"],
-    "calsign.md": ["יומן", "זימון", "תזמן", "חתימ", "תחתום", "לחתום", "חתום", "הזז", "פגיש", "teams", "טימס", "התנגש"],
+    "calsign.md": ["יומן", "זימון", "תזמן", "חתימ", "תחתום", "לחתום", "חתום", "הזז", "פגיש", "teams", "טימס", "התנגש",
+                   # 24/12/2026: closing or publishing a training (talk_close, talk_publish) is written here
+                   "תסגור", "תסגרי", "לסגור", "סגור", "סגרי", "סגירת", "תפרסם", "לפרסם", "פרסם"],
     "commands.md": [],
     # 13/12/2026: the working method (wa-topics/method.md); the core holds its short form, the file comes with a task
     "method.md": ["תכין", "הכן", "תבדוק", "בדוק", "תחפש", "חפש", "לא מצאת", "בנק", "חשבון בנק", "פרטי תשלום", "פתוחים", "מה מחכה", "שיטה"],

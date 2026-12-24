@@ -125,6 +125,9 @@ check('gh api create with a body missing the lines: refused', rest('x', REST).ge
 check('gh api PATCH of a PR body missing the lines: refused', rest('x', 'gh api -X PATCH repos/o/tfugen-safety/pulls/12 -F body=@%s').get('permissionDecision') == 'deny')
 good = chr(10).join(['x', chr(1512) + chr(1496) + chr(1512) + chr(1493) + ': ' + chr(1488) + chr(1497) + chr(1503), 'skill: ' + chr(1488) + chr(1497) + chr(1503)])
 check('gh api with a complete body: passes', rest(good, REST) == {}, rest(good, REST))
+check('gh api split over lines: refused', rest('x', 'gh api repos/o/tfugen-safety/pulls -f title=t -f head=routine/x -f base=main \\\n -F body=@%s').get('permissionDecision') == 'deny')
+check('gh api with an escaped quote in the title: refused', rest('x', 'gh api repos/o/tfugen-safety/pulls -f title="a\\"b" -f head=routine/x -f base=main -F body=@%s').get('permissionDecision') == 'deny')
+check('gh api with & inside a quoted title: refused', rest('x', 'gh api repos/o/tfugen-safety/pulls -f title="a & b" -f head=routine/x -f base=main -F body=@%s').get('permissionDecision') == 'deny')
 check('a merge call under pulls/N/merge is not a description', rest('x', 'gh api -X PUT repos/o/tfugen-safety/pulls/12/merge -F body=@%s') == {})
 
 print('\n%d passed, %d failed' % (passed, failed))
