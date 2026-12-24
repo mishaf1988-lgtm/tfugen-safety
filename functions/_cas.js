@@ -23,3 +23,17 @@ export async function stateCas(url, h, key, mutate, signal, tries = 5) {
   }
   return { written: false, conflict: true };
 }
+
+// asRead (24/12/2026): the filters that let a PATCH on a table row land only while these columns still hold what was read,
+// so a save in between is not overwritten: 0 rows back = changed meanwhile, read again. `row` = the row as read; a column
+// that was not selected (undefined) gets no filter. A long text would overflow the request line, so past 3000 encoded
+// characters its first 60 and last 180 characters are compared instead: every writer of notes appends at the end.
+export function asRead(row, cols) {
+  return cols.filter((c, i) => cols.indexOf(c) === i && row[c] !== undefined).map((c) => {
+    if (row[c] === null) return '&' + c + '=is.null';
+    const v = String(row[c]), enc = encodeURIComponent(v);
+    if (enc.length <= 3000) return '&' + c + '=eq.' + enc;
+    const ch = Array.from(v), lit = (a) => encodeURIComponent(a.join('').replace(/[\\%_]/g, '\\$&'));
+    return '&' + c + '=like.' + lit(ch.slice(0, 60)) + '*' + lit(ch.slice(-180));
+  }).join('');
+}

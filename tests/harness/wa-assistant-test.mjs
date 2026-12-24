@@ -14,7 +14,7 @@ let fireStatus = 200;
 const ENV = { META_APP_SECRET: 'app-secret', WA_VERIFY_TOKEN: 'vt-1', ASSISTANT_FIRE_URL: 'https://api.anthropic.com/v1/claude_code/routines/trig_X/fire',
   ASSISTANT_FIRE_TOKEN: 'tok', SUPABASE_SERVICE_ROLE_KEY: 'srv', ROUTINE_KEY: 'k-1', META_PHONE_NUMBER_ID: 'P1', META_ACCESS_TOKEN: 'mt', WEEKEND_QUIET: 'off' }; // weekend: weekend-owner-test.mjs
 let voiceDl = [], aiCalls = [], aiText = '';
-let fireSession = 'cse_01OLD', probe2Auth = [], reviewUrls = [], order = [], hz = {}, hzWrites = [], graph = null, graphCalls = [], fires = [], metas = [], logs = [], state = {}, stateVer = {}, metaReply = () => ({ ok: true, body: { messages: [{ id: 'wamid.OUT1' }] } }), owner = OWNER;
+let raceHz = null, fireSession = 'cse_01OLD', probe2Auth = [], reviewUrls = [], order = [], hz = {}, hzWrites = [], graph = null, graphCalls = [], fires = [], metas = [], logs = [], state = {}, stateVer = {}, metaReply = () => ({ ok: true, body: { messages: [{ id: 'wamid.OUT1' }] } }), owner = OWNER;
 globalThis.fetch = async (url, opt = {}) => {
   const m = opt.method || 'GET';
   // 07/11/2026: the download of a WhatsApp voice note (_voice.js); OGG magic so _stt.js takes it
@@ -41,6 +41,9 @@ globalThis.fetch = async (url, opt = {}) => {
     const tb = url.startsWith(SB + '/rest/v1/near_miss') ? 'near_miss' : 'trustee_reports', col = tb === 'near_miss' ? 'notes' : 'mgr_note';
     const row = hz[tb]; const id = (/id=eq\.([^&]*)/.exec(url) || [])[1];
     if (!row || row.id !== id) return new Response('[]', { status: 200 });
+    if (m === 'PATCH' && raceHz) { const f = raceHz; raceHz = null; f(row); }
+    const was = new URL(url).searchParams.get(col);
+    if (m === 'PATCH' && was && (was === 'is.null' ? row[col] !== null : 'eq.' + row[col] !== was)) return new Response('[]', { status: 200 });
     if (m === 'PATCH') { const b = JSON.parse(opt.body); hzWrites.push({ tb, b }); Object.assign(row, b); return new Response(JSON.stringify([row]), { status: 200 }); }
     return new Response(JSON.stringify([{ id: row.id, [col]: row[col] }]), { status: 200 });
   }
@@ -401,6 +404,15 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
   check('another table is refused', !hj.ok && hzWrites.length === 2, hj);
   hj = await call({ op: 'hazard_choice', src: 'trustee_hazard', id: 'nope', choice: 2 });
   check('a row that does not exist: nothing written', !hj.ok && /not found/.test(hj.error) && hzWrites.length === 2, hj);
+
+  // 24/12/2026: a note is never cut and never overwrites one saved between the read and the write
+  { const long = '\u05d0'.repeat(1500);
+    check('a note longer than 1000 characters is kept whole and the choice is added', (() => { const c = hazardChoiceNote(long, 2, '2026-10-20'); return c.changed && c.note.startsWith(long + ' | ') && /20\/10\/2026\)$/.test(c.note); })());
+    const n0 = hzWrites.length, keep = hz.near_miss.notes;
+    raceHz = (row) => { row.notes = keep + ' | from the app'; };
+    hj = await call({ op: 'hazard_choice', src: 'near_miss', id: 'n1', choice: 3 });
+    check('a note saved in between stays: nothing written, read again', !hj.ok && /changed meanwhile, read again/.test(hj.error) && hzWrites.length === n0 && hz.near_miss.notes === keep + ' | from the app', { hj, hz });
+    hz.near_miss.notes = keep; }
 
   console.log('\n3d. the last question goes with the next answer (20/10/2026: "2" without a reply, the assistant asked what it meant)');
   metaReply = () => ({ ok: true, body: { messages: [{ id: 'wamid.Q1' }] } });

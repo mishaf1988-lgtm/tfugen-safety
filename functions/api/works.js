@@ -1336,6 +1336,26 @@ const clauses = (t) => {
   while ((m = re.exec(raw)) && m[0]) out.push({ n: condNorm(m[1]), end: m[2] });
   return out.filter((c) => c.n || c.end);
 };
+// Two negations that are an ask ("\u05d0\u05dc \u05ea\u05e9\u05db\u05d7 \u05de\u05d8\u05e3", "\u05d0\u05d9\u05df \u05dc\u05d5\u05d5\u05ea\u05e8 \u05e2\u05dc \u05de\u05d8\u05e3"), and a cancelled energy source next to an ask
+// ("\u05d9\u05e9 \u05dc\u05d1\u05d8\u05dc \u05d7\u05e9\u05de\u05dc \u05d5\u05dc\u05d4\u05e6\u05d9\u05d1 \u05de\u05d8\u05e3"), 24/12/2026. A closed list (lesson 327): the words before the phrase are exactly one of the
+// frames, and every other word of the whole message is in ASK_WORDS. Any word not known ("\u05d1\u05e2\u05e6\u05dd \u05e2\u05d6\u05d5\u05d1", "\u05e0\u05d7\u05d5\u05dd \u05d0\u05de\u05e8") or a
+// question mark = not his ask, as before.
+const ASK_VERB = '\u05dc\u05d4\u05d1\u05d9\u05d0|\u05dc\u05e9\u05d9\u05dd|\u05dc\u05d4\u05e6\u05d9\u05d1|\u05dc\u05d4\u05d5\u05e1\u05d9\u05e3|\u05dc\u05d4\u05db\u05d9\u05df';
+const ASK_FRAMES = '[\u05d5]?(?:(?:\u05d0\u05dc \u05ea\u05e9\u05db\u05d7|\u05d0\u05dc \u05ea\u05e9\u05db\u05d7\u05d5|\u05d0\u05dc \u05ea\u05e9\u05db\u05d7\u05d9|\u05dc\u05d0 \u05dc\u05e9\u05db\u05d5\u05d7)(?: (?:' + ASK_VERB + '))?(?: \u05d0\u05ea)?'
+  + '|(?:\u05d0\u05d9\u05df|\u05d0\u05e1\u05d5\u05e8|\u05dc\u05d0|\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8) \u05dc\u05d5\u05d5\u05ea\u05e8 \u05e2\u05dc|(?:\u05d0\u05dc \u05ea\u05d5\u05d5\u05ea\u05e8|\u05d0\u05dc \u05ea\u05d5\u05d5\u05ea\u05e8\u05d5|\u05d0\u05dc \u05ea\u05d5\u05d5\u05ea\u05e8\u05d9|\u05dc\u05d0 \u05de\u05d5\u05d5\u05ea\u05e8\u05d9\u05dd) \u05e2\u05dc)';
+const ASK_CUT = '(?:(?:\u05d9\u05e9|\u05e6\u05e8\u05d9\u05da|\u05d7\u05d5\u05d1\u05d4|\u05e0\u05d0) )?\u05dc\u05d1\u05d8\u05dc (?:\u05d0\u05ea )?\u05d4?(?:\u05d7\u05e9\u05de\u05dc|\u05de\u05ea\u05d7|\u05e7\u05d9\u05d8\u05d5\u05e8|\u05d2\u05d6)';
+const ASK_FRAME = new RegExp('^(?:(.*?) )??(?:' + ASK_FRAMES + '|' + ASK_CUT + ' \u05d5(?:' + ASK_VERB + ')(?: \u05d0\u05ea)?)$');
+const ASK_FRAME_CUT = new RegExp('^(?:(.*?) )??' + ASK_CUT + '$'), ASK_STARTS = new RegExp('^(?:' + ASK_VERB + ')(?= |$)');
+const ASK_WORDS = new RegExp('^[\u05d5\u05d4\u05d1\u05dc]{0,2}(?:\u05e0\u05d0|\u05d1\u05d1\u05e7\u05e9\u05d4|\u05ea\u05d5\u05d3\u05d4|\u05e8\u05d1\u05d4|\u05e9\u05dc\u05d5\u05dd|\u05d1\u05d5\u05e7\u05e8|\u05d8\u05d5\u05d1|\u05ea\u05d0\u05e9\u05e8|\u05ea\u05d0\u05e9\u05e8\u05d5|\u05ea\u05d5\u05e1\u05d9\u05e3|\u05ea\u05d5\u05e1\u05d9\u05e4\u05d5|\u05ea\u05e0\u05d0\u05d9|\u05ea\u05e0\u05d0\u05d9\u05dd|\u05d0\u05ea|\u05e9\u05dc|\u05e2\u05dc|\u05d9\u05d3|\u05dc\u05d9\u05d3|\u05dc\u05e4\u05e0\u05d9|\u05d4\u05d9\u05ea\u05e8|\u05d4\u05e8\u05e9\u05d0\u05d4|\u05e2\u05d1\u05d5\u05d3\u05d4|\u05e8\u05d9\u05ea\u05d5\u05da|\u05d0\u05ea\u05e8|\u05d2\u05d2|\u05e7\u05e8\u05d1\u05ea|\u05de\u05e7\u05d5\u05dd'
+  + '|\u05de\u05d8\u05e3|\u05de\u05d8\u05e4\u05d9\u05dd|\u05db\u05d9\u05d1\u05d5\u05d9|\u05d0\u05e9|\u05e9\u05de\u05d9\u05db\u05d4|\u05e9\u05de\u05d9\u05db\u05d5\u05ea|\u05e9\u05de\u05d9\u05db\u05ea|\u05e8\u05ea\u05de\u05d4|\u05e8\u05ea\u05de\u05ea|\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea|\u05e7\u05d5|\u05d7\u05d9\u05d9\u05dd|\u05d2\u05d9\u05d3\u05d5\u05e8|\u05e9\u05d9\u05dc\u05d5\u05d8|' + ASK_VERB + ')$');
+const askWords = (n) => String(n || '').split(' ').filter(Boolean).every((x) => ASK_WORDS.test(x));
+function askFrame(cs, i, at, hit, p) {
+  if (cs.some((c, k) => /\?/.test(c.end) || (k !== i && !askWords(c.n)))) return false;
+  const n = cs[i].n, pre = hit.trim().slice(0, -p.length), before = n.slice(0, at).trim();
+  if (!askWords(n.slice(at + hit.length))) return false;
+  const f = pre === '' || pre === '\u05d4' ? ASK_FRAME.exec(before) : (pre === '\u05d5' && ASK_STARTS.test(p) ? ASK_FRAME_CUT.exec(before) : null);
+  return !!f && askWords(f[1]);
+}
 // A phrase Michael said: the whole phrase, as words, in one of his messages, with a prefix letter or two (\u05d5, \u05d4, \u05d1, \u05dc, \u05de,
 // \u05e9, \u05db) allowed before it ("\u05d5\u05dc\u05e9\u05d9\u05dd \u05de\u05d8\u05e3" holds "\u05dc\u05e9\u05d9\u05dd \u05de\u05d8\u05e3"); not negated, not a question, not followed by a "no".
 // pfx: which prefix letters may come before it (a name takes only \u05d5).
@@ -1353,6 +1373,7 @@ export function condSaid(texts, phrase, pfx) {
       for (const m of c.n.matchAll(re)) {
         const before = c.n.slice(0, m.index).trim().split(' ').filter(Boolean).slice(-3);
         if (!before.some(isNeg)) return true;
+        if (!pfx && askFrame(cs, i, m.index, m[0], p)) return true;
       }
       return false;
     });

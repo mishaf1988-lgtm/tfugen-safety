@@ -57,6 +57,11 @@ for n, why in FULL_ONLY.items():
 check("the core has the work-branch rule (domains/)", "domains/" in core)
 check("the core has the tools rule (refusesWithoutFlow)", "refusesWithoutFlow" in core)
 check("the core has the section " + FULL_SECTION, FULL_SECTION in core)
+# 24/12/2026 (retro 23/12/2026): out_log holds no drafts, so the parallel-answers rule must send the assistant to drafts_made
+def _par(t):
+    m = re.search(r"\*\*תשובות מקבילות\*\*[^\n]*?לא שנייה", t)
+    return m.group(0) if m else ""
+check("parallel answers: before mail_draft, drafts_made is read (core and full)", all(re.search(r"לפני `mail_draft`[^;]*`state_get` על `drafts_made`", _par(t)) for t in (core, full)))
 sec = core.split(FULL_SECTION, 1)[1] if FULL_SECTION in core else ""
 check("the section lists at least one rule with where to read it", re.search(r"^- .*routine-wa-assistant|^- .*סעיף", sec, re.M) is not None or "routine-wa-assistant.md" in sec)
 check("the core points to the one-final-PDF rule (0ב1א1, 12/12/2026)", "0ב1א1" in core and "od_trash" in core)

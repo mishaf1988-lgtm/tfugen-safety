@@ -334,7 +334,7 @@ export function hazardChoiceNote(prev, choice, today) {
   const line = (n === 1 ? '\u05dc\u05e0\u05d9\u05ea\u05d5\u05d1: ' : '') + HAZARD_OPTIONS[n - 1] + ' (\u05de\u05d9\u05db\u05d0\u05dc \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 ' + p[2] + '/' + p[1] + '/' + p[0] + ')';
   const before = String(prev || '');
   if (before.indexOf(line) >= 0) return { note: before, changed: false };
-  return { note: (before ? before + ' | ' + line : line).slice(0, 1000), changed: true };
+  return { note: before ? before + ' | ' + line : line, changed: true };
 }
 
 // Which assistant Routine the server wakes (20/10/2026, the lean session): the new pair ASSISTANT2_FIRE_URL
@@ -715,6 +715,7 @@ export const OWNER_NOW_KINDS = ['reply', 'hazard', 'incident', 'watchdog', 'morn
 // ctr (16/11/2026, contractor link stage 2): held; the morning update asks it again with its buttons (_ctrok.js ctrMorning)
 export const OWNER_HELD_KINDS = ['reminder', 'done', 'agent', 'fault', 'works', 'deck', 'file', 'ctr'];
 export const OWNER_KINDS = OWNER_NOW_KINDS.concat(OWNER_HELD_KINDS);
+export const TALK_SIGNED_REF = 'talksigned'; // the ref of talk.js talkSignedStep
 export const WEEKEND_KEY = 'weekend_held', WEEKEND_LAST_KEY = 'weekend_held_last', WEEKEND_MAX = 60, WEEKEND_REPLY_MS = 3600000, WEEKEND_SHOW = 10;
 const IL_WD = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' });
 export function weekendIL(nowMs) { const d = IL_WD.format(new Date(nowMs || Date.now())); return d === 'Fri' || d === 'Sat'; }
@@ -751,9 +752,12 @@ export function weekendList(raw, promisesRaw, devRaw) {
     if (!ps.length && !ds.length) return true;
     return !(ps.every((id) => closed(id, pr)) && ds.every((id) => closed(id, dv)));
   });
-  const lines = live.slice(0, WEEKEND_SHOW).map((x) => waOneLine(stripInternalIds(x.text), 140)).filter(Boolean);
+  // 24/12/2026 (retro): "who finished the training" is only worth its names, and they are at its end; whole = that
+  // kind in full, by line (weekendHold keeps up to 600 characters), for weekendText to use when there is room
+  const show = live.slice(0, WEEKEND_SHOW).map((x) => ({ x, t: waOneLine(stripInternalIds(x.text), 140) })).filter((o) => o.t);
+  const lines = show.map((o) => o.t), whole = show.map((o) => (o.x.ref === TALK_SIGNED_REF ? waOneLine(stripInternalIds(o.x.text), 600) : null));
   // night: every kept line is from a weekday night (q 'n'), so the update calls the list "from the night", not "from the weekend"
-  return { lines, more: Math.max(0, live.length - WEEKEND_SHOW), total: live.length, dropped: plist(raw).length - live.length, night: live.length > 0 && live.every((x) => x.q === 'n') };
+  return { lines, whole, more: Math.max(0, live.length - WEEKEND_SHOW), total: live.length, dropped: plist(raw).length - live.length, night: live.length > 0 && live.every((x) => x.q === 'n') };
 }
 async function lastOwnerIn(env, sbUrl) {
   const k = env.SUPABASE_SERVICE_ROLE_KEY;
