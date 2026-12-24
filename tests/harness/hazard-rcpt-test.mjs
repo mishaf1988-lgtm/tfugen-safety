@@ -109,6 +109,16 @@ check('an empty <si/> does not shift the index: B1 changes, A1 (boss) does not',
 const e2 = await swapTextInSheet(await B2('', '<row r="1"><c r="A1" t="inlineStr"><is><r><t/></r><r><t>' + OLD + '</t></r></is></c></row>'), { ...S2, from: OLD, to: NEW });
 const r2 = await readSheetRows(e2.bytes, S2);
 check('an empty <t/> run does not pull markup into the text', r2[0].v[0] === NEW, r2[0].v[0]);
+// 24/12/2026: a self-closing run or item WITH attributes swallowed everything up to the next closing tag
+const e4 = await swapTextInSheet(await B2('', '<row r="1"><c r="A1" t="inlineStr"><is><r><t xml:space="preserve"/></r><r><t>' + OLD + '</t></r></is></c></row>'), { ...S2, from: OLD, to: NEW });
+const r4 = e4.bytes ? await readSheetRows(e4.bytes, S2) : null;
+check('an empty <t xml:space="preserve"/> run does not pull markup into the text', !!r4 && r4[0].v[0] === NEW, r4 && r4[0].v[0]);
+const SST4 = '<si xml:space="preserve"/><si><r><t xml:space="preserve"/></r><r><t xml:space="preserve"> a </t></r></si><si><t>' + OLD + '</t></si>';
+const B4 = await B2(SST4, '<row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1" t="s"><v>2</v></c></row>');
+const r5 = await readSheetRows(B4, S2);
+check('readSheetRows: an empty item or run with attributes keeps the index and the clean text', r5[0].v[0].trim() === 'a' && r5[0].v[1] === OLD, r5[0].v);
+const e5 = await swapTextInSheet(B4, { ...S2, from: OLD, to: NEW });
+check('swapTextInSheet: the same file, only B1 changes', JSON.stringify(e5.cells) === '["B1"]', e5.cells);
 const e3 = await swapTextInSheet(await B2('', '<row r="1"><c r="A1" t="str"><v><![CDATA[' + OLD + ']]></v></c></row>'), { ...S2, from: OLD, to: NEW });
 check('a CDATA cell is left alone, nothing written', e3.bytes === null, e3.cells);
 

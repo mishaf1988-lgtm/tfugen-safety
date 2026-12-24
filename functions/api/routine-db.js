@@ -1492,10 +1492,25 @@ export function talkPublishFields(row, prev, c, owner, today, nowIso) {
     eff_desc: row.eff_desc || TALK_EFF_DEF, eff_ok: typeof row.eff_ok === 'boolean' ? row.eff_ok : true, eff_by: trainer, trainer_signed_at: nowIso, ts: nowIso } };
 }
 // Pure: the publications of the window, and whether this ask was used (server_state talk_publish).
-export function talkPubState(raw, nowMs, askId) {
+export const talkPubUsed = (x, rowId, fp) => (x.ask ? x.ask : x.was && !(fp && x.id === rowId && x.fp === fp) ? x.was : null);
+export function talkPubState(raw, nowMs, askId, rowId, fp) {
   let l = []; try { l = JSON.parse(raw || '[]'); } catch (e) { l = []; }
   l = (Array.isArray(l) ? l : []).filter((x) => x && Date.parse(x.at) >= nowMs - 30 * 864e5).slice(-50);
-  return { list: l, n: l.filter((x) => Date.parse(x.at) >= nowMs - TALK_PUB_MS).length, used: l.some((x) => x.ask === askId) };
+  return { list: l, n: l.filter((x) => Date.parse(x.at) >= nowMs - TALK_PUB_MS).length, used: !!askId && l.some((x) => talkPubUsed(x, rowId, fp) === askId) };
+}
+// 24/12/2026: a publication that failed before anything was written gives Michael's message back (it was burned: his next try got
+// "used already", and after a tap the same row could never be asked again). Only this run's own line (same message, training and
+// time) is changed: the line stays, so the limit of TALK_PUB_MAX in 30 minutes still counts it, and its `ask` becomes `was`: the message
+// is good again for the SAME training only, never for another draft that is now the only one waiting, and only while the draft is
+// exactly what it was (fp, a hash of talkPubFp: its content and ts; security review 24/12/2026: a draft edited after the failure was signed unasked).
+// Pure: the new value, or null when the line is not there.
+export function talkPubRelease(raw, askId, id, at) {
+  let l = []; try { l = JSON.parse(raw || '[]'); } catch (e) { return null; }
+  if (!Array.isArray(l) || !askId) return null;
+  const i = l.findIndex((x) => x && x.ask === askId && x.id === id && x.at === at);
+  if (i < 0) return null;
+  const { ask, ...rest } = l[i];
+  return JSON.stringify(l.map((x, j) => (j === i ? { ...rest, was: ask, failed: true } : x)));
 }
 // What Michael reads back (keyboard characters only).
 export function talkPubText(t, f, link) {
@@ -1527,7 +1542,7 @@ export function taskAddCheck(b, today) {
   // no assignee from an agent (01/11/2026 security review): an assignee gets a WhatsApp on task_overdue, so a run steered
   // by a mail could message a worker. Michael assigns in the app.
   const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>]/g, ' ').trim();
-  const notes = (clean(b.notes).slice(0, 300) + ' | ' + b.agent + ' ' + today + ': ' + clean(b.why).slice(0, 200)).replace(/^ \| /, '');
+  const notes = (clean(b.notes).slice(0, 300) + ' | ' + b.agent + ' ' + ddmm(today) + ': ' + clean(b.why).slice(0, 200)).replace(/^ \| /, '');
   return { row: { title, due, assignee: null, status: TASK_OPEN, priority: TASK_NORMAL, source_table: String(b.source_table), source_id: sid, notes } };
 }
 // task_done (01/12/2026, Michael to the assistant: "\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05e9\u05ea\u05d9\u05d4\u05df", two tasks from the monthly compliance report): the assistant had no
@@ -1551,7 +1566,8 @@ export function taskDoneCheck(b, today) {
 export const TASK_DONE_MARK = '[task_done]';
 export function taskDoneNotes(prev, b, today) {
   const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>\[\]]/g, ' ').trim();
-  const add = TASK_DONE_MARK + ' ' + b.agent + ' ' + today + ' ' + TASK_DONE + ': ' + clean(b.why).slice(0, 200);
+  // 24/12/2026: the day as DD/MM/YYYY, Michael reads the note in the app. Readers look for TASK_DONE_MARK only, not for the day.
+  const add = TASK_DONE_MARK + ' ' + b.agent + ' ' + ddmm(today) + ' ' + TASK_DONE + ': ' + clean(b.why).slice(0, 200);
   const p = String(prev === null || prev === undefined ? '' : prev);
   return p.trim() ? p + ' | ' + add : add;
 }
@@ -4225,6 +4241,25 @@ export function tourTextDiff(cur, patch, why, day) {
   const line = day + ': \u05e0\u05d5\u05e1\u05d7 \u05d4\u05dc\u05d9\u05e7\u05d5\u05d9 \u05e2\u05d5\u05d3\u05db\u05df \u05d1\u05d1\u05e7\u05e9\u05ea \u05de\u05d9\u05db\u05d0\u05dc: ' + parts.join(', ') + '. ' + short(clean(why), 150);
   diff.notes = (cur.notes ? String(cur.notes) + '\n' : '') + line;
   return { diff, notes: diff.notes };
+}
+// 24/12/2026 (retro 22/12/2026): the write of one OPEN tour finding only if the row is exactly the one that was read. The guard was
+// the old text itself in the URL (Hebrew is 6 characters a letter there, and the notes keep every old wording: about 27,900 at the
+// third edit), and a refused URL came back as "changed meanwhile". tour_sev_set compared only s and sev, so a note saved between
+// the read and the write was lost. xmin is Postgres' own version of the row: it changes on every write, from any source, and
+// needs no column (tour_hazards has no updated_at, and its ts does not move). No xmin in the row = no write.
+// { row } the row after the write, or { error }: a failed write and a changed row are told apart.
+export async function tourPatch(url, h, row, set) {
+  const v = String((row && row.xmin) || '');
+  if (!/^\d{1,10}$/.test(v)) return { error: 'not written: the finding was read with no version (xmin)' };
+  const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(row.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + '&xmin=eq.' + v, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(set), signal: tmo(SB_MS) }).catch(() => null);
+  if (!w) return { error: 'no answer to the write: it may have been written. Read the finding (select tour_hazards) before you try again' };
+  // security review 24/12/2026: a 5xx (or a timeout on the way) can come after the database saved; only another 4xx is a sure refusal
+  if (!w.ok && !(w.status >= 400 && w.status < 500 && w.status !== 408 && w.status !== 499)) return { error: 'status ' + w.status + ' on the write: it may have been written. Read the finding (select tour_hazards) before you try again' };
+  if (!w.ok) return { error: 'not written: the database refused the write (status ' + w.status + '); the finding did not change' };
+  const back = await w.json().catch(() => null);
+  if (!Array.isArray(back)) return { error: 'the answer to the write was not readable: it may have been written. Read the finding (select tour_hazards) before you try again' };
+  if (back.length !== 1) return { error: 'not written: the finding changed meanwhile; read it again (select tour_hazards)' };
+  return { row: back[0] };
 }
 export function tourRefOf(about, prev) {
   const a = String(about || '');
@@ -7256,8 +7291,9 @@ async function routineDbHandle(context) {
       const cand = cr.ok ? await cr.json().catch(() => null) : null;
       if (!Array.isArray(cand)) return jsonResp({ ok: false, error: 'read drafts ' + cr.status }, 200, {});
       const others = cand.filter((x) => x && x.id !== row.id).map((x) => String(x.title || ''));
+      const fpNow = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(talkPubFp(row))))).map((x) => x.toString(16).padStart(2, '0')).join('');
       const sr0 = await stateRead([TALK_PUB_KEY]).catch(() => []);
-      const used = talkPubState(((sr0 || [])[0] || {}).value, nowMs, null).list.map((x) => x.ask);
+      const used = talkPubState(((sr0 || [])[0] || {}).value, nowMs, null).list.map((x) => talkPubUsed(x, row.id, fpNow)).filter(Boolean);
       const mr = await stateRead([TALK_MADE_KEY]).catch(() => []);
       if (tap && (row.ts !== c.ts || talkPubFp(row) !== c.fp)) return refused('changed', 'talk_publish: the draft changed after Michael was asked; ask him again');
       const standing = tap || talkPubStanding(row, url, talkMadeList(((mr || [])[0] || {}).value, nowMs));
@@ -7272,23 +7308,30 @@ async function routineDbHandle(context) {
       // the rate limit and one publication per message of his, written before anything else
       let limited = false, usedNow = false;
       const cas = await stateCas(url, h, TALK_PUB_KEY, (raw) => {
-        const st = talkPubState(raw, nowMs, w.ask.id);
+        const st = talkPubState(raw, nowMs, w.ask.id, row.id, fpNow);
         if (st.n >= TALK_PUB_MAX) { limited = true; return { write: false }; }
         if (st.used) { usedNow = true; return { write: false }; }
-        return { value: JSON.stringify(st.list.concat([{ ask: w.ask.id, id: row.id, at: nowIso, ...(standing ? { standing: true } : {}) }])) };
+        return { value: JSON.stringify(st.list.concat([{ ask: w.ask.id, id: row.id, at: nowIso, fp: fpNow, ...(standing ? { standing: true } : {}) }])) };
       }, () => tmo(SB_MS)).catch(() => ({ written: false }));
       if (limited) return refused('limit', 'talk_publish: ' + TALK_PUB_MAX + ' publications in 30 minutes already', 200);
       if (usedNow) return refused('used', 'talk_publish: that message of Michael was used already');
       if (!cas.written) return jsonResp({ ok: false, error: cas.conflict ? 'save conflict, try again' : 'save ' + (cas.status || 'failed') }, 200, {});
+      // nothing was published: his message can be used again (talkPubRelease). Never after a write whose result is not known.
+      const giveBack = async (error) => {
+        const rl = await stateCas(url, h, TALK_PUB_KEY, (raw) => { const v = talkPubRelease(raw, w.ask.id, row.id, nowIso); return v === null ? { write: false } : { value: v }; }, () => tmo(SB_MS)).catch(() => null);
+        const back = !!(rl && rl.written);
+        await logOwner({ title: ('talk_publish failed: ' + row.title).slice(0, 120), result: 'failed', id: row.id, ask: w.ask.id, released: back, error });
+        return jsonResp({ ok: false, error: error + (back ? '. His request was not used up: the same request can be tried again' : '. His request stays used: ask him again'), released: back }, 200, {});
+      };
       // his saved signature (the private bucket, as sign_now), copied under the training's own name: a later new signature
       // image never changes what this training shows
       const sg = await fetch(url + '/storage/v1/object/' + SIGN_BUCKET + '/' + SIGN_OBJ, { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_MS) }).catch(() => null);
-      if (!sg || !sg.ok) return jsonResp({ ok: false, error: 'no signature image (' + (sg ? sg.status : 'fetch') + '); nothing was published' }, 200, {});
-      const sig = new Uint8Array(await sg.arrayBuffer());
-      if (!sig.length || sig.length > TALK_PUB_SIG_MAX || sig[0] !== 0x89 || sig[1] !== 0x50 || sig[2] !== 0x4E || sig[3] !== 0x47) return jsonResp({ ok: false, error: 'the signature image is not a PNG; nothing was published' }, 200, {});
+      if (!sg || !sg.ok) return giveBack('no signature image (' + (sg ? sg.status : 'fetch') + '); nothing was published');
+      const sig = new Uint8Array(await sg.arrayBuffer().catch(() => new ArrayBuffer(0)));
+      if (!sig.length || sig.length > TALK_PUB_SIG_MAX || sig[0] !== 0x89 || sig[1] !== 0x50 || sig[2] !== 0x4E || sig[3] !== 0x47) return giveBack('the signature image is not a PNG; nothing was published');
       const obj = 'sig-' + row.id + '-trainer-' + Array.from(crypto.getRandomValues(new Uint8Array(6))).map((x) => x.toString(16).padStart(2, '0')).join('') + '.png';
       const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: sig, signal: tmo(SB_MS), headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'image/png', 'x-upsert': 'false' } }).catch(() => null);
-      if (!up || !up.ok) return jsonResp({ ok: false, error: 'signature upload ' + (up ? up.status : 'fetch') + '; nothing was published' }, 200, {});
+      if (!up || !up.ok) return giveBack('signature upload ' + (up ? up.status : 'fetch') + '; nothing was published');
       const sigUrl = url + '/storage/v1/object/public/incidents-photos/' + obj;
       // still a draft with no trainer signature at the moment of the write, else nothing is written
       // refutation 29/11/2026: the write holds only while the row is still exactly what was checked (draft, kind, not closed,
@@ -7297,11 +7340,20 @@ async function routineDbHandle(context) {
         + (row.trainer ? '&trainer=eq.' + encodeURIComponent(row.trainer) : '&trainer=is.null')
         + (standing ? '&ts=eq.' + encodeURIComponent(row.ts) : '');
       const pw = await fetch(url + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(row.id) + guard, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, signal: tmo(SB_MS),
-        body: JSON.stringify({ ...pf.fields, trainer_sig_url: sigUrl }) });
-      const got = pw.ok ? await pw.json().catch(() => null) : null;
+        body: JSON.stringify({ ...pf.fields, trainer_sig_url: sigUrl }) }).catch(() => null);
+      const got = pw && pw.ok ? await pw.json().catch(() => null) : null;
+      // surely not written: the database refused the write (4xx, but not a timeout on the way)
+      if (pw && pw.status >= 400 && pw.status < 500 && pw.status !== 408 && pw.status !== 499) return giveBack('write ' + pw.status + '; nothing was published');
       if (!Array.isArray(got) || got.length !== 1) {
-        await logOwner({ title: ('talk_publish failed: ' + row.title).slice(0, 120), result: 'failed', id: row.id, error: 'write ' + pw.status });
-        return jsonResp({ ok: false, error: pw.ok ? 'the training changed meanwhile (published or signed); nothing was written' : 'write ' + pw.status }, 200, {});
+        // no row matched the guard: the draft is not the one he asked for any more, so his message stays used
+        if (Array.isArray(got) && !got.length) {
+          await logOwner({ title: ('talk_publish failed: ' + row.title).slice(0, 120), result: 'failed', id: row.id, ask: w.ask.id, released: false, error: 'changed meanwhile' });
+          return jsonResp({ ok: false, error: 'the training changed meanwhile (published, signed or edited); nothing was written. His request stays used: ask him again', released: false }, 200, {});
+        }
+        // no answer, a server error or an unreadable answer: it may have been published, so the message stays used
+        const st = pw ? String(pw.status) : 'no answer';
+        await logOwner({ title: ('talk_publish failed: ' + row.title).slice(0, 120), result: 'failed', id: row.id, ask: w.ask.id, released: false, error: 'write ' + st });
+        return jsonResp({ ok: false, error: 'write ' + st + ': it may have been published. Read the training (select toolbox_talks) before anything else; his request stays used', released: false }, 200, {});
       }
       // the audit trail: who (the assistant), on whose ask (his message id), which training and which signature file
       try {
@@ -8779,7 +8831,7 @@ async function routineDbHandle(context) {
       if (TOUR_SEVS.indexOf(sev) < 0) return jsonResp({ ok: false, error: 'sev: one of ' + TOUR_SEVS.join(', ') }, 400, {});
       if (note.length < 5 || note.length > 300) return jsonResp({ ok: false, error: 'note: what Michael asked, quoted, 5-300 characters' }, 400, {});
       if (hasInternalId(note) || hasPersonalNo(note)) return jsonResp({ ok: false, error: 'no ids or personal numbers in the note' }, 400, {});
-      const rr = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&select=id,n,sev,s,notes', { headers: h, signal: tmo(SB_MS) });
+      const rr = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&select=id,n,sev,s,notes,xmin', { headers: h, signal: tmo(SB_MS) });
       const row = rr.ok ? ((await rr.json().catch(() => []))[0] || null) : null;
       if (!row) return jsonResp({ ok: false, error: 'no such tour finding' }, 400, {});
       if (row.s !== TOUR_OPEN) return jsonResp({ ok: false, error: 'closed (s=' + row.s + '): only an open finding changes severity' }, 200, {});
@@ -8788,10 +8840,9 @@ async function routineDbHandle(context) {
       const line = day + ': \u05d4\u05d7\u05d5\u05de\u05e8\u05d4 \u05e9\u05d5\u05e0\u05ea\u05d4 \u05de-' + (row.sev || '-') + ' \u05dc-' + sev + ' \u05d1\u05d1\u05e7\u05e9\u05ea \u05de\u05d9\u05db\u05d0\u05dc. ' + note;
       const notes = (row.notes ? String(row.notes) + '\n' : '') + line;
       if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
-      // the write only if the row is still as read (security review 15/12/2026: a save from the app between the read and the write is not overwritten)
-      const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + '&sev=' + (row.sev ? 'eq.' + encodeURIComponent(row.sev) : 'is.null'), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ sev, notes }), signal: tmo(SB_MS) }).catch(() => null);
-      const back = w && w.ok ? await w.json().catch(() => []) : [];
-      if (!back.length || back[0].sev !== sev) return jsonResp({ ok: false, error: 'the change was not written (read it back: select tour_hazards)' }, 200, {});
+      const pw = await tourPatch(url, h, row, { sev, notes });
+      if (pw.error) return jsonResp({ ok: false, error: pw.error }, 200, {});
+      if (pw.row.sev !== sev) return jsonResp({ ok: false, error: 'the change was not written (read it back: select tour_hazards)' }, 200, {});
       return jsonResp({ ok: true, changed: true, n: row.n, from: row.sev, sev, next: 'deck_run, then read slide 1 of the deck and check the finding is in the red card (high) before you tell Michael it is updated (lesson 374)' }, 200, {});
     }
     // tour_text_set (21/12/2026): see tourTextCheck. Same order as task_edit: the pure check (400), Michael's real "\u05d1\u05e6\u05e2" (400),
@@ -8801,7 +8852,7 @@ async function routineDbHandle(context) {
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       const okTs = await smallOwnerOk(url, h, body.approved);
       if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
-      const rr = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(c.id) + '&select=id,n,s,loc,descr,action,notes', { headers: h, signal: tmo(SB_MS) });
+      const rr = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(c.id) + '&select=id,n,s,loc,descr,action,notes,xmin', { headers: h, signal: tmo(SB_MS) });
       const cur = rr.ok ? await rr.json().catch(() => null) : null;
       if (!Array.isArray(cur)) return jsonResp({ ok: false, error: 'read ' + rr.status }, 200, {});
       if (cur.length !== 1) return jsonResp({ ok: false, error: 'no such tour finding' }, 400, {});
@@ -8811,11 +8862,8 @@ async function routineDbHandle(context) {
       const d = tourTextDiff(row, c.patch, c.why, day);
       if (!d.notes) return jsonResp({ ok: true, changed: false, id: c.id, n: row.n, table: 'tour_hazards', note: 'the wording is already this: nothing written' }, 200, {});
       if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
-      const was = (k) => '&' + k + '=' + (row[k] === null || row[k] === undefined ? 'is.null' : 'eq.' + encodeURIComponent(row[k]));
-      // every changed field AND the notes as read (security review 21/12/2026: a tour_sev_set between the read and the write is not overwritten)
-    const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(c.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + Object.keys(d.diff).map(was).join(''), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(d.diff), signal: tmo(SB_MS) }).catch(() => null);
-      const back = w && w.ok ? await w.json().catch(() => []) : [];
-      if (!Array.isArray(back) || back.length !== 1) return jsonResp({ ok: false, error: 'not written: the finding changed meanwhile or the write failed; read it again (select tour_hazards)' }, 200, {});
+      const pw = await tourPatch(url, h, row, d.diff);
+      if (pw.error) return jsonResp({ ok: false, error: pw.error }, 200, {});
       return jsonResp({ ok: true, changed: true, id: c.id, n: row.n, table: 'tour_hazards', fields: Object.keys(d.diff).filter((k) => k !== 'notes'), next: 'deck_run, then read the deck and check the new wording is there before you tell Michael it is updated (lesson 374)' }, 200, {});
     }
     if (body.op === 'tour_close_ask') {

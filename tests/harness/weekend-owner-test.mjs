@@ -12,6 +12,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { sendToOwner, sendDocToOwner, weekendHold, holdForWeekend, weekendAdd, weekendList, weekendIL, nightIL, quietIL, OWNER_NOW_KINDS, OWNER_HELD_KINDS, OWNER_KINDS, WEEKEND_KEY, WEEKEND_MAX, WEEKEND_SHOW } from './_build/_wa.mjs';
 import { weekendText } from './_build/wa-morning.mjs';
+import { talkSignedText } from './_build/talk.mjs';
 import { waMeKind, WA_ME_URGENT, STATE_READ } from './_build/routine-db.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -118,6 +119,19 @@ const none = weekendText(longW, true, 60);
 check('no room for a line: the heading and "write what was held"', none.length <= 80 && none.indexOf('(10)') >= 0 && none.indexOf('number') < 0, none);
 check('keyboard characters only', !/[–—‘’“”…־]/.test(full + compact));
 check('nothing held = nothing added', weekendText({ lines: [] }, false) === '' && weekendText(null, true) === '');
+
+// 24/12/2026 (retro): "who finished the training" kept at night: its names are the point, and the closed-window form cut them at 70
+{ const names = ['ישראל ישראלי', 'דנה כהן', 'משה לוי', 'רות אברהם'];
+  const sig = talkSignedText({ title: 'נהיגה בטוחה במלגזה: הכללים והחוק - הדרכה שנתית לשנת 2027' }, names.map((n) => ({ emp_name: n, read_at: '2026-12-24T21:00:00Z' })), null);
+  const row = { text: sig, kind: 'done', ref: 'talksigned', q: 'n' }, long = 'a report of an agent that is long enough to be cut at seventy characters THE-END';
+  const L = (rows) => weekendList(JSON.stringify(rows), '[]', '[]'), has = (t) => names.every((n) => t.indexOf(n) >= 0);
+  const one = weekendText(L([row, { text: long, kind: 'agent', q: 'n' }]), true, 600);
+  check('window closed: every name is in the line, one line, another kind is still cut', has(one) && one.indexOf('\n') < 0 && one.indexOf('THE-END') < 0 && /a report of an agent/.test(one), one);
+  check('window open: every name too', has(weekendText(L([row]), false, 3000)), weekendText(L([row]), false, 3000));
+  const tight = weekendText(L([row, { text: 'fault A', kind: 'fault', q: 'n' }, { text: 'fault B', kind: 'fault', q: 'n' }]), true, 140);
+  check('no room for all: the names give way, no other line is pushed out, the room is kept', tight.length <= 140 && /fault A/.test(tight) && /fault B/.test(tight) && !/ועוד/.test(tight), tight);
+  const many = weekendText(L([{ ...row, text: sig + ', x'.repeat(300) }]), true, 700);
+  check('a very long list of names never passes the room (kept text up to 600)', many.length <= 700, many.length); }
 
 // ---------- 4. with fetch ----------
 console.log('\n4. the send itself (fetch mocked)');
