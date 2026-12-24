@@ -20,7 +20,7 @@ import { ctrWaStatus } from './ctr-req.js';
 import { TOPICS_KEY, topicsLine, ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
 import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
-import { TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
+import { TALK_PUB, TALK_PUB_KEY, TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
 import { worksCondApprove } from './works.js';
 import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
 import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, MSG_PREF_ASK_MS, msgPrefRefOf, msgPrefCheck, msgPrefApply, msgPrefDoneText, MSG_PREF_NO, MSG_PREF_GONE } from '../_msgpref.js';
@@ -609,9 +609,10 @@ export function fastRoute(m, about, prev) {
   // 26/10/2026: an answer to "send the invite?" (routine-db cal_invite_ask); same rule
   const cid = calInviteRefOf(about, prev);
   if (cid && onPrev) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_invite', id: cid, yes }; }
-  // 26/10/2026 retro: an answer to "move it?" (routine-db cal_move_ask); same rule
+  // 26/10/2026 retro: an answer to "move it?" (routine-db cal_move_ask). Security review 24/12/2026: only a tap on that very
+  // question or a reply to it (DECISIONS 26/10/2026); a bare yes after it goes to the assistant
   const mid = calMoveRefOf(about, prev);
-  if (mid && onPrev) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_move', id: mid, yes }; }
+  if (mid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_move', id: mid, yes }; }
   // 14/12/2026 ("open items suggested from the sources"): an answer to the numbered message (routine-db open_sug_ask),
   // "1 3" / "all" / "none", a reply to it or right after it; a tap counts only on that very message (security review
   // 14/12/2026: a "no" tapped on an older question must not drop the batch). Never a forwarded message, a caption of a
@@ -859,47 +860,106 @@ export function calInviteManyText(done, failed) {
 export const CAL_MOVE_NO = '\u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6. \u05d4\u05d0\u05d9\u05e8\u05d5\u05e2 \u05e0\u05e9\u05d0\u05e8 \u05d1\u05e9\u05e2\u05d4 \u05e9\u05dc\u05d5.', CAL_MOVE_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05dc\u05d4\u05d6\u05d6\u05d4 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1.';
 export function calMovedText(j) { return '\u05d4\u05d0\u05d9\u05e8\u05d5\u05e2 \u05d9\u05d6\u05d5\u05d6 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-3 \u05d3\u05e7\u05d5\u05ea, \u05dc-' + j.start.slice(8, 10) + '/' + j.start.slice(5, 7) + '/' + j.start.slice(0, 4) + ' ' + j.start.slice(11) + '-' + j.end.slice(11) + '.'; }
 // several moves (03/12/2026): how many moved, and which did not (subject and its new day), so he knows what to ask again
-export function calMovedManyText(done, failed) {
+// retry = the moves of failed with no clear answer (refutation 24/12/2026: the file may have been written before the cut), so
+// they are "not clear", never "not moved"; kept = they wait for another tap
+export function calMovedManyText(done, failed, retry, kept) {
   const dmy = (x) => String(x).slice(8, 10) + '/' + String(x).slice(5, 7) + '/' + String(x).slice(0, 4);
-  const miss = failed.map((m) => String(m.subject || '').slice(0, 60) + ' (' + dmy(m.start) + ')').join(', ');
-  if (!done.length) return '\u05d0\u05e3 \u05d0\u05d9\u05e8\u05d5\u05e2 \u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6: ' + miss + '. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1.';
-  return done.length + ' \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05d9\u05d5\u05d6\u05d6\u05d5 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-3 \u05d3\u05e7\u05d5\u05ea.'
-    + (failed.length ? '\n\u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6\u05d5: ' + miss + '. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1 \u05e2\u05dc\u05d9\u05d4\u05dd.' : '');
+  const names = (l) => l.map((m) => String(m.subject || '').slice(0, 60) + ' (' + dmy(m.start) + ')').join(', ');
+  const open = retry || [], no = failed.filter((m) => open.indexOf(m) < 0), out = [];
+  if (done.length) out.push(done.length + ' \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05d9\u05d5\u05d6\u05d6\u05d5 \u05d1\u05d9\u05d5\u05de\u05df \u05e9\u05dc\u05da \u05ea\u05d5\u05da \u05db-3 \u05d3\u05e7\u05d5\u05ea.');
+  if (no.length) out.push((done.length || open.length ? '\u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6\u05d5: ' + names(no) + '. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1 \u05e2\u05dc\u05d9\u05d4\u05dd.' : '\u05d0\u05e3 \u05d0\u05d9\u05e8\u05d5\u05e2 \u05dc\u05d0 \u05d4\u05d5\u05d6\u05d6: ' + names(no) + '. \u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05d1.'));
+  if (open.length) out.push('\u05dc\u05d0 \u05d1\u05e8\u05d5\u05e8 \u05d0\u05dd \u05d4\u05d5\u05d6\u05d6: ' + names(open) + '.' + (kept ? '\n' + ASK_AGAIN_MOVE : ' \u05db\u05d3\u05d0\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05d9\u05d5\u05de\u05df.'));
+  return out.join('\n');
 }
-async function fastCalMove(env, r) {
-  const rows = await sbJson(env, 'server_state?key=eq.' + CAL_MOVE_ASK_KEY + '&select=value');
-  let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
-  if (!st || st.k !== r.id || Date.now() - Date.parse(st.at) > CAL_MOVE_ASK_MS) return CAL_MOVE_GONE;
-  await sbJson(env, 'server_state?key=eq.' + CAL_MOVE_ASK_KEY, { method: 'DELETE' });
-  if (!r.yes) return CAL_MOVE_NO;
+// 24/12/2026: the request used to be deleted before the action, so one failed call lost it and his next tap found nothing.
+// Now a tap takes it (busy, through stateCas: of two taps at once only one gets it), a finished action ends it, and an action
+// that failed for a passing reason puts it back. A take whose run died is free again after ASK_BUSY_MS. Only the run that took
+// it (the token) ends it or puts it back, and never over a newer question (another k).
+export const ASK_BUSY_MS = 3 * 60e3, ASK_BUSY = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05db\u05d1\u05e8 \u05d1\u05d8\u05d9\u05e4\u05d5\u05dc. \u05d0\u05dd \u05dc\u05d0 \u05de\u05d2\u05d9\u05e2\u05d4 \u05ea\u05e9\u05d5\u05d1\u05d4 \u05ea\u05d5\u05da 3 \u05d3\u05e7\u05d5\u05ea, \u05dc\u05dc\u05d7\u05d5\u05e5 \u05e9\u05d5\u05d1.';
+export const ASK_AGAIN = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05e9\u05de\u05d5\u05e8\u05d4. \u05dc\u05e0\u05d9\u05e1\u05d9\u05d5\u05df \u05e0\u05d5\u05e1\u05e3: \u05dc\u05dc\u05d7\u05d5\u05e5 "\u05d1\u05e6\u05e2".', ASK_AGAIN_MOVE = '\u05dc\u05d7\u05d9\u05e6\u05d4 \u05e2\u05dc "\u05d1\u05e6\u05e2" \u05ea\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1, \u05d1\u05dc\u05d9 \u05d4\u05d6\u05d6\u05d4 \u05db\u05e4\u05d5\u05dc\u05d4.', ASK_CHOICES = ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'];
+export async function askTake(env, key, id, ms, nowMs) {
+  const tok = new Date(nowMs).toISOString() + ' ' + crypto.randomUUID();
+  let out = {};
+  const w = await stateCasEnv(env, key, (raw) => {
+    let st = null; try { st = JSON.parse(raw || 'null'); } catch (x) { st = null; }
+    if (!st || st.k !== id || !(nowMs - Date.parse(st.at) <= ms)) { out = { gone: true }; return { write: false }; }
+    if (st.busy && nowMs - Date.parse(String(st.busy).split(' ')[0]) < ASK_BUSY_MS) { out = { busy: true }; return { write: false }; }
+    out = { st, tok };
+    return { value: JSON.stringify(Object.assign({}, st, { busy: tok })) };
+  });
+  if (out.st && !w.written) throw new Error('ask not taken');
+  return out;
+}
+// next = the request to keep for another tap; null = done with it. A failure here is not a failure of the action.
+export async function askEnd(env, key, tok, next) {
+  const w = await stateCasEnv(env, key, (raw) => {
+    let st = null; try { st = JSON.parse(raw || 'null'); } catch (x) { st = null; }
+    return st && st.busy === tok ? { value: JSON.stringify(next || null) } : { write: false };
+  }).catch(() => null);
+  return !!(w && w.written);
+}
+// The server's own op, on his tap. A throw, a read or network error = passing; a refusal (400, 403, or with a why) = final.
+async function askOp(env, body) {
+  try {
+    const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST',
+      headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), internal: true });
+    const j = await res.json().catch(() => ({}));
+    return Object.assign({}, j, { status: res.status });
+  } catch (e) { return { ok: false, status: 0, error: String((e && e.message) || e).slice(0, 120) }; }
+}
+export function askPassing(j) { return !j.ok && j.status !== 400 && j.status !== 403 && (!j.why || j.why === 'limit'); }
+export async function fastCalMove(env, r, deps) {
+  const op = (deps && deps.op) || askOp;
+  const t = await askTake(env, CAL_MOVE_ASK_KEY, r.id, CAL_MOVE_ASK_MS, Date.now());
+  if (t.gone) return CAL_MOVE_GONE;
+  if (t.busy) return ASK_BUSY;
+  const st = t.st;
+  if (!r.yes) { await askEnd(env, CAL_MOVE_ASK_KEY, t.tok, null); return CAL_MOVE_NO; }
   const list = Array.isArray(st.mvs) ? st.mvs : st.mv ? [st.mv] : [];
-  const done = [], failed = [];
+  const done = [], failed = [], retry = [];
   for (const mv of list) {
-    let j = {};
-    try {
-      const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST',
-        headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.assign({}, mv, { op: 'cal_move', agent: 'wa-hook', why: String(mv.why || 'move').slice(0, 200), approved: '\u05d1\u05e6\u05e2 (\u05db\u05e4\u05ea\u05d5\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4)' })) }), internal: true });
-      j = await res.json().catch(() => ({}));
-    } catch (e) { j = {}; }
-    (j.ok ? done : failed).push(j.ok ? j : mv);
+    const j = await op(env, Object.assign({}, mv, { op: 'cal_move', req: r.id, agent: 'wa-hook', why: String(mv.why || 'move').slice(0, 200), approved: '\u05d1\u05e6\u05e2 (\u05db\u05e4\u05ea\u05d5\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4)' }));
+    if (j.ok) done.push(j); else { failed.push(mv); if (askPassing(j)) retry.push(mv); }
   }
-  if (!Array.isArray(st.mvs)) return done.length ? calMovedText(done[0]) : null;
-  return calMovedManyText(done, failed);
+  // only the moves that did not go through wait for the next tap
+  const { busy, ...keep } = st;
+  const kept = await askEnd(env, CAL_MOVE_ASK_KEY, t.tok, retry.length ? Object.assign(keep, Array.isArray(st.mvs) ? { mvs: retry } : {}) : null) && retry.length > 0;
+  if (!Array.isArray(st.mvs) && !retry.length) return done.length ? calMovedText(done[0]) : null;
+  const text = calMovedManyText(done, failed, retry, kept);
+  // the code opens the text: in /chat a tap is matched by the start of the message, so two such messages must differ
+  return kept ? { text: '[' + r.id + '] ' + text, ref: 'calmove:' + r.id, choices: ASK_CHOICES } : text;
 }
 export const TALK_PUB_NO = '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd. \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e0\u05e9\u05d0\u05e8\u05d4 \u05d8\u05d9\u05d5\u05d8\u05d4.', TALK_PUB_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05dc\u05d7\u05ea\u05d5\u05dd \u05d5\u05dc\u05e4\u05e8\u05e1\u05dd \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05d1\u05e7\u05e9 \u05e9\u05d5\u05d1.', TALK_PUB_GROUP = '\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e6\u05d4 (\u05d9\u05d5\u05dd \u05d0\u05d7\u05d3, \u05db\u05d5\u05dc\u05dd \u05e2\u05dc \u05de\u05db\u05e9\u05d9\u05e8 \u05d0\u05d7\u05d3): ';
-export async function fastTalkPub(env, r) {
-  const rows = await sbJson(env, 'server_state?key=eq.' + TALK_PUB_ASK_KEY + '&select=value');
-  let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
-  if (!st || st.k !== r.id || Date.now() - Date.parse(st.at) > TALK_PUB_ASK_MS) return TALK_PUB_GONE;
-  await sbJson(env, 'server_state?key=eq.' + TALK_PUB_ASK_KEY, { method: 'DELETE' });
-  if (!r.yes) return TALK_PUB_NO;
-  const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST',
-    headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op: 'talk_publish', agent: 'wa-hook', id: st.id, ts: st.ts, fp: st.fp, why: String(st.why || 'publish').slice(0, 200) }) }), internal: true });
-  const j = await res.json().catch(() => ({}));
-  if (!j.ok) return '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd: ' + String(j.why || j.error || res.status).slice(0, 120);
-  return String(j.text || '') + (j.group_url ? '\n' + TALK_PUB_GROUP + j.group_url : '');
+export const TALK_PUB_ALREADY = '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05db\u05d1\u05e8 \u05d6\u05de\u05d9\u05e0\u05d4 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd. \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4, \u05de\u05e1\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea, \u05db\u05e4\u05ea\u05d5\u05e8 "\u05e7\u05d9\u05e9\u05d5\u05e8".', TALK_PUB_UNSURE = '\u05dc\u05d0 \u05d1\u05e8\u05d5\u05e8 \u05d0\u05dd \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e4\u05d5\u05e8\u05e1\u05de\u05d4: \u05d4\u05ea\u05e9\u05d5\u05d1\u05d4 \u05de\u05d4\u05e9\u05e8\u05ea \u05e0\u05e7\u05d8\u05e2\u05d4. \u05dc\u05d7\u05d9\u05e6\u05d4 \u05e2\u05dc "\u05d1\u05e6\u05e2" \u05ea\u05d1\u05d3\u05d5\u05e7, \u05d5\u05ea\u05e4\u05e8\u05e1\u05dd \u05e8\u05e7 \u05d0\u05dd \u05d4\u05d9\u05d0 \u05e2\u05d3\u05d9\u05d9\u05df \u05d8\u05d9\u05d5\u05d8\u05d4.';
+export async function fastTalkPub(env, r, deps) {
+  const op = (deps && deps.op) || askOp;
+  const t = await askTake(env, TALK_PUB_ASK_KEY, r.id, TALK_PUB_ASK_MS, Date.now());
+  if (t.gone) return TALK_PUB_GONE;
+  if (t.busy) return ASK_BUSY;
+  const st = t.st;
+  if (!r.yes) { await askEnd(env, TALK_PUB_ASK_KEY, t.tok, null); return TALK_PUB_NO; }
+  const j = await op(env, { op: 'talk_publish', agent: 'wa-hook', id: st.id, ts: st.ts, fp: st.fp, why: String(st.why || 'publish').slice(0, 200) });
+  if (j.ok) {
+    await askEnd(env, TALK_PUB_ASK_KEY, t.tok, null);
+    return String(j.text || '') + (j.group_url ? '\n' + TALK_PUB_GROUP + j.group_url : '');
+  }
+  const said = j.why === 'used' ? '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd: \u05d4\u05e0\u05d9\u05e1\u05d9\u05d5\u05df \u05d4\u05e7\u05d5\u05d3\u05dd \u05e0\u05e7\u05d8\u05e2 \u05dc\u05e4\u05e0\u05d9 \u05d4\u05e4\u05e8\u05e1\u05d5\u05dd.' : '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd: ' + String(j.why || j.error || j.status).slice(0, 120);
+  // "used" here = an earlier tap on this very draft marked it and died before the row was written (refutation 24/12/2026)
+  if (!askPassing(j) && j.why !== 'used') { await askEnd(env, TALK_PUB_ASK_KEY, t.tok, null); return j.why === 'published' ? TALK_PUB_ALREADY : said; }
+  // security review 24/12/2026: a call cut after the row was written is not "not published". The row itself says.
+  const now = await sbJson(env, 'toolbox_talks?select=s&id=eq.' + encodeURIComponent(st.id)).catch(() => null);
+  const s = Array.isArray(now) && now[0] ? now[0].s : null;
+  if (s === TALK_PUB) { await askEnd(env, TALK_PUB_ASK_KEY, t.tok, null); return TALK_PUB_ALREADY; }
+  // talk_publish marks the tap as used before it reads the signature, so a failure after that would refuse the next tap
+  // ("used"). The mark is dropped; if the training was published after all, talk_publish refuses it (no longer a draft).
+  const mark = 'tap:' + st.id + ':' + st.ts;
+  await stateCasEnv(env, TALK_PUB_KEY, (raw) => {
+    let l = null; try { l = JSON.parse(raw || 'null'); } catch (x) { l = null; }
+    return Array.isArray(l) && l.some((x) => x && x.ask === mark) ? { value: JSON.stringify(l.filter((x) => !(x && x.ask === mark))) } : { write: false };
+  }).catch(() => null);
+  const { busy, ...keep } = st;
+  // the code opens the text, as in the question: in /chat a tap is matched by the start of the message
+  return await askEnd(env, TALK_PUB_ASK_KEY, t.tok, keep) ? { text: '[' + r.id + '] ' + (s ? said + '\n' + ASK_AGAIN : TALK_PUB_UNSURE), ref: 'talkpub:' + r.id, choices: ASK_CHOICES } : s ? said : TALK_PUB_UNSURE.split(':')[0] + '.';
 }
 // 03/12/2026 (works_cond_ask): Michael's tap on "approve the work with your additions?" approves, signs and sends it
 // (works.js worksCondApprove: the row must be as it was when he was asked). Any other answer, or a stale question, does nothing.
@@ -1320,10 +1380,10 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'dtrash') { ans = await fastDtrash(env, fr0, seen); ref = 'dtrash-done'; }
     else if (fr0.kind === 'tour_close') { ans = await fastTourClose(env, fr0); ref = 'tourclose-done'; }
     else if (fr0.kind === 'cal_invite') { ans = await fastCalInvite(env, fr0); ref = 'calinvite-done'; }
-    else if (fr0.kind === 'cal_move') { ans = await fastCalMove(env, fr0); ref = 'calmove-done'; }
+    else if (fr0.kind === 'cal_move') { const o = await fastCalMove(env, fr0); if (o && o.text) { ans = o.text; ref = o.ref; choices = o.choices; } else { ans = o; ref = 'calmove-done'; } }
     else if (fr0.kind === 'learn_check') { ans = await fastLearnCheck(env, fr0); ref = 'learnchk-done'; }
     else if (fr0.kind === 'open_sug') { ans = await fastOpenSug(env, fr0); ref = 'opensug-done'; }
-    else if (fr0.kind === 'talk_pub') { ans = await fastTalkPub(env, fr0); ref = 'talkpub-done'; }
+    else if (fr0.kind === 'talk_pub') { const o = await fastTalkPub(env, fr0); if (o && o.text) { ans = o.text; ref = o.ref; choices = o.choices; } else { ans = o; ref = 'talkpub-done'; } }
     else if (fr0.kind === 'works_cond') { ans = await fastWorksCond(env, fr0); ref = 'workscond-done'; }
     else if (fr0.kind === 'ctr_reask') {
       // the question again; it could not be sent (approved meanwhile, a send error) = the assistant answers
@@ -1355,7 +1415,7 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
     else { const g = await gather(env, new Date()); ans = buildBrief(g.items, g.failed, g.today, false, [], null, null, null, true, g.waiting, g.disq, null, null, null, null, null, g.readFail); ref = 'brief'; }
   } catch (e) { ans = null; }
   const sr = ans ? await sendToOwner(env, owner, ans, Object.assign({ kind: 'reply', windowOpen: true, noTemplate: true }, choices ? { choices } : {})).catch(() => null) : null;
-  if (sr && (sr.ok || (chat && ans))) { seen.fast = fr0.kind; await noteLastOut(env, sbFrom(env), ans, ref); await logOut(env, ans, sr, /^(ctr[mrw]:|signmail$)/.test(String(ref || '')) ? ref : null); return true; }
+  if (sr && (sr.ok || (chat && ans))) { seen.fast = fr0.kind; await noteLastOut(env, sbFrom(env), ans, ref); await logOut(env, ans, sr, /^(ctr[mrw]:|calmove:|talkpub:|signmail$)/.test(String(ref || '')) ? ref : null); return true; }
   seen.fast_fail = fr0.kind;
   return false;
 }
