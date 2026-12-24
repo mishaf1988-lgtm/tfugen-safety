@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { pdfHasFont, ocrCheck, ocrMark, OCR_UNVERIFIED, ocrCross, ocrCrossLine, OCR_CROSS_OK } from './_build/_ocr.mjs';
 import fs from 'fs';
 import { SITE } from './_build/_shared.mjs';
-import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_MAX, SECOND_GATE_MS, SECOND_GATE_KEY, secondCheckGate, languageGate, incAddRow, incReportedCheck, incReceiptInFolder, thzAddRow, thzClaim, thzUnclaim, THZ_CLAIM_KEY, THZ_CLAIM_MS, THZ_SRC_FROM, THZ_TRAINING_RE, ilInstant, incFilePrefix, dataGaps, equipDups, equipFolderMatch, EQUIP_FOLDERS_CATS, GAP_INC_DAYS, delRefOf, delAskText, DEL_ASK_KEY, DEL_TABLES, ccittPng, calInviteRefOf, calInviteAskText, calInviteRuns, CAL_INVITE_DATES_MAX, CAL_INVITE_FIELDS, asksApiCredit, triageGate, mentionsQuoteValidity, cardQuery, cardLines, cardBefore, CARD_BEFORE_N, CARD_INV_N, linkRow, autoLinkRow, LINK_RELS, calMoveRefOf, calMoveAskText, calMoveRuns, calMoveManyAskText, CAL_MOVE_MAX, CAL_MOVE_ASK_TEXT_MAX, CAL_MOVE_ASK_KEY, CAL_SERVER_ONLY, CAL_INVITE_ASK_KEY, calInviteCheck, OD_CAL_INVITE, CAL_INVITED_KEY, devEta, TOUR_CLOSE_KEY, tourRefOf, OD_AUTO, OD_AUTO_DIRS, overlapReply, OVERLAP_MS, draftTrashCheck, draftTrashHits, draftDoneId, mailIdSame, OD_DRAFT_DONE, draftThreadGate, draftVsLastOut, draftSubj, draftMadeLine, draftsArr, scrubPii, agentEntry, agentArchive, leftWaits, quotaMode, quotaLive, agentsPause, PAUSE_KEY, PAUSE_MAX_DAYS, QUOTA_KEY, QUOTA_DRY_UNTIL, DRAFTS_TEXT_KEY, DRAFTS_TEXT_MAX, OD_DRAFT_TRASH, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY, draftSentGate, asksOwnerToDelete, asksOwnerToAttach, refusesWithoutFlow, staleRefuses, staleReply, STALE_GAP_MS, asksApprovalNoButtons, devInboxTold, DEV_REF, calMoveCheck, calLogAdd, factsApply, factsFind, FACTS_KEY, nameCheck, nameKnown, hasPassport, incSimilar, incWords, INC_SIM_N, OD_CAL_MOVE, CAL_MOVED_KEY, STATE_READ, odDedupeCheck, odDedupeVerdict, OD_TRIGGER_DIRS, sourceUrl, htmlText, skillPath, SKILL_BASE, onRequest, cleanQuery, keyOk, TABLES, COLUMNS, STATE_WRITE, STAMP_AT, LIVE_NOTE_MAX, DOC_SPECS_MAX, stampAt, AGENT_LOG_MAX, AGENT_LOG_KEEP, trimLog, expiryPatch, clientErrors, EXPIRY_TABLES, FILE_URL_PREFIX, odMoveCheck, odExactUnescape, odInboxMatch, OD_INV_TOP, addYear, plainMarks, odMkdirCheck, OD_MKDIR_DEPTH, skipNameOk, OD_ROOT, OD_INBOX, OD_SKIP, OD_REQ, OD_DRAFT, MAIL_REQ_ID, draftAttach, odPutPdfCheck, odPdfCheck, OD_PUT_MAX, odArchiveCheck, archiveStampName, OD_ARCHIVE_DIR, equipAddRow, EQUIP_FIT, equipFilePrefix, docsAddRow, docsFilePrefix, DOC_STATES, odExpireCheck, OD_VALID_DIR, OD_EXPIRED_DIR, devInboxAdd, devInboxDone, DEV_INBOX_MAX, skipMovedAdd, SKIP_MOVED_DAYS, SKIP_MOVED_MAX, CLAIM_KEY, CLAIM_HOURS, claimApply, claimItem, claimSession, pdfReadCheck, PDF_READ_MAX, waPhoneBody, WA_PHONE_STEPS, ocrTxtCheck, ocrTxtName, taskAddCheck, TASK_ADD_MAX, taskOpenDup, TASK_SOURCES, ocrLines, OD_OCR_DIR, pdfJpegs, pdfDct, ocrOne, pdfCcitt, g4Gray, grayPng, OCR_MODELS, odTrashCheck, OD_LEAD_MARKS, OD_TRASH_EXTRA, OD_TRASH_DIR, OD_REPORTS_DIR, OD_ROOT_BACKUP, odPullCheck, odSwapCheck, OD_DESKTOP, ISO_DRIVE, ISO_SWAP_ROOT, ISO_SWAP_ROOTS, ISO_FLOW_ROOTS, ISO_FLOW_MISSING, isoSwapRequest, isoUpCheck, OD_ISO_SWAP, ISO_SITE_URL, mailGotCheck, mailGotList, MAIL_GOT_MAX } from './_build/routine-db.mjs';
+import { smallSpend, secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_MAX, SECOND_GATE_MS, SECOND_GATE_KEY, secondCheckGate, languageGate, incAddRow, incReportedCheck, incReceiptInFolder, thzAddRow, thzClaim, thzUnclaim, THZ_CLAIM_KEY, THZ_CLAIM_MS, THZ_SRC_FROM, THZ_TRAINING_RE, ilInstant, incFilePrefix, dataGaps, equipDups, equipFolderMatch, EQUIP_FOLDERS_CATS, GAP_INC_DAYS, delRefOf, delAskText, DEL_ASK_KEY, DEL_TABLES, ccittPng, calInviteRefOf, calInviteAskText, calInviteRuns, CAL_INVITE_DATES_MAX, CAL_INVITE_FIELDS, asksApiCredit, triageGate, mentionsQuoteValidity, cardQuery, cardLines, cardBefore, CARD_BEFORE_N, CARD_INV_N, linkRow, autoLinkRow, LINK_RELS, calMoveRefOf, calMoveAskText, calMoveRuns, calMoveManyAskText, CAL_MOVE_MAX, CAL_MOVE_ASK_TEXT_MAX, CAL_MOVE_ASK_KEY, CAL_SERVER_ONLY, CAL_INVITE_ASK_KEY, calInviteCheck, OD_CAL_INVITE, CAL_INVITED_KEY, devEta, TOUR_CLOSE_KEY, tourRefOf, OD_AUTO, OD_AUTO_DIRS, overlapReply, OVERLAP_MS, draftTrashCheck, draftTrashHits, draftDoneId, mailIdSame, OD_DRAFT_DONE, draftThreadGate, draftVsLastOut, draftSubj, draftMadeLine, draftsArr, scrubPii, agentEntry, agentArchive, leftWaits, quotaMode, quotaLive, agentsPause, PAUSE_KEY, PAUSE_MAX_DAYS, QUOTA_KEY, QUOTA_DRY_UNTIL, DRAFTS_TEXT_KEY, DRAFTS_TEXT_MAX, OD_DRAFT_TRASH, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY, draftSentGate, asksOwnerToDelete, asksOwnerToAttach, refusesWithoutFlow, staleRefuses, staleReply, STALE_GAP_MS, asksApprovalNoButtons, devInboxTold, DEV_REF, calMoveCheck, calLogAdd, factsApply, factsFind, FACTS_KEY, nameCheck, nameKnown, hasPassport, incSimilar, incWords, INC_SIM_N, OD_CAL_MOVE, CAL_MOVED_KEY, STATE_READ, odDedupeCheck, odDedupeVerdict, OD_TRIGGER_DIRS, sourceUrl, htmlText, skillPath, SKILL_BASE, onRequest, cleanQuery, keyOk, TABLES, COLUMNS, STATE_WRITE, STAMP_AT, LIVE_NOTE_MAX, DOC_SPECS_MAX, stampAt, AGENT_LOG_MAX, AGENT_LOG_KEEP, trimLog, expiryPatch, clientErrors, EXPIRY_TABLES, FILE_URL_PREFIX, odMoveCheck, odExactUnescape, odInboxMatch, OD_INV_TOP, addYear, plainMarks, odMkdirCheck, OD_MKDIR_DEPTH, skipNameOk, OD_ROOT, OD_INBOX, OD_SKIP, OD_REQ, OD_DRAFT, MAIL_REQ_ID, draftAttach, odPutPdfCheck, odPdfCheck, OD_PUT_MAX, odArchiveCheck, archiveStampName, OD_ARCHIVE_DIR, equipAddRow, EQUIP_FIT, equipFilePrefix, docsAddRow, docsFilePrefix, DOC_STATES, odExpireCheck, OD_VALID_DIR, OD_EXPIRED_DIR, devInboxAdd, devInboxDone, DEV_INBOX_MAX, skipMovedAdd, SKIP_MOVED_DAYS, SKIP_MOVED_MAX, CLAIM_KEY, CLAIM_HOURS, claimApply, claimItem, claimSession, pdfReadCheck, PDF_READ_MAX, waPhoneBody, WA_PHONE_STEPS, ocrTxtCheck, ocrTxtName, taskAddCheck, TASK_ADD_MAX, taskOpenDup, TASK_SOURCES, ocrLines, OD_OCR_DIR, pdfJpegs, pdfDct, ocrOne, pdfCcitt, g4Gray, grayPng, OCR_MODELS, odTrashCheck, OD_LEAD_MARKS, OD_TRASH_EXTRA, OD_TRASH_DIR, OD_REPORTS_DIR, OD_ROOT_BACKUP, odPullCheck, odSwapCheck, OD_DESKTOP, ISO_DRIVE, ISO_SWAP_ROOT, ISO_SWAP_ROOTS, ISO_FLOW_ROOTS, ISO_FLOW_MISSING, isoSwapRequest, isoUpCheck, OD_ISO_SWAP, ISO_SITE_URL, mailGotCheck, mailGotList, MAIL_GOT_MAX } from './_build/routine-db.mjs';
 
 import { sameTopic, autoSupersedeHits, autoSupersedeStep, AUTO_SUP_MS, draftFileCheck, draftTrashAgain, trashPending, draftTwin, DRAFT_TWIN_MS } from './_build/routine-db.mjs';
 import { smallApproval, pdfAgainGate } from './_build/routine-db.mjs';
@@ -84,20 +84,34 @@ globalThis.fetch = async (url, opt = {}) => {
     if (/^select=n&order=n\.desc/.test(m[2] || '')) return new Response(JSON.stringify(rows[m[1]].map((r) => ({ n: r.n })).sort((x, y) => y.n - x.n).slice(0, 1)), { status: 200 });
     const id = decodeURIComponent((/id=eq\.([^&]*)/.exec(m[2] || '') || [])[1] || '');
     const stq = /&status=eq\.([^&]*)/.exec(m[2] || '');
-    if (opt.method === 'PATCH' && raceRow) { const f = raceRow; raceRow = null; f(rows[m[1]].find((r) => String(r.id) === id)); }
+    if (opt.method === 'PATCH' && raceRow) { const f = raceRow; raceRow = null; const rr = rows[m[1]].find((r) => String(r.id) === id); f(rr); if (m[1] === 'tour_hazards') tourVer.set(rr, Number(tourVer.get(rr) || 700) + 1); }
     // 24/12/2026: a PATCH obeys every filter in its address (eq, is.null, like head*tail), as the database does
     const holds = (r) => opt.method !== 'PATCH' || [...new URLSearchParams(m[2])].every(([k, v]) => { const x = r[k] === undefined ? null : r[k];
+      if (k === 'xmin') return true; // the row version, compared below
       if (v === 'is.null') return x === null;
       if (v.startsWith('eq.')) return x !== null && String(x) === v.slice(3);
       if (v.startsWith('like.')) { const [a, b] = v.slice(5).replace(/\\([\\%_])/g, '$1').split('*'); return x !== null && String(x).startsWith(a) && String(x).endsWith(b); }
       return true; });
     const hit = rows[m[1]].filter((r) => String(r.id) === id && (!stq || r.status === decodeURIComponent(stq[1])) && holds(r));
+    // 24/12/2026: tour_hazards has Postgres' row version (xmin): it is read only when asked for, and a PATCH bumps it
+    if (m[1] === 'tour_hazards') {
+      const ver = (r) => String(tourVer.get(r) || 700);
+      if ((opt.method || 'GET') === 'PATCH') {
+        if (tourRace) { const f = tourRace; tourRace = null; const x = f(hit[0]); if (x) return x; }
+        const vq = /&xmin=eq\.(\d+)/.exec(m[2]), sq2 = /&s=eq\.([^&]*)/.exec(m[2]);
+        const h2 = hit.filter((r) => (!vq || ver(r) === vq[1]) && (!sq2 || r.s === decodeURIComponent(sq2[1])));
+        h2.forEach((r) => { Object.assign(r, JSON.parse(opt.body)); tourVer.set(r, Number(ver(r)) + 1); });
+        return new Response(JSON.stringify(h2), { status: 200 });
+      }
+      return new Response(JSON.stringify(hit.map((r) => (/[,=]xmin(&|$)/.test(m[2]) ? { ...r, xmin: ver(r) } : { ...r }))), { status: 200 });
+    }
     if ((opt.method || 'GET') === 'PATCH') { hit.forEach((r) => Object.assign(r, JSON.parse(opt.body))); return new Response(JSON.stringify(hit), { status: 200 }); }
     return new Response(JSON.stringify(hit.map((r) => ({ ...r }))), { status: 200 });
   }
   return new Response(JSON.stringify([{ id: 1 }]), { status: 200 });
 };
 let rows = {};
+const tourVer = new Map(); let tourRace = null; // tourRace(row): once, between the read and the write; it may return the answer itself
 let graph = async () => new Response('{}', { status: 500 });
 let chatLine = () => [];
 const call = async (body, key = 'k-123', method = 'POST', env = ENV) => {
@@ -187,10 +201,11 @@ const callIn = async (body) => {
   check('wa_phone: SMS in Hebrew, a 6-digit code only, the PIN from the secret first, else the request (24/10/2026)', WA_PHONE_STEPS.join() === 'request_code,verify_code,register,deregister' && JSON.stringify(waPhoneBody('deregister', {}).body) === '{}' && waPhoneBody('request_code', {}).body.code_method === 'SMS' && waPhoneBody('request_code', {}).body.language === 'he' && waPhoneBody('verify_code', { code: '123-456' }).body.code === '123456' && !!waPhoneBody('verify_code', { code: '12345' }).error && waPhoneBody('register', { pin: '111111' }, undefined).body.pin === '111111' && !!waPhoneBody('register', {}, undefined).error && waPhoneBody('register', { pin: '111111' }, '654321').body.pin === '654321');
   { const T0 = '2026-11-01', ok = { op: 'task_add', agent: 'routine-validity', why: 'בדיקה מתוכננת בינואר', source_table: 'equip_inspections', source_id: 'eq-1', title: 'נצילות TO-23919: לתאם בדיקה', due: '2027-01-15' };
     const r = taskAddCheck(ok, T0);
-    check('task_add: an expiry row, title, due within a year; open, normal, the reason in notes (01/11/2026)', r.row && r.row.status === 'פתוח' && r.row.priority === 'רגיל' && r.row.source_id === 'eq-1' && r.row.due === '2027-01-15' && /routine-validity 2026-11-01: בדיקה מתוכננת/.test(r.row.notes), r);
+    check('task_add: an expiry row, title, due within a year; open, normal, the reason in notes (01/11/2026)', r.row && r.row.status === 'פתוח' && r.row.priority === 'רגיל' && r.row.source_id === 'eq-1' && r.row.due === '2027-01-15' && /routine-validity 01\/11\/2026: בדיקה מתוכננת/.test(r.row.notes), r);
     check('task_add: refuses a table that is not an expiry table, a past or far due, an extra field, a two-line title, no why',
       !!taskAddCheck({ ...ok, source_table: 'trustee_reports' }, T0).error && !!taskAddCheck({ ...ok, due: '2026-10-01' }, T0).error && !!taskAddCheck({ ...ok, due: '2028-01-01' }, T0).error
       && !!taskAddCheck({ ...ok, status: 'הושלם' }, T0).error && !!taskAddCheck({ ...ok, title: 'שורה\nשנייה ארוכה' }, T0).error && !!taskAddCheck({ ...ok, why: '' }, T0).error && TASK_ADD_MAX === 10);
+    check('task_add: the note shows the day as DD/MM/YYYY (24/12/2026)', / \d{2}\/\d{2}\/\d{4}: /.test(r.row.notes) && !/\d{4}-\d{2}-\d{2}/.test(r.row.notes), r.row.notes);
     check('task_add: no assignee from an agent, no prototype key as table, hidden characters cleaned from notes (security review)', !!taskAddCheck({ ...ok, assignee: 'יוסי' }, T0).error && !!taskAddCheck({ ...ok, source_table: 'constructor' }, T0).error && r.row.assignee === null && !/[\u202e<]/.test(taskAddCheck({ ...ok, notes: 'a\u202eb<c' }, T0).row.notes));
     const inc = { ...ok, agent: 'routine-wa-assistant', why: 'תחקיר 29/10/2026, נוהל של מנהל הייצור', source_table: 'inc', source_id: 'a261029-6c4b4e', title: 'נוהל ניקוי במיכל האיזון: לכתוב ולהדריך את העובדים (אחראי: מנהל הייצור)' };
     delete inc.due;
@@ -717,7 +732,7 @@ const callIn = async (body) => {
     // 11/12/2026: task_edit, the owner, the day or the text of one task that is not closed (Michael: "בצע: הקטנים קודם")
     // 14/12/2026: incPDoneWrite (before the ops, so its owner is ''), inc.p of one accident, only the action of a closed
     // investigation hazard marked done, guarded by p as read (inc_action_done and wa-hook fastTourClose)
-    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p), and tour_sev_set (15/12/2026: severity and notes of one OPEN tour finding, after Michael asked), and tour_text_set (21/12/2026: the wording of one OPEN tour finding, after his בצע)', dels.length === 1 && patches.length === 22 && own === 'ctr_refile,ctr_refile,ctr_refile,ctr_refile,ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,tour_sev_set,tour_text_set,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
+    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p), and tour_sev_set (15/12/2026: severity and notes of one OPEN tour finding, after Michael asked), and tour_text_set (21/12/2026: the wording of one OPEN tour finding, after his בצע)', dels.length === 1 && patches.length === 21 && own === 'ctr_refile,ctr_refile,ctr_refile,ctr_refile,ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
   }
 
   console.log('\n4b. agent_report: append-only run log');
@@ -2298,7 +2313,7 @@ const callIn = async (body) => {
       // the order too (security review 11/12/2026): the message is looked up before any other call, used right before the first write, and the block
       // sends nothing to a person and files nothing in OneDrive
       const gated = (op) => {
-        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), write = b.search(/method: '(POST|PATCH|PUT|DELETE)'/), firstCall = b.search(/\bfetch\(|accessToken\(/);
+        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), write = b.search(/method: '(POST|PATCH|PUT|DELETE)'|tourPatch\(/), firstCall = b.search(/\bfetch\(|accessToken\(/);
         return ok >= 0 && use > ok && write > use && ok <= firstCall && !/sendMail|sendToOwner|sendDocToOwner|metaPost|putFile|\/me\/events|\/messages\/|method: 'DELETE'/.test(b);
       };
       check('every op whose allowed fields include "approved" is server-only (CAL_SERVER_ONLY), or a database-only write whose approval the server finds in owner_in and uses once; a new one needs an _ask op and wa-hook (lesson 169)', takes.length >= 2 && takes.every((op) => CAL_SERVER_ONLY.indexOf(op) >= 0 || gated(op)), { takes, CAL_SERVER_ONLY, ungated: takes.filter((op) => CAL_SERVER_ONLY.indexOf(op) < 0 && !gated(op)) });
@@ -2713,7 +2728,7 @@ const callIn = async (body) => {
     { const n0 = rows.tour_hazards[0].notes; // 24/12/2026: a note saved in between is not wiped
       raceRow = (row) => { row.notes = n0 + ' from the app'; };
       const rc = await go5({ id: 'th-53', sev: 'גבוהה', note: 'מיכאל ביקש גבוהה' });
-      check('tour_sev_set: a note saved between the read and the write stays: nothing written, read again', !rc.json.ok && /changed meanwhile, read again/.test(rc.json.error) && rows.tour_hazards[0].notes === n0 + ' from the app' && rows.tour_hazards[0].sev === 'בינונית', rc.json);
+      check('tour_sev_set: a note saved between the read and the write stays: nothing written, read again', !rc.json.ok && /changed meanwhile[;,] read it again|changed meanwhile, read again/.test(rc.json.error) && rows.tour_hazards[0].notes === n0 + ' from the app' && rows.tour_hazards[0].sev === 'בינונית', rc.json);
       rows.tour_hazards[0].notes = n0; }
     const hid = await go5({ id: 'th-53', sev: 'גבוהה', note: 'מיכאל\u202e ביקש\u200b גבוהה' });
     check('tour_sev_set: hidden direction and zero-width characters in the note are dropped before it is saved', hid.json.ok && !/[\u202e\u200b]/.test(rows.tour_hazards[0].notes) && /מיכאל ביקש גבוהה/.test(rows.tour_hazards[0].notes), { hid: hid.json, notes: rows.tour_hazards[0].notes });
@@ -2742,6 +2757,29 @@ const callIn = async (body) => {
     const same = await go6(NEW);
     const closed = await go6({ id: 'th-4', descr: 'חדש לגמרי' });
     check('tour_text_set: the same wording writes nothing (no second note); a closed finding is not changed', same.json.ok === true && same.json.changed === false && rows.tour_hazards[0].notes.split('\n').length === 1 && !closed.json.ok && rows.tour_hazards[1].descr === 'ישן', { same: same.json, closed: closed.json });
+    // 24/12/2026 (retro 22/12/2026): the guard is the row's version, not its text
+    const T = (i) => ({ id: 'th-72', loc: ('\u05dc\u05d5\u05d7 ' + i + ' ').repeat(20).trim(), descr: ('\u05ea\u05d9\u05d0\u05d5\u05e8 ' + i + ' ').repeat(35).trim(), action: ('\u05e4\u05e2\u05d5\u05dc\u05d4 ' + i + ' ').repeat(35).trim() });
+    calls.length = 0;
+    const many = []; for (let i = 1; i <= 5; i++) many.push((await go6(T(i))).json);
+    const urls = calls.filter((c) => c.method === 'PATCH' && /tour_hazards/.test(c.url)).map((c) => c.url.length);
+    check('tour_text_set: five long edits in a row are all written, and the address stays short', many.every((x) => x.ok && x.changed) && urls.length === 5 && Math.max(...urls) < 250 && rows.tour_hazards[0].notes.split('\n').length === 6, { many, urls });
+    tourRace = (r) => { r.notes += '\nnote from the app'; tourVer.set(r, 9000); };
+    const race = await go6(T(6));
+    check('tour_text_set: a note saved in the app between the read and the write is kept, and the answer says the finding changed', !race.json.ok && /changed meanwhile/.test(race.json.error) && /note from the app$/.test(rows.tour_hazards[0].notes), race.json);
+    tourRace = () => new Response('', { status: 414 });
+    const refused = await go6(T(7));
+    const gate = [];
+    for (const st of [408, 499, 500, 502, 504, 524]) { tourRace = () => new Response('', { status: st }); gate.push((await go6(T(9))).json.error); }
+    check('tour_text_set: 408, 499 and every 5xx say it may have been written, never "not written"', gate.every((e) => /may have been written/.test(e) && !/not written/.test(e)), gate);
+    tourRace = () => { throw new Error('timeout'); };
+    const lost = await go6(T(8));
+    check('tour_text_set: a write the database refused, and one with no answer, are not called "changed meanwhile"', /414/.test(refused.json.error) && !/meanwhile/.test(refused.json.error) && /may have been written/.test(lost.json.error), { refused: refused.json, lost: lost.json });
+    rows.tour_hazards[0].sev = '\u05e0\u05de\u05d5\u05db\u05d4';
+    tourRace = (r) => { r.notes += '\nsecond note'; tourVer.set(r, 9100); };
+    ownerIn = OK6();
+    const sevRace = await call({ op: 'tour_sev_set', agent: 'routine-wa-assistant', approved: '\u05d1\u05e6\u05e2', id: 'th-72', sev: '\u05d2\u05d1\u05d5\u05d4\u05d4', note: '\u05de\u05d9\u05db\u05d0\u05dc \u05d1\u05d9\u05e7\u05e9 \u05d2\u05d1\u05d5\u05d4\u05d4' });
+    check('tour_sev_set: a note saved between the read and the write is not lost', !sevRace.json.ok && /changed meanwhile/.test(sevRace.json.error) && /second note$/.test(rows.tour_hazards[0].notes) && rows.tour_hazards[0].sev === '\u05e0\u05de\u05d5\u05db\u05d4', sevRace.json);
+    rows.tour_hazards[0].sev = '\u05d2\u05d1\u05d5\u05d4\u05d4';
     const bad = await Promise.all([{ id: '72', descr: 'תיאור חדש' }, { id: 'th-72' }, { id: 'th-72', descr: 'x' }, { id: 'th-72', descr: 'תיאור\u202e חדש' }, { id: 'th-72', sev: 'נמוכה', descr: 'תיאור חדש' }, { id: 'th-72', s: 'סגור' }].map((b) => go6(b)));
     check('tour_text_set: a bad id, nothing to change, a too short text, hidden direction characters, severity or status in the call = 400; nothing written', bad.every((x) => x.status === 400) && rows.tour_hazards[0].sev === 'גבוהה' && rows.tour_hazards[0].s === 'פתוח', bad.map((x) => x.json));
   }
@@ -2755,6 +2793,10 @@ const callIn = async (body) => {
     const a = await callSent({ op: 'tour_close_ask', agent: 'routine-wa-assistant', id: 'th-12', note: 'נבדק במקום, המגנים הותקנו' });
     const st = state[TOUR_CLOSE_KEY] && JSON.parse(state[TOUR_CLOSE_KEY]);
     check('an open finding: the question goes out as wa_me, then the request is kept (id, note); nothing closed by the ask', st && st.id === 'th-12' && /המגנים/.test(st.note) && a.json.ok === true && rows.tour_hazards[0].s === 'פתוח', { a: a.json, st });
+    await callSent({ op: 'tour_close_ask', agent: 'routine-wa-assistant', id: 'th-12', note: 'נוסח שני של אותה סגירה' });
+    const st2 = JSON.parse(state[TOUR_CLOSE_KEY]);
+    check('tour_close_ask: every question has its own random k, also for the same finding (24/12/2026)', /^[a-z0-9]{8}$/.test(st.k) && /^[a-z0-9]{8}$/.test(st2.k) && st.k !== st2.k && calls.some((c) => String(c.body || '').includes('tourclose:' + st2.k)) && !calls.some((c) => String(c.body || '').includes('tourclose:th-')), { st, st2 });
+    check('tourRefOf: the random k', tourRefOf('x | ref tourclose:ab12cd34 | y', null) === 'ab12cd34' && tourRefOf('', { ref: 'tourclose:ab12cd34' }) === 'ab12cd34');
     const b = await call({ op: 'tour_close_ask', agent: 'routine-wa-assistant', id: 'th-3', note: 'נבדק במקום, תקין' });
     check('a closed finding, a bad id, a short note, an extra field: refused; nothing closed by the ask itself', !b.json.ok && /already closed/.test(b.json.error)
       && (await call({ op: 'tour_close_ask', agent: 'a-b', id: '12', note: 'נבדק במקום' })).status === 400 && (await call({ op: 'tour_close_ask', agent: 'a-b', id: 'th-12', note: 'x' })).status === 400
@@ -3377,6 +3419,23 @@ const callIn = async (body) => {
         const second = await call({ ...BODIES.ctr_add, n: 'קבלן אחר לגמרי' });
         const third = await call({ ...BODIES.nm_add });
         check('one "בצע" = one write: the second and third write on the same message are refused, only the first row exists', first.json.ok && !second.json.ok && second.status === 400 && /no unused/.test(second.json.error) && !third.json.ok && rows.ctr.length === 1 && rows.near_miss.length === 0, { first: first.json, second: second.json, third: third.json });
+        { // 24/12/2026: a "בצע" the fast lane used (a tap on a question of the server) opens no small write; an earlier unused one still does
+          fresh();
+          const T = Date.now(), at = (ms) => new Date(T - ms).toISOString(), pg = (ms) => at(ms).replace('Z', '+00:00');
+          const row = (ms) => ({ ts: pg(ms), text: 'בצע', title: null, voice: null, forwarded: null, media_id: null });
+          state.small_ok_used = smallSpend(undefined, at(1000), true).value;
+          ownerIn = [row(1000)];
+          const w0 = writes(), sp = await call(BODIES.task_edit);
+          check('a "בצע" the fast lane used: task_edit on the same message is refused, nothing written', sp.status === 400 && /no unused/.test(sp.json.error) && writes() === w0 && rows.tasks[0].assignee === 'מיכאל פרייליך', sp.json);
+          ownerIn = [row(1000), row(60000)];
+          const old = await call(BODIES.task_edit), twice = await call({ ...BODIES.task_edit, assignee: 'דוד כהן' });
+          check('an earlier unused "בצע" still opens its one write (and only one) after the fast lane used a newer message', old.json.ok && rows.tasks[0].assignee === 'מחלקת אחזקה' && !twice.json.ok, { old: old.json, twice: twice.json });
+          check('smallSpend: one message is used once, by the fast lane or by a small write; the plain ts of before is read; an unreadable value throws',
+            smallSpend(state.small_ok_used, at(1000), true).write === false && smallSpend(at(1000), pg(1000), true).write === false && smallSpend(at(1000), at(2000), false).write === false
+            && smallSpend(smallSpend(at(9000), at(1000), true).value, pg(1000), false).write === false && !!smallSpend(at(9000), at(1000), false).value && smallSpend('x', at(1), true).write === false
+            && smallSpend('', undefined, true).write === false && (() => { try { smallSpend('{x', at(1), true); return false; } catch (e) { return true; } })());
+          fresh();
+        }
         const a2 = [await go({ ...BODIES.ctr_add, n: 'קבלן ראשון במקביל' }), await go({ ...BODIES.ctr_add, n: 'קבלן שני במקביל' })];
         ownerIn = OK(); // two calls at the same moment on ONE message: exactly one wins
         const par = await Promise.all([call({ ...BODIES.ctr_add, n: 'מקביל א' }), call({ ...BODIES.ctr_add, n: 'מקביל ב' })]);
@@ -3425,7 +3484,7 @@ const callIn = async (body) => {
     rows.tasks[0].notes = 'old';
     x = await call(A);
     const t = rows.tasks[0];
-    check('task_done: an open task becomes done, the old notes kept and the reason appended', x.json.ok && x.json.changed === true && t.status === DONE && /^old \| \[task_done\] routine-wa-assistant \d{4}-\d\d-\d\d /.test(t.notes) && /close both/.test(t.notes) && /^\d{4}-\d\d-\d\d$/.test(t.closed_date) && Object.keys(t).sort().join() === 'closed_date,id,notes,status,title', x.json);
+    check('task_done: an open task becomes done, the old notes kept and the reason appended', x.json.ok && x.json.changed === true && t.status === DONE && /^old \| \[task_done\] routine-wa-assistant \d\d\/\d\d\/\d{4} /.test(t.notes) && /close both/.test(t.notes) && /^\d{4}-\d\d-\d\d$/.test(t.closed_date) && Object.keys(t).sort().join() === 'closed_date,id,notes,status,title', x.json);
     x = await call(A);
     check('task_done: a task already done = ok, changed false, nothing written', x.json.ok && x.json.changed === false && x.json.status === DONE, x.json);
     x = await call({ ...A, id: 'tsk-b2' });
@@ -3443,6 +3502,8 @@ const callIn = async (body) => {
       [{ closed_date: '2026-12-02' }, { closed_date: '22/11/2026' }, { closed_date: '2025-12-31' }, { closed_date: 5 }].every((o) => !!taskDoneCheck({ ...A, ...o }, '2026-12-01').error) && taskDoneCheck(A, '2026-12-01').cd === '2026-12-01');
     const longOld = 'line one\nline two ' + 'x'.repeat(900);
     check('task_done: long notes with line breaks Michael wrote are kept whole (security review 01/12/2026)', taskDoneNotes(longOld, { agent: 'x1', why: 'reason' }, '2026-12-01').startsWith(longOld + ' | [task_done] x1'));
+    { const n = taskDoneNotes('a', { agent: 'x1', why: 'reason' }, '2026-12-01'); // 24/12/2026
+      check('task_done: the note shows the day as DD/MM/YYYY, right after the mark the accident gate looks for', n.startsWith('a | [task_done] x1 01/12/2026 ') && !/\d{4}-\d{2}-\d{2}/.test(n), n); }
     check('task_done: hidden direction characters and tags are cleaned from the reason', !/[‮<]/.test(taskDoneNotes('a', { agent: 'x1', why: 'b‮c<d' }, '2026-12-01')));
     rows.tasks.push({ id: 'tsk-c3', status: OPEN, title: 'y', notes: '' });
     state.task_done_day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) + ':' + TASK_DONE_MAX;

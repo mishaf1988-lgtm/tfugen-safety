@@ -8,7 +8,8 @@
 //     (13/10/2026, Michael; 13.10 -> 06.10-12.10, so the 06.10 tour is new on 13.10),
 //     the month = the calendar month of the meeting;
 //   * per department: \u05e1\u05d2\u05d5\u05e8\u05d9\u05dd (status \u05e1\u05d2\u05d5\u05e8), \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05db\u05e2\u05ea (anything else), \u05d7\u05d3\u05e9\u05d9\u05dd
-//     \u05d1\u05e9\u05d1\u05d5\u05e2 (tour date in the week), \u05e0\u05e1\u05d2\u05e8\u05d5 \u05d1\u05e9\u05d1\u05d5\u05e2 (closing date in the week),
+//     \u05d1\u05e9\u05d1\u05d5\u05e2 (tour date in the week), \u05e0\u05e1\u05d2\u05e8\u05d5 \u05d1\u05e9\u05d1\u05d5\u05e2 (closing date in
+//     the 7 days ending on the meeting day, 15/12/2026),
 //     \u05e1\u05da \u05d0\u05d9 \u05e4\u05e2\u05dd, \u05de\u05ea\u05d5\u05da \u05d4\u05d7\u05d3\u05e9\u05d9\u05dd - \u05e0\u05e1\u05d2\u05e8\u05d5; no date = outside the weekly counts;
 //   * \u05e2\u05d1\u05e8\u05d5 \u05d9\u05e2\u05d3 = not closed and target before the meeting date (no target = not
 //     counted); "the department that stands out" = the largest, first in the
@@ -67,6 +68,9 @@ export function meetingHazards(rows, ref) {
   // 15/12/2026 (Michael: two hazards closed on the meeting day itself were missing from "closed this week"): closures count
   // up to and including the meeting day. The window is the 7 days ending on the meeting day (ref-6 to ref), so a closure
   // on a meeting day is counted by that meeting only and the next one starts the day after.
+  // The two windows differ on purpose, one day apart: "new" is ref-7 to ref-1 (13/10/2026: a tour on a meeting day is discussed a week
+  // later) and "closed" is ref-6 to ref. So a hazard opened and closed on a meeting day is "closed" at that meeting and "new" (and in
+  // newClosed) at the next. Each is Michael's own decision in DECISIONS: do not align them without asking him.
   // 16/12/2026 (retro, the checker and the challenger): a row counts as closed this week only when its status is closed too (an open
   // row with a closing date was counted as closed)
   const inClosed = (v) => { const x = d10(v); return !!x && x >= addDays(ref, -6) && x <= ref; };
