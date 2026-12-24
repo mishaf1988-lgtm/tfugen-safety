@@ -160,7 +160,7 @@ _V = r"(?:\"[^\"]*\"|'[^']*'|\S+)"  # an option value, quoted or not
 GIT = r"(?:\S*/)?git(?:\s+(?:-[Cc]\s+" + _V + r"|-[A-Za-z]\b|--(?:git-dir|work-tree|namespace|exec-path|super-prefix|config-env)(?:=" + _V + r"|\s+" + _V + r")|--[\w-]+(?:=" + _V + r")?))*\s+"
 
 
-REST_PR = re.compile(r"\bgh\s+api\b[^\n;|&]*?\brepos/[^\s/]+/tfugen-safety/pulls(?:/\d+)?(?=[\s\"']|$)((?:\"[^\"]*\"|'[^']*'|[^\n;|&\"'])*)")
+REST_PR = re.compile(r"\bgh\s+api\b[^\n;|&]*?\brepos/[^\s/]+/tfugen-safety/pulls(?:/\d+)?(?=[\s\"']|$)((?:\"(?:\\.|[^\"\\])*\"|'[^']*'|[^\n;|&\"'])*)")
 
 
 def rest_pr(cmd, d):

@@ -1295,24 +1295,27 @@ export function ownerIsTrainer(trainer, owner) {
 // names it. "I will tell you when to close", a question, a "no" / "wait" are not an ask (review 24/12/2026). null, or why not.
 const CLOSE_WORD = /(?:^|[^\u05d0-\u05ea])[\u05d5\u05dc\u05ea]?(?:\u05e1\u05d2\u05d5\u05e8|\u05e1\u05d2\u05e8\u05d9|\u05e1\u05d2\u05d9\u05e8\u05ea|\u05e1\u05d2\u05d9\u05e8\u05d4)(?![\u05d0-\u05ea])/;
 const CLOSE_NO = /(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9\u05db]{0,2}(?:\u05dc\u05d0|\u05d0\u05dc|\u05d7\u05db\u05d4|\u05ea\u05d7\u05db\u05d4|\u05e2\u05d6\u05d5\u05d1|\u05d1\u05d8\u05dc|\u05e2\u05d3\u05d9\u05d9\u05df|\u05d0\u05e1\u05d5\u05e8)(?![\u05d0-\u05ea])/;
-const CLOSE_LATER = /\?|(?:^|[^\u05d0-\u05ea])(?:\u05de\u05ea\u05d9|\u05d0\u05d2\u05d9\u05d3|\u05d0\u05d5\u05de\u05e8|\u05db\u05e9\u05d0\u05d2\u05d9\u05d3|\u05d4\u05d0\u05dd|\u05d0\u05dd|\u05dc\u05de\u05d4|\u05de\u05d7\u05e8|\u05d0\u05d7\u05e8\u05d9|\u05dc\u05e4\u05e0\u05d9|\u05e8\u05e7|\u05d4\u05d1\u05d0|\u05d4\u05d1\u05d0\u05d4|\u05d1\u05e9\u05d1\u05d5\u05e2|\u05d1\u05d7\u05d5\u05d3\u05e9|\u05d1\u05d9\u05d5\u05dd|\u05db\u05e9[\u05d0-\u05ea]+)(?![\u05d0-\u05ea])/;
-// his "close" is about something else (a finding, a hazard, a task) unless he also says training
-const CLOSE_OTHER = /(?:\u05dc\u05d9\u05e7\u05d5\u05d9|\u05de\u05e4\u05d2\u05e2|\u05de\u05e9\u05d9\u05de\u05d4|\u05de\u05e9\u05d9\u05de\u05ea|\u05e7\u05e8\u05d9\u05d0\u05d4|\u05ea\u05e7\u05dc\u05d4)/;
-const CLOSE_TRAINING = /\u05d4\u05d3\u05e8\u05db/;
+const CLOSE_LATER = /\?|(?:^|[^\u05d0-\u05ea])(?:\u05de\u05ea\u05d9|\u05d0\u05d2\u05d9\u05d3|\u05d0\u05d5\u05de\u05e8|\u05db\u05e9\u05d0\u05d2\u05d9\u05d3|\u05d4\u05d0\u05dd|\u05d0\u05dd|\u05dc\u05de\u05d4|\u05de\u05d7\u05e8)(?![\u05d0-\u05ea])/;
+// the close message may hold only these, the close word and words of the title: anything else (a "without", a later
+// time, a condition, another object) is a question back to him, never a close (retro 24/12/2026: a refusal list never ends)
+const CLOSE_OK = new Set('\u05d0\u05ea \u05dc\u05d9 \u05e0\u05d0 \u05d0\u05d6 \u05db\u05df \u05e9\u05dc \u05d6\u05d4 \u05d6\u05d5 \u05d8\u05d5\u05d1 \u05e2\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05d3\u05e8\u05db\u05ea \u05dc\u05e9\u05e0\u05d4 \u05e9\u05e0\u05d4 \u05e9\u05e0\u05ea \u05d4\u05d1\u05d0\u05d4 \u05d0\u05e4\u05e9\u05e8 \u05d1\u05d1\u05e7\u05e9\u05d4 \u05ea\u05d5\u05d3\u05d4 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05d5\u05ea\u05d4 \u05d0\u05d5\u05ea\u05d5 \u05db\u05d1\u05e8 \u05db\u05d5\u05dc\u05dd \u05d4\u05d9\u05d5\u05dd \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d8\u05d5\u05e4\u05e1 \u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05d4\u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05dc\u05e9\u05dc\u05d5\u05d7 \u05d5\u05dc\u05e9\u05dc\u05d5\u05d7 \u05e9\u05dc\u05d7 \u05d5\u05e9\u05dc\u05d7 \u05ea\u05e9\u05dc\u05d7 \u05d5\u05ea\u05e9\u05dc\u05d7 \u05de\u05d9\u05d9\u05dc \u05d1\u05de\u05d9\u05d9\u05dc \u05d4\u05de\u05d9\u05d9\u05dc'.split(' '));
 const CLOSE_FILL = /^(?:\u05e2\u05db\u05e9\u05d9\u05d5|\u05d1\u05d1\u05e7\u05e9\u05d4|\u05ea\u05d5\u05d3\u05d4|\u05d0\u05d5\u05ea\u05d4|\u05d0\u05d5\u05ea\u05d5|\u05d4\u05d6\u05d0\u05ea|\u05d4\u05d6\u05d5|\u05db\u05d1\u05e8|\u05db\u05d5\u05dc\u05dd|\u05d0\u05e4\u05e9\u05e8|\u05d4\u05d9\u05d5\u05dd|\u05d8\u05d5\u05e4\u05e1|\u05d4\u05d8\u05d5\u05e4\u05e1|\u05d7\u05ea\u05d9\u05de\u05d5\u05ea|\u05d4\u05d7\u05ea\u05d9\u05de\u05d5\u05ea|\u05d5\u05dc\u05e9\u05dc\u05d5\u05d7|\u05d5\u05e9\u05dc\u05d7|\u05e9\u05dc\u05d7|\u05ea\u05e9\u05dc\u05d7|\u05d5\u05ea\u05e9\u05dc\u05d7|\u05de\u05d9\u05d9\u05dc|\u05d1\u05de\u05d9\u05d9\u05dc|\u05d4\u05de\u05d9\u05d9\u05dc)$/;
 export function talkCloseAskWhy(rows, title, others) {
   const own = (Array.isArray(rows) ? rows : []).filter((r) => r && r.text && r.forwarded !== true && r.forwarded !== 'true').map((r) => String(r.text));
   if (!own.length) return 'no message of Michael in the last 30 minutes';
   if (CLOSE_NO.test(own[0])) return 'his last message says no or wait';
   const k = own.findIndex((t) => CLOSE_WORD.test(t));
-  if (k < 0 || CLOSE_NO.test(own[k]) || CLOSE_LATER.test(own[k]) || (CLOSE_OTHER.test(own[k]) && !CLOSE_TRAINING.test(own[k]))) return 'he did not ask to close a training in the last 30 minutes';
+  if (k < 0 || CLOSE_NO.test(own[k]) || CLOSE_LATER.test(own[k])) return 'he did not ask to close a training in the last 30 minutes';
   // the words that may name a training: groups of a word with and without its prefix letter
   const named = (t) => pubContent(t).filter((g) => !g.some((x) => CLOSE_WORD.test(x) || CLOSE_FILL.test(x)));
   const rest = Array.isArray(others) ? others : [];
   const fits = (groups) => {
-    const score = (t) => { const hay = new Set([].concat(...pubContent(t))); return groups.filter((g) => g.some((x) => hay.has(x))).length; };
+    const score = (t) => { const hay = new Set([].concat(...pubContent(t))); return groups.filter((g) => g.some((x) => hay.has(x) || [...hay].some((h) => x.length >= 4 && h.slice(0, 4) === x.slice(0, 4)))).length; };
     const mine = score(title); return mine > 0 && rest.every((o) => score(o) < mine);
   };
+  const known = [].concat(...pubContent(title));
+  const ok = (w) => (w.length >= 4 && /^[\u05d5\u05d4\u05dc\u05d1\u05de\u05e9]/.test(w) ? [w, w.slice(1)] : [w]).some((x) => CLOSE_OK.has(x) || known.some((h) => h === x || (x.length >= 4 && h.slice(0, 4) === x.slice(0, 4)))) || CLOSE_WORD.test(w) || /^[0-9]+$/.test(w);
+  if (!pubWords(own[k]).every(ok)) return 'his message says more than "close this training": ask him which one to close';
   const g = named(own[k]);
   if (g.length ? fits(g) : (!rest.length || own.slice(0, k).some((t) => fits(named(t))))) return null;
   return 'his words do not single out this training: ask him which one to close';
