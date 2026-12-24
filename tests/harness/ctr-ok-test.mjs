@@ -172,6 +172,8 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   const tap = fastRoute({ choice: 3, text: 'שניהם' }, 'assistant | y | ref ctrw:cabc1234 | t', null);
   check('the tap on a channel button is routed', tap && tap.kind === 'ctr_ch' && tap.id === 'cabc1234' && tap.n === 3, tap);
   const typed = fastRoute({ text: 'וואטסאפ' }, '', { ref: 'ctrw:cabc1234' });
+  const kindOf = (s) => (fastRoute({ text: s }, '', { ref: 'ctrw:cabc1234' }) || {}).kind;
+  check('pairs: the three channel words are a choice, other real lines are not', ['מייל', 'וואטסאפ', 'שניהם'].every((s) => kindOf(s) === 'ctr_ch') && ['מה עם המייל של סמדר?', 'תשלח לה בוואטסאפ גם תזכורת מחר', 'שניהם עובדים בגובה'].every((s) => kindOf(s) !== 'ctr_ch'));
   check('the typed channel word is routed', typed && typed.kind === 'ctr_ch' && typed.n === 2, typed);
   const both = await fastCtrChannel(ENV, tap, NOW + 1000, { draft: async (b) => { drafts.push(b); return { ok: true }; } });
   const waUrl = (/https:\/\/\S+\/go\/wa\/(\S+)/.exec(both.text) || [])[1];
