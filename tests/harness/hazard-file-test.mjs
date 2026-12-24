@@ -738,6 +738,33 @@ const sheetOf = async (bytes, name) => entryText(readZip(bytes).find((e) => e.na
     let k = 0; q.savedMeanwhile = () => { q.meta.cTag = 'again-' + (++k); };
     z = await runFileLocked(ENV, 'xlsm', false);
     check('...saved again and again: two tries, nothing overwritten, left for the next tick', !z.ok && z.retry && k === 2 && !main(q).length && q.state.hazard_xlsm_sig === s1.hazard_xlsm_sig && !q.state.hazard_xlsm_err, [z, k]);
+    // (2b) security review of PR 3776: opened from the file, the write refused (423), then the location changes
+    for (const [name, loc0] of [['another location', 'מחסן'], ['an empty location filled', null]]) {
+      const src2 = base.map((x) => x.slice()); src2[4][4] = loc0;
+      const file = await patchSheetRows(out, src2, RO);
+      const q1 = world({ file, state: s1, cTag: 'saved-in-excel', locked: true });
+      const z1 = await runFile(ENV, 'xlsm', false);
+      const nu = (q1.hz || []).find((x) => x.m === 'POST').body[0];
+      const after = HZ.map((h) => { const pt = q1.hz.find((x) => x.m === 'PATCH' && x.u.endsWith('eq.' + h.id)); return Object.assign({}, h, pt && pt.body); });
+      const again = (f, l) => { const x = world({ file: f, state: q1.state, cTag: 'saved-in-excel', hazards: after.concat([Object.assign({}, nu, { loc: l })]) }); return runFile(ENV, 'xlsm', false).then((y) => [x, y]); };
+      const [qa, za] = await again(file, 'חצר');
+      check('423 after a new hazard, then ' + name + ' in the app: not opened twice, the app\'s location written', z1.locked && za.pushed && !(qa.hz || []).some((x) => x.m === 'POST') && !JSON.parse(qa.state.hazard_xlsm_last).made && JSON.parse(qa.state.hazard_xlsm_last).rows.some((x) => x[5] === 'כבל חשוף' && x[4] === 'חצר'), [z1, za, qa.hz]);
+      const src3 = src2.map((x) => x.slice()); src3[4][4] = 'חצר';
+      const [qb, zb] = await again(await patchSheetRows(out, src3, RO), loc0);
+      check('... ' + name + ' in Excel: not opened twice, and the change is not lost', zb.pushed && !(qb.hz || []).some((x) => x.m === 'POST') && ((qb.hz || []).some((x) => x.u.endsWith('eq.' + nu.id) && x.body.loc === 'חצר') || JSON.parse(qb.state.hazard_xlsm_dropped).items.some((x) => x.ci === 4 && x.val === 'חצר')), [zb, qb.hz, qb.state.hazard_xlsm_dropped]);
+      const src4 = src2.concat([src2[4].slice()]); src4[5][4] = 'גג';
+      const [qc] = await again(await patchSheetRows(out, src4, RO), 'גג');
+      const pc = (qc.hz || []).filter((x) => x.m === 'POST');
+      check('... and a real second row in that location is still opened, once', pc.length === 1 && pc[0].body.length === 1 && pc[0].body[0].loc === 'גג', qc.hz);
+    }
+    // The hazard was opened and a later write of the same run failed: the row is remembered all the same.
+    {
+      const q1 = world({ file: xEdited, state: s1, cTag: 'saved-in-excel', patchFail: true });
+      const z1 = await runFile(ENV, 'xlsm', false), nu = (q1.hz || []).find((x) => x.m === 'POST').body[0];
+      const q2 = world({ file: xEdited, state: q1.state, cTag: 'saved-in-excel', hazards: HZ.concat([Object.assign({}, nu, { loc: 'חצר' })]) });
+      const z2 = await runFile(ENV, 'xlsm', false);
+      check('opened, then another edit fails, then the location changes in the app: not opened twice', !z1.ok && z2.pushed && !(q2.hz || []).some((x) => x.m === 'POST'), [z1, z2, q2.hz]);
+    }
     // (12) 00:30 in Israel is still yesterday in UTC
     q = world({ file: xEdited, state: s1, cTag: 'saved-in-excel' });
     await runFile(ENV, 'xlsm', false, { now: new Date('2026-09-28T21:30:00Z') });

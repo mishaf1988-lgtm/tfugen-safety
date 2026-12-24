@@ -400,6 +400,23 @@ export function supersede(prev, reg, nowIso) {
   return old;
 }
 
+// Rows a hazard was opened from while the file itself could not be written since (open in Excel): last.made holds
+// { r, id, v: the row as read, b: the register row it gave }. The number column of such a row is still empty, so it
+// is found by its own words, then by its place in the sheet (24/12/2026: a location changed meanwhile, in the app or
+// in the file, opened the hazard a second time). Returns sheet row -> index in made; each entry is used once.
+function madeRows(fileRows, made) {
+  const by = {}, used = new Set();
+  const eq = (v, m, cols) => cols.every((ci) => norm(v[ci]) === norm(m.v[ci]));
+  const pass = (ok) => (fileRows || []).forEach(({ r, v }) => {
+    if (r in by) return;
+    const i = made.findIndex((m, j) => !used.has(j) && norm(v[0]) === norm(m.v[0]) && ok(r, v, m));
+    if (i >= 0) { by[r] = i; used.add(i); }
+  });
+  pass((r, v, m) => r === m.r && eq(v, m, [1, 3, 4, 5]));
+  pass((r, v, m) => eq(v, m, [1, 3, 4, 5]));
+  pass((r, v, m) => r === m.r && (eq(v, m, [5]) || eq(v, m, [1, 3, 4])));
+  return by;
+}
 export function diffEdits(fileRows, last, hazards, reports, today) {
   const cur = buildRegister(hazards, reports);
   const curBy = {}; cur.ids.forEach((id, i) => { curBy[id] = cur.rows[i]; });
@@ -413,6 +430,8 @@ export function diffEdits(fileRows, last, hazards, reports, today) {
   (hazards || []).forEach((h) => { hById[h.id] = h; });
   (reports || []).forEach((r) => { rById[r.id] = r; });
   const hz = {}, tr = {}, fresh = [], pulled = [], seen = new Set();
+  const made = Array.isArray(last.made) ? last.made : [], madeAt = madeRows(fileRows, made), madeNew = [];
+  const madeIds = new Set(Object.values(madeAt).map((i) => made[i].id));
   // What a person changed in the file and the app did not take (29/09/2026,
   // Michael: a change in the file must not vanish without a word). Shown on the
   // tours screen; a copy of the file is kept only when this is not empty.
@@ -466,6 +485,20 @@ export function diffEdits(fileRows, last, hazards, reports, today) {
       });
       return;
     }
+    if (r in madeAt) {
+      const mi = madeAt[r], m = made[mi], id = m.id.substring(2), c = curBy[m.id];
+      const edited = PULL_COLS.concat(KEEP_COLS).filter((ci) => norm(v[ci]) !== norm(m.v[ci]));
+      if (!c) { if (edited.length) drop(key, r, -1, v[5], 'gone'); return; } // deleted in the app since
+      edited.forEach((ci) => {
+        const fv = norm(v[ci]);
+        if (fv === norm(c[ci])) return;
+        if (PULL_COLS.indexOf(ci) < 0) { drop(key, r, ci, fv, 'keep', m.id); return; }
+        if (norm(c[ci]) !== norm(m.b[ci])) { drop(key, r, ci, fv, 'both', m.id); return; }
+        if (takeField('h', ci, fv, (hz[id] = hz[id] || {}))) pulled.push({ mi, ci, val: v[ci] == null ? '' : v[ci], id: m.id });
+        else drop(key, r, ci, fv, 'bad', m.id);
+      });
+      return;
+    }
     const descr = norm(v[5]);
     // A trustee finding is opened by the trustee, never from the file.
     if (/^\u05e0-/.test(key)) { if (descr) drop(key, r, -1, descr, 'tru_new'); return; }
@@ -481,7 +514,7 @@ export function diffEdits(fileRows, last, hazards, reports, today) {
     // to match the old one and was dropped from the file (upgrade review 9).
     // The location too (24/12/2026): the same hazard in another place, same day, is another hazard.
     // A row with no location still matches: nothing in it says it is elsewhere.
-    if ((hazards || []).concat(fresh).some((h) => norm(h.descr) === descr && norm(h.dept) === dept && (!norm(v[4]) || norm(h.loc) === norm(v[4])) && norm(h.d) === (isYmd(norm(v[1])) ? norm(v[1]) : ''))) return;
+    if ((hazards || []).concat(fresh).some((h) => !madeIds.has('h:' + h.id) && norm(h.descr) === descr && norm(h.dept) === dept && (!norm(v[4]) || norm(h.loc) === norm(v[4])) && norm(h.d) === (isYmd(norm(v[1])) ? norm(v[1]) : ''))) return;
     let n = /^\d+$/.test(key) && !usedN.has(+key) ? +key : maxN + 1;
     usedN.add(n); maxN = Math.max(maxN, n);
     const rs = norm(v[7]).split(/\s*\+\s*/);
@@ -491,13 +524,14 @@ export function diffEdits(fileRows, last, hazards, reports, today) {
     fresh.push({ id: 'th-' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6), n, d: dOf(v[1]), tour_no: num(v[2]),
       dept, loc: orNull(norm(v[4])), descr, sev: orNull(norm(v[6])), resp: orNull(rs[0] || ''), resp2: orNull(rs[1] || ''),
       action: orNull(norm(v[8])), due: dOf(v[9]), s: st, closed_d: dOf(v[11]) || (st === S_DONE ? today : null), notes: stripMgr(norm(v[12])) });
+    madeNew.push({ r, id: 'h:' + fresh[fresh.length - 1].id, v: v.slice(0, LAST_COL + 1) });
   });
   // Closed in Excel without a date: today, as when closing in the app.
   // ... and reopened in Excel: no closing date, as in the app (28/09 review).
   Object.keys(hz).forEach((id) => { const p = hz[id]; if (!('s' in p) || 'closed_d' in p) return; if (p.s === S_DONE) { if (!hById[id].closed_d) p.closed_d = today; } else p.closed_d = null; });
   Object.keys(tr).forEach((id) => { const p = tr[id]; if (!('s' in p) || 'closed_d' in p) return; if (p.s === TR_CLOSED) { if (!rById[id].closed_d) p.closed_d = today; } else p.closed_d = null; });
   const list = (o) => Object.keys(o).filter((id) => Object.keys(o[id]).length).map((id) => Object.assign({ id }, o[id]));
-  return { hazards: list(hz), reports: list(tr), fresh, pulled, dropped };
+  return { hazards: list(hz), reports: list(tr), fresh, pulled, dropped, made: madeNew };
 }
 
 // ---- Photos (29/09/2026, Michael: every hazard's photo in the file, the
@@ -730,7 +764,15 @@ export async function runFile(env, which, force, opt) {
       ed = diffEdits(fileRows, last, hazards, reports, today);
       if (ed.fresh.length || ed.hazards.length || ed.reports.length) {
         // Edits over what is left wait for the next run, as over MAX_PULL.
-        pulled = await applyEdits(env, ed, hazards, reports, B.left() - AFTER_PULL);
+        // The rows the new hazards came from, until the file is written (madeRows).
+        const keepMade = () => {
+          const rg = buildRegister(hazards, reports, tasks), row = (id) => rg.rows[rg.ids.indexOf(id)];
+          const add = ed.made.filter((m) => row(m.id)).map((m) => Object.assign({ b: row(m.id) }, m));
+          if (add.length) last.made = (last.made || []).concat(add);
+          return row;
+        };
+        try { pulled = await applyEdits(env, ed, hazards, reports, B.left() - AFTER_PULL); }
+        catch (e) { keepMade(); if (last.made) await stateSet(env, { [K + 'last']: JSON.stringify(last) }).catch(() => {}); throw e; }
         B.spend(pulled.calls);
         if (pulled.pending) later.edits = (pulled.created ? 0 : ed.fresh.length) + ed.hazards.length + ed.reports.length - pulled.hazards - pulled.reports;
         // If the write below fails (file open in Excel), the next run must not
@@ -738,7 +780,12 @@ export async function runFile(env, which, force, opt) {
         // Only cells of records actually written: the rest (over the per-run
         // budget) must still look edited on the next run (28/09 review).
         const done = new Set(pulled.written);
-        ed.pulled.forEach((p) => { if (done.has(p.id) && last.rows[p.i]) last.rows[p.i][p.ci] = p.val; });
+        const rowOf = keepMade();
+        ed.pulled.forEach((p) => {
+          if (!done.has(p.id)) return;
+          if (p.mi != null) { const m = last.made[p.mi], b = rowOf(p.id); m.v[p.ci] = p.val; if (b) m.b[p.ci] = b[p.ci]; return; }
+          if (last.rows[p.i]) last.rows[p.i][p.ci] = p.val;
+        });
         B.spend(1);
         await stateSet(env, { [K + 'last']: JSON.stringify(last) });
         if (pulled.pending) { await saveDropped(yearReg(buildRegister(hazards, reports, tasks), year)); return { ok: true, file: which, pushed: false, reason: 'pulling', pulled, budget: Object.assign({ used: B.used - put0 }, later) }; }
