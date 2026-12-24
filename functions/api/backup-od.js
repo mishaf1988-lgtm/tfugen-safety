@@ -19,6 +19,10 @@
 //                     a photo deleted in the app stays here, that is the point
 //                     Since 24/12/2026 also the files of the works form (works/<friday>/<n>/<file>, until
 //                     then only the root of the bucket was read): flat, '/' written as '__' (photoOdName).
+//   _Backups/induction-docs  the induction photos still waiting in backups/induction-docs/ (24/12/2026:
+//                     a sub-folder, so no copy read it). A mirror, not an archive: DECISIONS 13/10 and
+//                     15/10/2026 keep these personal documents only until the form is filed, so a copy
+//                     whose source is gone is removed here too. DOCS_MAX folders a run.
 //   _Backups/talks    the weekly talk and who signed it (toolbox_talks + toolbox_reads,
 //                     and since 15/10/2026 the annual training plan, train_plan;
 //                     two reads), one file a day, newest TALKS_KEEP kept (03/10/2026,
@@ -45,6 +49,7 @@ export const BASE = SITE.odRoot + '/_Backups';
 export const DAILY = BASE + '/cron', MONTHLY = BASE + '/monthly', PHOTOS = BASE + '/photos';
 export const DAILY_KEEP = 15, MONTHLY_KEEP = 12, PHOTO_MAX = 15;
 export const TALKS = BASE + '/talks', TALKS_KEEP = 15;
+export const DOCS = BASE + '/induction-docs', DOCS_SRC = 'induction-docs', DOCS_MAX = 20;
 export const CODE = BASE + '/code', CODE_KEEP = 8, CODE_EVERY_DAYS = 7;
 // [repo, private?]. A private one is skipped (and said so) until the token is there.
 export const CODE_REPOS = SITE.codeRepos;
@@ -174,7 +179,6 @@ async function run(env) {
       if (!rows || rows.length < 1000) return out;
     }
   }
-  const bucketList = async (bucket) => (await bucketDir(bucket, '')).files;
   // The works files of this run (see WORKS_DIR). weeks_left = older weeks waiting for the next runs.
   // A folder that cannot be listed is an error by name and the rest go on.
   async function worksFiles(cursor) {
@@ -240,9 +244,10 @@ async function run(env) {
   }
 
   // 1. daily: the bucket into _Backups/cron, newest first, then prune.
-  let bucket = [];
+  let bucket = [], bucketDirs = null;
   try {
-    bucket = await bucketList('backups');
+    const top = await bucketDir('backups', '');
+    bucket = top.files; bucketDirs = top.dirs;
     const done = bucket.filter((n) => BACKUP_RE.test(n)).sort();
     rec.newest = done.length ? done[done.length - 1] : null;
     const od = await odList(DAILY);
@@ -331,6 +336,25 @@ async function run(env) {
     used++;
     await stateSet(env, { [SEEN_KEY]: JSON.stringify(seen) });
   } catch (e) { err('skip', e); }
+
+  // 5b. the induction photos still waiting to be filed (see the header). After the photos and the skip
+  // cleanup, on what is left of the budget (150 by default, far above what the steps before use). Any list that fails, or more
+  // folders than DOCS_MAX, means the source is not fully known: nothing is removed that run.
+  if (bucketDirs && left() >= 2) try {
+    const od = await odList(DOCS);
+    const dirs = bucketDirs.includes(DOCS_SRC) ? (await bucketDir('backups', DOCS_SRC)).dirs : [];
+    const files = [];
+    for (const d of dirs.slice(0, DOCS_MAX)) files.push(...(await bucketDir('backups', DOCS_SRC + '/' + d)).files);
+    const nameOf = (p) => photoOdName(p.slice(DOCS_SRC.length + 1));
+    const have = new Set(od.map((x) => x.name)), bad = [];
+    rec.docs = { waiting: files.length, copied: 0, pruned: 0 };
+    for (const p of files.filter((n) => !have.has(nameOf(n)))) {
+      try { await copy('backups', p, DOCS, 'image/jpeg', nameOf(p)); rec.docs.copied++; } catch (e) { bad.push(e); }
+    }
+    errMany('docs', bad);
+    if (dirs.length > DOCS_MAX) err('docs', (dirs.length - DOCS_MAX) + ' folders over ' + DOCS_MAX + ' not copied');
+    else { const want = new Set(files.map(nameOf)); rec.docs.pruned = await prune(od, 0, () => od.map((x) => x.name).filter((n) => /__\d+\.jpg$/.test(n) && !want.has(n))); }
+  } catch (e) { err('docs', e); }
 
   // 6. the code, once a week per repo, last: a day late is fine, the data backups come first.
   // A zip is about 12MB: one GET from GitHub, one PUT (simple upload takes up to 250MB).

@@ -5,7 +5,7 @@
 // copied a few per run within the subrequest budget (50 on the free plan, 150 by default on Workers Paid), never
 // pruned; a stale bucket or a refusing OneDrive is a failure in
 // server_state.backup_od, and the weekly mail names it.
-import { onRequest, missing, pruneList, monthlyPick, STATE_KEY, DAILY, MONTHLY, PHOTOS, DAILY_KEEP, MONTHLY_KEEP, PHOTO_MAX, TALKS, TALKS_KEEP, talksName, talksPrune, talksFile, SKIP, SKIP_DAYS, SKIP_MAX, skipOld, skipSeen, SEEN_KEY, CODE, CODE_KEEP, codeName, codeDue, codePrune, photoOdName, walkOrder, WORKS_RECENT, DIR_MAX } from './_build/backup-od.mjs';
+import { onRequest, missing, pruneList, monthlyPick, STATE_KEY, DAILY, MONTHLY, PHOTOS, DAILY_KEEP, MONTHLY_KEEP, PHOTO_MAX, TALKS, TALKS_KEEP, talksName, talksPrune, talksFile, SKIP, SKIP_DAYS, SKIP_MAX, skipOld, skipSeen, SEEN_KEY, DOCS, DOCS_MAX, CODE, CODE_KEEP, codeName, codeDue, codePrune, photoOdName, walkOrder, WORKS_RECENT, DIR_MAX } from './_build/backup-od.mjs';
 import { backupProblem, schemaProblem } from './_build/weekly-digest.mjs';
 import fs from 'fs';
 
@@ -35,7 +35,7 @@ const daily = (n, from) => Array.from({ length: n }, (_, i) => nameAt(at3((from 
   check('the folders: under Apps/Tapugan Safety/_Backups', DAILY === 'Apps/Tapugan Safety/_Backups/cron' && MONTHLY === 'Apps/Tapugan Safety/_Backups/monthly' && PHOTOS === 'Apps/Tapugan Safety/_Backups/photos');
 
   function world(o) {
-    const w = { state: {}, od: { [DAILY]: new Map(), [MONTHLY]: new Map(), [PHOTOS]: new Map(), [TALKS]: new Map(), [SKIP]: new Map(), [CODE]: new Map() }, created: {}, moved: {}, seen: {}, puts: [], dels: [], seq: 0, bodies: {}, talkReads: [], planReads: [] };
+    const w = { state: {}, od: { [DAILY]: new Map(), [MONTHLY]: new Map(), [PHOTOS]: new Map(), [TALKS]: new Map(), [SKIP]: new Map(), [CODE]: new Map(), [DOCS]: new Map() }, created: {}, moved: {}, seen: {}, puts: [], dels: [], seq: 0, bodies: {}, talkReads: [], planReads: [] };
     (o.skip || []).forEach((x) => { const id = 'id' + (++w.seq); w.od[SKIP].set(x.name, id); w.created[id] = x.created; if (x.moved) w.moved[id] = x.moved; if (x.seen !== null) w.seen[id] = x.seen || x.created; });
     if (Object.keys(w.moved).length) w.state.skip_moved = JSON.stringify(w.moved);
     // Seen since it was created, unless the case says otherwise (seen: null = never seen before).
@@ -107,6 +107,23 @@ const daily = (n, from) => Array.from({ length: n }, (_, i) => nameAt(at3((from 
     check('GitHub refusing: a failure in the record, the mail names it', JSON.stringify(c4.rec.errors).includes('code: mishaf1988-lgtm/tfugen-safety 502'), c4.rec.errors);
     const c5 = await call({ backups: [], photos: [], codeBytes: 10 }, 'nsec');
     check('an empty answer is not saved as a backup', !c5.w.od[CODE].size && JSON.stringify(c5.rec.errors).includes('too small'), c5.rec.errors);
+  }
+
+  console.log('\n1d. induction photos waiting to be filed (24/12/2026: a sub-folder of backups, in no copy)');
+  {
+    const SRC = ['induction-docs/r1/1.jpg', 'induction-docs/r1/2.jpg', 'induction-docs/r2-c0/1.jpg', 'owner-signature/sig.png'];
+    const d1 = await call({ backups: SRC, photos: [] }, 'nsec');
+    check('the waiting photos are copied, flat names, nothing else from the sub-folders', [...d1.w.od[DOCS].keys()].sort().join() === 'r1__1.jpg,r1__2.jpg,r2-c0__1.jpg' && (d1.rec.docs || {}).copied === 3 && (d1.rec.docs || {}).waiting === 3, [[...d1.w.od[DOCS].keys()], d1.rec.docs, d1.rec.errors]);
+    const d2 = await call({ backups: ['induction-docs/r1/1.jpg'], photos: [], od: { [DOCS]: ['r1__1.jpg', 'r9__1.jpg', 'note.txt'] } }, 'nsec');
+    check('filed since (the source is gone): the copy is removed; a file that is not ours stays; nothing copied twice', d2.w.dels.join() === 'r9__1.jpg' && (d2.rec.docs || {}).copied === 0 && (d2.rec.docs || {}).pruned === 1, [d2.w.dels, d2.rec.docs]);
+    const d3 = await call({ backups: [], photos: [], od: { [DOCS]: ['r9__1.jpg'] } }, 'nsec');
+    check('nothing waiting at all: the last copy goes too', d3.w.dels.join() === 'r9__1.jpg', d3.w.dels);
+    const d4 = await call({ backups: SRC, photos: [], od: { [DOCS]: ['r9__1.jpg'] }, listFail: (p) => p === 'induction-docs/r2-c0/' }, 'nsec');
+    check('a folder that cannot be listed: an error, nothing removed', !d4.w.dels.length && JSON.stringify(d4.rec.errors).includes('docs: list backups 500'), [d4.w.dels, d4.rec.errors]);
+    const many = Array.from({ length: DOCS_MAX + 2 }, (_, i) => 'induction-docs/m' + String(i).padStart(2, '0') + '/1.jpg');
+    const keep = ENV.SUBREQ_LIMIT; delete ENV.SUBREQ_LIMIT;
+    const d5 = await call({ backups: many, photos: [], od: { [DOCS]: ['r9__1.jpg'] } }, 'nsec'); ENV.SUBREQ_LIMIT = keep;
+    check('more folders than the cap: said, and nothing removed', (d5.rec.docs || {}).copied === DOCS_MAX && !d5.w.dels.includes('r9__1.jpg') && /2 folders over/.test(JSON.stringify(d5.rec.errors)), [d5.rec.docs, d5.rec.errors]);
   }
 
   console.log('\n1b. "not filed": deleted after ' + SKIP_DAYS + ' days');
