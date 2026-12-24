@@ -94,7 +94,7 @@ export { recentLine, RECENT_H, RECENT_N, RECENT_MAX } from '../_wa.js';
 import { domainLine } from '../_domains.js';
 import { stateCas } from '../_cas.js';
 import { meetBrief, meetWaText } from '../_meet.js';
-import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, fastCtrChannel, CTR_CH_CHOICES, CTR_TEST_CHOICE, ctrCondRefOf, fastCtrCond, CTR_COND_ASK_KEY, ctrAsk, ctrEntries } from '../_ctrok.js';
+import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, fastCtrReasonAsk, fastCtrReasonSure, ctrIsTest, fastCtrChannel, CTR_CH_CHOICES, CTR_TEST_CHOICE, ctrCondRefOf, fastCtrCond, CTR_COND_ASK_KEY, ctrAsk, ctrEntries } from '../_ctrok.js';
 // at = when the server logged the message, to the millisecond (atMs), not Meta's timestamp: 29/10/2026 13:09, three
 // photos and a line sent together carried the same second, two runs passed the same answers, and overlapReply took
 // the second run's reply for the first run's own message, so both answers went out (13:10 and 13:11).
@@ -641,7 +641,14 @@ export function fastRoute(m, about, prev) {
   if (cw && (cw.by === 'about' || tapIsPrev(m, prev) || (!about && (m.choice === undefined || m.choice === null)))) { const n = Number(m.choice) || CTR_CH_CHOICES.indexOf(raw) + 1; if (n >= 1 && n <= 3) return { kind: 'ctr_ch', id: cw.rid, n }; }
   const cr = ctrRefOf('ctrr', about, prev);
   if (cr && (cr.by === 'about' || tapIsPrev(m, prev)) && Number(m.choice) === 1) return { kind: 'ctr_reason', id: cr.rid, text: CTR_TEST_CHOICE, test: true };
-  if (cr && (cr.by === 'about' || !about) && (m.choice === undefined || m.choice === null) && raw.length >= 3 && raw.length <= 600 && (cr.by === 'about' || !/\?\s*$/.test(raw))) return { kind: 'ctr_reason', id: cr.rid, text: raw };
+  if (cr && (cr.by === 'about' || !about) && (m.choice === undefined || m.choice === null) && raw.length >= 3 && raw.length <= 600 && (cr.by === 'about' || !/\?\s*$/.test(raw))) {
+    // 24/12/2026: only a reply to the question is a reason at once (or "only a test", 17/11/2026); any other text is shown to
+    // him first. A file or a forwarded message that only follows the question is not a reason.
+    if (cr.by === 'about' || ctrIsTest(raw)) return { kind: 'ctr_reason', id: cr.rid, text: raw };
+    if (!m.forwarded && !m.media) return { kind: 'ctr_reason_ask', id: cr.rid, text: raw };
+  }
+  const cq = ctrRefOf('ctrq', about, prev);
+  if (cq && !m.forwarded && !m.media && (about || m.choice === undefined || m.choice === null || tapIsPrev(m, prev))) { const yes = raw === '\u05d6\u05d5 \u05d4\u05e1\u05d9\u05d1\u05d4' ? true : signAnswer(m); if (yes !== null) return { kind: 'ctr_reason_sure', id: cq.rid, yes }; }
   const ask = signAskOf(raw);
   // 22/10/2026 18:31 (Michael: "the assistant gets tangled again"): the assistant wrote "sending you the Negev permit to
   // sign", Michael answered "sign in my name", and the server, with no file name, sent the newest PDFs in the folder
@@ -1050,7 +1057,7 @@ async function joinRows(env, fromIso, types) {
   const r = await Promise.race([sbJson(env, 'notifications_log?select=ts,event_type,payload&event_type=in.(' + types + ')&ts=gte.' + encodeURIComponent(fromIso) + '&order=ts.asc&limit=30').catch(() => null), cap]);
   return Array.isArray(r) ? r : [];
 }
-// ref (16/11/2026): only a fast answer that is itself a question (contractor ctrm: / ctrr:), so a tap or reply on it finds it
+// ref (16/11/2026): only a fast answer that is itself a question (contractor ctrm: / ctrr: / ctrq:), so a tap or reply on it finds it
 async function logOut(env, text, r, ref) {
   try {
     await sbJson(env, 'notifications_log', { method: 'POST', headers: { Prefer: 'return=minimal' },
@@ -1335,7 +1342,12 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
       return false;
       }
     }
-    else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason' || fr0.kind === 'ctr_ch' || fr0.kind === 'ctr_cond') {
+    else if (fr0.kind === 'ctr_reason_ask') {
+      const o = await fastCtrReasonAsk(env, fr0, Date.now());
+      if (!o) { seen.fast_fail = 'ctr_reason_ask'; return false; } // nothing waits for a reason: his message goes to the assistant
+      ans = o.text; ref = o.ref; choices = o.choices;
+    }
+    else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason_sure' || fr0.kind === 'ctr_reason' || fr0.kind === 'ctr_ch' || fr0.kind === 'ctr_cond') {
       const draft = async (b) => { const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST', headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) }); return res.json().catch(() => ({})); };
       let cst = null;
       if (fr0.kind === 'ctr_cond') {
@@ -1343,7 +1355,9 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
         try { cst = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { cst = null; }
         if (cst && cst.k === fr0.id) await sbJson(env, 'server_state?key=eq.' + CTR_COND_ASK_KEY, { method: 'DELETE' }); // one tap only
       }
-      const o = fr0.kind === 'ctr_cond' ? await fastCtrCond(env, fr0, cst, Date.now(), { draft }) : fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : fr0.kind === 'ctr_ch' ? await fastCtrChannel(env, fr0, Date.now(), { draft }) : await fastCtrReason(env, fr0, Date.now(), { draft });
+      const o = fr0.kind === 'ctr_cond' ? await fastCtrCond(env, fr0, cst, Date.now(), { draft }) : fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : fr0.kind === 'ctr_ch' ? await fastCtrChannel(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_reason_sure' ? await fastCtrReasonSure(env, fr0, Date.now(), { draft }) : await fastCtrReason(env, fr0, Date.now(), { draft });
+      // "no": the text he wrote before becomes the message, and the assistant gets it
+      if (o.pass) { m.text = o.pass; m.choice = null; seen.fast_pass = 'ctr_reason'; return false; }
       ans = o.text; ref = o.ref; choices = o.choices || null;
     }
     else if (fr0.kind === 'account') { ans = await fastAccount(env, fr0); ref = 'account'; }
@@ -1354,7 +1368,7 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
     else { const g = await gather(env, new Date()); ans = buildBrief(g.items, g.failed, g.today, false, [], null, null, null, true, g.waiting, g.disq, null, null, null, null, null, g.readFail); ref = 'brief'; }
   } catch (e) { ans = null; }
   const sr = ans ? await sendToOwner(env, owner, ans, Object.assign({ kind: 'reply', windowOpen: true, noTemplate: true }, choices ? { choices } : {})).catch(() => null) : null;
-  if (sr && (sr.ok || (chat && ans))) { seen.fast = fr0.kind; await noteLastOut(env, sbFrom(env), ans, ref); await logOut(env, ans, sr, /^(ctr[mrw]:|signmail$)/.test(String(ref || '')) ? ref : null); return true; }
+  if (sr && (sr.ok || (chat && ans))) { seen.fast = fr0.kind; await noteLastOut(env, sbFrom(env), ans, ref); await logOut(env, ans, sr, /^(ctr[mqrw]:|signmail$)/.test(String(ref || '')) ? ref : null); return true; }
   seen.fast_fail = fr0.kind;
   return false;
 }
