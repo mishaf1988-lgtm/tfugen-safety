@@ -70,7 +70,7 @@ const post = async (id) => { const k = await makeTalkToken(ENV, id); const fd = 
   check('one signature job fetches fewer signatures than a close: the sign request made its own calls out', F0801_DIGITAL_FETCH < F0801_SERVER_MAX);
   {
     const before = w.reads;
-    const many = (n) => Array.from({ length: n }, (_, i) => ({ id: 'r' + i, emp_name: 'x', sig_url: SB + '/storage/v1/object/public/b/s' + i + '.png', read_at: '2026-12-01T08:00:00Z' }));
+    const many = (n) => Array.from({ length: n }, (_, i) => ({ id: 'r' + i, emp_name: 'x', sig_url: SB + '/storage/v1/object/public/incidents-photos/s' + i + '.png', read_at: '2026-12-01T08:00:00Z' }));
     w.reads = many(30); w.kept = w.reads.map((x) => ({ read_id: x.id, b64: SIG })); w.fetched = 0; w.keptNew = [];
     const all = await fileDigital0801(ENV, 'a1').catch((e) => ({ error: String(e.message) }));
     check('30 signers with kept copies: the form is built, no file is fetched', w.fetched === 0 && all.error !== F0801_WARM_MSG && all.error !== F0801_DIGITAL_BIG_MSG, [w.fetched, all.error]);

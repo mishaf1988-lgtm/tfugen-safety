@@ -189,6 +189,15 @@ const ROWS = [
   check('... and a send without "anyway" is refused, nothing mailed', !c.j.ok && c.j.unsynced && /לא נקלטה/.test(c.j.error) && !c.w.mails.length, c.j);
   c = await call({ email: 'admin@tfugen.local', sheets: 'digest-of-an-older-write' }, { op: 'send', depts: ['חומר גלם'], anyway: true });
   check('... with "anyway" (the manager saw the warning): sent', c.j.ok && c.w.mails.length === 1, c.j);
+  // 24/12/2026: the status mail skipped the check and went out with the old rows
+  for (const test of [false, true]) {
+    c = await call({ email: 'admin@tfugen.local', sheets: 'digest-of-an-older-write' }, { op: 'statusSend', depts: ['חומר גלם'], note: 'x', test });
+    check('the status mail' + (test ? ' (a test)' : '') + ' without "anyway": refused too, nothing mailed, no date kept', !c.j.ok && c.j.unsynced === true && /לא נקלטה/.test(c.j.error) && !c.w.mails.length && !c.w.state.hazard_status_depts, c.j);
+  }
+  c = await call({ email: 'admin@tfugen.local', sheets: 'digest-of-an-older-write' }, { op: 'statusSend', depts: ['חומר גלם'], note: 'x', anyway: true });
+  check('... with "anyway": sent', c.j.ok && c.w.mails.length === 1, c.j);
+  c = await call({ email: 'admin@tfugen.local', sheets: same }, { op: 'statusSend', depts: ['חומר גלם'], note: 'x' });
+  check('... the file is in sync: sent without it', c.j.ok && c.w.mails.length === 1, c.j);
   c = await call({ email: 'admin@tfugen.local' }, { op: 'preview' });
   check('no digest stored yet (never written): not flagged', c.j.ok && c.j.unsynced === false, c.j.unsynced);
 
