@@ -214,7 +214,7 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
   w.stFail = true;
   const hf = await fileDigital0801(ENV, 'a1', undefined, { defer: true });
   w.stFail = false;
-  check('a real failed write is still a queue error and an alert', /queue 500/.test(hf.queueErr || '') && !hf.queueHeld && !!digital0801AlertText(T, hf), hf);
+  check('a real failed write is still a queue error, and the form is mailed at once in its place (24/12/2026)', /queue 500/.test(hf.queueErr || '') && !hf.queueHeld && hf.mailed && !hf.deferred && digital0801AlertText(T, hf) === null, hf);
   const folderPuts = () => w.puts.filter((p) => /הדרכה שנתית/.test(p)).length;
   const fp0 = folderPuts(); w.growAfter = 0;
   const hg = await fileDigital0801(ENV, 'a1', undefined, { defer: true });

@@ -25,7 +25,7 @@ import { worksCondApprove } from './works.js';
 import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
 import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, MSG_PREF_ASK_MS, msgPrefRefOf, msgPrefCheck, msgPrefApply, msgPrefDoneText, MSG_PREF_NO, MSG_PREF_GONE } from '../_msgpref.js';
 import { OPEN_KEY, OPEN_SUG_KEY, OPEN_SUG_MS, OPEN_SUG_SHOW, OPEN_SUG_GONE, openSugRefOf, openSugPick, openSugApply, openSugDoneText } from '../_open.js';
-import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, dtrashRefOf, DTRASH_ASK_KEY, DTRASH_ASK_MS, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
+import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, dtrashRefOf, DTRASH_ASK_KEY, DTRASH_ASK_MS, smallSays, smallSpend, SMALL_OK_KEY, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signHashOpts, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
 
 export const FAIL_TEXT = '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05e2\u05d5\u05d6\u05e8. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.';
@@ -92,7 +92,7 @@ async function note(env, value) {
 // recentLine moved to _wa.js (23/10/2026) so routine-db (office_ask) uses it too; re-exported for the tests.
 export { recentLine, RECENT_H, RECENT_N, RECENT_MAX } from '../_wa.js';
 import { domainLine } from '../_domains.js';
-import { stateCas } from '../_cas.js';
+import { stateCas, asRead } from '../_cas.js';
 import { meetBrief, meetWaText } from '../_meet.js';
 import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, fastCtrChannel, CTR_CH_CHOICES, CTR_TEST_CHOICE, ctrCondRefOf, fastCtrCond, CTR_COND_ASK_KEY, ctrAsk, ctrEntries } from '../_ctrok.js';
 // at = when the server logged the message, to the millisecond (atMs), not Meta's timestamp: 29/10/2026 13:09, three
@@ -601,14 +601,17 @@ export function fastRoute(m, about, prev) {
   const wcid = worksCondRefOf(about, prev);
   if (wcid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'works_cond', id: wcid, yes }; }
   // 26/10/2026: an answer to "close tour finding <n>?" (routine-db tour_close_ask); only a yes / no, else the assistant
+  // security review 24/12/2026: a tap whose message is not known (always in /chat) counts only when it is on the newest question
+  // (tapIsPrev), else a tap on an older one ran the newest; a typed yes right after it still counts (21/10/2026). Also the two below
+  const onPrev = !!about || m.choice === undefined || m.choice === null || tapIsPrev(m, prev);
   const tid = tourRefOf(about, prev);
-  if (tid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'tour_close', id: tid, yes }; }
+  if (tid && onPrev) { const yes = signAnswer(m); if (yes !== null) return { kind: 'tour_close', id: tid, yes }; }
   // 26/10/2026: an answer to "send the invite?" (routine-db cal_invite_ask); same rule
   const cid = calInviteRefOf(about, prev);
-  if (cid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_invite', id: cid, yes }; }
+  if (cid && onPrev) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_invite', id: cid, yes }; }
   // 26/10/2026 retro: an answer to "move it?" (routine-db cal_move_ask); same rule
   const mid = calMoveRefOf(about, prev);
-  if (mid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_move', id: mid, yes }; }
+  if (mid && onPrev) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_move', id: mid, yes }; }
   // 14/12/2026 ("open items suggested from the sources"): an answer to the numbered message (routine-db open_sug_ask),
   // "1 3" / "all" / "none", a reply to it or right after it; a tap counts only on that very message (security review
   // 14/12/2026: a "no" tapped on an older question must not drop the batch). Never a forwarded message, a caption of a
@@ -772,14 +775,14 @@ export async function fastMsgPref(env, r) {
   if (!out || !(w && w.written)) return null;
   return msgPrefDoneText(out, day);
 }
-async function fastTourClose(env, r) {
+export async function fastTourClose(env, r) {
   const rows = await sbJson(env, 'server_state?key=eq.' + TOUR_CLOSE_KEY + '&select=value');
   let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
-  if (!st || st.id !== r.id || Date.now() - Date.parse(st.at) > TOUR_CLOSE_MS) return TOUR_CLOSE_GONE;
+  if (!st || !st.k || st.k !== r.id || !(Date.now() - Date.parse(st.at) <= TOUR_CLOSE_MS)) return TOUR_CLOSE_GONE;
   await sbJson(env, 'server_state?key=eq.' + TOUR_CLOSE_KEY, { method: 'DELETE' });
   if (!r.yes) return TOUR_CLOSE_NO;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
-  const after = await sbJson(env, 'tour_hazards?id=eq.' + encodeURIComponent(r.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN), { method: 'PATCH', headers: { Prefer: 'return=representation' },
+  const after = await sbJson(env, 'tour_hazards?id=eq.' + encodeURIComponent(st.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN), { method: 'PATCH', headers: { Prefer: 'return=representation' },
     body: JSON.stringify({ s: TOUR_CLOSED, closed_d: today, closed_by: '\u05de\u05d9\u05db\u05d0\u05dc', close_note: String(st.note || '').slice(0, 300) }) });
   if (!Array.isArray(after) || after.length !== 1) return null;
   // 14/12/2026: a hazard from an investigation also marks its action done in the accident (inc.p); a failure there does not undo the close
@@ -921,7 +924,7 @@ export async function fastWorksCond(env, r) {
   try { res = await worksCondApprove(env, st, Date.now()); } catch (e) { res = { err: 'error', why: String((e && e.message) || e).slice(0, 120) }; }
   return worksCondDoneText(res);
 }
-async function fastHazard(env, r) {
+export async function fastHazard(env, r) {
   const t = HAZARD_NOTE_TABLE[r.src];
   const rows = await sbJson(env, t[0] + '?select=id,' + t[1] + '&id=eq.' + encodeURIComponent(r.id));
   if (!Array.isArray(rows) || rows.length !== 1) return null;
@@ -929,7 +932,8 @@ async function fastHazard(env, r) {
   const c = hazardChoiceNote(rows[0][t[1]], r.choice, today);
   if (c.error) return null;
   if (c.changed) {
-    const after = await sbJson(env, t[0] + '?id=eq.' + encodeURIComponent(r.id), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ [t[1]]: c.note }) });
+    // only while the note is as read, as routine-db hazard_choice (24/12/2026): 0 rows = a line was added meanwhile, the assistant answers
+    const after = await sbJson(env, t[0] + '?id=eq.' + encodeURIComponent(r.id) + asRead(rows[0], [t[1]]), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ [t[1]]: c.note }) });
     if (!Array.isArray(after) || after.length !== 1) return null;
   }
   return fastHazardText(r.choice, c.changed);
@@ -1135,6 +1139,7 @@ async function handle(env, raw) {
       if (v.ok) m.text = VOICE_MARK + v.text; else m.voiceErr = v.error;
     }
     const tLog = Date.now(), myIso = new Date(tLog).toISOString();
+    m.at = myIso; // the ts of its owner_in row (runFast marks a used approval by it)
     await logIn(env, m, myIso);
     // 20/10/2026 (Michael in the questionnaire: "do it: an immediate 'got it' from the server"): the
     // assistant takes 30-60 seconds, so the server answers first, before the fire (which itself took
@@ -1176,7 +1181,7 @@ async function handle(env, raw) {
     ]);
     const recent = rr ? recentLine(rr, m.id, Date.now()) : '';
     seen.recent = recent ? recent.split(' || ').length : 0;
-    try { snap = g ? buildBrief(g.items, g.failed, g.today, true, g.notes, g.weather, null, null, false, g.waiting, g.disq) : null; } catch (e) { snap = null; }
+    try { snap = g ? buildBrief(g.items, g.failed, g.today, true, g.notes, g.weather, null, null, false, g.waiting, g.disq, null, null, null, null, null, g.readFail) : null; } catch (e) { snap = null; }
     // 22/10/2026 (Michael: "there is a mail with the inspection, how did you miss it"): at 1200 characters the 49 open
     // entries were cut to the newest few, and "the lifting inspection is set for 25/10" (21/10) never reached the
     // assistant, which then listed it as waiting. LEARNED_MAX keeps the open notebook whole until the retro folds it.
@@ -1234,7 +1239,18 @@ async function handle(env, raw) {
 // same as WhatsApp", and in the questionnaire "do it: immediate signing"). true = answered here (no ack, no
 // Routine). chat = the line came from /chat: an answer counts even when WhatsApp refused it, since sendToOwner
 // logs it for the chat anyway. m.text may be rewritten (sign_reply) for the assistant.
+// 24/12/2026: a "\u05d1\u05e6\u05e2" used here is marked in small_ok_used by the ts of its owner_in row (m.at), so the same message cannot
+// also open a small write (one "\u05d1\u05e6\u05e2" = one write, DECISIONS 11/12/2026). A yes is marked BEFORE its action: a message a
+// small write already used, or a mark that cannot be saved, runs nothing here and goes to the assistant.
 export async function runFast(env, owner, m, fr0, seen, chat) {
+  const spend = () => stateCasEnv(env, SMALL_OK_KEY, (cur) => smallSpend(cur, m.at, true)).then((r) => !!(r && r.written)).catch(() => false);
+  const says = !!m.at && smallSays(m.text), yes = fr0.yes === true;
+  if (says && yes && !(await spend())) { seen.fast_fail = 'approval_mark'; return false; }
+  const done = await runFastIn(env, owner, m, fr0, seen, chat);
+  if (says && !yes && done) await spend();
+  return done;
+}
+async function runFastIn(env, owner, m, fr0, seen, chat) {
   let ans = null, ref = null, choices = null;
   try {
     if (fr0.kind === 'sign_ask') {
@@ -1336,7 +1352,7 @@ export async function runFast(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'hazard') { ans = await fastHazard(env, fr0); ref = fr0.src + ' ' + fr0.id; }
     // a failed read still sends the link: the tab builds its own opening
     else if (fr0.kind === 'meet') { ans = meetWaText(await meetBrief(env, new Date()).catch(() => null), SITE.appUrl); ref = 'meet'; }
-    else { const g = await gather(env, new Date()); ans = buildBrief(g.items, g.failed, g.today, false, [], null, null, null, true, g.waiting, g.disq); ref = 'brief'; }
+    else { const g = await gather(env, new Date()); ans = buildBrief(g.items, g.failed, g.today, false, [], null, null, null, true, g.waiting, g.disq, null, null, null, null, null, g.readFail); ref = 'brief'; }
   } catch (e) { ans = null; }
   const sr = ans ? await sendToOwner(env, owner, ans, Object.assign({ kind: 'reply', windowOpen: true, noTemplate: true }, choices ? { choices } : {})).catch(() => null) : null;
   if (sr && (sr.ok || (chat && ans))) { seen.fast = fr0.kind; await noteLastOut(env, sbFrom(env), ans, ref); await logOut(env, ans, sr, /^(ctr[mrw]:|signmail$)/.test(String(ref || '')) ? ref : null); return true; }

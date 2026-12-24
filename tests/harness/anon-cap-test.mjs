@@ -46,14 +46,18 @@ function world(alreadyToday, stateDay) {
   globalThis.fetch = async (url, init) => {
     const u = String(url), m = (init && init.method) || 'GET';
     const J = (b, s) => new Response(JSON.stringify(b), { status: s || 200, headers: { 'Content-Type': 'application/json' } });
+    if (w.down && (u.includes('graph.facebook.com') || u.includes('api.resend.com'))) { w.tries = (w.tries || 0) + 1; return J({ error: { code: 131000, message: 'down' } }, 500); }
+    if (w.slow && u.includes('graph.facebook.com')) await new Promise((r) => setTimeout(r, 30));
     if (u.includes('graph.facebook.com')) { w.meta.push(JSON.parse(init.body)); return J({ messages: [{ id: 'x' }] }); }
     if (u.includes('api.resend.com')) { w.mail.push(JSON.parse(init.body)); return J({ id: 'e' }); }
     if (!u.startsWith(SB)) throw new Error('unexpected ' + u);
     if (u.includes('/server_state')) {
-      if (m === 'POST') { JSON.parse(init.body).forEach((r) => { w.state[r.key] = r.value; }); return J([]); }
+      if (m === 'PATCH') { const k = /key=eq\.([^&]+)/.exec(u)[1], held = !/value=eq/.test(u) && w.state[k]; if (!held) w.state[k] = JSON.parse(init.body).value; return J(held ? [] : [{ key: k }]); }
+      if (m === 'POST') { const ign = /ignore-duplicates/.test(String(init.headers.Prefer)); JSON.parse(init.body).forEach((r) => { if (ign && r.key in w.state) return; w.state[r.key] = r.value; }); return J([]); }
       return J(Object.keys(w.state).map((k) => ({ key: k, value: w.state[k], updated_at: 'x' })));
     }
     if (u.includes('/notification_prefs')) return J([{ prefs: { trustee_hazard: { whatsapp: true, whatsapp_to: '972500000000', email: true, email_to: 'm@x.y' } } }]);
+    if (u.includes('/notifications_log') && m === 'GET') return J(w.logs);
     if (u.includes('/notifications_log')) { w.logs.push(...JSON.parse(init.body)); return J([]); }
     if (u.includes('/trustee_tasks')) return J([]);
     if (u.includes('notified_at=gte.')) {
@@ -62,6 +66,7 @@ function world(alreadyToday, stateDay) {
       const n = u.includes('/trustee_reports') ? alreadyToday : 0;
       return J(Array.from({ length: n }, (_, i) => ({ id: 'r' + i })));
     }
+    if (u.includes('notified_at=is.null&received_at') || u.includes('notified_at=not.is.null')) return J(w.stale && u.includes('not.is.null') && u.includes('/trustee_reports') ? w.stale : []);
     if (u.includes('/trustee_reports?id=eq.')) {
       if (m === 'PATCH') return J([{ id: 'R1' }]);
       return J([{ id: 'R1', u: 'דנה', t: 5, d: '2026-09-30', loc: 'מחסן', f: 'מטף בלי פלומבה', ok: false, s: 'פתוח', photo_url: null, ts: new Date().toISOString(), notified_at: null }]);
@@ -97,6 +102,39 @@ const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem
   const w = world(40, '2026-01-01');
   const r = await (await notify.onRequest({ request: req(), env: ENV })).json();
   check('a notice from another day does not silence today: today gets its own', r.skipped === 'daily cap (notice sent)' && w.meta.length === 1, r);
+}
+
+console.log('\n3. the notice fails on both channels (24/12/2026)');
+const retry = () => new Request('https://tapugan-safety.pages.dev/api/trustee-notify', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-notify-secret': 's0' }, body: JSON.stringify({ op: 'retry' }) });
+{
+  const w = world(16); w.down = true;
+  let r = await (await notify.onRequest({ request: req(), env: ENV })).json();
+  const e = () => JSON.parse(w.state.notify_fail || '{}')['trustee_reports:R1'];
+  check('the day is NOT marked, the row is on the fail map', w.tries >= 2 && !w.state.notify_cap_day && e() && e().tries === 1 && e().cap === true, [r, w.state]);
+  check('...and the lock is free again', !w.state.notify_cap_lock, w.state);
+  w.down = false;
+  const m = JSON.parse(w.state.notify_fail); m['trustee_reports:R1'].last = new Date(Date.now() - 16 * 60000).toISOString(); w.state.notify_fail = JSON.stringify(m);
+  r = await (await notify.onRequest({ request: retry(), env: ENV })).json();
+  check('the sweep sends the notice (not the hazard), marks the day, clears the entry', w.meta.length === 1 && w.mail.length === 1 && !/מטף בלי/.test(JSON.stringify(w.meta) + w.mail[0].html) && w.state.notify_cap_day === today && !e(), [r, w.state]);
+}
+{
+  const w = world(16); w.down = true;
+  await notify.onRequest({ request: req(), env: ENV });
+  w.down = false;
+  const r = await (await notify.onRequest({ request: req(), env: ENV })).json();
+  check('the next hazard of the day sends the notice at once', r.skipped === 'daily cap (notice sent)' && w.meta.length === 1 && w.state.notify_cap_day === today, r);
+}
+{
+  const w = world(16);
+  w.stale = [{ id: 'R1', u: 'x', t: 5, d: '2026-09-30', loc: 'x', f: 'x', ok: false, notified_at: new Date(Date.now() - 6 * 60000).toISOString(), ts: new Date().toISOString() }];
+  w.logs = [{ event_type: 'notify_cap', channel: 'whatsapp_error', payload: { id: 'R1' } }];
+  await notify.onRequest({ request: retry(), env: ENV });
+  check('a notice that only has error lines is not "dealt with": the sweep sends it', w.meta.length === 1 && w.state.notify_cap_day === today, [w.meta.length, w.state]);
+}
+{
+  const w = world(20); w.slow = true;
+  const rs = await Promise.all([1, 2, 3, 4].map(async () => (await notify.onRequest({ request: req(), env: ENV })).json()));
+  check('four at once over the cap: still one notice', w.meta.length === 1 && w.mail.length === 1 && rs.filter((x) => x.skipped === 'daily cap').length === 3, rs);
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

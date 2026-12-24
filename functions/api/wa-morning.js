@@ -234,7 +234,9 @@ export function staleLine(list) {
   return '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d7\u05e8 \u05de\u05e2\u05dc 7 \u05d9\u05de\u05d9\u05dd: ' + st.map((x, i) => (i + 1) + '. ' + clip(x.what, 60) + (x.who ? ' (' + clip(x.who, 30) + (dm(x.since) ? ', \u05de-' + dm(x.since) : '') + ')' : '')).join('; ')
     + '. \u05d8\u05d9\u05d5\u05d8\u05ea \u05d3\u05d7\u05d9\u05e4\u05d4? \u05e2\u05e0\u05d4 "<\u05de\u05e1\u05e4\u05e8> \u05d1\u05e6\u05e2".';
 }
-export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale, actlog) {
+export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale, actlog, readFail) {
+  // 24/12/2026: readFail = the expiries were not read (gather): said first, never "nothing is waiting for you"
+  const rfLine = readFail ? '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d5\u05d4\u05e6\u05d9\u05d5\u05d3 \u05de\u05d4\u05de\u05e1\u05d3. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05de\u05e1\u05da \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.' : '';
   // 23/12/2026 (deep-review): urgent = 'off' is the morning update turned off (run): the urgent form, but a contradiction stays.
   contra = urgent && urgent !== 'off' ? [] : (contra || []);
   const contraLine = contra.length ? '\u05e9\u05d5\u05e8\u05d4 \u05e1\u05d5\u05ea\u05e8\u05ea \u05d1\u05de\u05e1\u05d3 (\u05d4\u05de\u05e6\u05d1 \u05ea\u05e7\u05d9\u05df \u05d5\u05d4\u05d4\u05e2\u05e8\u05d4 \u05d0\u05d5\u05de\u05e8\u05ea \u05e9\u05e0\u05e4\u05e1\u05dc): ' + contra.slice(0, 3).map((n) => clip(n, 40)).join('; ') + (contra.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (contra.length - 3) : '') + '. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d5\u05dc\u05ea\u05e7\u05df.' : '';
@@ -273,6 +275,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   if (compact) {
     const safe = [];
     if (wx) safe.push(wx);
+    if (rfLine) safe.push(rfLine);
     if (items.length) safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea: ' + items.slice(0, 3).map((x) => clip(itemName(x.n), 50) + due(x, today)).join('; ')
       + (items.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (items.length - 3) : '') + '.');
     [disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
@@ -289,6 +292,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   }
   const safe = [];
   if (wx) safe.push(wx);
+  if (rfLine) safe.push(rfLine);
   if (items.length) {
     safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea:');
     items.slice(0, 3).forEach((x) => safe.push('- ' + clip(itemName(x.n), 60) + due(x, today)));
@@ -344,7 +348,7 @@ const promiseList = (raw) => { let l = []; try { l = JSON.parse(raw || '[]'); } 
 // Sunday-Thursday agents 4.5 (covers the weekend), weekly 10, monthly 36. The key is the agent name without "routine-".
 // SILENT_ON_DEMAND = agents the server fires only for a request (no schedule): never "quiet" just because nobody asked.
 // An agent switched off on purpose is removed from the table (the sync test checks the table against the system map).
-export const SILENT_DAYS = { 'mail-filing': 4.5, 'researcher': 4.5, 'retro': 4.5, 'mail-triage': 4.5, 'quality': 4.5, 'additions-log': 4.5, 'map-lights': 4.5, 'validity': 10, 'quotes': 10, 'deep-review': 10, 'radar-learn': 10, 'inventor': 10, 'talk-field': 10, 'supplier-followup': 10, 'talk-publish': 10, 'cowork-check': 10, 'staging-e2e': 10, 'coach': 10, 'savings-assistant': 10, 'compliance': 36, 'coa': 36, 'od-scan': 36, 'nevo-versions': 36, 'factory-trends': 36, 'inspector': 36, 'preferences': 36, 'prompt-audit': 36 };
+export const SILENT_DAYS = { 'mail-filing': 4.5, 'researcher': 4.5, 'retro': 4.5, 'mail-triage': 4.5, 'quality': 4.5, 'additions-log': 4.5, 'map-lights': 4.5, 'validity': 10, 'quotes': 10, 'deep-review': 10, 'radar-learn': 10, 'radar': 10, 'inventor': 10, 'talk-field': 10, 'supplier-followup': 10, 'talk-publish': 10, 'cowork-check': 10, 'staging-e2e': 10, 'coach': 10, 'savings-assistant': 10, 'compliance': 36, 'coa': 36, 'od-scan': 36, 'nevo-versions': 36, 'factory-trends': 36, 'inspector': 36, 'preferences': 36, 'prompt-audit': 36 };
 export const SILENT_ON_DEMAND = ['dev-fire', 'worker-now', 'wa-assistant', 'wa-core'];
 const agentKey = (a) => String(a || '').replace(/^routine-/, '');
 // Pure: log = agent_log rows {agent, at}; returns [{agent, since}] oldest first. An agent with no row at all counts only when
@@ -371,13 +375,17 @@ export function silentLine(list) {
 export async function gather(env, now) {
   const today = ilDay(now);
   const week = ilDay(new Date(now.getTime() + 7 * 86400000));
-  const q = (t, cols) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + week + '&order=e.asc&limit=20').catch(() => []);
+  // 24/12/2026 (deep-review): a failed read gave an empty list, and the update said nothing is waiting; and limit=20 ran before
+  // splitUrgent, so 20 old "not relevant" or disqualified rows pushed out what expires tomorrow
+  let readFail = false;
+  const lost = () => { readFail = true; return []; };
+  const q = (t, cols) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + week + '&order=e.asc&limit=500').catch(lost);
   const [docs, equip] = await Promise.all([q('docs', 'n,e,s'), q('equip_inspections', 'n,loc,e,resp_area,d,s')]);
   const all = [].concat((docs || []).map((x) => ({ n: x.n, e: x.e, s: x.s || '' })),
     (equip || []).map((x) => ({ n: x.loc ? x.n + ', ' + x.loc : x.n, e: x.e, area: x.resp_area || '', d: x.d || null, s: x.s || '' })))
     .filter((x) => x.n && /^\d{4}-\d{2}-\d{2}/.test(String(x.e))).sort((a, b) => String(a.e).localeCompare(String(b.e)));
   const { items, waiting, disq } = splitUrgent(all, today);
-  const contra = rowContradictions(await sb(env, 'equip_inspections?select=n,s,notes,deficiencies&limit=500').catch(() => []));
+  const contra = rowContradictions(await sb(env, 'equip_inspections?select=n,s,notes,deficiencies&limit=500').catch(lost));
   let log = [];
   try { log = JSON.parse((await stateGet(env, 'agent_log')) || '[]'); } catch (e) { log = []; }
   const since = now.getTime() - 86400000;
@@ -410,7 +418,7 @@ export async function gather(env, now) {
   try { stale = openLists((await stateGet(env, OPEN_KEY)) || '[]', now.getTime(), today).other.filter((x) => x.stale); } catch (e) { stale = []; }
   let actlog = null;
   try { actlog = logDay((await stateGet(env, CLAUDE_LOG_Q)) || '[]', ilDay(new Date(now.getTime() - 86400000))); } catch (e) { actlog = null; }
-  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog };
+  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog, readFail };
 }
 // Pure: requests in dev_inbox closed (done_at) on the Israel day before today. A Sunday counts Saturday only.
 export function devClosedYesterday(list, today) {
@@ -677,6 +685,8 @@ export async function watch(env, now, partIn) {
   // the deck on the meeting day, the deferred mail of a digital form 08.01; 3 = the monthly steps, works, the form check, staging
   const oc = await (inPart(part, 2) ? ocrAuto(env, now) : skip()).catch(() => null);
   const pc = await (inPart(part, 1) ? promiseCheck(env, now) : skip()).catch(() => null);
+  // On purpose the day-old check waits too while reminders are paused (DECISIONS 21/12/2026); the promise is not marked, so
+  // it comes back after the pause. One with a check_at is woken by promiseCheck above anyway (24/12/2026).
   const pr = await (inPart(part, 1) && remindOn ? promiseRemind(env, now) : skip()).catch(() => null);
   const dv = await (inPart(part, 2) && remindOn ? devRemind(env, now) : skip()).catch(() => null);
   const dk = await (inPart(part, 2) ? deckWatch(env, now) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
@@ -962,15 +972,23 @@ export function weekendText(wk, compact, room) {
   // lines that do not fit in the room left are counted in "and N more" instead of being cut by WhatsApp
   if (room != null) {
     const all = wk.lines;
-    for (let n = all.length; n >= 0; n--) {
-      const t = weekendText({ lines: all.slice(0, n), more: (wk.more || 0) + all.length - n, total: wk.total, night: wk.night }, compact);
-      if (t.length <= room || n === 0) return n ? t : weekendText({ lines: [], more: wk.total, total: wk.total, head: true, night: wk.night }, compact);
-    }
+    // 24/12/2026 (retro): a "who finished the training" line comes whole, with its names, but never at the cost of another line:
+    // when the whole form shows fewer lines than the short one, that line is cut like the others
+    const fit = (whole) => {
+      for (let n = all.length; n > 0; n--) {
+        const t = weekendText({ lines: all.slice(0, n), whole, more: (wk.more || 0) + all.length - n, total: wk.total, night: wk.night }, compact);
+        if (t.length <= room) return { n, t };
+      }
+      return { n: 0, t: weekendText({ lines: [], more: wk.total, total: wk.total, head: true, night: wk.night }, compact) };
+    };
+    const short = fit(null), long = (wk.whole || []).some(Boolean) ? fit(wk.whole) : short;
+    return (long.n >= short.n ? long : short).t;
   }
   if (wk.head) return compact ? SEP + head + ': \u05dc\u05db\u05ea\u05d5\u05d1 "\u05de\u05d4 \u05e0\u05d3\u05d7\u05d4" \u05d5\u05d0\u05e9\u05dc\u05d7.' : '\n\n' + head + ': \u05dc\u05db\u05ea\u05d5\u05d1 "\u05de\u05d4 \u05e0\u05d3\u05d7\u05d4" \u05d5\u05d0\u05e9\u05dc\u05d7.';
   const more = wk.more ? '\u05d5\u05e2\u05d5\u05d3 ' + wk.more + ': \u05dc\u05db\u05ea\u05d5\u05d1 "\u05de\u05d4 \u05e0\u05d3\u05d7\u05d4" \u05d5\u05d0\u05e9\u05dc\u05d7.' : '';
-  if (compact) return SEP + head + ': ' + listEnd(wk.lines.map((x) => clip(x, 70))) + (more ? ' ' + more : '');
-  return '\n\n' + head + ':\n' + wk.lines.map((x) => '- ' + x).join('\n') + (more ? '\n' + more : '');
+  const full = (i) => (wk.whole && wk.whole[i]) || null;
+  if (compact) return SEP + head + ': ' + listEnd(wk.lines.map((x, i) => full(i) || clip(x, 70))) + (more ? ' ' + more : '');
+  return '\n\n' + head + ':\n' + wk.lines.map((x, i) => '- ' + (full(i) || x)).join('\n') + (more ? '\n' + more : '');
 }
 
 // The contractors' steps of the morning, once a day: after the update, or alone when Michael turned it off and nothing is urgent.
@@ -1012,14 +1030,14 @@ export async function run(env, now, body) {
   const morningOff = !body.force && !prefAllows(prefs, 'morning', g.today, ilDow(now));
   if (morningOff) {
     g.items = (g.items || []).filter(expired);
-    if (!g.items.length && !(g.disq || []).length && !(g.contra || []).length && !(g.failed || []).length && !wk.total) {
+    if (!g.items.length && !(g.disq || []).length && !(g.contra || []).length && !(g.failed || []).length && !g.readFail && !wk.total) {
       // 23/12/2026 (deep-review): a quiet morning stops the message only, never the contractors' daily steps
       const steps = body.dry ? {} : await dailySteps(env, now);
       return { ok: true, sent: false, reason: 'msg_prefs: morning update off, nothing urgent', cal, meet, ...steps };
     }
   }
-  const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null)
-    : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog);
+  const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null, g.readFail)
+    : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog, g.readFail);
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };

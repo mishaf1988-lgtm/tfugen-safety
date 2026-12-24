@@ -13,7 +13,7 @@ const toMjs = (src) => src.replace(/(from\s+['"])(\.{1,2}\/[^'"]+?)\.js(['"])/g,
 for (const d of ['', 'api']) for (const f of fs.readdirSync(path.join(ROOT, 'functions', d))) {
   if (f.endsWith('.js')) fs.writeFileSync(path.join(build, d, f.replace(/\.js$/, '.mjs')), toMjs(fs.readFileSync(path.join(ROOT, 'functions', d, f), 'utf8')));
 }
-const { onRequest, isMaint, ticketOf, photoOf, sigOk, isClosing, MAINT_URL } = await import(path.join(build, 'api', 'maint-hook.mjs'));
+const { onRequest, isMaint, ticketOf, photoOf, sigOk, isClosing, pushOrder, MAINT_URL } = await import(path.join(build, 'api', 'maint-hook.mjs'));
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -42,11 +42,12 @@ check('pairs, the party: maintenance manager, electricity, maintenance + enginee
 check('pairs, the party: department manager, engineering, safety do not', [MGR, '\u05d4\u05e0\u05d3\u05e1\u05d4', '\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea'].every((x) => !isMaint({ resp: x })));
 
 console.log('requests');
-let state = {}, rows = [], out = [], patches = [], metas = [], maintStatus = 200;
+let state = {}, rows = [], out = [], patches = [], metas = [], maintStatus = 200, reject = null, metaStatus = 200, tries = 0, stateFail = null;
 globalThis.fetch = async (url, opt = {}) => {
   url = String(url); const m = opt.method || 'GET';
-  if (url === MAINT_URL) { out.push({ key: (opt.headers || {})['X-Api-Key'], body: JSON.parse(opt.body) }); return new Response(JSON.stringify({ id: 'R-55' }), { status: maintStatus }); }
+  if (url === MAINT_URL) { out.push({ key: (opt.headers || {})['X-Api-Key'], body: JSON.parse(opt.body) }); return new Response(JSON.stringify({ id: 'R-55' }), { status: reject && reject(JSON.parse(opt.body)) ? 422 : maintStatus }); }
   if (url.startsWith(SB + '/rest/v1/server_state')) {
+    if (m === 'POST' && stateFail && JSON.parse(opt.body).some((r) => r.key === stateFail)) return new Response('x', { status: 500 });
     if (m === 'POST') { JSON.parse(opt.body).forEach((r) => { if (!(/ignore-duplicates/.test((opt.headers || {}).Prefer || '') && r.key in state)) state[r.key] = r.value; }); return new Response('[{}]', { status: 201 }); }
     if (m === 'PATCH') { const k = decodeURIComponent(/key=eq\.([^&]*)/.exec(url)[1]); state[k] = JSON.parse(opt.body).value; return new Response('[{}]', { status: 200 }); }
     const ks = decodeURIComponent(/key=in\.\(([^)]*)\)/.exec(url)[1]).split(',');
@@ -58,11 +59,11 @@ globalThis.fetch = async (url, opt = {}) => {
     return new Response(JSON.stringify(one ? rows.filter((x) => x.id === one[1]) : rows.filter((x) => x.s === OPEN)), { status: 200 });
   }
   if (url.startsWith(SB + '/rest/v1/notification_prefs')) return new Response(JSON.stringify([{ prefs: { trustee_hazard: { whatsapp_to: '+972501234567' } } }]), { status: 200 });
-  if (url.startsWith('https://graph.facebook.com/')) { metas.push(JSON.parse(opt.body)); return new Response(JSON.stringify({ messages: [{ id: 'wamid.M' }] }), { status: 200 }); }
+  if (url.startsWith('https://graph.facebook.com/')) { tries++; if (metaStatus !== 200) return new Response('{"error":{"message":"down"}}', { status: metaStatus }); metas.push(JSON.parse(opt.body)); return new Response(JSON.stringify({ messages: [{ id: 'wamid.M' }] }), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'GET') return new Response('[]', { status: 200 });
   return new Response('[]', { status: 200 });
 };
-const ENV = { TRUSTEE_NOTIFY_SECRET: 'sec', SUPABASE_SERVICE_ROLE_KEY: 'srv', META_PHONE_NUMBER_ID: 'P1', META_ACCESS_TOKEN: 'mt' };
+const ENV = { TRUSTEE_NOTIFY_SECRET: 'sec', SUPABASE_SERVICE_ROLE_KEY: 'srv', META_PHONE_NUMBER_ID: 'P1', META_ACCESS_TOKEN: 'mt', WEEKEND_QUIET: 'off' };
 const post = async (env, headers, raw, method) => { const r = await onRequest({ request: new Request('https://x/api/maint-hook', { method: method || 'POST', headers, body: method === 'GET' ? undefined : raw }), env }); return { status: r.status, j: await r.json().catch(() => null) }; };
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
 
@@ -106,9 +107,51 @@ check('a signed closing: a note on the hazard, which stays open', patches.length
 check('Michael is told once', metas.length === 1, metas.length);
 r = await post(E2, { 'x-signature': mac('HS', body) }, body);
 check('the same closing again changes nothing', r.status === 200 && patches.length === 1 && metas.length === 1, r);
-delete state.maint_closed; rows[0].notes = 'x'.repeat(5000) + '\n' + patches[0].b.notes;
-r = await post(E2, { 'x-signature': mac('HS', body) }, body);
-check('the mark was lost but our note is on the row: no second note or message', r.status === 200 && patches.length === 1 && metas.length === 1 && !!state.maint_closed, r);
+check('nothing is left waiting after a message that went', state.maint_tell === '{}', state.maint_tell);
+
+console.log('a lost mark or message');
+const PUSH = { ...E2, MAINT_API_KEY: 'KEY' }, push = () => post(PUSH, { 'x-notify-secret': 'sec' }, '{"op":"push"}');
+const shut = (id) => { const b = JSON.stringify({ ext_id: id, status: 'closed', action_taken: 'done ' + id }); return post(E2, { 'x-signature': mac('HS', b) }, b); };
+const older = (id) => { const t = JSON.parse(state.maint_tell); t[id].at = '2026-01-01T00:00:00.000Z'; state.maint_tell = JSON.stringify(t); };
+const sentTo = (id) => JSON.stringify(Object.assign(JSON.parse(state.maint_sent), { [id]: { at: today, ticket: '1' } }));
+rows = [row({ id: 'th-lost1', d: today })]; state.maint_sent = sentTo('th-lost1'); patches = []; metas = []; stateFail = 'maint_closed';
+r = await shut('th-lost1');
+check('the mark could not be written: 503, and no message before the mark', r.status === 503 && patches.length === 1 && metas.length === 0, r);
+stateFail = null; r = await shut('th-lost1');
+check('the closing sent again: no second note, and Michael is told once', r.status === 200 && patches.length === 1 && metas.length === 1 && !!JSON.parse(state.maint_closed)['th-lost1'], { r, metas: metas.length });
+rows = [row({ id: 'th-tell1', d: today })]; state.maint_sent = sentTo('th-tell1'); patches = []; metas = []; metaStatus = 500;
+r = await shut('th-tell1');
+check('the message failed: the note is written and the message is kept', r.status === 200 && patches.length === 1 && metas.length === 0 && /th-tell1/.test(JSON.parse(state.maint_tell)['th-tell1'].text), { r, t: state.maint_tell });
+metaStatus = 200; tries = 0; await push();
+check('not tried again in the same minutes', tries === 0 && !!JSON.parse(state.maint_tell)['th-tell1'], tries);
+metaStatus = 500; older('th-tell1'); await push();
+check('a second failure keeps it, counted', tries > 0 && JSON.parse(state.maint_tell)['th-tell1'].n === 2, state.maint_tell);
+metaStatus = 200; older('th-tell1'); await push();
+check('the next push sends the kept message, with no second note', metas.length === 1 && patches.length === 1 && state.maint_tell === '{}', { metas: metas.length, t: state.maint_tell });
+await push(); await shut('th-tell1');
+check('and only once', metas.length === 1 && patches.length === 1, metas.length);
+
+console.log('refused hazards');
+check('order: never tried first, then the longest ago', pushOrder([{ id: 'a' }, { id: 'b' }, { id: 'c' }], { a: '2026-01-02', b: '2026-01-01' }).map((x) => x.id).join('') === 'cba');
+rows = []; for (let i = 1; i <= 25; i++) rows.push(row({ id: 'th-q' + i, n: i, d: today }));
+state = { maint_from: today }; out = []; metas = []; reject = (b) => +b.ext_id.slice(4) <= 12;
+r = await push();
+check('ten refused hazards fill the first run', r.j.failed === 10 && r.j.opened === 0 && r.j.waiting === 15, r);
+r = await push();
+check('the next run goes on past them', r.j.opened === 8 && r.j.failed === 2, r);
+r = await push();
+check('all the good ones are open after three runs', Object.keys(JSON.parse(state.maint_sent)).length === 13 && r.j.opened === 5 && r.j.failed === 5, r);
+out = []; await push();
+check('the refused ones take turns: the longest waiting first', out.length === 10 && out.slice(0, 5).map((x) => x.body.ext_id).join() === 'th-q6,th-q7,th-q8,th-q9,th-q10', out.map((x) => x.body.ext_id));
+reject = null; await push(); await push();
+check('no longer refused: all open, and nothing is left in the tries', Object.keys(JSON.parse(state.maint_sent)).length === 25 && !JSON.parse(state.maint_err).tried && JSON.parse(state.maint_err).n === 0, state.maint_err);
+rows = [row({ id: 'th-al1', d: today })]; state = { maint_from: today }; metas = []; reject = () => true; metaStatus = 500;
+for (let i = 0; i < 3; i++) await push();
+check('the alarm of the third failure did not go out: not marked as told', metas.length === 0 && JSON.parse(state.maint_err).told === false, state.maint_err);
+metaStatus = 200; await push(); await push();
+check('the next failed run sends it, once', metas.length === 1 && JSON.parse(state.maint_err).told === true, { m: metas.length, e: state.maint_err });
+reject = null;
+
 r = await post(E2, { 'x-signature': mac('HS', '[1]') }, '[1]');
 check('a signed body that is not an object: 400', r.status === 400, r);
 const big = JSON.stringify({ ext_id: 'th-abc1', x: 'a'.repeat(21000) });

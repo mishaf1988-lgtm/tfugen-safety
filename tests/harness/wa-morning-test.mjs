@@ -9,7 +9,7 @@ let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co', OWNER = '972501234567';
 const ENV = { TRUSTEE_NOTIFY_SECRET: 'sec', SUPABASE_SERVICE_ROLE_KEY: 'srv', META_PHONE_NUMBER_ID: 'P1', META_ACCESS_TOKEN: 'mt' };
-let state = {}, metas = [], logs = [], docs = [], equip = [], puts = [], putFail = 0;
+let state = {}, metas = [], logs = [], docs = [], equip = [], puts = [], putFail = 0, readDown = '';
 const db = stateMock(() => state), sver = db.ver, casRead = db.casRead;
 globalThis.fetch = async (url, opt = {}) => {
   const m = opt.method || 'GET';
@@ -26,8 +26,11 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'GET' && /event_type=eq\.owner_in&ts=gte/.test(url)) { useUrls.push(url); return new Response(JSON.stringify(useMsgs), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'GET' && /event_type=eq\.agent_report/.test(url)) { reportUrls.push(url); return new Response(JSON.stringify(reportRows), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/invoices')) { invUrls.push(url); if (invFail) return new Response('x', { status: 500 }); return new Response(JSON.stringify(invRows), { status: 200 }); }
-  if (url.startsWith(SB + '/rest/v1/docs')) return new Response(JSON.stringify(docs), { status: 200 });
-  if (url.startsWith(SB + '/rest/v1/equip_inspections')) { equipUrls.push(url); return new Response(JSON.stringify(equip), { status: 200 }); }
+  // the limit of the query is kept, as the database does; readDown = the read of this table fails
+  const lim = (rows) => rows.slice(0, Number((/[?&]limit=(\d+)/.exec(url) || [])[1]) || 1000);
+  if (readDown && url.startsWith(SB + '/rest/v1/' + readDown)) return new Response('{}', { status: 503 });
+  if (url.startsWith(SB + '/rest/v1/docs')) return new Response(JSON.stringify(lim(docs)), { status: 200 });
+  if (url.startsWith(SB + '/rest/v1/equip_inspections')) { equipUrls.push(url); return new Response(JSON.stringify(lim(equip)), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/notifications_log')) { logs.push(...JSON.parse(opt.body)); return new Response('', { status: 201 }); }
   if (url.startsWith('https://ldzbjbsumzqjyvtpiwqo.supabase.co/')) { stagingCalls.push({ url, key: (opt.headers || {}).apikey }); return new Response('[]', { status: 200 }); }
   if (url.startsWith('https://graph.facebook.com/')) { metas.push(JSON.parse(opt.body)); return new Response(JSON.stringify({ messages: [{ id: 'wamid.M' }] }), { status: 200 }); }
@@ -110,7 +113,7 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
   check('urgent with nothing urgent: one line', buildBrief([], [], '2026-10-20', false, notes, wx, 0, 0, true) === 'אין עכשיו שום דבר דחוף.');
   const full = buildBrief(four, [], '2026-10-20', false, notes, wx);
   check('the morning update keeps the workers\' note, without the PR numbers', /נוספה לנוהל ולפרומפט, ראה\n|נוספה לנוהל ולפרומפט, ראה$/m.test(full) && !/#19/.test(full), full);
-  check('the fast lane builds "what is urgent" with urgent on', /buildBrief\(g\.items, g\.failed, g\.today, false, \[\], null, null, null, true, g\.waiting, g\.disq\)/.test(fs.readFileSync(new URL('../../functions/api/wa-hook.js', import.meta.url), 'utf8')));
+  check('the fast lane builds "what is urgent" with urgent on', /buildBrief\(g\.items, g\.failed, g\.today, false, \[\], null, null, null, true, g\.waiting, g\.disq, null, null, null, null, null, g\.readFail\)/.test(fs.readFileSync(new URL('../../functions/api/wa-hook.js', import.meta.url), 'utf8')));
 
 
   // 20/10/2026, Michael's screenshot: the template showed " | " between lines, "update" twice and routine-wa-assistant.
@@ -292,6 +295,19 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
       await run(E, new Date(Date.parse(D0) + 24 * 3600e3 + 11 * 60e3), { watch: true });
       const sd = JSON.parse(state.promises)[0];
       check('default check: the assistant is woken once at 24 hours, and the day-old reminder does not wake it again', fires.length === 1 && sd.checks === 1 && !!sd.reminded_at, { fires: fires.length, sd });
+    }
+    { // 24/12/2026 (after lesson 395): reminders paused = the day-old check waits too, on purpose, and nothing is lost
+      const D0 = Date.parse('2026-11-02T08:00:00.000Z'), DAY = 864e5;
+      const OLD = JSON.stringify([{ id: 'p-20261102080000-old1', at: new Date(D0).toISOString(), agent: 'x', text: 'an old promise with no check', status: 'open' }]);
+      const pause = JSON.stringify({ reminder: { mode: 'off', until: '2026-11-04', dow: null, words: 'x', at: 'x' } });
+      state = { promises: OLD, msg_prefs: pause }; fires.length = 0;
+      const wp = await run(E, new Date(D0 + 2 * DAY), { watch: true }); await run(E, new Date(D0 + 2 * DAY + 3e5), { watch: true });
+      check('reminders paused: a day-old promise is left as it is (no mark, no check, no wake)', fires.length === 0 && !wp.promises && state.promises === OLD, { wp, p: state.promises });
+      const wa = await run(E, new Date(D0 + 3 * DAY), { watch: true }); await run(E, new Date(D0 + 3 * DAY + 3e5), { watch: true });
+      check('the pause ended: the same promise goes to the assistant as a check, once', wa.promises && wa.promises.checks === 1 && fires.length === 1 && /p-20261102080000-old1/.test(fires[0].text), { wa, n: fires.length });
+      state = { promises: JSON.stringify(promiseAdd('[]', { agent: 'routine-wa-assistant', text: 'a new promise with its own check' }, new Date(D0).toISOString()).list), msg_prefs: pause }; fires.length = 0;
+      await run(E, new Date(D0 + DAY + 6e4), { watch: true });
+      check('reminders paused: a promise with its own check time (every new one) still wakes the assistant', fires.length === 1, fires.length);
     }
     globalThis.fetch = f0; state = {}; logs = [];
   }
@@ -486,6 +502,22 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('msg_prefs morning off: the list kept from the night still comes (a held fault is never stuck)', jw.dry && /תקלה שנשמרה בלילה/.test(jw.text), jw);
     delete state.weekend_held;
     docs = sd; equip = se; state.agent_log = sl; }
+  { // 24/12/2026 (deep-review): the expiries were not read = said, never "nothing is waiting for you"
+    const sd = docs, se = equip, sl = state.agent_log, sp = state.msg_prefs; docs = []; equip = []; state.agent_log = '[]'; delete state.msg_prefs;
+    const NONE = /אין שום דבר שמחכה לך/, FAIL = /לא הצלחתי לקרוא את התפוגות/;
+    const ok = await call({ dry: true });
+    check('expiries read and empty: "nothing is waiting", no failure line', NONE.test(ok.text) && !FAIL.test(ok.text), ok);
+    for (const t of ['docs', 'equip_inspections']) { readDown = t; const f = await call({ dry: true });
+      check('the read of ' + t + ' fails: said, and not "nothing is waiting"', FAIL.test(f.text) && !NONE.test(f.text), f); }
+    state.msg_prefs = JSON.stringify({ morning: { mode: 'off', until: null, dow: null, words: 'x', at: 'x' } });
+    const fo = await call({ dry: true }); check('the read fails on a morning that is off: still said (an expired item may be there)', fo.dry && FAIL.test(fo.text), fo);
+    check('"what is urgent" (wa-hook) with a failed read: not "nothing urgent"', FAIL.test(buildBrief([], [], '2026-12-24', false, [], null, null, null, true, [], [], null, null, null, null, null, true)));
+    readDown = ''; delete state.msg_prefs;
+    // 20 old rows marked not relevant come first by date; the one that expires tomorrow is row 21
+    const tom = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+    equip = Array.from({ length: 20 }, (_, i) => ({ n: 'old ' + i, e: '2025-01-01', s: 'לא רלוונטי' })).concat([{ n: 'Boiler', e: tom, s: 'תקין' }]);
+    const many = await call({ dry: true }); check('20 old "not relevant" rows do not push out what expires tomorrow', /Boiler/.test(many.text) && !/old 0/.test(many.text), many);
+    docs = sd; equip = se; state.agent_log = sl; if (sp) state.msg_prefs = sp; else delete state.msg_prefs; }
   state.msg_prefs = JSON.stringify({ morning: { mode: 'off', until: '2020-01-01', dow: null, words: 'x', at: 'x' } });
   check('msg_prefs: a setting whose until passed = the full update again', !(await call({ dry: true })).pref);
   delete state.msg_prefs;

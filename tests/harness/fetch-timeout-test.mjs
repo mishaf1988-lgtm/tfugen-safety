@@ -15,10 +15,11 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
 
 // fetch( ... ) calls in a source, nested parentheses included. Calls the function makes to its
 // own site in waitUntil (new URL('/api/...')) are other runs, not calls to wait on.
-const callsOf = (s) => {
+const callsOf = (s, dep) => {
   const out = []; let i = -1;
   while ((i = s.indexOf('fetch(', i + 1)) >= 0) {
-    if (/[A-Za-z_.]$/.test(s[i - 1] || '')) continue;
+    // dep: also d.fetch(...), the fetch a helper gets from its caller in a test (functions/_draftlate.js)
+    if (/[A-Za-z_.]$/.test(s[i - 1] || '') && !(dep && /(^|[^A-Za-z0-9_.])d\.$/.test(s.substring(Math.max(0, i - 3), i)))) continue;
     let depth = 0, j = i + 5;
     for (; j < s.length; j++) { if (s[j] === '(') depth++; else if (s[j] === ')') { depth--; if (!depth) break; } }
     out.push(s.substring(i, j + 1));
@@ -32,10 +33,11 @@ const callsOf = (s) => {
 const WRAP = /^const fetch = \(u, o\) => globalThis\.fetch\(u, o && o\.signal \? o : \{ \.\.\.\(o \|\| \{\}\), signal: AbortSignal\.timeout\(\w+\) \}\);$/m;
 // A call left without a limit on purpose says why on the line above: `// no-timeout: <reason>`.
 // Today: the streamed AI answer in claude.js (a long answer runs past any fixed limit).
-const bareIn = (f) => {
-  const s = fs.readFileSync(path.join(ROOT, 'functions/api', f), 'utf8');
+const bareIn = (f, dir = 'functions/api', dep = false) => bareOf(fs.readFileSync(path.join(ROOT, dir, f), 'utf8'), dep);
+const bareOf = (s, dep) => {
   if (WRAP.test(s)) return [];
-  return callsOf(s).filter((c) => {
+  return callsOf(s, dep).filter((c) => {
+    if (dep && c === 'fetch(u, i)') return false; // the pass-through default itself; its d.fetch( calls are checked
     if (/\bsignal\s*:/.test(c)) return false;
     const at = s.indexOf(c), lineStart = s.lastIndexOf('\n', at), prev = s.substring(s.lastIndexOf('\n', lineStart - 1) + 1, lineStart);
     return !/\/\/ no-timeout: \S/.test(prev);
@@ -51,6 +53,16 @@ const marked = files.reduce((n, f) => n + (fs.readFileSync(path.join(ROOT, 'func
 check('exemptions stay rare: at most 1 marked call (the streamed AI answer)', marked <= 1, marked);
 const backup = fs.readFileSync(path.join(ROOT, 'functions/api/backup-od.js'), 'utf8');
 check('backup-od: its counting wrapper gives every call the file limit', /return fetch\(url, init && init\.signal \? init : \{ \.\.\.\(init \|\| \{\}\), signal: tmo\(FILE_MS\) \}\);/.test(backup));
+
+// 24/12/2026: the shared helpers were outside the check, and three reads (_incarrive, _indarrive) had no limit.
+console.log('\n2. the same for the shared helpers, functions/_*.js (24/12/2026)');
+// Known and not fixed here: the log line of _mailwake.js (another branch holds that file). Remove when it has a signal.
+const KNOWN = [['_mailwake.js', "fetch(SB + '/rest/v1/notifications_log'"]];
+const helpers = fs.readdirSync(path.join(ROOT, 'functions')).filter((f) => /^_.*\.js$/.test(f));
+const bareH = [];
+for (const f of helpers) for (const c of bareIn(f, 'functions', true)) if (!KNOWN.some(([kf, kc]) => kf === f && c.startsWith(kc))) bareH.push(f + ': ' + c.substring(0, 100));
+check(helpers.length + ' helpers, 0 calls without a signal', helpers.length > 30 && bareH.length === 0, bareH);
+check('the check itself: a bare fetch and a bare d.fetch are caught, with a signal they are not', bareOf("await fetch(a, { headers: h });\nawait d.fetch(b, {});", true).length === 2 && bareOf("await fetch(a, { signal: tmo(1) });\nawait d.fetch(b, { signal: tmo(1) });", true).length === 0);
 
 console.log('\n3. the limits themselves');
 const shared = fs.readFileSync(path.join(ROOT, 'functions/_shared.js'), 'utf8');
