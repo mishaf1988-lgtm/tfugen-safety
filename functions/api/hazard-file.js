@@ -65,6 +65,8 @@ export const FOLDER_BASE = '\u05e9\u05d5\u05dc\u05d7\u05df \u05d4\u05e2\u05d1\u0
 // the new folder (yearItem), and last year's stops being written.
 export const FIRST_YEAR = 2026;
 export const ilYear = (d) => +new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).substring(0, 4);
+// Today in Israel (24/12/2026): by UTC, a hazard closed in Excel after midnight got yesterday's closing date.
+export const ilDay = (d) => new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
 export const folderFor = (y) => FOLDER_BASE + '/' + y;
 // 24/12/2026: Microsoft stops the pre-authenticated download addresses (@microsoft.graph.downloadUrl) in April 2027, so a
 // file is read with /content and the token, as everywhere else on this server. Until then Graph answers with a redirect,
@@ -303,8 +305,9 @@ export async function readAll(env, path, budget) {
   // A cut list would be written as if it were the whole register.
   throw new Error('read ' + path.split('?')[0] + ': more than ' + READ_PAGE * READ_MAX_PAGES + ' rows');
 }
-export async function graphPut(token, folder, name, bytes, type) {
-  const r = await fetch(G + seg(folder) + '/' + encodeURIComponent(name) + ':/content', { method: 'PUT', headers: { Authorization: 'Bearer ' + token, 'Content-Type': type }, body: bytes, signal: tmo(FILE_MS) });
+// ifMatch (24/12/2026): the eTag the bytes were built from; 412 = the file was saved since.
+export async function graphPut(token, folder, name, bytes, type, ifMatch) {
+  const r = await fetch(G + seg(folder) + '/' + encodeURIComponent(name) + ':/content', { method: 'PUT', headers: Object.assign({ Authorization: 'Bearer ' + token, 'Content-Type': type }, ifMatch ? { 'If-Match': ifMatch } : {}), body: bytes, signal: tmo(FILE_MS) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error('onedrive ' + r.status + (j && j.error ? ': ' + String(j.error.message || j.error.code).substring(0, 160) : '')); e.status = r.status; throw e; }
   return j;
@@ -476,7 +479,9 @@ export function diffEdits(fileRows, last, hazards, reports, today) {
     // only after the database writes all went through). The tour date is part
     // of it: a recurring hazard typed in an old one's words on a new tour used
     // to match the old one and was dropped from the file (upgrade review 9).
-    if ((hazards || []).concat(fresh).some((h) => norm(h.descr) === descr && norm(h.dept) === dept && norm(h.d) === (isYmd(norm(v[1])) ? norm(v[1]) : ''))) return;
+    // The location too (24/12/2026): the same hazard in another place, same day, is another hazard.
+    // A row with no location still matches: nothing in it says it is elsewhere.
+    if ((hazards || []).concat(fresh).some((h) => norm(h.descr) === descr && norm(h.dept) === dept && (!norm(v[4]) || norm(h.loc) === norm(v[4])) && norm(h.d) === (isYmd(norm(v[1])) ? norm(v[1]) : ''))) return;
     let n = /^\d+$/.test(key) && !usedN.has(+key) ? +key : maxN + 1;
     usedN.add(n); maxN = Math.max(maxN, n);
     const rs = norm(v[7]).split(/\s*\+\s*/);
@@ -678,15 +683,19 @@ export async function runFile(env, which, force, opt) {
   let sig = await sha(JSON.stringify([FILE_VERSION, reg.rows, reg.ids.map((id) => (photoOf(id, hazards, reports) ? 1 : 0))]));
   const K = 'hazard_' + which + '_';
   B.spend(1);
-  const st = await stateGet(env, [K + 'sig', K + 'ctag', K + 'sheets', K + 'last', K + 'dropped', K + 'dismissed', K + 'logq', CLAUDE_LOG_Q]).catch(() => ({}));
+  // Strict (24/12/2026): a failed read used to look like "never written", and the run overwrote what a
+  // person had just saved in Excel. Now nothing is written and the next tick tries again.
+  let st;
+  try { st = await stateGet(env, [K + 'sig', K + 'ctag', K + 'sheets', K + 'last', K + 'dropped', K + 'dismissed', K + 'logq', CLAUDE_LOG_Q], true); }
+  catch (e) { return { ok: false, file: which, pushed: false, retry: true, error: 'state read failed: ' + String((e && e.message) || e).substring(0, 160) }; }
   const val = (k) => (st[K + k] && st[K + k].value) || '';
   // Lines routine-db queued for the Claude Log (_claudelog.js): a reason to rewrite the file on their own.
   const logq = queuePending((st[CLAUDE_LOG_Q] && st[CLAUDE_LOG_Q].value) || '', val('logq'));
-  const now = new Date().toISOString();
+  const now = new Date().toISOString(), today = ilDay((opt && opt.now) || now);
   try {
     B.spend(4 + 4);
     const { token } = await accessToken(env);
-    const { mr } = await yearItem(token, f.name, f.type, year, 'id,cTag,lastModifiedDateTime,size,webUrl');
+    const { mr } = await yearItem(token, f.name, f.type, year, 'id,eTag,cTag,lastModifiedDateTime,size,webUrl');
     if (mr.status === 404) throw Object.assign(new Error('the file is not in the folder: ' + FOLDER + '/' + f.name), { status: 404 });
     if (!mr.ok) throw Object.assign(new Error('onedrive ' + mr.status), { status: mr.status });
     const meta = await mr.json();
@@ -718,7 +727,7 @@ export async function runFile(env, which, force, opt) {
     let last = null, ed = null; try { last = val('last') ? JSON.parse(val('last')) : null; } catch (e) { last = null; }
     if (personSaved && last && Array.isArray(last.rows) && Array.isArray(last.ids)) {
       const fileRows = await readSheetRows(orig, { sheet: SHEET, lastCol: LAST_COL, maxRow: MAX_ROW, dateCols: DATE_COLS });
-      ed = diffEdits(fileRows, last, hazards, reports, now.substring(0, 10));
+      ed = diffEdits(fileRows, last, hazards, reports, today);
       if (ed.fresh.length || ed.hazards.length || ed.reports.length) {
         // Edits over what is left wait for the next run, as over MAX_PULL.
         pulled = await applyEdits(env, ed, hazards, reports, B.left() - AFTER_PULL);
@@ -750,7 +759,7 @@ export async function runFile(env, which, force, opt) {
       kept = folder;
     }
     const entry = logEntry(last, reg, { now, personSaved, dropped: ed ? ed.dropped : [] });
-    const ph = pickPhotoRows(reg, hazards, reports, now.substring(0, 10), MAX_PICS);
+    const ph = pickPhotoRows(reg, hazards, reports, today, MAX_PICS);
     B.spend(2);
     const links = await signPhotos(env, ph.all.map((x) => x.url));
     const pics = [], minHeights = {};
@@ -766,7 +775,7 @@ export async function runFile(env, which, force, opt) {
       log: entry || logq.rows.length ? { sheet: LOG_SHEET, rows: logq.rows.concat(entry ? [entry] : []) } : null, minHeights,
       pictures: { col: PHOTO_COL, header: PHOTO_HEADER, width: 17, text: PHOTO_TEXT, pics, links: ph.all.filter((x) => links[x.url]).map((x) => ({ row: x.row, link: links[x.url] })) } });
     B.spend(1);
-    const put = await graphPut(token, FOLDER, f.name, out, f.type);
+    const put = await graphPut(token, FOLDER, f.name, out, f.type, meta.eTag);
     const outSheets = await sheetsDigest(out).catch(() => '');
     B.spend(1);
     // Pictures left for later: no signature, so the next run writes again.
@@ -779,6 +788,8 @@ export async function runFile(env, which, force, opt) {
         : String((e && e.message) || e).substring(0, 200);
     // 409 = a parallel run wrote the file a moment ago: not an error (29/09).
     if (e && e.status === 409) return { ok: false, file: which, pushed: false, retry: true, error: 'conflict' };
+    // 412 = saved in Excel between our read and our write: read it again (runFileLocked), nothing was overwritten.
+    if (e && e.status === 412) return { ok: false, file: which, pushed: false, retry: true, changed: true, error: 'the file changed while it was read' };
     await stateSet(env, { [K + 'err']: msg, [K + 'err_at']: now }).catch(() => {});
     return { ok: false, file: which, pushed: false, error: msg, locked: !!(e && e.status === 423) };
   }
@@ -801,7 +812,7 @@ const COPY_RE = /^\u05e0\u05d9\u05d4\u05d5\u05dc \u05e1\u05d9\u05d5\u05e8\u05d9 
 export async function runArchive(env, now) {
   const today = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   const prevMonth = addDays(today.substring(0, 7) + '-01', -1).substring(0, 7);
-  const st = await stateGet(env, ['hazard_snap_month', 'hazard_prune_day']).catch(() => ({}));
+  const st = await stateGet(env, ['hazard_snap_month', 'hazard_prune_day'], true); // strict: a failed read looked like a first run and skipped the month's copy
   const val = (k) => (st[k] && st[k].value) || '';
   const out = { ok: true };
   // First run: this month is not over, so nothing to copy until it is.
@@ -856,7 +867,12 @@ export async function runFileLocked(env, which, force, opt) {
   const o = Object.assign({}, opt), B = o.budget = o.budget || subBudget();
   B.spend(LEASE_COST);
   let round = 0;
-  const r = await runLeased(env, 'hazard_' + which, LEASE_MS, () => { if (round++) B.spend(1); return runFile(env, which, force, o); });
+  const r = await runLeased(env, 'hazard_' + which, LEASE_MS, async () => {
+    if (round++) B.spend(1);
+    const a = await runFile(env, which, force, o);
+    // Saved in Excel meanwhile: once more from the new file (no room left: the next tick).
+    return a.changed ? runFile(env, which, force, o) : a;
+  });
   if (r && r.busy) return { ok: true, file: which, pushed: false, reason: 'busy' };
   // Proof of life for the sync watchdog (_watchdog.js): a run that finished,
   // written or unchanged, means the file and the app agree.
