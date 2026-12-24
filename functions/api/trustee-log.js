@@ -266,7 +266,11 @@ export async function runLog(env, force) {
   if (aoa.length < 2) return { ok: true, pushed: false, reason: 'empty', rows: 0 };
   const sig = await signature(aoa);
   if (!force) {
-    const st = await stateGet(env, ['trustee_log_sig', 'trustee_photos', 'trustee_log_err']);
+    // Strict (24/12/2026): a failed read looked like "no photo copied yet", and the write below
+    // then replaced the whole photo map with the few copied in that run. Unread = no write, next trigger.
+    let st;
+    try { st = await stateGet(env, ['trustee_log_sig', 'trustee_photos', 'trustee_log_err'], true); }
+    catch (e) { return { ok: false, pushed: false, retry: true, error: 'state read failed', rows: aoa.length - 1 }; }
     // Unchanged AND every photo already in OneDrive = nothing to do. A photo
     // not yet copied (the ones from before 27/09, or a failed copy) makes it
     // write anyway, so copying never waits for the next report.
@@ -283,7 +287,7 @@ export async function runLog(env, force) {
   }
   try {
     const { token } = await accessToken(env);
-    const st2 = await stateGet(env, ['trustee_photos', 'trustee_photos_url']).catch(() => ({}));
+    const st2 = await stateGet(env, ['trustee_photos', 'trustee_photos_url'], true); // strict, as above: a throw goes to the catch below, nothing is written
     let copied = {};
     try { copied = JSON.parse((st2.trustee_photos && st2.trustee_photos.value) || '{}') || {}; } catch (e) { copied = {}; }
     const before = Object.keys(copied).length;

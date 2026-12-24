@@ -2,7 +2,7 @@
 // A number 1-4 that answers a hazard alert, and "what is urgent" / "expiries", are answered by wa-hook
 // itself by rules; everything else, and anything unclear, still goes to the assistant.
 import { talkPubAskText } from './_build/routine-db.mjs';
-import { failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, fastHazard, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
+import { fastHazard, failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, runFast, fastTourClose, TOUR_CLOSE_GONE, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
 import { HAZARD_OPTIONS, hazardAsk, assistantFire, pickFire, accountOf, fireUrlOf, fastModel, fastFire, ASSISTANT_FAST_TRIGGER } from './_build/_wa.mjs';
 import { rateAgain } from './_build/chat.mjs';
 
@@ -461,6 +461,53 @@ await (async () => {
   check('fastFire: only with the token and the switch ASSISTANT_FAST_ON, only the main account', fastFire({}, old) === null && fastFire({ ASSISTANT_FAST_FIRE_TOKEN: 'k' }, old) === null && fastFire(on, { which: 'new' }) === null
     && fastFire(on, old).url === fireUrlOf(ASSISTANT_FAST_TRIGGER) && fastFire(on, old).which === 'fast');
 }
+console.log('\n8z. /chat: a tap on an older question does not run the newest one (security review 24/12/2026)');
+[['tourclose', 'tour_close'], ['calinvite', 'cal_invite'], ['calmove', 'cal_move']].forEach(([ref, kind]) => {
+  const Q = '\u05dc\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05dc\u05d9\u05e7\u05d5\u05d9 \u05d4\u05e1\u05d9\u05d5\u05e8 12: \u05e0\u05e7\u05d5\u05d3\u05d5\u05ea \u05e6\u05d1\u05d9\u05d8\u05d4 \u05d1\u05de\u05e1\u05d5\u05e2?';
+  const prev = { ref: ref + ':newnew11', text: Q }, YES = '1. \u05d1\u05e6\u05e2';
+  const is = (msg, about) => { const r = fastRoute(msg, about || null, prev); return !!r && r.kind === kind && r.id === 'newnew11' && r.yes === true; };
+  const old = is({ text: YES, choice: 1, tapped: Q.replace('12', '11') }), none = is({ text: YES, choice: 1 });
+  check(kind + ': a tap on an older question, or one whose message is not known, does nothing', !old && !none, { old, none });
+  const now = is({ text: YES, choice: 1, tapped: Q }), typed = is({ text: '\u05d1\u05e6\u05e2', choice: null }), wa = is({ text: YES, choice: 1 }, 'assistant | q | ref ' + ref + ':newnew11 | 2026-12-24');
+  check(kind + ': a tap on the newest question, a typed yes after it, and a WhatsApp tap with its message still count', now && typed && wa, { now, typed, wa });
+});
+console.log('\n9. one approval, one write; a tap on an older tour question closes nothing (24/12/2026)');
+await (async () => {
+  const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv' }, AT = new Date().toISOString();
+  const db = (o) => {
+    const w = { state: Object.assign({ tour_close_ask: JSON.stringify({ k: 'newnew11', id: 'th-12', note: 'second note', at: AT }) }, o.state || {}), closed: [], order: [] };
+    globalThis.fetch = async (url, init) => {
+      const u = decodeURIComponent(String(url)), mth = (init && init.method) || 'GET', json = (x, st = 200) => new Response(JSON.stringify(x), { status: st });
+      if (u.includes('server_state')) {
+        const key = (/key=eq\.([a-z_]+)/.exec(u) || [])[1];
+        if (o.markFail && mth !== 'GET' && (key === 'small_ok_used' || String(init.body || '').includes('small_ok_used'))) return json({}, 500);
+        if (mth === 'GET') return json(w.state[key] !== undefined ? [{ value: w.state[key], updated_at: AT }] : []);
+        if (mth === 'DELETE') { delete w.state[key]; return new Response(null, { status: 204 }); }
+        if (mth === 'PATCH') { w.state[key] = JSON.parse(init.body).value; w.order.push(key); return json([{ key }]); }
+        JSON.parse(init.body).forEach((x) => { w.state[x.key] = x.value; w.order.push(x.key); });
+        return json(JSON.parse(init.body), 201);
+      }
+      if (u.includes('/tour_hazards?') && mth === 'PATCH') { w.closed.push(JSON.parse(init.body)); w.order.push('close'); return json([{ id: 'th-12', n: 12, descr: 'x', s: '\u05e1\u05d2\u05d5\u05e8' }]); }
+      return json([]);
+    };
+    return w;
+  };
+  const real = globalThis.fetch, tap = { text: '1. \u05d1\u05e6\u05e2', choice: 1, at: AT }, yes = (id) => ({ kind: 'tour_close', id, yes: true });
+  let w = db({}), a = await fastTourClose(ENV, yes('oldold11'));
+  const old = fastRoute(tap, 'assistant | q | ref tourclose:th-12 | 2026-12-24', null), a2 = await fastTourClose(ENV, old);
+  check('a tap on an older question (another k, or a th- ref of before) closes nothing and keeps the newer request', a === TOUR_CLOSE_GONE && old.kind === 'tour_close' && a2 === TOUR_CLOSE_GONE && !w.closed.length && !!w.state.tour_close_ask, { a, a2 });
+  w = db({ state: { tour_close_ask: JSON.stringify({ id: 'th-12', note: 'x', at: AT }) } });
+  check('a request kept with no k matches nothing', await fastTourClose(ENV, { yes: true }) === TOUR_CLOSE_GONE && !w.closed.length);
+  w = db({}); await runFast(ENV, '', tap, yes('newnew11'), {}, true);
+  check('the newest question closes with its note, and the message is marked used BEFORE the close', w.closed.length === 1 && w.closed[0].close_note === 'second note' && w.order[0] === 'small_ok_used' && w.order[1] === 'close' && JSON.parse(w.state.small_ok_used).f[0] === AT, w);
+  w = db({ state: { small_ok_used: AT } }); let seen = {};
+  check('a message a small write already used closes nothing', await runFast(ENV, '', tap, yes('newnew11'), seen, true) === false && !w.closed.length && seen.fast_fail === 'approval_mark', seen);
+  w = db({ markFail: true });
+  check('the mark cannot be saved: nothing closed', await runFast(ENV, '', tap, yes('newnew11'), {}, true) === false && !w.closed.length && !!w.state.tour_close_ask);
+  w = db({}); await runFast(ENV, '', { text: '2. \u05dc\u05d0', choice: 2, at: AT }, { kind: 'tour_close', id: 'newnew11', yes: false }, {}, true);
+  check('a "no" marks nothing and closes nothing', w.state.small_ok_used === undefined && !w.closed.length);
+  globalThis.fetch = real;
+})();
 console.log('\n9. the hazard answer does not overwrite a line added meanwhile (24/12/2026)');
 for (const [src, table, col] of [['trustee_hazard', 'trustee_reports', 'mgr_note'], ['near_miss', 'near_miss', 'notes']]) {
   for (const before of ['old line', null]) {

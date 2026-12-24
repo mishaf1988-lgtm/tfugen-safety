@@ -1527,7 +1527,7 @@ export function taskAddCheck(b, today) {
   // no assignee from an agent (01/11/2026 security review): an assignee gets a WhatsApp on task_overdue, so a run steered
   // by a mail could message a worker. Michael assigns in the app.
   const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>]/g, ' ').trim();
-  const notes = (clean(b.notes).slice(0, 300) + ' | ' + b.agent + ' ' + today + ': ' + clean(b.why).slice(0, 200)).replace(/^ \| /, '');
+  const notes = (clean(b.notes).slice(0, 300) + ' | ' + b.agent + ' ' + ddmm(today) + ': ' + clean(b.why).slice(0, 200)).replace(/^ \| /, '');
   return { row: { title, due, assignee: null, status: TASK_OPEN, priority: TASK_NORMAL, source_table: String(b.source_table), source_id: sid, notes } };
 }
 // task_done (01/12/2026, Michael to the assistant: "\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05e9\u05ea\u05d9\u05d4\u05df", two tasks from the monthly compliance report): the assistant had no
@@ -1551,7 +1551,8 @@ export function taskDoneCheck(b, today) {
 export const TASK_DONE_MARK = '[task_done]';
 export function taskDoneNotes(prev, b, today) {
   const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>\[\]]/g, ' ').trim();
-  const add = TASK_DONE_MARK + ' ' + b.agent + ' ' + today + ' ' + TASK_DONE + ': ' + clean(b.why).slice(0, 200);
+  // 24/12/2026: the day as DD/MM/YYYY, Michael reads the note in the app. Readers look for TASK_DONE_MARK only, not for the day.
+  const add = TASK_DONE_MARK + ' ' + b.agent + ' ' + ddmm(today) + ' ' + TASK_DONE + ': ' + clean(b.why).slice(0, 200);
   const p = String(prev === null || prev === undefined ? '' : prev);
   return p.trim() ? p + ' | ' + add : add;
 }
@@ -1884,6 +1885,24 @@ export function smallApprovedErr(b) {
   return ap.length <= 300 && SMALL_DO.test(ap) && !SMALL_BAD.test(ap) ? '' : 'approved: Michael\'s own words with "\u05d1\u05e6\u05e2" (his message exactly), after he saw every value (up to 300 characters)';
 }
 export const SMALL_OK_KEY = 'small_ok_used';
+// 24/12/2026: a "\u05d1\u05e6\u05e2" that answered a question of the server itself (the fast lane of wa-hook, e.g. closing a tour finding) was not
+// marked, so the same message still opened one more small write. The key now holds { w, f }: w = the newest message a small
+// write used (a plain ts before this day), f = [ts] of the messages the fast lane used. f is a list and not the same line
+// "nothing older", so an older "\u05d1\u05e6\u05e2" whose write is still on its way is not lost when he taps another question meanwhile.
+export const smallSays = (t) => SMALL_DO.test(String(t || ''));
+export function smallSpent(raw) {
+  const s = String(raw === undefined || raw === null ? '' : raw);
+  if (s.charAt(0) !== '{') return { w: s, f: [] };
+  const j = JSON.parse(s); // not readable = throws, and the write is refused
+  return { w: String(j.w || ''), f: Array.isArray(j.f) ? j.f.map(String) : [] };
+}
+// Pure: the mutate of stateCas. fast = the fast lane takes this message; else a small write does. One message, one of them.
+export function smallSpend(raw, ts, fast) {
+  const c = smallSpent(raw), t = Date.parse(ts), w = c.w ? Date.parse(c.w) : 0;
+  if (!(t > 0) || !(w >= 0) || c.f.some((x) => Date.parse(x) === t) || (fast ? w === t : w >= t)) return { write: false };
+  const f = c.f.filter((x) => t - Date.parse(x) < SMALL_OK_MS + 60 * 60 * 1000); // older ones are past the 2 hours anyway
+  return { value: JSON.stringify(fast ? { w: c.w, f: f.concat([ts]) } : { w: ts, f }) };
+}
 // Pure (security review 11/12/2026): the newest message of Michael in `rows` ([{ts, text, title, voice, forwarded, media_id}]) that IS the
 // approval quoted in `approved` (same words), says "\u05d1\u05e6\u05e2" as a word, is not negated ("\u05dc\u05d0, \u05d1\u05e6\u05e2"), not by voice, not
 // forwarded from someone else and not a file. Returns its ts, or ''. Before this, any "\u05d1\u05e6\u05e2" of the last hours opened any write.
@@ -1914,12 +1933,15 @@ async function pdfAgainCheck(url, h, names) {
 }
 async function smallOwnerOk(url, h, approved) {
   const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,title:payload->>title,voice:payload->>voice,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-  return smallApproval(rows, approved);
+  // a message the fast lane used is skipped, so an earlier unused one with the same words is still found; smallOwnerUse decides
+  const st = await fetch(url + '/rest/v1/server_state?select=value&key=eq.' + SMALL_OK_KEY, { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  let f = []; try { f = smallSpent(st && st[0] ? st[0].value : '').f.map((x) => Date.parse(x)); } catch (e) { f = []; }
+  return smallApproval((rows || []).filter((r) => !(r && f.indexOf(Date.parse(r.ts)) >= 0)), approved);
 }
 // One "\u05d1\u05e6\u05e2" = one write: the ts of the message used is saved with compare and set (two calls at once cannot both use it), and a ts not
 // newer than the saved one is refused. Called right before the single write, after every check.
 async function smallOwnerUse(url, h, ts) {
-  const r = await stateCas(url, h, SMALL_OK_KEY, (cur) => (cur && String(cur) >= ts ? { write: false } : { value: ts }), () => tmo(SB_MS)).catch(() => null);
+  const r = await stateCas(url, h, SMALL_OK_KEY, (cur) => smallSpend(cur, ts, false), () => tmo(SB_MS)).catch(() => null);
   return !!(r && r.written);
 }
 async function smallEmpNames(url, h) {
@@ -4163,7 +4185,7 @@ const SENT_RE = /(\u05e9\u05dc\u05d7\u05ea\u05d9 (\u05d0\u05ea )?(\u05d4)?\u05de
 export const DRAFT_READY_RE = /\u05d4\u05db\u05e0\u05ea\u05d9[^.\n]{0,14}\u05d8\u05d9\u05d5\u05d8|\u05d8\u05d9\u05d5\u05d8\S*\s+(\u05de\u05d5\u05db\u05e0|\u05e0\u05de\u05e6\u05d0)|(\u05e0\u05de\u05e6\u05d0|\u05de\u05d7\u05db)\S*\s+\u05d1-?Drafts/i;
 // 26/10/2026 (Michael in the questionnaire: "do it: only after my do-it"): a tour finding (tour_hazards) the
 // assistant may close. It asks with tour_close_ask; the server keeps the request in TOUR_CLOSE_KEY and sends the
-// question with ref tourclose:<id>; only Michael's "\u05d1\u05e6\u05e2" on that very message closes it (wa-hook fastRoute).
+// question with ref tourclose:<k> (random, 24/12/2026: with the id, a tap on an older question closed with the newest note); only Michael's "\u05d1\u05e6\u05e2" on that very message closes it (wa-hook fastRoute).
 export const TOUR_SEVS = ['\u05d2\u05d1\u05d5\u05d4\u05d4', '\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea', '\u05e0\u05de\u05d5\u05db\u05d4'];
 export const TOUR_CLOSE_KEY = 'tour_close_ask', TOUR_CLOSE_MS = 24 * 3600e3, TOUR_OPEN = '\u05e4\u05ea\u05d5\u05d7', TOUR_CLOSED = '\u05e1\u05d2\u05d5\u05e8';
 // 03/11/2026: thz_add makes th-<8 hex> and the app th-<base36 time + 4>, so the id is th- and 1-24 lowercase letters
@@ -4203,10 +4225,30 @@ export function tourTextDiff(cur, patch, why, day) {
   diff.notes = (cur.notes ? String(cur.notes) + '\n' : '') + line;
   return { diff, notes: diff.notes };
 }
+// 24/12/2026 (retro 22/12/2026): the write of one OPEN tour finding only if the row is exactly the one that was read. The guard was
+// the old text itself in the URL (Hebrew is 6 characters a letter there, and the notes keep every old wording: about 27,900 at the
+// third edit), and a refused URL came back as "changed meanwhile". tour_sev_set compared only s and sev, so a note saved between
+// the read and the write was lost. xmin is Postgres' own version of the row: it changes on every write, from any source, and
+// needs no column (tour_hazards has no updated_at, and its ts does not move). No xmin in the row = no write.
+// { row } the row after the write, or { error }: a failed write and a changed row are told apart.
+export async function tourPatch(url, h, row, set) {
+  const v = String((row && row.xmin) || '');
+  if (!/^\d{1,10}$/.test(v)) return { error: 'not written: the finding was read with no version (xmin)' };
+  const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(row.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + '&xmin=eq.' + v, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(set), signal: tmo(SB_MS) }).catch(() => null);
+  if (!w) return { error: 'no answer to the write: it may have been written. Read the finding (select tour_hazards) before you try again' };
+  // security review 24/12/2026: a 5xx (or a timeout on the way) can come after the database saved; only another 4xx is a sure refusal
+  if (!w.ok && !(w.status >= 400 && w.status < 500 && w.status !== 408 && w.status !== 499)) return { error: 'status ' + w.status + ' on the write: it may have been written. Read the finding (select tour_hazards) before you try again' };
+  if (!w.ok) return { error: 'not written: the database refused the write (status ' + w.status + '); the finding did not change' };
+  const back = await w.json().catch(() => null);
+  if (!Array.isArray(back)) return { error: 'the answer to the write was not readable: it may have been written. Read the finding (select tour_hazards) before you try again' };
+  if (back.length !== 1) return { error: 'not written: the finding changed meanwhile; read it again (select tour_hazards)' };
+  return { row: back[0] };
+}
 export function tourRefOf(about, prev) {
   const a = String(about || '');
-  if (a) { const m = /\| ref tourclose:(th-[0-9a-z]{1,24}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
-  const r = /^tourclose:(th-[0-9a-z]{1,24})$/.exec(String((prev && prev.ref) || ''));
+  // the random k of that very question (24/12/2026); th-<id> = a question from before, answered as no longer valid
+  if (a) { const m = /\| ref tourclose:([a-z0-9]{8}|th-[0-9a-z]{1,24}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
+  const r = /^tourclose:([a-z0-9]{8}|th-[0-9a-z]{1,24})$/.exec(String((prev && prev.ref) || ''));
   return r ? r[1] : null;
 }
 // 14/12/2026 (Michael: "close the defect and fix all the parameters", the guard of the accident of 10/12/2026): a tour hazard
@@ -8746,7 +8788,7 @@ async function routineDbHandle(context) {
       if (TOUR_SEVS.indexOf(sev) < 0) return jsonResp({ ok: false, error: 'sev: one of ' + TOUR_SEVS.join(', ') }, 400, {});
       if (note.length < 5 || note.length > 300) return jsonResp({ ok: false, error: 'note: what Michael asked, quoted, 5-300 characters' }, 400, {});
       if (hasInternalId(note) || hasPersonalNo(note)) return jsonResp({ ok: false, error: 'no ids or personal numbers in the note' }, 400, {});
-      const rr = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&select=id,n,sev,s,notes', { headers: h, signal: tmo(SB_MS) });
+      const rr = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&select=id,n,sev,s,notes,xmin', { headers: h, signal: tmo(SB_MS) });
       const row = rr.ok ? ((await rr.json().catch(() => []))[0] || null) : null;
       if (!row) return jsonResp({ ok: false, error: 'no such tour finding' }, 400, {});
       if (row.s !== TOUR_OPEN) return jsonResp({ ok: false, error: 'closed (s=' + row.s + '): only an open finding changes severity' }, 200, {});
@@ -8755,11 +8797,9 @@ async function routineDbHandle(context) {
       const line = day + ': \u05d4\u05d7\u05d5\u05de\u05e8\u05d4 \u05e9\u05d5\u05e0\u05ea\u05d4 \u05de-' + (row.sev || '-') + ' \u05dc-' + sev + ' \u05d1\u05d1\u05e7\u05e9\u05ea \u05de\u05d9\u05db\u05d0\u05dc. ' + note;
       const notes = (row.notes ? String(row.notes) + '\n' : '') + line;
       if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
-      // the write only if the row is still as read (security review 15/12/2026: a save from the app between the read and the write is not overwritten)
-      const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + '&sev=' + (row.sev ? 'eq.' + encodeURIComponent(row.sev) : 'is.null') + asRead(row, ['notes']), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ sev, notes }), signal: tmo(SB_MS) }).catch(() => null);
-      const back = w && w.ok ? await w.json().catch(() => []) : [];
-      if (w && w.ok && Array.isArray(back) && !back.length) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
-      if (!back.length || back[0].sev !== sev) return jsonResp({ ok: false, error: 'the change was not written (read it back: select tour_hazards)' }, 200, {});
+      const pw = await tourPatch(url, h, row, { sev, notes });
+      if (pw.error) return jsonResp({ ok: false, error: pw.error }, 200, {});
+      if (pw.row.sev !== sev) return jsonResp({ ok: false, error: 'the change was not written (read it back: select tour_hazards)' }, 200, {});
       return jsonResp({ ok: true, changed: true, n: row.n, from: row.sev, sev, next: 'deck_run, then read slide 1 of the deck and check the finding is in the red card (high) before you tell Michael it is updated (lesson 374)' }, 200, {});
     }
     // tour_text_set (21/12/2026): see tourTextCheck. Same order as task_edit: the pure check (400), Michael's real "\u05d1\u05e6\u05e2" (400),
@@ -8769,7 +8809,7 @@ async function routineDbHandle(context) {
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       const okTs = await smallOwnerOk(url, h, body.approved);
       if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
-      const rr = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(c.id) + '&select=id,n,s,loc,descr,action,notes', { headers: h, signal: tmo(SB_MS) });
+      const rr = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(c.id) + '&select=id,n,s,loc,descr,action,notes,xmin', { headers: h, signal: tmo(SB_MS) });
       const cur = rr.ok ? await rr.json().catch(() => null) : null;
       if (!Array.isArray(cur)) return jsonResp({ ok: false, error: 'read ' + rr.status }, 200, {});
       if (cur.length !== 1) return jsonResp({ ok: false, error: 'no such tour finding' }, 400, {});
@@ -8779,11 +8819,8 @@ async function routineDbHandle(context) {
       const d = tourTextDiff(row, c.patch, c.why, day);
       if (!d.notes) return jsonResp({ ok: true, changed: false, id: c.id, n: row.n, table: 'tour_hazards', note: 'the wording is already this: nothing written' }, 200, {});
       if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
-      const was = (k) => '&' + k + '=' + (row[k] === null || row[k] === undefined ? 'is.null' : 'eq.' + encodeURIComponent(row[k]));
-      // every changed field AND the notes as read (security review 21/12/2026: a tour_sev_set between the read and the write is not overwritten)
-    const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(c.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + Object.keys(d.diff).map(was).join(''), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(d.diff), signal: tmo(SB_MS) }).catch(() => null);
-      const back = w && w.ok ? await w.json().catch(() => []) : [];
-      if (!Array.isArray(back) || back.length !== 1) return jsonResp({ ok: false, error: 'not written: the finding changed meanwhile or the write failed; read it again (select tour_hazards)' }, 200, {});
+      const pw = await tourPatch(url, h, row, d.diff);
+      if (pw.error) return jsonResp({ ok: false, error: pw.error }, 200, {});
       return jsonResp({ ok: true, changed: true, id: c.id, n: row.n, table: 'tour_hazards', fields: Object.keys(d.diff).filter((k) => k !== 'notes'), next: 'deck_run, then read the deck and check the new wording is there before you tell Michael it is updated (lesson 374)' }, 200, {});
     }
     if (body.op === 'tour_close_ask') {
@@ -8796,8 +8833,9 @@ async function routineDbHandle(context) {
       const row = rr.ok ? ((await rr.json().catch(() => []))[0] || null) : null;
       if (!row) return jsonResp({ ok: false, error: 'no such tour finding' }, 400, {});
       if (row.s !== TOUR_OPEN) return jsonResp({ ok: false, error: 'already closed (s=' + row.s + ')' }, 200, {});
-      askPending = { key: TOUR_CLOSE_KEY, value: JSON.stringify({ id, note, at: new Date().toISOString() }) }; // written after the question went out (retro 27/10/2026 (c))
-      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: tourCloseAskText(row, note), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'tourclose:' + id };
+      const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+      askPending = { key: TOUR_CLOSE_KEY, value: JSON.stringify({ k, id, note, at: new Date().toISOString() }) }; // written after the question went out (retro 27/10/2026 (c))
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: tourCloseAskText(row, note), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'tourclose:' + k };
     }
     if (body.op === 'wa_me') {
       body.text = addYear(plainMarks(body.text), Date.now());
