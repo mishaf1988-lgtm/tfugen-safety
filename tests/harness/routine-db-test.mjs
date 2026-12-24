@@ -84,12 +84,25 @@ globalThis.fetch = async (url, opt = {}) => {
     const id = decodeURIComponent((/id=eq\.([^&]*)/.exec(m[2] || '') || [])[1] || '');
     const stq = /&status=eq\.([^&]*)/.exec(m[2] || '');
     const hit = rows[m[1]].filter((r) => String(r.id) === id && (!stq || r.status === decodeURIComponent(stq[1])));
+    // 24/12/2026: tour_hazards has Postgres' row version (xmin): it is read only when asked for, and a PATCH bumps it
+    if (m[1] === 'tour_hazards') {
+      const ver = (r) => String(tourVer.get(r) || 700);
+      if ((opt.method || 'GET') === 'PATCH') {
+        if (tourRace) { const f = tourRace; tourRace = null; const x = f(hit[0]); if (x) return x; }
+        const vq = /&xmin=eq\.(\d+)/.exec(m[2]), sq2 = /&s=eq\.([^&]*)/.exec(m[2]);
+        const h2 = hit.filter((r) => (!vq || ver(r) === vq[1]) && (!sq2 || r.s === decodeURIComponent(sq2[1])));
+        h2.forEach((r) => { Object.assign(r, JSON.parse(opt.body)); tourVer.set(r, Number(ver(r)) + 1); });
+        return new Response(JSON.stringify(h2), { status: 200 });
+      }
+      return new Response(JSON.stringify(hit.map((r) => (/[,=]xmin(&|$)/.test(m[2]) ? { ...r, xmin: ver(r) } : { ...r }))), { status: 200 });
+    }
     if ((opt.method || 'GET') === 'PATCH') { hit.forEach((r) => Object.assign(r, JSON.parse(opt.body))); return new Response(JSON.stringify(hit), { status: 200 }); }
     return new Response(JSON.stringify(hit.map((r) => ({ ...r }))), { status: 200 });
   }
   return new Response(JSON.stringify([{ id: 1 }]), { status: 200 });
 };
 let rows = {};
+const tourVer = new Map(); let tourRace = null; // tourRace(row): once, between the read and the write; it may return the answer itself
 let graph = async () => new Response('{}', { status: 500 });
 let chatLine = () => [];
 const call = async (body, key = 'k-123', method = 'POST', env = ENV) => {
@@ -710,7 +723,7 @@ const callIn = async (body) => {
     // 11/12/2026: task_edit, the owner, the day or the text of one task that is not closed (Michael: "בצע: הקטנים קודם")
     // 14/12/2026: incPDoneWrite (before the ops, so its owner is ''), inc.p of one accident, only the action of a closed
     // investigation hazard marked done, guarded by p as read (inc_action_done and wa-hook fastTourClose)
-    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p), and tour_sev_set (15/12/2026: severity and notes of one OPEN tour finding, after Michael asked), and tour_text_set (21/12/2026: the wording of one OPEN tour finding, after his בצע)', dels.length === 1 && patches.length === 22 && own === 'ctr_refile,ctr_refile,ctr_refile,ctr_refile,ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,tour_sev_set,tour_text_set,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
+    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p), and tour_sev_set (15/12/2026: severity and notes of one OPEN tour finding, after Michael asked), and tour_text_set (21/12/2026: the wording of one OPEN tour finding, after his בצע)', dels.length === 1 && patches.length === 21 && own === 'ctr_refile,ctr_refile,ctr_refile,ctr_refile,ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
   }
 
   console.log('\n4b. agent_report: append-only run log');
@@ -2271,7 +2284,7 @@ const callIn = async (body) => {
       // the order too (security review 11/12/2026): the message is looked up before any other call, used right before the first write, and the block
       // sends nothing to a person and files nothing in OneDrive
       const gated = (op) => {
-        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), write = b.search(/method: '(POST|PATCH|PUT|DELETE)'/), firstCall = b.search(/\bfetch\(|accessToken\(/);
+        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), write = b.search(/method: '(POST|PATCH|PUT|DELETE)'|tourPatch\(/), firstCall = b.search(/\bfetch\(|accessToken\(/);
         return ok >= 0 && use > ok && write > use && ok <= firstCall && !/sendMail|sendToOwner|sendDocToOwner|metaPost|putFile|\/me\/events|\/messages\/|method: 'DELETE'/.test(b);
       };
       check('every op whose allowed fields include "approved" is server-only (CAL_SERVER_ONLY), or a database-only write whose approval the server finds in owner_in and uses once; a new one needs an _ask op and wa-hook (lesson 169)', takes.length >= 2 && takes.every((op) => CAL_SERVER_ONLY.indexOf(op) >= 0 || gated(op)), { takes, CAL_SERVER_ONLY, ungated: takes.filter((op) => CAL_SERVER_ONLY.indexOf(op) < 0 && !gated(op)) });
@@ -2710,6 +2723,29 @@ const callIn = async (body) => {
     const same = await go6(NEW);
     const closed = await go6({ id: 'th-4', descr: 'חדש לגמרי' });
     check('tour_text_set: the same wording writes nothing (no second note); a closed finding is not changed', same.json.ok === true && same.json.changed === false && rows.tour_hazards[0].notes.split('\n').length === 1 && !closed.json.ok && rows.tour_hazards[1].descr === 'ישן', { same: same.json, closed: closed.json });
+    // 24/12/2026 (retro 22/12/2026): the guard is the row's version, not its text
+    const T = (i) => ({ id: 'th-72', loc: ('\u05dc\u05d5\u05d7 ' + i + ' ').repeat(20).trim(), descr: ('\u05ea\u05d9\u05d0\u05d5\u05e8 ' + i + ' ').repeat(35).trim(), action: ('\u05e4\u05e2\u05d5\u05dc\u05d4 ' + i + ' ').repeat(35).trim() });
+    calls.length = 0;
+    const many = []; for (let i = 1; i <= 5; i++) many.push((await go6(T(i))).json);
+    const urls = calls.filter((c) => c.method === 'PATCH' && /tour_hazards/.test(c.url)).map((c) => c.url.length);
+    check('tour_text_set: five long edits in a row are all written, and the address stays short', many.every((x) => x.ok && x.changed) && urls.length === 5 && Math.max(...urls) < 250 && rows.tour_hazards[0].notes.split('\n').length === 6, { many, urls });
+    tourRace = (r) => { r.notes += '\nnote from the app'; tourVer.set(r, 9000); };
+    const race = await go6(T(6));
+    check('tour_text_set: a note saved in the app between the read and the write is kept, and the answer says the finding changed', !race.json.ok && /changed meanwhile/.test(race.json.error) && /note from the app$/.test(rows.tour_hazards[0].notes), race.json);
+    tourRace = () => new Response('', { status: 414 });
+    const refused = await go6(T(7));
+    const gate = [];
+    for (const st of [408, 499, 500, 502, 504, 524]) { tourRace = () => new Response('', { status: st }); gate.push((await go6(T(9))).json.error); }
+    check('tour_text_set: 408, 499 and every 5xx say it may have been written, never "not written"', gate.every((e) => /may have been written/.test(e) && !/not written/.test(e)), gate);
+    tourRace = () => { throw new Error('timeout'); };
+    const lost = await go6(T(8));
+    check('tour_text_set: a write the database refused, and one with no answer, are not called "changed meanwhile"', /414/.test(refused.json.error) && !/meanwhile/.test(refused.json.error) && /may have been written/.test(lost.json.error), { refused: refused.json, lost: lost.json });
+    rows.tour_hazards[0].sev = '\u05e0\u05de\u05d5\u05db\u05d4';
+    tourRace = (r) => { r.notes += '\nsecond note'; tourVer.set(r, 9100); };
+    ownerIn = OK6();
+    const sevRace = await call({ op: 'tour_sev_set', agent: 'routine-wa-assistant', approved: '\u05d1\u05e6\u05e2', id: 'th-72', sev: '\u05d2\u05d1\u05d5\u05d4\u05d4', note: '\u05de\u05d9\u05db\u05d0\u05dc \u05d1\u05d9\u05e7\u05e9 \u05d2\u05d1\u05d5\u05d4\u05d4' });
+    check('tour_sev_set: a note saved between the read and the write is not lost', !sevRace.json.ok && /changed meanwhile/.test(sevRace.json.error) && /second note$/.test(rows.tour_hazards[0].notes) && rows.tour_hazards[0].sev === '\u05e0\u05de\u05d5\u05db\u05d4', sevRace.json);
+    rows.tour_hazards[0].sev = '\u05d2\u05d1\u05d5\u05d4\u05d4';
     const bad = await Promise.all([{ id: '72', descr: 'תיאור חדש' }, { id: 'th-72' }, { id: 'th-72', descr: 'x' }, { id: 'th-72', descr: 'תיאור\u202e חדש' }, { id: 'th-72', sev: 'נמוכה', descr: 'תיאור חדש' }, { id: 'th-72', s: 'סגור' }].map((b) => go6(b)));
     check('tour_text_set: a bad id, nothing to change, a too short text, hidden direction characters, severity or status in the call = 400; nothing written', bad.every((x) => x.status === 400) && rows.tour_hazards[0].sev === 'גבוהה' && rows.tour_hazards[0].s === 'פתוח', bad.map((x) => x.json));
   }
