@@ -234,7 +234,9 @@ export function staleLine(list) {
   return '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d7\u05e8 \u05de\u05e2\u05dc 7 \u05d9\u05de\u05d9\u05dd: ' + st.map((x, i) => (i + 1) + '. ' + clip(x.what, 60) + (x.who ? ' (' + clip(x.who, 30) + (dm(x.since) ? ', \u05de-' + dm(x.since) : '') + ')' : '')).join('; ')
     + '. \u05d8\u05d9\u05d5\u05d8\u05ea \u05d3\u05d7\u05d9\u05e4\u05d4? \u05e2\u05e0\u05d4 "<\u05de\u05e1\u05e4\u05e8> \u05d1\u05e6\u05e2".';
 }
-export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale, actlog) {
+export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale, actlog, readFail) {
+  // 24/12/2026: readFail = the expiries were not read (gather): said first, never "nothing is waiting for you"
+  const rfLine = readFail ? '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d5\u05d4\u05e6\u05d9\u05d5\u05d3 \u05de\u05d4\u05de\u05e1\u05d3. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05de\u05e1\u05da \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.' : '';
   // 23/12/2026 (deep-review): urgent = 'off' is the morning update turned off (run): the urgent form, but a contradiction stays.
   contra = urgent && urgent !== 'off' ? [] : (contra || []);
   const contraLine = contra.length ? '\u05e9\u05d5\u05e8\u05d4 \u05e1\u05d5\u05ea\u05e8\u05ea \u05d1\u05de\u05e1\u05d3 (\u05d4\u05de\u05e6\u05d1 \u05ea\u05e7\u05d9\u05df \u05d5\u05d4\u05d4\u05e2\u05e8\u05d4 \u05d0\u05d5\u05de\u05e8\u05ea \u05e9\u05e0\u05e4\u05e1\u05dc): ' + contra.slice(0, 3).map((n) => clip(n, 40)).join('; ') + (contra.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (contra.length - 3) : '') + '. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d5\u05dc\u05ea\u05e7\u05df.' : '';
@@ -273,6 +275,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   if (compact) {
     const safe = [];
     if (wx) safe.push(wx);
+    if (rfLine) safe.push(rfLine);
     if (items.length) safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea: ' + items.slice(0, 3).map((x) => clip(itemName(x.n), 50) + due(x, today)).join('; ')
       + (items.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (items.length - 3) : '') + '.');
     [disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
@@ -289,6 +292,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   }
   const safe = [];
   if (wx) safe.push(wx);
+  if (rfLine) safe.push(rfLine);
   if (items.length) {
     safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea:');
     items.slice(0, 3).forEach((x) => safe.push('- ' + clip(itemName(x.n), 60) + due(x, today)));
@@ -371,13 +375,17 @@ export function silentLine(list) {
 export async function gather(env, now) {
   const today = ilDay(now);
   const week = ilDay(new Date(now.getTime() + 7 * 86400000));
-  const q = (t, cols) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + week + '&order=e.asc&limit=20').catch(() => []);
+  // 24/12/2026 (deep-review): a failed read gave an empty list, and the update said nothing is waiting; and limit=20 ran before
+  // splitUrgent, so 20 old "not relevant" or disqualified rows pushed out what expires tomorrow
+  let readFail = false;
+  const lost = () => { readFail = true; return []; };
+  const q = (t, cols) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + week + '&order=e.asc&limit=500').catch(lost);
   const [docs, equip] = await Promise.all([q('docs', 'n,e,s'), q('equip_inspections', 'n,loc,e,resp_area,d,s')]);
   const all = [].concat((docs || []).map((x) => ({ n: x.n, e: x.e, s: x.s || '' })),
     (equip || []).map((x) => ({ n: x.loc ? x.n + ', ' + x.loc : x.n, e: x.e, area: x.resp_area || '', d: x.d || null, s: x.s || '' })))
     .filter((x) => x.n && /^\d{4}-\d{2}-\d{2}/.test(String(x.e))).sort((a, b) => String(a.e).localeCompare(String(b.e)));
   const { items, waiting, disq } = splitUrgent(all, today);
-  const contra = rowContradictions(await sb(env, 'equip_inspections?select=n,s,notes,deficiencies&limit=500').catch(() => []));
+  const contra = rowContradictions(await sb(env, 'equip_inspections?select=n,s,notes,deficiencies&limit=500').catch(lost));
   let log = [];
   try { log = JSON.parse((await stateGet(env, 'agent_log')) || '[]'); } catch (e) { log = []; }
   const since = now.getTime() - 86400000;
@@ -410,7 +418,7 @@ export async function gather(env, now) {
   try { stale = openLists((await stateGet(env, OPEN_KEY)) || '[]', now.getTime(), today).other.filter((x) => x.stale); } catch (e) { stale = []; }
   let actlog = null;
   try { actlog = logDay((await stateGet(env, CLAUDE_LOG_Q)) || '[]', ilDay(new Date(now.getTime() - 86400000))); } catch (e) { actlog = null; }
-  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog };
+  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog, readFail };
 }
 // Pure: requests in dev_inbox closed (done_at) on the Israel day before today. A Sunday counts Saturday only.
 export function devClosedYesterday(list, today) {
@@ -1012,14 +1020,14 @@ export async function run(env, now, body) {
   const morningOff = !body.force && !prefAllows(prefs, 'morning', g.today, ilDow(now));
   if (morningOff) {
     g.items = (g.items || []).filter(expired);
-    if (!g.items.length && !(g.disq || []).length && !(g.contra || []).length && !(g.failed || []).length && !wk.total) {
+    if (!g.items.length && !(g.disq || []).length && !(g.contra || []).length && !(g.failed || []).length && !g.readFail && !wk.total) {
       // 23/12/2026 (deep-review): a quiet morning stops the message only, never the contractors' daily steps
       const steps = body.dry ? {} : await dailySteps(env, now);
       return { ok: true, sent: false, reason: 'msg_prefs: morning update off, nothing urgent', cal, meet, ...steps };
     }
   }
-  const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null)
-    : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog);
+  const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null, g.readFail)
+    : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog, g.readFail);
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };
