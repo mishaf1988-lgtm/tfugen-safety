@@ -124,9 +124,14 @@ REFUTE = re.compile(r"^\s*(refute|הפרכה)\s*:\s*(\S.{4,})$", re.I | re.M)
 # says "checked" or "held" is not a refutation.
 # 16/12/2026 (retro 29/11/2026): tightened, a lecture ("הרצאה"), node_modules, nodejs and run-time are not a run; "הריצו" (a run, with a
 # yod) is. tests/harness/refute-corpus.txt holds real lines that must pass (+) and must not (-).
-REFUTE_RUN = re.compile(r"הרצ(?!אה|אות)|הורצ|הרץ|הרי[צץ]|(?<![A-Za-z0-9_])node(?![A-Za-z0-9_.\-/])|(?<![A-Za-z0-9_])ran(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])run(?![A-Za-z0-9_-])|executed|אין ממצא מאושר|no confirmed finding", re.I)
+REFUTE_RUN = re.compile(r"הרצ(?!אה|אות)|הור[צץ]|הרץ|הרי[צץ]|(?<![A-Za-z0-9_])node(?![A-Za-z0-9_.\-/])|(?<![A-Za-z0-9_])ran(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])run(?![A-Za-z0-9_-])|executed|אין ממצא מאושר|no confirmed finding", re.I)
 # 29/11/2026 (retro): a line that says there was NO run ("לא הורצה", "did not run") is not a refutation.
-REFUTE_NO_RUN = re.compile(r"לא\s+(?:(?!רק\b)\S+\s+)?(?:הרצ|הורצ|הרץ|הרי[צץ]|רצ(?:תי|נו|ו|ה|ים)?\b|ביצע\S*\s+(?:run|node))|(?:אי\s+אפשר|לא\s+ניתן|לא\s+הצלחתי)\s+(?:היה\s+)?(?:ל)?הרי?ץ|בלי\s+הרצ|(?:did\s*n.t|not|never|without)\s+(?:\w+\s+)?(?:ran|run|running|executed)|no\s+runs?\b", re.I)
+REFUTE_NO_RUN = re.compile(r"לא\s+(?:(?!רק\b)\S+\s+)?(?:הרצ|הור[צץ]|הרץ|הרי[צץ]|רצ(?:תי|נו|ו|ה|ים)?\b|ביצע\S*\s+(?:run|node))|(?:אי\s+אפשר|לא\s+ניתן|לא\s+הצלחתי)\s+(?:היה\s+)?(?:ל)?הרי?ץ|בלי\s+הרצ|(?:did\s*n.t|not|never|without)\s+(?:\w+\s+)?(?:ran|run|running|executed)|no\s+(?:(?:node|real|actual|hostile|live|test)\s+)?runs?\b"
+    # 24/12/2026: the denial after the noun ("ההרצה לא בוצעה", "the run was not done"), "לא הורץ" with a final tsadi, "טרם".
+    # The denial must be of the run itself: "הורצו 5 קלטים וההתקפה לא בוצעה" is a real run.
+    r"|טרם\s+(?:הרצ|הור[צץ]|הרי[צץ]|בוצעה\s+הרצ)|הרצ(?:ה|ות)\s+(?:(?:של|על|עם|ב\S+)\s+(?:(?![וש])\S+\s+){0,3})?(?:לא|טרם)\s+(?:בוצע|נעשת|נעשו|התבצע|התקיימ|הופעל)"
+    r"|(?<![A-Za-z0-9_])node\s+לא\s+הופעל"
+    r"|\bruns?\s+(?:(?:was|were|is|has|had|did)(?:\s+been)?\s*(?:not|n.t|never)|(?:has|had)\s+(?:not|never)\s+been)\s+(?:yet\s+)?(?:been\s+)?(?:done|made|performed|executed|run|carried|attempted|completed|happen)|\bruns?\s+(?:was\s+|were\s+)?skipped", re.I)
 # 31/10/2026 (Michael: "מאשר", the upgrade ideas after Ponytail; DECISIONS 31/10/2026): a PR that changes server code
 # says what was not checked: skipped tests, an untried path, a risk Michael should know. "מה לא נבדק: אין" is valid.
 UNCHECKED = re.compile(r"^\s*(untested|unchecked|מה לא נבדק)\s*:\s*(\S.*)$", re.I | re.M)
