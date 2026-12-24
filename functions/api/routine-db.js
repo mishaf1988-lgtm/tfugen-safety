@@ -3868,11 +3868,13 @@ export const OD_TRASH_EXTRA = /\.(ppsx|pps|ppt|html?)$/i;
 export const OD_TRASH_LINKED = ['inc', 'docs', 'equip_inspections', 'tr', 'toolbox_talks'];
 // 24/12/2026: the LIKE patterns that find a folder inside a file_url. The address from Graph is percent-encoded (Hebrew as %D7..),
 // a hand-written one is not, so both. A sign some encoders leave as is (, & ' ( ) and more) is a wildcard; % and _ are escaped,
-// so an encoded letter is only itself. ilike: %d7 and %D7 are the same. Pure.
+// so an encoded letter is only itself. ilike: %d7 and %D7 are the same. The third: a browser address (onedrive.aspx?id=%2F..),
+// where the slash is %2F and _ - . may be encoded too. Pure.
 export function odLinkPatterns(path) {
   const lit = (x) => x.replace(/[%_]/g, '\\$&');
   const make = (f) => '*' + Array.from(String(path)).map((ch) => (/[A-Za-z0-9._~\/-]/.test(ch) ? lit(ch) : f(ch))).join('') + '*';
-  return [make((ch) => (ch.charCodeAt(0) < 128 ? '*' : ch)), make((ch) => (ch.charCodeAt(0) < 128 && ch !== ' ' ? '*' : lit(encodeURIComponent(ch))))];
+  return [make((ch) => (ch.charCodeAt(0) < 128 ? '*' : ch)), make((ch) => (ch.charCodeAt(0) < 128 && ch !== ' ' ? '*' : lit(encodeURIComponent(ch)))),
+    '*' + Array.from(String(path)).map((ch) => (/[A-Za-z0-9]/.test(ch) ? ch : ch === '/' || ch === ' ' || ch.charCodeAt(0) > 127 ? lit(encodeURIComponent(ch)) : '*')).join('') + '*'];
 }
 export function odTrashCheck(b, strict) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
@@ -6956,9 +6958,12 @@ async function routineDbHandle(context) {
       let oldU = '', newU = '', moved = false, mergeOut = null;
       if (src.status === 404 && taken.ok && (await taken.clone().json().catch(() => ({}))).folder) {
         newU = String((await taken.json()).webUrl || '');
-        const tail = '/' + encodeURIComponent(plan.dirName) + '/' + encodeURIComponent(plan.name);
-        if (!newU.endsWith(tail)) return jsonResp({ ok: false, error: 'source 404, the event folder address is not as expected' }, 200, {});
-        oldU = newU.slice(0, -tail.length) + '/' + encodeURIComponent(plan.from.split('/').slice(-2)[0]) + '/' + encodeURIComponent(plan.name);
+        // 24/12/2026 (security review): compared after decoding, since Graph may leave , ' ( ) as they are or encode them. The company
+        // folder's part of the old address is the one Graph gave in the new address, so its encoding is the stored links' own.
+        const dec = (x) => { try { return decodeURIComponent(x); } catch (e) { return x; } };
+        const seg = newU.split('/'), last = seg.pop(), evDir = seg.pop();
+        if (dec(last) !== plan.name || dec(evDir || '') !== plan.dirName) return jsonResp({ ok: false, error: 'source 404, the event folder address is not as expected' }, 200, {});
+        oldU = seg.join('/') + '/' + encodeURIComponent(plan.from.split('/').slice(-2)[0]) + '/' + last;
         if (body.dry === true) return jsonResp({ ok: true, dry: true, id: rid, from: plan.from, to: plan.folder, relink: true }, 200, {});
       } else {
         if (!src.ok) return jsonResp({ ok: false, error: 'source ' + src.status }, 200, {});

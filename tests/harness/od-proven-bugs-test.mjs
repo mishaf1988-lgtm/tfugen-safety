@@ -11,7 +11,7 @@ const json = (o, st = 200) => new Response(o === null ? null : JSON.stringify(o)
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co/rest/v1/', GR = 'https://graph.microsoft.com/v1.0/me/drive/';
 const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 const W = 'https://od.example/personal/x/Documents/';
-let drive, state, tables, writes, failOn;
+let drive, state, tables, writes, failOn, webEnc = enc;
 // LIKE as Postgres reads it: * and % any run, _ one sign, \ takes the next sign as it is; i = ignore case
 const like = (pat, v) => {
   let re = '';
@@ -50,14 +50,14 @@ globalThis.fetch = async (url, init = {}) => {
       if (drive[p]) return json({}, 409);
       writes.push('PUT ' + p); drive[p] = { id: 'new-put', file: {}, size: init.body.length }; return json({ id: 'new-put' }, 201);
     }
-    if (path !== null) { const it = drive[path]; return it ? json({ ...it, bytes: undefined, webUrl: W + enc(path) }) : json({}, 404); }
+    if (path !== null) { const it = drive[path]; return it ? json({ ...it, bytes: undefined, webUrl: W + webEnc(path) }) : json({}, 404); }
     const id = decodeURIComponent(u.slice((GR + 'items/').length).split(/[/?]/)[0]);
     const at = Object.keys(drive).find((k) => drive[k].id === id);
     if (m === 'POST') { const b = JSON.parse(init.body), p = at + '/' + b.name; drive[p] = { id: 'mk-' + b.name, folder: { childCount: 0 } }; return json(drive[p], 201); }
     if (m === 'PATCH') {
       const b = JSON.parse(init.body), to = Object.keys(drive).find((k) => drive[k].id === b.parentReference.id) + '/' + (b.name || at.split('/').pop());
       if (drive[to]) return json({}, 409);
-      writes.push('MOVE ' + at); drive[to] = drive[at]; delete drive[at]; return json({ id, webUrl: W + enc(to), name: to.split('/').pop() });
+      writes.push('MOVE ' + at); drive[to] = drive[at]; delete drive[at]; return json({ id, webUrl: W + webEnc(to), name: to.split('/').pop() });
     }
     return json(drive[at]);
   }
@@ -94,8 +94,10 @@ console.log('\n1. od_swap: the file already there counts as the new one only whe
 
 console.log('\n2. ctr_refile: ctr_links last, a failed link write = ok:false, and the next run completes it');
 {
-  const CO = 'חברה', OLD = CTR_DIR + '/עבודות קבלן 2026/' + CO, EV = CTR_DIR + '/עצירת המפעל ינואר 2027 - הדרכות ואישורי קבלנים';
-  const oldU = W + enc(OLD), newU = W + enc(EV + '/' + CO);
+  for (const [CO, how, e] of [['חברה', 'plain', enc], ["א, ב (ג) ד'", 'Graph leaves , as is', (p) => enc(p).replace(/%2C/g, ',')], ["א, ב (ג) ד'", "Graph encodes ( ) '", (p) => enc(p).replace(/[()']/g, (c) => '%' + c.charCodeAt(0).toString(16))]]) {
+  webEnc = e; console.log('  company folder: ' + how);
+  const OLD = CTR_DIR + '/עבודות קבלן 2026/' + CO, EV = CTR_DIR + '/עצירת המפעל ינואר 2027 - הדרכות ואישורי קבלנים';
+  const oldU = W + e(OLD), newU = W + e(EV + '/' + CO);
   const set = () => {
     fresh();
     Object.assign(drive, { [CTR_DIR]: { id: 'cd', folder: {} }, [EV]: { id: 'ev', folder: {} }, [OLD]: { id: 'co', folder: { childCount: 2 } } });
@@ -121,6 +123,8 @@ console.log('\n2. ctr_refile: ctr_links last, a failed link write = ok:false, an
   }
   set(); const ok = await call(C);
   check('nothing fails: moved, every link new, ok', ok.ok && ok.state && ok.reads === 2 && ok.reg === true && allNew(), ok);
+  }
+  webEnc = enc;
 }
 
 console.log('\n3. od_trash of an empty folder: a percent-encoded link counts as a link');
@@ -128,7 +132,7 @@ console.log('\n3. od_trash of an empty folder: a percent-encoded link counts as 
   const REL = '10_תאונות/2026/כהן (דן), א_ב', P = OD_ROOT + REL, T = { op: 'od_trash', path: REL, folder: true };
   const set = (t, v) => { fresh(); Object.assign(drive, { [OD_ROOT.replace(/\/$/, '')]: { id: 'root', folder: {} }, [P]: { id: 'e', folder: { childCount: 0 } } }); if (t) tables[t] = [{ id: '1', file_url: v }]; };
   const spUrl = W + enc(P).replace(/%2C/g, ',').replace(/\(/g, '%28');
-  for (const [name, v] of [['encoded', W + enc(P)], ['encoded, a file in it', W + enc(P) + '/a.pdf'], ['encoded in small letters', W + enc(P).toLowerCase()], ['another encoder (, as is, ( as %28)', spUrl], ['raw', W + P], ['raw with %20', W + P.replace(/ /g, '%20')]]) {
+  for (const [name, v] of [['encoded', W + enc(P)], ['encoded, a file in it', W + enc(P) + '/a.pdf'], ['encoded in small letters', W + enc(P).toLowerCase()], ['another encoder (, as is, ( as %28)', spUrl], ['browser address, %2F', 'https://od.example/my?id=' + encodeURIComponent('/personal/x/Documents/' + P).replace(/[_().-]/g, (c) => '%' + c.charCodeAt(0).toString(16)) + '&ga=1'], ['raw', W + P], ['raw with %20', W + P.replace(/ /g, '%20')]]) {
     set('inc', v); const r = await call(T);
     check('link ' + name + ': refused, the folder stays', r.ok === false && r.error === 'folder is linked from inc' && !writes.length, { r, writes });
   }
@@ -138,7 +142,7 @@ console.log('\n3. od_trash of an empty folder: a percent-encoded link counts as 
   }
   set('inc', W + enc(P)); failOn = (u) => /ilike/.test(u) && /%25/.test(u); const r = await call(T);
   check('the encoded read fails: refused', r.ok === false && /link check inc 500/.test(r.error) && !writes.length, r);
-  check('two patterns, % and _ escaped', odLinkPatterns('a_ב').join() === '*a\\_ב*,*a\\_\\%D7\\%91*', odLinkPatterns('a_ב'));
+  check('three patterns, % and _ escaped', odLinkPatterns('a_/ב').join() === '*a\\_/ב*,*a\\_/\\%D7\\%91*,*a*\\%2F\\%D7\\%91*', odLinkPatterns('a_/ב'));
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
