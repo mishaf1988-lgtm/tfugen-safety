@@ -332,6 +332,29 @@ export async function fastCtrChannel(env, fr, nowMs, deps) {
   }
   return { text: out.join('\n\n'), ref: 'ctr-rej' };
 }
+// 24/12/2026 (Michael in the questionnaire: "do it: confirm before it is written"): a text that only came after "what is wrong?",
+// not as a reply to it ("remind me tomorrow", "thanks"), is shown to him first and kept on the entry (rej_ask) until he taps.
+// null = nothing waits for a reason, so the message is not about it and goes to the assistant.
+export const CTR_RSN_CHOICES = ['\u05d6\u05d5 \u05d4\u05e1\u05d9\u05d1\u05d4', '\u05dc\u05d0'];
+export async function fastCtrReasonAsk(env, fr, nowMs) {
+  const e = (await ctrEntries(env)).find((x) => x.id === fr.id);
+  if (!e || e.status !== CTR_S_REJ || !(nowMs - Date.parse(e.rej_at || '') <= CTR_REASON_MS)) return null;
+  const k = 'c' + Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+  const t = String(fr.text || '').trim().slice(0, 600);
+  const p = await ctrPatch(env, e.id, { rej_ask: { k, t } }, CTR_S_REJ);
+  if (p.error) return null;
+  // the code opens the text: in /chat a tap is matched by the start of the message
+  return { text: '[' + k + '] \u05dc\u05e8\u05e9\u05d5\u05dd \u05d0\u05ea \u05d6\u05d4 \u05db\u05e1\u05d9\u05d1\u05d4 \u05dc\u05e7\u05d1\u05dc\u05df ' + one(e.company, 60) + '?\n"' + t + '"\n"\u05dc\u05d0" = \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05e2\u05d5\u05d1\u05e8\u05ea \u05dc\u05e2\u05d5\u05d6\u05e8, \u05d5\u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05e0\u05e8\u05e9\u05dd.', ref: 'ctrq:' + k, choices: CTR_RSN_CHOICES };
+}
+// His answer to it. {pass: <his own text>} = "no": nothing is written, and the text goes to the assistant.
+export async function fastCtrReasonSure(env, fr, nowMs, deps) {
+  const mine = (x) => x.status === CTR_S_REJ && !!x.rej_ask && x.rej_ask.k === fr.id;
+  const e = (await ctrEntries(env)).find(mine);
+  if (!e) return { text: GONE, ref: 'ctr-gone' };
+  if (fr.yes) return fastCtrReason(env, { id: e.id, text: e.rej_ask.t }, nowMs, deps);
+  const p = await ctrPatch(env, e.id, { rej_ask: null }, mine);
+  return p.error ? { text: GONE, ref: 'ctr-gone' } : { pass: e.rej_ask.t };
+}
 // Michael's reason after "no": a fresh link to the same request, the entry open again with what was typed, and a draft
 // to the contractor. deps.draft(body) = routine-db mail_draft -> {ok}. {text, ref}.
 export async function fastCtrReason(env, fr, nowMs, deps) {
@@ -339,19 +362,19 @@ export async function fastCtrReason(env, fr, nowMs, deps) {
   if (!e || e.status !== CTR_S_REJ || nowMs - (Date.parse(e.rej_at || '') || 0) > CTR_REASON_MS) return { text: GONE, ref: 'ctr-gone' };
   const reason = one(fr.text, 600);
   if (fr.test || ctrIsTest(reason)) {
-    const p = await ctrPatch(env, e.id, { status: CTR_S_CLOSED, closed: 'test', closed_at: new Date(nowMs).toISOString(), rej: reason }, CTR_S_REJ);
+    const p = await ctrPatch(env, e.id, { status: CTR_S_CLOSED, closed: 'test', closed_at: new Date(nowMs).toISOString(), rej: reason, rej_ask: null }, CTR_S_REJ);
     if (p.error) return { text: GONE, ref: 'ctr-gone' };
     return { text: '\u05e1\u05d2\u05e8\u05ea\u05d9 \u05d0\u05ea ' + one(e.company, 60) + ' \u05db\u05e0\u05d9\u05e1\u05d9\u05d5\u05df: \u05d1\u05dc\u05d9 \u05de\u05d9\u05d9\u05dc \u05dc\u05e7\u05d1\u05dc\u05df, \u05d1\u05dc\u05d9 \u05de\u05e8\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd, \u05d5\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05e4\u05ea\u05d5\u05d7 \u05dc\u05de\u05d9\u05dc\u05d5\u05d9.', ref: 'ctr-test' };
   }
   const ttl = linkTtlDays(e.kind, e.de, nowMs);
   if (!(ttl > 0)) {
-    await ctrPatch(env, e.id, { status: 'closed', rej: reason }, CTR_S_REJ);
+    await ctrPatch(env, e.id, { status: 'closed', rej: reason, rej_ask: null }, CTR_S_REJ);
     return { text: '\u05e8\u05e9\u05de\u05ea\u05d9. \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05e9\u05dc ' + one(e.company, 60) + ' \u05db\u05d1\u05e8 \u05d4\u05e1\u05ea\u05d9\u05d9\u05de\u05d4, \u05d0\u05d6 \u05d0\u05d9\u05df \u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df. \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d7\u05d3\u05e9\u05d4 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d7\u05d3\u05e9.', ref: 'ctr-rej' };
   }
   const tok = await makeCtrToken(env, ctrLinkId(e.id, e.kind, e.ins, e.ds, e.de), ttl, nowMs);
   if (!tok) return { text: '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d9\u05e6\u05d5\u05e8 \u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df (\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8\u05d9\u05dd \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8\u05d9\u05dd \u05d1\u05e9\u05e8\u05ea).', ref: 'ctr-rej' };
   const link = ctrUrl(tok), exp = new Date(nowMs + ttl * 864e5).toISOString(), expDay = ilDay(Date.parse(exp));
-  const p = await ctrPatch(env, e.id, { status: CTR_S_SENT, rej: reason, rej_n: (Number(e.rej_n) || 0) + 1, at: null, files: null, ask_at: null, exp }, CTR_S_REJ);
+  const p = await ctrPatch(env, e.id, { status: CTR_S_SENT, rej: reason, rej_ask: null, rej_n: (Number(e.rej_n) || 0) + 1, at: null, files: null, ask_at: null, exp }, CTR_S_REJ);
   if (p.error) return { text: GONE, ref: 'ctr-gone' };
   const text = ctrDraftBody(e, reason, link, expDay), mailOk = EMAIL_RE.test(String(e.email || '')) && !!(deps && deps.draft);
   // 24/12/2026 (dev-20261224103326-cits): with a mobile Michael chooses the channel; WhatsApp is a link he sends himself
