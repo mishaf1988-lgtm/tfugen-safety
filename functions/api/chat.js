@@ -265,7 +265,7 @@ async function chatSend(env, url, h, cors, text, media, choice, tapped) {
   // the same fast lane as WhatsApp (25/10/2026, in the questionnaire: "do it: immediate signing"): "do it" on a
   // signature question signs now, a tap on a sign list picks, and so on; only what it does not answer goes on
   if (!media) {
-    const m = { id: null, text, choice, tapped }, fr0 = fastRoute(m, null, prev), seen = {};
+    const m = { id: null, text, choice, tapped, at: now }, fr0 = fastRoute(m, null, prev), seen = {};
     const rt = rateOf(m, null, prev);
     if (rt) await rateNote(env, rt.good, prev && prev.text).catch(() => null);
     // 25/10/2026 (dev request: three taps on "1. accurate" ran the assistant twice, and it thanked him again): a tap

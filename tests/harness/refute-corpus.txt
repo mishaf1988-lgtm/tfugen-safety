@@ -24,3 +24,21 @@
 - לא ניתן להריץ, נראה תקין
 + הרצתי node על קלט עוין, לא רצוי לשנות את הנוסח
 + לא רק הרצתי node אלא גם בדקתי את התוצאה
+- ההרצה לא בוצעה
+- הרצה של קלט עוין לא התבצעה
+- הרצה ב-node לא נעשתה
+- לא הורץ דבר ב-node
+- טרם הורץ קלט ב-node
+- node לא הופעל
+- the run was not done
+- the run wasn't performed
+- the run has not been executed
+- the run was skipped
+- no node run
++ הורץ קלט עוין על הקוד החדש
++ הורצו 5 קלטים וההתקפה לא בוצעה
++ הרצתי node והפעולה לא בוצעה
++ הרצה על הקוד הראתה שההתקפה לא בוצעה
++ ההרצה לא מצאה פרצה
++ the run did not find anything
++ ran the payload and it was not accepted

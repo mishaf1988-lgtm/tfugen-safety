@@ -5,7 +5,7 @@
 // copied a few per run within the subrequest budget (50 on the free plan, 150 by default on Workers Paid), never
 // pruned; a stale bucket or a refusing OneDrive is a failure in
 // server_state.backup_od, and the weekly mail names it.
-import { onRequest, missing, pruneList, monthlyPick, STATE_KEY, DAILY, MONTHLY, PHOTOS, DAILY_KEEP, MONTHLY_KEEP, PHOTO_MAX, TALKS, TALKS_KEEP, talksName, talksPrune, talksFile, SKIP, SKIP_DAYS, SKIP_MAX, skipOld, skipSeen, SEEN_KEY, CODE, CODE_KEEP, codeName, codeDue, codePrune } from './_build/backup-od.mjs';
+import { onRequest, missing, pruneList, monthlyPick, STATE_KEY, DAILY, MONTHLY, PHOTOS, DAILY_KEEP, MONTHLY_KEEP, PHOTO_MAX, TALKS, TALKS_KEEP, talksName, talksPrune, talksFile, SKIP, SKIP_DAYS, SKIP_MAX, skipOld, skipSeen, SEEN_KEY, CODE, CODE_KEEP, codeName, codeDue, codePrune, photoOdName, walkOrder, WORKS_RECENT, DIR_MAX } from './_build/backup-od.mjs';
 import { backupProblem, schemaProblem } from './_build/weekly-digest.mjs';
 import fs from 'fs';
 
@@ -40,6 +40,7 @@ const daily = (n, from) => Array.from({ length: n }, (_, i) => nameAt(at3((from 
     if (Object.keys(w.moved).length) w.state.skip_moved = JSON.stringify(w.moved);
     // Seen since it was created, unless the case says otherwise (seen: null = never seen before).
     if (Object.keys(w.seen).length) w.state[SEEN_KEY] = JSON.stringify(w.seen);
+    if (o.prevRec) w.state[STATE_KEY] = JSON.stringify(o.prevRec);
     Object.keys(o.od || {}).forEach((k) => o.od[k].forEach((n) => w.od[k].set(n, 'id' + (++w.seq))));
     const buckets = { backups: o.backups || [], 'incidents-photos': o.photos || [] };
     globalThis.fetch = async (url, init) => {
@@ -52,8 +53,14 @@ const daily = (n, from) => Array.from({ length: n }, (_, i) => nameAt(at3((from 
       if (u.startsWith(SB + '/rest/v1/toolbox_talks')) { w.talkReads.push(u); return o.talksFail ? json({ message: 'x' }, 500) : json(o.talks || []); }
       if (u.startsWith(SB + '/rest/v1/server_state')) { if (mth === 'POST') { JSON.parse(init.body).forEach((r) => { w.state[r.key] = r.value; }); return new Response(null, { status: 201 }); } if (o.stateFail) return json({ message: 'x' }, 500); return json(Object.keys(w.state).map((k) => ({ key: k, value: w.state[k], updated_at: null }))); }
       let m = /\/storage\/v1\/object\/list\/([^/?]+)$/.exec(u);
-      if (m) { const b = JSON.parse(init.body); return json(buckets[m[1]].slice().sort().slice(b.offset, b.offset + b.limit).map((n) => ({ name: n, id: 'x' + n }))); }
+      if (m) { // as Storage does: one level under the prefix, a folder is a name with id null
+        const b = JSON.parse(init.body), seen = new Map(); (w.lists = w.lists || []).push(m[1] + ':' + b.prefix);
+        if (o.listFail && o.listFail(b.prefix)) return json({ message: 'x' }, 500);
+        buckets[m[1]].filter((n) => n.startsWith(b.prefix)).forEach((n) => { const rest = n.slice(b.prefix.length), i = rest.indexOf('/'); if (i < 0) seen.set(rest, 'x' + n); else seen.set(rest.slice(0, i), null); });
+        return json([...seen].sort((a, c) => (a[0] < c[0] ? -1 : 1)).slice(b.offset, b.offset + b.limit).map(([name, id]) => ({ name, id })));
+      }
       m = /\/storage\/v1\/object\/([^/]+)\/(.+)$/.exec(u);
+      if (m && o.bad && o.bad(decodeURIComponent(m[2]))) return json({}, 500);
       if (m) return buckets[m[1]].includes(decodeURIComponent(m[2])) ? new Response('data:' + m[2], { status: 200, headers: { 'Content-Type': m[1] === 'backups' ? 'application/json' : 'image/jpeg' } }) : json({}, 404);
       m = /\/root:\/(.+):\/children/.exec(u);
       if (m) { const f = decodeURIComponent(m[1]); const map = w.od[f]; if (!map || !map.size) return json({}, 404); return json({ value: [...map].map(([n, id]) => ({ id, name: n, file: {}, createdDateTime: w.created[id] })) }); }
@@ -246,6 +253,46 @@ const daily = (n, from) => Array.from({ length: n }, (_, i) => nameAt(at3((from 
     const re = html.match(/var _BACKUP_STAMP_RE=\/(.*)\/;/);
     const rx = re && new RegExp(re[1]);
     check('the browser prune of _Backups only takes timestamp folders', !!m && m[0].includes('_BACKUP_STAMP_RE.test(') && !!rx && ['cron', 'monthly', 'photos', 'talks'].every((f) => !rx.test(f)) && rx.test('2026-10-04_07-58-20'), m && m[0].slice(0, 200)); }
+
+  console.log('\n5b. one bad file does not stop the others, and what is left is true (24/12/2026)');
+  {
+    const keep = ENV.SUBREQ_LIMIT; delete ENV.SUBREQ_LIMIT;
+    let b = await call({ backups: BK, photos: PH.slice(0, 10), bad: (n) => n === newest15[0] || n === PH[0] }, 'nsec');
+    check('daily: the newest cannot be read, the other 14 are copied', b.rec.daily.copied.length === 14 && b.w.od[DAILY].size === 14 && b.rec.errors.some((e) => /^daily: read .* 500/.test(e)), [b.rec.daily, b.rec.errors]);
+    check('photos: the first cannot be read, the other 9 are copied, 1 left', b.rec.photos.copied === 9 && b.rec.photos.left === 1 && b.rec.errors.some((e) => /^photos: read .* 500/.test(e)) && !b.rec.ok, [b.rec.photos, b.rec.errors]);
+    b = await call({ backups: BK, photos: PH, putFail: true }, 'nsec');
+    check('a full OneDrive: all 30 are left (not 0), one error line per step with a count', b.rec.photos.left === 30 && b.rec.photos.copied === 0 && b.rec.errors.filter((e) => /^photos/.test(e)).length === 1 && b.rec.errors.some((e) => /^daily: .*\(\+14\)$/.test(e)), [b.rec.photos, b.rec.errors]);
+    b = await call({ backups: BK, photos: PH, listFail: (p) => p === '' }, 'nsec');
+    check('the photo list cannot be read: left is unknown (null), not 0', b.rec.photos.left === null && b.rec.errors.some((e) => /^photos: list/.test(e)), [b.rec.photos, b.rec.errors]);
+
+    console.log('\n5c. the files of the works form, in sub-folders (24/12/2026)');
+    check('the OneDrive name keeps the path, flat', photoOdName('works/2026-12-25/3/permit-a1.pdf') === 'works__2026-12-25__3__permit-a1.pdf' && photoOdName(PH[0]) === PH[0]);
+    const W1 = ['works/2026-12-25/1/permit-a.pdf', 'works/2026-12-25/12/lift-b.jpg', 'works/2026-12-18/2/permit-c.pdf'];
+    b = await call({ backups: BK, photos: PH.slice(0, 2).concat(W1) }, 'nsec');
+    check('all three copied with the two root photos, total 5, left 0', b.j.ok && b.rec.photos.total === 5 && b.rec.photos.left === 0 && W1.every((n) => b.w.od[PHOTOS].has(photoOdName(n))), [b.rec, [...b.w.od[PHOTOS].keys()]]);
+    b = await call({ backups: BK, photos: PH.slice(0, 2).concat(W1), od: { [PHOTOS]: PH.slice(0, 2).concat(W1.map(photoOdName)) } }, 'nsec');
+    check('the next night: nothing copied twice', b.rec.photos.copied === 0 && b.rec.photos.left === 0, b.rec.photos);
+    b = await call({ backups: BK, photos: PH.slice(0, 2).concat(W1), listFail: (p) => p === 'works/2026-12-25/1/' }, 'nsec');
+    check('one folder refuses: named, the rest copied', b.rec.photos.copied === 4 && b.rec.errors.some((e) => /^photos: list/.test(e)), [b.rec.photos, b.rec.errors]);
+
+    const wk = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 11, 25) - i * 7 * DAY).toISOString().slice(0, 10));
+    const o1 = walkOrder(wk, wk[10]);
+    check('order: the newest ' + WORKS_RECENT + ' always, then from the cursor and round', o1.recent.join() === wk.slice(0, WORKS_RECENT).join() && o1.old[0] === wk[10] && o1.old.length === 27 && o1.old[o1.old.length - 1] === wk[9], o1);
+    check('a cursor of a week that is gone goes on from the next older one', walkOrder(wk.filter((x) => x !== wk[10]), wk[10]).old[0] === wk[11]);
+    const MANY = []; wk.forEach((x) => { for (let n = 1; n <= 4; n++) MANY.push('works/' + x + '/' + n + '/permit-x' + n + '.pdf'); });
+    // night after night until everything is there: 30 weeks, 120 files, never over the budget
+    let od = [], prev = null, nights = 0, maxSub = 0, maxLists = 0;
+    while (nights < 40 && od.length < MANY.length) {
+      const c1 = await call({ backups: BK, photos: MANY, od: { [DAILY]: newest15, [PHOTOS]: od }, prevRec: prev }, 'nsec');
+      nights++; prev = c1.rec; od = [...c1.w.od[PHOTOS].keys()];
+      maxSub = Math.max(maxSub, c1.rec.subrequests); maxLists = Math.max(maxLists, c1.w.lists.filter((x) => /:works/.test(x)).length);
+      if (!c1.rec.ok) { check('no error on the way', false, c1.rec.errors); break; }
+    }
+    check('30 weeks of files: all are copied over the nights, inside the budget', od.length === MANY.length && maxSub <= 144 && maxLists <= DIR_MAX && nights <= 12, { nights, n: od.length, maxSub, maxLists });
+    ENV.SUBREQ_LIMIT = keep;
+    b = await call({ backups: BK, photos: PH.concat(MANY), od: { [DAILY]: newest15 } }, 'nsec');
+    check('a small budget (50): never over it, the weeks not listed are counted', b.rec.subrequests <= 44 && b.rec.photos.weeks_left > 0, [b.rec.subrequests, b.rec.photos, b.rec.errors]);
+  }
 
   console.log('\n6. the weekly mail');
   const now = Date.now();
