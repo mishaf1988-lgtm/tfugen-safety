@@ -16,7 +16,7 @@ import { sendToOwner, ownerWa, ownerWindowOpen, noteLastOut } from './_wa.js';
 import { CTR_STATE, CTR_S_FILLED, CTR_S_SENT, CTR_DOC_L, CTR_OPT, requiredDocs, stateList, statePatch, linkTtlDays, ctrLinkId, addDays } from './_ctr.js';
 import { makeCtrToken, ctrUrl, workLabel, ctrLinkCreate, ilDay, workerLink } from './api/ctr-link.js';
 import { condSaid, condMerge, COND_MAX, COND_LEN } from './api/works.js';
-import { stopOkSend, isStopEv } from './api/ctr-req.js';
+import { stopOkSend, isStopEv, ctrWaSave, ctrWaLast, ctrWaShort } from './api/ctr-req.js';
 
 export const CTR_S_OK = 'approved', CTR_S_REJ = 'rejecting';
 export const CTR_YEAR_DAYS = 365, CTR_RENEW_DAYS = 30;
@@ -307,6 +307,29 @@ export async function fastCtrMatch(env, fr) {
   if (!e || e.status !== CTR_S_OK || e.reg !== 'ask' || !e.reg_ask) return { text: e && e.reg && e.reg !== 'ask' ? '\u05db\u05d1\u05e8 \u05e0\u05e8\u05e9\u05dd \u05d1\u05de\u05e8\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd.' : GONE, ref: 'ctr-gone' };
   return ctrRegister(env, e, fr.n === 1 ? e.reg_ask : 'new');
 }
+export const CTR_CH_CHOICES = ['\u05de\u05d9\u05d9\u05dc', '\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4', '\u05e9\u05e0\u05d9\u05d4\u05dd'];
+async function ctrFixDraft(e, text, deps) {
+  const d = await deps.draft({ op: 'mail_draft', agent: 'ctr-link', why: 'contractor form returned for a fix (Michael: ' + one(e.rej || '', 80) + ')',
+    to: e.email, subject: '\u05ea\u05d9\u05e7\u05d5\u05df \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df - ' + SITE.company, body: text }).catch(() => null);
+  return !!(d && d.ok);
+}
+// The tap on "\u05de\u05d9\u05d9\u05dc" / "\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4" / "\u05e9\u05e0\u05d9\u05d4\u05dd" (n = 1..3) after a reason. Nothing goes to the contractor from here.
+export async function fastCtrChannel(env, fr, nowMs, deps) {
+  const e = (await ctrEntries(env)).find((x) => x.id === fr.id);
+  if (!e || e.status !== CTR_S_SENT) return { text: GONE, ref: 'ctr-gone' };
+  const rec = await ctrWaLast(env, e.id, nowMs, CTR_REASON_MS);
+  if (!rec) return { text: '\u05d4\u05e0\u05d5\u05e1\u05d7 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05e9\u05de\u05d5\u05e8. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05d4\u05db\u05d9\u05df \u05d0\u05d5\u05ea\u05d5 \u05e9\u05d5\u05d1.', ref: 'ctr-gone' };
+  const out = [];
+  if (fr.n === 1 || fr.n === 3) {
+    const ok = EMAIL_RE.test(String(e.email || '')) && !!(deps && deps.draft) && await ctrFixDraft(e, rec.text, deps);
+    out.push(ok ? '\u05e9\u05dc\u05d7\u05ea\u05d9 \u05d1\u05e7\u05e9\u05d4 \u05dc\u05d4\u05db\u05e0\u05ea \u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc' + one(e.company, 60) + '. \u05d4\u05d9\u05d0 \u05d0\u05de\u05d5\u05e8\u05d4 \u05dc\u05d4\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05d1-Outlook \u05d1\u05ea\u05d5\u05da \u05db\u05de\u05d4 \u05d3\u05e7\u05d5\u05ea, \u05d5\u05d0\u05e0\u05d9 \u05dc\u05d0 \u05e8\u05d5\u05d0\u05d4 \u05d0\u05dd \u05e0\u05d5\u05e6\u05e8\u05d4 \u05d1\u05e4\u05d5\u05e2\u05dc.' : '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05db\u05d9\u05df \u05d8\u05d9\u05d5\u05d8\u05ea \u05de\u05d9\u05d9\u05dc. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8.');
+  }
+  if (fr.n === 2 || fr.n === 3) {
+    const url = await ctrWaShort(env, rec.id, nowMs);
+    out.push(url ? '\u05dc\u05e9\u05dc\u05d9\u05d7\u05d4 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05de\u05d4\u05d8\u05dc\u05e4\u05d5\u05df \u05e9\u05dc\u05da, \u05dc\u05dc\u05d7\u05d5\u05e5 \u05e2\u05dc \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8:\n' + url : '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05db\u05d9\u05df \u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4.');
+  }
+  return { text: out.join('\n\n'), ref: 'ctr-rej' };
+}
 // Michael's reason after "no": a fresh link to the same request, the entry open again with what was typed, and a draft
 // to the contractor. deps.draft(body) = routine-db mail_draft -> {ok}. {text, ref}.
 export async function fastCtrReason(env, fr, nowMs, deps) {
@@ -328,12 +351,12 @@ export async function fastCtrReason(env, fr, nowMs, deps) {
   const link = ctrUrl(tok), exp = new Date(nowMs + ttl * 864e5).toISOString(), expDay = ilDay(Date.parse(exp));
   const p = await ctrPatch(env, e.id, { status: CTR_S_SENT, rej: reason, rej_n: (Number(e.rej_n) || 0) + 1, at: null, files: null, ask_at: null, exp }, CTR_S_REJ);
   if (p.error) return { text: GONE, ref: 'ctr-gone' };
-  let drafted = false;
-  if (EMAIL_RE.test(String(e.email || '')) && deps && deps.draft) {
-    const d = await deps.draft({ op: 'mail_draft', agent: 'ctr-link', why: 'contractor form returned for a fix (Michael: ' + reason.slice(0, 80) + ')',
-      to: e.email, subject: '\u05ea\u05d9\u05e7\u05d5\u05df \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df - ' + SITE.company, body: ctrDraftBody(e, reason, link, expDay) }).catch(() => null);
-    drafted = !!(d && d.ok);
-  }
+  const text = ctrDraftBody(e, reason, link, expDay), mailOk = EMAIL_RE.test(String(e.email || '')) && !!(deps && deps.draft);
+  // 24/12/2026 (dev-20261224103326-cits): with a mobile Michael chooses the channel; WhatsApp is a link he sends himself
+  const wa = await ctrWaSave(env, { rid: e.id, src: 'fix', mobile: e.mobile, text }, nowMs).catch(() => null);
+  if (wa && mailOk) return { text: '\u05d0\u05d9\u05da \u05dc\u05e9\u05dc\u05d5\u05d7 \u05dc' + one(e.company, 60) + ' \u05d0\u05ea \u05d1\u05e7\u05e9\u05ea \u05d4\u05ea\u05d9\u05e7\u05d5\u05df? \u05d1\u05de\u05d9\u05d9\u05dc \u05d0\u05db\u05d9\u05df \u05d8\u05d9\u05d5\u05d8\u05d4, \u05d5\u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05ea\u05e7\u05d1\u05dc \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d5\u05ea\u05e9\u05dc\u05d7 \u05de\u05d4\u05d8\u05dc\u05e4\u05d5\u05df \u05e9\u05dc\u05da. \u05d0\u05ea\u05d4 \u05e9\u05d5\u05dc\u05d7 \u05d1\u05e9\u05e0\u05d9 \u05d4\u05de\u05e7\u05e8\u05d9\u05dd.', ref: 'ctrw:' + e.id, choices: CTR_CH_CHOICES };
+  if (wa) return { text: '\u05dc' + one(e.company, 60) + ' \u05d0\u05d9\u05df \u05de\u05d9\u05d9\u05dc \u05ea\u05e7\u05d9\u05df. \u05dc\u05e9\u05dc\u05d9\u05d7\u05d4 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05de\u05d4\u05d8\u05dc\u05e4\u05d5\u05df \u05e9\u05dc\u05da, \u05dc\u05dc\u05d7\u05d5\u05e5 \u05e2\u05dc \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8:\n' + wa.url, ref: 'ctr-rej' };
+  const drafted = mailOk && await ctrFixDraft(e, text, deps);
   return drafted
     ? { text: '\u05e9\u05dc\u05d7\u05ea\u05d9 \u05d1\u05e7\u05e9\u05d4 \u05dc\u05d4\u05db\u05e0\u05ea \u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05e7\u05d1\u05dc\u05df ' + one(e.company, 60) + ' \u05e2\u05dd \u05d4\u05e1\u05d9\u05d1\u05d4 \u05d5\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df (\u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(expDay) + '). \u05d4\u05d9\u05d0 \u05d0\u05de\u05d5\u05e8\u05d4 \u05dc\u05d4\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05d1-Outlook \u05d1\u05ea\u05d5\u05da \u05db\u05de\u05d4 \u05d3\u05e7\u05d5\u05ea, \u05d5\u05d0\u05e0\u05d9 \u05dc\u05d0 \u05e8\u05d5\u05d0\u05d4 \u05d0\u05dd \u05e0\u05d5\u05e6\u05e8\u05d4 \u05d1\u05e4\u05d5\u05e2\u05dc. \u05d0\u05dd \u05dc\u05d0 \u05d4\u05d5\u05e4\u05d9\u05e2\u05d4, \u05db\u05ea\u05d5\u05d1 \u05dc\u05d9 \u05d5\u05d0\u05e9\u05dc\u05d7 \u05dc\u05da \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8. \u05d0\u05ea\u05d4 \u05e9\u05d5\u05dc\u05d7.', ref: 'ctr-rej' }
     : { text: '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05db\u05d9\u05df \u05d8\u05d9\u05d5\u05d8\u05d4' + (EMAIL_RE.test(String(e.email || '')) ? '' : ' (\u05d0\u05d9\u05df \u05de\u05d9\u05d9\u05dc \u05ea\u05e7\u05d9\u05df \u05e9\u05dc \u05d4\u05e7\u05d1\u05dc\u05df)') + '. \u05d6\u05d4 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df, \u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(expDay) + ', \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e7\u05d1\u05dc\u05df:\n' + link, ref: 'ctr-rej' };

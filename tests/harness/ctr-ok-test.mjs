@@ -4,9 +4,11 @@
 // No asks for the reason, then makes a draft to the contractor with a fresh link, and the page keeps what was typed.
 // The morning update asks again what is still waiting and makes a new link 30 days before a permanent year ends.
 // Mocked network, nothing leaves.
-import { ctrExtendMail, ctrRefOf, ctrEnd, ctrAskText, normName, matchCtr, ctrNewRow, ctrUpdate, renewDue, ctrDraftBody, fastCtrOk, fastCtrMatch, fastCtrReason, ctrIsTest, CTR_TEST_CHOICE, ctrAsk, ctrMorning, nagDue, endedDue, ctrTestName, ctrWorkerBody, ctrExtend, ctrExtendCheck, ctrDocBad, ctrDocBadCheck, ctrWorksDrop, ctrWorksDropCheck, ctrDocOk, ctrDocOkCheck, HHMM_RE,
+import { ctrExtendMail, ctrRefOf, ctrEnd, ctrAskText, normName, matchCtr, ctrNewRow, ctrUpdate, renewDue, ctrDraftBody, fastCtrOk, fastCtrMatch, fastCtrReason, fastCtrChannel, CTR_CH_CHOICES, ctrIsTest, CTR_TEST_CHOICE, ctrAsk, ctrMorning, nagDue, endedDue, ctrTestName, ctrWorkerBody, ctrExtend, ctrExtendCheck, ctrDocBad, ctrDocBadCheck, ctrWorksDrop, ctrWorksDropCheck, ctrDocOk, ctrDocOkCheck, HHMM_RE,
   CTR_S_OK, CTR_S_REJ, CTR_RENEW_KEY, CTR_TRAINED, idWarnLine, ctrRegister } from './_build/_ctrok.mjs';
 import { fastRoute, aboutLine } from './_build/wa-hook.mjs';
+import { onRequest as ctrReqRoute, CTR_WA_KEY } from './_build/ctr-req.mjs';
+import { onRequest as routineDb } from './_build/routine-db.mjs';
 import { formHtml, readCtrToken, ctrDeps, workerLink } from './_build/ctr-link.mjs';
 import { CTR_STATE, canSend, idCheckFails } from './_build/_ctr.mjs';
 import { ATTACH_SAID_RE } from './_build/routine-db.mjs';
@@ -166,8 +168,44 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   const drafts = [];
   r = await fastCtrReason(ENV, { id: 'cabc1234', text: 'חסר רישיון חשמלאי' }, NOW, { draft: async (b) => { drafts.push(b); return { ok: true }; } });
   const e5 = ent('cabc1234');
+  check('mail and mobile: asked how to send, nothing drafted yet', r.ref === 'ctrw:cabc1234' && JSON.stringify(r.choices) === JSON.stringify(CTR_CH_CHOICES) && drafts.length === 0 && !BAD.test(r.text), r);
+  const tap = fastRoute({ choice: 3, text: 'שניהם' }, 'assistant | y | ref ctrw:cabc1234 | t', null);
+  check('the tap on a channel button is routed', tap && tap.kind === 'ctr_ch' && tap.id === 'cabc1234' && tap.n === 3, tap);
+  const typed = fastRoute({ text: 'וואטסאפ' }, '', { ref: 'ctrw:cabc1234' });
+  const kindOf = (s) => (fastRoute({ text: s }, '', { ref: 'ctrw:cabc1234' }) || {}).kind;
+  check('pairs: the three channel words are a choice, other real lines are not', ['מייל', 'וואטסאפ', 'שניהם'].every((s) => kindOf(s) === 'ctr_ch') && ['מה עם המייל של סמדר?', 'תשלח לה בוואטסאפ גם תזכורת מחר', 'שניהם עובדים בגובה'].every((s) => kindOf(s) !== 'ctr_ch'));
+  check('the typed channel word is routed', typed && typed.kind === 'ctr_ch' && typed.n === 2, typed);
+  const both = await fastCtrChannel(ENV, tap, NOW + 1000, { draft: async (b) => { drafts.push(b); return { ok: true }; } });
+  const waUrl = (/https:\/\/\S+\/go\/wa\/(\S+)/.exec(both.text) || [])[1];
+  check('both: a draft and a short link', drafts.length === 1 && !!waUrl && /טיוטה/.test(both.text) && !BAD.test(both.text) && both.text.length < 700, both.text);
+  const go = await ctrReqRoute({ env: ENV, request: new Request('https://x.test/api/ctr-req?w=' + waUrl) });
+  const loc = go.headers.get('Location') || '';
+  check('the link opens WhatsApp on the contractor number with the reason', go.status === 302 && loc.startsWith('https://wa.me/972501234567?text=') && decodeURIComponent(loc).indexOf('חסר רישיון חשמלאי') >= 0, loc.slice(0, 120));
+  const bad = await ctrReqRoute({ env: ENV, request: new Request('https://x.test/api/ctr-req?w=' + waUrl.slice(0, -4) + 'zzzz') });
+  check('a changed token opens nothing', bad.status === 404 && !bad.headers.get('Location'));
+  const only = await fastCtrChannel(ENV, { id: 'cabc1234', n: 2 }, NOW + 2000, { draft: async () => { throw new Error('no draft on WhatsApp only'); } });
+  check('WhatsApp only: the link, no draft', /\/go\/wa\//.test(only.text) && drafts.length === 1, only.text);
+  const rdb = async (b) => (await routineDb({ env: ENV, request: new Request('https://x.test/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-123', 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) })).json();
+  const op = await rdb({ op: 'ctr_wa_link', agent: 'wa', why: 'test', id: 'cabc1234', text: 'חסר אישור ביטוח' });
+  check('ctr_wa_link: a short link for the request', op.ok === true && /\/go\/wa\//.test(op.url) && JSON.parse(db.state[CTR_WA_KEY].value)[0].to === '0501234567', op);
+  const n0 = drafts.length;
+  await fastCtrChannel(ENV, { id: 'cabc1234', n: 1 }, NOW + 3000, { draft: async (b) => { drafts.push(b); return { ok: true }; } });
+  check('an agent message made meanwhile does not become the fix draft (security review)', drafts.length === n0 + 1 && drafts[n0].body.indexOf('חסר רישיון חשמלאי') >= 0 && drafts[n0].body.indexOf('חסר אישור ביטוח') < 0, drafts[n0]);
+  drafts.length = 1;
+  check('an agent cannot send the channel question itself', (await rdb({ op: 'wa_me', agent: 'wa', text: 'איך לשלוח?', ref: 'ctrw:cabc1234' })).ok === false);
+  const long = await rdb({ op: 'ctr_wa_link', agent: 'wa', why: 'test', id: 'cabc1234', text: 'שלום \ud800 וברכה' });
+  check('a lone surrogate does not break the link', long.ok === true && (await ctrReqRoute({ env: ENV, request: new Request('https://x.test/api/ctr-req?w=' + long.url.split('/go/wa/')[1]) })).status === 302, long);
+  const keepL = db.state[CTR_STATE].value, keepW = db.state[CTR_WA_KEY].value;
+  put([filled({ status: CTR_S_REJ, rej_at: new Date(NOW).toISOString() })]);
+  check('a 600-character reason still asks how to send', (await fastCtrReason(ENV, { id: 'cabc1234', text: 'חסר '.repeat(150) }, NOW + 4000, { draft: async () => ({ ok: true }) })).ref === 'ctrw:cabc1234');
+  db.state[CTR_STATE].value = keepL; db.state[CTR_WA_KEY].value = keepW;
+  const keep = db.state[CTR_STATE].value;
+  put([Object.assign(ent('cabc1234'), { status: 'closed' })]);
+  check('a closed request: the link shows nothing', (await ctrReqRoute({ env: ENV, request: new Request('https://x.test/api/ctr-req?w=' + waUrl) })).status === 404);
+  db.state[CTR_STATE].value = keep;
+  check('ctr_wa_link: the agent cannot choose the number, unknown id refused', (await rdb({ op: 'ctr_wa_link', agent: 'wa', why: 't', id: 'cabc1234', text: 'שלום וברכה', mobile: '0509999999' })).ok === false && (await rdb({ op: 'ctr_wa_link', agent: 'wa', why: 't', id: 'cnone999', text: 'שלום וברכה' })).ok === false);
   check('the request is open again with the reason and what was typed', e5.status === 'sent' && e5.rej === 'חסר רישיון חשמלאי' && e5.files === null && e5.at === null && e5.cnum === '515151515', e5);
-  check('one draft to the contractor, with the reason and a working link', drafts.length === 1 && drafts[0].to === 'dani@example.com' && drafts[0].agent === 'ctr-link' && drafts[0].body.indexOf('חסר רישיון חשמלאי') >= 0, drafts);
+  check('the chosen mail: one draft to the contractor, with the reason and a working link', drafts.length === 1 && drafts[0].to === 'dani@example.com' && drafts[0].agent === 'ctr-link' && drafts[0].body.indexOf('חסר רישיון חשמלאי') >= 0, drafts);
   const link = (/https:\/\/\S+\/go\/ctr\/(\S+)/.exec(drafts[0].body) || [])[1];
   const tok = link ? await readCtrToken(ENV, decodeURIComponent(link), NOW + 864e5) : { error: 'none' };
   check('the fresh link reads as the same request', tok.rid === 'cabc1234', tok);
@@ -179,7 +217,10 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   check('a second reason finds nothing waiting', /כבר לא נמצאת/.test(r.text));
   reset(); put([filled({ email: 'not-an-email', status: CTR_S_REJ, rej_at: new Date(NOW).toISOString() })]);
   r = await fastCtrReason(ENV, { id: 'cabc1234', text: 'חסר ביטוח' }, NOW, { draft: async () => ({ ok: true }) });
-  check('no valid mail: the link is given to Michael to forward', /\/go\/ctr\//.test(r.text) && /אין מייל/.test(r.text), r.text);
+  check('no valid mail: only the WhatsApp link, and it is said', /\/go\/wa\//.test(r.text) && /אין מייל/.test(r.text), r.text);
+  reset(); put([filled({ email: '', mobile: '', status: CTR_S_REJ, rej_at: new Date(NOW).toISOString() })]);
+  r = await fastCtrReason(ENV, { id: 'cabc1234', text: 'חסר ביטוח' }, NOW, { draft: async () => ({ ok: true }) });
+  check('no mail and no mobile: the fix link is given to Michael to forward', /\/go\/ctr\//.test(r.text) && /אין מייל/.test(r.text), r.text);
   reset(); put([filled({ status: CTR_S_REJ, rej_at: new Date(NOW - 30 * 3600e3).toISOString() })]);
   check('a reason after a day is not taken', /כבר לא נמצאת/.test((await fastCtrReason(ENV, { id: 'cabc1234', text: 'חסר' }, NOW, {})).text));
 
@@ -461,7 +502,7 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
   reset(); put([filled({ status: CTR_S_OK, until: addD(today, 365), ok_at: new Date(NOW).toISOString() })]); db.ctr = [];
   const rg = await ctrRegister(ENV, ent('cabc1234'), null);
   check('gap 1: the answer says the contractor is marked trained, not every worker', db.ctr[0].tr === CTR_TRAINED && /הקבלן סומן "הוכשר"/.test(rg.text) && /לא מסומן כל עובד בנפרד/.test(rg.text) && !/והעובדים שחתמו סומנו/.test(rg.text), rg.text);
-  reset(); put([filled({ status: CTR_S_REJ, rej_at: new Date(NOW - 60e3).toISOString() })]);
+  reset(); put([filled({ mobile: '', status: CTR_S_REJ, rej_at: new Date(NOW - 60e3).toISOString() })]);
   const dr2 = await fastCtrReason(ENV, { id: 'cabc1234', text: 'חסר ביטוח' }, NOW, { draft: async () => ({ ok: true }) });
   check('gap 2: "draft" is a request, the server does not claim it exists', /שלחתי בקשה להכנת טיוטה/.test(dr2.text) && /לא רואה אם נוצרה/.test(dr2.text) && !/^הכנתי טיוטה/.test(dr2.text) && !BAD.test(dr2.text), dr2.text);
   check('gap 3: 307504896 fails the check digit, 039337423 and a passport do not, 8 digits pad', idCheckFails('307504896') && !idCheckFails('039337423') && !idCheckFails('A1234567') && !idCheckFails('12345') && idCheckFails('30750489'));

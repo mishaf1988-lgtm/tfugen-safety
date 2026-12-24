@@ -265,6 +265,8 @@
 //   ctr_doc_ok  (22/12/2026, dev-20261222075949-l3yd) {id, docs: [slot keys], e: YYYY-MM-DD, why}: the reverse of ctr_doc_bad,
 //              slots marked bad that Michael accepts after all leave bad_docs and get the date e; first_e is counted again;
 //              until, the register and the status stay. Only slots in bad_docs, e not past. _ctrok.js ctrDocOk.
+//   ctr_wa_link (24/12/2026) {agent, why, id c..., text 5-900}: a short /go/wa link Michael taps to send the text to that
+//              contractor from his own phone. Nothing is sent by the server.
 //   ctr_link    (15/11/2026) {kind: perm|temp, ins: true|false, ds, de (temp only), company (optional)}: a contractor
 //              approval link (functions/api/ctr-link.js): a draft talk of kind 'contractor', an entry in server_state
 //              ctr_links, and {url, text, exp, instructions_missing} for Michael to forward himself.
@@ -301,7 +303,7 @@ import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
 import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
-import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet } from './ctr-req.js';
+import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet, ctrWaSave, ctrWaMobileOk } from './ctr-req.js';
 import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
 import { CTR_STATE, CTR_DIR, statePatch, stateList, ctrRefilePlan, swapPrefix } from '../_ctr.js';
 import { formProbe } from '../_formprobe.js';
@@ -7041,6 +7043,18 @@ async function routineDbHandle(context) {
       if (!w || !w.written) return jsonResp({ ok: false, error: 'write' }, 200, {});
       return jsonResp({ ok: true, id: rid, status: 'closed' }, 200, {});
     }
+    // ctr_wa_link (24/12/2026, dev-20261224103326-cits): a short link for Michael that opens WhatsApp on a contractor's number
+    // with the text. The number is the request's own, never the agent's; the server sends nothing to the contractor.
+    if (body.op === 'ctr_wa_link') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'text'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const text = typeof body.text === 'string' ? body.text.trim() : '';
+      if (text.length < 5 || text.length > 900) return jsonResp({ ok: false, error: 'text: 5-900 characters' }, 400, {});
+      const e = (await ctrEntries(env)).find((x) => x.id === String(body.id || ''));
+      if (!e || e.status === 'closed') return jsonResp({ ok: false, error: 'no such open contractor request' }, 200, {});
+      if (!ctrWaMobileOk(e.mobile)) return jsonResp({ ok: false, error: 'no valid mobile on this request: mail only' }, 200, {});
+      const w = await ctrWaSave(env, { rid: e.id, mobile: e.mobile, text }, Date.now());
+      return jsonResp(w ? { ok: true, url: w.url, company: e.company } : { ok: false, error: 'link not made' }, 200, {});
+    }
     if (body.op === 'ctr_revoke') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const rid = String(body.id || '');
@@ -8754,8 +8768,8 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrr|opensug|learnchk|msgpref):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrr|opensug|learnchk|msgpref):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrr|ctrw|opensug|learnchk|msgpref):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrr|ctrw|opensug|learnchk|msgpref):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
       if (!serverText && mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {
