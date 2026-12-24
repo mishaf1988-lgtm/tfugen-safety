@@ -105,6 +105,12 @@ export function hazardRcptPartialRow(row, out) {
   return [row[0], row[1], row[2], short(row[3] + '; ' + done.map((f) => f.file + ' ' + (f.cells || []).join(',')).join('; '), 400), '\u05d1\u05d5\u05e6\u05e2 \u05d7\u05dc\u05e7\u05d9\u05ea: ' + done.length + '/' + out.files.length];
 }
 
+// 24/12/2026: ctr_refile moved the folder (or some of its files) but not every link was pointed: ok:false, and still a write in OneDrive.
+export function ctrRefilePartialRow(row, out) {
+  if (!row || !out || out.ok === true || !(out.moved === true || out.moved_files > 0)) return null;
+  return [row[0], row[1], row[2], short(row[3] + '; ' + (out.error || ''), 400), '\u05d1\u05d5\u05e6\u05e2 \u05d7\u05dc\u05e7\u05d9\u05ea'];
+}
+
 // retro 02/11/2026 (d): ocr_txt answers ok only when every file was read, so the txt files it did write on a partial run
 // were missing from the sheet. Such a run gets its own line: only the written files, outcome "done in part: N/M".
 export function ocrPartialRow(row, out) {

@@ -202,15 +202,20 @@ function photoTemplate(env) {
 // the SMS still goes, so a missing question in Vitre can never block a hazard.
 const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 // Only OUR Storage may be fetched with the service key: any other host would
-// receive that key in the request headers.
+// receive that key in the request headers. And only one flat file in the photos
+// bucket (as storagePath in hazard-file.js): the service key reads every bucket,
+// and the link comes from the caller.
+const PHOTO_BUCKET = 'incidents-photos';
+const PHOTO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,250}$/;
 function ownStorageObject(env, link) {
   const SUPABASE_URL = env.SUPABASE_URL || SB_LIVE;
   let u;
   try { u = new URL(String(link || '')); } catch (e) { return null; }
   if (u.origin !== SUPABASE_URL) return null;
   const m = u.pathname.match(/^\/storage\/v1\/object\/(?:public\/|sign\/|authenticated\/)?([A-Za-z0-9._-]+)\/(.+)$/);
-  if (!m) return null;
-  return { bucket: m[1], path: m[2] };
+  if (!m || m[1] !== PHOTO_BUCKET) return null;
+  let path; try { path = decodeURIComponent(m[2]); } catch (e) { return null; }
+  return PHOTO_NAME.test(path) ? { bucket: m[1], path } : null;
 }
 async function fetchOwnPhoto(env, obj) {
   const key = env.SUPABASE_SERVICE_ROLE_KEY;

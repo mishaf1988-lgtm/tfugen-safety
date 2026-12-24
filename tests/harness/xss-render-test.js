@@ -57,6 +57,27 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   const k = Object.keys(res.hits);
   check('no column of any table becomes an element', !k.some((x) => / html$/.test(x)), res.hits);
   check('no column of any table lands inside an inline handler', !k.some((x) => / handler$/.test(x)), res.hits);
+  // The OneDrive inbox (24/12/2026, security review): the file name comes from OneDrive, not from a table, so the columns above do
+  // not reach it. The buttons are really clicked: esc() plus a quote replace looked safe, and ran code on the click.
+  const od = await page.evaluate(async () => {
+    const name = "a');window.__od='ran';//\\ & \"x\" <b data-zz>.pdf", id = "i'd\\1", got = [], file = (i, n) => ({ id: i, name: n, size: 2048, file: {}, createdDateTime: '2026-12-24' });
+    window._odToken = () => ({ account: 'a' }); window._odEnsureToken = () => Promise.resolve('t'); window._odClassifyOne = () => {};
+    window.confirm = () => true; window.__od = null;
+    window._odManualClassify = (i, n) => got.push(['import', i, n]); window._odDeleteItem = (i) => got.push(['delete', i]);
+    const f0 = window.fetch; window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ value: [file('id-1', name), file(id, 'b.pdf')] }) });
+    let box = document.getElementById('od-inbox-list'); if (!box) { box = document.createElement('div'); box.id = 'od-inbox-list'; document.body.appendChild(box); }
+    window._odLoadInbox(); await new Promise((r) => setTimeout(r, 150)); window.fetch = f0;
+    const b = [...box.querySelectorAll('button[onclick]')]; b.forEach((x) => { try { x.click(); } catch (e) {} });
+    return { ran: window.__od, born: box.querySelectorAll('[data-zz]').length, buttons: b.length, same: JSON.stringify(got) === JSON.stringify([['import', 'id-1', name], ['delete', 'id-1'], ['import', id, 'b.pdf'], ['delete', id]]), got };
+  });
+  check('a hostile file name in the OneDrive inbox stays text, also on a click', od.buttons === 4 && od.ran === null && od.born === 0, od);
+  check('...and the buttons get the exact id and name', od.same, od.got);
+  const links = await page.evaluate(() => {
+    const bad = 'javascript:window.__od=1', ok = 'https://example.com/a?x=1&y=2', hrefs = (h) => [...new DOMParser().parseFromString(h, 'text/html').querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    const plan = (u) => { DB.train_plan = [{ id: 'tp1', yr: new Date().getFullYear(), n: 1, t: 'x', q: '1', done: [{ d: new Date().getFullYear() + '-01-02', by: 'x', file_url: u }] }]; window._tpOpen('tp1'); return hrefs(document.getElementById('tp-body').innerHTML); };
+    return { doc: [hrefs(_tbtDocTag({ doc_url: bad })), hrefs(_tbtDocTag({ doc_url: ok }))], plan: [plan(bad), plan(ok)], ok };
+  });
+  check('a stored link that is not a web address does not become a link', ['doc', 'plan'].every((k) => links[k][0].length === 0 && links[k][1][0] === links.ok), links);
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
