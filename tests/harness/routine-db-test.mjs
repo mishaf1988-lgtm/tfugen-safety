@@ -183,6 +183,7 @@ const callIn = async (body) => {
     check('task_add: refuses a table that is not an expiry table, a past or far due, an extra field, a two-line title, no why',
       !!taskAddCheck({ ...ok, source_table: 'trustee_reports' }, T0).error && !!taskAddCheck({ ...ok, due: '2026-10-01' }, T0).error && !!taskAddCheck({ ...ok, due: '2028-01-01' }, T0).error
       && !!taskAddCheck({ ...ok, status: 'הושלם' }, T0).error && !!taskAddCheck({ ...ok, title: 'שורה\nשנייה ארוכה' }, T0).error && !!taskAddCheck({ ...ok, why: '' }, T0).error && TASK_ADD_MAX === 10);
+    check('task_add: the note shows the day as DD/MM/YYYY (24/12/2026)', / \d{2}\/\d{2}\/\d{4}: /.test(r.row.notes) && !/\d{4}-\d{2}-\d{2}/.test(r.row.notes), r.row.notes);
     check('task_add: no assignee from an agent, no prototype key as table, hidden characters cleaned from notes (security review)', !!taskAddCheck({ ...ok, assignee: 'יוסי' }, T0).error && !!taskAddCheck({ ...ok, source_table: 'constructor' }, T0).error && r.row.assignee === null && !/[\u202e<]/.test(taskAddCheck({ ...ok, notes: 'a\u202eb<c' }, T0).row.notes));
     const inc = { ...ok, agent: 'routine-wa-assistant', why: 'תחקיר 29/10/2026, נוהל של מנהל הייצור', source_table: 'inc', source_id: 'a261029-6c4b4e', title: 'נוהל ניקוי במיכל האיזון: לכתוב ולהדריך את העובדים (אחראי: מנהל הייצור)' };
     delete inc.due;
@@ -3380,7 +3381,7 @@ const callIn = async (body) => {
     const A = { op: 'task_done', agent: 'routine-wa-assistant', why: 'Michael: close both (01/12/2026)', id: 'tsk-a1' };
     let x = await call(A);
     const t = rows.tasks[0];
-    check('task_done: an open task becomes done, the old notes kept and the reason appended', x.json.ok && x.json.changed === true && t.status === DONE && /^old \| \[task_done\] routine-wa-assistant \d{4}-\d\d-\d\d /.test(t.notes) && /close both/.test(t.notes) && /^\d{4}-\d\d-\d\d$/.test(t.closed_date) && Object.keys(t).sort().join() === 'closed_date,id,notes,status,title', x.json);
+    check('task_done: an open task becomes done, the old notes kept and the reason appended', x.json.ok && x.json.changed === true && t.status === DONE && /^old \| \[task_done\] routine-wa-assistant \d\d\/\d\d\/\d{4} /.test(t.notes) && /close both/.test(t.notes) && /^\d{4}-\d\d-\d\d$/.test(t.closed_date) && Object.keys(t).sort().join() === 'closed_date,id,notes,status,title', x.json);
     x = await call(A);
     check('task_done: a task already done = ok, changed false, nothing written', x.json.ok && x.json.changed === false && x.json.status === DONE, x.json);
     x = await call({ ...A, id: 'tsk-b2' });
@@ -3398,6 +3399,8 @@ const callIn = async (body) => {
       [{ closed_date: '2026-12-02' }, { closed_date: '22/11/2026' }, { closed_date: '2025-12-31' }, { closed_date: 5 }].every((o) => !!taskDoneCheck({ ...A, ...o }, '2026-12-01').error) && taskDoneCheck(A, '2026-12-01').cd === '2026-12-01');
     const longOld = 'line one\nline two ' + 'x'.repeat(900);
     check('task_done: long notes with line breaks Michael wrote are kept whole (security review 01/12/2026)', taskDoneNotes(longOld, { agent: 'x1', why: 'reason' }, '2026-12-01').startsWith(longOld + ' | [task_done] x1'));
+    { const n = taskDoneNotes('a', { agent: 'x1', why: 'reason' }, '2026-12-01'); // 24/12/2026
+      check('task_done: the note shows the day as DD/MM/YYYY, right after the mark the accident gate looks for', n.startsWith('a | [task_done] x1 01/12/2026 ') && !/\d{4}-\d{2}-\d{2}/.test(n), n); }
     check('task_done: hidden direction characters and tags are cleaned from the reason', !/[‮<]/.test(taskDoneNotes('a', { agent: 'x1', why: 'b‮c<d' }, '2026-12-01')));
     rows.tasks.push({ id: 'tsk-c3', status: OPEN, title: 'y', notes: '' });
     state.task_done_day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) + ':' + TASK_DONE_MAX;

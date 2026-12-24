@@ -1527,7 +1527,7 @@ export function taskAddCheck(b, today) {
   // no assignee from an agent (01/11/2026 security review): an assignee gets a WhatsApp on task_overdue, so a run steered
   // by a mail could message a worker. Michael assigns in the app.
   const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>]/g, ' ').trim();
-  const notes = (clean(b.notes).slice(0, 300) + ' | ' + b.agent + ' ' + today + ': ' + clean(b.why).slice(0, 200)).replace(/^ \| /, '');
+  const notes = (clean(b.notes).slice(0, 300) + ' | ' + b.agent + ' ' + ddmm(today) + ': ' + clean(b.why).slice(0, 200)).replace(/^ \| /, '');
   return { row: { title, due, assignee: null, status: TASK_OPEN, priority: TASK_NORMAL, source_table: String(b.source_table), source_id: sid, notes } };
 }
 // task_done (01/12/2026, Michael to the assistant: "\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05e9\u05ea\u05d9\u05d4\u05df", two tasks from the monthly compliance report): the assistant had no
@@ -1551,7 +1551,8 @@ export function taskDoneCheck(b, today) {
 export const TASK_DONE_MARK = '[task_done]';
 export function taskDoneNotes(prev, b, today) {
   const clean = (x) => String(x || '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069<>\[\]]/g, ' ').trim();
-  const add = TASK_DONE_MARK + ' ' + b.agent + ' ' + today + ' ' + TASK_DONE + ': ' + clean(b.why).slice(0, 200);
+  // 24/12/2026: the day as DD/MM/YYYY, Michael reads the note in the app. Readers look for TASK_DONE_MARK only, not for the day.
+  const add = TASK_DONE_MARK + ' ' + b.agent + ' ' + ddmm(today) + ' ' + TASK_DONE + ': ' + clean(b.why).slice(0, 200);
   const p = String(prev === null || prev === undefined ? '' : prev);
   return p.trim() ? p + ' | ' + add : add;
 }
