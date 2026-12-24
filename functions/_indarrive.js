@@ -1,7 +1,7 @@
 // Induction mail arrival check (09/12/2026). Called from talk.js (fileInduction queues, wa-morning's watch checks).
 import { stateCas } from './_cas.js';
 import { accessToken } from './_onedrive.js';
-import { sbFrom } from './_shared.js';
+import { SB_TIMEOUT_MS, sbFrom, tmo } from './_shared.js';
 import { keyboardText, waOneLine } from './_wa.js';
 const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; };
 // 09/12/2026 (Michael in the questionnaire: "do it: an automatic check after 10 minutes"): on 09/12/2026 04:48 UTC an
@@ -68,7 +68,7 @@ export async function indArrivalStep(env, nowMs, deps) {
   const d = Object.assign({ accessToken }, deps || {});
   if (typeof d.alert !== 'function') return { error: 'no alert' };
   const H = sbH(env, { 'Content-Type': 'application/json' });
-  const r = await fetch(SB + '/rest/v1/server_state?select=value&key=eq.' + IND_ARRIVE_KEY, { headers: sbH(env) });
+  const r = await fetch(SB + '/rest/v1/server_state?select=value&key=eq.' + IND_ARRIVE_KEY, { headers: sbH(env), signal: tmo(SB_TIMEOUT_MS) });
   if (!r.ok) return { error: 'read ' + r.status };
   const raw = ((await r.json())[0] || {}).value;
   const { due, stale } = indArriveDue(raw, now);
