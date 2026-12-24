@@ -55,6 +55,8 @@ STATE_PRIVATE = [
     'cal_sent', 'dev_warned', 'ocr_auto', 'deck_check',
     # once-a-day counters and probes of routine-db
     'fire_probe_day', 'hazard_probe_day', 'invoice_set_day', 'task_add_day', 'task_done_day', 'skip_moved',
+    # thz_add calls of the last 2 minutes: the reserved number and ref (24/12/2026)
+    'thz_add_claims',
     'work_claims',
     # the hazard workbooks (hazard-file.js): signatures, cTags, run results per file
     'hazard_xlsm_at', 'hazard_xlsm_ctag', 'hazard_xlsm_dismissed', 'hazard_xlsm_dropped', 'hazard_xlsm_err', 'hazard_xlsm_err_at',

@@ -289,7 +289,7 @@ import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
 import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
 import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, OCR_CROSS_OK, OCR_ANGLE_NOTE, OCR_AUTO_DAYS, ocrCross, ocrCrossLine, ocrMark, TTS_MODELS, aiTts } from '../_ocr.js';
-import { stateCas } from '../_cas.js';
+import { stateCas, asRead } from '../_cas.js';
 import { mailIdShape } from '../_mailid.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
@@ -2155,6 +2155,17 @@ export const THZ_SRC_FROM = '2026-10-29';
 export const THZ_STUDY_RE = /^\s*(?:\u05d1\u05d7\u05d9\u05e0\u05ea|\u05d1\u05d3\u05d9\u05e7\u05ea \u05d4\u05d9\u05ea\u05db\u05e0\u05d5\u05ea)(?:\s|$)/;
 export const THZ_TRAINING_RE = /\u05d4\u05d3\u05e8\u05db|\u05d4\u05e1\u05de\u05db|\u05e8\u05e2\u05e0\u05d5\u05df|\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4|\u05ea\u05e2\u05d5\u05d3\u05ea \u05d4\u05e1\u05de\u05db\u05d4/;
 export const THZ_SEV_DAYS = { '\u05d2\u05d1\u05d5\u05d4\u05d4': 3, '\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea': 14, '\u05e0\u05de\u05d5\u05db\u05d4': 30 };
+// Pure (24/12/2026): the thz_add calls of the last THZ_CLAIM_MS, [{ k: src_ref, n, at }] in server_state. A ref claimed now = busy;
+// else the number after the highest of the table (n is already top + 1) and of the claims whose row may not be there yet.
+export const THZ_CLAIM_KEY = 'thz_add_claims', THZ_CLAIM_MS = 120000;
+function thzClaims(raw) { try { const l = JSON.parse(raw || '[]'); return Array.isArray(l) ? l.filter((x) => x && typeof x.k === 'string' && Number.isInteger(x.n)) : []; } catch (e) { return []; } }
+export function thzClaim(raw, key, n, nowMs) {
+  const live = thzClaims(raw).filter((x) => nowMs - x.at < THZ_CLAIM_MS);
+  if (live.some((x) => x.k === key)) return { busy: true };
+  const num = live.reduce((m, x) => Math.max(m, x.n + 1), n);
+  return { n: num, value: JSON.stringify(live.concat([{ k: key, n: num, at: nowMs }])) };
+}
+export function thzUnclaim(raw, key) { return JSON.stringify(thzClaims(raw).filter((x) => x.k !== key)); }
 export function thzAddRow(b, today, rand, maxN, depts) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   if (['why', 'src', 'ref', 'action', 'descr', 'dept', 'loc', 'sev', 'resp', 'due', 'opened', 'notes'].some((k) => b[k] !== undefined && typeof b[k] !== 'string')) return { error: 'fields are text' };
@@ -5911,8 +5922,11 @@ async function routineDbHandle(context) {
       else if (set.amount != null && set.chk == null && !String(cur.note || '').trim() && set.note == null) set.chk = false;
       // security review 13/11/2026: "to check" is cleared only by a call that carries the amount (the saved one, or the first one)
       if (set.chk === false && set.amount == null) delete set.chk;
-      const w = await fetch(url + '/rest/v1/invoices?id=eq.' + encodeURIComponent(cur.id), { method: 'PATCH', headers: { ...h, Prefer: 'return=minimal' }, body: JSON.stringify(Object.assign({ updated_at: now }, set)), signal: tmo(SB_MS) }).catch(() => null);
+      // 24/12/2026: only while the row is as read, or two first amounts at once would leave the second with no conflict
+      const w = await fetch(url + '/rest/v1/invoices?id=eq.' + encodeURIComponent(cur.id) + asRead(cur, ['amount', 'currency', 'chk', 'note']), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(Object.assign({ updated_at: now }, set)), signal: tmo(SB_MS) }).catch(() => null);
       if (!w || !w.ok) return jsonResp({ ok: false, error: 'write ' + (w ? w.status : 'failed') }, 200, {});
+      const wrote = await w.json().catch(() => null);
+      if (!Array.isArray(wrote) || wrote.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
       return jsonResp(conflict ? { ok: false, updated: true, error: 'a different amount is already saved for this invoice: not changed, the row is marked to check' } : { ok: true, updated: true }, 200, {});
     }
     if (body.op === 'invoice_find') {
@@ -6571,12 +6585,12 @@ async function routineDbHandle(context) {
       const c = hazardChoiceNote(rows[0][t[1]], body.choice, today);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       if (!c.changed) return jsonResp({ ok: true, changed: false, note: c.note }, 200, {});
-      const w = await fetch(url + '/rest/v1/' + t[0] + '?id=eq.' + encodeURIComponent(id), {
+      const w = await fetch(url + '/rest/v1/' + t[0] + '?id=eq.' + encodeURIComponent(id) + asRead(rows[0], [t[1]]), { // only while the note is as read (24/12/2026)
         method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ [t[1]]: c.note }), signal: tmo(SB_MS),
       });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
       const after = await w.json();
-      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
       return jsonResp({ ok: true, changed: true, note: c.note }, 200, {});
     }
     if (body.op === 'task_add') {
@@ -6621,7 +6635,7 @@ async function routineDbHandle(context) {
       if (capped) return jsonResp({ ok: false, error: 'max ' + TASK_DONE_MAX + ' closed tasks a day' }, 200, {});
       if (!tw || !tw.written) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
       const st = t0.status === null || t0.status === undefined ? 'status=is.null' : 'status=eq.' + encodeURIComponent(t0.status);
-      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st, {
+      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st + asRead(t0, ['notes']), {
         method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ status: TASK_DONE, closed_date: c.cd || today, notes: taskDoneNotes(t0.notes, body, today) }), signal: tmo(SB_MS),
       });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
@@ -6649,13 +6663,14 @@ async function routineDbHandle(context) {
         if (!Array.isArray(other)) return jsonResp({ ok: false, error: 'read ' + q.status }, 200, {});
         if (other.some((r) => r.id !== id)) return jsonResp({ ok: false, error: 'report_number already on ' + other.map((r) => r.id).join(',') }, 200, {});
       }
-      // security review 18/11/2026: s changes only if nobody changed it since the read (Michael marking it disqualified)
-      const w = await fetch(url + '/rest/v1/' + body.table + '?id=eq.' + encodeURIComponent(id) + (body.table === 'equip_inspections' && p.patch.s && rows[0].s ? '&s=eq.' + encodeURIComponent(rows[0].s) : ''), {
+      // security review 18/11/2026: s changes only if nobody changed it since the read (Michael marking it disqualified);
+      // 24/12/2026: the same for e and every column written, so a newer date or a note line saved in between stays
+      const w = await fetch(url + '/rest/v1/' + body.table + '?id=eq.' + encodeURIComponent(id) + asRead(rows[0], ['e', 's'].concat(Object.keys(p.patch))), {
         method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(p.patch), signal: tmo(SB_MS),
       });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       const after = await w.json();
-      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
       const linked = await linkAuto(autoLinkRow('expiry_set', body), true);
       return jsonResp({ ok: true, changed: true, before: rows[0], after: after[0], linked }, 200, {});
     }
@@ -6772,7 +6787,7 @@ async function routineDbHandle(context) {
       }
       const st = t0.status === null || t0.status === undefined ? 'status=is.null' : 'status=eq.' + encodeURIComponent(t0.status);
       if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
-      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(d.diff), signal: tmo(SB_MS) });
+      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st + asRead(t0, Object.keys(d.diff)), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(d.diff), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
@@ -6859,8 +6874,16 @@ async function routineDbHandle(context) {
       const dr = await fetch(url + '/rest/v1/tour_hazards?select=id,n,s&src_ref=eq.' + encodeURIComponent(c.key), { headers: h, signal: tmo(SB_MS) });
       if (!dr.ok) return jsonResp({ ok: false, error: 'read ' + dr.status }, 200, {});
       const there = await dr.json();
-      if (there.length) return jsonResp({ ok: true, dup: true, id: there[0].id, n: there[0].n }, 200, {});
+      if (there.length) return jsonResp({ ok: true, dup: true, id: there[0].id, n: there[0].n, s: there[0].s }, 200, {});
+      // 24/12/2026: the number and the ref are reserved through stateCas first, so two calls at once get neither the same number nor two rows
+      let cl = null;
+      const cw = await stateCas(url, h, THZ_CLAIM_KEY, (raw) => { cl = thzClaim(raw, c.key, c.row.n, Date.now()); return cl.busy ? { write: false } : { value: cl.value }; }, () => tmo(SB_MS)).catch(() => null);
+      if (cl && cl.busy) return jsonResp({ ok: false, error: 'this action is being added right now, nothing written: send again in 2 minutes (it answers dup if the row is there)' }, 200, {});
+      if (!cw || !cw.written) return jsonResp({ ok: false, error: 'number not reserved, nothing written: send again' }, 200, {});
+      c.row.n = cl.n;
       const w = await fetch(url + '/rest/v1/tour_hazards', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(c.row), signal: tmo(SB_MS) });
+      // refused for sure (4xx) = the reservation is given back; a timeout or a 5xx may have written, so it waits out THZ_CLAIM_MS
+      if (w.status >= 400 && w.status < 500) await stateCas(url, h, THZ_CLAIM_KEY, (raw) => ({ value: thzUnclaim(raw, c.key) }), () => tmo(SB_MS)).catch(() => null);
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
