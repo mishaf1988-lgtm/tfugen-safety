@@ -319,11 +319,15 @@ export async function onRequest(context) {
     }
     const data = await loadAll(env, token);
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+    // A save in Excel not taken yet: neither mail goes out unless the manager saw the warning
+    // (24/12/2026: the status mail skipped this check and went out with the old rows).
+    const stale = data.unsynced && body.anyway !== true ? () => jsonResp({ ok: false, unsynced: true, error: '\u05d9\u05e9 \u05d1\u05e7\u05d5\u05d1\u05e5 \u05e9\u05de\u05d9\u05e8\u05d4 \u05de-Excel \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e7\u05dc\u05d8\u05d4. \u05e7\u05dc\u05d5\u05d8 \u05d0\u05d5\u05ea\u05d4 \u05e7\u05d5\u05d3\u05dd.' }, 200, cors) : null;
     // The status mail (14/10/2026): one per department ticked, to the same
     // people as the department report. "since" = that department's last status,
     // or a week back; a department with nothing open and nothing closed is skipped.
     if (body.op === 'statusSend') {
       if (!hasMail(row)) return jsonResp({ ok: false, error: '\u05d0\u05d9\u05df \u05d4\u05e8\u05e9\u05d0\u05ea \u05e9\u05dc\u05d9\u05d7\u05ea \u05de\u05d9\u05d9\u05dc (Mail.Send)' }, 200, cors);
+      if (stale) return stale();
       // "since" per department: its own last status, or a week back.
       const lastBy = await statusDepts(env);
       const weekBack = new Date(Date.parse(today + 'T12:00:00Z') - 7 * 864e5).toISOString().substring(0, 10);
@@ -378,7 +382,7 @@ export async function onRequest(context) {
       return jsonResp({ ok: true, canSend: hasMail(row), unsynced: data.unsynced, statusLast: await statusDepts(env), reports: reports.map((x) => Object.assign({}, x, { html: undefined, rows: x.rows.map((r) => { const id = r.src && data.idOf.get(r.src); const u = r.src && data.urls.get(r.src); return Object.assign({}, r, { id: id || null, noAction: noAct(r), photoLink: (noAct(r) && u && signed[u]) || null }); }) })) }, 200, cors);
     }
     if (!hasMail(row)) return jsonResp({ ok: false, error: '\u05d0\u05d9\u05df \u05d4\u05e8\u05e9\u05d0\u05ea \u05e9\u05dc\u05d9\u05d7\u05ea \u05de\u05d9\u05d9\u05dc (Mail.Send)' }, 200, cors);
-    if (data.unsynced && body.anyway !== true) return jsonResp({ ok: false, unsynced: true, error: '\u05d9\u05e9 \u05d1\u05e7\u05d5\u05d1\u05e5 \u05e9\u05de\u05d9\u05e8\u05d4 \u05de-Excel \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e7\u05dc\u05d8\u05d4. \u05e7\u05dc\u05d5\u05d8 \u05d0\u05d5\u05ea\u05d4 \u05e7\u05d5\u05d3\u05dd.' }, 200, cors);
+    if (stale) return stale();
     const want = Array.isArray(body.depts) ? body.depts : [];
     // A test (28/09, Michael: "for now, only to me"): the same mail, to the
     // connected account only, no copies; the real recipients are listed at the top.

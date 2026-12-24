@@ -247,7 +247,9 @@ export async function putFile(token, folder, name, bytes, type, conflict) {
 // Move ONE file to the to-delete folder (05/11/2026, DECISIONS "\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05e0\u05e4\u05ea\u05d7\u05d4 \u05de\u05d7\u05d3\u05e9"): `dir` is that folder's path,
 // created if missing under its parent; the file keeps its bytes under `newName` (renamed on a clash). Nothing is deleted:
 // Michael empties the folder himself, as with od_trash. Returns the name it got; throws on any failure.
-export async function trashFile(token, path, dir, newName) {
+// before (24/12/2026): asked after the file's id is read and right before the move; true = nothing is moved, returns null.
+// The move is by that id, so a file that took the same name in between is never the one that moves.
+export async function trashFile(token, path, dir, newName, before) {
   const G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
   const enc = (p) => String(p || '').split('/').filter(Boolean).map(encodeURIComponent).join('/');
   const gh = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
@@ -267,6 +269,7 @@ export async function trashFile(token, path, dir, newName) {
   if (!tr.ok) throw new Error('trash folder ' + tr.status);
   const tj = await tr.json();
   if (!tj.folder) throw new Error('trash folder is not a folder');
+  if (before && await before()) return null;
   const mv = await fetch('https://graph.microsoft.com/v1.0/me/drive/items/' + encodeURIComponent(sj.id) + '?@microsoft.graph.conflictBehavior=rename', {
     method: 'PATCH', headers: gh, body: JSON.stringify({ parentReference: { id: tj.id }, name: newName }), signal: tmo(GRAPH_MS),
   });

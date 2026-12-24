@@ -289,7 +289,7 @@ import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
 import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
 import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, OCR_CROSS_OK, OCR_ANGLE_NOTE, OCR_AUTO_DAYS, ocrCross, ocrCrossLine, ocrMark, TTS_MODELS, aiTts } from '../_ocr.js';
-import { stateCas } from '../_cas.js';
+import { stateCas, asRead } from '../_cas.js';
 import { mailIdShape } from '../_mailid.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
@@ -1492,10 +1492,25 @@ export function talkPublishFields(row, prev, c, owner, today, nowIso) {
     eff_desc: row.eff_desc || TALK_EFF_DEF, eff_ok: typeof row.eff_ok === 'boolean' ? row.eff_ok : true, eff_by: trainer, trainer_signed_at: nowIso, ts: nowIso } };
 }
 // Pure: the publications of the window, and whether this ask was used (server_state talk_publish).
-export function talkPubState(raw, nowMs, askId) {
+export const talkPubUsed = (x, rowId, fp) => (x.ask ? x.ask : x.was && !(fp && x.id === rowId && x.fp === fp) ? x.was : null);
+export function talkPubState(raw, nowMs, askId, rowId, fp) {
   let l = []; try { l = JSON.parse(raw || '[]'); } catch (e) { l = []; }
   l = (Array.isArray(l) ? l : []).filter((x) => x && Date.parse(x.at) >= nowMs - 30 * 864e5).slice(-50);
-  return { list: l, n: l.filter((x) => Date.parse(x.at) >= nowMs - TALK_PUB_MS).length, used: l.some((x) => x.ask === askId) };
+  return { list: l, n: l.filter((x) => Date.parse(x.at) >= nowMs - TALK_PUB_MS).length, used: !!askId && l.some((x) => talkPubUsed(x, rowId, fp) === askId) };
+}
+// 24/12/2026: a publication that failed before anything was written gives Michael's message back (it was burned: his next try got
+// "used already", and after a tap the same row could never be asked again). Only this run's own line (same message, training and
+// time) is changed: the line stays, so the limit of TALK_PUB_MAX in 30 minutes still counts it, and its `ask` becomes `was`: the message
+// is good again for the SAME training only, never for another draft that is now the only one waiting, and only while the draft is
+// exactly what it was (fp, a hash of talkPubFp: its content and ts; security review 24/12/2026: a draft edited after the failure was signed unasked).
+// Pure: the new value, or null when the line is not there.
+export function talkPubRelease(raw, askId, id, at) {
+  let l = []; try { l = JSON.parse(raw || '[]'); } catch (e) { return null; }
+  if (!Array.isArray(l) || !askId) return null;
+  const i = l.findIndex((x) => x && x.ask === askId && x.id === id && x.at === at);
+  if (i < 0) return null;
+  const { ask, ...rest } = l[i];
+  return JSON.stringify(l.map((x, j) => (j === i ? { ...rest, was: ask, failed: true } : x)));
 }
 // What Michael reads back (keyboard characters only).
 export function talkPubText(t, f, link) {
@@ -2140,6 +2155,17 @@ export const THZ_SRC_FROM = '2026-10-29';
 export const THZ_STUDY_RE = /^\s*(?:\u05d1\u05d7\u05d9\u05e0\u05ea|\u05d1\u05d3\u05d9\u05e7\u05ea \u05d4\u05d9\u05ea\u05db\u05e0\u05d5\u05ea)(?:\s|$)/;
 export const THZ_TRAINING_RE = /\u05d4\u05d3\u05e8\u05db|\u05d4\u05e1\u05de\u05db|\u05e8\u05e2\u05e0\u05d5\u05df|\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4|\u05ea\u05e2\u05d5\u05d3\u05ea \u05d4\u05e1\u05de\u05db\u05d4/;
 export const THZ_SEV_DAYS = { '\u05d2\u05d1\u05d5\u05d4\u05d4': 3, '\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea': 14, '\u05e0\u05de\u05d5\u05db\u05d4': 30 };
+// Pure (24/12/2026): the thz_add calls of the last THZ_CLAIM_MS, [{ k: src_ref, n, at }] in server_state. A ref claimed now = busy;
+// else the number after the highest of the table (n is already top + 1) and of the claims whose row may not be there yet.
+export const THZ_CLAIM_KEY = 'thz_add_claims', THZ_CLAIM_MS = 120000;
+function thzClaims(raw) { try { const l = JSON.parse(raw || '[]'); return Array.isArray(l) ? l.filter((x) => x && typeof x.k === 'string' && Number.isInteger(x.n)) : []; } catch (e) { return []; } }
+export function thzClaim(raw, key, n, nowMs) {
+  const live = thzClaims(raw).filter((x) => nowMs - x.at < THZ_CLAIM_MS);
+  if (live.some((x) => x.k === key)) return { busy: true };
+  const num = live.reduce((m, x) => Math.max(m, x.n + 1), n);
+  return { n: num, value: JSON.stringify(live.concat([{ k: key, n: num, at: nowMs }])) };
+}
+export function thzUnclaim(raw, key) { return JSON.stringify(thzClaims(raw).filter((x) => x.k !== key)); }
 export function thzAddRow(b, today, rand, maxN, depts) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   if (['why', 'src', 'ref', 'action', 'descr', 'dept', 'loc', 'sev', 'resp', 'due', 'opened', 'notes'].some((k) => b[k] !== undefined && typeof b[k] !== 'string')) return { error: 'fields are text' };
@@ -5896,8 +5922,11 @@ async function routineDbHandle(context) {
       else if (set.amount != null && set.chk == null && !String(cur.note || '').trim() && set.note == null) set.chk = false;
       // security review 13/11/2026: "to check" is cleared only by a call that carries the amount (the saved one, or the first one)
       if (set.chk === false && set.amount == null) delete set.chk;
-      const w = await fetch(url + '/rest/v1/invoices?id=eq.' + encodeURIComponent(cur.id), { method: 'PATCH', headers: { ...h, Prefer: 'return=minimal' }, body: JSON.stringify(Object.assign({ updated_at: now }, set)), signal: tmo(SB_MS) }).catch(() => null);
+      // 24/12/2026: only while the row is as read, or two first amounts at once would leave the second with no conflict
+      const w = await fetch(url + '/rest/v1/invoices?id=eq.' + encodeURIComponent(cur.id) + asRead(cur, ['amount', 'currency', 'chk', 'note']), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(Object.assign({ updated_at: now }, set)), signal: tmo(SB_MS) }).catch(() => null);
       if (!w || !w.ok) return jsonResp({ ok: false, error: 'write ' + (w ? w.status : 'failed') }, 200, {});
+      const wrote = await w.json().catch(() => null);
+      if (!Array.isArray(wrote) || wrote.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
       return jsonResp(conflict ? { ok: false, updated: true, error: 'a different amount is already saved for this invoice: not changed, the row is marked to check' } : { ok: true, updated: true }, 200, {});
     }
     if (body.op === 'invoice_find') {
@@ -6556,12 +6585,12 @@ async function routineDbHandle(context) {
       const c = hazardChoiceNote(rows[0][t[1]], body.choice, today);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       if (!c.changed) return jsonResp({ ok: true, changed: false, note: c.note }, 200, {});
-      const w = await fetch(url + '/rest/v1/' + t[0] + '?id=eq.' + encodeURIComponent(id), {
+      const w = await fetch(url + '/rest/v1/' + t[0] + '?id=eq.' + encodeURIComponent(id) + asRead(rows[0], [t[1]]), { // only while the note is as read (24/12/2026)
         method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ [t[1]]: c.note }), signal: tmo(SB_MS),
       });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
       const after = await w.json();
-      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
       return jsonResp({ ok: true, changed: true, note: c.note }, 200, {});
     }
     if (body.op === 'task_add') {
@@ -6606,7 +6635,7 @@ async function routineDbHandle(context) {
       if (capped) return jsonResp({ ok: false, error: 'max ' + TASK_DONE_MAX + ' closed tasks a day' }, 200, {});
       if (!tw || !tw.written) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
       const st = t0.status === null || t0.status === undefined ? 'status=is.null' : 'status=eq.' + encodeURIComponent(t0.status);
-      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st, {
+      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st + asRead(t0, ['notes']), {
         method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ status: TASK_DONE, closed_date: c.cd || today, notes: taskDoneNotes(t0.notes, body, today) }), signal: tmo(SB_MS),
       });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
@@ -6634,13 +6663,14 @@ async function routineDbHandle(context) {
         if (!Array.isArray(other)) return jsonResp({ ok: false, error: 'read ' + q.status }, 200, {});
         if (other.some((r) => r.id !== id)) return jsonResp({ ok: false, error: 'report_number already on ' + other.map((r) => r.id).join(',') }, 200, {});
       }
-      // security review 18/11/2026: s changes only if nobody changed it since the read (Michael marking it disqualified)
-      const w = await fetch(url + '/rest/v1/' + body.table + '?id=eq.' + encodeURIComponent(id) + (body.table === 'equip_inspections' && p.patch.s && rows[0].s ? '&s=eq.' + encodeURIComponent(rows[0].s) : ''), {
+      // security review 18/11/2026: s changes only if nobody changed it since the read (Michael marking it disqualified);
+      // 24/12/2026: the same for e and every column written, so a newer date or a note line saved in between stays
+      const w = await fetch(url + '/rest/v1/' + body.table + '?id=eq.' + encodeURIComponent(id) + asRead(rows[0], ['e', 's'].concat(Object.keys(p.patch))), {
         method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(p.patch), signal: tmo(SB_MS),
       });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       const after = await w.json();
-      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
       const linked = await linkAuto(autoLinkRow('expiry_set', body), true);
       return jsonResp({ ok: true, changed: true, before: rows[0], after: after[0], linked }, 200, {});
     }
@@ -6757,7 +6787,7 @@ async function routineDbHandle(context) {
       }
       const st = t0.status === null || t0.status === undefined ? 'status=is.null' : 'status=eq.' + encodeURIComponent(t0.status);
       if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
-      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(d.diff), signal: tmo(SB_MS) });
+      const w = await fetch(url + '/rest/v1/tasks?id=eq.' + encodeURIComponent(c.id) + '&' + st + asRead(t0, Object.keys(d.diff)), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(d.diff), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
@@ -6844,8 +6874,16 @@ async function routineDbHandle(context) {
       const dr = await fetch(url + '/rest/v1/tour_hazards?select=id,n,s&src_ref=eq.' + encodeURIComponent(c.key), { headers: h, signal: tmo(SB_MS) });
       if (!dr.ok) return jsonResp({ ok: false, error: 'read ' + dr.status }, 200, {});
       const there = await dr.json();
-      if (there.length) return jsonResp({ ok: true, dup: true, id: there[0].id, n: there[0].n }, 200, {});
+      if (there.length) return jsonResp({ ok: true, dup: true, id: there[0].id, n: there[0].n, s: there[0].s }, 200, {});
+      // 24/12/2026: the number and the ref are reserved through stateCas first, so two calls at once get neither the same number nor two rows
+      let cl = null;
+      const cw = await stateCas(url, h, THZ_CLAIM_KEY, (raw) => { cl = thzClaim(raw, c.key, c.row.n, Date.now()); return cl.busy ? { write: false } : { value: cl.value }; }, () => tmo(SB_MS)).catch(() => null);
+      if (cl && cl.busy) return jsonResp({ ok: false, error: 'this action is being added right now, nothing written: send again in 2 minutes (it answers dup if the row is there)' }, 200, {});
+      if (!cw || !cw.written) return jsonResp({ ok: false, error: 'number not reserved, nothing written: send again' }, 200, {});
+      c.row.n = cl.n;
       const w = await fetch(url + '/rest/v1/tour_hazards', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(c.row), signal: tmo(SB_MS) });
+      // refused for sure (4xx) = the reservation is given back; a timeout or a 5xx may have written, so it waits out THZ_CLAIM_MS
+      if (w.status >= 400 && w.status < 500) await stateCas(url, h, THZ_CLAIM_KEY, (raw) => ({ value: thzUnclaim(raw, c.key) }), () => tmo(SB_MS)).catch(() => null);
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
@@ -7249,8 +7287,9 @@ async function routineDbHandle(context) {
       const cand = cr.ok ? await cr.json().catch(() => null) : null;
       if (!Array.isArray(cand)) return jsonResp({ ok: false, error: 'read drafts ' + cr.status }, 200, {});
       const others = cand.filter((x) => x && x.id !== row.id).map((x) => String(x.title || ''));
+      const fpNow = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(talkPubFp(row))))).map((x) => x.toString(16).padStart(2, '0')).join('');
       const sr0 = await stateRead([TALK_PUB_KEY]).catch(() => []);
-      const used = talkPubState(((sr0 || [])[0] || {}).value, nowMs, null).list.map((x) => x.ask);
+      const used = talkPubState(((sr0 || [])[0] || {}).value, nowMs, null).list.map((x) => talkPubUsed(x, row.id, fpNow)).filter(Boolean);
       const mr = await stateRead([TALK_MADE_KEY]).catch(() => []);
       if (tap && (row.ts !== c.ts || talkPubFp(row) !== c.fp)) return refused('changed', 'talk_publish: the draft changed after Michael was asked; ask him again');
       const standing = tap || talkPubStanding(row, url, talkMadeList(((mr || [])[0] || {}).value, nowMs));
@@ -7265,23 +7304,30 @@ async function routineDbHandle(context) {
       // the rate limit and one publication per message of his, written before anything else
       let limited = false, usedNow = false;
       const cas = await stateCas(url, h, TALK_PUB_KEY, (raw) => {
-        const st = talkPubState(raw, nowMs, w.ask.id);
+        const st = talkPubState(raw, nowMs, w.ask.id, row.id, fpNow);
         if (st.n >= TALK_PUB_MAX) { limited = true; return { write: false }; }
         if (st.used) { usedNow = true; return { write: false }; }
-        return { value: JSON.stringify(st.list.concat([{ ask: w.ask.id, id: row.id, at: nowIso, ...(standing ? { standing: true } : {}) }])) };
+        return { value: JSON.stringify(st.list.concat([{ ask: w.ask.id, id: row.id, at: nowIso, fp: fpNow, ...(standing ? { standing: true } : {}) }])) };
       }, () => tmo(SB_MS)).catch(() => ({ written: false }));
       if (limited) return refused('limit', 'talk_publish: ' + TALK_PUB_MAX + ' publications in 30 minutes already', 200);
       if (usedNow) return refused('used', 'talk_publish: that message of Michael was used already');
       if (!cas.written) return jsonResp({ ok: false, error: cas.conflict ? 'save conflict, try again' : 'save ' + (cas.status || 'failed') }, 200, {});
+      // nothing was published: his message can be used again (talkPubRelease). Never after a write whose result is not known.
+      const giveBack = async (error) => {
+        const rl = await stateCas(url, h, TALK_PUB_KEY, (raw) => { const v = talkPubRelease(raw, w.ask.id, row.id, nowIso); return v === null ? { write: false } : { value: v }; }, () => tmo(SB_MS)).catch(() => null);
+        const back = !!(rl && rl.written);
+        await logOwner({ title: ('talk_publish failed: ' + row.title).slice(0, 120), result: 'failed', id: row.id, ask: w.ask.id, released: back, error });
+        return jsonResp({ ok: false, error: error + (back ? '. His request was not used up: the same request can be tried again' : '. His request stays used: ask him again'), released: back }, 200, {});
+      };
       // his saved signature (the private bucket, as sign_now), copied under the training's own name: a later new signature
       // image never changes what this training shows
       const sg = await fetch(url + '/storage/v1/object/' + SIGN_BUCKET + '/' + SIGN_OBJ, { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_MS) }).catch(() => null);
-      if (!sg || !sg.ok) return jsonResp({ ok: false, error: 'no signature image (' + (sg ? sg.status : 'fetch') + '); nothing was published' }, 200, {});
-      const sig = new Uint8Array(await sg.arrayBuffer());
-      if (!sig.length || sig.length > TALK_PUB_SIG_MAX || sig[0] !== 0x89 || sig[1] !== 0x50 || sig[2] !== 0x4E || sig[3] !== 0x47) return jsonResp({ ok: false, error: 'the signature image is not a PNG; nothing was published' }, 200, {});
+      if (!sg || !sg.ok) return giveBack('no signature image (' + (sg ? sg.status : 'fetch') + '); nothing was published');
+      const sig = new Uint8Array(await sg.arrayBuffer().catch(() => new ArrayBuffer(0)));
+      if (!sig.length || sig.length > TALK_PUB_SIG_MAX || sig[0] !== 0x89 || sig[1] !== 0x50 || sig[2] !== 0x4E || sig[3] !== 0x47) return giveBack('the signature image is not a PNG; nothing was published');
       const obj = 'sig-' + row.id + '-trainer-' + Array.from(crypto.getRandomValues(new Uint8Array(6))).map((x) => x.toString(16).padStart(2, '0')).join('') + '.png';
       const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: sig, signal: tmo(SB_MS), headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'image/png', 'x-upsert': 'false' } }).catch(() => null);
-      if (!up || !up.ok) return jsonResp({ ok: false, error: 'signature upload ' + (up ? up.status : 'fetch') + '; nothing was published' }, 200, {});
+      if (!up || !up.ok) return giveBack('signature upload ' + (up ? up.status : 'fetch') + '; nothing was published');
       const sigUrl = url + '/storage/v1/object/public/incidents-photos/' + obj;
       // still a draft with no trainer signature at the moment of the write, else nothing is written
       // refutation 29/11/2026: the write holds only while the row is still exactly what was checked (draft, kind, not closed,
@@ -7290,11 +7336,20 @@ async function routineDbHandle(context) {
         + (row.trainer ? '&trainer=eq.' + encodeURIComponent(row.trainer) : '&trainer=is.null')
         + (standing ? '&ts=eq.' + encodeURIComponent(row.ts) : '');
       const pw = await fetch(url + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(row.id) + guard, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, signal: tmo(SB_MS),
-        body: JSON.stringify({ ...pf.fields, trainer_sig_url: sigUrl }) });
-      const got = pw.ok ? await pw.json().catch(() => null) : null;
+        body: JSON.stringify({ ...pf.fields, trainer_sig_url: sigUrl }) }).catch(() => null);
+      const got = pw && pw.ok ? await pw.json().catch(() => null) : null;
+      // surely not written: the database refused the write (4xx, but not a timeout on the way)
+      if (pw && pw.status >= 400 && pw.status < 500 && pw.status !== 408 && pw.status !== 499) return giveBack('write ' + pw.status + '; nothing was published');
       if (!Array.isArray(got) || got.length !== 1) {
-        await logOwner({ title: ('talk_publish failed: ' + row.title).slice(0, 120), result: 'failed', id: row.id, error: 'write ' + pw.status });
-        return jsonResp({ ok: false, error: pw.ok ? 'the training changed meanwhile (published or signed); nothing was written' : 'write ' + pw.status }, 200, {});
+        // no row matched the guard: the draft is not the one he asked for any more, so his message stays used
+        if (Array.isArray(got) && !got.length) {
+          await logOwner({ title: ('talk_publish failed: ' + row.title).slice(0, 120), result: 'failed', id: row.id, ask: w.ask.id, released: false, error: 'changed meanwhile' });
+          return jsonResp({ ok: false, error: 'the training changed meanwhile (published, signed or edited); nothing was written. His request stays used: ask him again', released: false }, 200, {});
+        }
+        // no answer, a server error or an unreadable answer: it may have been published, so the message stays used
+        const st = pw ? String(pw.status) : 'no answer';
+        await logOwner({ title: ('talk_publish failed: ' + row.title).slice(0, 120), result: 'failed', id: row.id, ask: w.ask.id, released: false, error: 'write ' + st });
+        return jsonResp({ ok: false, error: 'write ' + st + ': it may have been published. Read the training (select toolbox_talks) before anything else; his request stays used', released: false }, 200, {});
       }
       // the audit trail: who (the assistant), on whose ask (his message id), which training and which signature file
       try {
