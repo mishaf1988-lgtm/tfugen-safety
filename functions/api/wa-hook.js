@@ -20,7 +20,7 @@ import { ctrWaStatus } from './ctr-req.js';
 import { TOPICS_KEY, topicsLine, ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
 import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
-import { TALK_PUB_KEY, TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
+import { TALK_PUB, TALK_PUB_KEY, TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
 import { worksCondApprove } from './works.js';
 import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
 import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, MSG_PREF_ASK_MS, msgPrefRefOf, msgPrefCheck, msgPrefApply, msgPrefDoneText, MSG_PREF_NO, MSG_PREF_GONE } from '../_msgpref.js';
@@ -606,9 +606,10 @@ export function fastRoute(m, about, prev) {
   // 26/10/2026: an answer to "send the invite?" (routine-db cal_invite_ask); same rule
   const cid = calInviteRefOf(about, prev);
   if (cid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_invite', id: cid, yes }; }
-  // 26/10/2026 retro: an answer to "move it?" (routine-db cal_move_ask); same rule
+  // 26/10/2026 retro: an answer to "move it?" (routine-db cal_move_ask). Security review 24/12/2026: only a tap on that very
+  // question or a reply to it (DECISIONS 26/10/2026); a bare yes after it goes to the assistant
   const mid = calMoveRefOf(about, prev);
-  if (mid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_move', id: mid, yes }; }
+  if (mid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_move', id: mid, yes }; }
   // 14/12/2026 ("open items suggested from the sources"): an answer to the numbered message (routine-db open_sug_ask),
   // "1 3" / "all" / "none", a reply to it or right after it; a tap counts only on that very message (security review
   // 14/12/2026: a "no" tapped on an older question must not drop the batch). Never a forwarded message, a caption of a
@@ -919,9 +920,11 @@ export async function fastCalMove(env, r, deps) {
   const kept = await askEnd(env, CAL_MOVE_ASK_KEY, t.tok, retry.length ? Object.assign(keep, Array.isArray(st.mvs) ? { mvs: retry } : {}) : null) && retry.length > 0;
   if (!Array.isArray(st.mvs) && (done.length || !kept)) return done.length ? calMovedText(done[0]) : null;
   const text = calMovedManyText(done, failed, kept ? retry : null);
-  return kept ? { text, ref: 'calmove:' + r.id, choices: ASK_CHOICES } : text;
+  // the code opens the text: in /chat a tap is matched by the start of the message, so two such messages must differ
+  return kept ? { text: '[' + r.id + '] ' + text, ref: 'calmove:' + r.id, choices: ASK_CHOICES } : text;
 }
 export const TALK_PUB_NO = '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd. \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e0\u05e9\u05d0\u05e8\u05d4 \u05d8\u05d9\u05d5\u05d8\u05d4.', TALK_PUB_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05dc\u05d7\u05ea\u05d5\u05dd \u05d5\u05dc\u05e4\u05e8\u05e1\u05dd \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05d1\u05e7\u05e9 \u05e9\u05d5\u05d1.', TALK_PUB_GROUP = '\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e6\u05d4 (\u05d9\u05d5\u05dd \u05d0\u05d7\u05d3, \u05db\u05d5\u05dc\u05dd \u05e2\u05dc \u05de\u05db\u05e9\u05d9\u05e8 \u05d0\u05d7\u05d3): ';
+export const TALK_PUB_ALREADY = '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05db\u05d1\u05e8 \u05d6\u05de\u05d9\u05e0\u05d4 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd. \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4, \u05de\u05e1\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea, \u05db\u05e4\u05ea\u05d5\u05e8 "\u05e7\u05d9\u05e9\u05d5\u05e8".', TALK_PUB_UNSURE = '\u05dc\u05d0 \u05d1\u05e8\u05d5\u05e8 \u05d0\u05dd \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e4\u05d5\u05e8\u05e1\u05de\u05d4: \u05d4\u05ea\u05e9\u05d5\u05d1\u05d4 \u05de\u05d4\u05e9\u05e8\u05ea \u05e0\u05e7\u05d8\u05e2\u05d4. \u05dc\u05d7\u05d9\u05e6\u05d4 \u05e2\u05dc "\u05d1\u05e6\u05e2" \u05ea\u05d1\u05d3\u05d5\u05e7, \u05d5\u05ea\u05e4\u05e8\u05e1\u05dd \u05e8\u05e7 \u05d0\u05dd \u05d4\u05d9\u05d0 \u05e2\u05d3\u05d9\u05d9\u05df \u05d8\u05d9\u05d5\u05d8\u05d4.';
 export async function fastTalkPub(env, r, deps) {
   const op = (deps && deps.op) || askOp;
   const t = await askTake(env, TALK_PUB_ASK_KEY, r.id, TALK_PUB_ASK_MS, Date.now());
@@ -935,7 +938,11 @@ export async function fastTalkPub(env, r, deps) {
     return String(j.text || '') + (j.group_url ? '\n' + TALK_PUB_GROUP + j.group_url : '');
   }
   const said = '\u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05dd: ' + String(j.why || j.error || j.status).slice(0, 120);
-  if (!askPassing(j)) { await askEnd(env, TALK_PUB_ASK_KEY, t.tok, null); return said; }
+  if (!askPassing(j)) { await askEnd(env, TALK_PUB_ASK_KEY, t.tok, null); return j.why === 'published' ? TALK_PUB_ALREADY : said; }
+  // security review 24/12/2026: a call cut after the row was written is not "not published". The row itself says.
+  const now = await sbJson(env, 'toolbox_talks?select=s&id=eq.' + encodeURIComponent(st.id)).catch(() => null);
+  const s = Array.isArray(now) && now[0] ? now[0].s : null;
+  if (s === TALK_PUB) { await askEnd(env, TALK_PUB_ASK_KEY, t.tok, null); return TALK_PUB_ALREADY; }
   // talk_publish marks the tap as used before it reads the signature, so a failure after that would refuse the next tap
   // ("used"). The mark is dropped; if the training was published after all, talk_publish refuses it (no longer a draft).
   const mark = 'tap:' + st.id + ':' + st.ts;
@@ -945,7 +952,7 @@ export async function fastTalkPub(env, r, deps) {
   }).catch(() => null);
   const { busy, ...keep } = st;
   // the code opens the text, as in the question: in /chat a tap is matched by the start of the message
-  return await askEnd(env, TALK_PUB_ASK_KEY, t.tok, keep) ? { text: '[' + r.id + '] ' + said + '\n' + ASK_AGAIN, ref: 'talkpub:' + r.id, choices: ASK_CHOICES } : said;
+  return await askEnd(env, TALK_PUB_ASK_KEY, t.tok, keep) ? { text: '[' + r.id + '] ' + (s ? said + '\n' + ASK_AGAIN : TALK_PUB_UNSURE), ref: 'talkpub:' + r.id, choices: ASK_CHOICES } : s ? said : TALK_PUB_UNSURE.split(':')[0] + '.';
 }
 // 03/12/2026 (works_cond_ask): Michael's tap on "approve the work with your additions?" approves, signs and sends it
 // (works.js worksCondApprove: the row must be as it was when he was asked). Any other answer, or a stale question, does nothing.

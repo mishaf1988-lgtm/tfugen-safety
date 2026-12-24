@@ -2,7 +2,7 @@
 // A number 1-4 that answers a hazard alert, and "what is urgent" / "expiries", are answered by wa-hook
 // itself by rules; everything else, and anything unclear, still goes to the assistant.
 import { talkPubAskText } from './_build/routine-db.mjs';
-import { fastCalMove, fastTalkPub, askPassing, runFast, CAL_MOVE_GONE, CAL_MOVE_NO, TALK_PUB_GONE, TALK_PUB_NO, ASK_BUSY } from './_build/wa-hook.mjs';
+import { fastCalMove, fastTalkPub, askPassing, runFast, CAL_MOVE_GONE, CAL_MOVE_NO, TALK_PUB_GONE, TALK_PUB_NO, TALK_PUB_ALREADY, TALK_PUB_UNSURE, ASK_BUSY } from './_build/wa-hook.mjs';
 import { failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
 import { HAZARD_OPTIONS, hazardAsk, assistantFire, pickFire, accountOf, fireUrlOf, fastModel, fastFire, ASSISTANT_FAST_TRIGGER } from './_build/_wa.mjs';
 import { rateAgain } from './_build/chat.mjs';
@@ -137,7 +137,11 @@ console.log('\n8b. sign and publish a training only on his tap on that very ques
 console.log('\n9. move an event only on his yes to that question (26/10/2026 retro)');
 {
   const prev = { ref: 'calmove:ab12cd34' };
-  const y = fastRoute({ text: 'בצע' }, null, prev), n = fastRoute({ text: 'לא' }, null, prev), q = fastRoute({ text: 'לא, ליום חמישי' }, null, prev);
+  const ab = 'assistant | x | ref calmove:ab12cd34 | t';
+  const y = fastRoute({ text: '1. בצע', choice: 1 }, ab, prev), n = fastRoute({ text: '2. לא', choice: 2 }, ab, prev), q = fastRoute({ text: 'לא, ליום חמישי' }, ab, prev);
+  { const P = { ref: 'calmove:ab12cd34', text: '[ab12cd34] move the course' }, k = (x) => (x || {}).kind;
+    check('a move runs only on a tap on that very question or a reply to it (security review 24/12/2026)', k(fastRoute({ text: 'בצע' }, ab, P)) === 'cal_move' && k(fastRoute({ text: 'בצע', choice: 1, tapped: P.text }, null, P)) === 'cal_move'
+      && k(fastRoute({ text: 'בצע' }, null, P)) !== 'cal_move' && k(fastRoute({ text: 'בצע', choice: 1, tapped: '[zz99zz99] move the course' }, null, P)) !== 'cal_move' && k(fastRoute({ text: 'בצע', choice: 1 }, 'assistant | y | ref del:ab12cd34 | t', P)) !== 'cal_move'); }
   check('"בצע" = move, "לא" = no, a correction = to the assistant', y && y.kind === 'cal_move' && y.id === 'ab12cd34' && y.yes === true && n && n.kind === 'cal_move' && n.yes === false && (!q || q.kind !== 'cal_move'), { y, n, q });
   { const t = calInviteManyText([{ draft: false, attendees: 7 }, { draft: false, attendees: 7 }], ['2027-01-12T08:00']);
     check('several invites: how many were sent and which day failed, DD/MM/YYYY (24/11/2026)', t.indexOf('2 ') === 0 && t.indexOf('7 ') > 0 && t.indexOf('12/01/2027') > 0, t);
@@ -466,6 +470,7 @@ await (async () => {
 console.log('\n11. the approval outlives a passing failure, and runs once');
 await (async () => {
   const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', ROUTINE_KEY: 'k' }, ID = 'ab12cd34', saveFetch = globalThis.fetch;
+  let talkS = 'טיוטה'; // the training as a read finds it; null = the read fails
   // server_state with the version check of PostgREST, so two taps at once race as they do live
   function db(rows) {
     const w = {}; let n = 0;
@@ -474,6 +479,7 @@ await (async () => {
       const u = new URL(String(url)), mth = (init && init.method) || 'GET', key = String(u.searchParams.get('key') || '').slice(3), ver = u.searchParams.get('updated_at');
       const json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
       await new Promise((r) => setTimeout(r, 1));
+      if (u.pathname.endsWith('/toolbox_talks')) return talkS === null ? json({}, 503) : json([{ s: talkS }]);
       if (!u.pathname.endsWith('/server_state')) return json({ error: 'unexpected' }, 599);
       if (mth === 'GET') return json(w[key] ? [w[key]] : []);
       if (mth === 'DELETE') { delete w[key]; return new Response(null, { status: 204 }); }
@@ -501,7 +507,7 @@ await (async () => {
   check('move, two taps at once: moved once, the other is told it is in work', o.calls.length === 1 && two.filter((x) => x === ASK_BUSY).length === 1, { two, n: o.calls.length });
   d = db({ cal_move_ask: { k: ID, at, mvs: [mv, mv2] } }); o = runner([okMove, down, okMove]);
   a = await fastCalMove(ENV, yes, o);
-  check('several moves, one failed: only that one waits', ((d.get('cal_move_ask') || {}).mvs || []).length === 1 && d.get('cal_move_ask').mvs[0].id === 'AAMk2' && a.text.indexOf('1 ') === 0 && a.text.indexOf('tour') > 0, { a, st: d.get('cal_move_ask') });
+  check('several moves, one failed: only that one waits', ((d.get('cal_move_ask') || {}).mvs || []).length === 1 && d.get('cal_move_ask').mvs[0].id === 'AAMk2' && a.text.indexOf('[' + ID + '] 1 ') === 0 && a.text.indexOf('tour') > 0, { a, st: d.get('cal_move_ask') });
   await fastCalMove(ENV, yes, o);
   check('several moves, the next tap moves only what failed', o.calls.length === 3 && o.calls[2].id === 'AAMk2' && d.get('cal_move_ask') === null, o.calls.map((x) => x.id));
   d = db({ cal_move_ask: { k: ID, at, mv } }); o = runner([{ ok: false, status: 400, error: 'start in the past' }]);
@@ -530,6 +536,13 @@ await (async () => {
   check('publish, a final refusal (the draft changed): said, nothing waits, the mark stays', typeof a === 'string' && a.indexOf('changed') > 0 && d.get('talk_pub_ask') === null && d.get('talk_publish').length === 1, a);
   d = db({ talk_pub_ask: ask }); o = runner([pub]);
   check('publish, "no": nothing runs, nothing waits', await fastTalkPub(ENV, no, o) === TALK_PUB_NO && !o.calls.length && d.get('talk_pub_ask') === null);
+  { const cut = { ok: false, status: 0, error: 'timeout' };
+    d = db({ talk_pub_ask: ask }); talkS = 'פורסמה'; a = await fastTalkPub(ENV, yes, runner([cut]));
+    check('publish, the answer was cut after the row was written: says it is published, nothing waits', a === TALK_PUB_ALREADY && d.get('talk_pub_ask') === null, a);
+    d = db({ talk_pub_ask: ask }); talkS = null; a = await fastTalkPub(ENV, yes, runner([cut]));
+    check('publish, cut and the row cannot be read: not clear, and never "not published"; the request waits', a.text.indexOf(TALK_PUB_UNSURE) > 0 && a.text.indexOf('לא פורסם') < 0 && d.get('talk_pub_ask').k === ID, a);
+    a = await fastTalkPub(ENV, yes, runner([{ ok: false, status: 400, why: 'published', error: 'x' }]));
+    check('publish, the next tap finds it published: says so', a === TALK_PUB_ALREADY && d.get('talk_pub_ask') === null, a); talkS = 'טיוטה'; }
   check('passing or final', [{ status: 0 }, { status: 200, error: 'read 503' }, { status: 200, why: 'limit' }].every(askPassing) && ![{ ok: true, status: 200 }, { status: 400 }, { status: 403 }, { status: 200, why: 'missing' }].some(askPassing));
   // the whole way: runFast, the real cal_move with OneDrive down, WhatsApp mocked
   { const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
