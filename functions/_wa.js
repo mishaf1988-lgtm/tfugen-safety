@@ -334,7 +334,7 @@ export function hazardChoiceNote(prev, choice, today) {
   const line = (n === 1 ? '\u05dc\u05e0\u05d9\u05ea\u05d5\u05d1: ' : '') + HAZARD_OPTIONS[n - 1] + ' (\u05de\u05d9\u05db\u05d0\u05dc \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 ' + p[2] + '/' + p[1] + '/' + p[0] + ')';
   const before = String(prev || '');
   if (before.indexOf(line) >= 0) return { note: before, changed: false };
-  return { note: (before ? before + ' | ' + line : line).slice(0, 1000), changed: true };
+  return { note: before ? before + ' | ' + line : line, changed: true };
 }
 
 // Which assistant Routine the server wakes (20/10/2026, the lean session): the new pair ASSISTANT2_FIRE_URL

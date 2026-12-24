@@ -22,7 +22,7 @@ check('the find query: by supplier key, dates, not forwarded, to check; capped; 
 check('the supplier cannot inject into the query', !/[&=]evil/.test(invoiceQuery({ supplier: 'ab&evil=1*' }).query));
 
 console.log('\n2. the op');
-let rows = [], calls = [], st = {}, sv = {};
+let raceInv = null, rows = [], calls = [], st = {}, sv = {};
 globalThis.fetch = async (url, opt = {}) => {
   url = String(url); const m = opt.method || 'GET'; calls.push({ url, m, body: opt.body });
   if (url.startsWith(SB + '/rest/v1/server_state')) { const k = decodeURIComponent((/key=eq\.([^&]*)/.exec(url) || [])[1] || '');
@@ -31,7 +31,9 @@ globalThis.fetch = async (url, opt = {}) => {
     return new Response(JSON.stringify(k in st ? [{ value: st[k], updated_at: sv[k] }] : []), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/invoices')) {
     if (m === 'POST') { const r = JSON.parse(opt.body)[0]; if (rows.find((x) => x.supplier_key === r.supplier_key && x.num === r.num)) return new Response('{}', { status: 409 }); rows.push(r); return new Response('', { status: 201 }); }
-    if (m === 'PATCH') { const id = decodeURIComponent(/id=eq\.([^&]*)/.exec(url)[1]); Object.assign(rows.find((x) => x.id === id), JSON.parse(opt.body)); return new Response(null, { status: 204 }); }
+    if (m === 'PATCH') { const id = decodeURIComponent(/id=eq\.([^&]*)/.exec(url)[1]); if (raceInv) { const f = raceInv; raceInv = null; f(); }
+      const hit = rows.filter((x) => x.id === id && [...new URL(url).searchParams].every(([k, v]) => k === 'id' || (v === 'is.null' ? x[k] == null : String(x[k]) === v.slice(3))));
+      hit.forEach((x) => Object.assign(x, JSON.parse(opt.body))); return new Response(JSON.stringify(hit), { status: 200 }); }
     const k = decodeURIComponent((/supplier_key=eq\.([^&]*)/.exec(url) || [])[1] || ''), n = decodeURIComponent((/num=eq\.([^&]*)/.exec(url) || [])[1] || '');
     return new Response(JSON.stringify(k ? rows.filter((x) => x.supplier_key === k && x.num === n) : rows), { status: 200 });
   }
@@ -64,6 +66,15 @@ await call(Object.assign({}, base, { num: '26335', amount: 850 }));
 { const cr = rows.find((x) => x.num === '26335'); const r1 = await call(Object.assign({}, base, { num: '26335', amount: 850, currency: 'EUR' }));
   check('security review: 850 ILS does not become 850 EUR: refused, currency kept, marked to check', r1.json.ok === false && cr.currency !== 'EUR' && cr.amount === 850 && cr.chk === true, { j: r1.json, cr });
   rows.splice(rows.indexOf(cr), 1); }
+// 24/12/2026: two first amounts at once; the second must not replace the first without a conflict
+await call(Object.assign({}, base, { num: '26336' }));
+{ const rr = rows.find((x) => x.num === '26336'); Object.assign(rr, { amount: null, currency: null, note: null });
+  raceInv = () => { rr.amount = 500; rr.chk = false; };
+  const r1 = await call(Object.assign({}, base, { num: '26336', amount: 700 }));
+  check('an amount saved between the read and the write stays: nothing written, read again', r1.json.ok === false && /changed meanwhile, read again/.test(r1.json.error) && rr.amount === 500 && rr.chk === false, { j: r1.json, rr });
+  const r2 = await call(Object.assign({}, base, { num: '26336', amount: 700 }));
+  check('  ...and the next call reports the conflict and marks the row to check', /different amount/.test(r2.json.error) && rr.amount === 500 && rr.chk === true, { j: r2.json, rr });
+  rows.splice(rows.indexOf(rr), 1); }
 r = await call({ op: 'invoice_find', agent: 'routine-wa-assistant', supplier: 'אקולוגיה' });
 check('invoice_find returns the rows, and no internal key or id', r.json.ok && r.json.count === 2 && calls[calls.length - 1].url.includes('select=supplier,num,amount') && !/supplier_key|select=\*|select=id/.test(calls[calls.length - 1].url.split('?')[1].split('&')[0]), r.json);
 check('invoices is not open through the general select op', TABLES.indexOf('invoices') < 0);

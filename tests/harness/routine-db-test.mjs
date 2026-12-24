@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { pdfHasFont, ocrCheck, ocrMark, OCR_UNVERIFIED, ocrCross, ocrCrossLine, OCR_CROSS_OK } from './_build/_ocr.mjs';
 import fs from 'fs';
 import { SITE } from './_build/_shared.mjs';
-import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_MAX, SECOND_GATE_MS, SECOND_GATE_KEY, secondCheckGate, languageGate, incAddRow, incReportedCheck, incReceiptInFolder, thzAddRow, THZ_SRC_FROM, THZ_TRAINING_RE, ilInstant, incFilePrefix, dataGaps, equipDups, equipFolderMatch, EQUIP_FOLDERS_CATS, GAP_INC_DAYS, delRefOf, delAskText, DEL_ASK_KEY, DEL_TABLES, ccittPng, calInviteRefOf, calInviteAskText, calInviteRuns, CAL_INVITE_DATES_MAX, CAL_INVITE_FIELDS, asksApiCredit, triageGate, mentionsQuoteValidity, cardQuery, cardLines, cardBefore, CARD_BEFORE_N, CARD_INV_N, linkRow, autoLinkRow, LINK_RELS, calMoveRefOf, calMoveAskText, calMoveRuns, calMoveManyAskText, CAL_MOVE_MAX, CAL_MOVE_ASK_TEXT_MAX, CAL_MOVE_ASK_KEY, CAL_SERVER_ONLY, CAL_INVITE_ASK_KEY, calInviteCheck, OD_CAL_INVITE, CAL_INVITED_KEY, devEta, TOUR_CLOSE_KEY, tourRefOf, OD_AUTO, OD_AUTO_DIRS, overlapReply, OVERLAP_MS, draftTrashCheck, draftTrashHits, draftDoneId, mailIdSame, OD_DRAFT_DONE, draftThreadGate, draftVsLastOut, draftSubj, draftMadeLine, draftsArr, scrubPii, agentEntry, agentArchive, leftWaits, quotaMode, quotaLive, agentsPause, PAUSE_KEY, PAUSE_MAX_DAYS, QUOTA_KEY, QUOTA_DRY_UNTIL, DRAFTS_TEXT_KEY, DRAFTS_TEXT_MAX, OD_DRAFT_TRASH, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY, draftSentGate, asksOwnerToDelete, asksOwnerToAttach, refusesWithoutFlow, staleRefuses, staleReply, STALE_GAP_MS, asksApprovalNoButtons, devInboxTold, DEV_REF, calMoveCheck, calLogAdd, factsApply, factsFind, FACTS_KEY, nameCheck, nameKnown, hasPassport, incSimilar, incWords, INC_SIM_N, OD_CAL_MOVE, CAL_MOVED_KEY, STATE_READ, odDedupeCheck, odDedupeVerdict, OD_TRIGGER_DIRS, sourceUrl, htmlText, skillPath, SKILL_BASE, onRequest, cleanQuery, keyOk, TABLES, COLUMNS, STATE_WRITE, STAMP_AT, LIVE_NOTE_MAX, DOC_SPECS_MAX, stampAt, AGENT_LOG_MAX, AGENT_LOG_KEEP, trimLog, expiryPatch, clientErrors, EXPIRY_TABLES, FILE_URL_PREFIX, odMoveCheck, odExactUnescape, odInboxMatch, OD_INV_TOP, addYear, plainMarks, odMkdirCheck, OD_MKDIR_DEPTH, skipNameOk, OD_ROOT, OD_INBOX, OD_SKIP, OD_REQ, OD_DRAFT, MAIL_REQ_ID, draftAttach, odPutPdfCheck, odPdfCheck, OD_PUT_MAX, odArchiveCheck, archiveStampName, OD_ARCHIVE_DIR, equipAddRow, EQUIP_FIT, equipFilePrefix, docsAddRow, docsFilePrefix, DOC_STATES, odExpireCheck, OD_VALID_DIR, OD_EXPIRED_DIR, devInboxAdd, devInboxDone, DEV_INBOX_MAX, skipMovedAdd, SKIP_MOVED_DAYS, SKIP_MOVED_MAX, CLAIM_KEY, CLAIM_HOURS, claimApply, claimItem, claimSession, pdfReadCheck, PDF_READ_MAX, waPhoneBody, WA_PHONE_STEPS, ocrTxtCheck, ocrTxtName, taskAddCheck, TASK_ADD_MAX, taskOpenDup, TASK_SOURCES, ocrLines, OD_OCR_DIR, pdfJpegs, pdfDct, ocrOne, pdfCcitt, g4Gray, grayPng, OCR_MODELS, odTrashCheck, OD_LEAD_MARKS, OD_TRASH_EXTRA, OD_TRASH_DIR, OD_REPORTS_DIR, OD_ROOT_BACKUP, odPullCheck, odSwapCheck, OD_DESKTOP, ISO_DRIVE, ISO_SWAP_ROOT, ISO_SWAP_ROOTS, ISO_FLOW_ROOTS, ISO_FLOW_MISSING, isoSwapRequest, isoUpCheck, OD_ISO_SWAP, ISO_SITE_URL, mailGotCheck, mailGotList, MAIL_GOT_MAX } from './_build/routine-db.mjs';
+import { secondLog, secondSendGate, secondValve, SECOND_UNVERIFIED, SECOND_GATE_MAX, SECOND_GATE_MS, SECOND_GATE_KEY, secondCheckGate, languageGate, incAddRow, incReportedCheck, incReceiptInFolder, thzAddRow, thzClaim, thzUnclaim, THZ_CLAIM_KEY, THZ_CLAIM_MS, THZ_SRC_FROM, THZ_TRAINING_RE, ilInstant, incFilePrefix, dataGaps, equipDups, equipFolderMatch, EQUIP_FOLDERS_CATS, GAP_INC_DAYS, delRefOf, delAskText, DEL_ASK_KEY, DEL_TABLES, ccittPng, calInviteRefOf, calInviteAskText, calInviteRuns, CAL_INVITE_DATES_MAX, CAL_INVITE_FIELDS, asksApiCredit, triageGate, mentionsQuoteValidity, cardQuery, cardLines, cardBefore, CARD_BEFORE_N, CARD_INV_N, linkRow, autoLinkRow, LINK_RELS, calMoveRefOf, calMoveAskText, calMoveRuns, calMoveManyAskText, CAL_MOVE_MAX, CAL_MOVE_ASK_TEXT_MAX, CAL_MOVE_ASK_KEY, CAL_SERVER_ONLY, CAL_INVITE_ASK_KEY, calInviteCheck, OD_CAL_INVITE, CAL_INVITED_KEY, devEta, TOUR_CLOSE_KEY, tourRefOf, OD_AUTO, OD_AUTO_DIRS, overlapReply, OVERLAP_MS, draftTrashCheck, draftTrashHits, draftDoneId, mailIdSame, OD_DRAFT_DONE, draftThreadGate, draftVsLastOut, draftSubj, draftMadeLine, draftsArr, scrubPii, agentEntry, agentArchive, leftWaits, quotaMode, quotaLive, agentsPause, PAUSE_KEY, PAUSE_MAX_DAYS, QUOTA_KEY, QUOTA_DRY_UNTIL, DRAFTS_TEXT_KEY, DRAFTS_TEXT_MAX, OD_DRAFT_TRASH, DRAFTS_MADE_KEY, DRAFTS_TRASHED_KEY, draftSentGate, asksOwnerToDelete, asksOwnerToAttach, refusesWithoutFlow, staleRefuses, staleReply, STALE_GAP_MS, asksApprovalNoButtons, devInboxTold, DEV_REF, calMoveCheck, calLogAdd, factsApply, factsFind, FACTS_KEY, nameCheck, nameKnown, hasPassport, incSimilar, incWords, INC_SIM_N, OD_CAL_MOVE, CAL_MOVED_KEY, STATE_READ, odDedupeCheck, odDedupeVerdict, OD_TRIGGER_DIRS, sourceUrl, htmlText, skillPath, SKILL_BASE, onRequest, cleanQuery, keyOk, TABLES, COLUMNS, STATE_WRITE, STAMP_AT, LIVE_NOTE_MAX, DOC_SPECS_MAX, stampAt, AGENT_LOG_MAX, AGENT_LOG_KEEP, trimLog, expiryPatch, clientErrors, EXPIRY_TABLES, FILE_URL_PREFIX, odMoveCheck, odExactUnescape, odInboxMatch, OD_INV_TOP, addYear, plainMarks, odMkdirCheck, OD_MKDIR_DEPTH, skipNameOk, OD_ROOT, OD_INBOX, OD_SKIP, OD_REQ, OD_DRAFT, MAIL_REQ_ID, draftAttach, odPutPdfCheck, odPdfCheck, OD_PUT_MAX, odArchiveCheck, archiveStampName, OD_ARCHIVE_DIR, equipAddRow, EQUIP_FIT, equipFilePrefix, docsAddRow, docsFilePrefix, DOC_STATES, odExpireCheck, OD_VALID_DIR, OD_EXPIRED_DIR, devInboxAdd, devInboxDone, DEV_INBOX_MAX, skipMovedAdd, SKIP_MOVED_DAYS, SKIP_MOVED_MAX, CLAIM_KEY, CLAIM_HOURS, claimApply, claimItem, claimSession, pdfReadCheck, PDF_READ_MAX, waPhoneBody, WA_PHONE_STEPS, ocrTxtCheck, ocrTxtName, taskAddCheck, TASK_ADD_MAX, taskOpenDup, TASK_SOURCES, ocrLines, OD_OCR_DIR, pdfJpegs, pdfDct, ocrOne, pdfCcitt, g4Gray, grayPng, OCR_MODELS, odTrashCheck, OD_LEAD_MARKS, OD_TRASH_EXTRA, OD_TRASH_DIR, OD_REPORTS_DIR, OD_ROOT_BACKUP, odPullCheck, odSwapCheck, OD_DESKTOP, ISO_DRIVE, ISO_SWAP_ROOT, ISO_SWAP_ROOTS, ISO_FLOW_ROOTS, ISO_FLOW_MISSING, isoSwapRequest, isoUpCheck, OD_ISO_SWAP, ISO_SITE_URL, mailGotCheck, mailGotList, MAIL_GOT_MAX } from './_build/routine-db.mjs';
 
 import { sameTopic, autoSupersedeHits, autoSupersedeStep, AUTO_SUP_MS, draftFileCheck, draftTrashAgain, trashPending, draftTwin, DRAFT_TWIN_MS } from './_build/routine-db.mjs';
 import { smallApproval, pdfAgainGate } from './_build/routine-db.mjs';
@@ -18,7 +18,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
 // WEEKEND_QUIET off: these suites test the send itself on any day (weekend-owner-test.mjs tests the weekend)
 const ENV = { ROUTINE_KEY: 'k-123', SUPABASE_SERVICE_ROLE_KEY: 'srv', WEEKEND_QUIET: 'off' };
-let calls = [], state = {}, stateVer = {}, raceOnce = null, fires = [], fireSession = 'cse_01POSTMAN';
+let calls = [], state = {}, stateVer = {}, raceOnce = null, raceRow = null, slowPost = 0, fires = [], fireSession = 'cse_01POSTMAN';
 let mediaBody = null, ghCalls = [], mediaMeta = null, claudeReads = [], ownerIn = null;
 let empMock = null;
 globalThis.fetch = async (url, opt = {}) => {
@@ -55,6 +55,7 @@ globalThis.fetch = async (url, opt = {}) => {
   // expiry_set: a small docs / equip_inspections table (rows[table] = [...])
   const m = /\/rest\/v1\/(docs|equip_inspections|tour_hazards|trustee_reports|inc|tasks|ctr|near_miss|ppe|tr)(?:\?(.*))?$/.exec(url);
   if (m && rows[m[1]]) {
+    if (opt.method === 'POST' && slowPost) await new Promise((r) => setTimeout(r, slowPost)); // a slow insert: two calls overlap for real
     if ((opt.method || 'GET') === 'POST') { const r = JSON.parse(opt.body); const rs = m[1] === 'tasks' && Array.isArray(r) ? r : [r]; rs.forEach((x) => rows[m[1]].push(x)); return new Response(JSON.stringify(rs), { status: 201 }); }
     const any = /or=\(code\.ilike\.([^,]*),report_number\.eq\.([^)]*)\)/.exec(m[2] || '');
     if (any) { const [cd, rn] = [decodeURIComponent(any[1]), decodeURIComponent(any[2])]; return new Response(JSON.stringify(rows[m[1]].filter((r) => String(r.code).toLowerCase() === cd.toLowerCase() || r.report_number === rn)), { status: 200 }); }
@@ -83,7 +84,14 @@ globalThis.fetch = async (url, opt = {}) => {
     if (/^select=n&order=n\.desc/.test(m[2] || '')) return new Response(JSON.stringify(rows[m[1]].map((r) => ({ n: r.n })).sort((x, y) => y.n - x.n).slice(0, 1)), { status: 200 });
     const id = decodeURIComponent((/id=eq\.([^&]*)/.exec(m[2] || '') || [])[1] || '');
     const stq = /&status=eq\.([^&]*)/.exec(m[2] || '');
-    const hit = rows[m[1]].filter((r) => String(r.id) === id && (!stq || r.status === decodeURIComponent(stq[1])));
+    if (opt.method === 'PATCH' && raceRow) { const f = raceRow; raceRow = null; f(rows[m[1]].find((r) => String(r.id) === id)); }
+    // 24/12/2026: a PATCH obeys every filter in its address (eq, is.null, like head*tail), as the database does
+    const holds = (r) => opt.method !== 'PATCH' || [...new URLSearchParams(m[2])].every(([k, v]) => { const x = r[k] === undefined ? null : r[k];
+      if (v === 'is.null') return x === null;
+      if (v.startsWith('eq.')) return x !== null && String(x) === v.slice(3);
+      if (v.startsWith('like.')) { const [a, b] = v.slice(5).replace(/\\([\\%_])/g, '$1').split('*'); return x !== null && String(x).startsWith(a) && String(x).endsWith(b); }
+      return true; });
+    const hit = rows[m[1]].filter((r) => String(r.id) === id && (!stq || r.status === decodeURIComponent(stq[1])) && holds(r));
     if ((opt.method || 'GET') === 'PATCH') { hit.forEach((r) => Object.assign(r, JSON.parse(opt.body))); return new Response(JSON.stringify(hit), { status: 200 }); }
     return new Response(JSON.stringify(hit.map((r) => ({ ...r }))), { status: 200 });
   }
@@ -1526,8 +1534,28 @@ const callIn = async (body) => {
     check('later e without doc: refused, row untouched', x.status === 400 && /doc required/.test(x.json.error) && rows.docs[0].e === '2026-05-01', x.json);
     calls = [];
     x = await call({ ...base, e: '2027-05-01', doc: 'report.pdf', file_url: U, s: '\u05d1\u05ea\u05d5\u05e7\u05e3' });
-    check('later e with doc: written, one PATCH by id', x.json.ok && x.json.changed && rows.docs[0].e === '2027-05-01' && rows.docs[0].file_url === U && calls.filter((c) => c.method === 'PATCH').length === 1 && calls.some((c) => c.method === 'PATCH' && /docs\?id=eq\.d1$/.test(c.url)), x.json);
+    check('later e with doc: written, one PATCH by id', x.json.ok && x.json.changed && rows.docs[0].e === '2027-05-01' && rows.docs[0].file_url === U && calls.filter((c) => c.method === 'PATCH').length === 1 && calls.some((c) => c.method === 'PATCH' && /docs\?id=eq\.d1&e=eq\.2026-05-01&/.test(c.url)), x.json);
     check('the note keeps the old one and adds old -> new, why and the document', /^old note \| \d\d\/\d\d\/\d{4} Claude \(routine-mail-filing\): /.test(rows.docs[0].nt) && rows.docs[0].nt.indexOf('01/05/2026 -> 01/05/2027') > 0 && rows.docs[0].nt.indexOf('report.pdf') > 0, rows.docs[0].nt);
+    { // 24/12/2026: a newer date saved between the read and the write is not overwritten
+      const keep = { ...rows.docs[0] };
+      raceRow = (row) => { row.e = '2028-05-01'; };
+      const z = await call({ ...base, e: '2027-08-01', doc: 'old.pdf' });
+      check('expiry_set: a newer e saved in between stays: nothing written, read again', !z.json.ok && /changed meanwhile, read again/.test(z.json.error) && rows.docs[0].e === '2028-05-01' && rows.docs[0].nt === keep.nt, z.json);
+      rows.docs[0] = { ...keep };
+      raceRow = (row) => { row.nt += ' | from the app'; };
+      const z2 = await call({ ...base, e: '2027-08-01', doc: 'old.pdf' });
+      check('expiry_set: a note line saved in between stays', !z2.json.ok && rows.docs[0].nt === keep.nt + ' | from the app' && rows.docs[0].e === keep.e, z2.json);
+      const long = '\u05d0'.repeat(900) + ' 100%_a\\b';
+      rows.docs[0] = { ...keep, nt: long };
+      calls = [];
+      const z3 = await call({ ...base, e: '2027-08-01', doc: 'old.pdf' });
+      const pu = (calls.find((c) => c.method === 'PATCH') || {}).url || '';
+      check('expiry_set: a long note still writes, with a short address', z3.json.ok && rows.docs[0].nt.startsWith(long + ' | ') && /&nt=like\./.test(pu) && pu.length < 4000, { j: z3.json, n: pu.length });
+      rows.docs[0] = { ...keep, nt: long };
+      raceRow = (row) => { row.nt += ' | from the app'; };
+      const z4 = await call({ ...base, e: '2027-08-01', doc: 'old.pdf' });
+      check('expiry_set: a line added to a long note in between stays', !z4.json.ok && rows.docs[0].nt === long + ' | from the app', z4.json);
+      rows.docs[0] = keep; }
     x = await call({ ...base, e: '2027-01-01' });
     check('earlier e: allowed without doc (careful)', x.json.ok && rows.docs[0].e === '2027-01-01', x.json);
     calls = [];
@@ -2682,6 +2710,11 @@ const callIn = async (body) => {
     const closed = await go5({ id: 'th-3', sev: 'גבוהה', note: 'מיכאל ביקש גבוהה' });
     check('tour_sev_set: the same severity changes nothing and writes no second note; a closed finding is not changed', same.json.changed === false && rows.tour_hazards[0].notes.split('\n').length === 1 && !closed.json.ok && rows.tour_hazards[1].sev === 'בינונית', { same: same.json, closed: closed.json });
     rows.tour_hazards[0].sev = 'בינונית';
+    { const n0 = rows.tour_hazards[0].notes; // 24/12/2026: a note saved in between is not wiped
+      raceRow = (row) => { row.notes = n0 + ' from the app'; };
+      const rc = await go5({ id: 'th-53', sev: 'גבוהה', note: 'מיכאל ביקש גבוהה' });
+      check('tour_sev_set: a note saved between the read and the write stays: nothing written, read again', !rc.json.ok && /changed meanwhile, read again/.test(rc.json.error) && rows.tour_hazards[0].notes === n0 + ' from the app' && rows.tour_hazards[0].sev === 'בינונית', rc.json);
+      rows.tour_hazards[0].notes = n0; }
     const hid = await go5({ id: 'th-53', sev: 'גבוהה', note: 'מיכאל\u202e ביקש\u200b גבוהה' });
     check('tour_sev_set: hidden direction and zero-width characters in the note are dropped before it is saved', hid.json.ok && !/[\u202e\u200b]/.test(rows.tour_hazards[0].notes) && /מיכאל ביקש גבוהה/.test(rows.tour_hazards[0].notes), { hid: hid.json, notes: rows.tour_hazards[0].notes });
     const bad = await Promise.all([{ id: '12', sev: 'גבוהה', note: 'מיכאל ביקש' }, { id: 'th-53', sev: 'קריטית', note: 'מיכאל ביקש' }, { id: 'th-53', sev: 'גבוהה', note: 'x' }, { id: 'th-53', sev: 'נמוכה', note: 'מיכאל ביקש', s: 'סגור' }].map((b) => go5(b)));
@@ -3262,6 +3295,14 @@ const callIn = async (body) => {
       check('task_edit: the owner and the day change, the text does not, and notes keep the old owner', x.json.ok && x.json.changed === true && r.assignee === 'מחלקת אחזקה' && r.due === inDays(30) && r.title === 'לבדוק מטפים בכל המחלקות' && /Claude \(routine-wa-assistant\)/.test(r.notes) && /מיכאל פרייליך/.test(r.notes) && !!r.status && r.status === 'פתוח', { x: x.json, r });
       x = await go({ op: 'task_edit', ...AG, why: 'Michael fixed the wording', id: 't1', title: 'לבדוק מטפים בכל המחלקות ולרשום' });
       check('task_edit: the text changes alone', x.json.ok && rows.tasks[0].title === 'לבדוק מטפים בכל המחלקות ולרשום' && rows.tasks[0].assignee === 'מחלקת אחזקה', x.json);
+      { const t = rows.tasks[0], k = { ...t }; // 24/12/2026: an edit from the app in between is not overwritten
+        raceRow = (row) => { row.title = 'נוסח מהאפליקציה'; };
+        const e1 = await go({ op: 'task_edit', ...AG, why: 'Michael fixed the wording', id: 't1', title: 'נוסח של העוזר למשימה' });
+        check('task_edit: a text changed in between stays: nothing written, read again', !e1.json.ok && /changed meanwhile, read again/.test(e1.json.error) && t.title === 'נוסח מהאפליקציה' && t.notes === k.notes, e1.json);
+        t.title = k.title; raceRow = (row) => { row.notes += ' | app'; };
+        const e2 = await go({ op: 'task_edit', ...AG, why: 'Michael fixed the wording', id: 't1', title: 'נוסח של העוזר למשימה' });
+        check('task_edit: a note saved in between stays', !e2.json.ok && t.notes === k.notes + ' | app' && t.title === k.title, e2.json);
+        t.notes = k.notes; }
       x = await go({ op: 'task_edit', ...AG, why: 'Michael cleared the day', id: 't1', due: null });
       check('task_edit: null clears the day', x.json.ok && rows.tasks[0].due === null, x.json);
       const n0 = rows.tasks[0].notes;
@@ -3378,7 +3419,11 @@ const callIn = async (body) => {
     const OPEN = 'פתוח', DONE = 'הושלם', CANC = 'בוטל';
     rows = { tasks: [{ id: 'tsk-a1', status: OPEN, title: 'form 16', notes: 'old' }, { id: 'tsk-b2', status: CANC, title: 'x', notes: '' }] };
     const A = { op: 'task_done', agent: 'routine-wa-assistant', why: 'Michael: close both (01/12/2026)', id: 'tsk-a1' };
+    raceRow = (row) => { row.notes = 'old + app'; }; // 24/12/2026
     let x = await call(A);
+    check('task_done: a note saved between the read and the write stays: not closed, read again', !x.json.ok && /changed meanwhile, read again/.test(x.json.error) && rows.tasks[0].notes === 'old + app' && rows.tasks[0].status === OPEN, x.json);
+    rows.tasks[0].notes = 'old';
+    x = await call(A);
     const t = rows.tasks[0];
     check('task_done: an open task becomes done, the old notes kept and the reason appended', x.json.ok && x.json.changed === true && t.status === DONE && /^old \| \[task_done\] routine-wa-assistant \d{4}-\d\d-\d\d /.test(t.notes) && /close both/.test(t.notes) && /^\d{4}-\d\d-\d\d$/.test(t.closed_date) && Object.keys(t).sort().join() === 'closed_date,id,notes,status,title', x.json);
     x = await call(A);
@@ -3416,7 +3461,20 @@ const callIn = async (body) => {
     const r = rows.tour_hazards[1];
     check('thz_add: one row, open, numbered after the highest, the source marked, due by severity', x.json.ok && rows.tour_hazards.length === 2 && r.n === 59 && r.s === '\u05e4\u05ea\u05d5\u05d7' && r.src === 'investigation' && r.src_ref === 'a261029-x1|\u05dc\u05d4\u05ea\u05e7\u05d9\u05df \u05de\u05e2\u05e7\u05d4' && !!r.due && r.dept === D, x.json);
     x = await call(A);
-    check('thz_add: the same investigation and action again = dup, no second row', x.json.ok && x.json.dup === true && rows.tour_hazards.length === 2, x.json);
+    check('thz_add: the same investigation and action again = dup, no second row', x.json.ok && x.json.dup === true && x.json.s === '\u05e4\u05ea\u05d5\u05d7' && rows.tour_hazards.length === 2, x.json);
+    { // 24/12/2026: calls at the same moment
+      const n0 = rows.tour_hazards.length;
+      slowPost = 50;
+      const two = await Promise.all([call({ ...A, ref: 'race-1' }), call({ ...A, ref: 'race-2' })]);
+      const nn = rows.tour_hazards.slice(n0).map((q) => q.n);
+      check('thz_add: two different actions at once = two rows, two numbers', two.every((q) => q.json.ok) && nn.length === 2 && nn[0] !== nn[1] && Math.min(...nn) === 60, { two: two.map((q) => q.json), nn });
+      const same = await Promise.all([call({ ...A, ref: 'race-3' }), call({ ...A, ref: 'race-3' })]);
+      check('thz_add: the same action twice at once = one row', rows.tour_hazards.filter((q) => String(q.src_ref).startsWith('race-3|')).length === 1 && same.filter((q) => q.json.ok && !q.json.dup).length === 1, same.map((q) => q.json));
+      slowPost = 0;
+      const now = Date.now(), c1 = thzClaim('', 'k1', 5, now), c2 = thzClaim(c1.value, 'k2', 5, now);
+      check('thzClaim: busy for the same ref, the next number for another, both free after the window or when given back, a broken value = empty',
+        c1.n === 5 && c2.n === 6 && thzClaim(c1.value, 'k1', 5, now).busy === true && thzClaim(c2.value, 'k1', 5, now + THZ_CLAIM_MS).n === 5 && thzClaim(thzUnclaim(c1.value, 'k1'), 'k1', 5, now).n === 5 && thzClaim('{x', 'k', 5, now).n === 5);
+      rows.tour_hazards.length = n0; delete state[THZ_CLAIM_KEY]; }
     x = await call({ ...A, ref: 'old-1', opened: '2026-10-28' });
     check('thz_add: an action opened before 29/10/2026 = skipped, no row', x.json.ok && x.json.skip === 'old' && rows.tour_hazards.length === 2, x.json);
     const T = '2026-10-29';
