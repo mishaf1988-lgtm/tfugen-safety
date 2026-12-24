@@ -6682,9 +6682,16 @@ function svWst(){
   _svPut('wst',r);_attachClear('wst-attach-area');addLog('\u05e4\u05e1\u05d5\u05dc\u05ea \u05ea\u05d5\u05e2\u05d3\u05d4');sdb();closeModal('m-wst');
   toast('\u05e0\u05e9\u05de\u05e8 &#10003;');rWst();
 }
+// 24/12/2026: "314" with no H was dropped on save with no word. What _hzmHList cannot read, for the confirm in svHzm.
+function _hzmHLost(s){
+  var t=String(s||'').trim();if(!t)return '';
+  if(!_hzmHList(t).length)return t;
+  return t.split(/[\s,;+\/]+/).filter(function(x){return /\d{3}/.test(x)&&!_hzmHList(x).length;}).join(', ');
+}
 function svHzm(){
   if(_attachBusy()){toast('\u05de\u05de\u05ea\u05d9\u05df \u05dc\u05e1\u05d9\u05d5\u05dd \u05d4\u05e2\u05dc\u05d0\u05ea \u05d4\u05e7\u05d5\u05d1\u05e5');return;}
   var n=gv('hzm-n');if(!n){alert('\u05d9\u05e9 \u05dc\u05d4\u05d6\u05d9\u05df \u05e9\u05dd');return;}
+  var lost=_hzmHLost(gv('hzm-h'));if(lost&&!confirm('\u05d4\u05d8\u05e7\u05e1\u05d8 \u05d4\u05d6\u05d4 \u05dc\u05d0 \u05d6\u05d5\u05d4\u05d4 \u05db\u05de\u05e9\u05e4\u05d8 \u05e1\u05db\u05e0\u05d4 \u05d5\u05dc\u05d0 \u05d9\u05d9\u05e9\u05de\u05e8: '+lost+'\n\u05de\u05e9\u05e4\u05d8 \u05e1\u05db\u05e0\u05d4 \u05e0\u05db\u05ea\u05d1 \u05e2\u05dd H, \u05dc\u05d3\u05d5\u05d2\u05de\u05d4 H314. \u05dc\u05e9\u05de\u05d5\u05e8 \u05d1\u05dc\u05d9 \u05d6\u05d4?'))return;
   var r={id:_svEditId('hzm')||gid(),n:n,un:gv('hzm-un'),hs:gv('hzm-hs'),h:_hzmHList(gv('hzm-h')).join(', ')||null,q:gv('hzm-q')===''?null:gf('hzm-q'),loc:gv('hzm-loc'),location_id:gv('hzm-location-id')||null,ms:gv('hzm-ms')||null,em:gv('hzm-em'),file_url:_attachUrls['hzm-attach-area']||null};
   _svPut('hzm',r);_attachClear('hzm-attach-area');addLog('\u05d7\u05d5\u05de\u05e8 \u05de\u05e1\u05d5\u05db\u05df \u05e0\u05d5\u05e1\u05e3: '+n);sdb();closeModal('m-hzm');
   toast('\u05e0\u05e9\u05de\u05e8 &#10003;');rHzm();
@@ -14305,6 +14312,9 @@ function _collectVirtualTasks(){
   var virt=[],today=new Date().toISOString().split('T')[0];
   function _isOpenish(s){return s===_TSK_OPEN||s==='\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc';}
   function _mapStatus(s){return s==='\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc'?_TSK_PROG:s;}
+  // 24/12/2026: a critical NCR and a critical incident are critical tasks too (an incident's `r` is its notes, not an owner)
+  function _vPri(p){return p==='\u05e7\u05e8\u05d9\u05d8\u05d9'||p==='\u05d7\u05de\u05d5\u05e8'?'\u05e7\u05e8\u05d9\u05d8\u05d9':(p==='\u05d2\u05d1\u05d5\u05d4\u05d4'||p==='\u05d2\u05d1\u05d5\u05d4'?'\u05d2\u05d1\u05d5\u05d4':_TSK_PRI_DEF);}
+  function _vCut(t){t=String(t||'');return t.length>60?t.substring(0,60).trim()+'...':t;}
   // Inspection Types \u2014 surface as virtual tasks when next_due is within 30 days
   (DB.inspection_types||[]).forEach(function(it){
     if(!it.active||!it.next_due)return;
@@ -14316,11 +14326,11 @@ function _collectVirtualTasks(){
   });
   (DB.ncr||[]).forEach(function(n){
     if(!_isOpenish(n.s))return;
-    virt.push({id:'v:ncr:'+n.id,title:(n.num?n.num+' - ':'')+String(n.d||'').substring(0,60),assignee:n.o||null,due:n.u||null,status:_mapStatus(n.s),priority:_TSK_PRI_DEF,source_table:'ncr',source_id:n.id,notes:null,isVirtual:true});
+    virt.push({id:'v:ncr:'+n.id,title:(n.num?n.num+' - ':'')+_vCut(n.d),assignee:n.o||null,due:n.u||null,status:_mapStatus(n.s),priority:_vPri(n.p),source_table:'ncr',source_id:n.id,notes:null,isVirtual:true});
   });
   (DB.inc||[]).forEach(function(i){
     if(!_isOpenish(i.s))return;
-    virt.push({id:'v:inc:'+i.id,title:'\u05ea\u05e7\u05e8\u05d9\u05ea: '+String(i.d||'').substring(0,60),assignee:i.r||null,due:null,status:_mapStatus(i.s),priority:i.sv==='\u05d7\u05de\u05d5\u05e8'?'\u05e7\u05e8\u05d9\u05d8\u05d9':_TSK_PRI_DEF,source_table:'inc',source_id:i.id,notes:null,isVirtual:true});
+    virt.push({id:'v:inc:'+i.id,title:'\u05ea\u05e7\u05e8\u05d9\u05ea: '+_vCut(i.d),assignee:null,due:null,status:_mapStatus(i.s),priority:_vPri(i.sv),source_table:'inc',source_id:i.id,notes:null,isVirtual:true});
   });
   (DB.near_miss||[]).forEach(function(m){
     if(!_isOpenish(m.s))return;
@@ -14330,7 +14340,7 @@ function _collectVirtualTasks(){
     // honest status for it \u2014 it is being handled, under the NCR \u2014 so the
     // duplicate is removed here rather than by inventing a fourth status.
     if(m.ncr_id&&(DB.ncr||[]).some(function(n){return n.id===m.ncr_id;}))return;
-    virt.push({id:'v:near_miss:'+m.id,title:'\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2: '+String(m.descr||'').substring(0,60),assignee:m.rep||null,due:null,status:_mapStatus(m.s),priority:m.sev==='\u05d7\u05de\u05d5\u05e8'?'\u05e7\u05e8\u05d9\u05d8\u05d9':_TSK_PRI_DEF,source_table:'near_miss',source_id:m.id,notes:null,isVirtual:true});
+    virt.push({id:'v:near_miss:'+m.id,title:'\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2: '+_vCut(m.descr),assignee:m.rep||null,due:null,status:_mapStatus(m.s),priority:m.sev==='\u05d7\u05de\u05d5\u05e8'?'\u05e7\u05e8\u05d9\u05d8\u05d9':_TSK_PRI_DEF,source_table:'near_miss',source_id:m.id,notes:null,isVirtual:true});
   });
   function _addExp(tbl,nameFn,ownerFn){
     (DB[tbl]||[]).forEach(function(r){
@@ -14368,7 +14378,7 @@ function rUsers(){
   _codesLoad();
   _osigLoad();
   var users=(DB.app_users||[]).slice().sort(function(a,b){return String(a.username||'').localeCompare(String(b.username||''),undefined,{numeric:true,sensitivity:'base'});});
-  if(!users.length){tb.innerHTML='<tr><td colspan="7" class="et" data-label="">\u05d0\u05d9\u05df \u05de\u05e9\u05ea\u05de\u05e9\u05d9\u05dd. \u05d4\u05e8\u05e5 \u05d0\u05ea \u05d4-migration \u05e9\u05dc app_users.</td></tr>';return;}
+  if(!users.length){tb.innerHTML='<tr><td colspan="7" class="et" data-label="">\u05d0\u05d9\u05df \u05de\u05e9\u05ea\u05de\u05e9\u05d9\u05dd \u05dc\u05d4\u05e6\u05d2\u05d4. \u05d0\u05dd \u05d6\u05d4 \u05dc\u05d0 \u05e0\u05db\u05d5\u05df, \u05dc\u05e8\u05e2\u05e0\u05df \u05d0\u05ea \u05d4\u05d3\u05e3 \u05d5\u05dc\u05d1\u05d3\u05d5\u05e7 \u05e9\u05d9\u05e9 \u05d7\u05d9\u05d1\u05d5\u05e8 \u05dc\u05d0\u05d9\u05e0\u05d8\u05e8\u05e0\u05d8.</td></tr>';return;}
   tb.innerHTML = users.map(function(u){
     var status = u.active?'<span class="b bG">\u05e4\u05e2\u05d9\u05dc</span>':'<span class="b bX">\u05dc\u05d0 \u05e9\u05d5\u05d9\u05da</span>';
     var roleBadge = {'\u05d0\u05d3\u05de\u05d9\u05df':'bR','\u05de\u05e0\u05d4\u05dc':'bY','\u05de\u05d3\u05d5\u05d5\u05d7':'bX'}[u.role]||'bX';
@@ -15232,7 +15242,7 @@ if(chipsEl){
   if(itypeF){var itn=(typeof _itypeName==='function')?_itypeName(itypeF):itypeF;chips.push({label:'\ud83c\udfaf '+itn,clear:'ncrItypeFilter(\'\')'});}
   if(window._ncrCauseFilter)chips.push({label:'\ud83e\udde9 '+window._ncrCauseFilter,clear:'ncrCauseFilter(\'\')'});
   var _qfNcr=window._ncrQuickFilter||'';
-  if(_qfNcr){var qfL={critical:'\ud83d\udd25 \u05e7\u05e8\u05d9\u05d8\u05d9\u05d9\u05dd',week:'\ud83d\udcc5 \u05d4\u05e9\u05d1\u05d5\u05e2',m1:'\ud83d\udcc5 30 \u05d9\u05d5\u05dd',m3:'\ud83d\udcc5 90 \u05d9\u05d5\u05dd',stale:'\u23f1\ufe0f \u05d9\u05e9\u05e0\u05d9\u05dd',overdue:'\u23f3 \u05d7\u05d5\u05e8\u05d2\u05d9\u05dd',capa:'\u2705 \u05de\u05de\u05ea\u05d9\u05e0\u05d5\u05ea \u05dc\u05d0\u05d9\u05de\u05d5\u05ea'}[_qfNcr]||_qfNcr;chips.push({label:qfL,clear:'ncrQuickFilter(\'\')'});}
+  if(_qfNcr){var qfL=_NCR_QF_L[_qfNcr]||_qfNcr;chips.push({label:qfL,clear:'ncrQuickFilter(\'\')'});}
   chipsEl.innerHTML=chips.map(function(c){return '<span style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;background:var(--c-blue-50-12,#dcecff);border:1px solid var(--c-blue-350,#4d9fff);border-radius:14px;font-size:11px;color:var(--c-gray-900,#1a1d23)">'+esc(c.label)+'<button onclick="'+c.clear+'" style="background:transparent;border:none;color:var(--c-blue-500,#1d4ed8);cursor:pointer;padding:0 0 0 2px;font-size:14px;line-height:1" title="\u05d4\u05e1\u05e8">×</button></span>';}).join('');
 }
 var isAdm=_isAdminUser();
@@ -15419,7 +15429,8 @@ function ncrCauseFilter(v){window._ncrCauseFilter=(window._ncrCauseFilter===v)?'
 function ncrLocFilter(v){window._ncrLocFilter=v||'';rNcr();}
 function ncrPrjFilter(v){window._ncrPrjFilter=v||'';rNcr();}
 function ncrItypeFilter(v){window._ncrItypeFilter=v||'';rNcr();}
-function ncrQuickFilter(preset){window._ncrQuickFilter=preset||'';rNcr();toast('\u05e1\u05d9\u05e0\u05d5\u05df: '+preset);}
+var _NCR_QF_L={critical:'\ud83d\udd25 \u05e7\u05e8\u05d9\u05d8\u05d9\u05d9\u05dd',week:'\ud83d\udcc5 \u05d4\u05e9\u05d1\u05d5\u05e2',m1:'\ud83d\udcc5 30 \u05d9\u05d5\u05dd',m3:'\ud83d\udcc5 90 \u05d9\u05d5\u05dd',stale:'\u23f1\ufe0f \u05d9\u05e9\u05e0\u05d9\u05dd',overdue:'\u23f3 \u05d7\u05d5\u05e8\u05d2\u05d9\u05dd',capa:'\u2705 \u05de\u05de\u05ea\u05d9\u05e0\u05d5\u05ea \u05dc\u05d0\u05d9\u05de\u05d5\u05ea'};
+function ncrQuickFilter(preset){window._ncrQuickFilter=preset||'';rNcr();toast(preset?'\u05e1\u05d9\u05e0\u05d5\u05df: '+(_NCR_QF_L[preset]||preset):'\u05d4\u05e1\u05d9\u05e0\u05d5\u05df \u05e0\u05d5\u05e7\u05d4');}
 function ncrClearAll(){window._ncrLocFilter='';window._ncrPrjFilter='';window._ncrItypeFilter='';window._ncrQuickFilter='';window._ncrCauseFilter='';if(typeof ncrTab==='function')ncrTab('all');toast('\u05e0\u05d5\u05e7\u05d4');}
 function _locFilterOptionsHtml(currentId,placeholder){
   var flat=(typeof _locFlatList==='function')?_locFlatList():[];
@@ -15962,6 +15973,12 @@ function _svRenderSelect(selectId,slug,currentId){
   });
   sel.innerHTML=html;
 }
+// The view chosen in the list, for the trash next to it; nothing chosen = say so (24/12/2026: the tap did nothing).
+function _svPicked(selectId){
+  var sel=g(selectId),v=sel&&sel.value?(DB.saved_views||[]).find(function(x){return x.id===sel.value;}):null;
+  if(!v)toast('\u05e7\u05d5\u05d3\u05dd \u05dc\u05d1\u05d7\u05d5\u05e8 \u05ea\u05e6\u05d5\u05d2\u05d4 \u05e9\u05de\u05d5\u05e8\u05d4 \u05d1\u05e8\u05e9\u05d9\u05de\u05d4, \u05d5\u05d0\u05d6 \u05dc\u05dc\u05d7\u05d5\u05e5 \u05e2\u05dc \u05d4\u05e4\u05d7');
+  return v||null;
+}
 function _svPromptName(){
   var n=prompt('\u05e9\u05dd \u05dc\u05ea\u05e6\u05d5\u05d2\u05d4 (\u05dc\u05de\u05e9\u05dc: \u05d4-NCRs \u05e9\u05dc\u05d9 \u05d1\u05d0\u05e8\u05d9\u05d6\u05d4):');
   if(!n||!n.trim())return null;
@@ -15986,9 +16003,7 @@ function svNcrApply(viewId){
   toast('\u05d4\u05d5\u05d7\u05dc\u05d4: '+v.name);
 }
 function svNcrDelete(){
-  var sel=g('ncr-sv-select');if(!sel||!sel.value)return;
-  var v=(DB.saved_views||[]).find(function(x){return x.id===sel.value;});
-  if(!v)return;
+  var v=_svPicked('ncr-sv-select');if(!v)return;
   if(!confirm('\u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05ea \u05d4\u05ea\u05e6\u05d5\u05d2\u05d4 "'+v.name+'"?'))return;
   _svDelete(v.id);_svRenderSelect('ncr-sv-select','ncr','');toast('\u05e0\u05de\u05d7\u05e7\u05d4');
 }
@@ -16011,9 +16026,7 @@ function svNmApply(viewId){
   toast('\u05d4\u05d5\u05d7\u05dc\u05d4: '+v.name);
 }
 function svNmDelete(){
-  var sel=g('nm-sv-select');if(!sel||!sel.value)return;
-  var v=(DB.saved_views||[]).find(function(x){return x.id===sel.value;});
-  if(!v)return;
+  var v=_svPicked('nm-sv-select');if(!v)return;
   if(!confirm('\u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05ea \u05d4\u05ea\u05e6\u05d5\u05d2\u05d4 "'+v.name+'"?'))return;
   _svDelete(v.id);_svRenderSelect('nm-sv-select','nm','');toast('\u05e0\u05de\u05d7\u05e7\u05d4');
 }
@@ -16034,9 +16047,7 @@ function svTskApply(viewId){
   toast('\u05d4\u05d5\u05d7\u05dc\u05d4: '+v.name);
 }
 function svTskDelete(){
-  var sel=g('tsk-sv-select');if(!sel||!sel.value)return;
-  var v=(DB.saved_views||[]).find(function(x){return x.id===sel.value;});
-  if(!v)return;
+  var v=_svPicked('tsk-sv-select');if(!v)return;
   if(!confirm('\u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05ea \u05d4\u05ea\u05e6\u05d5\u05d2\u05d4 "'+v.name+'"?'))return;
   _svDelete(v.id);_svRenderSelect('tsk-sv-select','tasks','');toast('\u05e0\u05de\u05d7\u05e7\u05d4');
 }
@@ -16065,9 +16076,7 @@ function svEqiApply(viewId){
   toast('\u05d4\u05d5\u05d7\u05dc\u05d4: '+v.name);
 }
 function svEqiDelete(){
-  var sel=g('eqi-sv-select');if(!sel||!sel.value)return;
-  var v=(DB.saved_views||[]).find(function(x){return x.id===sel.value;});
-  if(!v)return;
+  var v=_svPicked('eqi-sv-select');if(!v)return;
   if(!confirm('\u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05ea \u05d4\u05ea\u05e6\u05d5\u05d2\u05d4 "'+v.name+'"?'))return;
   _svDelete(v.id);_svRenderSelect('eqi-sv-select','eqi','');toast('\u05e0\u05de\u05d7\u05e7\u05d4');
 }
@@ -16105,16 +16114,12 @@ function svPtwApply(viewId){
   toast('\u05d4\u05d5\u05d7\u05dc\u05d4: '+v.name);
 }
 function svPtwDelete(){
-  var sel=g('ptw-sv-select');if(!sel||!sel.value)return;
-  var v=(DB.saved_views||[]).find(function(x){return x.id===sel.value;});
-  if(!v)return;
+  var v=_svPicked('ptw-sv-select');if(!v)return;
   if(!confirm('\u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05ea \u05d4\u05ea\u05e6\u05d5\u05d2\u05d4 "'+v.name+'"?'))return;
   _svDelete(v.id);_svRenderSelect('ptw-sv-select','ptw','');toast('\u05e0\u05de\u05d7\u05e7\u05d4');
 }
 function svHzmDelete(){
-  var sel=g('hzm-sv-select');if(!sel||!sel.value)return;
-  var v=(DB.saved_views||[]).find(function(x){return x.id===sel.value;});
-  if(!v)return;
+  var v=_svPicked('hzm-sv-select');if(!v)return;
   if(!confirm('\u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05ea \u05d4\u05ea\u05e6\u05d5\u05d2\u05d4 "'+v.name+'"?'))return;
   _svDelete(v.id);_svRenderSelect('hzm-sv-select','hzm','');toast('\u05e0\u05de\u05d7\u05e7\u05d4');
 }
@@ -20568,7 +20573,7 @@ function rPtw(){
   tb.innerHTML=rows.map(function(p){
     var vid=esc(p.id);
     var vbtn='<button class="btn btn-sm" style="background:var(--c-blue-350,#4d9fff);color:var(--c-white,#fff);border:none;padding:3px 8px;border-radius:4px;cursor:pointer" data-vid="'+vid+'" onclick="rPtwView(this.dataset.vid);goPage(\x27ptw-view\x27)">&#128065;&#65039;</button>';
-    var dbtn='<button class="btn btn-d btn-sm" data-did="'+vid+'" onclick="delById(\x27ptw\x27,this.dataset.did)">&#128465;&#65039;</button>';
+    var dbtn='<button class="btn btn-d btn-sm" data-did="'+vid+'" onclick="askDel(\x27ptw\x27,this.dataset.did)">&#128465;&#65039;</button>';
     var areaTxt=(p.location_id&&typeof _locName==='function'?_locName(p.location_id):'')||p.area||'';
     // 05/11/2026: a work from the weekly link (text typed outside the app, so every field is escaped): its red
     // flags under the contractor, and "reject with a reason" while it waits for approval.
