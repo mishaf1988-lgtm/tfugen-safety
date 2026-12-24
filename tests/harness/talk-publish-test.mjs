@@ -23,7 +23,7 @@ const PREV = [
   { trainer: OWNER, trainer_qual: 'ממונה בטיחות', dur: 'שעה', kind: 'annual', ts: ago(2e6) },
 ];
 
-let madeState = null, owner = [], talks = [], prev = PREV, state = null, calls = [], sigStatus = 200, sigBytes = PNG(), patchRows = null;
+let madeState = null, owner = [], talks = [], prev = PREV, state = null, calls = [], sigStatus = 200, sigBytes = PNG(), patchRows = null, upStatus = 200, patchStatus = 200; // patchStatus 0 = no answer
 globalThis.fetch = async (url, opt = {}) => {
   const method = opt.method || 'GET';
   calls.push({ url, method, body: opt.body });
@@ -36,12 +36,14 @@ globalThis.fetch = async (url, opt = {}) => {
     return new Response(JSON.stringify([{ key: TALK_PUB_KEY }]), { status: 200 });
   }
   if (url.startsWith(SB + '/storage/v1/object/backups/owner-signature/sig.png')) return sigStatus === 200 ? new Response(sigBytes, { status: 200 }) : new Response('no', { status: sigStatus });
-  if (url.startsWith(SB + '/storage/v1/object/incidents-photos/')) return new Response('{"Key":"x"}', { status: 200 });
+  if (url.startsWith(SB + '/storage/v1/object/incidents-photos/')) return new Response('{"Key":"x"}', { status: upStatus });
   if (url.startsWith(SB + '/rest/v1/audit_log')) return new Response('', { status: 201 });
   if (url.startsWith(SB + '/rest/v1/toolbox_talks')) {
     if (method === 'PATCH') {
       const id = (/id=eq\.([^&]*)/.exec(u) || [])[1];
       const t = talks.find((x) => x.id === id && x.s === TALK_DRAFT && !x.trainer_signed_at);
+      if (patchStatus === 0) throw new Error('timeout');
+      if (patchStatus !== 200) return new Response('{}', { status: patchStatus });
       if (patchRows !== null) return new Response(JSON.stringify(patchRows), { status: 200 });
       if (!t) return new Response('[]', { status: 200 });
       Object.assign(t, JSON.parse(opt.body)); return new Response(JSON.stringify([t]), { status: 200 });
@@ -60,7 +62,7 @@ const call = async (body, key = 'k-123') => {
   return { status: r.status, json: await r.json() };
 };
 const GOOD = { op: 'talk_publish', agent: 'routine-wa-assistant', why: 'Michael asked to publish the refresher', id: 'vid-20261129-ab12' };
-const reset = (o = {}) => { owner = o.owner || [msg('m1', 'פרסם אתה', 60e3)]; talks = o.talks || [draft()]; prev = o.prev || PREV; state = null; madeState = o.made === undefined ? null : JSON.stringify(o.made); calls = []; sigStatus = 200; sigBytes = PNG(); patchRows = null; };
+const reset = (o = {}) => { owner = o.owner || [msg('m1', 'פרסם אתה', 60e3)]; talks = o.talks || [draft()]; prev = o.prev || PREV; state = null; madeState = o.made === undefined ? null : JSON.stringify(o.made); calls = []; sigStatus = 200; sigBytes = PNG(); patchRows = null; upStatus = 200; patchStatus = 200; };
 const wrote = () => calls.filter((c) => c.method === 'PATCH' && c.url.includes('toolbox_talks'));
 const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.includes('notifications_log') && (() => { const p = JSON.parse(c.body)[0].payload; return p.result === 'refused' && p.via === 'talk_publish' && (!why || p.why === why); })());
 
@@ -211,6 +213,47 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   reset(); patchRows = [];
   r = await call(GOOD);
   check('published or signed between the read and the write: error, the answer says so', !r.json.ok && /changed meanwhile/.test(r.json.error), r.json);
+
+  console.log('\n8b. a failure before anything was written gives his message back, once (24/12/2026)');
+  for (const [name, brk] of [['no signature image', () => { sigStatus = 500; }], ['a signature that is not a PNG', () => { sigBytes = new Uint8Array([1, 2, 3]); }], ['an upload that failed', () => { upStatus = 500; }],
+    ['a write the database refused', () => { patchStatus = 400; }]]) {
+    reset(); brk();
+    const f1 = await call(GOOD);
+    sigStatus = 200; sigBytes = PNG(); upStatus = 200; patchStatus = 200; patchRows = null; calls = [];
+    const f2 = await call(GOOD);
+    talks = [draft()]; calls = [];
+    const f3 = await call(GOOD);
+    check(name + ': the same message works on the next try, and only once', !f1.json.ok && f1.json.released === true && f2.json.ok === true && !f3.json.ok && f3.json.why === 'used' && !wrote().length, { f1: f1.json, f2: f2.json, f3: f3.json });
+  }
+  for (const [name, brk] of [['no answer to the write', () => { patchStatus = 0; }], ['a server error on the write', () => { patchStatus = 503; }], ['a timeout on the way (408)', () => { patchStatus = 408; }]]) {
+    reset(); brk();
+    const f1 = await call(GOOD);
+    patchStatus = 200; calls = [];
+    const f2 = await call(GOOD);
+    check(name + ': it may have been published, so the message stays used', !f1.json.ok && f1.json.released === false && /may have been published/.test(f1.json.error) && !f2.json.ok && f2.json.why === 'used' && !wrote().length, { f1: f1.json, f2: f2.json });
+  }
+  reset(); patchRows = [];
+  const c1 = await call(GOOD);
+  patchRows = null; calls = [];
+  const c2 = await call(GOOD);
+  check('a row that changed meanwhile: the message stays used', !c1.json.ok && c1.json.released === false && /changed meanwhile/.test(c1.json.error) && c2.json.why === 'used' && !wrote().length, { c1: c1.json, c2: c2.json });
+  for (const [name, ed] of [['its content', { subjects: 'edited by a manager' }], ['only its ts', { ts: '2026-12-24T10:00:00.000Z' }]]) {
+    reset(); upStatus = 500;
+    const e1 = await call(GOOD);
+    upStatus = 200; Object.assign(talks[0], ed); calls = [];
+    const e2 = await call(GOOD);
+    check('a draft edited after the failure (' + name + '): not signed on the old request', e1.json.released === true && !e2.json.ok && e2.json.why === 'used' && !wrote().length, { e1: e1.json, e2: e2.json });
+  }
+  reset(); upStatus = 500;
+  await call(GOOD);
+  upStatus = 200; talks = [draft({ id: 'vid-other', title: '\u05e8\u05e2\u05e0\u05d5\u05df \u05e9\u05e0\u05ea\u05d9 \u05dc\u05d7\u05e9\u05de\u05dc' })]; calls = [];
+  r = await call({ ...GOOD, id: 'vid-other' });
+  check('a message given back is good for the same training only, not for another draft', !r.json.ok && r.json.why === 'used' && !wrote().length, r.json);
+  reset(); upStatus = 500;
+  for (let i = 0; i < TALK_PUB_MAX; i++) await call(GOOD);
+  calls = [];
+  r = await call(GOOD);
+  check('failed tries still count in the limit of ' + TALK_PUB_MAX + ' in 30 minutes', !r.json.ok && r.json.why === 'limit' && !wrote().length, r.json);
 
   console.log('\n10. the paths the security review and the refutation proved (29/11/2026), each refused');
   const GH = 'רענון שנתי לעבודה בגובה';
