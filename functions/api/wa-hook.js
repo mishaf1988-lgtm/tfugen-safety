@@ -601,14 +601,17 @@ export function fastRoute(m, about, prev) {
   const wcid = worksCondRefOf(about, prev);
   if (wcid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'works_cond', id: wcid, yes }; }
   // 26/10/2026: an answer to "close tour finding <n>?" (routine-db tour_close_ask); only a yes / no, else the assistant
+  // security review 24/12/2026: a tap whose message is not known (always in /chat) counts only when it is on the newest question
+  // (tapIsPrev), else a tap on an older one ran the newest; a typed yes right after it still counts (21/10/2026). Also the two below
+  const onPrev = !!about || m.choice === undefined || m.choice === null || tapIsPrev(m, prev);
   const tid = tourRefOf(about, prev);
-  if (tid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'tour_close', id: tid, yes }; }
+  if (tid && onPrev) { const yes = signAnswer(m); if (yes !== null) return { kind: 'tour_close', id: tid, yes }; }
   // 26/10/2026: an answer to "send the invite?" (routine-db cal_invite_ask); same rule
   const cid = calInviteRefOf(about, prev);
-  if (cid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_invite', id: cid, yes }; }
+  if (cid && onPrev) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_invite', id: cid, yes }; }
   // 26/10/2026 retro: an answer to "move it?" (routine-db cal_move_ask); same rule
   const mid = calMoveRefOf(about, prev);
-  if (mid) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_move', id: mid, yes }; }
+  if (mid && onPrev) { const yes = signAnswer(m); if (yes !== null) return { kind: 'cal_move', id: mid, yes }; }
   // 14/12/2026 ("open items suggested from the sources"): an answer to the numbered message (routine-db open_sug_ask),
   // "1 3" / "all" / "none", a reply to it or right after it; a tap counts only on that very message (security review
   // 14/12/2026: a "no" tapped on an older question must not drop the batch). Never a forwarded message, a caption of a

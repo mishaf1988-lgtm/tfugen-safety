@@ -461,6 +461,16 @@ await (async () => {
   check('fastFire: only with the token and the switch ASSISTANT_FAST_ON, only the main account', fastFire({}, old) === null && fastFire({ ASSISTANT_FAST_FIRE_TOKEN: 'k' }, old) === null && fastFire(on, { which: 'new' }) === null
     && fastFire(on, old).url === fireUrlOf(ASSISTANT_FAST_TRIGGER) && fastFire(on, old).which === 'fast');
 }
+console.log('\n8z. /chat: a tap on an older question does not run the newest one (security review 24/12/2026)');
+[['tourclose', 'tour_close'], ['calinvite', 'cal_invite'], ['calmove', 'cal_move']].forEach(([ref, kind]) => {
+  const Q = '\u05dc\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05dc\u05d9\u05e7\u05d5\u05d9 \u05d4\u05e1\u05d9\u05d5\u05e8 12: \u05e0\u05e7\u05d5\u05d3\u05d5\u05ea \u05e6\u05d1\u05d9\u05d8\u05d4 \u05d1\u05de\u05e1\u05d5\u05e2?';
+  const prev = { ref: ref + ':newnew11', text: Q }, YES = '1. \u05d1\u05e6\u05e2';
+  const is = (msg, about) => { const r = fastRoute(msg, about || null, prev); return !!r && r.kind === kind && r.id === 'newnew11' && r.yes === true; };
+  const old = is({ text: YES, choice: 1, tapped: Q.replace('12', '11') }), none = is({ text: YES, choice: 1 });
+  check(kind + ': a tap on an older question, or one whose message is not known, does nothing', !old && !none, { old, none });
+  const now = is({ text: YES, choice: 1, tapped: Q }), typed = is({ text: '\u05d1\u05e6\u05e2', choice: null }), wa = is({ text: YES, choice: 1 }, 'assistant | q | ref ' + ref + ':newnew11 | 2026-12-24');
+  check(kind + ': a tap on the newest question, a typed yes after it, and a WhatsApp tap with its message still count', now && typed && wa, { now, typed, wa });
+});
 console.log('\n9. one approval, one write; a tap on an older tour question closes nothing (24/12/2026)');
 await (async () => {
   const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv' }, AT = new Date().toISOString();
