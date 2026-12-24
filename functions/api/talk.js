@@ -1962,8 +1962,11 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names, opts) {
   const base = f0801Base(talk, day, names);
   let bytes = hb, name = base + '.html', type = 'text/html';
   try {
-    await putFile(od.token, F0801_SRC, base + '.html', hb, 'text/html; charset=utf-8');
-    const seg = (F0801_SRC + '/' + base + '.html').split('/').map(encodeURIComponent).join('/');
+    // 24/12/2026: its own temporary name for every job. Two signatures at the same moment wrote one source, and one job got
+    // the PDF of the other's signers. The filed form and the attachment keep the clean name.
+    const tmp = base + ' - ' + crypto.randomUUID().substring(0, 8) + '.html';
+    await putFile(od.token, F0801_SRC, tmp, hb, 'text/html; charset=utf-8');
+    const seg = (F0801_SRC + '/' + tmp).split('/').map(encodeURIComponent).join('/');
     const pdf = await graphPdf(od.token, seg, PDF_MS_0801);
     if (pdf) { bytes = pdf; name = base + '.pdf'; type = 'application/pdf'; out.pdf = true; }
   } catch (e) { /* the HTML is filed instead */ }
