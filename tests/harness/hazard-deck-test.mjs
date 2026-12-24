@@ -316,8 +316,7 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
       if (u.startsWith(SB + '/rest/v1/near_miss')) return json(o.nm || []);
       if (u.startsWith(SB + '/rest/v1/server_state')) { if (mth === 'POST') { JSON.parse(init.body).forEach((r) => { w.state[r.key] = r.value; }); return new Response(null, { status: 201 }); } return json(Object.keys(w.state).map((k) => ({ key: k, value: w.state[k] }))); }
       if (u.startsWith(SB + '/rest/v1/oauth_tokens')) return json([{ user_email: 'sviva@tapugan.co.il', refresh_token: 'rt', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite' }]);
-      if (u.startsWith('https://graph.microsoft.com/') && mth === 'GET') { if (o.missing) return json({}, 404); return json({ cTag: w.cTag, lastModifiedDateTime: '2026-09-22T06:23:00Z', webUrl: 'https://od/deck', '@microsoft.graph.downloadUrl': 'https://dl/deck' }); }
-      if (u === 'https://dl/deck') return new Response(w.file, { status: 200 });
+      if (u.startsWith('https://graph.microsoft.com/') && mth === 'GET') { if (o.missing) return json({}, 404); if (/:\/content$/.test(u)) return /^Bearer \S+/.test((init.headers || {}).Authorization || '') ? new Response(w.file, { status: 200 }) : json({}, 401); return json({ cTag: w.cTag, lastModifiedDateTime: '2026-09-22T06:23:00Z', webUrl: 'https://od/deck' }); }
       if (u.startsWith('https://graph.microsoft.com/') && mth === 'PUT') {
         if (o.conflict && !/%D7%90%D7%A8%D7%9B%D7%99%D7%95%D7%9F/.test(u)) return json({ error: { code: 'resourceModified', message: 'The resource has changed since the caller last read it' } }, 409);
         if (o.locked && !/%D7%90%D7%A8%D7%9B%D7%99%D7%95%D7%9F/.test(u)) return json({ error: { code: 'resourceLocked' } }, 423);

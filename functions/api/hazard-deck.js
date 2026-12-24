@@ -12,7 +12,7 @@
 // {op:'setDate', date}, {force:true} (admin/manager session).
 import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, secretOk } from '../_shared.js';
 import { odConfigured, accessToken, stateGet, stateSet, runLeased } from '../_onedrive.js';
-import { G, seg, graphPut, stampName, buildRegister, readAll, TASKS_Q, ilYear, folderFor, yearItem, FILE_MS, deptOf, DEPTS, MAINT } from './hazard-file.js';
+import { G, seg, graphPut, stampName, buildRegister, readAll, TASKS_Q, ilYear, folderFor, yearItem, odContent, FILE_MS, deptOf, DEPTS, MAINT } from './hazard-file.js';
 import { meetingHazards, meetingAccidents, meetingMinor } from '../_meeting.js';
 import { deckContent, patchDeck } from '../_deckpatch.js';
 
@@ -102,7 +102,8 @@ export async function runDeck(env, force, s3Now, opt) {
   const now = new Date().toISOString();
   try {
     const { token } = await accessToken(env);
-    const { mr } = await yearItem(token, DECK.name, DECK.type, ilYear((opt && opt.now) || Date.now()), 'id,cTag,lastModifiedDateTime,webUrl,@microsoft.graph.downloadUrl');
+    const year = ilYear((opt && opt.now) || Date.now());
+    const { mr } = await yearItem(token, DECK.name, DECK.type, year, 'id,cTag,lastModifiedDateTime,webUrl');
     if (mr.status === 404) throw Object.assign(new Error('the deck is not in the folder: ' + FOLDER + '/' + DECK.name), { status: 404 });
     if (!mr.ok) throw Object.assign(new Error('onedrive ' + mr.status), { status: mr.status });
     const meta = await mr.json();
@@ -110,7 +111,7 @@ export async function runDeck(env, force, s3Now, opt) {
     // A chart error (deck_err_kind 'chart') is a state of the deck itself and stays until a run writes the deck again (retro 20/10/2026).
     const clearRunErr = () => (val('deck_err_kind') === 'run' ? stateSet(env, { deck_err: '', deck_err_kind: '' }).catch(() => {}) : null);
     if (!force && val('deck_sig') === sig && val('deck_ctag') === meta.cTag) { await clearRunErr(); return { ok: true, pushed: false, reason: 'unchanged', date, shows: deckShows(m) }; }
-    const dl = await fetch(meta['@microsoft.graph.downloadUrl'], { signal: AbortSignal.timeout(FILE_MS) });   // 14.5
+    const dl = await odContent(token, folderFor(year), DECK.name);   // 14.5
     if (!dl.ok) throw new Error('download failed (' + dl.status + ')');
     const orig = new Uint8Array(await dl.arrayBuffer());
     const { bytes, report, changed } = await patchDeck(orig, deckContent(m, rows, date, { actionOnly, s3Month, s3Now, nearMiss, repMonth, committee, addSlide: val('deck_s5') !== '1' }));
@@ -177,10 +178,11 @@ export function deckGapText(date, gaps, fixed) {
 export async function checkDeck(env, opt) {
   const { val, date, m, rows, nearMiss, committee, s3Month, repMonth, actionOnly } = await deckInputs(env, null);
   const { token } = await accessToken(env);
-  const { mr } = await yearItem(token, DECK.name, DECK.type, ilYear((opt && opt.now) || Date.now()), 'id,cTag,@microsoft.graph.downloadUrl');
+  const year = ilYear((opt && opt.now) || Date.now());
+  const { mr } = await yearItem(token, DECK.name, DECK.type, year, 'id,cTag');
   if (!mr.ok) return { ok: false, date, gaps: ['\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05e7\u05d5\u05d1\u05e5 \u05d4\u05de\u05e6\u05d2\u05ea: ' + mr.status], report: [] };
   const meta = await mr.json();
-  const dl = await fetch(meta['@microsoft.graph.downloadUrl'], { signal: AbortSignal.timeout(FILE_MS) });
+  const dl = await odContent(token, folderFor(year), DECK.name);
   if (!dl.ok) return { ok: false, date, gaps: ['\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05e7\u05d5\u05d1\u05e5 \u05d4\u05de\u05e6\u05d2\u05ea: ' + dl.status], report: [] };
   const orig = new Uint8Array(await dl.arrayBuffer());
   const { report, changed } = await patchDeck(orig, deckContent(m, rows, date, { actionOnly, s3Month, s3Now: null, nearMiss, repMonth, committee, addSlide: val('deck_s5') !== '1' }));

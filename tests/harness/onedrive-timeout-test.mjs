@@ -106,9 +106,12 @@ console.log('\n6. hazard-file.js and hazard-deck.js: every outbound call has a t
   for (const f of ['api/hazard-file.js', 'api/hazard-deck.js']) {
     const calls = callsOf(src(f)).filter((c) => !/new URL\('\/api\//.test(c));
     const bare = calls.filter((c) => !/signal: (tmo\((SB_MS|GRAPH_MS|FILE_MS)\)|AbortSignal\.timeout\(FILE_MS\))/.test(c));
-    check(f + ': ' + calls.length + ' calls, every one with a signal', calls.length >= 1 && bare.length === 0, bare.map((c) => c.substring(0, 120)));
+    check(f + ': ' + calls.length + ' calls, every one with a signal', (calls.length >= 1 || /odContent\(token/.test(src(f))) && bare.length === 0, bare.map((c) => c.substring(0, 120)));
   }
   const hf = src('api/hazard-file.js');
+  // 24/12/2026: Microsoft stops the pre-authenticated download addresses in April 2027; a file is read with /content and the token.
+  check('no download through @microsoft.graph.downloadUrl (stops in April 2027), /content with the token instead',
+    ['api/hazard-file.js', 'api/hazard-deck.js'].every((f) => !/\['@microsoft\.graph\.downloadUrl'\]|select=[^'\n]*downloadUrl/.test(src(f))) && /export const odContent = [^\n]*:\/content'[^\n]*Bearer [^\n]*signal: /.test(hf));
   check('the limits: database 10s, Graph 20s, a file up or down 60s', /export const SB_MS = 10000, GRAPH_MS = 20000, FILE_MS = 60000;/.test(hf));
   // Broken on purpose (16/10/2026): with the signal taken off graphPut's PUT the hazard-file check fails.
   const raw = src('api/trustee-gate.js').split('\n').map((l, n) => [n + 1, l]).filter(([, l]) => /[\u0590-\u05ff]/.test(l) && !/^\s*(\/\/|\*)/.test(l));

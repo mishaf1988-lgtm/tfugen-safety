@@ -66,6 +66,10 @@ export const FOLDER_BASE = '\u05e9\u05d5\u05dc\u05d7\u05df \u05d4\u05e2\u05d1\u0
 export const FIRST_YEAR = 2026;
 export const ilYear = (d) => +new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).substring(0, 4);
 export const folderFor = (y) => FOLDER_BASE + '/' + y;
+// 24/12/2026: Microsoft stops the pre-authenticated download addresses (@microsoft.graph.downloadUrl) in April 2027, so a
+// file is read with /content and the token, as everywhere else on this server. Until then Graph answers with a redirect,
+// which counts as one more outbound call (spend 2).
+export const odContent = (token, folder, name) => fetch(G + seg(folder) + '/' + encodeURIComponent(name) + ':/content', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(FILE_MS) });
 // The first year's folder. Runs use folderFor(ilYear()), so the year is
 // read when they run, not when the module was loaded.
 export const FOLDER = folderFor(FIRST_YEAR);
@@ -77,9 +81,9 @@ export async function yearItem(token, name, type, year, select) {
   const get = (y, sel) => fetch(G + seg(folderFor(y)) + '/' + encodeURIComponent(name) + '?select=' + sel, { headers: auth, signal: tmo(GRAPH_MS) });
   let mr = await get(year, select);
   if (mr.status !== 404 || year <= FIRST_YEAR) return { mr, rolled: false };
-  const pr = await get(year - 1, 'id,@microsoft.graph.downloadUrl');
+  const pr = await get(year - 1, 'id');
   if (!pr.ok) return { mr, rolled: false };
-  const dl = await fetch((await pr.json())['@microsoft.graph.downloadUrl'], { signal: tmo(FILE_MS) });
+  const dl = await odContent(token, folderFor(year - 1), name);
   if (!dl.ok) throw new Error('download failed (' + dl.status + ')');
   await graphPut(token, folderFor(year), name, new Uint8Array(await dl.arrayBuffer()), type);
   mr = await get(year, select);
@@ -682,15 +686,15 @@ export async function runFile(env, which, force, opt) {
   try {
     B.spend(4 + 4);
     const { token } = await accessToken(env);
-    const { mr } = await yearItem(token, f.name, f.type, year, 'id,cTag,lastModifiedDateTime,size,webUrl,@microsoft.graph.downloadUrl');
+    const { mr } = await yearItem(token, f.name, f.type, year, 'id,cTag,lastModifiedDateTime,size,webUrl');
     if (mr.status === 404) throw Object.assign(new Error('the file is not in the folder: ' + FOLDER + '/' + f.name), { status: 404 });
     if (!mr.ok) throw Object.assign(new Error('onedrive ' + mr.status), { status: mr.status });
     const meta = await mr.json();
     const ours = val('ctag');
     // Nothing new on either side: one metadata read, nothing downloaded.
     if (!force && !logq.rows.length && ours && ours === meta.cTag && val('sig') === sig) return { ok: true, file: which, pushed: false, reason: 'unchanged', rows: reg.rows.length };
-    B.spend(1);
-    const dl = await fetch(meta['@microsoft.graph.downloadUrl'], { signal: tmo(FILE_MS) });
+    B.spend(2);
+    const dl = await odContent(token, folderFor(year), f.name);
     if (!dl.ok) throw new Error('download failed (' + dl.status + ')');
     const orig = new Uint8Array(await dl.arrayBuffer());
     // Did a person save it since our last write? The cTag alone is not enough:
@@ -810,9 +814,9 @@ export async function runArchive(env, now) {
     const f = FILES.xlsm, name = stampMonth(f.name, prevMonth), py = +prevMonth.substring(0, 4);
     const ex = await fetch(G + seg(MONTHLY(py)) + '/' + encodeURIComponent(name) + '?select=id', { headers: auth, signal: tmo(GRAPH_MS) });
     if (ex.status === 404) {
-      const mr = await fetch(G + seg(folderFor(py)) + '/' + encodeURIComponent(f.name) + '?select=id,@microsoft.graph.downloadUrl', { headers: auth, signal: tmo(GRAPH_MS) });
+      const mr = await fetch(G + seg(folderFor(py)) + '/' + encodeURIComponent(f.name) + '?select=id', { headers: auth, signal: tmo(GRAPH_MS) });
       if (!mr.ok) throw new Error('onedrive ' + mr.status);
-      const dl = await fetch((await mr.json())['@microsoft.graph.downloadUrl'], { signal: tmo(FILE_MS) });
+      const dl = await odContent(token, folderFor(py), f.name);
       if (!dl.ok) throw new Error('download failed (' + dl.status + ')');
       await graphPut(token, MONTHLY(py), name, new Uint8Array(await dl.arrayBuffer()), f.type);
       out.snap = name;
