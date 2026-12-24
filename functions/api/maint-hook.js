@@ -14,6 +14,9 @@
 // so the open backlog is not poured into the ticket app), maint_sent = {"<hazard id>": {at, ticket}} (written by the
 // push only) and maint_closed = {"<hazard id>": at} (written by the way back only, under its own lease, so a long push
 // never turns a closing away; security review 19/11/2026).
+// 24/12/2026: maint_err also keeps when each refused hazard was last tried ({n, at, msg, told, tried: {id: at}}), so ten
+// refused ones do not hold up the rest. maint_tell = {"<hazard id>": {text, at, n}}: closings Michael was not told about
+// yet. It is written under the lease of the way back, together with maint_closed, and the push tries it again.
 import { jsonResp, secretOk, sbFrom, tmo, SB_TIMEOUT_MS as SB_MS } from '../_shared.js';
 import { stateGet, stateSet, runLeased } from '../_onedrive.js';
 import { respKey } from './hazard-report.js';
@@ -24,6 +27,7 @@ export const MAINT_KEYS = ['\u05d0\u05d7\u05d6\u05e7\u05d4', '\u05d7\u05e9\u05de
 const S_OPEN = '\u05e4\u05ea\u05d5\u05d7';
 const ID_RE = /^th-[0-9a-z]{1,24}$/;
 const MAX_PER_RUN = 10, MAX_SENT = 600, MAX_BODY = 20000, PUSH_MS = 10000;
+const MAX_TELL = 50, TELL_PER_RUN = 2, TELL_GAP_MS = 5 * 60000, TELL_GAP_MAX_MS = 6 * 3600000;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}/, FROM_RE = /^\d{4}-\d{2}-\d{2}$/;
 // The way back acts only on a closing; any other status of a ticket (assigned, in work) is acknowledged and left.
 const CLOSED_RE = /^(closed?|done|resolved|completed|\u05e1\u05d2\u05d5\u05e8\u05d4?|\u05e0\u05e1\u05d2\u05e8\u05d4?|\u05d8\u05d5\u05e4\u05dc\u05d4?|\u05d1\u05d5\u05e6\u05e2\u05d4?)$/i;
@@ -71,8 +75,42 @@ function trimMap(m) {
   return m;
 }
 const sbH = (env) => ({ apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' });
+// true only when the message went out (or is kept for the morning update, or was just sent). Never throws.
 async function tellOwner(env, sb, text) {
-  try { const to = await ownerWa(env, sb); if (to) await sendToOwner(env, to, text, { kind: 'agent', windowOpen: await ownerWindowOpen(env, sb) }); } catch (e) {}
+  try {
+    const to = await ownerWa(env, sb);
+    if (!to) return false;
+    const r = await sendToOwner(env, to, text, { kind: 'agent', windowOpen: await ownerWindowOpen(env, sb) });
+    return !!(r && r.ok);
+  } catch (e) { return false; }
+}
+// The hazards waiting for a ticket in the order to try them: never tried first, then the one tried longest ago. Pure.
+export function pushOrder(rows, tried) {
+  const at = (x) => String((tried && tried[x.id]) || '');
+  return rows.slice().sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0));
+}
+// The waiting messages whose next try is due (5 minutes, doubled each time, up to 6 hours), the longest waiting first. Pure.
+export function tellDue(tell, nowMs) {
+  return Object.keys(tell).filter((k) => tell[k] && tell[k].text && nowMs - (Date.parse(tell[k].at) || 0) >= Math.min(TELL_GAP_MAX_MS, TELL_GAP_MS * Math.pow(2, Math.min(+tell[k].n || 0, 10))))
+    .sort((a, b) => String(tell[a].at).localeCompare(String(tell[b].at)));
+}
+// Send these waiting messages; one leaves the list only when it was sent. Call only under the maint_close lease.
+async function sendTells(env, sb, tell, ids, now) {
+  for (const id of ids) {
+    if (await tellOwner(env, sb, tell[id].text)) delete tell[id];
+    else tell[id] = { text: tell[id].text, at: now.toISOString(), n: (+tell[id].n || 0) + 1 };
+  }
+  // a lost write here = one more message later, never a missing one
+  await stateSet(env, { maint_tell: JSON.stringify(tell) }).catch(() => {});
+}
+// Closings Michael was not told about: try again. The lease is taken only when something is due, so a closing is not turned away.
+export async function retryTells(env, now) {
+  const read = async () => parseMap(((await stateGet(env, ['maint_tell'], true)).maint_tell || {}).value);
+  if (!tellDue(await read(), now.getTime()).length) return;
+  await runLeased(env, 'maint_close', 30000, async () => {
+    const tell = await read(), ids = tellDue(tell, now.getTime()).slice(0, TELL_PER_RUN);
+    if (ids.length) await sendTells(env, sbFrom(env), tell, ids, now);
+  });
 }
 
 // Open a ticket for every hazard that is due one. Returns counts only.
@@ -85,30 +123,35 @@ export async function pushNew(env, now) {
   const sent = parseMap(st.maint_sent && st.maint_sent.value);
   const r = await fetch(sb + '/rest/v1/tour_hazards?select=id,n,d,dept,loc,descr,sev,resp,resp2,action,due,s,photo_url&s=eq.' + encodeURIComponent(S_OPEN) + '&d=gte.' + from + '&order=n.asc&limit=500', { headers: sbH(env), signal: tmo(SB_MS) });
   if (!r.ok) return { ok: false, error: 'read ' + r.status };
-  const due = (await r.json()).filter((x) => !sent[x.id] && ticketOf(x, from)).slice(0, MAX_PER_RUN);
+  const prev = parseMap(st.maint_err && st.maint_err.value), was = prev.tried && typeof prev.tried === 'object' ? prev.tried : {}, tried = {};
+  const queue = (await r.json()).filter((x) => !sent[x.id] && ticketOf(x, from));
+  queue.forEach((x) => { if (was[x.id]) tried[x.id] = was[x.id]; }); // one that was closed or sent is forgotten
+  const due = pushOrder(queue, tried).slice(0, MAX_PER_RUN), stamp = (now || new Date()).toISOString();
   let opened = 0, failed = 0, last = '';
   for (const row of due) {
     const t = ticketOf(row, from), ph = photoOf(row, sb);
     if (ph) t.photo_url = ph;
+    tried[row.id] = stamp;
     try {
       const w = await fetch(MAINT_URL, { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json', 'X-Api-Key': env.MAINT_API_KEY }, body: JSON.stringify(t), signal: tmo(PUSH_MS) });
       if (!w.ok) { failed++; last = 'HTTP ' + w.status; continue; }
       let j = null; try { j = JSON.parse((await w.text()).slice(0, 2000)); } catch (e) { j = null; }
       const ticket = j && typeof j === 'object' ? clean(j.id != null ? j.id : j.req_id != null ? j.req_id : j.number != null ? j.number : '', 40) : '';
-      sent[row.id] = { at: (now || new Date()).toISOString(), ticket: ticket || null };
+      sent[row.id] = { at: stamp, ticket: ticket || null };
+      delete tried[row.id];
       opened++;
     } catch (e) { failed++; last = clean((e && e.message) || e, 80); }
   }
-  const prev = parseMap(st.maint_err && st.maint_err.value), set = {};
+  const set = {}, left = Object.keys(tried).length ? { tried } : {};
   if (opened) set.maint_sent = JSON.stringify(trimMap(sent));
   if (failed) {
     const n = (+prev.n || 0) + 1;
-    set.maint_err = JSON.stringify({ n, at: (now || new Date()).toISOString(), msg: last });
-    // the third failed run in a row, once: Michael hears that tickets are not opening
-    if (n === 3) await tellOwner(env, sb, '\u05d4\u05d7\u05d9\u05d1\u05d5\u05e8 \u05dc\u05de\u05d5\u05e7\u05d3 \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 \u05dc\u05d0 \u05e2\u05d5\u05d1\u05d3: \u05e9\u05dc\u05d5\u05e9 \u05e4\u05e2\u05de\u05d9\u05dd \u05d1\u05e8\u05e6\u05e3 \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7\u05d4 \u05e7\u05e8\u05d9\u05d0\u05d4 \u05dc\u05dc\u05d9\u05e7\u05d5\u05d9 (' + last + '). \u05d4\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9\u05dd \u05e9\u05de\u05d5\u05e8\u05d9\u05dd \u05d0\u05e6\u05dc\u05e0\u05d5 \u05d5\u05d9\u05d9\u05e9\u05dc\u05d7\u05d5 \u05db\u05e9\u05d4\u05de\u05d5\u05e7\u05d3 \u05d9\u05d7\u05d6\u05d5\u05e8.');
-  } else if (prev.n) set.maint_err = JSON.stringify({ n: 0 });
+    // from the third failed run in a row, once: Michael hears that tickets are not opening (not sent = the next run tries again)
+    const told = !!prev.told || (n >= 3 && await tellOwner(env, sb, '\u05d4\u05d7\u05d9\u05d1\u05d5\u05e8 \u05dc\u05de\u05d5\u05e7\u05d3 \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 \u05dc\u05d0 \u05e2\u05d5\u05d1\u05d3: \u05e9\u05dc\u05d5\u05e9 \u05e4\u05e2\u05de\u05d9\u05dd \u05d1\u05e8\u05e6\u05e3 \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7\u05d4 \u05e7\u05e8\u05d9\u05d0\u05d4 \u05dc\u05dc\u05d9\u05e7\u05d5\u05d9 (' + last + '). \u05d4\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9\u05dd \u05e9\u05de\u05d5\u05e8\u05d9\u05dd \u05d0\u05e6\u05dc\u05e0\u05d5 \u05d5\u05d9\u05d9\u05e9\u05dc\u05d7\u05d5 \u05db\u05e9\u05d4\u05de\u05d5\u05e7\u05d3 \u05d9\u05d7\u05d6\u05d5\u05e8.'));
+    set.maint_err = JSON.stringify({ n, at: stamp, msg: last, told, ...left });
+  } else if (prev.n || Object.keys(was).length) set.maint_err = JSON.stringify({ n: 0, ...left });
   if (Object.keys(set).length) await stateSet(env, set);
-  return { ok: !failed, opened, failed, waiting: Math.max(0, due.length - opened - failed) };
+  return { ok: !failed, opened, failed, waiting: queue.length - opened - failed };
 }
 
 // A ticket was closed in the maintenance app. The hazard stays open: a note on the row and a message to Michael.
@@ -117,8 +160,8 @@ export async function closedThere(env, b, now) {
   if (!ID_RE.test(id)) return { status: 400, body: { ok: false, error: 'bad ext_id' } };
   const sb = sbFrom(env);
   if (!isClosing(b.status)) return { status: 200, body: { ok: true } };
-  const st = await stateGet(env, ['maint_sent', 'maint_closed'], true);
-  const sent = parseMap(st.maint_sent && st.maint_sent.value), closed = parseMap(st.maint_closed && st.maint_closed.value);
+  const st = await stateGet(env, ['maint_sent', 'maint_closed', 'maint_tell'], true);
+  const sent = parseMap(st.maint_sent && st.maint_sent.value), closed = parseMap(st.maint_closed && st.maint_closed.value), tell = parseMap(st.maint_tell && st.maint_tell.value);
   // only a ticket we opened; an unknown id is answered the same as a known one that is done, so ids cannot be probed
   if (!sent[id] || closed[id]) return { status: 200, body: { ok: true } };
   const r = await fetch(sb + '/rest/v1/tour_hazards?select=id,n,loc,dept,s,notes&id=eq.' + encodeURIComponent(id), { headers: sbH(env), signal: tmo(SB_MS) });
@@ -126,18 +169,24 @@ export async function closedThere(env, b, now) {
   const row = (await r.json())[0];
   const action = clean(b.action_taken, 300), by = clean(b.handled_by, 60), day = dmy(ilDay(now || new Date()));
   const mark = '\u05de\u05d5\u05e7\u05d3 \u05d0\u05d7\u05d6\u05e7\u05d4 ';
-  // a note of ours already on the row = an earlier try wrote it and only the mark was lost: no second note or message
-  if (row && row.s === S_OPEN && String(row.notes || '').indexOf(mark) < 0) {
+  const open = !!row && row.s === S_OPEN;
+  // a note of ours already on the row = an earlier try wrote it and the mark was lost: no second note. The message goes
+  // only after the mark, so it was not sent either and goes now.
+  if (open && String(row.notes || '').indexOf(mark) < 0) {
     const line = mark + day + ': \u05d4\u05e7\u05e8\u05d9\u05d0\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4' + (action ? '. \u05d1\u05d5\u05e6\u05e2: ' + action : '') + (by ? ' (' + by + ')' : '') + '. \u05de\u05de\u05ea\u05d9\u05df \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d1\u05e9\u05d8\u05d7';
     const notes = (String(row.notes || '').trim() ? String(row.notes).trim() + '\n' : '') + line;
     const w = await fetch(sb + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&s=eq.' + encodeURIComponent(S_OPEN), { method: 'PATCH', headers: { ...sbH(env), Prefer: 'return=minimal' }, body: JSON.stringify({ notes }), signal: tmo(SB_MS) });
     if (!w.ok) return { status: 503, body: { ok: false, error: 'try again' } };
-    await tellOwner(env, sb, '\u05de\u05d5\u05e7\u05d3 \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e1\u05d2\u05e8 \u05e7\u05e8\u05d9\u05d0\u05d4 \u05e2\u05dc \u05dc\u05d9\u05e7\u05d5\u05d9 ' + (row.n != null ? row.n : '') + ' (' + (clean(row.loc, 80) || clean(row.dept, 60)) + ').' + (action ? '\n\u05d1\u05d5\u05e6\u05e2: ' + action : '') + (by ? '\n\u05d8\u05d9\u05e4\u05dc: ' + by : '') + '\n\u05d4\u05dc\u05d9\u05e7\u05d5\u05d9 \u05e0\u05e9\u05d0\u05e8 \u05e4\u05ea\u05d5\u05d7 \u05d0\u05e6\u05dc\u05da \u05e2\u05d3 \u05e9\u05ea\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e9\u05d8\u05d7.');
   }
+  if (open) tell[id] = { text: '\u05de\u05d5\u05e7\u05d3 \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e1\u05d2\u05e8 \u05e7\u05e8\u05d9\u05d0\u05d4 \u05e2\u05dc \u05dc\u05d9\u05e7\u05d5\u05d9 ' + (row.n != null ? row.n : '') + ' (' + (clean(row.loc, 80) || clean(row.dept, 60)) + ').' + (action ? '\n\u05d1\u05d5\u05e6\u05e2: ' + action : '') + (by ? '\n\u05d8\u05d9\u05e4\u05dc: ' + by : '') + '\n\u05d4\u05dc\u05d9\u05e7\u05d5\u05d9 \u05e0\u05e9\u05d0\u05e8 \u05e4\u05ea\u05d5\u05d7 \u05d0\u05e6\u05dc\u05da \u05e2\u05d3 \u05e9\u05ea\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e9\u05d8\u05d7.', at: (now || new Date()).toISOString(), n: 0 };
   closed[id] = (now || new Date()).toISOString();
   const ks = Object.keys(closed);
   if (ks.length > MAX_SENT) ks.sort((a, c) => String(closed[a]).localeCompare(String(closed[c]))).slice(0, ks.length - MAX_SENT).forEach((k) => { delete closed[k]; });
-  await stateSet(env, { maint_closed: JSON.stringify(closed) });
+  const ts = Object.keys(tell);
+  if (ts.length > MAX_TELL) ts.filter((k) => k !== id).sort((a, c) => String(tell[a].at).localeCompare(String(tell[c].at))).slice(0, ts.length - MAX_TELL).forEach((k) => { delete tell[k]; });
+  // the mark and the waiting message in one write, then the message: a send that fails stays on the list (retryTells)
+  await stateSet(env, open ? { maint_closed: JSON.stringify(closed), maint_tell: JSON.stringify(tell) } : { maint_closed: JSON.stringify(closed) });
+  if (open) await sendTells(env, sb, tell, [id], now || new Date());
   return { status: 200, body: { ok: true } };
 }
 
@@ -152,8 +201,11 @@ export async function onRequest(context) {
   if (request.headers.get('x-notify-secret')) {
     const want = env.TRUSTEE_NOTIFY_SECRET;
     if (!want || !(await secretOk(request.headers.get('x-notify-secret'), want))) return jsonResp({ error: 'forbidden' }, 403, {});
-    try { return jsonResp((await runLeased(env, 'maint_push', 120000, () => pushNew(env, new Date()))) || { ok: true }, 200, {}); }
-    catch (e) { return jsonResp({ ok: false, error: 'push failed' }, 200, {}); }
+    let res;
+    try { res = (await runLeased(env, 'maint_push', 120000, () => pushNew(env, new Date()))) || { ok: true }; }
+    catch (e) { res = { ok: false, error: 'push failed' }; }
+    if (env.MAINT_HOOK_SECRET) await retryTells(env, new Date()).catch(() => {}); // still waiting: the next push tries again
+    return jsonResp(res, 200, {});
   }
   // 2. the maintenance app
   // off = closed like any stranger (403), so the address does not tell whether the link is set up

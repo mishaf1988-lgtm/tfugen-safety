@@ -52,7 +52,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   r = await closeVia('c');
   check('the agent task done: the gate opens', r.s === 'סגור' && r.upd === 1, r);
   // 01/12/2026 (security review of task_done): the same agent task closed by an agent (routine-db task_done marks notes) does not open the gate
-  await page.evaluate(() => { closeModal('m-inc'); const c = DB.inc.find((x) => x.id === 'c'); c.s = 'פתוח'; const t = DB.tasks.find((x) => x.id === 'tsk-ab12cd'); t.notes = 'x | [task_done] routine-wa-assistant 2026-12-01 הושלם: מיכאל'; });
+  await page.evaluate(() => { closeModal('m-inc'); const c = DB.inc.find((x) => x.id === 'c'); c.s = 'פתוח'; const t = DB.tasks.find((x) => x.id === 'tsk-ab12cd'); t.notes = 'x | [task_done] routine-wa-assistant 01/12/2026 הושלם: מיכאל'; });
   r = await closeVia('c');
   check('an agent task closed by an agent (task_done): still refused, asks for the task', r.s === 'פתוח' && r.upd === 0 && /משימה מתקנת/.test(r.alerts[0] || ''), r);
   await page.evaluate(() => { closeModal('m-inc'); const c = DB.inc.find((x) => x.id === 'c'); c.s = 'פתוח'; DB.tasks = DB.tasks.filter((t) => t.id !== 'tsk-ab12cd'); });

@@ -31,7 +31,7 @@ import { sendFailLine } from '../_sendfail.js';
 import { hebrewName, hebrewText, heName, heText, plainQuotes } from '../_ai.js';
 import { accessToken, putFile, sendMailTo, trashFile } from '../_onedrive.js';
 import { LOGO_JPG } from '../_logo.js';
-import { ownerWa, sendToOwner, ownerWindowOpen, keyboardText, waOneLine } from '../_wa.js';
+import { ownerWa, sendToOwner, ownerWindowOpen, keyboardText, waOneLine, TALK_SIGNED_REF } from '../_wa.js';
 import { stateCas } from '../_cas.js';
 import { indArriveQueue, indArrivalStep } from '../_indarrive.js';
 import { agentEntry, trimLog } from './routine-db.js';
@@ -1833,7 +1833,7 @@ async function talkSignedStep(env, talk, pick, reads, now) {
   if (!claim.written) return { id: q.id, wait: true, claim: false };
   if (!text) return { id: q.id, skip: 'told' };
   let sent = null;
-  try { const to = await ownerWa(env, SB); if (to) sent = await sendToOwner(env, to, text, { kind: 'done', ref: 'talksigned', windowOpen: await ownerWindowOpen(env, SB) }); } catch (e) { sent = null; }
+  try { const to = await ownerWa(env, SB); if (to) sent = await sendToOwner(env, to, text, { kind: 'done', ref: TALK_SIGNED_REF, windowOpen: await ownerWindowOpen(env, SB) }); } catch (e) { sent = null; }
   if (sent && sent.ok) return { id: q.id, told: true, n: reads.length };
   // not sent: given back up to three times; after that these names come with the next signer (toldAt stays the old one)
   const tries = (q.tries || 0) + 1;

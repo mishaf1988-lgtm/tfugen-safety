@@ -1003,12 +1003,14 @@
    "what": "רדאר רגולציה שבועי. **מודל: סונט 5.6 מ-22/12/2026**",
    "when": "א' 08:17",
    "when_full": "א' 08:17",
-   "doc": "הפרומפט בטריגר עצמו (לא בקובץ)",
+   "doc": "routine-radar.md",
    "key": "radar",
    "family": "למידה ומחקר",
-   "ops": [],
+   "ops": [
+    "learn"
+   ],
    "m365": false,
-   "reports": null
+   "reports": true
   },
   {
    "id": "trig_01BimkS5EroGgvLB1tZo6zQo",
