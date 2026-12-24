@@ -31,7 +31,7 @@
 // META_ACCESS_TOKEN (WhatsApp), RESEND_KEY (+ optional RESEND_FROM) for email.
 
 import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, sbFrom, SITE, SB_LIVE, secretOk } from '../_shared.js';
-import { odConfigured, tokenRow, hasMail, accessToken, sendMail, stateGet, stateSet, runLeased } from '../_onedrive.js';
+import { odConfigured, tokenRow, hasMail, accessToken, sendMail, stateGet, stateSet, runLeased, stateLock, stateUnlock } from '../_onedrive.js';
 import { sendToOwner, ownerWindowOpen, hazardAsk, noteLastOut, HAZARD_OPTIONS } from '../_wa.js';
 
 let SUPABASE_URL = SB_LIVE; // set from env in onRequest (sbFrom)
@@ -69,9 +69,10 @@ const spend = (B, n) => { if (B) B.spend(n); };
 const LEASE_COST = 10, LEASE_MS = 60000;
 // The worst one hazard costs: claim 1, day count 2, task name 1, WhatsApp 2,
 // photo link 1, Outlook 6 (token read, refresh 4, send), Resend 1, log 1,
-// failure log 1, fail map 1, row read 1. The cap notice instead of the row
-// costs less (state 2, notice 10, log 1).
-const HAZARD_MAX = 18;
+// failure log 1, fail map 1, row read 1. The cap notice instead of the row:
+// claim or row read 1, day count 2, state 2, lock 3, notice 9, log 1, task name 1,
+// failure log 1, fail map 2.
+const HAZARD_MAX = 22;
 // A row claimed this long ago with no log line and no failure noted: the run
 // that claimed it was cut before it sent (pg_net hangs up at 8s; waitUntil ends
 // at 30s). The sweep sends it again.
@@ -83,7 +84,7 @@ const anySent = (res) => !!res && (res.whatsapp === 'sent' || res.email === 'sen
 // of the day sends nothing. The rows are saved and reach the file as always;
 // only the phone stops ringing. Real use so far: at most 2 in a day. The
 // insert ceiling for anonymous sessions is in migrations/2026-09-30_anon_write_cap.sql.
-const DAILY_CAP = 15, CAP_KEY = 'notify_cap_day';
+const DAILY_CAP = 15, CAP_KEY = 'notify_cap_day', CAP_LOCK = 'notify_cap_lock';
 // 20/10/2026: WhatsApp goes out as the assistant's message (sendWhatsApp, _wa.js). The two
 // incident templates (SITE.waTemplates.dedicated, .fallback) are no longer sent from here.
 // The built-in catalogue, and the fallback. Once migrations/2026-09-19_trustee_tasks.sql
@@ -239,6 +240,10 @@ export async function onRequest(context) {
   // and the sweep's stale-claim pass sends it again.
   const work = async () => {
     const capped = await capGate(env, sb, prefs, src, row);
+    if (capped && capped.failed) {
+      try { const m = await failGet(env); await noteFail(sb, m, srcKey, src, row, await lineFor(sb, src, row), capped.failed, true); await sSet(env, { [FAIL_KEY]: JSON.stringify(m) }); } catch (e) { /* no log line says it was dealt with: the sweep's stale pass finds it */ }
+      return { skipped: 'daily cap (notice failed)', ...capped.failed };
+    }
     if (capped) return { skipped: capped };
     const task = await lineFor(sb, src, row);
     const res = await deliver(env, prefs, row, task, src);
@@ -286,10 +291,12 @@ async function failGet(env, B, strict) {
   try { const m = JSON.parse((st[FAIL_KEY] && st[FAIL_KEY].value) || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; }
 }
 // One more failed attempt on the map; the third gives up and says so in the log.
-async function noteFail(sb, m, srcKey, src, row, task, res) {
+// cap: what failed was the daily cap's notice, so the retry goes through capGate again.
+async function noteFail(sb, m, srcKey, src, row, task, res, cap) {
   const k = srcKey + ':' + row.id, p = m[k] || {};
   const detail = clean([res.whatsapp, res.email].filter(Boolean).join(' | '), 200);
   const e = { tries: (p.tries || 0) + 1, last: new Date().toISOString(), err: detail, title: titleOf(row, task) };
+  if (cap) e.cap = true;
   if (e.tries >= MAX_TRIES) {
     e.gave_up = true;
     await logRows(sb, [{ event_type: src.event, channel: 'notify_failed', payload: { id: row.id, src: srcKey, title: e.title, detail, tries: e.tries } }]);
@@ -341,9 +348,21 @@ async function sweepOnce(env, serviceKey, B) {
       const got = c.ok ? await c.json() : [];
       if (!Array.isArray(got) || !got.length) return;
     }
-    // A claimed row that never went out never passed the daily cap either.
-    if (mode !== 'retry' && await capGate(env, sb, prefs, src, src.norm(raw), B)) return;
-    const row = src.norm(raw), task = await lineFor(sb, src, row);
+    const row = src.norm(raw);
+    // A claimed row that never went out never passed the daily cap either, nor did
+    // one whose cap notice failed on every channel (e.cap, 24/12/2026).
+    if (mode !== 'retry' || (m[k] && m[k].cap)) {
+      const capped = await capGate(env, sb, prefs, src, row, B);
+      if (capped && capped.failed) {
+        out.tried++; out.failed++;
+        await noteFail(sb, m, srcKey, src, row, await lineFor(sb, src, row), capped.failed, true);
+        if (m[k].gave_up) out.gave_up++;
+        await persist(k);
+        return;
+      }
+      if (capped) { if (m[k]) { delete m[k]; await persist(k); } return; }
+    }
+    const task = await lineFor(sb, src, row);
     const res = await deliver(env, prefs, row, task, src, B);
     out.tried++;
     if (mode === 'stale') out.resent++;
@@ -382,7 +401,7 @@ async function sweepOnce(env, serviceKey, B) {
       const j = r.ok ? await r.json() : null;
       logs = Array.isArray(j) ? j : null;
     } catch (e) { logs = null; }
-    const done = new Set((logs || []).filter((l) => l && l.payload && (DONE_CHANNELS[l.channel] || l.event_type === 'notify_cap')).map((l) => String(l.payload.id)));
+    const done = new Set((logs || []).filter((l) => l && l.payload && DONE_CHANNELS[l.channel]).map((l) => String(l.payload.id)));
     claimed = logs ? claimed.filter(([, r]) => !done.has(String(r.id))) : [];
     if (!logs) out.log_read_failed = true;
   }
@@ -420,6 +439,10 @@ const CAP_SRC = {
 };
 // null = send as usual. Otherwise the row is not sent and the reason is returned;
 // the first row over the ceiling sends CAP_SRC's notice in its place.
+// The day is marked only after the notice went out on a channel (24/12/2026: it was
+// marked before the send, so a notice that failed on both silenced the whole day and
+// nobody knew). {failed: res} = the notice did not go out: the caller puts the row on the
+// fail map. A lock, not the mark, keeps two rows at once from sending two notices.
 async function capGate(env, sb, prefs, src, row, B) {
   const now = Date.now(), since = encodeURIComponent(ilDayStart(now));
   let n = 0;
@@ -432,19 +455,28 @@ async function capGate(env, sb, prefs, src, row, B) {
   } catch (e) { return null; }   // a failed count never costs a real alert
   if (n <= DAILY_CAP) return null;
   const day = ilDay(now);
-  const st = await sGet(env, [CAP_KEY], B).catch(() => ({}));
-  if (st[CAP_KEY] && st[CAP_KEY].value === day) {
-    await logRows(sb, [{ event_type: src.event, channel: 'capped', payload: { id: row.id, n } }]);
-    return 'daily cap';
-  }
-  try { await sSet(env, { [CAP_KEY]: day }, B); } catch (e) { /* worst case the notice goes twice */ }
+  const marked = async () => { const st = await sGet(env, [CAP_KEY], B).catch(() => ({})); return !!st[CAP_KEY] && st[CAP_KEY].value === day; };
+  const quiet = async () => { await logRows(sb, [{ event_type: src.event, channel: 'capped', payload: { id: row.id, n } }]); return 'daily cap'; };
+  if (await marked()) return quiet();
+  spend(B, 3);
+  const lock = await stateLock(env, CAP_LOCK, LEASE_MS);
+  if (!lock) return quiet();   // another row is sending the notice now; if it fails, that row is retried
+  try {
+    if (await marked()) return await quiet();
+    const res = await sendCapNotice(env, sb, prefs, row, day, B);
+    if (!anySent(res)) return { failed: res };
+    try { await sSet(env, { [CAP_KEY]: day }, B); } catch (e) { /* worst case the notice goes twice */ }
+    return 'daily cap (notice sent)';
+  } finally { await stateUnlock(env, CAP_LOCK, lock); }
+}
+async function sendCapNotice(env, sb, prefs, row, day, B) {
   const [y, m, d] = day.split('-');
   const note = { id: row.id, u: '\u05de\u05e2\u05e8\u05db\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', loc: '\u05db\u05dc \u05d4\u05de\u05e4\u05e2\u05dc', d: d + '/' + m + '/' + y, photo_url: null,
     f: '\u05d4\u05d9\u05d5\u05dd \u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7\u05d5 ' + DAILY_CAP + ' \u05d4\u05ea\u05e8\u05d0\u05d5\u05ea \u05e2\u05dc \u05de\u05e4\u05d2\u05e2\u05d9\u05dd. \u05e2\u05d3 \u05de\u05d7\u05e8 \u05dc\u05d0 \u05d9\u05d9\u05e9\u05dc\u05d7\u05d5 \u05e2\u05d5\u05d3 \u05d4\u05ea\u05e8\u05d0\u05d5\u05ea. \u05d4\u05d3\u05d9\u05d5\u05d5\u05d7\u05d9\u05dd \u05e0\u05e9\u05de\u05e8\u05d9\u05dd \u05db\u05e8\u05d2\u05d9\u05dc \u05d5\u05e0\u05de\u05e6\u05d0\u05d9\u05dd \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4 \u05d5\u05d1\u05e7\u05d5\u05d1\u05e5.' };
   const line = '\u05d9\u05d5\u05ea\u05e8 \u05de-' + DAILY_CAP + ' \u05d3\u05d9\u05d5\u05d5\u05d7\u05d9\u05dd \u05d4\u05d9\u05d5\u05dd';
   const res = await deliver(env, prefs, note, line, CAP_SRC, B);
   await logDelivery(sb, CAP_SRC, note, line, res);
-  return 'daily cap (notice sent)';
+  return res;
 }
 
 // The manager's saved settings: notification_prefs[admin].prefs.trustee_hazard

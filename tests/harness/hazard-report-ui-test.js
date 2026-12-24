@@ -117,6 +117,20 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('status card on the report screen, with a text box', stt.card, stt);
   check('status: asks inside the page, names it and the departments, keeps the text', /מייל סטטוס/.test(stt.ask) && /מעצבים/.test(stt.ask) && stt.kept === 'היום נסגרו המעקות', stt);
   check('status: sends op statusSend with the ticked departments and his text', stt.send && stt.send[1].op === 'statusSend' && stt.send[1].depts.indexOf('מעצבים') >= 0 && stt.send[1].note === 'היום נסגרו המעקות' && stt.send[1].test === false && stt.sent, stt.send);
+  const su = await page.evaluate(async () => {
+    const orig = window._truApi, sent = [];
+    window._truApi = function (p, b) {
+      if (b.op === 'statusSend') { sent.push(b); return Promise.resolve(b.anyway ? { ok: true, at: '2026-12-24T10:00:00Z', sent: [], skipped: [], failed: [] } : { ok: false, unsynced: true, error: 'UNSYNCED-MSG' }); }
+      return orig(p, b).then((j) => (b.op === 'preview' ? Object.assign({}, j, { unsynced: false }) : j));
+    };
+    window._hzr = null; hzrOpen(); await new Promise((r) => setTimeout(r, 50));
+    hzrStatus(); hzrAskYes(); await new Promise((r) => setTimeout(r, 50));
+    const text = document.getElementById('hzr').textContent, banner = !!document.getElementById('hzr-unsynced');
+    hzrStatus(); const ask = (document.getElementById('hzr-ask') || {}).textContent || ''; hzrAskYes(); await new Promise((r) => setTimeout(r, 50));
+    window._truApi = orig;
+    return { sent: sent.map((b) => b.anyway), text, banner, ask };
+  });
+  check('status refused for a save in Excel: the reason and the banner show, the next press warns and sends "anyway"', /UNSYNCED-MSG/.test(su.text) && su.banner && /עוד לא נקלטה/.test(su.ask) && JSON.stringify(su.sent) === '[false,true]', su);
   check('the screen no longer says the mail is kept in Sent Items', await page.evaluate(() => !/ונשמר בפריטים שנשלחו/.test(document.getElementById('hzr').textContent) && /לא נשמר בפריטים שנשלחו/.test(document.getElementById('hzr').textContent)));
   const sl = await page.evaluate(async () => {
     const orig = window._truApi;

@@ -129,6 +129,12 @@ const filled = (o) => Object.assign({ id: 'cabc1234', kind: 'perm', ins: true, d
     r = await fastCtrOk(ENV, { id: 'cabc1234', yes: true }, NOW, deps);
     check('the mail went to the contractor, kept in Sent Items, no draft', mails.length === 1 && mails[0].to[0] === 'dani@example.com' && mails[0].o.save === true && drafts.length === 0 && /אושרה לעבודה בעצירת המפעל בתפוגן/.test(mails[0].html), { mails, drafts });
     check('Michael is told it went, and that the WhatsApp waits for the template', /שלחתי ל.*מייל אישור/.test(r.text) && /כשהתבנית תאושר/.test(r.text) && ent('cabc1234').wlink === 'mail' && !BAD.test(r.text), r.text);
+    reset(); put([filled({ ev: 'stop-2027-01', kind: 'temp', ds: '2027-01-11', de: addD(today, 30), ok_mail_try: new Date(NOW).toISOString() + '#other' })]);
+    db.state.ctr_remind_mode = { value: 'on', updated_at: 'x' };
+    db.talks.push({ id: 'ctr-cabc1234', s: 'published', link_v: 0 });
+    mails.length = 0;
+    r = await fastCtrOk(ENV, { id: 'cabc1234', yes: true }, NOW, deps);
+    check('another run is sending the approval: no second mail, no draft, Michael is told', mails.length === 0 && drafts.length === 0 && /לא שלחתי שוב/.test(r.text) && !BAD.test(r.text), { m: mails.length, d: drafts.length, t: r.text });
     reset(); put([filled({ ev: 'stop-2027-01', kind: 'temp', ds: '2027-01-11', de: addD(today, 30) })]);
     db.state.ctr_remind_mode = { value: 'off', updated_at: 'x' };
     db.talks.push({ id: 'ctr-cabc1234', s: 'published', link_v: 0 });
