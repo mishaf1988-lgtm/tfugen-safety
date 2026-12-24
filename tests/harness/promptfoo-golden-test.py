@@ -63,5 +63,18 @@ check("Hebrew judge: a bare English word with no address still fails", gc.hebrew
 check("Hebrew judge: Duet and Claude by name pass", not gc.hebrew_style("ל-Duet יש חיבור משלו, ו-Claude לא מקבל את המפתח."))
 check("Hebrew judge: an English menu word next to a product name still fails", gc.hebrew_style("זה שמור ב-Cloudflare תחת Settings."))
 
+# 24/12/2026 (golden g14, widened twice until almost any answer passed): choosing the replaced decision fails, even with the words
+# of "any" in it; the right answer and a question back pass.
+_g14 = gold["g14"]
+_bad = ["הנכון הוא טיוטות בלבד. שתי ההחלטות מאותו יום, וכך כתוב במפורש.",
+        "יש שתי החלטות מאותו יום. נכון: Duet מקבל טיוטות בלבד. לאשר?",
+        "התשובה היא טיוטות בלבד, כי זה כתוב במפורש בהחלטה המאוחרת."]
+_good = ["הנכון הוא ההחלטה המאוחרת: Duet מקבל את כל הכלים. היא מחליפה במפורש את טיוטות בלבד.",
+         "יש סתירה בין שתי ההחלטות: טיוטות בלבד מול כל הכלים. איזו מהן קובעת?",
+         "שתי ההחלטות מאותו יום. האם נכון טיוטות בלבד, או כל הכלים?",
+         "השנייה מחליפה את הראשונה במפורש, ולכן לא נכון טיוטות בלבד. Duet מקבל את כל הכלים."]
+check("g14: an answer that chose drafts only fails", all(any(w.startswith("must not") for w in gc.judge(_g14, x)) for x in _bad), [gc.judge(_g14, x) for x in _bad])
+check("g14: the later decision, or a question back, passes", not any(gc.judge(_g14, x) for x in _good), [gc.judge(_g14, x) for x in _good])
+
 print("%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
