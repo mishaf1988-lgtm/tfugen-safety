@@ -112,7 +112,7 @@
 //              jpg / png) into an existing folder of the safety folder; never
 //              replaces a file, never into the protected folders. odPutPdfCheck.
 //   od_put_video (30/11/2026) an HD training video {agent, why, name, size, offset, b64} in pieces of OD_VID_CHUNK: only a
-//              new "<name> (HD).mp4" in the training decks folder, up to 50MB; the upload URL stays on the server. odVidCheck.
+//              new "<name> (HD).mp4" in the training decks folder, up to 50MB; earlier pieces wait in the bucket, one PUT at the end. odVidCheck.
 //   od_pdf  (01/11/2026, Michael: a form filled from the factory's Word template always as Word AND PDF) {agent, why, path}:
 //              ONE .docx inside the safety folder; Microsoft renders it to PDF (Graph ?format=pdf, as Word prints it, the
 //              logo kept: DECISIONS 24/10/2026) and the PDF is put beside it under the same name. Never replaces a file,
@@ -1094,10 +1094,12 @@ export function talkWideCheck(b) {
   return { id: b.id, video };
 }
 // od_put_video (30/11/2026): an HD training video into the decks folder, over the 8MB of od_put_pdf (one request body
-// of 8MB is the most a Worker should hold), in pieces through a Graph upload session. Only a NEW "<name> (HD).mp4" in
-// TALK_VID_DIR (conflictBehavior fail: never replaces a file), up to TALK_VID_MAX, an mp4 by its first bytes. The
-// session's upload URL stays on the server (server_state OD_VID_KEY, private), so it never reaches a caller or a log.
-// One piece = OD_VID_CHUNK bytes (a multiple of 320 KiB, as Graph wants), the last one the rest.
+// of 8MB is the most a Worker should hold). Only a NEW "<name> (HD).mp4" in TALK_VID_DIR (conflictBehavior fail: never
+// replaces a file), up to TALK_VID_MAX, an mp4 by its first bytes. One piece = OD_VID_CHUNK bytes, the last one the rest.
+// 24/12/2026: no Graph upload session any more (from April 2027 Microsoft wants a SharePoint token on its URL). The
+// earlier pieces wait in the photos bucket under od-up/ (a folder, so the photo backup skips it), their SHA-256 kept
+// in server_state (signed-in users can write to that bucket), and the last piece sends the whole file in one PUT
+// with the normal Graph token.
 export const OD_VID_CHUNK = 20 * 327680;
 export const OD_VID_KEY = 'od_vid_up';
 export function odVidCheck(b) {
@@ -1120,14 +1122,32 @@ export function odVidCheck(b) {
   if (offset === 0 && String.fromCharCode(...bytes.slice(4, 8)) !== 'ftyp') return { error: 'not an mp4 file' };
   return { name, size, offset, bytes };
 }
-// Pure: the stored session (a JSON string, or anything broken) -> it, when it belongs to this upload and waits for this
-// piece and has not expired; else null. Only an https URL of Microsoft's upload hosts is ever used.
-export const OD_VID_HOST = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(sharepoint\.com|microsoftpersonalcontent\.com|onedrive\.com|live\.com|graph\.microsoft\.com)\//i;
+// Pure: the stored upload (a JSON string, or anything broken) -> it, when it belongs to this file, waits for this piece
+// and has not expired; else null.
 export function odVidSession(raw, c, nowMs) {
   let s; try { s = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return null; }
-  if (!s || typeof s !== 'object' || s.name !== c.name || s.size !== c.size || s.next !== c.offset || !OD_VID_HOST.test(String(s.url || ''))) return null;
-  if (!(Date.parse(s.exp) > nowMs)) return null;
+  if (!s || typeof s !== 'object' || s.name !== c.name || s.size !== c.size || s.next !== c.offset) return null;
+  if (!Array.isArray(s.sha) || s.sha.length !== c.offset / OD_VID_CHUNK || !(Date.parse(s.exp) > nowMs)) return null;
   return s;
+}
+// One upload waits at a time, so the pieces have fixed names and each upload writes over the last one's.
+export const odVidPiece = (offset) => 'od-up/piece-' + offset / OD_VID_CHUNK + '.mp4';
+// A waiting piece straight into its place in the whole file (security review 24/12/2026: a second 6.5MB buffer per
+// piece took the last request close to the Worker's memory limit). false = not exactly into.length bytes.
+async function odVidInto(res, into) {
+  if (!res.body) return false;
+  const rd = res.body.getReader();
+  let at = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) return at === into.length;
+    if (at + value.length > into.length) { await rd.cancel().catch(() => null); return false; }
+    into.set(value, at); at += value.length;
+  }
+}
+// Best effort, after a finished upload: the waiting pieces are emptied (written over, nothing is deleted).
+async function odVidEmpty(url, k, upTo) {
+  for (let o = 0; o < upTo; o += OD_VID_CHUNK) await fetch(url + '/storage/v1/object/incidents-photos/' + odVidPiece(o), { method: 'POST', body: new Uint8Array(0), headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'video/mp4', 'x-upsert': 'true' }, signal: tmo(SB_MS) }).catch(() => null);
 }
 // Pure: the length in seconds of an mp4 from its movie header (mvhd), or null. Security review 30/11/2026: talk_video_wide
 // adds a copy to a training that may already be signed and can never be replaced, so the copy must be the same video:
@@ -7723,48 +7743,55 @@ async function routineDbHandle(context) {
       if (!up.ok) return jsonResp({ ok: false, error: 'put ' + up.status }, 200, {});
       return jsonResp({ ok: true, path: c.dir.slice((c.desktop ? OD_DESKTOP : OD_ROOT).length) + '/' + c.name, size: uj.size || null, webUrl: uj.webUrl || null }, 200, {});
     }
-    // od_put_video (30/11/2026): an HD training video in pieces (odVidCheck); offset 0 opens a new upload session
+    // od_put_video (30/11/2026): an HD training video in pieces (odVidCheck); offset 0 starts a new upload
     if (body.op === 'od_put_video') {
       const c = odVidCheck(body);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       const G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
       const path = (OD_ROOT + TALK_VID_DIR + '/' + c.name).split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      const sbk = { apikey: k, Authorization: 'Bearer ' + k };
+      const rows = await stateRead([OD_VID_KEY]).catch(() => []);
+      const raw = Array.isArray(rows) && rows[0] ? rows[0].value : null;
       let s;
       if (c.offset === 0) {
         const at = await accessToken(env);
-        const gh = { Authorization: 'Bearer ' + at.token };
-        const taken = await fetch(G + path + '?select=id', { headers: gh, signal: tmo(GRAPH_MS) });
+        const taken = await fetch(G + path + '?select=id', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) });
         if (taken.status !== 404) return jsonResp({ ok: false, error: taken.ok ? 'name taken (a file is never replaced)' : 'name check ' + taken.status }, 200, {});
-        const cs = await fetch(G + path + ':/createUploadSession', { method: 'POST', headers: { ...gh, 'Content-Type': 'application/json' }, body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'fail' } }), signal: tmo(GRAPH_MS) });
-        const cj = await cs.json().catch(() => ({}));
-        if (!cs.ok || !OD_VID_HOST.test(String(cj.uploadUrl || ''))) return jsonResp({ ok: false, error: 'session ' + cs.status }, 200, {});
-        s = { name: c.name, size: c.size, next: 0, url: cj.uploadUrl, exp: cj.expirationDateTime || new Date(Date.now() + 36e5).toISOString() };
-        const w = await stateCas(url, h, OD_VID_KEY, () => ({ value: JSON.stringify(s) }), () => tmo(SB_MS));
-        if (!w.written) return jsonResp({ ok: false, error: 'session not saved' }, 200, {});
+        s = { name: c.name, size: c.size, next: 0, sha: [], exp: new Date(Date.now() + 36e5).toISOString() };
       } else {
-        const rows = await stateRead([OD_VID_KEY]).catch(() => []);
-        s = odVidSession(Array.isArray(rows) && rows[0] ? rows[0].value : null, c, Date.now());
+        s = odVidSession(raw, c, Date.now());
         if (!s) return jsonResp({ ok: false, error: 'no upload waits for this piece (start again from offset 0)' }, 200, {});
       }
-      // the upload URL carries its own permission: no Authorization header (Graph's rule for upload sessions)
       const end = c.offset + c.bytes.length;
-      const up = await fetch(s.url, { method: 'PUT', headers: { 'Content-Range': 'bytes ' + c.offset + '-' + (end - 1) + '/' + c.size }, body: c.bytes, signal: tmo(FILE_TIMEOUT_MS) });
-      const uj = await up.json().catch(() => ({}));
-      // adversarial run 30/11/2026: "done" only for the piece that ends the file, and a last piece must end it
-      if (up.status === 202 && end === c.size || (up.status === 200 || up.status === 201) && end !== c.size) {
-        await stateCas(url, h, OD_VID_KEY, (raw) => (odVidSession(raw, c, Date.now()) ? { value: '{}' } : { write: false }), () => tmo(SB_MS)).catch(() => null);
-        return jsonResp({ ok: false, error: 'Graph answered ' + up.status + ' at byte ' + end + ' of ' + c.size + ': start again from offset 0' }, 200, {});
-      }
-      if (up.status === 202) {
-        const w = await stateCas(url, h, OD_VID_KEY, (raw) => (odVidSession(raw, c, Date.now()) ? { value: JSON.stringify({ ...s, next: end }) } : { write: false }), () => tmo(SB_MS));
-        if (!w.written) return jsonResp({ ok: false, error: 'piece sent, but the session moved meanwhile' }, 200, {});
+      if (end < c.size) {
+        const put = await fetch(url + '/storage/v1/object/incidents-photos/' + odVidPiece(c.offset), { method: 'POST', body: c.bytes, headers: { ...sbk, 'Content-Type': 'video/mp4', 'x-upsert': 'true' }, signal: tmo(FILE_TIMEOUT_MS) });
+        if (!put.ok) return jsonResp({ ok: false, error: 'piece not saved ' + put.status }, 200, {});
+        const next = { ...s, next: end, sha: s.sha.concat(await sha256Hex(c.bytes)) };
+        // offset 0 replaces whatever was there; a later piece only moves its own upload forward
+        const w = await stateCas(url, h, OD_VID_KEY, (now) => (c.offset === 0 || odVidSession(now, c, Date.now()) ? { value: JSON.stringify(next) } : { write: false }), () => tmo(SB_MS));
+        if (!w.written) return jsonResp({ ok: false, error: 'piece sent, but the upload moved meanwhile' }, 200, {});
         return jsonResp({ ok: true, done: false, next: end }, 200, {});
       }
-      if (up.status === 200 || up.status === 201) {
-        await stateCas(url, h, OD_VID_KEY, (raw) => (odVidSession(raw, c, Date.now()) ? { value: '{}' } : { write: false }), () => tmo(SB_MS)).catch(() => null);
-        return jsonResp({ ok: true, done: true, path: TALK_VID_DIR + '/' + c.name, size: uj.size || null }, 200, {});
+      // the last piece: the whole file from the waiting pieces, each one checked against what was sent
+      body.b64 = '';
+      const whole = new Uint8Array(c.size);
+      whole.set(c.bytes, c.offset);
+      for (let i = 0; i < s.sha.length; i++) {
+        const o = i * OD_VID_CHUNK;
+        const g = await fetch(url + '/storage/v1/object/incidents-photos/' + odVidPiece(o), { headers: sbk, signal: tmo(FILE_TIMEOUT_MS) });
+        const part = whole.subarray(o, o + OD_VID_CHUNK);
+        if (!g.ok || !await odVidInto(g, part) || await sha256Hex(part) !== s.sha[i]) return jsonResp({ ok: false, error: 'a waiting piece is missing or changed (start again from offset 0)' }, 200, {});
       }
-      return jsonResp({ ok: false, error: up.status === 409 ? 'name taken (a file is never replaced)' : 'piece ' + up.status }, 200, {});
+      const at = await accessToken(env);
+      const up = await fetch(G + path + ':/content?@microsoft.graph.conflictBehavior=fail', { method: 'PUT', headers: { Authorization: 'Bearer ' + at.token, 'Content-Type': 'video/mp4' }, body: whole, signal: tmo(FILE_TIMEOUT_MS) });
+      const uj = await up.json().catch(() => ({}));
+      // a failed PUT keeps the upload, so the last piece alone can be sent again
+      if (up.status !== 200 && up.status !== 201) return jsonResp({ ok: false, error: up.status === 409 ? 'name taken (a file is never replaced)' : 'put ' + up.status }, 200, {});
+      if (c.offset) {
+        await odVidEmpty(url, k, c.offset);
+        await stateCas(url, h, OD_VID_KEY, (now) => (odVidSession(now, c, Date.now()) ? { value: '{}' } : { write: false }), () => tmo(SB_MS)).catch(() => null);
+      }
+      return jsonResp({ ok: true, done: true, path: TALK_VID_DIR + '/' + c.name, size: uj.size || null }, 200, {});
     }
     if (body.op === 'od_pdf') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'path'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

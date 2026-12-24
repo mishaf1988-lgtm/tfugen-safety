@@ -1272,3 +1272,5 @@
 - [x] **23/12/2026, תאית בדף ההדרכה (מיכאל: "בצע"):** `LANGS` ב-`functions/api/talk.js` (היום he, ar, ru, am), עמודה `body_th`, תרגום, ונעילת פרסום עד שדובר תאית אישר. `project-files/research/agents8-2026-12-23/8-safety.md` הצעה 1, כולל רשימת הסנכרון. **תוכנית (23/12/2026):** `project-files/talk-thai-plan.md`. **בוצע 23/12/2026:** migration הורצה ואומתה דרך Supabase MCP (42 שורות בגיבוי `backup_talks_20261223`); `talk-test.mjs` ו-`toolbox-talks-lang-test.js` ירוקים.
 
 - [x] **בדיקת הרשאת `Mail.ReadBasic` (23/12/2026):** מיכאל פתח את הקישור ו-Microsoft ביקשה אישור מנהל ("צריך מנהל"). סגרנו בלי לשנות; "מחכה לי" לא יתחבר דרך ההרשאה הזו.
+
+- [x] **העלאת סרטון HD ל-OneDrive לפני אפריל 2027 (24/12/2026):** `od_put_video` בלי upload session: החלקים מחכים ב-`od-up/` באחסון, והקובץ עולה בקריאה אחת. נבדק ב-`talk-video-draft-test.mjs`; העלאה חיה תיבדק בסרטון ההדרכה הבא.
