@@ -4203,6 +4203,8 @@ export async function tourPatch(url, h, row, set) {
   if (!/^\d{1,10}$/.test(v)) return { error: 'not written: the finding was read with no version (xmin)' };
   const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(row.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + '&xmin=eq.' + v, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(set), signal: tmo(SB_MS) }).catch(() => null);
   if (!w) return { error: 'no answer to the write: it may have been written. Read the finding (select tour_hazards) before you try again' };
+  // security review 24/12/2026: a 5xx (or a timeout on the way) can come after the database saved; only another 4xx is a sure refusal
+  if (!w.ok && !(w.status >= 400 && w.status < 500 && w.status !== 408 && w.status !== 499)) return { error: 'status ' + w.status + ' on the write: it may have been written. Read the finding (select tour_hazards) before you try again' };
   if (!w.ok) return { error: 'not written: the database refused the write (status ' + w.status + '); the finding did not change' };
   const back = await w.json().catch(() => null);
   if (!Array.isArray(back)) return { error: 'the answer to the write was not readable: it may have been written. Read the finding (select tour_hazards) before you try again' };

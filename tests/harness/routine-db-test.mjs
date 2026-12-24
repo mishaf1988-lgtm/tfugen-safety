@@ -2733,6 +2733,9 @@ const callIn = async (body) => {
     check('tour_text_set: a note saved in the app between the read and the write is kept, and the answer says the finding changed', !race.json.ok && /changed meanwhile/.test(race.json.error) && /note from the app$/.test(rows.tour_hazards[0].notes), race.json);
     tourRace = () => new Response('', { status: 414 });
     const refused = await go6(T(7));
+    const gate = [];
+    for (const st of [408, 499, 500, 502, 504, 524]) { tourRace = () => new Response('', { status: st }); gate.push((await go6(T(9))).json.error); }
+    check('tour_text_set: 408, 499 and every 5xx say it may have been written, never "not written"', gate.every((e) => /may have been written/.test(e) && !/not written/.test(e)), gate);
     tourRace = () => { throw new Error('timeout'); };
     const lost = await go6(T(8));
     check('tour_text_set: a write the database refused, and one with no answer, are not called "changed meanwhile"', /414/.test(refused.json.error) && !/meanwhile/.test(refused.json.error) && /may have been written/.test(lost.json.error), { refused: refused.json, lost: lost.json });
