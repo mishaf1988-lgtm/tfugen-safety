@@ -37,7 +37,7 @@ import { indArriveQueue, indArrivalStep } from '../_indarrive.js';
 import { agentEntry, trimLog } from './routine-db.js';
 import { makeEditToken, readEditToken, editUrl, EDIT_MAX, diffRow, editEntry, asSigned, correctionHtml, updateMailHtml, editLinkHtml, editFormHtml } from '../_indedit.js';
 import { readRecipients } from './hazard-report.js';
-import { REPORT_DEPTS } from './hazard-file.js';
+import { REPORT_DEPTS, storagePath } from './hazard-file.js';
 import { KIND_CTR, CTR_STATE, CTR_OK, CTR_INSTR, instrText, isInstrMissing, ctrFolder, safeName, CTR_HGT_JOB, CTR_HGT_FILE, validUntil } from '../_ctr.js';
 
 let SB = SB_LIVE; // set from env in onRequest (sbFrom)
@@ -1536,11 +1536,13 @@ export function form0801Html(talk, reads, sigOf, trSig) {
   }
   return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><title>08.01</title><style>' + css + '</style></head><body>' + out + '</body></html>';
 }
+// Security 24/12/2026: read with the service key from an address written in a row; one with ../ reached a table or the users
+// list and came back in the preview of form 08.01. Only one flat file of our photos bucket passes (storagePath).
 async function storageU8(env, url) {
-  const m = /\/storage\/v1\/object\/(?:public\/|sign\/)?([^/]+)\/([^?]+)/.exec(String(url || ''));
-  if (!m) return null;
+  const sp = storagePath(url, SB);
+  if (!sp) return null;
   try {
-    const r = await fetch(SB + '/storage/v1/object/' + m[1] + '/' + m[2], { headers: sbH(env) });
+    const r = await fetch(SB + '/storage/v1/object/' + sp.bucket + '/' + encodeURIComponent(sp.path), { headers: sbH(env) });
     return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
   } catch (e) { return null; }
 }
@@ -1997,8 +1999,11 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names, opts) {
   const base = f0801Base(talk, day, names);
   let bytes = hb, name = base + '.html', type = 'text/html';
   try {
-    await putFile(od.token, F0801_SRC, base + '.html', hb, 'text/html; charset=utf-8');
-    const seg = (F0801_SRC + '/' + base + '.html').split('/').map(encodeURIComponent).join('/');
+    // 24/12/2026: its own temporary name for every job. Two signatures at the same moment wrote one source, and one job got
+    // the PDF of the other's signers. The filed form and the attachment keep the clean name.
+    const tmp = base + ' - ' + crypto.randomUUID().substring(0, 8) + '.html';
+    await putFile(od.token, F0801_SRC, tmp, hb, 'text/html; charset=utf-8');
+    const seg = (F0801_SRC + '/' + tmp).split('/').map(encodeURIComponent).join('/');
     const pdf = await graphPdf(od.token, seg, PDF_MS_0801);
     if (pdf) { bytes = pdf; name = base + '.pdf'; type = 'application/pdf'; out.pdf = true; }
   } catch (e) { /* the HTML is filed instead */ }
@@ -2078,11 +2083,10 @@ async function getEmps(env) {
 // through a shift, and the video or the file stopped). All at once, not one after another (C7).
 export const FILE_LINK_SEC = 43200;
 async function signedFiles(env, fileUrl) {
-  const mark = '/storage/v1/object/public/' + BUCKET + '/';
-  const paths = String(fileUrl || '').split(',').map((x) => x.trim()).filter(Boolean).map((u) => { const i = u.indexOf(mark); return i < 0 ? null : u.substring(i + mark.length); }).filter(Boolean);
+  const paths = String(fileUrl || '').split(',').map((x) => storagePath(x.trim(), SB)).filter(Boolean).map((x) => x.path);
   const all = await Promise.all(paths.map(async (path) => {
     try {
-      const r = await fetch(SB + '/storage/v1/object/sign/' + BUCKET + '/' + path, { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json' }), body: JSON.stringify({ expiresIn: FILE_LINK_SEC }) });
+      const r = await fetch(SB + '/storage/v1/object/sign/' + BUCKET + '/' + encodeURIComponent(path), { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json' }), body: JSON.stringify({ expiresIn: FILE_LINK_SEC }) });
       if (!r.ok) return null;
       const j = await r.json();
       return j && j.signedURL ? SB + '/storage/v1' + j.signedURL : null;
