@@ -1722,7 +1722,8 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   // Deep review 16/12/2026: the "newer signature" check runs right before the form goes into the folder (gate), not
   // before the PDF: a slow signer's job (5 signers) used to pass it, convert, and then trash the faster signer's form
   // (6 signers, same file name), and the deferred mail attached the 5. A failed read files as before.
-  const gate = async () => { const again = await readsOf(env, id); return !!(again && again.length > reads.length); };
+  // 24/12/2026: null = the signers could not be read (falsy at the first check, but a filed form is then never replaced).
+  const gate = async () => { const again = await readsOf(env, id).catch(() => null); return again ? again.length > reads.length : null; };
   const out = await fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name), { defer, gate });
   if (out.skipped) return { error: 'newer signature', skipped: true };
   if (defer && out.name) {
@@ -1742,6 +1743,7 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
 export const F0801_MAIL_KEY = 'talk_0801_mail_';
 export const F0801_MAIL_QUIET_MS = 10 * 60000;
 export const F0801_MAIL_WINDOW_MS = 3 * 86400000;
+export const F0801_LATE_MAX_MS = 30 * 86400000; // a note older than F0801_MAIL_WINDOW_MS is no longer mailed, it is told (f0801LateStep), up to this age
 export const F0801_MAIL_TRIES = 3;
 export const f0801MailKey = (id) => F0801_MAIL_KEY + String(id || '').replace(/[^A-Za-z0-9_-]/g, '').substring(0, 60);
 // retro 10/12/2026: a slow signer's filing (n=5) must not overwrite the note of a faster one (n=6), nor a note already sent
@@ -1820,6 +1822,14 @@ export function talkSignedText(talk, reads, toldAt) {
   return '\u05d4\u05d3\u05e8\u05db\u05d4: ' + waOneLine(keyboardText(talk.title || ''), 60) + '\n\u05e1\u05da \u05d4\u05db\u05d5\u05dc \u05e2\u05d1\u05e8\u05d5: ' + all.length // before the names: the morning list cuts a long line
     + '\n\u05e1\u05d9\u05d9\u05de\u05d5 \u05e2\u05db\u05e9\u05d9\u05d5: ' + nm.slice(0, TALK_SIGNED_NAMES).join(', ') + (more > 0 ? ' \u05d5\u05e2\u05d5\u05d3 ' + more : '');
 }
+// 24/12/2026: a worker signed while the message was being sent, his note replaced the claimed one and took its "told up to",
+// and then the message failed: the names in it were never told. The newer note goes back to the time told before. Pure.
+export function f0801Untold(cur, claimV, before) {
+  let c = null, k = null; try { c = JSON.parse(cur || 'null'); k = JSON.parse(claimV || 'null'); } catch (e) { return null; }
+  if (!c || !k || !k.toldAt || c.toldAt !== k.toldAt) return null;
+  const v = Object.assign({}, c, { toldAt: before }); if (!before) delete v.toldAt;
+  return JSON.stringify(v);
+}
 async function talkSignedStep(env, talk, pick, reads, now) {
   const { key, raw, q } = pick, H = sbH(env, { 'Content-Type': 'application/json' }), sentIso = new Date(now).toISOString();
   const text = talkSignedText(talk, reads, q.toldAt);
@@ -1834,7 +1844,11 @@ async function talkSignedStep(env, talk, pick, reads, now) {
   if (sent && sent.ok) return { id: q.id, told: true, n: reads.length };
   // not sent: given back up to three times; after that these names come with the next signer (toldAt stays the old one)
   const tries = (q.tries || 0) + 1;
-  await stateCas(SB, H, key, (cur) => cur === claimV ? { value: JSON.stringify(Object.assign({}, q, { tries }, tries >= F0801_MAIL_TRIES ? { sent: sentIso, failed: true } : {})) } : { write: false }).catch(() => null);
+  await stateCas(SB, H, key, (cur) => {
+    if (cur === claimV) return { value: JSON.stringify(Object.assign({}, q, { tries }, tries >= F0801_MAIL_TRIES ? { sent: sentIso, failed: true } : {})) };
+    const value = f0801Untold(cur, claimV, q.toldAt);
+    return value ? { value } : { write: false };
+  }).catch(() => null);
   return { id: q.id, told: false, tries };
 }
 // The assistant's close (routine-db talk_close, 24/12/2026, Michael: "I will tell the assistant when to close, and then I get
@@ -1874,14 +1888,35 @@ async function talkCloseRun(env, talkId, t) {
   await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id, { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: new Date().toISOString() }) }).catch(() => null);
   return { closed_at: at, n: out.n, miss: out.miss, mailed: true, name: out.name, url: out.url };
 }
+// 24/12/2026: a note that waited three days (F0801_MAIL_WINDOW_MS) used to leave the query with no word to anyone. Now one
+// WhatsApp says so, and only then the note is marked done. Not sent = the note stays for the next tick, and null lets the
+// tick go on to the fresh notes.
+export function f0801LateText(talk, q) {
+  const t = talk || {};
+  return '\u05d8\u05d5\u05e4\u05e1 08.01 \u05e9\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "' + waOneLine(keyboardText(t.title || ''), 80) + '"' + (t.d ? ' (' + fdate(t.d) + ')' : '') + ' \u05ea\u05d5\u05d9\u05e7, \u05d0\u05d1\u05dc '
+    + (f0801MailAtClose(t) ? '\u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05e2\u05dc \u05de\u05d9 \u05e9\u05d7\u05ea\u05dd \u05dc\u05d0 \u05d9\u05e6\u05d0\u05d4' : '\u05d4\u05de\u05d9\u05d9\u05dc \u05e2\u05dd \u05d4\u05d8\u05d5\u05e4\u05e1 \u05dc\u05d0 \u05d9\u05e6\u05d0') + ' \u05db\u05d1\u05e8 3 \u05d9\u05de\u05d9\u05dd, \u05d5\u05d4\u05de\u05e2\u05e8\u05db\u05ea \u05d4\u05e4\u05e1\u05d9\u05e7\u05d4 \u05dc\u05e0\u05e1\u05d5\u05ea.\n\u05d7\u05ea\u05de\u05d5: ' + (q.n || 0) + (q.url ? '\n' + q.url : '');
+}
+async function f0801LateStep(env, pick, now) {
+  const { key, raw, q } = pick;
+  const talk = await getTalk(env, q.id), gone = !talk || isClosed(talk);
+  if (!gone) {
+    const a = await equipAlert(env, f0801LateText(talk, q), 'talk0801 late ' + q.id, now, { key: 'talk_0801_alert_late_' + String(q.id).substring(0, 60), ms: F0801_ALERT_MS });
+    if (!a || (!a.ok && !a.skipped)) return null;
+  }
+  await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), key, (cur) => cur === raw ? { value: JSON.stringify(Object.assign({}, q, { sent: new Date(now).toISOString() }, gone ? { skip: 'closed' } : { late: true })) } : { write: false });
+  return gone ? { id: q.id, skip: 'closed' } : { id: q.id, late: true };
+}
 export async function digital0801MailStep(env, nowMs) {
   SB = sbFrom(env);
   const now = nowMs || Date.now();
   const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
   const r = await fetch(SB + '/rest/v1/server_state?select=key,value,updated_at&key=like.' + F0801_MAIL_KEY + '*&updated_at=lt.' + iso(now - F0801_MAIL_QUIET_MS)
-    + '&updated_at=gt.' + iso(now - F0801_MAIL_WINDOW_MS) + '&value=not.like.' + encodeURIComponent('*"sent"*') + '&order=updated_at.asc&limit=20', { headers: sbH(env) });
+    + '&updated_at=gt.' + iso(now - F0801_LATE_MAX_MS) + '&value=not.like.' + encodeURIComponent('*"sent"*') + '&order=updated_at.asc&limit=20', { headers: sbH(env) });
   if (!r.ok) return { error: 'read ' + r.status };
-  const pick = f0801MailPick(await r.json());
+  const rows = await r.json(), all = Array.isArray(rows) ? rows : [], old = (x) => Date.parse(x.updated_at) <= now - F0801_MAIL_WINDOW_MS;
+  const late = f0801MailPick(all.filter(old));
+  if (late) { const e = await f0801LateStep(env, late, now); if (e) return e; }
+  const pick = f0801MailPick(all.filter((x) => !old(x)));
   if (!pick) return null;
   const { key, raw, q } = pick;
   // Written only if the note is still the one read: a signature filed in between keeps its own (fuller) note.
@@ -1974,12 +2009,20 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names, opts) {
   // Filed again after a reopen (05/11/2026, DECISIONS "\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05e0\u05e4\u05ea\u05d7\u05d4 \u05de\u05d7\u05d3\u05e9"): the new form, with everyone who signed,
   // takes the name, and the one filed before goes to the to-delete folder. If that move fails, both stay (rename):
   // a form is never overwritten. Calls out only when a form of that name is there (the free plan's budget).
-  let filed;
-  try { filed = await putFile(od.token, folder, name, bytes, type, 'fail'); } catch (e) {
-    if (e.status !== 409) throw e;
-    try { out.prev = await trashFile(od.token, folder + '/' + name, F0801_TRASH, folder.split('/').pop() + ' - ' + name); filed = await putFile(od.token, folder, name, bytes, type, 'fail'); }
-    catch (e2) { out.prevErr = String((e2 && e2.message) || e2).substring(0, 160); filed = await putFile(od.token, folder, name, bytes, type, 'rename'); }
+  // 24/12/2026: two signers together. The gate above passes, the faster signer's fuller form takes the name, and this older
+  // one moved it away. So the gate is asked again after the id of the form in the way is read and before it moves (by id).
+  let filed = null, newer = false;
+  const fuller = opts && opts.gate ? async () => { const g = await opts.gate(); if (g === null) throw new Error('signers read'); newer = g; return g; } : undefined;
+  for (let i = 0; i < 3 && !filed; i++) {
+    try { filed = await putFile(od.token, folder, name, bytes, type, 'fail'); } catch (e) {
+      if (e.status !== 409) { if (!i) throw e; out.prevErr = String(e.message || e).substring(0, 160); break; }
+      if (i === 2) { out.prevErr = 'name taken again'; break; }
+      try { out.prev = (await trashFile(od.token, folder + '/' + name, F0801_TRASH, folder.split('/').pop() + ' - ' + name, fuller)) || out.prev; }
+      catch (e2) { const why = String((e2 && e2.message) || e2); if (why === 'trash source 404') continue; out.prevErr = why.substring(0, 160); break; } // 404: another job just moved it
+      if (newer) { out.skipped = true; return out; }
+    }
   }
+  if (!filed) filed = await putFile(od.token, folder, name, bytes, type, 'rename');
   out.url = filed.webUrl || null;
   out.folder = folder;
   // The name OneDrive gave (a 'rename' after a failed move to the to-delete folder): the deferred mail downloads this one.
