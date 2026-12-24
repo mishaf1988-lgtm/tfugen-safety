@@ -13,7 +13,7 @@ let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d) : '')); } };
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
 const BASE = { VITRE_API_KEY_ID: 'kid', VITRE_API_KEY_SECRET: 'ksecret', SUPABASE_SERVICE_ROLE_KEY: 'srv', VITRE_NOTIFY_ENABLED: '1' };
-const PHOTO = SB + '/storage/v1/object/public/incidents-photos/tru/abc.jpg';
+const PHOTO = SB + '/storage/v1/object/public/incidents-photos/tru-abc.jpg';
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 
 // o.storageStatus  what our Storage answers for the photo (default 200, a jpeg)
@@ -79,13 +79,13 @@ console.log('\n2. key set: Storage -> uploadFile (multipart, field `file`) -> da
   const r = await run(NOTE, WITH_KEY);
   check('200 and the photo is reported ok', r.status === 200 && r.json.photo && r.json.photo.ok === true, r.json);
   const sg = storageGets(w)[0];
-  check('the photo is read from OUR Storage with the service key', sg && sg.u === SB + '/storage/v1/object/incidents-photos/tru/abc.jpg' && sg.headers.Authorization === 'Bearer srv', sg && sg.u);
+  check('the photo is read from OUR Storage with the service key', sg && sg.u === SB + '/storage/v1/object/incidents-photos/tru-abc.jpg' && sg.headers.Authorization === 'Bearer srv', sg && sg.u);
   const up = uploads(w)[0];
   check('one upload to /file/uploadFile (never uploadImage: it stores nothing, 27/09)', uploads(w).length === 1 && up.method === 'POST' && !w.calls.some(c => c.u.includes('uploadImage')), w.calls.map(c => c.u));
   check('with the Vitre keys and no hand-written Content-Type (boundary is fetch\'s)', up && up.headers['X-api-key-id'] === 'kid' && !up.headers['Content-Type'], up && up.headers);
   const file = up && up.body instanceof FormData ? up.body.get('file') : null;
   check('the body is multipart with one field `file`', !!file && [...up.body.keys()].join(',') === 'file', up && [...(up.body.keys ? up.body.keys() : [])]);
-  check('the file keeps its name and type', file && file.name === 'abc.jpg' && file.type === 'image/jpeg' && file.size === JPEG.length, file && { n: file.name, t: file.type, s: file.size });
+  check('the file keeps its name and type', file && file.name === 'tru-abc.jpg' && file.type === 'image/jpeg' && file.size === JPEG.length, file && { n: file.name, t: file.type, s: file.size });
   const d = submitted(w).data;
   check('data[photo] is the string Vitre answered (JSON-quoted)', d.photo === 'reviews/2026/abc.jpg', d);
   check('the rest of data is unchanged', d.to === '599' && d.title === 'ליקוי: x' && d.details === 'd', d);
@@ -132,9 +132,21 @@ console.log('\n5. only OUR Storage may be fetched: the service key goes nowhere 
     check('refused 400: ' + bad, r.status === 400 && /Storage/.test(r.json.error) && w.calls.every(c => !c.u.includes(bad.replace(/^https?:\/\//, '')) || c.u.startsWith(SB + '/auth') || c.u.startsWith(SB + '/rest/v1/app_users')), r);
     check('...nothing submitted to Vitre', !w.calls.some(c => c.u.includes('hbinov')));
   }
+  // Our Storage, but not one flat file in the photos bucket: the service key reads every bucket.
+  const O = SB + '/storage/v1/object/';
+  for (const bad of [O + 'backups/some/file.png', O + 'public/other-bucket/x.jpg', O + 'authenticated/backups/x.png',
+    O + 'public/incidents-photos/../../backups/x.png', O + 'public/incidents-photos/%2e%2e/backups/x.png',
+    O + 'public/incidents-photos/..%2Fbackups%2Fx.png', O + 'public/incidents-photos/sub/x.jpg',
+    O + 'public/incidents-photos-old/x.jpg', O + 'public/incidents-photos/%E0%A4%A.jpg']) {
+    for (const env of [WITH_KEY, BASE]) {
+      const w = world();
+      const r = await run(Object.assign({}, NOTE, { photo: bad }), env);
+      check('refused 400, Storage not read, nothing to Vitre (' + (env === BASE ? 'no key' : 'key') + '): ' + bad.slice(O.length), r.status === 400 && storageGets(w).length === 0 && !w.calls.some(c => c.u.includes('hbinov')), [r, w.calls.map(c => c.u)]);
+    }
+  }
   const w = world();
-  const r = await run(Object.assign({}, NOTE, { photo: SB + '/storage/v1/object/sign/incidents-photos/tru/abc.jpg?token=abc' }), WITH_KEY);
-  check('a signed link to our Storage is accepted (token dropped, fetched with the service key)', r.status === 200 && r.json.photo.ok && storageGets(w)[0].u === SB + '/storage/v1/object/incidents-photos/tru/abc.jpg', storageGets(w).map(c => c.u));
+  const r = await run(Object.assign({}, NOTE, { photo: SB + '/storage/v1/object/sign/incidents-photos/tru-abc.jpg?token=abc' }), WITH_KEY);
+  check('a signed link to our Storage is accepted (token dropped, fetched with the service key)', r.status === 200 && r.json.photo.ok && storageGets(w)[0].u === SB + '/storage/v1/object/incidents-photos/tru-abc.jpg', storageGets(w).map(c => c.u));
 }
 
 console.log('\n6. a photo link cannot make a bad DataKey');
