@@ -1430,8 +1430,9 @@ export async function fileCtrSign(env, talk, row, sig, nowMs, deps, hgt) {
     let bytes = hb, name = base + '.html', type = 'text/html';
     try {
       const src = folder + '/\u05de\u05e7\u05d5\u05e8';
-      await d.putFile(od.token, src, base + '.html', hb, 'text/html; charset=utf-8', 'rename');
-      const pdf = await d.graphPdf(od.token, (src + '/' + base + '.html').split('/').map(encodeURIComponent).join('/'), PDF_MS_IND);
+      // 24/12/2026: the same name already there is renamed by OneDrive; the PDF is made from that name, not from the older file
+      const s = await d.putFile(od.token, src, base + '.html', hb, 'text/html; charset=utf-8', 'rename');
+      const pdf = await d.graphPdf(od.token, (src + '/' + (s.name || base + '.html')).split('/').map(encodeURIComponent).join('/'), PDF_MS_IND);
       if (pdf) { bytes = pdf; name = base + '.pdf'; type = 'application/pdf'; }
     } catch (e) { /* the HTML is filed instead */ }
     const filed = await d.putFile(od.token, folder, name, bytes, type, 'rename');

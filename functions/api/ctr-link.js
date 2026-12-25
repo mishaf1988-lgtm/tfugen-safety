@@ -559,11 +559,11 @@ export async function buildForm(deps, token, folder, t, v, mgrSig, when) {
     const tp = await deps.formTemplate(token);
     const fl = await fillCtrForm(tp.bytes, { company: v.company, cnum: v.cnum, signer: v.signer, sid: v.sid, contact: v.mobile, date: ltrDay(when.day),
       works: v.works.map(workLabel).join(', '), desc: v.desc, job: t.kind === 'temp' ? ltrDay(t.ds) + ' \u05e2\u05d3 ' + ltrDay(t.de) + ', ' + v.place : '', mgrSig, workers: v.workers, hgtOn: !!v.hgtOn });
-    // the hour in the name: a second send of the same company on the same day never meets the first (rename would
-    // give the file another name, and the PDF would be made from the older one)
+    // the hour in the name keeps two sends apart. Two in the same minute meet: 'rename' then gives the second another name,
+    // so the PDF is made from the name OneDrive answered with, never from the one asked for (24/12/2026)
     const base = when.stamp + ' ' + when.hm.replace(':', '-') + ' - \u05d8\u05d5\u05e4\u05e1 146.03 \u05d7\u05ea\u05d5\u05dd - ' + safeName(v.company, 40);
     const wd = await deps.putFile(token, folder, base + '.docx', fl.bytes, DOCX, 'rename');
-    const pdf = await deps.graphPdf(token, (folder + '/' + base + '.docx').split('/').map(encodeURIComponent).join('/'), 25000);
+    const pdf = await deps.graphPdf(token, (folder + '/' + (wd.name || base + '.docx')).split('/').map(encodeURIComponent).join('/'), 25000);
     if (!pdf) return { name: base + '.docx', url: wd.webUrl || null, bytes: fl.bytes, type: DOCX, err: 'pdf', missing: fl.report.missing };
     const wp = await deps.putFile(token, folder, base + '.pdf', pdf, 'application/pdf', 'rename');
     return { name: base + '.pdf', url: wp.webUrl || null, bytes: pdf, type: 'application/pdf', missing: fl.report.missing };
@@ -684,8 +684,9 @@ async function submit(env, request, nowMs, deps) {
     const base = stamp + ' - ' + '\u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df', src = folder + '/\u05de\u05e7\u05d5\u05e8';
     let sb = hb, sname = base + '.html', stype = 'text/html';
     try {
-      await deps.putFile(od.token, src, base + '.html', hb, 'text/html; charset=utf-8', 'rename');
-      const pdf = await deps.graphPdf(od.token, (src + '/' + base + '.html').split('/').map(encodeURIComponent).join('/'), 25000);
+      // 24/12/2026: a second send the same day is renamed by OneDrive; the PDF is made from that name, not from the older file
+      const s = await deps.putFile(od.token, src, base + '.html', hb, 'text/html; charset=utf-8', 'rename');
+      const pdf = await deps.graphPdf(od.token, (src + '/' + (s.name || base + '.html')).split('/').map(encodeURIComponent).join('/'), 25000);
       if (pdf) { sb = pdf; sname = base + '.pdf'; stype = 'application/pdf'; }
     } catch (e) { /* the HTML is filed instead */ }
     const sr = await deps.putFile(od.token, folder, sname, sb, stype, 'rename');
