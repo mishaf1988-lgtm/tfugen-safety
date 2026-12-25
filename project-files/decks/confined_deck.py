@@ -31,7 +31,8 @@
 #   work (no factory rule), the emergency phone numbers, and the external "חלל מוקף" deck in the training archive
 #   (generic, not ours). The "what to watch for" column on slide 6 is general professional knowledge, not a factory
 #   risk survey. The factory has no written confined space procedure and no list of its confined spaces: Michael decides.
-# Pictures: project-files/decks/img/confined/ (credits.json). Four from Openverse (CC BY 2.0), one factory photo.
+# Pictures: project-files/decks/img/confined/ (credits.json). Four from Openverse (CC BY 2.0), one general picture made in code
+#   (img/placeholder.py; since 25/12/2026 no factory photo is kept in the public repo).
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deck_lib import *
@@ -88,7 +89,7 @@ D.steps(s, 4.6, 1.5, 8.15, [
 D.box(s, 4.6, 5.2, 8.15, 1.6, [
     ('שאלה לחדר', {'bold': True, 'size': 18, 'color': 'FFFFFF'}),
     ('מה היה חסר כאן? ומה היה קורה אם העובד היה בתוך מיכל סגור?', {'size': 17, 'color': 'FFFFFF'})], fill=RED)
-photo(s, 'factory-balance-tank.jpg', 0.6, 1.5, 3.75, 5.3, 'צילום מהתחקיר: המיכל והרשת')
+photo(s, 'tank-placeholder.jpg', 0.6, 1.5, 3.75, 5.3, 'איור כללי: מיכל פתוח')
 
 # 4 ---------------------------------------------------------------------------------------------------------------
 D.section('1', 'המקום והסכנה', 'מה זה מקום מוקף, איפה הוא אצלנו, ולמה מתים שם')
