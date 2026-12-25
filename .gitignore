@@ -28,3 +28,14 @@ tests/harness/.run.lock/
 
 # Phone screenshots of a PR (tools/pr-shot.js): named in the PR description, not committed
 .shots/
+
+# Strays in the repo root: tool request bodies, office documents, downloaded packages
+/req.json
+/_req.json
+*.whl
+/*.[dD][oO][cC]
+/*.[dD][oO][cC][xX]
+/*.[xX][lL][sS]
+/*.[xX][lL][sS][xX]
+/*.[pP][dD][fF]
+/*.[zZ][iI][pP]
