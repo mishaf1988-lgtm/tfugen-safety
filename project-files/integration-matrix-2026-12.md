@@ -67,7 +67,7 @@
   "tr": {"read": true, "ops": ["tr_add", "expiry_set"], "expiry": true, "task": true, "morning": true, "weekly": true, "backup": true, "deck": false, "map": true},
   "ppe": {"read": true, "ops": ["ppe_add"], "expiry": false, "task": false, "morning": false, "weekly": true, "backup": true, "deck": false, "map": true},
   "med": {"read": true, "ops": [], "expiry": false, "task": false, "morning": false, "weekly": true, "backup": true, "deck": false, "map": true},
-  "ctr": {"read": true, "ops": ["ctr_add", "expiry_set", "ctr_batch", "ctr_close", "ctr_cond_ask", "ctr_doc_bad", "ctr_doc_ok", "ctr_docs_check", "ctr_extend", "ctr_link", "ctr_probe", "ctr_refile", "ctr_rem_from", "ctr_remind", "ctr_req_cc", "ctr_req_link", "ctr_req_off", "ctr_req_report", "ctr_revoke", "ctr_tpl", "ctr_wa_link", "ctr_works_drop"], "expiry": true, "task": true, "morning": true, "weekly": true, "backup": true, "deck": false, "map": true},
+  "ctr": {"read": true, "ops": ["ctr_add", "expiry_set", "ctr_batch", "ctr_close", "ctr_cond_ask", "ctr_doc_bad", "ctr_doc_ok", "ctr_docs_check", "ctr_extend", "ctr_link", "ctr_probe", "ctr_refile", "ctr_rem_from", "ctr_remind", "ctr_remind_ask", "ctr_req_cc", "ctr_req_link", "ctr_req_off", "ctr_req_report", "ctr_revoke", "ctr_tpl", "ctr_wa_link", "ctr_works_drop"], "expiry": true, "task": true, "morning": true, "weekly": true, "backup": true, "deck": false, "map": true},
   "ins": {"read": true, "ops": [], "expiry": false, "task": false, "morning": false, "weekly": false, "backup": true, "deck": false, "map": true},
   "tasks": {"read": true, "ops": ["task_add", "task_done", "task_edit"], "expiry": false, "task": false, "morning": true, "weekly": true, "backup": true, "deck": true, "map": true},
   "tour_hazards": {"read": true, "ops": ["thz_add", "tour_sev_set", "tour_text_set", "tour_close_ask"], "expiry": false, "task": false, "morning": true, "weekly": true, "backup": true, "deck": true, "map": true},
@@ -109,7 +109,7 @@
   "standing_add", "standing_ask", "standing_cancel", "standing_list", "state_get", "state_set",
   "stt", "tts_probe", "undo_ask", "wa_chat", "wa_check", "wa_file",
   "wa_me", "wa_media", "wa_phone", "wa_review", "wa_tpl", "waiting_add",
-  "waiting_done", "worker_done", "worker_now", "works_approve_mail", "works_cond_ask", "works_mail_now",
+  "waiting_done", "worker_done", "worker_now", "works_approve_mail", "works_cond_ask", "works_mail_ask", "works_mail_now",
   "works_try_mail"
  ],
  "gaps": {"1": "closed", "2": "closed", "3": "closed", "4": "closed", "5": "closed", "6": "closed", "7": "deferred", "8": "closed", "9": "closed", "10": "closed", "11": "closed", "12": "closed", "13": "closed", "14": "closed", "15": "partial"}

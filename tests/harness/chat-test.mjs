@@ -8,7 +8,7 @@ let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const SB = 'https://sb.test';
 const ENV = { SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'svc', ASSISTANT_FIRE_URL: 'https://fire.test/x', ASSISTANT_FIRE_TOKEN: 'ft', ALLOWED_ORIGINS: 'https://app.test' };
-let calls = [], users = {}, logRows = [], fileRows = {}, lastOutVal = null, doc_url_saved = '';
+let calls = [], users = {}, logRows = [], recentRows = [], fileRows = {}, lastOutVal = null, doc_url_saved = '';
 globalThis.fetch = async (u, init) => {
   const url = String(u), m = (init && init.method) || 'GET';
   calls.push({ url, m, body: init && init.body });
@@ -16,7 +16,7 @@ globalThis.fetch = async (u, init) => {
   if (url.startsWith(SB + '/auth/v1/user')) { const t = ((init && init.headers && init.headers.Authorization) || '').replace('Bearer ', ''); return users[t] ? json(users[t]) : json({ msg: 'bad' }, 401); }
   if (url.startsWith(SB + '/rest/v1/app_users')) return json([{ role: 'manager', active: true }]);
   if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'GET' && /id=eq\./.test(url)) return json(fileRows[(url.match(/id=eq\.([a-z0-9]+)/) || [])[1]] ? [fileRows[(url.match(/id=eq\.([a-z0-9]+)/) || [])[1]]] : []);
-  if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'GET') return json(/select=ts,event_type,payload/.test(url) ? [] : logRows);
+  if (url.startsWith(SB + '/rest/v1/notifications_log') && m === 'GET') return json(/select=id,ts,event_type,channel,payload/.test(url) ? recentRows : logRows); // recentRows: the last lines chatSend reads (25/12/2026: the tap names the message it is on)
   if (url.startsWith(SB + '/rest/v1/oauth_tokens')) return json([{ user_email: 'm@x', refresh_token: 'r', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString() }]);
   if (url.startsWith('https://graph.microsoft.com/') && m === 'PUT') return json({ webUrl: 'https://od/x', size: 10 });
   if (url.startsWith('https://graph.microsoft.com/') && /select=webUrl/.test(url)) return json({ webUrl: 'https://tapugancoil-my.sharepoint.com/personal/m/_layouts/15/Doc.aspx?sourcedoc=%7B1%7D&action=default&mobileredirect=true', name: 'n.docx' });
@@ -158,6 +158,13 @@ console.log('\n5. files and buttons, like WhatsApp (25/10/2026)');
   const jo = await r.json();
   check('a tap on the delete question itself goes to the server\'s delete lane; a tap on an older message\'s button goes to the assistant, not to the delete',
     jd.ok === true && jd.fast === 'del' && !delFired && jo.ok === true && !jo.fast && calls.some((c) => c.url.startsWith('https://fire.test/')), { jd, jo, delFired });
+  // security review 25/12/2026 (round 2): the log line of a tap says it was a tap, and on which message
+  const qText = 'לשלוח עכשיו את מייל העבודות השבועי? המייל יוצא מהתיבה שלך';
+  recentRows = [{ id: 'waq1', ts: new Date().toISOString(), event_type: 'assistant', channel: 'whatsapp', payload: { text: qText, ref: 'works_mail:now' } }, { id: 'waq0', ts: new Date(Date.now() - 60000).toISOString(), event_type: 'assistant', channel: 'whatsapp_error', payload: { text: 'לשמור טיוטה לספק על ההזמנה?', ref: 'none' } }]; // waq0: WhatsApp failed, he sees it in the chat only
+  const ownerRow = async (b) => { calls = []; await onRequest({ request: req('/api/chat', 'POST', ADM, b), env: ENV }); const c = calls.find((x) => x.url.includes('notifications_log') && x.m === 'POST' && /owner_in/.test(String(x.body))); return JSON.parse(c.body)[0].payload; };
+  const p1 = await ownerRow({ text: '1. בצע', choice: 1, tapped: qText }), p2 = await ownerRow({ text: '1. בצע', choice: 1, tapped: 'לשמור טיוטה לספק על ההזמנה?' }), p3 = await ownerRow({ text: 'בצע' }), p4 = await ownerRow({ text: '1. בצע', choice: 1, tapped: 'הודעה שאינה ביומן בכלל' });
+  check('the chat logs a tap with its number and the log line of the tapped message; typed text has neither; a tap on an unknown message has no ctx', p1.choice === 1 && p1.ctx === 'log:waq1' && p2.ctx === 'log:waq0' && p3.choice === undefined && p3.ctx === undefined && p4.choice === 1 && p4.ctx === undefined, [p1, p2, p3, p4]);
+  recentRows = [];
   lastOutVal = null;
 }
 

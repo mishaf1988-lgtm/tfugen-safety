@@ -66,10 +66,12 @@ export const LOG_OPS = {
   wst_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05e9\u05d5\u05e8\u05d4 \u05d1\u05d9\u05d5\u05de\u05df \u05d4\u05e4\u05e1\u05d5\u05dc\u05ea \u05d1\u05de\u05e1\u05d3',
   env_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05ea\u05d5\u05e6\u05d0\u05ea \u05e0\u05d9\u05d8\u05d5\u05e8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9 \u05d1\u05de\u05e1\u05d3',  // 25/12/2026 (gap 9): a compliance evaluation of one law; leg has no notes column, so the line also keeps what was there before
   leg_eval: '\u05d4\u05e2\u05e8\u05db\u05ea \u05e6\u05d9\u05d5\u05ea \u05dc\u05d7\u05d5\u05e7 \u05d1\u05de\u05e1\u05d3',
+  // 25/12/2026 (owner gate): the switch of the contractor reminders; the line keeps the mode and the one it replaced
+  ctr_remind: '\u05de\u05ea\u05d2 \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd',
 };
 // The ops whose request says almost nothing ({} or {id}): the line takes its details from the answer (answerRow).
 export const SMALL_DB_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'equip_add', 'docs_add', 'drl_add', 'wst_add', 'env_add', 'leg_eval'];
-export const ANSWER_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'equip_add', 'docs_add', 'drl_add', 'wst_add', 'env_add', 'leg_eval', 'works_try_mail', 'works_mail_now', 'works_approve_mail', 'works_permit', 'sign_now', 'ind_refile', 'ctr_extend', 'form_probe'];
+export const ANSWER_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'equip_add', 'docs_add', 'drl_add', 'wst_add', 'env_add', 'leg_eval', 'works_try_mail', 'works_mail_now', 'works_approve_mail', 'works_permit', 'sign_now', 'ind_refile', 'ctr_extend', 'form_probe', 'ctr_remind'];
 
 const short = (t, n) => { t = String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.substring(0, n - 3) + '...' : t; };
 const ilWhen = (iso) => {
@@ -154,6 +156,7 @@ export function answerRow(row, body, out) {
     if (out.reread === true) d.push('confirmed by a second read');
     if (typeof body.file_url === 'string' && body.file_url.indexOf('/Documents/') >= 0) { let rel = ''; try { rel = decodeURIComponent(body.file_url.split('/Documents/').slice(1).join('/Documents/')); } catch (e) { rel = ''; } if (rel) d.push('evidence: ' + short(rel, 160)); } // the path in the drive, never the link
   }
+  if (body.op === 'ctr_remind' && out.mode) d.push('mode: ' + short(out.mode, 8) + (out.was ? '; was: ' + short(out.was, 8) : ''));
   if (out.friday) d.push('friday: ' + short(out.friday, 12));
   if (out.n) d.push('works: ' + out.n);
   if (body.op === 'ctr_extend' && out.until) d.push('until: ' + short(out.until, 12) + (out.te ? ' ' + short(out.te, 5) : ''));
@@ -194,6 +197,7 @@ export function queuePending(raw, seen) {
 // writes can be undone by the assistant (undo exists only for a deleted database row, undo_ask). Each line of the log says
 // how to fix it by hand. Every op of LOG_OPS has a group (actlog-test checks it).
 export const LOG_FIX = {
+  sw: '\u05dc\u05d1\u05e7\u05e9 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05d4\u05d7\u05d6\u05d9\u05e8 \u05d0\u05ea \u05d4\u05de\u05ea\u05d2 \u05dc\u05de\u05e6\u05d1 \u05d4\u05e7\u05d5\u05d3\u05dd (\u05d4\u05d5\u05d0 \u05d9\u05e9\u05d0\u05dc "\u05d1\u05e6\u05e2")',
   trash: '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05de\u05d7\u05e7\u05d5 \u05d1-Outlook: \u05dc\u05d4\u05d7\u05d6\u05d9\u05e8 \u05de\u05e9\u05dd',
   file: '\u05dc\u05ea\u05e7\u05df \u05d1\u05d9\u05d3 \u05d1-OneDrive (\u05dc\u05d4\u05d7\u05d6\u05d9\u05e8 \u05d0\u05d5 \u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05ea \u05d4\u05e7\u05d5\u05d1\u05e5)',
   draft: '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7\u05d4: \u05dc\u05de\u05d7\u05d5\u05e7 \u05d0\u05d5\u05ea\u05d4 \u05d1-Outlook',
@@ -248,6 +252,7 @@ export const LOG_FIX_OP = {
   wst_add: 'db',
   env_add: 'db',
   leg_eval: 'db',
+  ctr_remind: 'sw',
   sign_now: 'sign',
 };
 const FIX_BY_LABEL = {};

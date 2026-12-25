@@ -160,5 +160,24 @@ check("a notebook rule that names a golden question is printed for that question
 check("a tagged writing rule is never retrieved by the message", not tagged, tagged[:1])
 check("cut notebook matches are said, with their number", wb.pick(qs["g11"])[4] > 0 and re.search(r"\(\u05d5\u05e2\u05d5\u05d3 \d+ ", wb.build(qs["g11"])) is not None)
 
+# integration review 25/12/2026: sentences of the new abilities (standing orders, "tell me when", the registers, the card)
+# got no topic file, or the wrong one. Each must bring a section of the file where the ability is written, with its op.
+ROUTE_CASES = [
+    ("ההוראות הקבועות שלי", "msgprefs.md", "standing"),
+    ("על מה אתה עוקב", "promises.md", "notify_list"),
+    ("תפסיק לעקוב אחרי ליקוי 71", "promises.md", "notify_off"),
+    ("תמשיך לעקוב", "promises.md", "notify_"),
+    ("תודיע לי כשליקוי 71 נסגר", "promises.md", "notify_when"),
+    ("מה מותר לך", "commands.md", "allowed_card"),
+    ("תרשום תרגיל פינוי", "ops.md", "drl_add"),
+    ("תוצאות ניטור ארובות", "ops.md", "env_add"),
+    ("תרשום פינוי שמן משומש", "ops.md", "wst_add"),
+]
+for q, f, op in ROUTE_CASES:
+    got = wb.pick(q)[0]
+    check("route: \"%s\" brings a section of %s with %s" % (q, f, op), f in wb.routed(q) and any(sid.startswith(f + "#") and op in text for _, sid, _, text in got), [sid for _, sid, _, _ in got])
+for q in ["מה שלום כולם", "תודה רבה", "בוקר טוב"]:
+    check("route: \"%s\" still routes to no topic file" % q, wb.routed(q) == [], wb.routed(q))
+
 print("\n%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

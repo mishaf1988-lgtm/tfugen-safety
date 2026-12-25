@@ -495,6 +495,64 @@ await worksTick(ENV, new Date(WED18.getTime() + 5 * 60000), deps);
 check('the next tick: no second mail', db.mails.length === 1);
 check('the mail text: keyboard characters only, signed with the owner\'s own signature (SITE.signature, 05/11/2026)', !/[–—…־]/.test(db.mails[0].html) && db.mails[0].html.includes(SITE.signature) && SITE.signature.length > 100);
 check('the mail is right-to-left in the style too (Outlook drops dir=, 05/11/2026)', /^<div dir="rtl" style="direction:rtl;text-align:right;/.test(db.mails[0].html));
+// Michael, 25/12/2026 ("do it: do not send again, tell me"): the automatic Wednesday send and an unclear answer of Outlook
+{
+  const W = await import('./_build/works.mjs');
+  const keepLast = db.state.works_mail_last, keepMails = db.mails;
+  for (const msg of ['The operation was aborted due to timeout', 'outlook 504', 'graph 500']) {
+    delete db.state.works_mail_last; delete db.state.works_mail_maybe; db.mails = []; db.wa = [];
+    let handed = 0;
+    const lostDeps = { ...deps, sendMailTo: async () => { handed++; throw new Error(msg); } };
+    const m1 = await worksTick(ENV, WED18, lostDeps);
+    check('auto, an unclear answer of Outlook (' + msg + '): the Friday stays taken, ONE WhatsApp to Michael with no send link', m1 && m1.mail === false && m1.maybe_sent === true && m1.wa === true && handed === 1 && db.state.works_mail_last === FRI && db.state.works_mail_maybe === FRI && db.state.works_maybe_told === FRI && m1.told === true && db.wa.length === 1 && /ייתכן שהמייל יצא/.test(waText(db.wa[0])) && /בפריטים שנשלחו/.test(waText(db.wa[0])) && !/\/go\//.test(waText(db.wa[0])), [m1, db.state.works_mail_last, db.wa.map(waText)]);
+    await worksTick(ENV, new Date(WED18.getTime() + 5 * 60000), deps);
+    await worksTick(ENV, new Date(WED18.getTime() + 10 * 60000), lostDeps);
+    check('...the next ticks send no mail and no second message', db.mails.length === 0 && handed === 1 && db.wa.length === 1, [db.mails.length, handed, db.wa.length]);
+  }
+  check('the message: the date as DD/MM/YYYY, Sent Items, by hand, keyboard characters only', /06\/11\/2026/.test(W.MAYBE_SENT_TEXT(FRI)) && /בפריטים שנשלחו/.test(W.MAYBE_SENT_TEXT(FRI)) && /ביד/.test(W.MAYBE_SENT_TEXT(FRI)) && !/[–—…־]/.test(W.MAYBE_SENT_TEXT(FRI)), W.MAYBE_SENT_TEXT(FRI));
+  for (const [name, d] of [['a clear refusal of Outlook (400)', { ...deps, sendMailTo: async () => { throw new Error('outlook 400: ErrorInvalidRecipients'); } }], ['Outlook is busy (503)', { ...deps, sendMailTo: async () => { throw new Error('outlook 503'); } }], ['the connection never opened', { ...deps, sendMailTo: async () => { throw new TypeError('fetch failed'); } }], ['a failure before the hand-over (no token)', { ...deps, accessToken: async () => { throw new Error('not connected'); } }]]) {
+    delete db.state.works_mail_last; delete db.state.works_mail_maybe; db.mails = []; db.wa = [];
+    const m2 = await worksTick(ENV, WED18, d);
+    check('auto, ' + name + ': the Friday is given back, no message to Michael', m2 && m2.mail === false && !m2.maybe_sent && db.state.works_mail_last === 'none' && !db.state.works_mail_maybe && db.wa.length === 0 && db.mails.length === 0, [m2, db.state.works_mail_last]);
+    const m3 = await worksTick(ENV, new Date(WED18.getTime() + 5 * 60000), deps);
+    check('...and the next tick tries again and sends, as before', m3 && m3.mail === true && db.mails.length === 1 && db.state.works_mail_last === FRI, m3);
+  }
+  // round 3: the message that did not reach Michael is kept and tried again (the message only), then falls back to his own mailbox
+  {
+    delete db.state.works_mail_last; delete db.state.works_mail_maybe; delete db.state.works_maybe_told; db.mails = []; db.wa = [];
+    let handed = 0;
+    const noWa = { ...ENV, META_ACCESS_TOKEN: '' }, lostDeps = { ...deps, accessToken: async () => ({ token: 'gt', email: 'owner' + String.fromCharCode(64) + 'x.test' }), sendMailTo: async (tok, to, cc, subj, html) => { if (/ייתכן/.test(subj)) { db.mails.push({ to, cc, subj, html }); return true; } handed++; throw new Error('The operation was aborted due to timeout'); } };
+    const n1 = await worksTick(noWa, WED18, lostDeps);
+    check('auto, unclear, and WhatsApp is down: nothing delivered, the message is kept (try 1), no backup mail yet', n1.maybe_sent === true && n1.told === false && n1.mailed === false && db.state.works_maybe_told === FRI + '#1' && db.mails.length === 0 && handed === 1, [n1, db.state.works_maybe_told]);
+    const n2 = await worksTick(noWa, new Date(WED18.getTime() + 5 * 60000), lostDeps);
+    check('...the next tick tries the message again, not the weekly mail; WhatsApp still down = a mail to his own mailbox only, with no signed link', n2.retold === true && n2.mailed === true && n2.told === true && handed === 1 && db.mails.length === 1 && db.mails[0].to.length === 1 && db.mails[0].cc.length === 0 && !/\/go\//.test(db.mails[0].html) && /בפריטים שנשלחו/.test(db.mails[0].html) && db.state.works_maybe_told === FRI, [n2, db.mails[0]]);
+    const n3 = await worksTick(noWa, new Date(WED18.getTime() + 10 * 60000), lostDeps);
+    check('...and once delivered, nothing more', n3 === null && db.mails.length === 1 && handed === 1, n3);
+    delete db.state.works_mail_last; delete db.state.works_mail_maybe; delete db.state.works_maybe_told; db.mails = []; db.wa = [];
+    await worksTick(noWa, WED18, lostDeps);
+    const n4 = await worksTick(ENV, new Date(WED18.getTime() + 5 * 60000), lostDeps);
+    check('...WhatsApp is back at the next tick: one WhatsApp, no backup mail', n4.retold === true && n4.wa === true && n4.mailed === false && db.wa.length === 1 && db.mails.length === 0 && db.state.works_maybe_told === FRI, n4);
+    const n5 = await worksTick(noWa, new Date(WED18.getTime() + 5 * 60000), { ...lostDeps, accessToken: async () => { throw new Error('not connected'); } });
+    delete db.state.works_mail_last; delete db.state.works_mail_maybe; delete db.state.works_maybe_told; db.mails = []; db.wa = [];
+    await worksTick(noWa, WED18, lostDeps);
+    const n6 = await worksTick(noWa, new Date(WED18.getTime() + 5 * 60000), { ...lostDeps, accessToken: async () => { throw new Error('not connected'); } });
+    check('...both ways fail: the count goes up and the next tick tries again', n5 === null && n6.told === false && db.state.works_maybe_told === FRI + '#2', [n5, n6, db.state.works_maybe_told]);
+    delete db.state.works_maybe_told; db.wa = []; db.mails = [];
+  }
+  // pairs: what "may have gone" is
+  const E = (msg, code, name) => { const e = new Error(msg); if (code) e.cause = { code }; if (name) e.name = name; return e; };
+  check('pairs: unclear = handed to Outlook and no clear answer', [E('The operation was aborted due to timeout'), E('outlook 500'), E('outlook 502'), E('outlook 504'), E('graph 500'), E('fetch failed', 'ECONNRESET'), E('fetch failed', 'UND_ERR_SOCKET'), E('Network connection lost.'), 'timeout'].every((e) => W.unclearSend(e, true)));
+  check('pairs: not sent = a 4xx, a 503, a connection that never opened, or nothing handed over', [E('outlook 400: x'), E('outlook 401'), E('outlook 429'), E('outlook 503'), E('fetch failed'), E('fetch failed', 'ECONNREFUSED'), E('fetch failed', 'ENOTFOUND')].every((e) => !W.unclearSend(e, true)) && [E('timeout'), E('graph 500'), null].every((e) => !W.unclearSend(e, false)));
+  // the Thursday reminder does not imply the mail reached maintenance when the week is marked "may have gone"
+  for (const maybe of [true, false]) {
+    db.state.works_mail_last = FRI; if (maybe) db.state.works_mail_maybe = FRI; else delete db.state.works_mail_maybe;
+    delete db.state.works_remind_last; delete db.state.works_sub; db.wa = [];
+    await worksTick(ENV, THU12, deps);
+    check('Thursday reminder, the week ' + (maybe ? 'marked "may have gone": says the mail may not have gone' : 'sent: the plain reminder'), db.wa.length === 1 && /ייתכן שהמייל לאחזקה לא יצא/.test(waText(db.wa[0])) === maybe, db.wa.map(waText));
+  }
+  delete db.state.works_mail_maybe; delete db.state.works_remind_last; db.wa = [];
+  db.state.works_mail_last = keepLast; db.mails = keepMails;
+}
 db.wa = [];
 await worksTick(ENV, THU12, deps);
 check('Thursday 12:00, nothing came: one WhatsApp reminder', db.wa.length === 1 && /לא התקבלה רשימת העבודות ליום שישי 06\/11\/2026/.test(waText(db.wa[0])), db.wa.map(waText));
@@ -554,11 +612,39 @@ console.log('\n11b. reminder and approval (05/11/2026, Michael: "a reminder that
   check('the clock after the send: nothing more', db.mails.length === 1 && db.wa.length === 1);
   // a failed send gives the Friday back
   delete db.state.works_mail_last; db.mails = [];
-  const failDeps = { accessToken: mailDeps.accessToken, sendMailTo: async () => { throw new Error('graph 500'); } };
+  // security review 25/12/2026: only a clear refusal of Outlook (4xx) is "not sent"; a lost answer may be a mail that went
+  const failDeps = { accessToken: mailDeps.accessToken, sendMailTo: async () => { throw new Error('outlook 400: ErrorInvalidRecipients'); } };
   const fr = await worksMailNow(ENV, THU12, failDeps);
-  check('a send that fails: not stamped (given back as "none"), so a second try can send', fr.ok === false && db.state.works_mail_last === 'none', [fr, db.state.works_mail_last]);
+  check('a send Outlook refused: not stamped (given back as "none"), so a second try can send', fr.ok === false && !fr.maybe_sent && db.state.works_mail_last === 'none', [fr, db.state.works_mail_last]);
+  const noTok = await worksMailNow(ENV, THU12, { accessToken: async () => { throw new Error('not connected'); }, sendMailTo: mailDeps.sendMailTo });
+  check('a failure before the send was handed over (no token) is "not sent" too', noTok.ok === false && !noTok.maybe_sent && db.state.works_mail_last === 'none' && db.mails.length === 0, noTok);
+  for (const msg of ['The operation was aborted due to timeout', 'outlook 504', 'graph 500']) {
+    delete db.state.works_mail_last; delete db.state.works_mail_maybe; db.mails = [];
+    const lost = await worksMailNow(ENV, THU12, { accessToken: mailDeps.accessToken, sendMailTo: async () => { throw new Error(msg); } });
+    const again = await worksMailNow(ENV, THU12, mailDeps);
+    check('an unclear answer of Outlook (' + msg + '): the mail may have gone, the Friday stays taken and marked, a second try sends nothing', lost.ok === false && lost.maybe_sent === true && db.state.works_mail_last === FRI && db.state.works_mail_maybe === FRI && again.ok === false && again.maybe_sent === true && /already sent/.test(again.error) && db.mails.length === 0, [lost, again]);
+    // "send again" (Michael looked in his Sent Items): only for the marked week, one mail even from two calls at once
+    let gates = 0;
+    const two = await Promise.all([1, 2].map(() => worksMailNow(ENV, THU12, { ...mailDeps, again: true, gate: async () => { gates++; return true; } })));
+    check('...send again, two calls at once: one mail, the mark is cleared', two.filter((r) => r.ok === true && r.again === true).length === 1 && db.mails.length === 1 && db.state.works_mail_maybe === 'none' && db.state.works_mail_last === FRI && gates === 2, two);
+    const third = await worksMailNow(ENV, THU12, { ...mailDeps, again: true });
+    check('...and nothing to send again after it', third.ok === false && /nothing to send again/.test(third.error) && db.mails.length === 1, third);
+  }
+  { // send again that is refused clearly keeps the mark (he can be asked again); refused by the gate sends nothing
+    delete db.state.works_mail_last; delete db.state.works_mail_maybe; db.mails = [];
+    await worksMailNow(ENV, THU12, { accessToken: mailDeps.accessToken, sendMailTo: async () => { throw new Error('graph 500'); } });
+    const noGate = await worksMailNow(ENV, THU12, { ...mailDeps, again: true, gate: async () => false });
+    const ref = await worksMailNow(ENV, THU12, { accessToken: mailDeps.accessToken, again: true, sendMailTo: async () => { throw new Error('outlook 400: bad'); } });
+    check('send again: the gate says no = nothing goes; Outlook refuses = the mark stays for another question', noGate.gate === false && ref.ok === false && !ref.maybe_sent && db.state.works_mail_maybe === FRI && db.mails.length === 0, [noGate, ref]);
+    const plain = await worksMailNow(ENV, THU12, { ...mailDeps, again: true });
+    check('...and then it sends', plain.ok === true && db.mails.length === 1, plain);
+    delete db.state.works_mail_last; delete db.state.works_mail_maybe; db.mails = [];
+    const none = await worksMailNow(ENV, THU12, { ...mailDeps, again: true });
+    check('send again on a week that was never tried: nothing goes', none.ok === false && db.mails.length === 0 && db.state.works_mail_last === undefined, none);
+  }
+  delete db.state.works_mail_last; db.mails = [];
   const fr2 = await worksMailNow(ENV, THU12, mailDeps);
-  check('...and the second try sends', fr2.ok === true && db.mails.length === 1 && db.state.works_mail_last === FRI, fr2);
+  check('...and after a clear refusal the second try sends', fr2.ok === true && db.mails.length === 1 && db.state.works_mail_last === FRI, fr2);
   db.mails = [];
   // an old week's link
   NOW = Date.parse('2026-11-11T16:05:00Z');

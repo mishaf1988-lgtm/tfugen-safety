@@ -14,7 +14,7 @@
 // notifications_log (payload.wamid), so the assistant knows what Michael is answering.
 // Machine path in _middleware: Meta calls from outside Israel.
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, SB_LIVE, tmo, SITE, secretOk } from '../_shared.js';
-import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY } from '../_wa.js';
+import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY, hideActLinks } from '../_wa.js';
 import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../_voice.js';
 import { ctrWaStatus } from './ctr-req.js';
 import { TOPICS_KEY, topicsLine, ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
@@ -137,7 +137,7 @@ export function fireText(m, about, prev, snapshot, learned, recent, joined, atMs
   if (joined) lines.push('joined (Michael\'s own messages sent together with this one a moment before it, part of the same request; answer once for all of them): ' + joined);
   if (devAns) lines.push(devAns);
   lines.push('text: ' + m.text);
-  return lines.join('\n');
+  return hideActLinks(lines.join('\n')); // security review 25/12/2026: no action link reaches the assistant (prev, reply_to, recent)
 }
 
 // 03/12/2026 (Michael in the questionnaire: "do it: a backup in the server"): his answer to a question from development (a
@@ -1107,11 +1107,10 @@ export function ownerInPayload(m) {
   const p = { title: t.replace(/\s+/g, ' ').slice(0, 120), text: t.slice(0, 1500), wamid: m && m.id, choice: (m && m.choice) || null };
   if (md) { p.media_id = md.id; p.mime = md.mime || null; p.name = mediaName(md.name) || null; }
   // Security review 25/12/2026 (standing_add): the message a tap or a reply is ON (Meta's context.id), so an approval is tied to
-  // the question it answers and not to whatever went out last. An id only, never the text of that message.
+  // the question it answers and not to whatever went out last. An id only, never the text of that message. _proactive.js reads
+  // the same field (25/12/2026; the second line that set it again was a merge leftover).
   if (m && m.context) p.ctx = String(m.context).slice(0, 120);
   if (m && m.forwarded) p.forwarded = true; // sign_now never takes a forwarded message as his ask (24/11/2026)
-  // 25/12/2026 (_proactive.js): the message this one answers (a tap on its button, or a reply to it): its id only, no text
-  if (m && typeof m.context === 'string' && m.context) p.ctx = m.context.slice(0, 120);
   // 27/11/2026 (security review of sign_now "last message"): WhatsApp's own send time; a voice note is logged only after its
   // transcription, so the log time alone can put a later typed message before it (routine-db signRowMs)
   if (m && Number(m.ts) > 0) p.wa_ts = new Date(Number(m.ts) * 1000).toISOString();

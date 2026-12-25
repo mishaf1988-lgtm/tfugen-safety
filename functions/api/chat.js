@@ -8,7 +8,7 @@
 //   GET  ?f=<id>&e=<exp>&s=<sig>  a file the server sent him (25/10/2026): the link comes signed in GET's rows (24
 //                  hours), so the phone opens it in its own viewer without a login header; only files in the safety folder.
 import { jsonResp, requireRole, ADMIN_EMAIL, defaultAllowedOrigins, originPasses, corsHeaders, SB_LIVE, SB_TIMEOUT_MS, tmo, secretOk, sbKey, sbKeyH } from '../_shared.js';
-import { TOPICS_KEY, topicsLine, assistantFire, assistantFireNow, recentLine, lastOut, hmacHex, ownerWa, LEARN_KEY, learnedLine, learnedLabel, LEARNED_MAX } from '../_wa.js';
+import { TOPICS_KEY, topicsLine, assistantFire, assistantFireNow, recentLine, lastOut, hmacHex, ownerWa, LEARN_KEY, learnedLine, learnedLabel, LEARNED_MAX, hideActLinks } from '../_wa.js';
 import { fastRoute, runFast, rateOf, rateNote, RATE_CHOICES, mediaName } from './wa-hook.js';
 import { accessToken, putFile } from '../_onedrive.js';
 import { OD_ROOT, CHAT_DIR, UP_MAX, upKind, scrubPii, empNamesRows } from './routine-db.js';
@@ -38,7 +38,7 @@ export function chatFireText(text, at, recent, prev, media, learned, topics) {
   // 01/11/2026: the branch file to read first, as from WhatsApp (wa-hook.js fireText).
   { const dl = domainLine(text); if (dl) lines.push(dl); }
   lines.push('\u05e2\u05e0\u05d4 \u05db\u05e8\u05d2\u05d9\u05dc \u05d1-wa_me: \u05db\u05dc wa_me \u05de\u05d5\u05e4\u05d9\u05e2 \u05d2\u05dd \u05d1\u05e6\'\u05d0\u05d8 \u05e9\u05dc\u05d5 \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4, \u05d2\u05dd \u05db\u05e9\u05d4\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d7\u05e1\u05d5\u05dd. \u05d4"\u05e7\u05d9\u05d1\u05dc\u05ea\u05d9" \u05db\u05d1\u05e8 \u05d4\u05d5\u05e6\u05d2 \u05dc\u05d5 \u05d1\u05e6\'\u05d0\u05d8, \u05d0\u05dc \u05ea\u05e9\u05dc\u05d7 \u05d0\u05d5\u05ea\u05d5 \u05e9\u05d5\u05d1.');
-  return lines.join('\n');
+  return hideActLinks(lines.join('\n')); // security review 25/12/2026: no action link reaches the assistant
 }
 // notifications_log rows to chat lines. payload->>text arrives as "text".
 // wa_out (25/10/2026, Michael: "not everything that came on WhatsApp came to the app"): every message the server sent
@@ -256,12 +256,22 @@ export function rateAgain(m, prev) {
 }
 
 // his line (or file) to the assistant: logged as his own on channel chat, then fired like a WhatsApp message
+// Security review 25/12/2026 (round 2): a tap in the chat page was logged like typed text, so "the question he tapped" could not be
+// told. The page sends the start of the tapped message (`tapped`); the log line now says it was a tap (`choice`) and which message
+// it was on (`ctx` = "log:<id of that line>", the newest message to him that starts the same). No match = a tap on nothing known.
+// Pure. rows = the recent log lines, newest first.
+export function chatTapOn(rows, choice, tapped) {
+  if (!choice) return {};
+  const head = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 150), a = head(tapped);
+  const on = a.length >= 10 ? (rows || []).find((r) => r && r.event_type === 'assistant' && (r.channel === 'whatsapp' || r.channel === 'whatsapp_error') && r.id && head(r.payload && r.payload.text) === a) : null;
+  return Object.assign({ choice }, on ? { ctx: 'log:' + String(on.id).slice(0, 80) } : {});
+}
 async function chatSend(env, url, h, cors, text, media, choice, tapped) {
   const af = await assistantFireNow(env);
   if (!af) return jsonResp({ ok: false, error: 'assistant not configured' }, 200, cors);
   const now = new Date().toISOString(), id = 'ch' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const shown = media ? '\ud83d\udcce ' + media.name + (text ? '\n' + text : '') : text;
-  const rr = await fetch(url + '/rest/v1/notifications_log?select=ts,event_type,payload&event_type=in.(owner_in,assistant)&order=ts.desc&limit=12', { headers: h, signal: tmo(SB_TIMEOUT_MS) })
+  const rr = await fetch(url + '/rest/v1/notifications_log?select=id,ts,event_type,channel,payload&event_type=in.(owner_in,assistant)&order=ts.desc&limit=12', { headers: h, signal: tmo(SB_TIMEOUT_MS) })
     .then((x) => x.ok ? x.json() : null).catch(() => null);
   const recent = rr ? recentLine(rr, '', Date.now()) : '';
   const prev = await lastOut(env, url).catch(() => null);
@@ -271,7 +281,7 @@ async function chatSend(env, url, h, cors, text, media, choice, tapped) {
   const topics = tr && tr[0] ? topicsLine(tr[0].value) : '';
   await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_TIMEOUT_MS),
     body: JSON.stringify([{ id, user_email: 'server', ts: now, event_type: 'owner_in', channel: 'chat',
-      payload: Object.assign({ title: shown.replace(/\s+/g, ' ').slice(0, 120), text: shown.slice(0, 1500) }, media ? { kind: 'document', file: media.file, name: media.name } : {}) }]) }).catch(() => null);
+      payload: Object.assign({ title: shown.replace(/\s+/g, ' ').slice(0, 120), text: shown.slice(0, 1500) }, media ? { kind: 'document', file: media.file, name: media.name } : {}, chatTapOn(rr, choice, tapped)) }]) }).catch(() => null);
   // the same fast lane as WhatsApp (25/10/2026, in the questionnaire: "do it: immediate signing"): "do it" on a
   // signature question signs now, a tap on a sign list picks, and so on; only what it does not answer goes on
   if (!media) {
