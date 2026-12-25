@@ -324,6 +324,40 @@ const ROWS = [
     check('status: the same key again: nothing mailed, the last-status date not moved', c.j.ok && !c.w.mails.length && c.j.sent[0].again === true && !c.w.state.hazard_status_depts, c.j);
     c = await call({ email: 'admin@tfugen.local', stateRows: [row] }, { op: 'send', depts: ['חומר גלם'], key: 'bad key!' });
     check('a malformed key is ignored: mailed as before', c.j.ok && c.w.mails.length === 1, c.j.sent);
+    // 25/12/2026: two requests with one key at the same moment, on one state: one mail per department.
+    for (const op of ['send', 'statusSend']) {
+      const w = world({ email: 'admin@tfugen.local', hz: op === 'statusSend' ? HZS : undefined });
+      w.state.hazard_send_busy = '{}';   // the row exists: the mock's insert has no on-conflict, its PATCH checks the version
+      const mock = globalThis.fetch;   // the mock's plain state read shows only seeded rows: show what was written here too
+      globalThis.fetch = async (url, init) => (/select=key,value,updated_at&key=in\.\([^)]*hazard_send_key/.test(decodeURIComponent(String(url))) && w.state.hazard_send_key
+        ? new Response(JSON.stringify([{ key: 'hazard_send_key', value: w.state.hazard_send_key, updated_at: 'x' }]), { status: 200 }) : String(url).includes('/me/sendMail')
+        ? new Promise((r) => setTimeout(r, 200)).then(() => mock(url, init)) : mock(url, init));   // a mail takes a moment
+      const go = async () => (await onRequest({ request: new Request('https://tapugan-safety.pages.dev/api/hazard-report', { method: 'POST', headers: { authorization: 'Bearer tok', 'content-type': 'application/json' }, body: JSON.stringify({ op, depts: ['חומר גלם'], key: 'p1abcdefgh', note: 'x' }) }), env: ENV })).json();
+      const two = await Promise.all([go(), go()]);
+      check(op + ': the same key twice at once: one mail, the other told to wait', w.mails.length === 1 && two.filter((j) => j.ok).length === 1 && two.filter((j) => (j.failed || []).length === 1).length === 1, [w.mails.length, two]);
+      check(op + ': the claim is given back after the send', w.state.hazard_send_busy === '{}', w.state.hazard_send_busy);
+    }
+    // Two departments, different times: the second press arrives while the first is still mailing department 1, and mails
+    // department 2 first. Neither may drop the other's entry: 2 mails in all, not 3 (25/12/2026).
+    for (const op of ['send', 'statusSend']) {
+      const two = (op === 'statusSend' ? HZS : HZ).concat([{ id: 'h50', n: 50, d: '2026-09-22', tour_no: 10, dept: 'מעצבים', loc: 'כניסה', descr: 'כניסה', sev: 'בינונית', resp: 'מנהל המחלקה', due: '2026-10-07', s: 'פתוח' }]);
+      const w = world({ email: 'admin@tfugen.local', hz: two });
+      w.state.hazard_send_busy = '{}';
+      const mock = globalThis.fetch;
+      let n = 0, started;
+      const first = new Promise((r) => { started = r; });
+      globalThis.fetch = async (url, init) => (/select=key,value,updated_at&key=in\.\([^)]*hazard_send_key/.test(decodeURIComponent(String(url))) && w.state.hazard_send_key
+        ? new Response(JSON.stringify([{ key: 'hazard_send_key', value: w.state.hazard_send_key, updated_at: 'x' }]), { status: 200 }) : String(url).includes('/me/sendMail')
+        ? (n++ === 0 ? (started(), new Promise((r) => setTimeout(r, 300))) : new Promise((r) => setTimeout(r, 10))).then(() => mock(url, init)) : mock(url, init));
+      const go = async () => (await onRequest({ request: new Request('https://tapugan-safety.pages.dev/api/hazard-report', { method: 'POST', headers: { authorization: 'Bearer tok', 'content-type': 'application/json' }, body: JSON.stringify({ op, depts: ['מעצבים', 'חומר גלם'], key: 'd1abcdefgh', note: 'x' }) }), env: ENV })).json();
+      const a = go(); await first;
+      const b = await go(), ra = await a;
+      check(op + ': two departments, a second press while the first runs: 2 mails, not 3', w.mails.length === 2 && ra.sent.length === 2 && ra.sent.filter((x) => x.again).length === 1, [w.mails.length, ra, b]);
+      const rec = JSON.parse(w.state.hazard_send_key || '{}');
+      check(op + ': both departments are kept under the key', (rec.sent || []).map((x) => x.dept).sort().join() === ['חומר גלם', 'מעצבים'].sort().join(), rec);
+      await go();
+      check(op + ': a third press mails nothing', w.mails.length === 2, w.mails.length);
+    }
   }
 
   // 08/12/2026: an inline photo keeps its own type; a PNG is not declared as image/jpeg.
