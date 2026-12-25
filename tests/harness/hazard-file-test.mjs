@@ -772,6 +772,24 @@ const sheetOf = async (bytes, name) => entryText(readZip(bytes).find((e) => e.na
       }
       check('two new rows alike, ' + name + ', and 423: one hazard, also on the next run and after its location changed in the app', p1.length === 1 && p1[0].body.length === 1 && res[0] && res[1], [p1.map((x) => x.body.length), res]);
     }
+    // Third check of PR 3776: after the 423 the opened row is reworded in Excel; its twin without a location is then a hazard of its own
+    {
+      const two = base.concat([base[4].slice()]); two[5][4] = null;
+      const q1 = world({ file: await patchSheetRows(out, two, RO), state: s1, cTag: 'saved-in-excel', locked: true });
+      await runFile(ENV, 'xlsm', false);
+      const nu = (q1.hz || []).find((x) => x.m === 'POST').body[0];
+      const after = HZ.concat([nu]);
+      const edited = two.map((x) => x.slice()); edited[4][5] = 'ארון חשמל פתוח';
+      const file2 = await patchSheetRows(out, edited, RO);
+      const q2 = world({ file: file2, state: q1.state, cTag: 'saved-in-excel', hazards: after, locked: true });
+      await runFile(ENV, 'xlsm', false);
+      const p2 = (q2.hz || []).filter((x) => x.m === 'POST');
+      check('423, then the opened row is reworded: its twin without a location is opened, not erased', p2.length === 1 && p2[0].body.length === 1 && p2[0].body[0].descr === 'כבל חשוף' && !p2[0].body[0].loc, p2.map((x) => x.body));
+      const q3 = world({ file: file2, state: q2.state, cTag: 'saved-in-excel', hazards: after.concat(p2.length ? p2[0].body : []) });
+      const z3 = await runFile(ENV, 'xlsm', false);
+      const last = JSON.parse(q3.state.hazard_xlsm_last);
+      check('... and after a second 423: not opened again, both rows stay in the file', z3.pushed && !(q3.hz || []).some((x) => x.m === 'POST') && last.rows.filter((x) => x[5] === 'כבל חשוף').length === 2, [z3, q3.hz, last.rows.map((x) => x[5])]);
+    }
     // The hazard was opened and a later write of the same run failed: the row is remembered all the same.
     {
       const q1 = world({ file: xEdited, state: s1, cTag: 'saved-in-excel', patchFail: true });

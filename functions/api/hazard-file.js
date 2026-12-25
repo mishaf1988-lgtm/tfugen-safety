@@ -432,6 +432,7 @@ export function diffEdits(fileRows, last, hazards, reports, today) {
   const hz = {}, tr = {}, fresh = [], pulled = [], seen = new Set();
   const made = Array.isArray(last.made) ? last.made : [], madeAt = madeRows(fileRows, made), madeNew = [];
   const madeIds = new Set(Object.values(madeAt).map((i) => made[i].id));
+  const rowAt = {}; (fileRows || []).forEach(({ r, v }) => { rowAt[r] = v; });
   // What a person changed in the file and the app did not take (29/09/2026,
   // Michael: a change in the file must not vanish without a word). Shown on the
   // tours screen; a copy of the file is kept only when this is not empty.
@@ -518,7 +519,8 @@ export function diffEdits(fileRows, last, hazards, reports, today) {
     // A second row like one of last.made: judged by that row as it was read, as on the run that opened it (the hazard
     // itself is left out above, its location may have changed since).
     const ymd = (x) => (isYmd(norm(x)) ? norm(x) : '');
-    if (Object.values(madeAt).some((i) => { const w = made[i].v; return norm(w[5]) === descr && deptOf(w[3]) === dept && (!norm(v[4]) || norm(w[4]) === norm(v[4])) && ymd(w[1]) === ymd(v[1]); })) return;
+    // Only while the twin row still says the same in the file: reworded there, this row is no longer its copy.
+    if (Object.entries(madeAt).some(([tr, i]) => { const w = made[i].v; return norm(rowAt[tr][5]) === descr && norm(w[5]) === descr && deptOf(w[3]) === dept && (!norm(v[4]) || norm(w[4]) === norm(v[4])) && ymd(w[1]) === ymd(v[1]); })) return;
     let n = /^\d+$/.test(key) && !usedN.has(+key) ? +key : maxN + 1;
     usedN.add(n); maxN = Math.max(maxN, n);
     const rs = norm(v[7]).split(/\s*\+\s*/);
