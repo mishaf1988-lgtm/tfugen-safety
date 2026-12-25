@@ -623,9 +623,11 @@ const ROWS = [
   console.log('\nan open near-miss report is in the weekly mail (25/12/2026, integration matrix gap 4)');
   { const WD = await import('./_build/weekly-digest.mjs');
     const day = (n) => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10);
-    const nm = [{ id: 'a', d: day(-30), s: '\u05e4\u05ea\u05d5\u05d7', descr: 'FREE-TEXT', rep: 'REPORTER-NAME' }, { id: 'b', d: day(-2), s: '\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc' }, { id: 'c', d: day(-90), s: '\u05e1\u05d2\u05d5\u05e8' }];
+    const nm = [{ id: 'a', d: day(-30), s: '\u05e4\u05ea\u05d5\u05d7', descr: 'FREE-TEXT', rep: 'REPORTER-NAME' }, { id: 'b', d: day(-2), s: '\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc' }, { id: 'c', d: day(-90), s: '\u05e1\u05d2\u05d5\u05e8' }, { id: 'e', d: day(-400), s: '\u05e0\u05e1\u05d2\u05e8' }, { id: 'f', d: day(-300), s: '\u05e1\u05d2\u05d5\u05e8 ' }];
     let c = await call({ open: { near_miss: nm } }, { force: true }, 'nsec');
     const html = c.w.mails.length ? c.w.mails[0].message.body.content : '';
+    // 25/12/2026 (Michael: "in the morning only new ones, in the weekly mail all of them"): the mail counts the report of 30 days ago too
+    check('review: the mail counts every open report, old ones too, and never says "the last two weeks"; a row closed in other words is closed', /\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd: 2\. /.test(html) && !/\u05de\u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05d9\u05dd/.test(html) && !/40\d \u05d9\u05de\u05d9\u05dd/.test(html), html.slice(0, 600));
     check('gap 4: the weekly mail counts the open reports and dates the oldest (DD/MM/YYYY)', /\u05d3\u05d9\u05d5\u05d5\u05d7\u05d9 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd: 2\. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: (29|30|31) \u05d9\u05de\u05d9\u05dd\. \(\u05d4\u05d9\u05e9\u05df \u05de-\d{2}\/\d{2}\/\d{4}\)/.test(html), html.slice(0, 700));
     check('gap 4: no text of the report and no name in the mail', !/FREE-TEXT|REPORTER-NAME/.test(html));
     const u = (c.w.openUrls || []).find((x) => x.includes('/near_miss?')) || '';
