@@ -8,7 +8,7 @@
 1. להתקין Docker על המחשב הצדדי. RAGFlow צריך כ-16GB זיכרון ו-50GB דיסק; Dify קל יותר, מתחילים בו.
 2. Dify: `git clone https://github.com/langgenius/dify`, `cd dify/docker`, `cp .env.example .env`, `docker compose up -d`, ואז לפתוח `http://localhost/install`.
 3. מפתח מודל: Gemini (כמו העוזר הקיים), בהגדרות Model Provider. לא להדביק את המפתח בשיחה.
-4. ליצור Knowledge, להעלות את שלושת הקבצים מ-`project-files/nh3-procedures/`: נוהל 26.03, נוהל 26.04, טופס 146.03. לבחור "Hybrid search" ושפה עברית.
+4. ליצור Knowledge, להעלות את שלושת הקבצים: נוהל 26.03, נוהל 26.04, טופס 146.03 (מ-25/12/2026 קובצי ה-Word לא במאגר; בונים אותם עם `node project-files/nh3-procedures/build-docx.js` מתוך `content.json`). לבחור "Hybrid search" ושפה עברית.
 
 ## חמש שאלות (התשובה ידועה)
 | # | שאלה | תשובה נכונה | איפה |
