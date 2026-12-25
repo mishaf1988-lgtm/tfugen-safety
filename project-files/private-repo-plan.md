@@ -86,7 +86,7 @@
 **שלוש סיבות לכישלון של התכנון ומה עושים:** (1) hook שנשכח ונשבר בשקט: סריקת `grep` לכל `"project-files/"` ללא `internal_path` כבדיקה ב-CI. (2) `INTERNAL_DIR` לא מוגדר בשיחה חדשה והמסמכים "נעלמים": ברירת המחדל נשארת השורש עד שלב ד. (3) העוזר קורא ממקום ישן: שאלות הזהב (19) אחרי כל שלב.
 
 ## שלב 4ב: הקוראים עברו לעוזר, וההוכחה הראשונה (25/12/2026, מיכאל בשאלון: "בצע: שלב 4 עד ההוכחה, בלי מחיקה")
-**מה נעשה:** 28 כלים ב-`tools/` ו-53 קובצי בדיקה ב-`tests/harness/` קוראים את `STATUS.md`, `DECISIONS.md` ו-`project-files/` דרך העוזרים (`tools/_internal.py`, `tests/harness/lib/docs.py`, `tests/harness/lib/internal.mjs`, `project-files/_internal.sh`). שלושת העוזרים דוחים נתיב עם `..` או נתיב מוחלט. בלי `INTERNAL_DIR` הכול נקרא מהשורש כמו קודם. לא נמחק קובץ, והמסמכים נשארים בריפו הציבורי.
+**מה נעשה:** 28 כלים ב-`tools/` ו-55 קובצי בדיקה ב-`tests/harness/` קוראים את `STATUS.md`, `DECISIONS.md` ו-`project-files/` דרך העוזרים (`tools/_internal.py`, `tests/harness/lib/docs.py`, `tests/harness/lib/internal.mjs`, `project-files/_internal.sh`). שלושת העוזרים דוחים נתיב עם `..` או נתיב מוחלט. בלי `INTERNAL_DIR` הכול נקרא מהשורש כמו קודם. לא נמחק קובץ, והמסמכים נשארים בריפו הציבורי.
 
 **ההוכחה (שיטה):** עותק עבודה מנותק של הענף שבו `STATUS.md`, `DECISIONS.md` ו-`project-files/` הוסרו (קומיט מקומי זמני, לא נדחף), `INTERNAL_DIR` מצביע על עותק של המסמכים בתיקייה מחוץ למאגר, ו-`PARALLEL=4 bash tests/harness/run.sh`. מה שנכשל הוא מה שעוד קורא מהשורש.
 
