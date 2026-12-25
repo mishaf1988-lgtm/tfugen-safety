@@ -1793,7 +1793,9 @@ export function docsAddRow(b, today, rand) {
 // in owner_in in the last SMALL_OK_MS (smallOwnerOk), the same proof mail_draft asks for "a new mail". No exception.
 export const SMALL_OK_MS = 2 * 60 * 60 * 1000;
 export const SMALL_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set'];
-const SMALL_BAD = /[\u0000-\u001f\u007f\u0085\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}<>]/u; // soft hyphen, word joiner, NEL, ALM, the tag block too (security review 11/12/2026)
+// 25/12/2026 (security review of gaps 10-12): the C1 controls, the grapheme joiner, the Arabic number signs, the deprecated
+// format characters, the Hangul filler and the variation selectors too: none of them is seen in a register row.
+const SMALL_BAD = /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u0600-\u0605\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\u{e0000}-\u{e007f}<>]/u; // soft hyphen, word joiner, NEL, ALM, the tag block too (security review 11/12/2026)
 const SMALL_DO = /(^|[^\u05d0-\u05ea])\u05d1\u05e6\u05e2([^\u05d0-\u05ea]|$)/;
 const smallPlus = (today, y) => String(Number(today.slice(0, 4)) + y) + today.slice(4);
 const smallSame = (a, b) => String(a || '').replace(/\s+/g, ' ').trim() === String(b || '').replace(/\s+/g, ' ').trim();
@@ -1890,9 +1892,11 @@ export function trAddRow(b, today, rand) {
 // the three screens stay hidden, so a drill that was held, a waste pickup and a lab result reach the registers through the
 // assistant). The same handler and the same gate as tr_add: Michael's own "\u05d1\u05e6\u05e2" quoted in `approved` and used once. Only a new
 // row, only the columns listed in each check (the columns the app's own form saves), every field text. A number comes as
-// text ("42") and is stored as a number, as the form does. No notes column = no note (wst, env): the Claude Log is the trail.
-// At most REG_ADD_MAX rows a day for the three together (stateCas, as task_add).
+// text ("42") and is stored as a number, as the form does. No notes column = no note (wst, env): the trail is the line in
+// the Claude Log (LOG_OPS in _claudelog.js: the agent, why, the new id and the table), written after every ok:true.
+// At most REG_ADD_MAX rows a day for the three together (stateCas, as task_add); a row is counted only after its "\u05d1\u05e6\u05e2" was used.
 export const REG_ADD_OPS = ['drl_add', 'wst_add', 'env_add'], REG_ADD_MAX = 30, REG_ADD_KEY = 'reg_add_day';
+const REG_ADD_FULL = 'max ' + REG_ADD_MAX + ' register rows a day (drills, waste, monitoring together)';
 // one optional number written as text: digits (and up to `dec` decimals), lo..hi. Returns an error text or ''.
 function smallNum(b, row, k, lo, hi, dec) {
   if (b[k] === undefined || b[k] === null) return '';
@@ -6858,7 +6862,7 @@ async function routineDbHandle(context) {
     }
     // ctr_add, nm_add, ppe_add, tr_add, task_edit (11/12/2026): see smallBase. The order is fixed: the pure check (400),
     // then Michael's real "בצע" in owner_in (400), then the reads, then ONE write. A refusal writes nothing.
-    if (body.op === 'ctr_add' || body.op === 'nm_add' || body.op === 'ppe_add' || body.op === 'tr_add' || REG_ADD_OPS.indexOf(body.op) >= 0) {
+    if (body.op === 'ctr_add' || body.op === 'nm_add' || body.op === 'ppe_add' || body.op === 'tr_add' || body.op === 'drl_add' || body.op === 'wst_add' || body.op === 'env_add') {
       const enc = encodeURIComponent;
       const SA = {
         ctr_add: { table: 'ctr', check: ctrAddRow, dup: (r) => 'select=id,n,e&n=eq.' + enc(r.n) },
@@ -6867,7 +6871,8 @@ async function routineDbHandle(context) {
         tr_add: { table: 'tr', check: trAddRow, emp: true, dup: (r) => 'select=id&w=eq.' + enc(r.w) + '&n=eq.' + enc(r.n) + '&d=eq.' + r.d },
         // 25/12/2026: the registers of the hidden screens. cap = counted in the day limit REG_ADD_MAX
         drl_add: { table: 'drl', check: drlAddRow, cap: true, dup: (r) => 'select=id&ty=eq.' + enc(r.ty) + '&d=eq.' + r.d },
-        wst_add: { table: 'wst', check: wstAddRow, cap: true, dup: (r) => (r.cert ? 'select=id&cert=eq.' + enc(r.cert) : 'select=id&d=eq.' + r.d + '&ty=eq.' + enc(r.ty)) },
+        // one certificate can carry two kinds of waste, so the same row = the same certificate AND the same type (security review 25/12/2026)
+        wst_add: { table: 'wst', check: wstAddRow, cap: true, dup: (r) => (r.cert ? 'select=id&cert=eq.' + enc(r.cert) + '&ty=eq.' + enc(r.ty) : 'select=id&d=eq.' + r.d + '&ty=eq.' + enc(r.ty)) },
         env_add: { table: 'env', check: envAddRow, cap: true, dup: (r) => 'select=id&d=eq.' + r.d + '&ty=eq.' + enc(r.ty) + (r.me ? '&me=eq.' + enc(r.me) : '') },
       }[body.op];
       if (!SA) return jsonResp({ ok: false, error: 'unknown op' }, 400, {});
@@ -6888,13 +6893,23 @@ async function routineDbHandle(context) {
       if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
       const there = await g.json();
       if (!Array.isArray(there) || there.length) return jsonResp({ ok: false, error: 'already there: ' + (Array.isArray(there) ? there.map((r) => r.id).join(',') : '?') }, 200, {});
-      if (SA.cap) { // the day limit, through stateCas so two calls at once each count; a refusal here does not use the approval
-        let capped = false;
-        const tw = await stateCas(url, h, REG_ADD_KEY, (cur) => { const n = hazProbeCount(cur, today); capped = n >= REG_ADD_MAX; return capped ? { write: false } : { value: today + ':' + (n + 1) }; }, () => tmo(SB_MS)).catch(() => null);
-        if (capped) return jsonResp({ ok: false, error: 'max ' + REG_ADD_MAX + ' register rows a day (drills, waste, monitoring together)' }, 200, {});
-        if (!tw || !tw.written) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
+      // The day limit (security review 25/12/2026). First a look with no write: a full day is refused before the approval is
+      // used. The count itself goes up only after the "\u05d1\u05e6\u05e2" was used (so 8 calls at once on one "\u05d1\u05e6\u05e2" count one row, not 8),
+      // through stateCas with the limit checked again inside, so two approvals at once cannot both pass the last place.
+      // The count not saved = no row: the limit is never skipped, Michael says "\u05d1\u05e6\u05e2" again.
+      if (SA.cap) {
+        let seen = -1;
+        await stateCas(url, h, REG_ADD_KEY, (cur) => { seen = hazProbeCount(cur, today); return { write: false }; }, () => tmo(SB_MS)).catch(() => { seen = -1; });
+        if (seen < 0) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
+        if (seen >= REG_ADD_MAX) return jsonResp({ ok: false, error: REG_ADD_FULL }, 200, {});
       }
       if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      if (SA.cap) {
+        let capped = false;
+        const tw = await stateCas(url, h, REG_ADD_KEY, (cur) => { const n = hazProbeCount(cur, today); capped = n >= REG_ADD_MAX; return capped ? { write: false } : { value: today + ':' + (n + 1) }; }, () => tmo(SB_MS)).catch(() => null);
+        if (capped) return jsonResp({ ok: false, error: REG_ADD_FULL + '; the approval was used' }, 200, {});
+        if (!tw || !tw.written) return jsonResp({ ok: false, error: 'the day count was not saved, so nothing was written; the approval was used: ask Michael for a new one' }, 200, {});
+      }
       const w = await fetch(url + '/rest/v1/' + SA.table, { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(c.row), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       const after = await w.json();

@@ -1,6 +1,6 @@
 // Claude Log for routine-db writes (02/11/2026, functions/_claudelog.js): a successful write op queues one line, each
 // hazard file takes the lines it has not taken yet, and nothing else (a read op, the file bytes) reaches the sheet.
-import { logLine, logDetails, queueAdd, queuePending, ocrPartialRow, answerRow, LOG_OPS, LOG_Q_MAX, LOG_RUN_MAX } from './_build/_claudelog.mjs';
+import { logLine, logDetails, queueAdd, queuePending, ocrPartialRow, answerRow, LOG_OPS, LOG_FIX, LOG_FIX_OP, LOG_Q_MAX, LOG_RUN_MAX } from './_build/_claudelog.mjs';
 import fs from 'node:fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d) : '')); } };
@@ -107,7 +107,7 @@ const NOW = '2026-11-01T23:10:00.000Z';
   check('the check sees writes made inside a helper: sign_now, ind_refile, ctr_extend, form_probe', ['sign_now', 'ind_refile', 'ctr_extend', 'form_probe'].every((op) => flagged[op]), flagged);
   // 11/12/2026: the five small database writes of the assistant are logged although they write no Microsoft 365 file or mail
   // (ctr and ppe have no audit trigger), so the detector, which looks for Graph writes, does not see them
-  const DB_ONLY = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add', 'tour_sev_set', 'tour_text_set']; // equip_add and docs_add joined on 11/12/2026 (Michael: same gate and log); tour_sev_set 15/12/2026; tour_text_set 21/12/2026
+  const DB_ONLY = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add', 'tour_sev_set', 'tour_text_set', 'drl_add', 'wst_add', 'env_add']; // drl_add, wst_add, env_add 25/12/2026 (security review of gaps 10-12: wst and env have no notes column, this line is their trail); equip_add and docs_add joined on 11/12/2026 (Michael: same gate and log); tour_sev_set 15/12/2026; tour_text_set 21/12/2026
   check('every logged op is seen as a write by the check (the detector misses none of LOG_OPS), except the database-only ops', Object.keys(LOG_OPS).filter((op) => DB_ONLY.indexOf(op) < 0).every((op) => flagged[op]), Object.keys(LOG_OPS).filter((op) => !flagged[op] && DB_ONLY.indexOf(op) < 0));
   check('the database-only ops are in LOG_OPS and really are database-only (no Graph call, no mail in their handlers)', DB_ONLY.every((op) => LOG_OPS[op] && !flagged[op]), DB_ONLY.filter((op) => !LOG_OPS[op] || flagged[op]));
   if (process.env.SHOW_FLAGGED) console.log(JSON.stringify(flagged, null, 1));
@@ -124,6 +124,14 @@ const NOW = '2026-11-01T23:10:00.000Z';
   check('task_edit: the line names the task and the table', r2 && /id: t1; table: tasks/.test(r2[3]), r2);
   const r3 = done('equip_add', {}, { ok: true, id: 'e1e1e1e1e1e1', table: 'equip_inspections' });
   check('equip_add: the line names the new id and the table', r3 && /id: e1e1e1e1e1e1; table: equip_inspections/.test(r3[3]), r3);
+  { // 25/12/2026: the registers of the hidden screens
+    const REG = { drl_add: 'drl', wst_add: 'wst', env_add: 'env' };
+    check('drl_add, wst_add and env_add each leave a line in the Claude Log with the agent and why, each with its own label', Object.keys(REG).every((op) => { const r = L(op); return r && /routine-wa-assistant: Michael asked/.test(r[1]) && typeof LOG_OPS[op] === 'string' && r[2] === LOG_OPS[op]; }) && new Set(Object.keys(LOG_OPS).map((o) => LOG_OPS[o])).size === Object.keys(LOG_OPS).length);
+    check('drl_add, wst_add, env_add: the line names the new id and the table, and says done', Object.keys(REG).every((op) => { const r = done(op, { ty: 'x', d: '2026-12-24' }, { ok: true, id: 'abc123abc123', table: REG[op] }); return r && new RegExp('id: abc123abc123; table: ' + REG[op] + '$').test(r[3]) && r[4] === '\u05d1\u05d5\u05e6\u05e2'; }), Object.keys(REG).map((op) => done(op, {}, { ok: true, id: 'abc123abc123', table: REG[op] })));
+    check('drl_add, wst_add, env_add: each has a "fix by hand" line of the database kind', Object.keys(REG).every((op) => LOG_FIX_OP[op] === 'db' && LOG_FIX[LOG_FIX_OP[op]]));
+    const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
+    check('routine-db: the comment of the three ops names the Claude Log as the trail, and the Claude Log really lists them', /the trail is the line in\n\/\/ the Claude Log \(LOG_OPS/.test(src) && Object.keys(REG).every((op) => LOG_OPS[op]));
+  }
   check('task_edit with nothing changed (changed:false) writes nothing, so it leaves no line', done('task_edit', { id: 't1' }, { ok: true, changed: false, id: 't1', table: 'tasks' }) === null);
 }
 { // retro 26/11/2026 (1): the works mails, the signature, the induction resend, the permit extension: details from the answer

@@ -3821,6 +3821,47 @@ const callIn = async (body) => {
         state[REG_ADD_KEY] = inDays(-1) + ':' + REG_ADD_MAX;
         const next = await go({ ...S.body, ...S.other });
         check(op + ': at most ' + REG_ADD_MAX + ' rows a day: the one over is refused and does not burn the "בצע", the last one under passes, a new day starts from one', REG_ADD_MAX >= 5 && REG_ADD_MAX <= 50 && !cap.json.ok && /a day/.test(cap.json.error) && last.json.ok && next.json.ok && rows[T].length === 2 && state[REG_ADD_KEY] === TODAY + ':1', { cap: cap.json, last: last.json, next: next.json, n: state[REG_ADD_KEY] });
+
+        // security review 25/12/2026
+        { // only the day count cannot be saved (its read works, the approval is read and used): no row, no ok
+          const isCount = (u, o) => /server_state/.test(u) && (o.method || 'GET') !== 'GET' && (u.indexOf(REG_ADD_KEY) >= 0 || String(o.body || '').indexOf(REG_ADD_KEY) >= 0);
+          const one = async (hook, pre) => { fresh(); if (pre) state[REG_ADD_KEY] = pre; let y3; try { y3 = await withFetch(hook, () => call(S.body)); } catch (e) { y3 = { json: { ok: false, error: 'thrown' } }; } return { ok: !y3.json.ok && count() === 0, used: !!state.small_ok_used, err: y3.json.error }; };
+          const c1 = await one((u, o) => (isCount(u, o) ? res(500) : null));
+          const c2 = await one((u, o) => (isCount(u, o) ? res(500) : null), TODAY + ':3');
+          const c3 = await one((u, o) => { if (isCount(u, o)) throw new Error('down'); return null; }, TODAY + ':3');
+          const c4 = await one((u, o) => (isCount(u, o) ? res(200, '[]') : null), TODAY + ':3'); // every save loses the race
+          check(op + ': only the day count cannot be saved (500 on a first save, 500, a throw, a lost race on a later one): no row and no ok, and the answer says the approval was used', [c1, c2, c3, c4].every((c) => c.ok && c.used) && /day count was not saved/.test(c1.err || '') && /day count was not saved/.test(c4.err || ''), [c1, c2, c3, c4]);
+        }
+        { // the count goes up only for a row that used the "בצע": 8 calls at once on one message = one row and a count of one
+          fresh();
+          ownerIn = OK();
+          const many = await Promise.all(Array.from({ length: 8 }, (_, i) => call(i % 2 ? { ...S.body, ...S.other } : S.body)));
+          check(op + ': 8 calls at once on one "בצע": one row, and the day count is one (not 8)', many.filter((y3) => y3.json.ok).length === 1 && rows[T].length === 1 && state[REG_ADD_KEY] === TODAY + ':1', { ok: many.filter((y3) => y3.json.ok).length, n: state[REG_ADD_KEY] });
+          fresh();
+          state[REG_ADD_KEY] = TODAY + ':' + (REG_ADD_MAX - 1);
+          const a1 = OK()[0], a2 = OK()[0];
+          ownerIn = [a2, a1]; // two unused approvals, two calls at once, one place left
+          const two = await Promise.all([call(S.body), call({ ...S.body, ...S.other })]);
+          check(op + ': one place left in the day and two approvals at once: one row, the count stops at the limit', two.filter((y3) => y3.json.ok).length === 1 && rows[T].length === 1 && state[REG_ADD_KEY] === TODAY + ':' + REG_ADD_MAX, { two: two.map((y3) => y3.json), n: state[REG_ADD_KEY] });
+          fresh();
+          const refused = await go({ ...S.body, why: undefined });
+          const dupFirst = await go(S.body), dupAgain = await go(S.body);
+          check(op + ': a refused call (a missing field, a duplicate) is not counted', refused.status === 400 && dupFirst.json.ok && !dupAgain.json.ok && state[REG_ADD_KEY] === TODAY + ':1', state[REG_ADD_KEY]);
+        }
+        { // hidden characters added on 25/12/2026: refused in a text field of the row and in why; ordinary text with the same neighbours passes
+          const HID = [0x80, 0x85, 0x9f, 0x34f, 0x600, 0x605, 0x206a, 0x206f, 0x3164, 0xfe00, 0xfe0f];
+          const fld = { drl_add: 'n', wst_add: 't', env_add: 'me' }[op];
+          const badH = [];
+          for (const c of HID) for (const k of [fld, 'why']) { fresh(); const y3 = await call({ ...S.body, [k]: ch(c) + ' וו זז' }); if (y3.status !== 400 || y3.json.ok || count() !== 0) badH.push(c.toString(16) + ':' + k); }
+          const okH = [];
+          for (const c of [0xa0, 0xb0, 0xb5, 0x5b0, 0x2013, 0x20aa, 0x2103]) { fresh(); const y3 = await call({ ...S.body, [fld]: ch(c) + ' וו זז' }); if (!y3.json.ok) okH.push(c.toString(16)); }
+          check(op + ': pairs: C1 controls, the grapheme joiner, Arabic number signs, deprecated format characters, the Hangul filler and variation selectors are refused (400, no row); a degree sign, micro, a point of nikud, a dash, the shekel sign pass', !badH.length && !okH.length, { badH, okH });
+        }
+        if (op === 'wst_add') { // one certificate with two kinds of waste = two rows; the same certificate and type again = refused
+          fresh();
+          const w1 = await go(S.body), w2 = await go({ ...S.body, ty: 'שמן' }), w3 = await go({ ...S.body, d: inDays(-5) }), w4 = await go({ ...S.body, ty: 'שמן', q: '3' });
+          check('wst_add: the same certificate with another type of waste is a new row; the same certificate and type is refused, on any day', w1.json.ok && w2.json.ok && !w3.json.ok && /already there/.test(w3.json.error) && !w4.json.ok && rows.wst.length === 2 && state[REG_ADD_KEY] === TODAY + ':2', [w1.json, w2.json, w3.json, w4.json]);
+        }
       }
       // the shape of the code: an insert only, into the table of the op
       const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
