@@ -25,7 +25,8 @@ Before a turn ends it checks, locally and without network:
      conversation and no Artifact "open" of that url came after it -> block
      (once opened, a resume does not ask again: 12/12/2026), even on a question or with
      ci-wait running (Michael, 16/10/2026: "לא תמיד מציג את המשרד": the
-     session was resumed twice, the hook asked again, and it was not opened)
+     session was resumed twice, the hook asked again, and it was not opened).
+     No Artifact tool in the session: a link to the office in a reply is enough (25/12/2026)
   7. the reply says it added to / updated / recorded in STATUS, DECISIONS,
      BACKLOG, CLAUDE.md, ideas-lab or a tfugen-* skill, and that file changed
      neither locally nor on origin/main in the last 12 hours -> block
@@ -109,6 +110,12 @@ def transcript(path):
 
 
 OFFICE_MARK = "🏢 משרד הסוכנים"
+NO_ARTIFACT = "No such tool available: Artifact"
+
+
+def artifact_off():
+    """A cloud session has no Artifact tool and Claude Code sets this variable there (25/12/2026)."""
+    return os.environ.get("CLAUDE_CODE_DISABLE_ARTIFACT", "").lower() in ("1", "true", "yes")
 
 
 def office_pending(path):
@@ -117,7 +124,11 @@ def office_pending(path):
     SessionStarts do not ask again (12/12/2026, Michael in the questionnaire: "the
     office opens only at the start of a conversation"; 10 of 20 Stop blocks in the
     main chat on 11-12/12/2026 were this check after a resume). session-start.py
-    also prints the office line only on a startup, not on a resume or compaction."""
+    also prints the office line only on a startup, not on a resume or compaction.
+    Without the Artifact tool (artifact_off, or a call that came back "No such tool")
+    a link to the office in any reply counts as opened (25/12/2026: the check came
+    back after every reply of a cloud session, with nothing Claude could do)."""
+    no_tool = artifact_off()
     pending = None
     opened = False  # 12/12/2026: once opened in this conversation, a later SessionStart (resume) does not ask again
     with open(path, encoding="utf-8") as f:
@@ -133,9 +144,19 @@ def office_pending(path):
                     pending = m.group(0) if m else pending
                 continue
             msg = row.get("message") or {}
+            if not no_tool and msg.get("role") == "user" and isinstance(msg.get("content"), list):
+                no_tool = any(isinstance(c, dict) and c.get("type") == "tool_result" and NO_ARTIFACT in str(c.get("content", ""))
+                              and len(str(c.get("content", ""))) < 300 for c in msg["content"])
             if pending and msg.get("role") == "assistant" and isinstance(msg.get("content"), list):
                 for c in msg["content"]:
-                    inp = c.get("input") if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "Artifact" else None
+                    if pending and no_tool and isinstance(c, dict) and c.get("type") == "text" \
+                            and re.search(re.escape(pending) + r"(?![A-Za-z0-9])", c.get("text", "")):
+                        pending = None
+                        opened = True
+                        continue
+                    if not pending:
+                        break
+                    inp =c.get("input") if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "Artifact" else None
                     if isinstance(inp, dict) and inp.get("action") == "open" and pending.rsplit("/", 1)[-1] in str(inp.get("url", "")):
                         pending = None
                         opened = True
@@ -335,7 +356,8 @@ def main():
         office = office_pending(data["transcript_path"])
         if office:
             print(json.dumps({"decision": "block", "reason": "המפקח: השיחה התחילה או הופעלה מחדש, והמשרד לא נפתח (מיכאל 16/10/2026: \"לא תמיד מציג את המשרד\"). "
-                              "לקרוא ל-Artifact עם action \"open\" ו-url " + office + ", ואז לסיים."}, ensure_ascii=False))
+                              + ("אין כאן כלי Artifact: לכתוב בתשובה קישור למשרד, " + office + ", ואז לסיים." if artifact_off() else
+                                 "לקרוא ל-Artifact עם action \"open\" ו-url " + office + ", ואז לסיים.")}, ensure_ascii=False))
             sys.exit(0)
         text, tools, recent, turn = transcript(data["transcript_path"])
         reason = verdict(cwd, text, tools, ci_wait_running(), recent, turn, remember=True)

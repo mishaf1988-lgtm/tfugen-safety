@@ -262,6 +262,26 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/cost-meter.py"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/hebrew-after-fail.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/hebrew-after-fail.py"
+          }
+        ]
       }
     ],
     "Stop": [
@@ -274,6 +294,10 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/questionnaire-gate.py"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/ask-form.py"
           },
           {
             "type": "command",
