@@ -34,6 +34,7 @@ import { digital0801MailStep, inductionArrivalStep, equipAlert } from './talk.js
 import { incArrivalStep } from '../_incarrive.js';
 import { mailWakeStep } from '../_mailwake.js';
 import { draftLateStep, draftTrashCheckStep } from '../_draftlate.js';
+import { proMonthLines, proOfferStep } from '../_proactive.js';
 import { liveScrub } from '../_liveview.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
 import { OCR_ROOT, OCR_INBOX, OCR_AUTO_KEY, OCR_AUTO_GAP_MS, OCR_DONE_MAX, OCR_MAX_PAGES, OCR_MODELS, ocrAutoPick, ocrOne } from '../_ocr.js';
@@ -713,6 +714,9 @@ export async function watch(env, now, partIn) {
   // 18/12/2026 (two draft_trash requests recorded as done and still in Drafts): a request flow 8 did not carry out in 15 minutes
   // = one WhatsApp, and the line is marked so the assistant may ask again (functions/_draftlate.js draftTrashCheckStep)
   const dt = await (inPart(part, 3) ? draftTrashCheckStep(env, now.getTime(), { alert: equipAlert }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 25/12/2026 (Michael: "the assistant initiates and closes loops"): a kind of proactive message nobody answered for 4 weeks
+  // gets ONE offer "make it weekly?"; only his tap changes the setting (functions/_proactive.js). Workdays at 10:00.
+  await (inPart(part, 3) ? proOfferStep(env, now.getTime(), { say: ctrSay }) : skip()).catch(() => null);
   // 20/12/2026 (live view): a frame of the assistant's browser nobody replaced is deleted (functions/_liveview.js); never longer than 15 minutes
   await (inPart(part, 3) ? liveScrub(env, now.getTime()) : skip()).catch(() => null);
   const st = inPart(part, 3) && stagingDue(now) ? await stagingPing().catch((e) => ({ error: String(e.message || e).slice(0, 120) })) : null;
@@ -889,7 +893,7 @@ export function usageCount(msgs, app) {
   return c;
 }
 // Pure: the message. prev = last month's stored counts (or null), checks = the ranked list.
-export function usageText(c, prev, checks, ym) {
+export function usageText(c, prev, checks, ym, extra) {
   const name = HE_MONTHS[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(0, 4);
   const twice = (now, before) => now.filter((x) => (before || []).indexOf(x) >= 0);
   const pOff = prev || {};
@@ -904,6 +908,8 @@ export function usageText(c, prev, checks, ym) {
   if (off.length) L.push('- \u05dc\u05d0 \u05d1\u05e9\u05d9\u05de\u05d5\u05e9 \u05d4\u05d7\u05d5\u05d3\u05e9: ' + off.join(', '));
   const off2 = cmd2.concat(app2.map((t) => USAGE_APP[t]));
   if (off2.length) L.push('- \u05d7\u05d5\u05d3\u05e9\u05d9\u05d9\u05dd \u05d1\u05dc\u05d9 \u05e9\u05d9\u05de\u05d5\u05e9 (\u05d0\u05e4\u05e9\u05e8 \u05dc\u05e4\u05e9\u05d8 \u05d0\u05d5 \u05dc\u05db\u05d1\u05d5\u05ea): ' + off2.join(', '));
+  // 25/12/2026 (_proactive.js): the proactive messages by kind, before the checks, so a long list of checks is cut first
+  if (Array.isArray(extra)) extra.filter((x) => typeof x === 'string' && x).forEach((x) => L.push(x));
   const ck = (Array.isArray(checks) ? checks : []).filter((x) => x && !x.done && (x.t || typeof x === 'string')).slice(0, USAGE_CHECKS);
   if (ck.length) { L.push('', '\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05e8\u05e7 \u05d0\u05ea\u05d4 \u05d9\u05db\u05d5\u05dc, \u05dc\u05e4\u05d9 \u05d7\u05e9\u05d9\u05d1\u05d5\u05ea:'); ck.forEach((x, i) => L.push((i + 1) + '. ' + clip(String(x.t || x), 140))); }
   let text = keyboard(L.join('\n'));
@@ -924,7 +930,7 @@ export async function usageStep(env, now) {
   const c = usageCount((msgs || []).map((r) => r && r.payload), app);
   // retro 15/11/2026: PostgREST caps a response at 1000 rows without an error; a full page means a partial count, so no 'unused' suggestion from it.
   if ((msgs || []).length >= 1000 || (app || []).length >= 1000) { c.cmdsOff = []; c.appOff = []; }
-  const text = usageText(c, st, checks, ym);
+  const text = usageText(c, st, checks, ym, await proMonthLines(env, now.getTime()));
   const to = await ownerWa(env, sbFrom(env));
   if (!to) return { month: ym, ok: false, error: 'no owner number in notification_prefs' };
   const open = await ownerWindowOpen(env, sbFrom(env), now.getTime());

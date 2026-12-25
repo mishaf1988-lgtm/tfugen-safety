@@ -54,6 +54,8 @@ STATE_PRIVATE = [
     'wa_watch_last', 'voice_replied',
     # the morning cron's own marks
     'cal_sent', 'dev_warned', 'ocr_auto', 'deck_check',
+    # the proactive messages check (25/12/2026, _proactive.js): since when taps are kept, the day of the last check, what was offered
+    'pro_offer',
     # once-a-day counters and probes of routine-db
     'fire_probe_day', 'hazard_probe_day', 'invoice_set_day', 'task_add_day', 'task_done_day', 'skip_moved',
     # thz_add calls of the last 2 minutes: the reserved number and ref (24/12/2026)
