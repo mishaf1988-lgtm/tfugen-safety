@@ -137,5 +137,36 @@ const retry = () => new Request('https://tapugan-safety.pages.dev/api/trustee-no
   check('four at once over the cap: still one notice', w.meta.length === 1 && w.mail.length === 1 && rs.filter((x) => x.skipped === 'daily cap').length === 3, rs);
 }
 
+console.log('\n4. saved over midnight: counted in the new day (24/12/2026)');
+{
+  // 20 rows left from yesterday (kind: a failed cap notice, or a claim whose run was cut)
+  const old = () => new Date(Date.now() - 30 * 3600 * 1000).toISOString();
+  const scene = (kind) => {
+    const w = world(0); const rows = {};
+    for (let i = 0; i < 20; i++) rows['O' + i] = { id: 'O' + i, u: 'x', t: 5, d: '2026-09-30', loc: 'x', f: 'x', ok: false, notified_at: old(), ts: old(), received_at: old() };
+    if (kind === 'cap') w.state.notify_fail = JSON.stringify(Object.fromEntries(Object.keys(rows).map((id) => ['trustee_reports:' + id, { tries: 1, cap: true, last: old() }])));
+    const base = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const u = decodeURIComponent(String(url)), m = (init && init.method) || 'GET';
+      const J = (b) => new Response(JSON.stringify(b), { status: 200 });
+      const id = (/trustee_reports\?id=eq\.([^&]+)/.exec(u) || [])[1];
+      if (id) { if (m === 'PATCH') Object.assign(rows[id], JSON.parse(init.body)); return J([rows[id]]); }
+      const since = (/notified_at=gte\.([^&]+)/.exec(u) || [])[1];
+      if (since) return J(u.includes('/trustee_reports') ? Object.values(rows).filter((r) => r.notified_at >= since) : []);
+      if (u.includes('notified_at=not.is.null')) {
+        const lt = /notified_at=lt\.([^&]+)/.exec(u)[1];
+        return J(u.includes('/trustee_reports') && kind === 'stale' ? Object.values(rows).filter((r) => r.notified_at < lt) : []);
+      }
+      return base(url, init);
+    };
+    return w;
+  };
+  for (const kind of ['cap', 'stale']) {
+    const w = scene(kind);
+    for (let i = 0; i < 30; i++) await notify.onRequest({ request: retry(), env: ENV });
+    check(kind + ': 20 held rows go out as 15 alerts and one notice, not 20', w.meta.length === 16 && w.mail.length === 16 && w.state.notify_cap_day === today, [w.meta.length, w.mail.length]);
+  }
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
