@@ -96,7 +96,7 @@
 | `trig_01JfYyhTEaXb8Vwt724UXHDF` (**נמחק 19/12/2026**, אותו אישור) | כבוי 20/10/2026: העוזר בוואטסאפ (Opus), ניסיון | בלי שעון, בלי טוקן | `routine-wa-assistant.md` | `session_012r4x8zMkBEqBg64CFmpF9U` (Opus, בארכיון). **כבוי:** נפתח לבדיקה, והוכיח שבלי `text` ההפעלה נכנסת לשיחה ועם `text` לא |
 | `trig_01AkETJEPtTffUutyzJKf8jw` | בדיקה יומית 12:41: תיקונים שנתקעו לפני העלאה (22/12/2026), לצ'אט הראשי `session_01HFfaw9D6ERWYrRQ41Zs8XZ`; להעביר עם כל החלפת צ'אט |  |  |  |
 | `trig_01GwWTPNt3v2jF2yVQHLu4CB`, `trig_01TxKaXiy6XpqwQ25J51H5MB`, `trig_01BuRGBq9jqEtYx3rbSVZviK` | תזכורות חד-פעמיות לאותו צ'אט: 23/12/2026, 29/12/2026, 05/01/2027 (מעבר לגרסאות 5.6) |  |  |  |
-| `trig_01EZ9q5LfU8QfKrhE1pwH1qD` (הועבר 25/12/2026 15:00 UTC מ-`trig_013hng7i4rSL9QCw4j9gMvm7`, שנמחק) | בדיקת הורדת קובץ המפגעים (חד-פעמי, אחרי #3757): `hazard_xlsx_at` ו-`hazard_xlsx_err` ב-`server_state` | 27/12/2026 07:12 UTC | הפרומפט בטריגר | `session_01HFfaw5w2Vy6Tdch78YQ2TT` (הצ'אט הראשי של מיכאל) |
+| `trig_017zmAyXC2k4jQtgjT4qnjPt` (הועבר 25/12/2026 16:09 UTC מ-`trig_01EZ9q5LfU8QfKrhE1pwH1qD`, שנמחק) | בדיקת הורדת קובץ המפגעים (חד-פעמי, אחרי #3757): `hazard_xlsx_at` ו-`hazard_xlsx_err` ב-`server_state` | 27/12/2026 07:12 UTC | הפרומפט בטריגר | `session_01HFfaw6Wtxj6Ju8Kv6jPKdK` (הצ'אט הראשי של מיכאל) |
 
 שיחות "לא לארכב": השיחות בעמודה האחרונה, כולל המגייס. Routine יורה לתוך שיחה, וארכוב שלה עוצר אותו.
 
