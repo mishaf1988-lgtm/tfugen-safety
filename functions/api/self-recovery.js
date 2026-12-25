@@ -79,7 +79,20 @@ export async function onRequest({ request, env }) {
 
   // 3. Queue the request. Admin sees pending row in inbox UI, approves
   // manually, the rest of the flow runs from there.
-  await fetch(`${SUPABASE_URL}/rest/v1/password_reset_requests`, {
+  // The check above reads before it writes, so requests sent together all passed it (25/12/2026). guess_hit counts
+  // atomically: only the first of a window inserts. A failed call leaves the check above as before.
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('selfrec|' + username)));
+  const claimKey = 'guess:selfu:' + Array.from(d.slice(0, 8)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  const rpc = (fn, body) => fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), signal: tmo(SB_MS)
+  });
+  let hits = 0;
+  try { const r = await rpc('guess_hit', { p_key: claimKey, p_window_s: RATE_LIMIT_SECONDS }); hits = r.ok ? Number(await r.json()) || 0 : 0; } catch (e) { hits = 0; }
+  if (hits > 1) return jsonResp({ ok: true }, 200, cors);
+
+  const saved = await fetch(`${SUPABASE_URL}/rest/v1/password_reset_requests`, {
     method: 'POST',
     headers: {
       apikey: serviceKey,
@@ -88,7 +101,9 @@ export async function onRequest({ request, env }) {
       Prefer: 'return=minimal'
     },
     body: JSON.stringify({ username, status: 'pending' }), signal: tmo(SB_MS)
-  }).catch(() => {});
+  }).catch(() => null);
+  // not saved: give the claim back, so a second try is not swallowed for five minutes
+  if (!saved || !saved.ok) await rpc('guess_clear', { p_key: claimKey }).catch(() => {});
 
   return jsonResp({ ok: true }, 200, cors);
 }

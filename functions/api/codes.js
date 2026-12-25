@@ -75,9 +75,10 @@ async function mailChange(env, label, who, atIso) {
 // Open the guessing lock now (11/10/2026, Michael: "\u05d1\u05e6\u05e2: \u05de\u05d9\u05d9\u05dc \u05dc\u05da \u05d5\u05db\u05e4\u05ea\u05d5\u05e8 \u05e4\u05ea\u05d9\u05d7\u05d4"). The same limit as
 // talk.js and trustee-gate.js: a counter over LOCK_AT in the last hour = a locked address.
 export const LOCK_AT = 10;
-// guess:ai: (claude.js) and guess:tlk: (talk.js) count AI calls, not a lock on a password.
+// guess:ai: (claude.js) and guess:tlk: (talk.js) count AI calls, guess:selfu: (self-recovery.js) one "forgot password"
+// request, not a lock on a password.
 // One list for the count and for "unlock" (15/10/2026: unlock zeroed the AI rate counters too).
-export const RATE_SCOPES = ['ai', 'tlk', 'wkask'];
+export const RATE_SCOPES = ['ai', 'tlk', 'wkask', 'selfu'];
 const RATE_RE = new RegExp('^guess:(?!' + RATE_SCOPES.map((x) => x + ':').join('|') + ')');
 export function lockedCount(rows) {
   return (Array.isArray(rows) ? rows : []).filter((x) => x && RATE_RE.test(String(x.key || '')) && +x.value > LOCK_AT).length;
