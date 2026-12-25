@@ -170,7 +170,13 @@ export async function proOfferStep(env, nowMs, deps) {
   const s = await d.say(env, o.text, o.ref, o.choices);
   if (!s || !s.ok || s.held) return { kind, sent: false, error: (s && s.error) || (s && s.held ? 'held' : 'send') };
   // written after the question went out, like msg_pref_ask in routine-db
-  const pw = await d.fetch(SB + '/rest/v1/server_state?on_conflict=key', { method: 'POST', headers: Object.assign({}, H, { Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify([{ key: MSG_PREF_ASK_KEY, value: JSON.stringify(o.pending), updated_at: nowIso }]), signal: AbortSignal.timeout(15000) }).catch(() => null);
+  // compare-and-swap: a setting question of his own saved while this ran is not overwritten (then this offer has no
+  // pending question, his tap on it answers "no longer waiting", and it is offered again only after PRO_REOFFER_DAYS)
+  const pw = await stateCas(SB, H, MSG_PREF_ASK_KEY, (cur) => {
+    let c = null; try { c = JSON.parse(cur || 'null'); } catch (e) { c = null; }
+    if (c && c.k !== k && now - Date.parse(c.at || '') < MSG_PREF_ASK_MS) return { write: false };
+    return { value: JSON.stringify(o.pending) };
+  }, () => AbortSignal.timeout(15000)).catch(() => null);
   const ow = await stateCas(SB, H, PRO_KEY, (cur) => { const c = proState(cur); return { value: JSON.stringify({ since: c.since || nowIso, day: today, offered: Object.assign({}, c.offered, { [kind]: nowIso }) }) }; }, () => AbortSignal.timeout(15000)).catch(() => null);
-  return Object.assign({ kind, sent: true }, pw && pw.ok ? {} : { pendingError: (pw && pw.status) || 'write' }, ow && ow.written ? {} : { offeredError: true });
+  return Object.assign({ kind, sent: true }, pw && pw.written ? {} : { pendingError: true }, ow && ow.written ? {} : { offeredError: true });
 }

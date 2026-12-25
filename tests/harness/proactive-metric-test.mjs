@@ -145,6 +145,11 @@ check('one answer in the window = no offer for that kind', r2[0] && r2[0].none &
 w = mk({ [PRO_KEY]: JSON.stringify(full), [MSG_PREF_ASK_KEY]: JSON.stringify({ k: 'zzzz9999', at: iso(NOW - 3600e3), topics: ['evening'], mode: 'off', words: 'his own' }) }, { outs });
 r = await proOfferStep(ENV, NOW, w.deps);
 check('a setting question of his own still waiting is not replaced', r && r.busy && w.said.length === 0 && JSON.parse(w.st[MSG_PREF_ASK_KEY]).k === 'zzzz9999', r);
+w = mk({ [PRO_KEY]: JSON.stringify(full) }, { outs });
+{ const say0 = w.deps.say, st = w.st;
+  w.deps.say = async (...a) => { const x = await say0(...a); st[MSG_PREF_ASK_KEY] = JSON.stringify({ k: 'mine0001', at: iso(NOW), topics: ['evening'], mode: 'off', words: 'his own' }); return x; };
+  r = await proOfferStep(ENV, NOW, w.deps);
+  check('a question of his own saved while the offer went out is not overwritten (compare-and-swap)', r && r.sent && r.pendingError === true && JSON.parse(w.st[MSG_PREF_ASK_KEY]).k === 'mine0001', [r, w.st[MSG_PREF_ASK_KEY]]); }
 w = mk({ [PRO_KEY]: JSON.stringify(full) }, { outs, say: { ok: false, error: 'meta 500' } });
 r = await proOfferStep(ENV, NOW, w.deps);
 check('a send that failed (or was held) leaves no question and no "offered" mark', r && r.sent === false && w.st[MSG_PREF_ASK_KEY] === undefined && !proState(w.st[PRO_KEY]).offered.morning, [r, w.st]);
