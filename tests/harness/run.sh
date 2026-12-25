@@ -100,6 +100,8 @@ cp ../../functions/_site.js _build/_site.mjs; cp ../../functions/_site.js _build
 sed "s#'./api/talk.js'#'./talk.mjs'#" ../../functions/chat.js > _build/chat-page.mjs
 sed "s#'../chat.js'#'./chat.mjs'#" "../../functions/api/chat-file/[[name]].js" > _build/chat-file.mjs
 sed -i "s#'./_site.js'#'./_site.mjs'#" _build/*.mjs
+# every copy that imports the shared helpers (stage 3 of the Supabase keys, 25/12/2026); the .js copy is for tests that copy a module themselves
+cp ../../functions/_shared.js _build/_shared.js; sed -i "s#'\./_shared\.js'#'./_shared.mjs'#" _build/*.mjs
 filter="${1:-}"; fail=0
 # SHARD=i/n (the GitHub workflow, 01/10/2026): one shard of the files. Since 25/10/2026 the files are
 # split by measured time (.github/scripts/shard-plan.py), not every n-th by name: shard 0 drew the three
