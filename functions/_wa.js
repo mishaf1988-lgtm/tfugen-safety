@@ -472,6 +472,42 @@ export async function waTyping(env, wamid) {
     return !!r.ok;
   } catch (e) { return false; }
 }
+// 25/12/2026 (Michael in the questionnaire: typing until the answer): Meta drops the indicator after 25 seconds and an
+// answer takes about a minute and a half. While the run works it calls routine-db, and each call renews the indicator.
+// It stops when any message went to Meta after it started, or after TYPING_KEEP_MS. Never throws.
+export const TYPING_KEY = 'wa_typing';
+export const TYPING_KEEP_MS = 5 * 60 * 1000;
+export const TYPING_EVERY_MS = 20 * 1000;
+export function typingDue(rows, now) {
+  const val = (key) => { const r = (Array.isArray(rows) ? rows : []).find((x) => x && x.key === key); let v = r && r.value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } } return v || null; };
+  const t = val(TYPING_KEY), out = val(META_OUT_KEY);
+  if (!t || !typingPayload(t.wamid)) return null;
+  const since = Date.parse(t.since), ping = Date.parse(t.ping);
+  if (!(now - since < TYPING_KEEP_MS) || !(now - ping >= TYPING_EVERY_MS)) return null;
+  if (out && Date.parse(out.at) > since) return null;
+  return t;
+}
+async function typingSave(env, value) {
+  const k = sbKey(env);
+  if (!k) return;
+  await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/server_state?on_conflict=key', { method: 'POST', signal: tmo(TYPING_MS), // cas-ok: the newest message wins by design
+    headers: { ...sbHdr(k), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify([{ key: TYPING_KEY, value, updated_at: new Date().toISOString() }]) });
+}
+export async function typingStart(env, wamid) {
+  try { const at = new Date().toISOString(); await typingSave(env, { wamid, since: at, ping: at }); } catch (e) { /* the indicator just is not renewed */ }
+}
+export async function typingKeep(env) {
+  try {
+    const k = sbKey(env);
+    if (!k) return false;
+    const r = await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/server_state?select=key,value&key=in.(' + TYPING_KEY + ',' + META_OUT_KEY + ')', { headers: sbHdr(k), signal: tmo(TYPING_MS) });
+    const t = r.ok ? typingDue(await r.json(), Date.now()) : null;
+    if (!t) return false;
+    await typingSave(env, { wamid: t.wamid, since: t.since, ping: new Date().toISOString() });
+    return await waTyping(env, t.wamid);
+  } catch (e) { return false; }
+}
 // 13/11/2026 (Michael in the questionnaire: "do it: a voice-reply trial", ideas-lab 37): one Hebrew answer read aloud and
 // sent to Michael as a WhatsApp voice message, so he can say whether Hebrew comes out usable. No Workers AI model lists
 // Hebrew (checked 13/11/2026), so this is a probe, not a feature: nothing calls it on an ordinary message.
