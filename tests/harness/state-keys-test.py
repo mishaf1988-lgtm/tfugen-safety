@@ -31,9 +31,12 @@ STATE_PRIVATE = [
     'live_view_frame', 'live_view_ctl',
     # draft requests flow 3 has not reported yet, with their mail subjects (14/12/2026, _draftlate.js)
     'draft_late_alert',
+    # request files of drafts already told in the morning update as "not sent yet" (25/12/2026, _draftunsent.js)
+    'draft_unsent_said',
     # ids of incidents already announced on WhatsApp (13/12/2026, _incarrive.js)
     'inc_arrival_seen',
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
+    'works_cond_ask', 'ctr_cond_ask',  # 25/12/2026: wa-hook takes them on his tap and puts them back on a passing failure (his own words)
     'talk_pub_ask',  # 24/12/2026: the publish question waiting for his tap; wa-hook takes it and puts it back on a failure
     'undo_log', 'undo_ask', 'draft_trash_ask', 'msg_pref_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
     'sign_mail', 'claude_log_q',

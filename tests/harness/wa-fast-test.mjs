@@ -2,7 +2,9 @@
 // A number 1-4 that answers a hazard alert, and "what is urgent" / "expiries", are answered by wa-hook
 // itself by rules; everything else, and anything unclear, still goes to the assistant.
 import { talkPubAskText } from './_build/routine-db.mjs';
-import { fastCalMove, fastTalkPub, askPassing, CAL_MOVE_GONE, CAL_MOVE_NO, TALK_PUB_GONE, TALK_PUB_NO, TALK_PUB_ALREADY, TALK_PUB_UNSURE, ASK_BUSY } from './_build/wa-hook.mjs';
+import { stateMock } from './lib/state-mock.mjs';
+import * as WH from './_build/wa-hook.mjs';
+import { fastWorksCond, WORKS_COND_GONE, CAL_INVITE_GONE, fastCalMove, fastTalkPub, askPassing, CAL_MOVE_GONE, CAL_MOVE_NO, TALK_PUB_GONE, TALK_PUB_NO, TALK_PUB_ALREADY, TALK_PUB_UNSURE, ASK_BUSY } from './_build/wa-hook.mjs';
 import { fastHazard, failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, runFast, fastTourClose, TOUR_CLOSE_GONE, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
 import { HAZARD_OPTIONS, hazardAsk, assistantFire, pickFire, accountOf, fireUrlOf, fastModel, fastFire, ASSISTANT_FAST_TRIGGER } from './_build/_wa.mjs';
 import { rateAgain } from './_build/chat.mjs';
@@ -505,7 +507,7 @@ await (async () => {
   w = db({ state: { tour_close_ask: JSON.stringify({ id: 'th-12', note: 'x', at: AT }) } });
   check('a request kept with no k matches nothing', await fastTourClose(ENV, { yes: true }) === TOUR_CLOSE_GONE && !w.closed.length);
   w = db({}); await runFast(ENV, '', tap, yes('newnew11'), {}, true);
-  check('the newest question closes with its note, and the message is marked used BEFORE the close', w.closed.length === 1 && w.closed[0].close_note === 'second note' && w.order[0] === 'small_ok_used' && w.order[1] === 'close' && JSON.parse(w.state.small_ok_used).f[0] === AT, w);
+  check('the newest question closes with its note, and the message is marked used BEFORE the close', w.closed.length === 1 && w.closed[0].close_note === 'second note' && w.order[0] === 'small_ok_used' && w.order.indexOf('close') > 0 && JSON.parse(w.state.small_ok_used).f[0] === AT, w);
   w = db({ state: { small_ok_used: AT } }); let seen = {};
   check('a message a small write already used closes nothing', await runFast(ENV, '', tap, yes('newnew11'), seen, true) === false && !w.closed.length && seen.fast_fail === 'approval_mark', seen);
   w = db({ markFail: true });
@@ -659,5 +661,85 @@ for (const [src, table, col] of [['trustee_hazard', 'trustee_reports', 'mgr_note
     }
   }
 }
+console.log('\n12. a tap takes the request once, and a passing failure puts it back (25/12/2026, run)');
+await (async () => {
+  const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', ROUTINE_KEY: 'k', META_PHONE_NUMBER_ID: 'P', META_ACCESS_TOKEN: 't' }, AT = new Date().toISOString(), real = globalThis.fetch;
+  const world = (state, o = {}) => {
+    const db = stateMock(state), w = { db, closed: [], meta: [], hz: 'open', n: {} };
+    globalThis.fetch = async (url, init = {}) => {
+      const u = decodeURIComponent(String(url)), m = init.method || 'GET', json = (x, st = 200) => new Response(JSON.stringify(x), { status: st });
+      const hit = Object.keys(o.failOnce || {}).find((k) => u.includes(k) && m === o.failOnce[k]);
+      if (hit && !w.n[hit]) { w.n[hit] = 1; return json({}, 503); }
+      if (u.includes('/rest/v1/server_state') && m === 'DELETE') { delete db.state[(/key=eq\.([a-z_]+)/.exec(u) || [])[1]]; return new Response(null, { status: 204 }); }
+      if (u.includes('/rest/v1/server_state')) return db.handle(url, init);
+      if (u.includes('/tour_hazards?') && m === 'PATCH') { await new Promise((r) => setTimeout(r, 3)); if (w.hz !== 'open') return json([]); w.hz = 'closed'; w.closed.push(JSON.parse(init.body)); return json([{ id: 'th-12', n: 12, descr: 'x', s: '\u05e1\u05d2\u05d5\u05e8' }]); }
+      if (u.includes('graph.facebook.com')) { const b = JSON.parse(init.body || '{}'); w.meta.push(String((b.text && b.text.body) || (b.interactive && b.interactive.body.text) || '')); return json({ messages: [{ id: 'wamid.o' + w.meta.length }] }); }
+      if (u.includes('/notification_prefs')) return json([{ prefs: { trustee_hazard: { whatsapp_to: '972500000000' } } }]);
+      return json([]);
+    };
+    return w;
+  };
+  const ask = (key) => JSON.parse(world.cur.db.state[key] || 'null'), tap = (at) => ({ text: '1. \u05d1\u05e6\u05e2', choice: 1, at: at || AT });
+  // tour_close: the close cannot be written once
+  let w = world.cur = world({ tour_close_ask: JSON.stringify({ k: 'newnew11', id: 'th-12', note: 'n', at: AT }) }, { failOnce: { '/tour_hazards?': 'PATCH' } });
+  let threw = false; try { await fastTourClose(ENV, { kind: 'tour_close', id: 'newnew11', yes: true }); } catch (e) { threw = true; }
+  check('tour_close, the close cannot be written: nothing closed and the request is back, free for another tap (before: deleted)', threw && !w.closed.length && ask('tour_close_ask') && ask('tour_close_ask').k === 'newnew11' && !ask('tour_close_ask').busy, w.db.state);
+  const again = await fastTourClose(ENV, { kind: 'tour_close', id: 'newnew11', yes: true });
+  check('... and his next tap closes it, once, and ends the request', typeof again === 'string' && again !== TOUR_CLOSE_GONE && w.closed.length === 1 && ask('tour_close_ask') === null && await fastTourClose(ENV, { kind: 'tour_close', id: 'newnew11', yes: true }) === TOUR_CLOSE_GONE, [again, w.db.state]);
+  w = world.cur = world({ tour_close_ask: JSON.stringify({ k: 'newnew11', id: 'th-12', note: 'n', at: AT }) });
+  const both = await Promise.all([1, 2].map(() => fastTourClose(ENV, { kind: 'tour_close', id: 'newnew11', yes: true }).catch((e) => 'threw')));
+  check('tour_close, two taps at the same moment: one close, the other hears it is being handled or is turned away', w.closed.length === 1 && both.filter((x) => x === ASK_BUSY || x === 'threw' || x === TOUR_CLOSE_GONE).length === 1, both);
+  // works_cond: the permit cannot be read once
+  w = world.cur = world({ works_cond_ask: JSON.stringify({ k: 'abcd1234', at: AT, id: 'wk-2027-01-01-1', fp: 'x', cond: ['a'] }) }, { failOnce: { '/ptw?': 'GET' } });
+  const w1 = await fastWorksCond(ENV, { kind: 'works_cond', id: 'abcd1234', yes: true });
+  check('works_cond, the permit cannot be read: said, and the request is kept for another tap (before: "not approved (read 503)" and deleted)', w1 === WH.WORKS_COND_LATER && !!w1 && ask('works_cond_ask') && ask('works_cond_ask').k === 'abcd1234' && !ask('works_cond_ask').busy, [w1, w.db.state]);
+  const w2 = await fastWorksCond(ENV, { kind: 'works_cond', id: 'abcd1234', yes: true });
+  check('... the next tap reaches the approval itself (here: no such permit), and the request is ended', w2 !== WORKS_COND_GONE && w2 !== WH.WORKS_COND_LATER && /missing/.test(w2) && ask('works_cond_ask') === null && await fastWorksCond(ENV, { kind: 'works_cond', id: 'abcd1234', yes: true }) === WORKS_COND_GONE, [w2, w.db.state]);
+  // ctr_cond: the list of contractors cannot be read once
+  w = world.cur = world({ ctr_cond_ask: JSON.stringify({ k: 'abcd1234', at: AT, rid: 'c1', lines: ['\u05de\u05d8\u05e3 \u05d1\u05e7\u05e8\u05d1\u05ea \u05de\u05e7\u05d5\u05dd'], sat: AT }) }, { failOnce: { 'key=eq.ctr_links': 'GET' } });
+  let seen = {}; const c1 = await runFast(ENV, '972500000000', tap(), { kind: 'ctr_cond', id: 'abcd1234', yes: true }, seen, false);
+  check('ctr_cond, the contractors cannot be read: no answer from the fast lane, and the request is kept (before: deleted)', c1 === false && seen.fast_fail === 'ctr_cond' && ask('ctr_cond_ask') && ask('ctr_cond_ask').k === 'abcd1234' && !ask('ctr_cond_ask').busy, [seen, w.db.state]);
+  seen = {}; const c2 = await runFast(ENV, '972500000000', tap(new Date(Date.now() + 1000).toISOString()), { kind: 'ctr_cond', id: 'abcd1234', yes: true }, seen, false);
+  check('... the next tap gets its answer, and the request is ended', c2 === true && seen.fast === 'ctr_cond' && ask('ctr_cond_ask') === null && w.meta.length === 1, [seen, w.meta]);
+  // cal_invite: two taps at the same moment
+  w = world.cur = world({ cal_invite_ask: JSON.stringify({ k: 'ab12cd34', at: AT, inv: { subject: 'x', start: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10) + 'T10:00', end: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10) + 'T11:00', attendees: [] } }) });
+  const s1 = {}, s2 = {};
+  await Promise.all([runFast(ENV, '972500000000', tap(), { kind: 'cal_invite', id: 'ab12cd34', yes: true }, s1, false), runFast(ENV, '972500000000', tap(new Date(Date.now() + 2000).toISOString()), { kind: 'cal_invite', id: 'ab12cd34', yes: true }, s2, false)]);
+  check('cal_invite, two taps at the same moment: only one goes on to the invite, the other hears it is being handled (before: two invites)', w.meta.filter((x) => x === ASK_BUSY).length === 1 && w.meta.filter((x) => x === CAL_INVITE_GONE).length === 0, [w.meta, s1, s2]);
+  // 25/12/2026 (security review): the end of the request is the only thing that stops a second tap. When it cannot be
+  // written, nothing may go out: before, the invite / the approval went out, the request stayed, and a tap 3 minutes later did it again
+  const endFails = (w, key) => { // the second write on the request (askEnd) fails; what is fetched after it is kept in w.after
+    const f = globalThis.fetch; let n = 0; w.after = null; w.puts = [];
+    globalThis.fetch = async (url, init = {}) => {
+      const u = decodeURIComponent(String(url)), m = init.method || 'GET';
+      // OneDrive answers, so an invite that is tried is really written (the request file of flow 6)
+      if (u.includes('/oauth_tokens?')) return new Response(JSON.stringify([{ user_email: 'm@example.com', refresh_token: 'r', access_token: 'a', expires_at: new Date(Date.now() + 36e5).toISOString(), scope: '' }]));
+      if (u.includes('graph.microsoft.com') && m === 'PUT') { w.puts.push(u); return new Response(JSON.stringify({ id: 'f' + w.puts.length, name: 'x.txt' }), { status: 201 }); }
+      if (key && u.includes('/rest/v1/server_state') && u.includes('key=eq.' + key) && m === 'PATCH' && ++n === 2) { w.after = []; return new Response('{}', { status: 503 }); }
+      if (w.after && !u.includes('graph.facebook.com') && !u.includes('/notification_prefs') && !u.includes('/notifications_log')) w.after.push(m + ' ' + u.slice(0, 120));
+      return f(url, init);
+    };
+  };
+  const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+  const invSt = () => ({ cal_invite_ask: JSON.stringify({ k: 'ab12cd34', at: AT, inv: { subject: 'safety walk', start: day + 'T10:00', end: day + 'T11:00', to: 'a@example.com', body: 'hello' } }) });
+  const tapInv = async (sn, at) => runFast(ENV, '972500000000', tap(at), { kind: 'cal_invite', id: 'ab12cd34', yes: true }, sn, false);
+  w = world.cur = world(invSt()); endFails(w, null); seen = {};
+  const e0 = await tapInv(seen);
+  check('cal_invite in this world, nothing fails: one invite is written and the request is ended', e0 === true && w.puts.length === 1 && ask('cal_invite_ask') === null, [e0, seen, w.puts.length]);
+  w = world.cur = world(invSt()); endFails(w, 'cal_invite_ask'); seen = {};
+  const e1 = await tapInv(seen);
+  check('cal_invite, the end of the request cannot be written: no invite is made, and the fast lane says it failed', e1 === false && seen.fast_fail === 'cal_invite' && w.puts.length === 0 && Array.isArray(w.after) && w.after.length === 0 && ask('cal_invite_ask') && ask('cal_invite_ask').k === 'ab12cd34', [e1, seen, w.puts.length, w.after]);
+  // 3 minutes later the take is free again: his next tap makes the invite, the only one
+  { const st = ask('cal_invite_ask'); st.busy = new Date(Date.now() - WH.ASK_BUSY_MS - 1000).toISOString() + ' old'; w.db.set('cal_invite_ask', JSON.stringify(st)); }
+  seen = {}; const e2 = await tapInv(seen, new Date(Date.now() + 3000).toISOString());
+  check('... and the tap after ' + (WH.ASK_BUSY_MS / 60e3) + ' minutes makes the one invite (before: this was the second)', e2 === true && w.puts.length === 1 && ask('cal_invite_ask') === null, [e2, seen, w.puts.length]);
+  w = world.cur = world({ works_cond_ask: JSON.stringify({ k: 'abcd1234', at: AT, id: 'wk-2027-01-01-1', fp: 'x', cond: ['a'] }) }); endFails(w, 'works_cond_ask');
+  let wThrew = false, wOut = null; try { wOut = await fastWorksCond(ENV, { kind: 'works_cond', id: 'abcd1234', yes: true }); } catch (e) { wThrew = true; }
+  check('works_cond, the end of the request cannot be written: the approval does not run', wThrew && wOut === null && Array.isArray(w.after) && w.after.length === 0 && ask('works_cond_ask') && ask('works_cond_ask').k === 'abcd1234', [wThrew, wOut, w.after]);
+  w = world.cur = world({ ctr_cond_ask: JSON.stringify({ k: 'abcd1234', at: AT, rid: 'c1', lines: ['\u05de\u05d8\u05e3 \u05d1\u05e7\u05e8\u05d1\u05ea \u05de\u05e7\u05d5\u05dd'], sat: AT }) }); endFails(w, 'ctr_cond_ask'); seen = {};
+  const e3 = await runFast(ENV, '972500000000', tap(), { kind: 'ctr_cond', id: 'abcd1234', yes: true }, seen, false);
+  check('ctr_cond, the end of the request cannot be written: the conditions are not handled, and the fast lane says it failed', e3 === false && seen.fast_fail === 'ctr_cond' && Array.isArray(w.after) && w.after.length === 0 && ask('ctr_cond_ask') && ask('ctr_cond_ask').k === 'abcd1234', [e3, seen, w.after]);
+  globalThis.fetch = real;
+})();
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

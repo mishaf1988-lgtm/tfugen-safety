@@ -441,6 +441,16 @@ const sheetOf = async (bytes, name) => entryText(readZip(bytes).find((e) => e.na
   const bad = await onRequest({ request: dreq({ op: 'dismiss', file: 'xlsm', key: dropKey(itm) }), env: ENV });
   check('... without a valid session: refused, nothing removed', bad.status === 401 && JSON.parse(w.state.hazard_xlsm_dropped).items.length === 1, bad.status);
   globalThis.fetch = wf;
+  { // 25/12/2026 (run): op status with a failed state read answered 200 and "no error, nothing waiting"
+    const asAdmin = (f) => async (u, init) => (String(u).includes('/auth/v1/user') ? new Response(JSON.stringify({ email: 'admin@tfugen.local' }), { status: 200 }) : f(u, init));
+    w = world({ state: { hazard_xlsm_err: 'graph 423', hazard_xlsm_dropped: JSON.stringify({ at: NOW, items: [itm] }) } }); const f1 = globalThis.fetch; globalThis.fetch = asAdmin(f1);
+    const ok = await onRequest({ request: dreq({ op: 'status' }), env: ENV }), okj = await ok.json();
+    check('status, the state is readable: the error and the not-taken list are shown', ok.status === 200 && typeof okj.configured === 'boolean' && okj.files.xlsm.error === 'graph 423' && okj.files.xlsm.dropped.items.length === 1, okj);
+    w = world({ stateFail: true, state: { hazard_xlsm_err: 'graph 423' } }); const f2 = globalThis.fetch; globalThis.fetch = asAdmin(f2);
+    const no = await onRequest({ request: dreq({ op: 'status' }), env: ENV }), noj = await no.json();
+    check('status, the state read fails: 503 and no `configured`, so the page keeps what it showed (before: 200 and "no error")', no.status === 503 && noj.configured === undefined && noj.files === undefined, [no.status, noj]);
+    globalThis.fetch = wf;
+  }
 
   console.log('\n3b2. a run with nothing to write clears an earlier error (19/10/2026)');
   w = world({ file: src });

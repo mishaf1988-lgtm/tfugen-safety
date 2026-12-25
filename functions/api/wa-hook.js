@@ -94,7 +94,7 @@ export { recentLine, RECENT_H, RECENT_N, RECENT_MAX } from '../_wa.js';
 import { domainLine } from '../_domains.js';
 import { stateCas, asRead } from '../_cas.js';
 import { meetBrief, meetWaText } from '../_meet.js';
-import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, fastCtrReasonAsk, fastCtrReasonSure, ctrIsTest, fastCtrChannel, CTR_CH_CHOICES, CTR_TEST_CHOICE, ctrCondRefOf, fastCtrCond, CTR_COND_ASK_KEY, ctrAsk, ctrEntries } from '../_ctrok.js';
+import { ctrRefOf, fastCtrOk, fastCtrMatch, fastCtrReason, fastCtrReasonAsk, fastCtrReasonSure, ctrIsTest, fastCtrChannel, CTR_CH_CHOICES, CTR_TEST_CHOICE, ctrCondRefOf, fastCtrCond, CTR_COND_ASK_KEY, CTR_COND_ASK_MS, ctrAsk, ctrEntries } from '../_ctrok.js';
 // at = when the server logged the message, to the millisecond (atMs), not Meta's timestamp: 29/10/2026 13:09, three
 // photos and a line sent together carried the same second, two runs passed the same answers, and overlapReply took
 // the second run's reply for the first run's own message, so both answers went out (13:10 and 13:11).
@@ -788,11 +788,20 @@ export async function fastTourClose(env, r) {
   const rows = await sbJson(env, 'server_state?key=eq.' + TOUR_CLOSE_KEY + '&select=value');
   let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
   if (!st || !st.k || st.k !== r.id || !(Date.now() - Date.parse(st.at) <= TOUR_CLOSE_MS)) return TOUR_CLOSE_GONE;
-  await sbJson(env, 'server_state?key=eq.' + TOUR_CLOSE_KEY, { method: 'DELETE' });
-  if (!r.yes) return TOUR_CLOSE_NO;
+  // 25/12/2026 (run): the request was deleted before the close, so one failed write lost it and his next tap found
+  // nothing. Now the tap takes it (askTake), and a close that could not be written puts it back. The close is safe to
+  // try again: it changes only a hazard that is still open.
+  const t = await askTake(env, TOUR_CLOSE_KEY, r.id, TOUR_CLOSE_MS, Date.now());
+  if (t.gone) return TOUR_CLOSE_GONE;
+  if (t.busy) return ASK_BUSY;
+  if (!r.yes) { await askEnd(env, TOUR_CLOSE_KEY, t.tok, null); return TOUR_CLOSE_NO; }
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
-  const after = await sbJson(env, 'tour_hazards?id=eq.' + encodeURIComponent(st.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN), { method: 'PATCH', headers: { Prefer: 'return=representation' },
-    body: JSON.stringify({ s: TOUR_CLOSED, closed_d: today, closed_by: '\u05de\u05d9\u05db\u05d0\u05dc', close_note: String(st.note || '').slice(0, 300) }) });
+  let after;
+  try {
+    after = await sbJson(env, 'tour_hazards?id=eq.' + encodeURIComponent(st.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN), { method: 'PATCH', headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ s: TOUR_CLOSED, closed_d: today, closed_by: '\u05de\u05d9\u05db\u05d0\u05dc', close_note: String(st.note || '').slice(0, 300) }) });
+  } catch (e) { await askEnd(env, TOUR_CLOSE_KEY, t.tok, t.st); throw e; }
+  await askEnd(env, TOUR_CLOSE_KEY, t.tok, null);
   if (!Array.isArray(after) || after.length !== 1) return null;
   // 14/12/2026: a hazard from an investigation also marks its action done in the accident (inc.p); a failure there does not undo the close
   const ia = incActionOf(after[0]);
@@ -841,7 +850,15 @@ async function fastCalInvite(env, r) {
   const rows = await sbJson(env, 'server_state?key=eq.' + CAL_INVITE_ASK_KEY + '&select=value');
   let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
   if (!st || st.k !== r.id || Date.now() - Date.parse(st.at) > CAL_INVITE_ASK_MS) return CAL_INVITE_GONE;
-  await sbJson(env, 'server_state?key=eq.' + CAL_INVITE_ASK_KEY, { method: 'DELETE' });
+  // 25/12/2026 (run): two taps at the same moment both read the request before either deleted it, and two invites were
+  // written. Now only one tap takes it (askTake). It is not put back after a failure: an invite whose answer was lost
+  // may have been written, and a second one is worse than asking the assistant again.
+  const t = await askTake(env, CAL_INVITE_ASK_KEY, r.id, CAL_INVITE_ASK_MS, Date.now());
+  if (t.gone) return CAL_INVITE_GONE;
+  if (t.busy) return ASK_BUSY;
+  // security review 25/12/2026: the end is what stops a second tap. When it cannot be written nothing goes out (before:
+  // the invite went out, the request stayed, and a tap after ASK_BUSY_MS made a second one); that later tap takes it again
+  if (!(await askEnd(env, CAL_INVITE_ASK_KEY, t.tok, null))) throw new Error('ask not ended');
   if (!r.yes) return CAL_INVITE_NO;
   // 24/11/2026 (dev-20261124132506-p71z): an invite with dates = one meeting per day, all on this one tap
   const rs = calInviteRuns(st.inv, Date.now());
@@ -982,12 +999,22 @@ export function worksCondDoneText(res) {
   return '\u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dd \u05d4\u05ea\u05e0\u05d0\u05d9\u05dd \u05e9\u05dc\u05da.' + (to ? '\n\u05de\u05d9\u05d9\u05dc \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4: ' + to + (res.mailed.trial ? ' (\u05e0\u05d9\u05e1\u05d9\u05d5\u05df, \u05e8\u05e7 \u05d0\u05dc\u05d9\u05da)' : '') : '\n\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05dc\u05d0 \u05d9\u05e6\u05d0, \u05e0\u05e8\u05e9\u05dd \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4.')
     + (res.permit === 'done' ? '\n\u05d4\u05d4\u05e8\u05e9\u05d0\u05d4 \u05d4\u05d7\u05ea\u05d5\u05de\u05d4 \u05ea\u05d5\u05d9\u05e7\u05d4 \u05d5\u05e0\u05e9\u05dc\u05d7\u05d4.' : res.permit === 'failed' ? '\n\u05d4\u05d4\u05e8\u05e9\u05d0\u05d4 \u05d4\u05d7\u05ea\u05d5\u05de\u05d4 \u05dc\u05d0 \u05e0\u05d5\u05e6\u05e8\u05d4. \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e0\u05e9\u05de\u05e8, \u05d5\u05d4\u05ea\u05e7\u05dc\u05d4 \u05e0\u05e8\u05e9\u05de\u05d4.' : '\n\u05d4\u05d4\u05e8\u05e9\u05d0\u05d4 \u05d4\u05d7\u05ea\u05d5\u05de\u05d4 \u05d1\u05d3\u05e8\u05da.');
 }
+export const WORKS_COND_LATER = '\u05dc\u05d0 \u05d0\u05d5\u05e9\u05e8: \u05d4\u05de\u05e1\u05d3 \u05dc\u05d0 \u05e2\u05e0\u05d4. ' + ASK_AGAIN;
 export async function fastWorksCond(env, r) {
   const rows = await sbJson(env, 'server_state?key=eq.' + WORKS_COND_ASK_KEY + '&select=value');
   let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
   if (!st || st.k !== r.id || Date.now() - Date.parse(st.at) > WORKS_COND_ASK_MS) return WORKS_COND_GONE;
-  await sbJson(env, 'server_state?key=eq.' + WORKS_COND_ASK_KEY, { method: 'DELETE' });
-  if (!r.yes) return WORKS_COND_NO;
+  // 25/12/2026 (run): the request was deleted first, so a database that did not answer for a moment gave "not approved
+  // (read 503)" and his next tap found nothing. Now the tap takes it (askTake), and when the permit cannot even be read
+  // (nothing was written yet) it is put back for another tap. Past that read the approval runs once, as before.
+  const t = await askTake(env, WORKS_COND_ASK_KEY, r.id, WORKS_COND_ASK_MS, Date.now());
+  if (t.gone) return WORKS_COND_GONE;
+  if (t.busy) return ASK_BUSY;
+  if (!r.yes) { await askEnd(env, WORKS_COND_ASK_KEY, t.tok, null); return WORKS_COND_NO; }
+  try { await sbJson(env, 'ptw?id=eq.' + encodeURIComponent(st.id) + '&select=id'); }
+  catch (e) { return await askEnd(env, WORKS_COND_ASK_KEY, t.tok, t.st) ? WORKS_COND_LATER : null; }
+  // security review 25/12/2026: not ended = not approved (the approval mails maintenance; a later tap would do it again)
+  if (!(await askEnd(env, WORKS_COND_ASK_KEY, t.tok, null))) throw new Error('ask not ended');
   let res;
   try { res = await worksCondApprove(env, st, Date.now()); } catch (e) { res = { err: 'error', why: String((e && e.message) || e).slice(0, 120) }; }
   return worksCondDoneText(res);
@@ -1198,7 +1225,13 @@ async function handle(env, raw) {
     }
     await noteOwnerIn(env, sbFrom(env), m.ts ? new Date(m.ts * 1000).toISOString() : new Date().toISOString());
     // one message whose seen-list write failed does not stop the others in this webhook (review 06/11/2026)
-    let first = false; try { first = await firstTime(env, m.id); } catch (e) { await note(env, { sig: true, seen_error: String((e && e.message) || e).slice(0, 80) }); continue; }
+    // 25/12/2026 (run): that message was dropped with no word to him (Meta gets 200 and never retries). Now he is told to
+    // send it again, once per webhook.
+    let first = false; try { first = await firstTime(env, m.id); } catch (e) {
+      await note(env, { sig: true, seen_error: String((e && e.message) || e).slice(0, 80) });
+      if (!seen.seen_told && owner) { seen.seen_told = true; await sendFailText(env, owner, []); }
+      continue;
+    }
     if (!first) continue;
     // 07/11/2026 (Michael: "בצע: הודעה קולית לעוזר"): a voice message becomes text before anything reads it
     if (isVoice(m) && !m.text) {
@@ -1411,13 +1444,25 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
     }
     else if (fr0.kind === 'ctr_ok' || fr0.kind === 'ctr_match' || fr0.kind === 'ctr_reason_sure' || fr0.kind === 'ctr_reason' || fr0.kind === 'ctr_ch' || fr0.kind === 'ctr_cond') {
       const draft = async (b) => { const res = await routineDb({ env, request: new Request('https://internal/api/routine-db', { method: 'POST', headers: { 'x-routine-key': env.ROUTINE_KEY || '', 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) }); return res.json().catch(() => ({})); };
-      let cst = null;
+      let cst = null, ctrBusy = false;
       if (fr0.kind === 'ctr_cond') {
         const rows = await sbJson(env, 'server_state?key=eq.' + CTR_COND_ASK_KEY + '&select=value');
         try { cst = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { cst = null; }
-        if (cst && cst.k === fr0.id) await sbJson(env, 'server_state?key=eq.' + CTR_COND_ASK_KEY, { method: 'DELETE' }); // one tap only
+        // 25/12/2026 (run): the request was deleted here, so a list of contractors that could not be read lost it and
+        // his next tap found nothing. Now the tap takes it (askTake, one tap only), and when the list cannot be read
+        // (nothing was written yet) it is put back for another tap.
+        if (cst && cst.k === fr0.id) {
+          const t = await askTake(env, CTR_COND_ASK_KEY, fr0.id, CTR_COND_ASK_MS, Date.now());
+          if (t.busy) { cst = null; ctrBusy = true; }
+          else if (t.gone) cst = null;
+          else {
+            try { await ctrEntries(env); } catch (e) { await askEnd(env, CTR_COND_ASK_KEY, t.tok, t.st); throw e; }
+            // security review 25/12/2026: not ended = nothing saved or sent (a later tap would do it again)
+            if (!(await askEnd(env, CTR_COND_ASK_KEY, t.tok, null))) throw new Error('ask not ended');
+          }
+        }
       }
-      const o = fr0.kind === 'ctr_cond' ? await fastCtrCond(env, fr0, cst, Date.now(), { draft }) : fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : fr0.kind === 'ctr_ch' ? await fastCtrChannel(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_reason_sure' ? await fastCtrReasonSure(env, fr0, Date.now(), { draft }) : await fastCtrReason(env, fr0, Date.now(), { draft });
+      const o = ctrBusy ? { text: ASK_BUSY, ref: 'ctrcond-busy' } : fr0.kind === 'ctr_cond' ? await fastCtrCond(env, fr0, cst, Date.now(), { draft }) : fr0.kind === 'ctr_ok' ? await fastCtrOk(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_match' ? await fastCtrMatch(env, fr0) : fr0.kind === 'ctr_ch' ? await fastCtrChannel(env, fr0, Date.now(), { draft }) : fr0.kind === 'ctr_reason_sure' ? await fastCtrReasonSure(env, fr0, Date.now(), { draft }) : await fastCtrReason(env, fr0, Date.now(), { draft });
       // "no": the text he wrote before becomes the message, and the assistant gets it
       if (o.pass) { m.text = o.pass; m.choice = null; seen.fast_pass = 'ctr_reason'; return false; }
       ans = o.text; ref = o.ref; choices = o.choices || null;
