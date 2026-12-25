@@ -74,8 +74,7 @@ for f in sorted(glob.glob(os.path.join(ROOT, "tools", "**", "*"), recursive=True
             bad.append("%s:%d" % (os.path.relpath(f, ROOT), n))
 check("no file in tools/ builds a path to STATUS.md, DECISIONS.md or project-files by itself", not bad, bad)
 # 25/12/2026, phase B (tests): a test reads the real documents through the helper too (lib/docs.py, lib/internal.mjs).
-# LATER: four suites other sessions were editing on 25/12/2026; they move over in their own PR.
-LATER = ("routine-db-test.mjs", "wa-morning-test.mjs", "weekly-digest-test.mjs", "works-test.mjs")
+LATER = ()  # 25/12/2026: the four suites that waited (routine-db, wa-morning, weekly-digest, works) moved over too
 REAL = re.compile(r"""(?:join\((?:ROOT|repo_root\(\)|__dirname|[^()\n]*__file__\)\))[^()\n]*|new URL\()['"](?:\.\./)*/?(?:project-files|STATUS\.md|DECISIONS\.md)""")
 bad = []
 for f in sorted(glob.glob(os.path.join(ROOT, "tests", "harness", "*"))):
@@ -84,7 +83,7 @@ for f in sorted(glob.glob(os.path.join(ROOT, "tests", "harness", "*"))):
     for n, line in enumerate(open(f, encoding="utf-8", errors="ignore"), 1):
         if REAL.search(line):
             bad.append("%s:%d" % (os.path.basename(f), n))
-check("no test builds a path to the real STATUS.md, DECISIONS.md or project-files by itself (4 suites wait: LATER)", not bad, bad)
+check("no test builds a path to the real STATUS.md, DECISIONS.md or project-files by itself", not bad, bad)
 callers = subprocess.run(["grep", "-rlE", "from _internal import|_internal\\.py|lib/internal\\.mjs", "tools"], cwd=ROOT, capture_output=True, text=True).stdout.split()
 callers = [c for c in callers if "__pycache__" not in c and not c.endswith("_internal.py")]
 check("the tools that read documents call the helper (28 files on 25/12/2026)", len(callers) >= 28, len(callers))
