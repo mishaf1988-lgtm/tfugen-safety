@@ -6,6 +6,7 @@ import { PRO_KEY, PRO_DAYS, PRO_MIN_SENT, PRO_REOFFER_DAYS, PRO_QUICK_MIN, PRO_H
 import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, MSG_TOPICS, msgPrefCheck, msgPrefApply, prefAllows, msgPrefRefOf } from './_build/_msgpref.mjs';
 import { ownerInPayload, fastMsgPref } from './_build/wa-hook.mjs';
 import { usageText } from './_build/wa-morning.mjs';
+import { stateMock } from './lib/state-mock.mjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -165,6 +166,23 @@ check('Friday = nothing is read and nothing is sent', r === null && w.said.lengt
 w = mk({ [PRO_KEY]: JSON.stringify({ since: iso(NOW - 60 * DAY) }) }, { outs: outs.slice(0, 3), ins: [inMsg(morningAt(1) + 60000, { ctx: 'wamid.M1' })] });
 L = await proMonthLines(ENV, NOW, w.deps);
 check('proMonthLines: the line from the log; a failed read = no line, never a throw', L.length === 1 && /3 \/ 1/.test(L[0]) && (await proMonthLines(ENV, NOW, mk({}, { outs, fail: true }).deps)).length === 0, L);
+
+// security review 25/12/2026: taking out `c.day === today` (the guard inside the compare-and-swap) failed no test.
+// Four runs of the clock in the same second, against the versioned mock of server_state: one question to Michael.
+{
+  const db = stateMock({ [PRO_KEY]: JSON.stringify(full) }), said = [];
+  w = mk({}, { outs });
+  const f = async (u, init) => (String(u).indexOf('/rest/v1/server_state') > 0 ? db.handle(u, init) : w.deps.fetch(u, init));
+  globalThis.fetch = f;
+  const say = async (env, text, ref) => { said.push(ref); await new Promise((res) => setTimeout(res, 5)); return { ok: true }; };
+  const rs = await Promise.all([1, 2, 3, 4].map(() => proOfferStep(ENV, NOW, { fetch: f, say })));
+  check('4 runs at the same moment = ONE offer', said.length === 1 && rs.filter((x) => x && x.sent).length === 1 && rs.filter((x) => x === null).length === 3, [said.length, rs]);
+  check('...and the one question that waits is the one that went out', 'msgpref:' + JSON.parse(db.state[MSG_PREF_ASK_KEY]).k === said[0] && proState(db.state[PRO_KEY]).day === '2027-01-27');
+}
+// security review 25/12/2026: "you did not answer" can be untrue (an answer in /chat, or typed with no quote after
+// PRO_QUICK_MIN, is not counted), so the texts say what the server saw
+check('the offer says "I saw no answer", never "you did not answer"', /לא ראיתי תשובה או לחיצה על אף אחת/.test(proOffer('morning', { morning: { sent: 9, answered: 0 } }, 'abcd1234', iso(NOW)).text) && !/ענית/.test(proOffer('morning', { morning: { sent: 9, answered: 0 } }, 'abcd1234', iso(NOW)).text));
+check('the monthly line says "I saw an answer or a tap", never "you answered"', /יצאו \/ ראיתי תשובה או לחיצה/.test(proLines({ morning: { sent: 3, answered: 1 } }, iso(NOW - 60 * DAY), NOW, 30)[0]) && !/ענית/.test(proLines({ morning: { sent: 3, answered: 1 } }, iso(NOW - 60 * DAY), NOW, 30)[0]));
 
 console.log('\n7. the tap is kept, and the wiring');
 check('owner_in keeps the id of the message a tap or a reply is on (ctx), and nothing when there is none', ownerInPayload({ id: 'w1', text: '1', choice: 1, context: 'wamid.M3' }).ctx === 'wamid.M3' && !('ctx' in ownerInPayload({ id: 'w2', text: 'hi', context: '' })));
