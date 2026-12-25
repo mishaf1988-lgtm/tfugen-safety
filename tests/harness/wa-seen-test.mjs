@@ -108,6 +108,9 @@ check('firstTime and forget write through stateCas, never a whole-list POST', (f
     check('keep: a failure never throws', await typingKeep(env2) === false && await typingStart(env2, ok) === undefined);
   }
   globalThis.fetch = f0;
+  const skip = new RegExp(fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8').match(/context\.waitUntil && !\/(.*?)\/\.test\(String\(body\.op\)\)/)[1]);
+  check('keep: no renewal beside an op that may send to him', ['wa_me', 'worker_done', 'open_suggest_ask'].every((o) => skip.test(o)));
+  check('keep: renewal beside an op that only reads or writes rows', ['select', 'state_get', 'ask_log'].every((o) => !skip.test(o)));
   const src = fs.readFileSync(new URL('../../functions/api/wa-hook.js', import.meta.url), 'utf8');
   check('typing: sent after the "got it", because a message to him removes the indicator', /seen\.ack_ms = Date\.now\(\) - t0; \}\s*\n[^\n]*\n\s*if \(wa && m\.id\) seen\.typing = await waTyping\(env, m\.id\);/.test(src));
   check('typing: does not go through metaPost, so it cannot move the delivery check or the last question', !/waTyping[\s\S]{0,400}metaPost/.test(fs.readFileSync(new URL('../../functions/_wa.js', import.meta.url), 'utf8').split('export async function waTyping')[1].slice(0, 500)));
