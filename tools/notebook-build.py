@@ -6,10 +6,12 @@
 # Usage: python3 tools/notebook-build.py          (writes the file)
 #        python3 tools/notebook-build.py --check  (exit 1 if the file is not up to date)
 import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "project-files/routine-wa-assistant.md")
-OUT = os.path.join(ROOT, "project-files/wa-topics/notebook.md")
+SRC = internal_path("project-files/routine-wa-assistant.md", ROOT)
+OUT = internal_path("project-files/wa-topics/notebook.md", ROOT)
 MARK = "   - **כללי עבודה מהמחברת"  # "כללי עבודה מהמחברת"
 
 HEAD = """# העוזר בוואטסאפ: כללים מהמחברת

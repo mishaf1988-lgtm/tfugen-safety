@@ -11,11 +11,13 @@ list cannot drift from the code:
 A constant that is missing or changed shape is an error (exit 2), never a shorter list.
 """
 import json, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 RDB = os.path.join(ROOT, "functions", "api", "routine-db.js")
 OCR = os.path.join(ROOT, "functions", "_ocr.js")
-TARGETS = [os.path.join(ROOT, "project-files", "wa-topics", "docs.md"), os.path.join(ROOT, "project-files", "routine-wa-assistant.md")]
+TARGETS = [internal_path("project-files/wa-topics/docs.md", ROOT), internal_path("project-files/routine-wa-assistant.md", ROOT)]
 START, END = "<!-- od-allowed:start (tools/od-allowed.py --write) -->", "<!-- od-allowed:end -->"
 
 

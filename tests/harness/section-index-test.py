@@ -1,6 +1,7 @@
 # tools/section-index.py (10/12/2026, Michael: section key for procedures and standards): the key holds numbers and headings
 # only, finds the page, and says when the file is not the one it was built from.
 import glob, importlib.util, os, shutil, subprocess, sys, tempfile
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 import docx
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 TOOL = os.path.join(ROOT, 'tools', 'section-index.py')
@@ -37,7 +38,7 @@ d.add_paragraph('3. נוסף'); d.save(f)
 bad = run('check', f, tsv)
 check('check: a changed file is stale (exit 1)', bad.returncode == 1 and 'STALE' in bad.stdout, bad.stdout)
 
-keys = sorted(glob.glob(os.path.join(ROOT, 'project-files', 'section-index', '*.tsv')))
+keys = sorted(glob.glob(internal_path('project-files/section-index/*.tsv')))
 check('the procedure keys 26.03 and 26.04 are in the repo', [os.path.basename(k) for k in keys][:2] == ['26.03.tsv', '26.04.tsv'], keys)
 for k in keys:
     ls = open(k, encoding='utf-8').read().split('\n')

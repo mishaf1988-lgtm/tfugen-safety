@@ -2,7 +2,9 @@
 """Build functions/_domains.js from project-files/domains/index.json (01/11/2026, Michael: the work split into
 branches, for Claude and for the assistant). One list of words; the server copy is generated, never edited by hand.
 Run after changing index.json:  python3 tools/domains-build.py   (domains-test.py fails when they differ)."""
-import json, os
+import json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 esc = lambda s: ''.join('\\u%04x' % ord(c) if ord(c) > 127 else c for c in s)
 def wa_rules_hash():
@@ -11,15 +13,15 @@ def wa_rules_hash():
     hash differs from the last one it saw means the instructions changed, and the golden questions are due."""
     import glob, hashlib
     files = ['project-files/routine-wa-core.md', 'project-files/routine-wa-assistant.md'] + sorted(
-        os.path.relpath(f, ROOT).replace(os.sep, '/') for f in glob.glob(os.path.join(ROOT, 'project-files/wa-topics/*.md')))
+        'project-files/wa-topics/' + os.path.basename(f) for f in glob.glob(os.path.join(internal_path('project-files/wa-topics', ROOT), '*.md')))
     h = hashlib.sha256()
     for f in files:
-        h.update(f.encode('utf-8') + b'\0' + open(os.path.join(ROOT, f), 'rb').read().replace(b'\r\n', b'\n') + b'\0')
+        h.update(f.encode('utf-8') + b'\0' + open(internal_path(f, ROOT), 'rb').read().replace(b'\r\n', b'\n') + b'\0')
     return h.hexdigest()[:16]
 
 
 def build():
-    idx = json.load(open(os.path.join(ROOT, 'project-files/domains/index.json'), encoding='utf-8'))
+    idx = json.load(open(internal_path('project-files/domains/index.json', ROOT), encoding='utf-8'))
     rows = []
     for k, v in idx.items():
         if k.startswith('_'): continue

@@ -6,7 +6,7 @@ const path = require('path');
 let pw; try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); }
 const fs = require('fs');
 
-const SRC = path.join(__dirname, '..', '..', 'project-files', 'agent-office-page.txt');
+const SRC = require('./lib/internal.mjs').internalPath('project-files/agent-office-page.txt') /* INTERNAL_DIR, 25/12/2026 */;
 let passed = 0, failed = 0;
 const check = (label, cond, detail) => {
   if (cond) { passed++; console.log('  ✓ ' + label); }

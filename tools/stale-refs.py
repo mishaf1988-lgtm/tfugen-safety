@@ -10,6 +10,8 @@ CI: tests/harness/stale-refs-test.py, so removing or renaming code that an instr
 until the instruction is fixed in the same PR.
 """
 import glob, json, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = [".claude/skills/**/*.md", "CLAUDE.md", "project-files/routine-wa-*.md", "project-files/wa-topics/*.md",
@@ -37,10 +39,15 @@ NOT_OURS = {
 }
 
 
+def base_of(rel):
+    # 25/12/2026: project-files/... lives in the documents' folder (INTERNAL_DIR), the code in the repo
+    return os.path.dirname(internal_path("project-files", ROOT)) if rel.replace(os.sep, "/").startswith("project-files/") else ROOT
+
+
 def files(globs):
     out = set()
     for g in globs:
-        out.update(p for p in glob.glob(os.path.join(ROOT, g), recursive=True) if os.path.isfile(p))
+        out.update(p for p in glob.glob(os.path.join(base_of(g), g), recursive=True) if os.path.isfile(p))
     return sorted(out)
 
 
@@ -61,13 +68,15 @@ def scan():
     rdb = os.path.join(ROOT, "functions", "api", "routine-db.js")
     ops = set(re.findall(r"\bop === '([A-Za-z0-9_-]+)'", open(rdb, encoding="utf-8").read())) if os.path.exists(rdb) else set()
     names = set()
-    for dp, dn, fn in os.walk(ROOT):
-        if "/.git/" in dp + "/" or "node_modules" in dp:
-            continue
-        names.update(fn)
+    for top in sorted({ROOT, base_of("project-files/")}):  # the documents' folder too, when it is not the repo
+        for dp, dn, fn in os.walk(top):
+            if "/.git/" in dp + "/" or "node_modules" in dp:
+                continue
+            names.update(fn)
     found = []
     for p in files(DOCS):
-        rel = os.path.relpath(p, ROOT)
+        idir = base_of("project-files/")
+        rel = os.path.relpath(p, idir if p.startswith(internal_path("project-files", ROOT) + os.sep) else ROOT)
         if any("/skills/%s/" % e in p for e in EXTERNAL_SKILLS):
             continue
         for n, line in enumerate(open(p, encoding="utf-8", errors="ignore"), 1):
@@ -75,7 +84,7 @@ def scan():
                 s = span.strip()
                 s = re.sub(r":\d+(?:-\d+)?$", "", s)  # file.js:120
                 if PATH_RE.match(s):
-                    if "*" not in s and not os.path.exists(os.path.join(ROOT, s)):
+                    if "*" not in s and not os.path.exists(os.path.join(base_of(s), s)):
                         found.append((rel, n, "file", s))
                 elif BARE_RE.match(s):
                     if s not in names and s not in NOT_OURS:

@@ -9,10 +9,12 @@ each: id | when | then | text | source. This module parses them and matches them
   python3 tools/action-cards.py --index   one short line per card (session start)
 """
 import json, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-SRC = os.path.join(ROOT, 'project-files', 'action-cards.md')
+SRC = internal_path('project-files/action-cards.md', ROOT)
 JS = os.path.join(ROOT, 'functions', '_cards.js')
 MAX = 500
 KEYS = ('tool', 'op', 'to', 'file', 'agent')

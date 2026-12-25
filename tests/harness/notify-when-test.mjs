@@ -9,6 +9,7 @@ import { CTR_STATE, RID_RE, CTR_S_SENT, CTR_S_FILLED, CTR_S_APPROVED } from './_
 import { OWNER_HELD_KINDS, DUP_MS } from './_build/_wa.mjs';
 import { LINKISH } from './_build/ctr-req.mjs';
 import fs from 'fs';
+import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const A = 'routine-wa-assistant';
@@ -265,8 +266,8 @@ check('the watch key is not readable by agents through state_get', !new RegExp("
 check('the module writes no table: the only writes are stateCas on its own key', !/method: '(POST|PATCH|DELETE|PUT)'/.test(src) && (src.match(/stateCas\(SB, [hH], NW_KEY/g) || []).length === (src.match(/stateCas\(/g) || []).length);
 check('the module sends only through sendToOwner', !/graph\.microsoft|sendMailTo|sendDocToOwner|facebook\.com/.test(src));
 check('no raw Hebrew in the module', !/[\u0590-\u05ff]/.test(src));
-const pm = fs.readFileSync(new URL('../../project-files/wa-topics/promises.md', import.meta.url), 'utf8');
-const core = fs.readFileSync(new URL('../../project-files/routine-wa-core.md', import.meta.url), 'utf8');
+const pm = fs.readFileSync(internalPath('project-files/wa-topics/promises.md'), 'utf8');
+const core = fs.readFileSync(internalPath('project-files/routine-wa-core.md'), 'utf8');
 check('the assistant\'s instructions name the three ops (promises.md) and the core points there', ['notify_when', 'notify_list', 'notify_off'].every((o) => pm.indexOf('`' + o + '`') >= 0 || pm.indexOf('"op":"' + o + '"') >= 0) && core.indexOf('תודיע לי כש') >= 0);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
