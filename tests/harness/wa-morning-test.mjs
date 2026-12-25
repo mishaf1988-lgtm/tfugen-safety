@@ -1,7 +1,8 @@
 // The morning update on WhatsApp from the server (20/10/2026): pg_cron calls /api/wa-morning twice,
 // only the call on 07:xx in Israel on Sunday-Thursday sends, once a day, to Michael's number only.
-import { silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, watchPart, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY, cutText, hasWord } from './_build/wa-morning.mjs';
+import { morningTake, MORNING_TRY_MS, MORNING_TRIES, silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, watchPart, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY, cutText, hasWord } from './_build/wa-morning.mjs';
 import { OD_ROOT } from './_build/routine-db.mjs';
+import * as WM from './_build/wa-morning.mjs';
 import fs from 'fs';
 import { stateMock } from './lib/state-mock.mjs';
 
@@ -10,6 +11,10 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co', OWNER = '972501234567';
 const ENV = { TRUSTEE_NOTIFY_SECRET: 'sec', SUPABASE_SERVICE_ROLE_KEY: 'srv', META_PHONE_NUMBER_ID: 'P1', META_ACCESS_TOKEN: 'mt' };
 let state = {}, metas = [], logs = [], docs = [], equip = [], puts = [], putFail = 0, readDown = '';
+let trRows = [], hearRows = [], ctrRows = []; const moreUrls = [], stateUrls = [];
+let hzRows = [], taskRows = [], trusteeRows = []; const lateUrls = [];
+let incRows = [], nmRows = [], ptwRows = []; const openUrls = [];
+let odd = {}, stateDown = ''; // odd[table] = 'null' | 'object': a 200 that is not rows; stateDown = 'in' (the joined read), 'object', 'all'
 const db = stateMock(() => state), sver = db.ver, casRead = db.casRead;
 globalThis.fetch = async (url, opt = {}) => {
   const m = opt.method || 'GET';
@@ -20,6 +25,9 @@ globalThis.fetch = async (url, opt = {}) => {
   }
   if (url.startsWith(SB + '/rest/v1/notification_prefs')) return new Response(JSON.stringify([{ prefs: { trustee_hazard: { whatsapp_to: '+' + OWNER } } }]), { status: 200 });
   if (url.startsWith(SB + '/rest/v1/server_state')) {
+    if (m === 'GET') stateUrls.push(url);
+    if (m === 'GET' && stateDown === 'object' && /key=in\.\(agent_log/.test(url)) return new Response('{"message":"x"}', { status: 200 });
+    if (m === 'GET' && (stateDown === 'all' || (stateDown === 'in' && /key=in\.\(agent_log/.test(url)))) return new Response('{}', { status: 503 });
     return db.handle(url, opt); // the shared server_state mock (lib/state-mock.mjs, 21/11/2026)
   }
   if (url.startsWith(SB + '/rest/v1/audit_log')) { useUrls.push(url); return new Response(JSON.stringify(useApp), { status: 200 }); }
@@ -29,6 +37,10 @@ globalThis.fetch = async (url, opt = {}) => {
   // the limit of the query is kept, as the database does; readDown = the read of this table fails
   const lim = (rows) => rows.slice(0, Number((/[?&]limit=(\d+)/.exec(url) || [])[1]) || 1000);
   if (readDown && url.startsWith(SB + '/rest/v1/' + readDown)) return new Response('{}', { status: 503 });
+  for (const t of Object.keys(odd)) if (m === 'GET' && url.startsWith(SB + '/rest/v1/' + t + '?')) return new Response(odd[t] === 'null' ? 'null' : '{"message":"x"}', { status: 200 });
+  for (const [t, rows] of [['tr', trRows], ['hearing_tests', hearRows], ['ctr', ctrRows]]) if (url.startsWith(SB + '/rest/v1/' + t + '?')) { moreUrls.push(url); return new Response(JSON.stringify(lim(rows)), { status: 200 }); }
+  for (const [t, rows] of [['tour_hazards', () => hzRows], ['tasks', () => taskRows], ['trustee_reports', () => trusteeRows]]) if (url.startsWith(SB + '/rest/v1/' + t + '?')) { lateUrls.push(url); return new Response(JSON.stringify(lim(rows())), { status: 200 }); }
+  for (const [t, rows] of [['inc', () => incRows], ['near_miss', () => nmRows], ['ptw', () => ptwRows]]) if (url.startsWith(SB + '/rest/v1/' + t + '?')) { openUrls.push(url); return new Response(JSON.stringify(lim(rows())), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/docs')) return new Response(JSON.stringify(lim(docs)), { status: 200 });
   if (url.startsWith(SB + '/rest/v1/equip_inspections')) { equipUrls.push(url); return new Response(JSON.stringify(lim(equip)), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/notifications_log')) { logs.push(...JSON.parse(opt.body)); return new Response('', { status: 201 }); }
@@ -407,10 +419,10 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('urgent ("מה דחוף"): over ' + MAX_CHARS + ' it ends with "..." and keeps the expiries and the disqualified item', urg.length <= MAX_CHARS && /^מה דחוף:\n/.test(urg) && /\.\.\.$/.test(urg) && items.every((it) => urg.includes(it.n)) && urg.includes('סל הרמה 1.3'), urg.slice(-80));
     const fl = buildBrief(items, longFail, T, false, [], null, 7, null, false, [], disq);
     const flBody = fl.slice(0, fl.indexOf('\nמה מחכה לך'));
-    check('full: when the safety lines alone are over, the body ends with "..." and the closing lines stay', fl.length <= MAX_CHARS && /\.\.\.$/.test(flBody) && fl.endsWith('אתמול: 7.') && items.every((it) => fl.includes(it.n)) && fl.includes('סל הרמה 1.3'), fl.slice(-120));
+    check('full: when the safety lines alone are over, the count at the end is given up first (25/12/2026), the body ends with "..." and the closing line stays', fl.length <= MAX_CHARS && /\.\.\.$/.test(flBody) && !/אתמול: 7\./.test(fl) && fl.endsWith('"מה המצב?".') && items.every((it) => fl.includes(it.n)) && fl.includes('סל הרמה 1.3'), fl.slice(-120));
     const cp = buildBrief(items, longFail, T, true, [], null, 7, null, false, [], disq);
     const cpBody = cp.slice(0, cp.lastIndexOf(' | '));
-    check('compact: when the safety lines alone are over, the part before the count ends with "..."', cp.length <= MAX_CHARS && /\.\.\.$/.test(cpBody) && /אתמול: 7\.$/.test(cp), cp.slice(-120));
+    check('compact: when the safety lines alone are over, the count at the end is given up first (25/12/2026) and the text ends with "..."', cp.length <= MAX_CHARS && /\.\.\.$/.test(cp) && !/אתמול: 7\./.test(cp) && items.every((it) => cp.includes(it.n)), cp.slice(-120));
     const cp0 = buildBrief(items, longFail, T, true, [], null, null, null, false, [], disq);
     check('compact without the count: within ' + MAX_CHARS + ' and ends with "..."', cp0.length <= MAX_CHARS && /\.\.\.$/.test(cp0), cp0.slice(-60));
     check('hasWord: a note of only a sign stays (warning, check mark, thumbs up, "?", "!")', ['⚠️', '✅', '👍', '?', '!'].every(hasWord) && !hasWord('...') && !hasWord(' - '));
@@ -532,6 +544,49 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
   check('Monday 04:47 UTC: sent, and the day is 19/10', j.sent && metas.length === n + 1 && state[LAST_KEY] === '2026-10-19', [j, state]);
   j = await run(ENV, new Date('2026-10-19T04:48:00Z'), {});
   check('a second call the same morning: not sent again', !j.sent && j.reason === 'already sent today' && metas.length === n + 1, j);
+  { // 25/12/2026 (run): the day is taken before the send, so the update goes once
+    const D = '2026-10-19', T = (min) => new Date(Date.parse('2026-10-19T04:00:00Z') + min * 60000), t0 = T(0).getTime(), keep = state, keepM = metas.length;
+    check('morningTake: free, another day, or a failed send = taken as try 1', [null, '', '2026-10-18', D + ' failed'].every((c) => morningTake(c, D, t0).value === D + ' try ' + T(0).toISOString() + ' 1'));
+    check('morningTake: sent today = no; taken a minute ago = busy; taken ' + (MORNING_TRY_MS / 60000) + ' minutes ago = try 2; after try ' + MORNING_TRIES + ' = no more', morningTake(D, D, t0).why === 'sent' && morningTake(D + ' try ' + T(-1).toISOString() + ' 1', D, t0).why === 'busy'
+      && / 2$/.test(morningTake(D + ' try ' + T(-3).toISOString() + ' 1', D, t0).value) && morningTake(D + ' try ' + T(-9).toISOString() + ' ' + MORNING_TRIES, D, t0).why === 'tries' && morningTake('2026-10-18 try ' + T(-1).toISOString() + ' 2', D, t0).value !== undefined);
+    state = { agent_log: '[]' }; let m0 = metas.length;
+    const two = await Promise.all([run(ENV, T(47), {}), run(ENV, T(47), {})]);
+    check('two runs at the same moment: one update, the other says a run is sending it (before: two updates)', metas.length === m0 + 1 && two.filter((x) => x.sent).length === 1 && two.some((x) => /another run/.test(x.reason || '')) && state[LAST_KEY] === D, two.map((x) => x.reason || x.sent));
+    // the mark of "sent" cannot be saved: the plain write of the day fails, the take (through stateCas) works
+    const f0 = globalThis.fetch; let block = (b) => b === JSON.stringify(D) || b === D;
+    globalThis.fetch = async (url, opt = {}) => { if (String(url).startsWith(SB + '/rest/v1/server_state') && opt.method === 'POST' && /merge-duplicates/.test((opt.headers || {}).Prefer || '')) { const r = JSON.parse(opt.body)[0]; if (r.key === LAST_KEY && block(r.value)) return new Response('{}', { status: 503 }); } return f0(url, opt); };
+    state = { agent_log: '[]' }; m0 = metas.length;
+    for (let k = 0; k < 12; k++) await run(ENV, T(k * 5), {});
+    check('the "sent" mark cannot be saved for the whole hour: ' + MORNING_TRIES + ' updates at most (before: 12, one on every tick)', metas.length - m0 === MORNING_TRIES, metas.length - m0);
+    // WhatsApp refuses: the day is given back and the next tick sends
+    globalThis.fetch = async (url, opt = {}) => (String(url).startsWith('https://graph.facebook.com/') && block ? new Response('{"error":{"code":131000}}', { status: 500 }) : f0(url, opt));
+    state = { agent_log: '[]' }; m0 = metas.length;
+    const bad = await run(ENV, T(0), {});
+    check('a send that failed gives the day back', bad.sent === false && state[LAST_KEY] === D + ' failed' && metas.length === m0, [bad.error, state[LAST_KEY]]);
+    block = null; const good = await run(ENV, T(5), {});
+    check('... and the next tick sends it', good.sent === true && state[LAST_KEY] === D && metas.length === m0 + 1, [good, state[LAST_KEY]]);
+    // the take cannot be made (25/12/2026, security review): cron sends one tick a day ('47 4,5 * * 0-4'), so "the next tick
+    // tries again" meant no update that day. The update goes anyway, with the daily steps, once
+    const isKey = (url, opt) => String(url).startsWith(SB + '/rest/v1/server_state') && (String(url).includes('key=eq.' + LAST_KEY) || /"wa_morning_last"/.test(String(opt.body || '')));
+    const steps = (x) => !!(x.ctr && !x.ctr.error && x.board && !x.board.error && x.remind && !x.remind.error);
+    const noTake = {
+      'the take cannot be written': async (url, opt = {}) => (isKey(url, opt) && opt.method && opt.method !== 'GET' && /try /.test(String(opt.body)) ? new Response('{}', { status: 503 }) : f0(url, opt)),
+      'no write of the mark works at all': async (url, opt = {}) => (isKey(url, opt) && opt.method && opt.method !== 'GET' ? new Response('{}', { status: 503 }) : f0(url, opt)),
+      'the mark cannot be read': async (url, opt = {}) => (isKey(url, opt) && (!opt.method || opt.method === 'GET') && /updated_at/.test(String(url)) ? new Response('{}', { status: 503 }) : f0(url, opt)),
+      'the take was saved and its answer was lost': async (url, opt = {}) => { const r = await f0(url, opt); return isKey(url, opt) && opt.method && opt.method !== 'GET' && /try /.test(String(opt.body)) ? new Response('{}', { status: 503 }) : r; },
+    };
+    for (const [name, f] of Object.entries(noTake)) {
+      globalThis.fetch = f; state = { agent_log: '[]' }; m0 = metas.length;
+      const one = await run(ENV, T(47), {});
+      check('at 07:47, the only tick of the day, ' + name + ': the update goes anyway, with the daily steps (before: none that day)', one.sent === true && metas.length === m0 + 1 && steps(one), [one.sent, one.error, metas.length - m0, one.ctr, one.board, one.remind]);
+      state = { agent_log: '[]' }; m0 = metas.length;
+      const early = await run(ENV, T(10), {});
+      check('... and early in the hour too: no minute of the hour holds it back', early.sent === true && metas.length === m0 + 1, [early.sent, early.error]);
+    }
+    globalThis.fetch = f0; state = { agent_log: '[]' }; m0 = metas.length;
+    const pair = await Promise.all([run(ENV, T(47), {}), run(ENV, T(47), {})]);
+    check('... and two healthy runs at 07:47 still give one update', metas.length === m0 + 1 && pair.filter((x) => x.sent).length === 1, pair.map((x) => x.reason || x.sent));
+    globalThis.fetch = f0; state = keep; metas.length = keepM; }
   // 03/11/2026 (Supabase: tfugen-staging to be paused after 7 idle days; docs: a few requests each day): the morning brief does not read it
   check('the morning brief itself does not read the test database (the 5-minute tick does)', stagingCalls.length === 0, stagingCalls);
   j = await run(ENV, new Date('2026-10-19T05:47:00Z'), {});
@@ -804,6 +859,341 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     const extra = Object.keys(SILENT_DAYS).filter((k) => !nodes.some((n) => n.key === k));
     check('silent: nothing in SILENT_DAYS is missing from the system map', extra.length === 0, extra);
   }
+
+  console.log('\n11. trainings, hearing tests and contractors in the update and in the calendar (25/12/2026, integration matrix gap 1)');
+  { const HEIGHT = '\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4', OFF = '\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc';
+    const src = { tr: [{ n: '\u05de\u05dc\u05d2\u05d6\u05d4', e: '2026-10-21', w: '\u05d3\u05e0\u05d9 \u05db\u05d4\u05df' }, { n: '\u05de\u05dc\u05d2\u05d6\u05d4', e: '2026-10-21', w: '\u05d9\u05d5\u05e1\u05d9 \u05dc\u05d5\u05d9' }, { n: HEIGHT, e: '2026-10-01', w: '\u05de\u05e9\u05d4' }, { n: '\u05e8\u05d9\u05ea\u05d5\u05da', e: '2026-11-10' }, { n: '\u05d1\u05dc\u05d9 \u05ea\u05d0\u05e8\u05d9\u05da', e: null }],
+      hear: [{ e: '2026-10-22', emp_name: '\u05e8\u05d5\u05ea' }, { e: '2026-10-23' }, { e: '2026-10-24' }, { e: '2026-11-15' }],
+      ctr: [{ id: 'c1', n: '\u05d0\u05dc\u05e2\u05d3', e: '2026-10-20', s: '\u05e4\u05e2\u05d9\u05dc' }, { id: 'c2', n: '\u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05dc\u05d1 2', e: '2026-09-01', s: OFF }, { id: 'c3', n: '\u05d2\u05e4\u05d9\u05e8', e: null, s: '\u05e4\u05e2\u05d9\u05dc' }] };
+    const has = typeof WM.moreExpiryRows === 'function';
+    check('gap 1: moreExpiryRows is there', has);
+    const wk = has ? WM.moreExpiryRows(src, '2026-10-26') : [], far = has ? WM.moreExpiryRows(src, '2026-12-03') : [];
+    const names = wk.map((x) => x.n).join(' | ');
+    check('gap 1: within 7 days: the contractor, the training once with its 2 workers, the hearing tests as a number', wk.length === 3 && /\u05e7\u05d1\u05dc\u05df: \u05d0\u05dc\u05e2\u05d3/.test(names) && /\u05d4\u05d3\u05e8\u05db\u05d4: \u05de\u05dc\u05d2\u05d6\u05d4, 2 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd/.test(names) && /\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: 3 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd/.test(names), wk);
+    check('gap 1: work at height is never there (22/11/2026: managed apart)', !/\u05d2\u05d5\u05d1\u05d4/.test(JSON.stringify(far)), far);
+    check('gap 1: a contractor marked not active is never there', !/\u05e9\u05dc\u05d1 2/.test(JSON.stringify(far)), far);
+    check('gap 1: no worker name anywhere (training or hearing)', !/\u05d3\u05e0\u05d9|\u05d9\u05d5\u05e1\u05d9|\u05e8\u05d5\u05ea|\u05de\u05e9\u05d4/.test(JSON.stringify(far)), far);
+    check('gap 1: the hearing group carries its earliest day; a later month is a group of its own', wk.some((x) => /\u05e9\u05de\u05d9\u05e2\u05d4/.test(x.n) && x.e === '2026-10-22') && far.filter((x) => /\u05e9\u05de\u05d9\u05e2\u05d4/.test(x.n)).length === 2 && far.some((x) => x.n === '\u05d1\u05d3\u05d9\u05e7\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: \u05e2\u05d5\u05d1\u05d3 \u05d0\u05d7\u05d3' && x.e === '2026-11-15'), far);
+    check('gap 1: one worker = "\u05e2\u05d5\u05d1\u05d3 \u05d0\u05d7\u05d3", and a row with no date is left out', far.some((x) => x.n === '\u05d4\u05d3\u05e8\u05db\u05d4: \u05e8\u05d9\u05ea\u05d5\u05da, \u05e2\u05d5\u05d1\u05d3 \u05d0\u05d7\u05d3') && !/\u05d1\u05dc\u05d9 \u05ea\u05d0\u05e8\u05d9\u05da|\u05d2\u05e4\u05d9\u05e8/.test(JSON.stringify(far)), far);
+    check('gap 1: every row has a stable calendar key that does not hold a worker count', far.every((x) => x.key && x.t && !/\u05e2\u05d5\u05d1\u05d3/.test(x.key)) && new Set(far.map((x) => x.key)).size === far.length, far.map((x) => x.key));
+    // the run: one read of each table serves the update and the calendar
+    const OD1 = Object.assign({}, ENV, { ONEDRIVE_CLIENT_ID: 'c', ONEDRIVE_CLIENT_SECRET: 's' });
+    state = { agent_log: '[]' }; docs = []; equip = []; puts = []; moreUrls.length = 0; stateUrls.length = 0;
+    trRows = src.tr; hearRows = src.hear; ctrRows = src.ctr;
+    const mon1 = new Date('2026-10-19T04:47:00Z');
+    let d1 = await run(OD1, mon1, { dry: true });
+    check('gap 1: the update names the three, earliest first, with DD/MM/YYYY', /\u05e7\u05d1\u05dc\u05df: \u05d0\u05dc\u05e2\u05d3 \(\u05e2\u05d3 20\/10\/2026\); \u05d4\u05d3\u05e8\u05db\u05d4: \u05de\u05dc\u05d2\u05d6\u05d4, 2 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \(\u05e2\u05d3 21\/10\/2026\); \u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: 3 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \(\u05e2\u05d3 22\/10\/2026\)/.test(d1.text), d1.text);
+    check('gap 1: the update has no height, no inactive contractor, no worker name, and nothing from next month', !/\u05d2\u05d5\u05d1\u05d4|\u05e9\u05dc\u05d1 2|\u05d3\u05e0\u05d9|\u05d9\u05d5\u05e1\u05d9|\u05e8\u05d5\u05ea|\u05e8\u05d9\u05ea\u05d5\u05da/.test(d1.text), d1.text);
+    check('gap 1: the calendar would get the far ones too (45 days), 5 a day at most', d1.cal && d1.cal.would.length === 5 && d1.cal.would.some((x) => /\u05e8\u05d9\u05ea\u05d5\u05da/.test(x.subject)) && !d1.cal.would.some((x) => /\u05d2\u05d5\u05d1\u05d4|\u05e9\u05dc\u05d1 2|\u05d3\u05e0\u05d9|\u05e8\u05d5\u05ea/.test(x.subject)), d1.cal);
+    check('gap 1: one read per table in a run, shared by the update and the calendar', moreUrls.length === 3, moreUrls);
+    const uTr = moreUrls.find((u) => u.includes('/tr?')) || '', uHe = moreUrls.find((u) => u.includes('/hearing_tests?')) || '';
+    check('gap 1: the training read asks for name and day only, and leaves height out in the query too', /select=n,e&/.test(uTr) && /n=not\.ilike\./.test(uTr), uTr);
+    check('gap 1: the hearing read asks for the day only (medical privacy)', /select=e&/.test(uHe) && !/emp_name|dept|role/.test(uHe), uHe);
+    check('gap 1: the state keys of the update come in one read (also the settings and the last day)', stateUrls.filter((u) => /key=in\.\(/.test(u) && /agent_log/.test(u) && /weather_tomorrow/.test(u)).length === 1 && !stateUrls.some((u) => /key=eq\.(agent_log|weather_tomorrow|dev_inbox|assistant_learned|msg_prefs|wa_morning_last)\b/.test(u)), stateUrls.map((u) => u.split('?')[1]));
+    d1 = await run(OD1, mon1, {});
+    const k1 = JSON.parse(state[CAL_KEY] || '{}');
+    check('gap 1: the 07:47 run writes the calendar files and keeps their keys', d1.cal.written === 5 && Object.keys(k1).some((k) => /^ctr:/.test(k)) && Object.keys(k1).some((k) => /^tr:/.test(k)) && Object.keys(k1).some((k) => /^hear:2026-10$/.test(k)), [d1.cal, k1]);
+    const body1 = puts.map((x) => String(x.body)).join('\n');
+    check('gap 1: the calendar files hold no worker name and no height', !/\u05d3\u05e0\u05d9|\u05d9\u05d5\u05e1\u05d9|\u05e8\u05d5\u05ea|\u05de\u05e9\u05d4|\u05d2\u05d5\u05d1\u05d4/.test(body1) && /\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: 3 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd/.test(body1), body1.slice(0, 400));
+    // a worker renewed the next day: the group is smaller, and no second event for it
+    hearRows = src.hear.slice(1); puts = []; state[LAST_KEY] = '';
+    const d2 = await run(OD1, new Date('2026-10-20T04:47:00Z'), {});
+    check('gap 1: a hearing group that shrank is not written again (the key is the month)', !puts.some((x) => /\u05e9\u05de\u05d9\u05e2\u05d4: 2/.test(String(x.body))) && JSON.parse(state[CAL_KEY])['hear:2026-10'] === 1, [d2.cal, puts.map((x) => String(x.body).slice(0, 120))]);
+    // a failed read is said, and the calendar keeps what it wrote for that table
+    const before = Object.keys(JSON.parse(state[CAL_KEY])).filter((k) => /^(tr|hear|ctr):/.test(k)).sort();
+    readDown = 'tr'; puts = []; state[LAST_KEY] = '';
+    const d3 = await run(OD1, new Date('2026-10-21T04:47:00Z'), {});
+    const after = Object.keys(JSON.parse(state[CAL_KEY])).filter((k) => /^(tr|hear|ctr):/.test(k)).sort();
+    check('gap 1: the training read fails: the update says the expiries were not read', /\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea/.test(metas[metas.length - 1].text ? metas[metas.length - 1].text.body : JSON.stringify(metas[metas.length - 1])), metas[metas.length - 1]);
+    check('gap 1: ...and the calendar does not forget the keys it wrote (no second event tomorrow)', before.every((k) => after.includes(k)), { before, after });
+    readDown = ''; trRows = []; hearRows = []; ctrRows = []; state = {}; puts = []; metas = []; logs = [];
+  }
+
+  console.log('\n12. open trustee findings past their day are in the "overdue" line (25/12/2026, integration matrix gap 5)');
+  { const T = '2026-12-25', OPEN = '\u05e4\u05ea\u05d5\u05d7', DONE = '\u05e0\u05e1\u05d2\u05e8';
+    const reps = [
+      { id: 'a', num: 1, t: 1, d: '2026-12-01', ok: false, s: OPEN, f: 'FREE-TEXT', u: 'TRUSTEE-NAME' },           // due 04/12: late 21 days
+      { id: 'b', num: 2, t: 3, d: '2026-12-24', ok: false, s: OPEN },                                              // due 27/12: not yet
+      { id: 'c', num: 3, t: 1, d: '2026-11-01', ok: false, s: DONE },                                              // closed
+      { id: 'd', num: null, t: 1, d: '2026-11-01', ok: true, s: '\u05ea\u05e7\u05d9\u05df' },                                          // not a finding
+      { id: 'e', num: 4, t: 8, d: '2026-11-01', ok: false, s: OPEN },                                              // task 8 is the closing one
+      { id: 'g', num: 5, t: 2, d: '2026-11-01', ok: false, s: OPEN, mgr_note: '\u05dc\u05d0 \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9: \u05e6\u05d1\u05e2 \u05d0\u05d3\u05d5\u05dd' },             // marked not relevant
+      { id: 'h', num: 6, t: 2, d: '2026-11-01', ok: false, s: OPEN, mgr_note: '\u05e0\u05d5\u05ea\u05d1 \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e2\u05d3 30/12/2026 (\u05de\u05d9\u05d9\u05dc)' }, // routed, the day is ahead
+      { id: 'i', num: 7, t: 2, d: '2026-11-01', ok: false, s: OPEN, mgr_note: '\u05e0\u05d5\u05ea\u05d1 \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e2\u05d3 20/12/2026 (\u05de\u05d9\u05d9\u05dc)' }, // routed, the day passed: late 5 days
+      { id: 'j', num: 8, t: 2, d: '2026-11-01', ok: false, s: OPEN }];                                             // routed by a task to 28/12: not yet
+    const tks = [{ due: '2026-12-28', status: '\u05d4\u05d5\u05e9\u05dc\u05dd', source_table: 'trustee_reports', source_id: 'j', ts: '2026-11-02T00:00:00Z' },
+      { due: '2026-12-10', status: OPEN, source_table: 'trustee_reports', source_id: 'a', ts: '2026-12-02T00:00:00Z' },   // the task of finding a: the same matter, counted once
+      { due: '2026-12-20', status: OPEN, source_table: null, source_id: null },
+      { due: '2026-12-01', status: '\u05d4\u05d5\u05e9\u05dc\u05dd', source_table: null, source_id: null },                                        // a finished task is not late
+      { due: '2026-12-30', status: OPEN, source_table: null, source_id: null }];
+    const has = typeof WM.trusteeLate === 'function';
+    check('gap 5: trusteeLate is there', has);
+    const late = has ? WM.trusteeLate(reps, tks, T) : null;
+    check('gap 5: late = an open finding whose day passed (report + 3 days, or the day it was routed to)', late && late.length === 2 && late.map((x) => x.id).sort().join() === 'a,i', late);
+    check('gap 5: the day of finding a is the task it was routed to (10/12), of finding i the note (20/12)', late && late.find((x) => x.id === 'a').due === '2026-12-10' && late.find((x) => x.id === 'i').due === '2026-12-20', late);
+    check('gap 5: a read that failed (null) is "unknown", not zero', has && WM.trusteeLate(null, tks, T) === null);
+    const o = overdueSummary([{ due: '2026-12-22' }], [{ due: '2026-12-20' }], T, late || []);
+    check('gap 5: the summary counts the trustee findings and the oldest looks at them too (10/12 = 15 days)', o && o.h === 1 && o.t === 1 && o.r === 2 && o.oldest === 15, o);
+    check('gap 5: the line', overdueLine(o) === '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: \u05de\u05e4\u05d2\u05e2 \u05e1\u05d9\u05d5\u05e8 \u05d0\u05d7\u05d3, 2 \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd, \u05de\u05e9\u05d9\u05de\u05d4 \u05d0\u05d7\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 15 \u05d9\u05de\u05d9\u05dd.', overdueLine(o));
+    check('gap 5: only trustee findings late = a line all the same', overdueLine(overdueSummary([], [], T, [{ id: 'a', due: '2026-12-10' }])) === '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: 0 \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, \u05dc\u05d9\u05e7\u05d5\u05d9 \u05e0\u05d0\u05de\u05df \u05d0\u05d7\u05d3, 0 \u05de\u05e9\u05d9\u05de\u05d5\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 15 \u05d9\u05de\u05d9\u05dd.');
+    check('gap 5: no late trustee finding = the line as it was', overdueLine(overdueSummary([{ due: '2026-12-22' }], [{ due: '2026-12-20' }], T, [])) === '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: \u05de\u05e4\u05d2\u05e2 \u05e1\u05d9\u05d5\u05e8 \u05d0\u05d7\u05d3, \u05de\u05e9\u05d9\u05de\u05d4 \u05d0\u05d7\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 5 \u05d9\u05de\u05d9\u05dd.' && overdueSummary([], [], T, []) === null);
+    // the run: Friday 25/12/2026 is not a workday, so the same data on Sunday 27/12/2026 (finding b is late by then: 3)
+    state = { agent_log: '[]' }; docs = []; equip = []; lateUrls.length = 0;
+    hzRows = [{ due: '2026-12-22' }]; taskRows = tks; trusteeRows = reps;
+    const sun = new Date('2026-12-27T05:47:00Z');
+    let d = await run(ENV, sun, { dry: true });
+    check('gap 5: the update: 1 tour hazard, 2 trustee findings (a, i; b is due today), 1 task (the task of finding a is not counted again)', /\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: \u05de\u05e4\u05d2\u05e2 \u05e1\u05d9\u05d5\u05e8 \u05d0\u05d7\u05d3, 2 \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd, \u05de\u05e9\u05d9\u05de\u05d4 \u05d0\u05d7\u05ea\. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 17 \u05d9\u05de\u05d9\u05dd\./.test(d.text), d.text);
+    check('gap 5: nothing of the report itself in the update (free text, the trustee)', !/FREE-TEXT|TRUSTEE-NAME|\u05e6\u05d1\u05e2 \u05d0\u05d3\u05d5\u05dd|\u05e0\u05d5\u05ea\u05d1/.test(d.text), d.text);
+    const uT = lateUrls.find((u) => u.includes('/trustee_reports?')) || '', uK = lateUrls.filter((u) => u.includes('/tasks?'));
+    check('gap 5: the read of the reports does not ask for the free text or the trustee name', /select=id,num,t,d,ts,ok,s,mgr_note,loc,resp&/.test(uT) && !/[=,](f|u|action)[,&]/.test(uT), uT);
+    check('gap 5: one read of tasks for both (late tasks, and the tasks findings were routed to)', uK.length === 1 && /source_table\.eq\.trustee_reports/.test(uK[0]), uK);
+    readDown = 'trustee_reports';
+    d = await run(ENV, sun, { dry: true });
+    check('gap 5: the reports are not read: the line stays with hazards and tasks (the task of finding a counts as a task then), and the update says they were not read', /\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: \u05de\u05e4\u05d2\u05e2 \u05e1\u05d9\u05d5\u05e8 \u05d0\u05d7\u05d3, 2 \u05de\u05e9\u05d9\u05de\u05d5\u05ea\./.test(d.text) && !/\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd,|\u05dc\u05d9\u05e7\u05d5\u05d9 \u05e0\u05d0\u05de\u05df \u05d0\u05d7\u05d3/.test(d.text) && /\u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d5 \u05de\u05d4\u05de\u05e1\u05d3: \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd\./.test(d.text), d.text);
+    readDown = ''; hzRows = []; taskRows = []; trusteeRows = []; state = {};
+  }
+
+  console.log('\n13. an accident investigation left open is in the update (25/12/2026, integration matrix gap 3)');
+  { const T = '2026-12-27', OPEN = '\u05e4\u05ea\u05d5\u05d7', DONE = '\u05e1\u05d2\u05d5\u05e8';
+    const rows = [
+      { id: 'a', dt: '2026-10-20T11:00:00+00:00', created_at: '2026-10-28T09:00:00+00:00', s: OPEN, dy: 0, w: 'WORKER-NAME', d: 'FREE-TEXT' },   // 68 days
+      { id: 'b', dt: '2026-12-10T06:50:00+00:00', created_at: '2026-12-10T12:00:00+00:00', s: OPEN, dy: 4 },   // absence days filled, the investigation still open: counts
+      { id: 'c', dt: '2026-12-25T06:00:00+00:00', created_at: '2026-12-25T07:00:00+00:00', s: OPEN, dy: null }, // 2 days: not yet
+      { id: 'e', dt: '2026-09-01T06:00:00+00:00', created_at: '2026-09-01T07:00:00+00:00', s: DONE, dy: null }, // closed
+      { id: 'g', dt: null, created_at: '2026-12-01T07:00:00+00:00', s: OPEN, dy: null }];                       // no event time: the day it was written
+    const has = typeof WM.incOpen === 'function' && typeof WM.incOpenLine === 'function';
+    check('gap 3: incOpen and incOpenLine are there', has);
+    const o = has ? WM.incOpen(rows, T) : null;
+    check('gap 3: open and at least 3 days old; also one whose absence days are filled; not a closed one, not a new one', o && o.n === 3 && o.oldest === 68, o);
+    check('gap 3: nothing open = null, and a read that failed = null (no line, never "0")', has && WM.incOpen([rows[2], rows[3]], T) === null && WM.incOpen(null, T) === null);
+    const line = has ? WM.incOpenLine(o) : '', one = has ? WM.incOpenLine(WM.incOpen([rows[1]], T)) : '';
+    check('gap 3: the line, many', line === '\u05ea\u05d7\u05e7\u05d9\u05e8\u05d9 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05de\u05e2\u05dc 3 \u05d9\u05de\u05d9\u05dd: 3. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 68 \u05d9\u05de\u05d9\u05dd.', line);
+    check('gap 3: the line, one', one === '\u05ea\u05d7\u05e7\u05d9\u05e8 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05e4\u05ea\u05d5\u05d7 \u05db\u05d1\u05e8 17 \u05d9\u05de\u05d9\u05dd.', one);
+    check('gap 3: no line for nothing', has && WM.incOpenLine(null) === '');
+    check('gap 3: the line is in the full update and in the compact one, not in "what is urgent"', has && buildBrief([], [], T, false, [], null, null, null, false, [], [], [], null, [], [], null, false, { inc: o }).split('\n').includes(line)
+      && buildBrief([], [], T, true, [], null, null, null, false, [], [], [], null, [], [], null, false, { inc: o }).includes(line) && !buildBrief([], [], T, false, [], null, null, null, true, [], [], [], null, [], [], null, false, { inc: o }).includes(line));
+    state = { agent_log: '[]' }; docs = []; equip = []; openUrls.length = 0; incRows = rows;
+    const sun = new Date('2026-12-27T05:47:00Z');
+    let d = await run(ENV, sun, { dry: true });
+    check('gap 3: the 07:47 update carries the line', d.text.includes(line), d.text);
+    check('gap 3: no name and no description of the accident in the update', !/WORKER-NAME|FREE-TEXT/.test(d.text), d.text);
+    const u = openUrls.find((x) => x.includes('/inc?')) || '';
+    check('gap 3: the read asks only for id, time, state; open rows only', /select=id,dt,created_at,s&/.test(u) && /s\.neq\./.test(u), u);
+    readDown = 'inc';
+    d = await run(ENV, sun, { dry: true });
+    check('gap 3: the read fails: the update goes out without the line', d.dry && d.text && !/\u05ea\u05d7\u05e7\u05d9\u05e8/.test(d.text), d.text);
+    readDown = ''; incRows = []; state = {};
+  }
+
+  console.log('\n14. an open near-miss report is in the update (25/12/2026, integration matrix gap 4)');
+  { const T = '2026-12-27';
+    const rows = [
+      { id: 'a', d: '2025-10-27', s: '\u05e4\u05ea\u05d5\u05d7', descr: 'FREE-TEXT', rep: 'REPORTER-NAME' },   // 426 days
+      { id: 'b', d: '2026-12-23', s: '\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc' },                                           // in work is still open
+      { id: 'c', d: '2026-12-01', s: '\u05e1\u05d2\u05d5\u05e8' },                                             // closed
+      { id: 'e', d: null, received_at: '2026-12-26T08:00:00+00:00', s: null }];            // no event day: the day it arrived; no state = open
+    const has = typeof WM.nmOpen === 'function' && typeof WM.nmOpenLine === 'function';
+    check('gap 4: nmOpen and nmOpenLine are there', has);
+    const o = has ? WM.nmOpen(rows, T) : null;
+    check('gap 4: open = every state but closed (in work too, and a row with no state); the oldest by the event day', o && o.n === 3 && o.oldest === 426 && o.since === '2025-10-27', o);
+    check('gap 4: nothing open = null, and a read that failed = null', has && WM.nmOpen([rows[2]], T) === null && WM.nmOpen(null, T) === null);
+    const line = has ? WM.nmOpenLine(o) : '';
+    check('gap 4: the line, many', line === '\u05d3\u05d9\u05d5\u05d5\u05d7\u05d9 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd: 3. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 426 \u05d9\u05de\u05d9\u05dd.', line);
+    check('gap 4: the line, one', has && WM.nmOpenLine(WM.nmOpen([rows[1]], T)) === '\u05d3\u05d9\u05d5\u05d5\u05d7 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7 \u05db\u05d1\u05e8 4 \u05d9\u05de\u05d9\u05dd.', has && WM.nmOpenLine(WM.nmOpen([rows[1]], T)));
+    check('gap 4: the line, one from today', has && WM.nmOpenLine(WM.nmOpen([{ id: 'x', d: T, s: '\u05e4\u05ea\u05d5\u05d7' }], T)) === '\u05d3\u05d9\u05d5\u05d5\u05d7 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7 \u05de\u05d4\u05d9\u05d5\u05dd.', has && WM.nmOpenLine(WM.nmOpen([{ id: 'x', d: T, s: '\u05e4\u05ea\u05d5\u05d7' }], T)));
+    check('gap 4: no line for nothing', has && WM.nmOpenLine(null) === '');
+    const inc = { n: 2, oldest: 68, since: '2026-10-20' };
+    const full = buildBrief([], [], T, false, [], null, null, null, false, [], [], [], null, [], [], null, false, { inc, nm: o });
+    check('gap 4: in the full update and in the compact one, after the accident line; not in "what is urgent"', has && full.includes(WM.incOpenLine(inc) + ' ' + line)
+      && buildBrief([], [], T, true, [], null, null, null, false, [], [], [], null, [], [], null, false, { nm: o }).includes(line) && !buildBrief([], [], T, false, [], null, null, null, true, [], [], [], null, [], [], null, false, { nm: o }).includes(line), full);
+    state = { agent_log: '[]' }; docs = []; equip = []; openUrls.length = 0; nmRows = rows;
+    const sun = new Date('2026-12-27T05:47:00Z');
+    let d = await run(ENV, sun, { dry: true });
+    check('gap 4: the 07:47 update carries the line of the last 14 days (2 of the 3; Michael, 25/12/2026)', d.text.includes(WM.nmOpenLine(WM.nmOpen(rows, T, 14))) && /: 2\. /.test(WM.nmOpenLine(WM.nmOpen(rows, T, 14))) && !d.text.includes(line), d.text);
+    check('gap 4: no text of the report and no name of who reported', !/FREE-TEXT|REPORTER-NAME/.test(d.text), d.text);
+    const u = openUrls.find((x) => x.includes('/near_miss?')) || '';
+    check('gap 4: the read asks only for id, day, state, arrival', /select=id,d,s,received_at&/.test(u) && /s\.neq\./.test(u), u);
+    readDown = 'near_miss';
+    d = await run(ENV, sun, { dry: true });
+    check('gap 4: the read fails: the update goes out without the line', d.dry && d.text && !/\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7/.test(d.text), d.text);
+    readDown = ''; nmRows = []; state = {};
+  }
+
+  console.log('\n15. a work permit still open after its end day is in the update (25/12/2026, integration matrix gap 13)');
+  { const T = '2026-12-27', line = '\u05d4\u05d9\u05ea\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05e9\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e1\u05d9\u05d5\u05dd \u05e9\u05dc\u05d4\u05dd \u05e2\u05d1\u05e8: 2. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: \u05dc\u05e4\u05e0\u05d9 15 \u05d9\u05de\u05d9\u05dd.';
+    const rows = [{ id: 'p1', ds: '2026-12-10', de: '2026-12-12', s: '\u05e4\u05ea\u05d5\u05d7', con: 'CONTRACTOR-NAME', desc: 'FREE-TEXT' }, { id: 'wk-2026-12-18-2', ds: '2026-12-18', de: '2026-12-18', s: '\u05d1\u05d1\u05d9\u05e6\u05d5\u05e2' }, { id: 'p3', ds: T, de: T, s: '\u05e4\u05ea\u05d5\u05d7' }];
+    const nm = { n: 3, oldest: 426, since: '2025-10-27' }, ptw = { n: 2, oldest: 15, since: '2026-12-12' };
+    const full = buildBrief([], [], T, false, [], null, null, null, false, [], [], [], null, [], [], null, false, { nm, ptw });
+    check('gap 13: in the full update after the near-miss line, and in the compact one; not in "what is urgent"', full.includes(WM.nmOpenLine(nm) + ' ' + line)
+      && buildBrief([], [], T, true, [], null, null, null, false, [], [], [], null, [], [], null, false, { ptw }).includes(line) && !buildBrief([], [], T, false, [], null, null, null, true, [], [], [], null, [], [], null, false, { ptw }).includes(line), full);
+    state = { agent_log: '[]' }; docs = []; equip = []; openUrls.length = 0; ptwRows = rows;
+    const sun = new Date('2026-12-27T05:47:00Z');
+    let d = await run(ENV, sun, { dry: true });
+    check('gap 13: the 07:47 update carries the line', d.text.includes(line), d.text);
+    check('gap 13: no contractor name and no work description', !/CONTRACTOR-NAME|FREE-TEXT/.test(d.text), d.text);
+    const u = openUrls.find((x) => x.includes('/ptw?')) || '';
+    check('gap 13: one read of ptw: id, days, state', openUrls.filter((x) => x.includes('/ptw?')).length === 1 && /select=id,ds,de,s&/.test(u), u);
+    ptwRows = [rows[2]];
+    d = await run(ENV, sun, { dry: true });
+    check('gap 13: no permit past its day = no line', !/\u05d4\u05d9\u05ea\u05e8/.test(d.text), d.text);
+    ptwRows = rows; readDown = 'ptw';
+    d = await run(ENV, sun, { dry: true });
+    check('gap 13: the read fails: the update goes out without the line', d.dry && d.text && !/\u05d4\u05d9\u05ea\u05e8\u05d9? \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e4\u05ea\u05d5\u05d7/.test(d.text), d.text);
+    readDown = ''; ptwRows = []; state = {};
+  }
+  console.log('\n16. the review of the gaps PR (25/12/2026): what is given up first, a line of their own, a read that is not rows, the day in Israel');
+  { const T = '2026-12-27', OPEN = '\u05e4\u05ea\u05d5\u05d7';
+    const pad = (s, n) => (s + ' ' + '\u05d0\u05d1\u05d2\u05d3\u05d4\u05d5\u05d6\u05d7\u05d8\u05d9\u05db\u05dc\u05de\u05e0\u05e1\u05e2\u05e4\u05e6\u05e7\u05e8\u05e9\u05ea '.repeat(3)).slice(0, n).trim();
+    const busy = (n, extra) => ({
+      items: [{ n: pad('\u05ea\u05e1\u05e7\u05d9\u05e8 \u05de\u05ea\u05e7\u05df \u05d4\u05e8\u05de\u05d4', n + 10), e: '2026-12-20' }, { n: pad('\u05db\u05d9\u05d5\u05dc \u05d2\u05dc\u05d0\u05d9 \u05d0\u05de\u05d5\u05e0\u05d9\u05d4', n + 10), e: '2026-12-26' }, { n: pad('\u05d0\u05d9\u05e9\u05d5\u05e8 \u05db\u05d1\u05d0\u05d5\u05ea', n + 10), e: '2026-12-31' }, { n: 'x', e: '2027-01-01' }, { n: 'y', e: '2027-01-02' }].concat(extra || []),
+      disq: [{ n: pad('\u05de\u05dc\u05d2\u05d6\u05d4 12', n) }, { n: pad('\u05e1\u05d5\u05dc\u05dd 3 \u05de\u05d8\u05e8', n) }, { n: pad('\u05e9\u05e8\u05e9\u05e8\u05ea 2 \u05d8\u05d5\u05df', n) }, { n: 'z' }],
+      waiting: [{ n: pad('\u05d3\u05d5\u05d3 \u05e7\u05d9\u05d8\u05d5\u05e8 3', n), d: '2026-12-22' }, { n: pad('\u05e7\u05d5\u05dc\u05d8 \u05d0\u05d5\u05d5\u05d9\u05e8', n), d: '2026-12-23' }, { n: pad('\u05de\u05e2\u05dc\u05d9\u05ea \u05de\u05e9\u05d0', n), d: '2026-12-24' }],
+      contra: [pad('\u05de\u05d0\u05e8\u05d9\u05da \u05ea\u05dc\u05ea \u05e4\u05d0\u05d6\u05d9', n), pad('\u05de\u05d8\u05e3 \u05d0\u05d1\u05e7\u05d4', n)] });
+    const failed = ['routine-mail-filing', 'routine-validity'];
+    const overdue = { h: 12, t: 31, r: 7, oldest: 88 };
+    const open = { inc: { n: 2, oldest: 68, since: '2026-10-20' }, nm: { n: 5, oldest: 9, since: '2026-12-18', recent: 14 }, ptw: { n: 3, oldest: 15, since: '2026-12-12' }, fail: ['\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd'] };
+    const KT = [['nb', /\u05d4\u05de\u05d7\u05d1\u05e8\u05ea \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8/], ['dev', /\u05d1\u05e7\u05e9\u05d5\u05ea \u05e4\u05d9\u05ea\u05d5\u05d7/], ['ptw', /\u05d4\u05d9\u05ea\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd/], ['nm', /\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2/], ['inc', /\u05ea\u05d7\u05e7\u05d9\u05e8\u05d9 \u05ea\u05d0\u05d5\u05e0\u05d4/], ['unread', /\u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d5/], ['more', /\u05ea\u05d5\u05e7\u05e3 \u05d4\u05d3\u05e8\u05db\u05d5\u05ea/], ['overdue', /\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3/]];
+    const xtra = [{ n: '\u05d4\u05d3\u05e8\u05db\u05d4: \u05de\u05dc\u05d2\u05d6\u05d4, 2 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd', e: '2026-12-28', k: 'tr' }];
+    // the day of the review: 5 expiries, 4 disqualified, 3 waiting for the report, 2 contradicting rows, 2 failed agents, and every count
+    const day = { items: [{ n: '\u05ea\u05e1\u05e7\u05d9\u05e8 \u05d1\u05d5\u05d3\u05e7 \u05de\u05d5\u05e1\u05de\u05da \u05dc\u05de\u05ea\u05e7\u05df \u05d4\u05e8\u05de\u05d4 \u05e8\u05d0\u05e9\u05d9 \u05d1\u05d0\u05d5\u05dc\u05dd \u05d4\u05d9\u05d9\u05e6\u05d5\u05e8', e: '2026-12-20' }, { n: '\u05db\u05d9\u05d5\u05dc \u05d2\u05dc\u05d0\u05d9 \u05d0\u05de\u05d5\u05e0\u05d9\u05d4 \u05d1\u05d7\u05d3\u05e8 \u05de\u05db\u05d5\u05e0\u05d5\u05ea \u05e7\u05d9\u05e8\u05d5\u05e8 \u05de\u05e8\u05db\u05d6\u05d9', e: '2026-12-26', area: '\u05ea\u05e9\u05ea\u05d9\u05d5\u05ea' }, { n: '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05db\u05d1\u05d0\u05d5\u05ea \u05de\u05d5\u05ea\u05e0\u05d4 \u05dc\u05e8\u05d9\u05e9\u05d9\u05d5\u05df \u05e2\u05e1\u05e7 - \u05ea\u05d9\u05e7 260012-3', e: '2026-12-31' }, { n: 'x', e: '2027-01-01' }, { n: 'y', e: '2027-01-02' }],
+      disq: [{ n: '\u05de\u05dc\u05d2\u05d6\u05d4 12 \u05d1\u05d0\u05d5\u05dc\u05dd \u05d4\u05d0\u05e8\u05d9\u05d6\u05d4 \u05d4\u05e6\u05e4\u05d5\u05e0\u05d9' }, { n: '\u05e1\u05d5\u05dc\u05dd \u05d0\u05dc\u05d5\u05de\u05d9\u05e0\u05d9\u05d5\u05dd 3 \u05de\u05d8\u05e8 \u05de\u05d7\u05e1\u05df \u05d8\u05db\u05e0\u05d9' }, { n: '\u05e9\u05e8\u05e9\u05e8\u05ea \u05d4\u05e8\u05de\u05d4 2 \u05d8\u05d5\u05df' }, { n: 'z' }],
+      waiting: [{ n: '\u05d3\u05d5\u05d3 \u05e7\u05d9\u05d8\u05d5\u05e8 3 \u05d1\u05d7\u05d3\u05e8 \u05d4\u05d3\u05d5\u05d5\u05d3\u05d9\u05dd', d: '2026-12-22' }, { n: '\u05e7\u05d5\u05dc\u05d8 \u05d0\u05d5\u05d5\u05d9\u05e8 \u05de\u05d3\u05d7\u05e1 \u05e8\u05d0\u05e9\u05d9', d: '2026-12-23' }, { n: '\u05de\u05e2\u05dc\u05d9\u05ea \u05de\u05e9\u05d0 \u05de\u05d7\u05e1\u05df', d: '2026-12-24' }],
+      contra: ['\u05de\u05d0\u05e8\u05d9\u05da \u05db\u05d1\u05dc \u05d7\u05e9\u05de\u05dc\u05d9 \u05ea\u05dc\u05ea \u05e4\u05d0\u05d6\u05d9 25 \u05de\u05d8\u05e8', '\u05de\u05d8\u05e3 \u05db\u05d9\u05d1\u05d5\u05d9 \u05d0\u05d1\u05e7\u05d4 6 \u05e7\u05d9\u05dc\u05d5'] };
+    for (const compact of [true, false]) {
+      const label = compact ? 'compact' : 'full';
+      const t = buildBrief(day.items, failed, T, compact, [], null, 2, 40, false, day.waiting, day.disq, day.contra, overdue, [], [], null, false, open);
+      // compact: everything of the safety list is whole. full: the heading and the closing line take 68 characters more, so
+      // the list alone is over the limit by a few characters: the two lines stay with their names, the cut is at the very end
+      check('finding 1 (' + label + '): a busy day keeps "waiting for the report" and "a row that contradicts" with every name, within ' + MAX_CHARS,
+        t.length <= MAX_CHARS && /\u05de\u05d7\u05db\u05d4 \u05dc\u05ea\u05e1\u05e7\u05d9\u05e8: .*\u05de\u05e2\u05dc\u05d9\u05ea \u05de\u05e9\u05d0 \u05de\u05d7\u05e1\u05df \(\u05e0\u05d1\u05d3\u05e7 24\/12\/2026\)\./.test(t) && /\u05e9\u05d5\u05e8\u05d4 \u05e1\u05d5\u05ea\u05e8\u05ea \u05d1\u05de\u05e1\u05d3 .*\u05de\u05d8\u05e3 \u05db\u05d9\u05d1\u05d5\u05d9 \u05d0\u05d1\u05e7\u05d4 6 \u05e7\u05d9\u05dc\u05d5\. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d5\u05dc\u05ea\u05e7\u05df/.test(t) && /\u05e4\u05e1\u05d5\u05dc, \u05de\u05d7\u05db\u05d4 \u05dc\u05d4\u05d7\u05dc\u05e4\u05d4/.test(t)
+        && (!compact || (/\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc.*\u05d1\u05d5\u05d3\u05e7 \u05d4\u05ea\u05d5\u05e7\u05e3\./.test(t) && !/\.\.\./.test(t))), [t.length, t]);
+      const lite = buildBrief(day.items.slice(0, 1).concat(xtra), [], T, compact, [], null, 2, 40, false, [], [], [], overdue, [], [], null, false, open);
+      check('finding 1 (' + label + '): a lighter day carries every count', lite.length <= MAX_CHARS && KT.every((x) => x[1].test(lite)), [lite.length, KT.filter((x) => !x[1].test(lite)).map((x) => x[0]), lite]);
+      // the order: for every size of the safety list, a count that is there means every count given up after it is there too
+      let bad = null, sawPart = false, sawNone = false;
+      for (let n = 0; n <= 40 && !bad; n++) {
+        const c = busy(n, xtra);
+        const u = buildBrief(c.items, failed, T, compact, [], null, 2, 40, false, c.waiting, c.disq, c.contra, overdue, [], [], null, false, open);
+        const has = KT.map((x) => x[1].test(u));
+        if (u.length > MAX_CHARS) bad = ['too long', n, u.length];
+        for (let i = 0; i < has.length && !bad; i++) if (has[i] && has.slice(i + 1).some((v) => !v)) bad = ['order', n, has, u];
+        if (!bad && has.some(Boolean) && !/\u05e9\u05d5\u05e8\u05d4 \u05e1\u05d5\u05ea\u05e8\u05ea \u05d1\u05de\u05e1\u05d3 .*\u05dc\u05d1\u05d3\u05d5\u05e7 \u05d5\u05dc\u05ea\u05e7\u05df\.\n?.*\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc.*\u05d1\u05d5\u05d3\u05e7 \u05d4\u05ea\u05d5\u05e7\u05e3\./.test(u)) bad = ['a safety line was cut while a count stayed', n, u];
+        if (has.some(Boolean)) sawPart = true; else sawNone = true;
+      }
+      check('finding 1 (' + label + '): given up in order: the notebook and the development count, then the open permits, near-miss reports and investigations, what was not read, the trainings line, the overdue line; a safety line is cut only when none is left', !bad && sawPart && sawNone, bad || { sawPart, sawNone });
+    }
+    // finding 2: 8 documents already expired, and a training, hearing tests and a contractor of this week
+    state = { agent_log: '[]' }; equip = [];
+    docs = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ n: '\u05de\u05e1\u05de\u05da ' + i, e: '2026-11-0' + i, s: '\u05d1\u05ea\u05d5\u05e7\u05e3' }));
+    trRows = [{ n: '\u05de\u05dc\u05d2\u05d6\u05d4', e: '2026-12-28' }, { n: '\u05de\u05dc\u05d2\u05d6\u05d4', e: '2026-12-28' }]; hearRows = [{ e: '2026-12-29' }]; ctrRows = [{ n: '\u05d0\u05dc\u05e2\u05d3', e: '2026-12-30', s: '\u05e4\u05e2\u05d9\u05dc' }];
+    const sun = new Date('2026-12-27T05:47:00Z');
+    let d = await run(ENV, sun, { dry: true });
+    check('finding 2: behind 8 expired documents the training, the hearing test and the contractor are still named, in a line of their own',
+      /\u05ea\u05d5\u05e7\u05e3 \u05d4\u05d3\u05e8\u05db\u05d5\u05ea, \u05e9\u05de\u05d9\u05e2\u05d4 \u05d5\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd: \u05d4\u05d3\u05e8\u05db\u05d4: \u05de\u05dc\u05d2\u05d6\u05d4, 2 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \(\u05e2\u05d3 28\/12\/2026\); \u05d1\u05d3\u05d9\u05e7\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: \u05e2\u05d5\u05d1\u05d3 \u05d0\u05d7\u05d3 \(\u05e2\u05d3 29\/12\/2026\); \u05e7\u05d1\u05dc\u05df: \u05d0\u05dc\u05e2\u05d3 \(\u05e2\u05d3 30\/12\/2026\)\./.test(d.text) && /\u05d5\u05e2\u05d5\u05d3 5/.test(d.text), d.text);
+    trRows = []; hearRows = []; ctrRows = [];
+    d = await run(ENV, sun, { dry: true });
+    check('finding 2: none of the three = no such line', !/\u05ea\u05d5\u05e7\u05e3 \u05d4\u05d3\u05e8\u05db\u05d5\u05ea/.test(d.text), d.text);
+    // finding 3: an answer that is not rows is a failed read, never "nothing"
+    docs = [{ n: '\u05de\u05e1\u05de\u05da \u05d7\u05e9\u05d5\u05d1', e: '2026-12-28', s: '\u05d1\u05ea\u05d5\u05e7\u05e3' }];
+    for (const [t, key] of [['tr', 'tr'], ['hearing_tests', 'hear'], ['ctr', 'ctr']]) for (const kind of ['null', 'object']) {
+      odd = { [t]: kind };
+      let m = null, r = null, err = null;
+      try { m = await WM.moreExpiryRead(ENV, sun); r = await run(ENV, sun, { dry: true }); } catch (e) { err = String(e); }
+      check('finding 3: ' + t + ' answers ' + kind + ' with 200: the read is marked failed, the run does not fall, the update says so and keeps the documents',
+        !err && m && m.fail.indexOf(key) >= 0 && Array.isArray(m[key]) && r && /\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea/.test(r.text) && /\u05de\u05e1\u05de\u05da \u05d7\u05e9\u05d5\u05d1/.test(r.text), [err, m && m.fail, r && r.text]);
+    }
+    for (const t of ['docs', 'equip_inspections']) { odd = { [t]: 'object' }; let r = null, err = null; try { r = await run(ENV, sun, { dry: true }); } catch (e) { err = String(e); }
+      check('finding 3: ' + t + ' answers an object: the run does not fall and says the expiries were not read', !err && r && /\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea/.test(r.text), [err, r && r.text]); }
+    odd = {}; docs = [];
+    // finding 4: a count that could not be read is named
+    hzRows = [{ due: '2026-12-22' }];
+    for (const [t, name] of [['inc', '\u05ea\u05d0\u05d5\u05e0\u05d5\u05ea'], ['near_miss', '\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2'], ['ptw', '\u05d4\u05d9\u05ea\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4'], ['trustee_reports', '\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd']]) for (const kind of ['down', 'null', 'object']) {
+      if (kind === 'down') readDown = t; else odd = { [t]: kind };
+      let r = null, err = null; try { r = await run(ENV, sun, { dry: true }); } catch (e) { err = String(e); }
+      check('finding 4: ' + t + ' not read (' + kind + '): one short line names it', !err && r && r.text.includes('\u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d5 \u05de\u05d4\u05de\u05e1\u05d3: ' + name + '.') && /\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: \u05de\u05e4\u05d2\u05e2 \u05e1\u05d9\u05d5\u05e8 \u05d0\u05d7\u05d3/.test(r.text), [err, r && r.text]);
+      readDown = ''; odd = {};
+    }
+    for (const t of ['tour_hazards', 'tasks']) for (const kind of ['down', 'null', 'object']) {
+      if (kind === 'down') readDown = t; else odd = { [t]: kind };
+      let r = null, err = null; try { r = await run(ENV, sun, { dry: true }); } catch (e) { err = String(e); }
+      check('finding 4: ' + t + ' not read (' + kind + '): no overdue line, and the update says the hazards and the tasks were not read', !err && r && r.text.includes('\u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d5 \u05de\u05d4\u05de\u05e1\u05d3: \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05d5\u05de\u05e9\u05d9\u05de\u05d5\u05ea.') && !/\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3/.test(r.text), [err, r && r.text]);
+      readDown = ''; odd = {};
+    }
+    readDown = 'inc'; odd = { ptw: 'null' };
+    d = await run(ENV, sun, { dry: true });
+    check('finding 4: two not read = one line, in a fixed order', d.text.includes('\u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d5 \u05de\u05d4\u05de\u05e1\u05d3: \u05ea\u05d0\u05d5\u05e0\u05d5\u05ea, \u05d4\u05d9\u05ea\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4.'), d.text);
+    readDown = ''; odd = {};
+    d = await run(ENV, sun, { dry: true });
+    check('finding 4: everything read = no such line', !/\u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d5/.test(d.text), d.text);
+    check('finding 4: not in "what is urgent"', !/\u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d5/.test(buildBrief([], [], T, false, [], null, null, null, true, [], [], [], null, [], [], null, false, { fail: ['\u05ea\u05d0\u05d5\u05e0\u05d5\u05ea'] })));
+    hzRows = [];
+    // finding 5: one is "one", in words
+    check('finding 5: one of each in the overdue line', overdueLine({ h: 1, t: 1, r: 1, oldest: 1 }) === '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: \u05de\u05e4\u05d2\u05e2 \u05e1\u05d9\u05d5\u05e8 \u05d0\u05d7\u05d3, \u05dc\u05d9\u05e7\u05d5\u05d9 \u05e0\u05d0\u05de\u05df \u05d0\u05d7\u05d3, \u05de\u05e9\u05d9\u05de\u05d4 \u05d0\u05d7\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: \u05d9\u05d5\u05dd \u05d0\u05d7\u05d3.', overdueLine({ h: 1, t: 1, r: 1, oldest: 1 }));
+    check('finding 5: many, and two days', overdueLine({ h: 2, t: 0, oldest: 2 }) === '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: 2 \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, 0 \u05de\u05e9\u05d9\u05de\u05d5\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: \u05d9\u05d5\u05de\u05d9\u05d9\u05dd.', overdueLine({ h: 2, t: 0, oldest: 2 }));
+    const nm2 = WM.nmOpen([{ id: 'a', d: T, s: OPEN }, { id: 'b', d: T, s: OPEN }], T);
+    check('finding 5: near-miss reports that are all from today: never "0 days"', !/0 \u05d9\u05de\u05d9\u05dd/.test(WM.nmOpenLine(nm2)) && /\u05db\u05d5\u05dc\u05dd \u05de\u05d4\u05d9\u05d5\u05dd\./.test(WM.nmOpenLine(nm2)), WM.nmOpenLine(nm2));
+    check('finding 5: one report from yesterday', WM.nmOpenLine(WM.nmOpen([{ id: 'a', d: '2026-12-26', s: OPEN }], T)) === '\u05d3\u05d9\u05d5\u05d5\u05d7 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7 \u05de\u05d0\u05ea\u05de\u05d5\u05dc.', WM.nmOpenLine(WM.nmOpen([{ id: 'a', d: '2026-12-26', s: OPEN }], T)));
+    check('finding 5: no "1 days" anywhere', ![overdueLine({ h: 3, t: 1, r: 1, oldest: 1 }), WM.nmOpenLine({ n: 2, oldest: 1 }), WM.nmOpenLine({ n: 1, oldest: 1 }), WM.incOpenLine({ n: 1, oldest: 1 }), WM.incOpenLine({ n: 2, oldest: 1 })].some((x) => /(^|[^0-9])1 (\u05d9\u05de\u05d9\u05dd|\u05de\u05e9\u05d9\u05de\u05d5\u05ea|\u05de\u05e4\u05d2\u05e2\u05d9|\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9)/.test(x)));
+    // finding 6: the day of an accident is the day in Israel
+    const late = [{ id: 'a', dt: '2026-12-23T22:30:00+00:00', created_at: '2026-12-24T06:00:00+00:00', s: OPEN }]; // 24/12 00:30 in Israel
+    check('finding 6: an accident at 22:30 UTC belongs to the next day in Israel: on 26/12 it is 2 days old (no line), on 27/12 it is 3',
+      WM.incOpen(late, '2026-12-26') === null && (WM.incOpen(late, T) || {}).oldest === 3 && (WM.incOpen(late, T) || {}).since === '2026-12-24', [WM.incOpen(late, '2026-12-26'), WM.incOpen(late, T)]);
+    check('finding 6: a near-miss report with no event day, received at 22:30 UTC, is of the next day too', (WM.nmOpen([{ id: 'a', d: null, received_at: '2026-12-23T22:30:00+00:00', s: OPEN }], T) || {}).since === '2026-12-24');
+    check('finding 6: a time that is no time does not throw', (() => { try { return WM.incOpen([{ id: 'a', dt: 'x', created_at: null, s: OPEN }], T) === null; } catch (e) { return false; } })());
+    // finding 7: a day that is no day in the routing note
+    const R = (o) => Object.assign({ id: 'a', num: 1, t: 1, d: '2026-12-01', ok: false, s: OPEN }, o);
+    for (const note of ['\u05e0\u05d5\u05ea\u05d1 \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e2\u05d3 00/00/0000', '\u05e0\u05d5\u05ea\u05d1 \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e2\u05d3 45/13/2026', '\u05e0\u05d5\u05ea\u05d1 \u05e2\u05d3 99/99/9999 (\u05de\u05d9\u05d9\u05dc)', '\u05e0\u05d5\u05ea\u05d1 \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e2\u05d3 30/02/2026']) {
+      const l = WM.trusteeLate([R({ mgr_note: note })], [], T), line = overdueLine(overdueSummary([], [], T, l || []));
+      check('finding 7: "' + note.slice(-10) + '" is not a day: the finding is due on the report day + 3, and the line has a number', l && l.length === 1 && l[0].due === '2026-12-04' && /\u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 23 \u05d9\u05de\u05d9\u05dd\./.test(line) && !/NaN/.test(line), [l, line]);
+    }
+    { const l = WM.trusteeLate([R({})], [{ source_table: 'trustee_reports', source_id: 'a', due: '2026-13-99', status: OPEN, ts: '2026-12-02T00:00:00Z' }], T);
+      check('finding 7: a task whose due day is no day: the report day + 3', l && l.length === 1 && l[0].due === '2026-12-04', l);
+      let l2 = 'x'; try { l2 = WM.trusteeLate([R({ d: '01/12/2026', ts: '2026-12-01T08:00:00Z' })], [], T); } catch (e) { l2 = 'THROW ' + e; }
+      check('finding 7: a report whose day is not YYYY-MM-DD does not throw; its day is the day it was written', Array.isArray(l2) && l2.length === 1 && l2[0].due === '2026-12-04', l2);
+      check('finding 7: a hazard or a task with a day that is no day is not counted, and never gives NaN', overdueSummary([{ due: '0000-00-00' }, { due: '2026-13-45' }], [], T, []) === null && !/NaN/.test(overdueLine(overdueSummary([{ due: '0000-00-00' }, { due: '2026-12-20' }], [], T, []))));
+    }
+    check('finding 7: an expiry day that is no day (0000-00-00) is not an expiry', WM.moreExpiryRows({ ctr: [{ n: '\u05e7', e: '0000-00-00' }], tr: [{ n: '\u05d4', e: '0000-00-00' }], hear: [{ e: '0000-00-00' }] }, T).length === 0, WM.moreExpiryRows({ ctr: [{ n: '\u05e7', e: '0000-00-00' }] }, T));
+    // finding 8: closed is closed, however it is written
+    for (const s of ['\u05e0\u05e1\u05d2\u05e8', '\u05d8\u05d5\u05e4\u05dc', '\u05e1\u05d2\u05d5\u05e8 ', ' \u05e1\u05d2\u05d5\u05e8', '\u05e0\u05e1\u05d2\u05e8\u05d4', '\u05d4\u05d5\u05e9\u05dc\u05dd']) {
+      check('finding 8: a near-miss report and an accident in the state "' + s + '" are not open', WM.nmOpen([{ id: 'a', d: '2026-12-20', s }], T) === null && WM.incOpen([{ id: 'a', dt: '2026-12-01T08:00:00+00:00', s }], T) === null);
+    }
+    check('finding 8: in work, open and no state are still open', (WM.nmOpen([{ id: 'a', d: '2026-12-20', s: '\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc' }, { id: 'b', d: '2026-12-20', s: null }, { id: 'c', d: '2026-12-20', s: ' \u05e4\u05ea\u05d5\u05d7 ' }], T) || {}).n === 3);
+    // Michael, the questionnaire of 25/12/2026: the morning counts only reports of the last 14 days, the Sunday mail all of them
+    const nmAll = [{ id: 'a', d: '2025-10-27', s: OPEN }, { id: 'b', d: '2026-12-13', s: OPEN }, { id: 'c', d: '2026-12-12', s: OPEN }, { id: 'e', d: '2026-12-25', s: '\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc' }, { id: 'f', d: '2026-12-26', s: OPEN }];
+    const rec = WM.nmOpen(nmAll, T, WM.NM_RECENT_DAYS), all = WM.nmOpen(nmAll, T);
+    check('decision 25/12/2026: with 14 days only the reports from 13/12 on are counted (14 days back, that day included)', WM.NM_RECENT_DAYS === 14 && rec && rec.n === 3 && rec.oldest === 14 && rec.since === '2026-12-13', rec);
+    check('decision 25/12/2026: without the days (the Sunday mail) all of them, the oldest 426 days', all && all.n === 5 && all.oldest === 426, all);
+    check('decision 25/12/2026: the morning line says it is the last two weeks', WM.nmOpenLine(rec) === '\u05d3\u05d9\u05d5\u05d5\u05d7\u05d9 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05de\u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05d9\u05dd \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d9\u05dd: 3. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 14 \u05d9\u05de\u05d9\u05dd.', WM.nmOpenLine(rec));
+    check('decision 25/12/2026: the mail line is as it was', WM.nmOpenLine(all) === '\u05d3\u05d9\u05d5\u05d5\u05d7\u05d9 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd: 5. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 426 \u05d9\u05de\u05d9\u05dd.', WM.nmOpenLine(all));
+    state = { agent_log: '[]' }; nmRows = nmAll;
+    d = await run(ENV, sun, { dry: true });
+    check('decision 25/12/2026: the 07:47 update counts 3, not 5, and never says 426 days', d.text.includes(WM.nmOpenLine(rec)) && !/426/.test(d.text), d.text);
+    nmRows = nmAll.slice(0, 1).concat(nmAll.slice(2, 3));
+    d = await run(ENV, sun, { dry: true });
+    check('decision 25/12/2026: only old reports open = no line in the morning', !/\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2/.test(d.text), d.text);
+    nmRows = [];
+    // finding 9: the one read of the state keys fails
+    const mon = new Date('2026-10-19T04:47:00Z');
+    state = { agent_log: '[]' }; state[LAST_KEY] = '2026-10-19'; metas = []; docs = []; equip = [];
+    stateDown = 'in';
+    let j = await run(ENV, mon, {});
+    check('finding 9: the joined read of the state fails and the update already went out today: the day is read alone, and nothing is sent again', !j.sent && j.reason === 'already sent today' && metas.length === 0, j);
+    stateDown = 'object';
+    j = await run(ENV, mon, {});
+    check('finding 9: the joined read answers an object: the same (never "no day was kept")', !j.sent && j.reason === 'already sent today' && metas.length === 0, j);
+    state[LAST_KEY] = '2026-10-18'; stateDown = 'in';
+    j = await run(ENV, mon, {});
+    check('finding 9: the joined read fails and the update did not go out yet: it is sent, once', j.sent && metas.length === 1 && state[LAST_KEY] === '2026-10-19' && !j.lastUnknown, j);
+    j = await run(ENV, mon, {});
+    check('finding 9: ...and the next call the same morning does not send again', !j.sent && metas.length === 1, j);
+    state[LAST_KEY] = '2026-10-18'; stateDown = 'all'; metas = [];
+    j = await run(ENV, mon, {});
+    // merged with the take of the day (morningTake through stateCas, #3836): its own read of the key (select=value,updated_at) is the take, not a read of the day
+    check('finding 9: the day comes with the weekend read, not in a request of its own', stateUrls.filter((u) => /key=eq\.wa_morning_last/.test(u) && !/select=value,updated_at/.test(u)).length === 0 && stateUrls.some((u) => /key=in\.\(weekend_held,wa_morning_last\)/.test(u)), stateUrls.slice(-6));
+    check('finding 9: both reads fail: the update goes out all the same (a missed morning is worse than a second one), and the answer says the day was not known', j.sent && metas.length === 1 && j.lastUnknown === true, j);
+    stateDown = ''; state = {}; metas = []; logs = [];
+  }
+
   console.log('\nwa-morning-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();

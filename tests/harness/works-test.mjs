@@ -858,6 +858,35 @@ console.log('\n16. op reask: an approved work a manager changed goes back to Mic
   for (let i = 0; i < 4; i++) x = await app({ op: 'reask', id: P }, 'good');
   check('more than REASK_HOUR an hour for one work: 429, no more mail', x.st === 429 && db.mails.length === REASK_HOUR, [x.st, db.mails.length]);
 }
+
+console.log('\na permit that is still open after its end day (25/12/2026, integration matrix gap 13)');
+{ const WK = await import('./_build/works.mjs');
+  const T = '2026-12-27';
+  const rows = [
+    { id: 'p1', ds: '2026-12-10', de: '2026-12-12', s: '\u05e4\u05ea\u05d5\u05d7', con: 'CONTRACTOR-NAME', desc: 'FREE-TEXT' },   // 15 days after the end
+    { id: 'wk-2026-12-18-2', ds: '2026-12-18', de: '2026-12-18', s: '\u05d1\u05d1\u05d9\u05e6\u05d5\u05e2' },                                // in work is open too; an older Friday
+    { id: 'p3', ds: '2026-12-27', de: '2026-12-27', s: '\u05e4\u05ea\u05d5\u05d7' },                                               // ends today: not yet
+    { id: 'p4', ds: '2026-12-01', de: '2026-12-01', s: '\u05e1\u05d2\u05d5\u05e8' },
+    { id: 'p5', ds: '2026-12-01', de: '2026-12-01', s: '\u05de\u05de\u05ea\u05d9\u05df \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8' },                                       // never approved = never opened
+    { id: 'p6', ds: '2026-12-01', de: '2026-12-01', s: '\u05de\u05d1\u05d5\u05d8\u05dc' }, { id: 'p7', ds: '2026-12-01', de: '2026-12-01', s: '\u05e0\u05d3\u05d7\u05d4' },
+    { id: 'p8', ds: '2026-12-20', de: null, s: '\u05e4\u05ea\u05d5\u05d7' },                                                       // no end day: the start day
+    { id: 'p9', ds: null, de: null, s: '\u05e4\u05ea\u05d5\u05d7' }];                                                              // no day at all: not counted
+  const has = typeof WK.ptwOverdue === 'function' && typeof WK.ptwOverdueLine === 'function';
+  check('gap 13: ptwOverdue and ptwOverdueLine are there', has);
+  const o = has ? WK.ptwOverdue(rows, T) : null;
+  check('gap 13: open (also in work) and the end day passed; not one that ends today, not closed, cancelled, rejected or waiting for approval', o && o.n === 3 && o.oldest === 15, o);
+  check('gap 13: nothing = null, not read = null', has && WK.ptwOverdue([rows[2], rows[3]], T) === null && WK.ptwOverdue(null, T) === null);
+  check('gap 13: the line, many', has && WK.ptwOverdueLine(o) === '\u05d4\u05d9\u05ea\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05e9\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e1\u05d9\u05d5\u05dd \u05e9\u05dc\u05d4\u05dd \u05e2\u05d1\u05e8: 3. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: \u05dc\u05e4\u05e0\u05d9 15 \u05d9\u05de\u05d9\u05dd.', has && WK.ptwOverdueLine(o));
+  check('gap 13: the line, one', has && WK.ptwOverdueLine(WK.ptwOverdue([rows[1]], T)) === '\u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e4\u05ea\u05d5\u05d7 \u05e9\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e1\u05d9\u05d5\u05dd \u05e9\u05dc\u05d5 \u05e2\u05d1\u05e8 \u05dc\u05e4\u05e0\u05d9 9 \u05d9\u05de\u05d9\u05dd.', has && WK.ptwOverdueLine(WK.ptwOverdue([rows[1]], T)));
+  check('gap 13: no line for nothing', has && WK.ptwOverdueLine(null) === '');
+  check('gap 13: the read asks for id, days and state only, and leaves out what was never open', has && /^ptw\?select=id,ds,de,s&s=not\.in\.\(/.test(WK.PTW_OVERDUE_Q) && !/desc|con|wkr/.test(WK.PTW_OVERDUE_Q), has && WK.PTW_OVERDUE_Q);
+  // 25/12/2026 (review of the gaps PR): open is "open" or "in work" only (as wa-topics/ops.md says), one day is said in words
+  check('review: a state the app does not give an open permit ("waiting for a check", empty) is not counted; "in work" with a space is', has && WK.ptwOverdue([{ id: 'a', ds: '2026-12-01', de: '2026-12-01', s: '\u05de\u05de\u05ea\u05d9\u05df \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4' }, { id: 'b', ds: '2026-12-01', de: '2026-12-01', s: null }, { id: 'c', ds: '2026-12-01', de: '2026-12-01', s: '\u05d8\u05d9\u05d5\u05d8\u05d4' }], T) === null
+    && (WK.ptwOverdue([{ id: 'a', ds: '2026-12-20', de: '2026-12-20', s: ' \u05d1\u05d1\u05d9\u05e6\u05d5\u05e2 ' }], T) || {}).n === 1 && Array.isArray(WK.PTW_OPEN) && WK.PTW_OPEN.length === 2, WK.ptwOverdue([{ id: 'c', ds: '2026-12-01', de: '2026-12-01', s: '\u05d8\u05d9\u05d5\u05d8\u05d4' }], T));
+  check('review: one permit that ended yesterday: "yesterday", never "1 days"', has && WK.ptwOverdueLine(WK.ptwOverdue([{ id: 'a', ds: '2026-12-26', de: '2026-12-26', s: '\u05e4\u05ea\u05d5\u05d7' }], T)) === '\u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e4\u05ea\u05d5\u05d7 \u05e9\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e1\u05d9\u05d5\u05dd \u05e9\u05dc\u05d5 \u05e2\u05d1\u05e8 \u05d0\u05ea\u05de\u05d5\u05dc.', has && WK.ptwOverdueLine(WK.ptwOverdue([{ id: 'a', ds: '2026-12-26', de: '2026-12-26', s: '\u05e4\u05ea\u05d5\u05d7' }], T)));
+  check('review: many, the oldest from yesterday, and from two days ago', has && /\u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: \u05d0\u05ea\u05de\u05d5\u05dc\.$/.test(WK.ptwOverdueLine({ n: 2, oldest: 1 })) && /\u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: \u05dc\u05e4\u05e0\u05d9 \u05d9\u05d5\u05de\u05d9\u05d9\u05dd\.$/.test(WK.ptwOverdueLine({ n: 2, oldest: 2 })) && !/1 \u05d9\u05de\u05d9\u05dd/.test(WK.ptwOverdueLine({ n: 1, oldest: 1 }) + WK.ptwOverdueLine({ n: 2, oldest: 1 })));
+  check('review: an end day that is no day is not counted (never "NaN days")', has && WK.ptwOverdue([{ id: 'a', ds: '2026-12-01', de: '2026-13-45', s: '\u05e4\u05ea\u05d5\u05d7' }], T) === null);
+}
 Date.now = realNow;
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -10,6 +10,7 @@
 // (agent_report for_michael, since the last update), agents that failed in the last
 // 24 hours (agent_log) and up to 3 urgent expiries (docs, equip_inspections: expired or within 7
 // days). No employee names: docs.n and equip_inspections.n are document and equipment names.
+// 25/12/2026: trainings, hearing tests and contractors are among the expiries too, grouped and with no worker name (moreExpiryRows).
 // What waits for Michael in the office (ArtifactData) is not on the server; the line points to the
 // assistant ("what's up?") for it.
 //   body {}             the scheduled call
@@ -25,7 +26,7 @@ import { CLAUDE_LOG_Q, logDay, logBriefLine } from '../_claudelog.js';
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, tmo, SITE, secretOk } from '../_shared.js';
 import { ownerWa, sendToOwner, ownerWindowOpen, noteLastOut, stripInternalIds, WEEKEND_KEY, WEEKEND_LAST_KEY, weekendList, PROMISE_KEY, promiseDue, promiseRemindText, promiseToCheck, promiseRetryCand, promiseRunAlive, promiseRetrySet, eveningAdd, isoWeekAdd, promiseCheckDue, promiseCheckFireText, assistantFire, assistantFireNow } from '../_wa.js';
 import { odConfigured, accessToken, putFile, sendMailTo } from '../_onedrive.js';
-import { worksTick } from './works.js';
+import { worksTick, ptwOverdue, ptwOverdueLine, PTW_OVERDUE_Q, daysHe } from './works.js';
 import { stateCas } from '../_cas.js';
 import { ctrMorning, ctrSay } from '../_ctrok.js';
 import { eventBoard, remindTick } from './ctr-req.js';
@@ -33,11 +34,15 @@ import { formProbe } from '../_formprobe.js';
 import { digital0801MailStep, inductionArrivalStep, equipAlert } from './talk.js';
 import { incArrivalStep } from '../_incarrive.js';
 import { mailWakeStep } from '../_mailwake.js';
+import { standingStep } from '../_standing.js';
 import { draftLateStep, draftTrashCheckStep } from '../_draftlate.js';
+import { draftUnsentRead, draftUnsentMark } from '../_draftunsent.js';
 import { proMonthLines, proOfferStep } from '../_proactive.js';
 import { notifyWhenStep } from '../_notifywhen.js';
 import { liveScrub } from '../_liveview.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
+import { buildRegister } from './hazard-file.js';
+import { dataGaps } from './routine-db.js';
 import { OCR_ROOT, OCR_INBOX, OCR_AUTO_KEY, OCR_AUTO_GAP_MS, OCR_DONE_MAX, OCR_MAX_PAGES, OCR_MODELS, ocrAutoPick, ocrOne } from '../_ocr.js';
 
 export const LAST_KEY = 'wa_morning_last';
@@ -218,14 +223,81 @@ export function notesOpen(notes) {
 export const itemName = (n) => String(n == null ? '' : n).replace(/[,\s]*\u05db\u05e0["\u05f4\u201d]\u05dc\s*$/, '');
 // 27/11/2026 (idea 49, Michael in the questionnaire: "do it: one line in the morning update, to me only"): open tour hazards and
 // open tasks whose due date has passed, counted, with the oldest in days. No message to anyone else. Pure.
-export function overdueSummary(hazards, tasks, today) {
-  const od = (x) => x && /^\d{4}-\d{2}-\d{2}/.test(String(x.due || '')) && String(x.due).slice(0, 10) < today;
-  const h = (hazards || []).filter(od), t = (tasks || []).filter(od);
-  if (!h.length && !t.length) return null;
-  const oldest = h.concat(t).map((x) => Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(String(x.due).slice(0, 10) + 'T00:00:00Z')) / 86400000)).reduce((a, b) => Math.max(a, b), 0);
-  return { h: h.length, t: t.length, oldest };
+// 25/12/2026 (integration matrix, gap 5): trustee = trusteeLate below; r counts them, and the line names them only when there are any.
+// 25/12/2026 (review of the gaps PR). validDay: a real day of the calendar ("0000-00-00" gave "NaN days", "2026-13-45" was
+// never late). ilOf: the day in Israel of a time the database keeps in UTC (an accident at 22:30 UTC is of the next day);
+// only YYYY-MM-DD... is read, anything else is null. CLOSED_S: a closed row however it was written (an import wrote
+// "closed" in other words, or with a space). cnt: one is said in words.
+export const validDay = (d) => { d = String(d || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false; const t = Date.parse(d + 'T00:00:00Z'); return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d; };
+const ilOf = (x) => { const v = String(x == null ? '' : x); if (validDay(v)) return v; if (!/^\d{4}-\d{2}-\d{2}./.test(v)) return null; const t = Date.parse(v); return Number.isFinite(t) ? ilDay(new Date(t)) : null; };
+export const CLOSED_S = ['\u05e1\u05d2\u05d5\u05e8', '\u05e1\u05d2\u05d5\u05e8\u05d4', '\u05e0\u05e1\u05d2\u05e8', '\u05e0\u05e1\u05d2\u05e8\u05d4', '\u05d8\u05d5\u05e4\u05dc', '\u05d8\u05d5\u05e4\u05dc\u05d4', '\u05d4\u05d5\u05e9\u05dc\u05dd'];
+const isClosed = (st) => CLOSED_S.indexOf(String(st == null ? '' : st).trim()) >= 0;
+const cnt = (n, one, many) => (n === 1 ? one : n + ' ' + many);
+export function overdueSummary(hazards, tasks, today, trustee) {
+  const od = (x) => x && validDay(String(x.due || '').slice(0, 10)) && String(x.due).slice(0, 10) < today;
+  const h = (hazards || []).filter(od), t = (tasks || []).filter(od), r = (trustee || []).filter(od);
+  if (!h.length && !t.length && !r.length) return null;
+  const oldest = h.concat(t, r).map((x) => Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(String(x.due).slice(0, 10) + 'T00:00:00Z')) / 86400000)).reduce((a, b) => Math.max(a, b), 0);
+  return r.length ? { h: h.length, t: t.length, r: r.length, oldest } : { h: h.length, t: t.length, oldest };
 }
-export const overdueLine = (o) => o && (o.h || o.t) ? '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: ' + o.h + ' \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, ' + o.t + ' \u05de\u05e9\u05d9\u05de\u05d5\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.' : '';
+// 25/12/2026 (integration matrix, gap 5; Michael in the questionnaire: "do it: close the 15 gaps between the modules"): the
+// "overdue" line counted tour hazards and tasks only, so its number was smaller than the deck's and the hazard file's. An open
+// trustee finding has no due column: its day is the one the hazard file gives it (buildRegister: the task it was routed to,
+// the day in the routing note, or the report + 3 days), so the three places agree. Only the count reaches the update, never
+// the text of the report or the trustee's name (the read does not ask for them). Pure: reports = open findings (null = the
+// read failed, and the answer is null: unknown, not zero), tasks = rows with source_table and source_id.
+export function trusteeLate(reports, tasks, today) {
+  if (!Array.isArray(reports)) return null;
+  // 25/12/2026 (review): a routing note or a task with a day that is no day falls back to the report day + 3 (the hazard
+  // file's TRUSTEE_DUE_DAYS); a report whose own day is not a day takes the day it was written, and never throws.
+  const day0 = {};
+  const reps = reports.filter(Boolean).map((r) => { const d = ilOf(r.d) || ilOf(r.ts); day0[String(r.id)] = d; return Object.assign({}, r, { d }); });
+  const reg = buildRegister([], reps, tasks || []);
+  return reg.rows.map((r, i) => {
+    const id = String(reg.ids[i] || '').replace(/^t:/, '');
+    let due = r[9] && r[9].date ? String(r[9].date).slice(0, 10) : '';
+    if (!validDay(due)) due = day0[id] ? addDays(day0[id], 3) : '';
+    return { id, due, open: r[10] !== '\u05e1\u05d2\u05d5\u05e8' };
+  }).filter((x) => x.open && x.due && x.due < today).map((x) => ({ id: x.id, due: x.due }));
+}
+export const overdueLine = (o) => o && (o.h || o.t || o.r) ? '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: ' + cnt(o.h, '\u05de\u05e4\u05d2\u05e2 \u05e1\u05d9\u05d5\u05e8 \u05d0\u05d7\u05d3', '\u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8') + ', ' + (o.r ? cnt(o.r, '\u05dc\u05d9\u05e7\u05d5\u05d9 \u05e0\u05d0\u05de\u05df \u05d0\u05d7\u05d3', '\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd') + ', ' : '') + cnt(o.t, '\u05de\u05e9\u05d9\u05de\u05d4 \u05d0\u05d7\u05ea', '\u05de\u05e9\u05d9\u05de\u05d5\u05ea') + '.' + (Number.isFinite(o.oldest) ? ' \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + daysHe(o.oldest) + '.' : '') : '';
+// 25/12/2026 (integration matrix, gap 3; Michael in the questionnaire: "do it: close the 15 gaps between the modules"): an
+// accident whose investigation stays open was said only when someone asked (routine-db data_gaps, the weekly validity
+// check). Now the 07:00 update and the Sunday mail say it by themselves, as a count and the age of the oldest; never the
+// description or a name (the read asks for id, time and state only). The rule is dataGaps' own (open, GAP_INC_DAYS after
+// the accident, the day it was written when it has no time), with one difference on purpose: dataGaps looks for missing
+// absence days (dy), so an accident whose days were filled in drops out of it while its investigation is still open. Here
+// it stays until the accident is closed. Pure; rows null (the read failed) or nothing open = null, and no line.
+// 25/12/2026 (review): the day is the day in Israel (ilOf), and a row closed in other words is closed (CLOSED_S).
+export function incOpen(rows, today) {
+  if (!Array.isArray(rows)) return null;
+  const g = dataGaps([], rows.filter((r) => r && !isClosed(r.s)).map((r) => Object.assign({}, r, { dy: null, dt: ilOf(r.dt), created_at: ilOf(r.created_at) })), today);
+  if (!g.inc_n) return null;
+  const since = g.inc.map((x) => x.dt).sort()[0];
+  return { n: g.inc_n, since, oldest: Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(since + 'T00:00:00Z')) / 86400000) };
+}
+export const incOpenLine = (o) => (!o || !o.n ? '' : o.n === 1 ? '\u05ea\u05d7\u05e7\u05d9\u05e8 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05e4\u05ea\u05d5\u05d7 \u05db\u05d1\u05e8 ' + daysHe(o.oldest) + '.' : '\u05ea\u05d7\u05e7\u05d9\u05e8\u05d9 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05de\u05e2\u05dc 3 \u05d9\u05de\u05d9\u05dd: ' + o.n + '. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + daysHe(o.oldest) + '.');
+export const INC_OPEN_Q = 'inc?select=id,dt,created_at,s&or=(s.is.null,s.neq.' + encodeURIComponent('\u05e1\u05d2\u05d5\u05e8') + ')&limit=500';
+// 25/12/2026 (integration matrix, gap 4): a near-miss report (near_miss) that is still open was seen only in the meeting
+// deck. Open = every state but closed, as the deck counts it (in work is still open; a row with no state too). The update
+// and the Sunday mail give the count and the age of the oldest, by the event day (the day it arrived when it has none);
+// never the text of the report or who reported (the read does not ask for them). Pure; not read or nothing open = null.
+// 25/12/2026 (Michael in the questionnaire, with 5 open reports in the database, the oldest from 27/10/2025: "do it: in the
+// morning only new ones, in the weekly mail all of them"): recent = NM_RECENT_DAYS counts only a report whose day is in the
+// last 14 days (that day included), so an old open report is not repeated every morning; the Sunday mail calls without it.
+export const NM_RECENT_DAYS = 14;
+export function nmOpen(rows, today, recent) {
+  if (!Array.isArray(rows)) return null;
+  const from = recent ? addDays(today, -recent) : '';
+  const days = rows.filter((r) => r && r.id != null && !isClosed(r.s))
+    .map((r) => ilOf(r.d) || ilOf(r.received_at)).map((d) => (d && d <= today ? d : today)).filter((d) => d >= from);
+  if (!days.length) return null;
+  const since = days.slice().sort()[0];
+  return { n: days.length, since, oldest: Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(since + 'T00:00:00Z')) / 86400000), recent: recent || 0 };
+}
+export const nmOpenLine = (o) => (!o || !o.n ? '' : o.n > 1 ? '\u05d3\u05d9\u05d5\u05d5\u05d7\u05d9 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd' + (o.recent ? ' \u05de\u05d4\u05e9\u05d1\u05d5\u05e2\u05d9\u05d9\u05dd \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d9\u05dd' : '') + ': ' + o.n + '. ' + (o.oldest > 0 ? '\u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + daysHe(o.oldest) + '.' : '\u05db\u05d5\u05dc\u05dd \u05de\u05d4\u05d9\u05d5\u05dd.')
+  : '\u05d3\u05d9\u05d5\u05d5\u05d7 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7 ' + (o.oldest > 1 ? '\u05db\u05d1\u05e8 ' + daysHe(o.oldest) + '.' : o.oldest === 1 ? '\u05de\u05d0\u05ea\u05de\u05d5\u05dc.' : '\u05de\u05d4\u05d9\u05d5\u05dd.'));
+export const NM_OPEN_Q = 'near_miss?select=id,d,s,received_at&or=(s.is.null,s.neq.' + encodeURIComponent('\u05e1\u05d2\u05d5\u05e8') + ')&limit=500';
 // 14/12/2026 (Fable report, the main chat: a completion of what Michael approved; method.md 9 "an item that went quiet and
 // matters now: raise it with a draft to push"): "waiting for another" items (_open.js) that did not move for 7 days, up to 3,
 // numbered, in one line; "<n> \u05d1\u05e6\u05e2" makes the assistant prepare a DRAFT to push (never a send, CLAUDE.md rule 9). Pure.
@@ -236,7 +308,7 @@ export function staleLine(list) {
   return '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d7\u05e8 \u05de\u05e2\u05dc 7 \u05d9\u05de\u05d9\u05dd: ' + st.map((x, i) => (i + 1) + '. ' + clip(x.what, 60) + (x.who ? ' (' + clip(x.who, 30) + (dm(x.since) ? ', \u05de-' + dm(x.since) : '') + ')' : '')).join('; ')
     + '. \u05d8\u05d9\u05d5\u05d8\u05ea \u05d3\u05d7\u05d9\u05e4\u05d4? \u05e2\u05e0\u05d4 "<\u05de\u05e1\u05e4\u05e8> \u05d1\u05e6\u05e2".';
 }
-export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale, actlog, readFail) {
+export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale, actlog, readFail, open) {
   // 24/12/2026: readFail = the expiries were not read (gather): said first, never "nothing is waiting for you"
   const rfLine = readFail ? '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d5\u05d4\u05e6\u05d9\u05d5\u05d3 \u05de\u05d4\u05de\u05e1\u05d3. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05de\u05e1\u05da \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.' : '';
   // 23/12/2026 (deep-review): urgent = 'off' is the morning update turned off (run): the urgent form, but a contradiction stays.
@@ -261,57 +333,80 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   // (retro-prompt.md 7b). More than LEARN_ALERT open entries = the retro is not folding them; one line says so.
   const nb = Number.isInteger(learnOpen) && learnOpen > LEARN_ALERT ? '\u05d4\u05de\u05d7\u05d1\u05e8\u05ea \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8: ' + learnOpen + ' \u05d3\u05d1\u05e8\u05d9\u05dd \u05e9\u05dc\u05de\u05d3 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05db\u05e0\u05e1\u05d5 \u05dc\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05e9\u05dc\u05d5.' : '';
   // 14/12/2026 (Michael through the main chat: "a daily action log"): yesterday's writes, counted (_claudelog.js logDay)
-  const dev = [urgent ? '' : overdueLine(overdue), devLine, nb, urgent ? '' : logBriefLine(actlog)].filter(Boolean).join(' ');
+  // 25/12/2026 (gaps 3, 4, 13): open = {inc, nm, ptw, fail}, what stays open with nobody asking; one short line each, none
+  // when there is nothing. fail = the counts that could not be read, named in one short line (review, finding 4).
+  const op = urgent || !open ? {} : open;
+  const unread = op.fail && op.fail.length ? '\u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d5 \u05de\u05d4\u05de\u05e1\u05d3: ' + op.fail.join(', ') + '.' : '';
+  // review, finding 2: trainings, hearing tests and contractors (k is set by gather) have a line of their own. In the one
+  // list, 8 documents that had already expired took the 3 places and these were only "and N more".
+  items = items || [];
+  const main = items.filter((x) => !x.k), extra = items.filter((x) => x.k);
+  const moreL = extra.length ? '\u05ea\u05d5\u05e7\u05e3 \u05d4\u05d3\u05e8\u05db\u05d5\u05ea, \u05e9\u05de\u05d9\u05e2\u05d4 \u05d5\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd: ' + extra.slice(0, 3).map((x) => clip(itemName(x.n), 40) + due(x, today)).join('; ') + (extra.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (extra.length - 3) : '') + '.' : '';
   // 18/12/2026 (two blind reviews of PR 3635): the workers' notes came before the urgent expiries, and the loop that dropped
   // lines from the end dropped the failed agent and then the expiries. Now the safety items come first (urgent expiries,
   // disqualified, waiting for the report), then the failed agent and the rest, the notes last; when the text is too long
   // the notes are shortened, then dropped with "and N more", and only then is the text cut, with "...".
-  const WORKERS = '\u05de\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd:', MORE = '\u05d5\u05e2\u05d5\u05d3 ';
-  const fit = (bodyOf, glue) => {
+  // 25/12/2026 (review, finding 1): the counts at the end were never given up, so on a busy day the safety lines were cut
+  // to make room for them. After the notes, the counts go one by one in the order of DROP (the least needed first: the
+  // action log, the notebook, the development count, then the open permits, near-miss reports and investigations, what
+  // was not read, the trainings line, the overdue line), and only when none is left is a safety line cut, from the end.
+  const DROP = ['act', 'nb', 'dev', 'ptw', 'nm', 'inc', 'unread', 'more', 'overdue'];
+  const PART = { act: urgent ? '' : logBriefLine(actlog), nb, dev: devLine, ptw: ptwOverdueLine(op.ptw), nm: nmOpenLine(op.nm), inc: incOpenLine(op.inc), unread, more: moreL, overdue: urgent ? '' : overdueLine(overdue) };
+  const keep = (lvl) => { const p = {}; DROP.forEach((k, i) => { p[k] = i >= lvl ? PART[k] : ''; }); return p; };
+  const tailOf = (p) => [p.overdue, p.inc, p.nm, p.ptw, p.unread, p.dev, p.nb, p.act].filter(Boolean).join(' ');
+  const WORKERS = '\u05de\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd:', MORE = '\u05d5\u05e2\u05d5\u05d3 ', NOTHING = '\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.';
+  // make(lvl, k, L) = the whole text with the first lvl counts given up and k notes of L characters
+  const fit = (make) => {
     for (let k = Math.min(3, notes.length); k >= 0; k--) {
-      for (const L of (k ? [160, 100, 60] : [0])) { const t = glue(bodyOf(k, L)); if (t.length <= MAX_CHARS) return t; }
+      for (const L of (k ? [160, 100, 60] : [0])) { const t = make(0, k, L); if (t.length <= MAX_CHARS) return t; }
     }
+    for (let lvl = 1; lvl <= DROP.length; lvl++) { if (!PART[DROP[lvl - 1]]) continue; const t = make(lvl, 0, 0); if (t.length <= MAX_CHARS) return t; }
     return null;
   };
   const failedLine = (lbl) => failed.length ? lbl + failed.slice(0, 5).join(', ') + '.' : '';
   if (compact) {
+    const safeOf = (p) => {
+      const safe = [];
+      if (wx) safe.push(wx);
+      if (rfLine) safe.push(rfLine);
+      if (main.length) safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea: ' + main.slice(0, 3).map((x) => clip(itemName(x.n), 50) + due(x, today)).join('; ')
+        + (main.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (main.length - 3) : '') + '.');
+      [p.more, disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
+      return safe;
+    };
+    const notesPart = (k, L) => !notes.length ? [] : k ? [WORKERS + ' ' + listEnd(notes.slice(0, k).map((x) => agentName(x.agent) + ': ' + clip(x.text, L)).concat(k < notes.length ? [MORE + (notes.length - k)] : []))] : [WORKERS + ' ' + MORE + notes.length + '.'];
+    const make = (lvl, k, L) => {
+      const p = keep(lvl), dev = tailOf(p), parts = safeOf(p).concat(notesPart(k, L));
+      if (wx && parts.length === 1) parts.push(NOTHING);
+      const body = parts.length ? parts.join(SEP) : NOTHING;
+      return dev ? body + SEP + dev : body;
+    };
+    return fit(make) || cutText(make(DROP.length, 0, 0), MAX_CHARS);
+  }
+  const safeOf = (p) => {
     const safe = [];
     if (wx) safe.push(wx);
     if (rfLine) safe.push(rfLine);
-    if (items.length) safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea: ' + items.slice(0, 3).map((x) => clip(itemName(x.n), 50) + due(x, today)).join('; ')
-      + (items.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (items.length - 3) : '') + '.');
-    [disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
-    const notesPart = (k, L) => !notes.length ? [] : k ? [WORKERS + ' ' + listEnd(notes.slice(0, k).map((x) => agentName(x.agent) + ': ' + clip(x.text, L)).concat(k < notes.length ? [MORE + (notes.length - k)] : []))] : [WORKERS + ' ' + MORE + notes.length + '.'];
-    const bodyOf = (k, L) => {
-      const parts = safe.concat(notesPart(k, L));
-      if (wx && parts.length === 1) parts.push('\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.');
-      return parts.length ? parts.join(SEP) : '\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.';
-    };
-    const fitted = fit(bodyOf, (body) => (dev ? body + SEP + dev : body));
-    if (fitted) return fitted;
-    const body = bodyOf(0, 0);
-    return dev ? cutText(body, MAX_CHARS - dev.length - SEP.length) + SEP + dev : cutText(body, MAX_CHARS);
-  }
-  const safe = [];
-  if (wx) safe.push(wx);
-  if (rfLine) safe.push(rfLine);
-  if (items.length) {
-    safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea:');
-    items.slice(0, 3).forEach((x) => safe.push('- ' + clip(itemName(x.n), 60) + due(x, today)));
-    if (items.length > 3) safe.push('\u05d5\u05e2\u05d5\u05d3 ' + (items.length - 3) + ' \u05d1\u05de\u05e1\u05da \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.');
-  }
-  [disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc \u05d1-24 \u05d4\u05e9\u05e2\u05d5\u05ea \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d5\u05ea: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
+    if (main.length) {
+      safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea:');
+      main.slice(0, 3).forEach((x) => safe.push('- ' + clip(itemName(x.n), 60) + due(x, today)));
+      if (main.length > 3) safe.push('\u05d5\u05e2\u05d5\u05d3 ' + (main.length - 3) + ' \u05d1\u05de\u05e1\u05da \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.');
+    }
+    [p.more, disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc \u05d1-24 \u05d4\u05e9\u05e2\u05d5\u05ea \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d5\u05ea: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
+    return safe;
+  };
   const noteLines = (k, L) => !notes.length ? [] : k ? [WORKERS].concat(notes.slice(0, k).map((x) => '- ' + agentName(x.agent) + ': ' + clip(x.text, L)), k < notes.length ? ['- ' + MORE + (notes.length - k) + '.'] : []) : [WORKERS + ' ' + MORE + notes.length + '.'];
-  if (urgent && !safe.length) return '\u05d0\u05d9\u05df \u05e2\u05db\u05e9\u05d9\u05d5 \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05d3\u05d7\u05d5\u05e3.';
-  if (urgent) return cutText(['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3:'].concat(safe).join('\n'), MAX_CHARS);
-  if (!safe.length && !notes.length) return '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1, \u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.' + (dev ? '\n' + dev : '');
+  const safe0 = safeOf(keep(0));
+  if (urgent && !safe0.length) return '\u05d0\u05d9\u05df \u05e2\u05db\u05e9\u05d9\u05d5 \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05d3\u05d7\u05d5\u05e3.';
+  if (urgent) return cutText(['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3:'].concat(safe0).join('\n'), MAX_CHARS);
   const head = '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1. \u05e2\u05d3\u05db\u05d5\u05df ' + dmy(today) + ':';
   const tail = '\u05de\u05d4 \u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d1\u05de\u05e9\u05e8\u05d3: \u05db\u05ea\u05d5\u05d1 \u05dc\u05d9 "\u05de\u05d4 \u05d4\u05de\u05e6\u05d1?".';
-  const end = (dev ? [tail, dev] : [tail]).join('\n');
-  const glue = (body) => head + '\n' + body + '\n' + end;
-  const fitted = fit((k, L) => safe.concat(noteLines(k, L)).join('\n'), glue);
-  if (fitted) return fitted;
-  return glue(cutText(safe.concat(noteLines(0, 0)).join('\n'), MAX_CHARS - head.length - end.length - 2));
+  const make = (lvl, k, L) => {
+    const p = keep(lvl), dev = tailOf(p), safe = safeOf(p);
+    if (!safe.length && !notes.length) return '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1, ' + NOTHING + (dev ? '\n' + dev : '');
+    return head + '\n' + safe.concat(noteLines(k, L)).join('\n') + '\n' + (dev ? [tail, dev] : [tail]).join('\n');
+  };
+  return fit(make) || head + '\n' + cutText(safeOf(keep(DROP.length)).concat(noteLines(0, 0)).join('\n'), MAX_CHARS - head.length - tail.length - 2) + '\n' + tail;
 }
 
 async function sb(env, path, init) {
@@ -374,22 +469,72 @@ export function silentLine(list) {
   const part = list.slice(0, 3).map((x) => agentName(x.agent) + ' (\u05de\u05d0\u05d6 ' + dmy(ilDay(new Date(x.since))) + ')').join(', ');
   return (list.length > 1 ? '\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05e9\u05e9\u05d5\u05ea\u05e7\u05d9\u05dd: ' : '\u05e1\u05d5\u05db\u05df \u05e9\u05e9\u05d5\u05ea\u05e7: ') + part + (list.length > 3 ? ' \u05d5\u05e2\u05d5\u05d3 ' + (list.length - 3) : '') + '.';
 }
-export async function gather(env, now) {
+// 25/12/2026 (integration matrix, gap 1; Michael in the questionnaire: "do it: close the 15 gaps between the modules"):
+// trainings (tr), hearing tests and contractors (ctr) were said in the Sunday mail only, so one that lapsed on Tuesday waited
+// for the next Sunday. They join the urgent expiries of 07:00 and the calendar requests, under these rules:
+//  - no worker name (as the header says): a training comes once per name and day, with how many workers hold it;
+//  - hearing tests are a number, never a name (medical privacy; the read asks for the day only), one group a month;
+//  - work at height stays out (Michael, 22/11/2026: managed apart, in a mail of its own), and so does a contractor marked
+//    "not active" (21/11/2026, the trial row).
+// One read of the three tables serves the update and the calendar (CAL_DAYS ahead): a run has only 50 requests.
+export const TR_HEIGHT = /\u05d2\u05d5\u05d1\u05d4/, CTR_OFF = /^\s*\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc/;
+const nameKey = (s) => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
+// Pure. src = {tr: [{n, e}], hear: [{e}], ctr: [{n, e, s}]}, until = 'YYYY-MM-DD'. Returns [{t, id, key, n, e}] by e: n is the
+// line of the update and of the calendar event, key is the calendar's (it never holds the count, so a group that shrinks
+// or grows is not a new event).
+export function moreExpiryRows(src, until) {
+  const day = (r) => String((r && r.e) || '').slice(0, 10);
+  const ok = (r) => r && validDay(day(r)) && day(r) <= until; // validDay: "0000-00-00" is not a day (25/12/2026)
+  const out = [], s = src || {};
+  const group = (rows, keyOf) => { const m = new Map(); rows.forEach((r) => { const k = keyOf(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return Array.from(m.values()); };
+  const many = (k) => (k > 1 ? k + ' \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd' : '\u05e2\u05d5\u05d1\u05d3 \u05d0\u05d7\u05d3');
+  group((s.tr || []).filter((r) => ok(r) && String(r.n || '').trim() && !TR_HEIGHT.test(String(r.n))), (r) => String(r.n).trim() + '|' + day(r))
+    .forEach((g) => { const n = String(g[0].n).trim(), e = day(g[0]); out.push({ t: 'tr', id: nameKey(n), key: 'tr:' + nameKey(n) + ':' + e, n: '\u05d4\u05d3\u05e8\u05db\u05d4: ' + n + ', ' + many(g.length), e }); });
+  group((s.hear || []).filter(ok), (r) => day(r).slice(0, 7))
+    .forEach((g) => { const e = g.map(day).sort()[0]; out.push({ t: 'hear', id: e.slice(0, 7), key: 'hear:' + e.slice(0, 7), n: (g.length > 1 ? '\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: ' : '\u05d1\u05d3\u05d9\u05e7\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: ') + many(g.length), e }); });
+  group((s.ctr || []).filter((r) => ok(r) && String(r.n || '').trim() && !CTR_OFF.test(String(r.s || ''))), day)
+    .forEach((g) => { const e = day(g[0]), names = g.map((r) => String(r.n).trim());
+      out.push({ t: 'ctr', id: 'day', key: 'ctr:day:' + e, n: g.length > 1 ? g.length + ' \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd: ' + names.slice(0, 2).join(', ') + (g.length > 2 ? ' \u05d5\u05e2\u05d5\u05d3 ' + (g.length - 2) : '') : '\u05e7\u05d1\u05dc\u05df: ' + names[0], e }); });
+  return out.sort((a, b) => a.e.localeCompare(b.e));
+}
+// The read. A table that could not be read is named in fail, so the update says so and the calendar keeps that table's keys.
+export async function moreExpiryRead(env, now) {
+  const until = ilDay(new Date(now.getTime() + CAL_DAYS * 86400000)), fail = [];
+  const q = (t, key, cols, more) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + until + (more || '') + '&order=e.asc&limit=1000')
+    // 25/12/2026 (review, finding 3): a 200 that is not rows (null, an object) looked like "nothing", the calendar forgot its keys, and an object threw
+    .then((v) => { if (!Array.isArray(v)) throw new Error('not rows'); return v; }).catch(() => { fail.push(key); return []; });
+  const [tr, hear, ctr] = await Promise.all([
+    q('tr', 'tr', 'n,e', '&n=not.ilike.*' + encodeURIComponent('\u05d2\u05d5\u05d1\u05d4') + '*'), q('hearing_tests', 'hear', 'e'), q('ctr', 'ctr', 'n,e,s')]);
+  return { tr: tr || [], hear: hear || [], ctr: ctr || [], fail };
+}
+export const GATHER_KEYS = ['agent_log', 'weather_tomorrow', 'dev_inbox', 'assistant_learned', OPEN_KEY, CLAUDE_LOG_Q, MSG_PREF_KEY, LAST_KEY];
+export async function gather(env, now, moreIn) {
   const today = ilDay(now);
   const week = ilDay(new Date(now.getTime() + 7 * 86400000));
   // 24/12/2026 (deep-review): a failed read gave an empty list, and the update said nothing is waiting; and limit=20 ran before
   // splitUrgent, so 20 old "not relevant" or disqualified rows pushed out what expires tomorrow
   let readFail = false;
   const lost = () => { readFail = true; return []; };
-  const q = (t, cols) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + week + '&order=e.asc&limit=500').catch(lost);
+  const rowsOf = (v) => (Array.isArray(v) ? v : lost()); // 25/12/2026 (review, finding 3): a 200 that is not rows is a failed read
+  const q = (t, cols) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + week + '&order=e.asc&limit=500').then(rowsOf, lost);
   const [docs, equip] = await Promise.all([q('docs', 'n,e,s'), q('equip_inspections', 'n,loc,e,resp_area,d,s')]);
+  const more = moreIn || await moreExpiryRead(env, now);
+  if (more.fail && more.fail.length) readFail = true;
   const all = [].concat((docs || []).map((x) => ({ n: x.n, e: x.e, s: x.s || '' })),
-    (equip || []).map((x) => ({ n: x.loc ? x.n + ', ' + x.loc : x.n, e: x.e, area: x.resp_area || '', d: x.d || null, s: x.s || '' })))
+    (equip || []).map((x) => ({ n: x.loc ? x.n + ', ' + x.loc : x.n, e: x.e, area: x.resp_area || '', d: x.d || null, s: x.s || '' })),
+    moreExpiryRows(more, week).map((x) => ({ n: x.n, e: x.e, k: x.t }))) // k: a line of its own in buildBrief
     .filter((x) => x.n && /^\d{4}-\d{2}-\d{2}/.test(String(x.e))).sort((a, b) => String(a.e).localeCompare(String(b.e)));
   const { items, waiting, disq } = splitUrgent(all, today);
-  const contra = rowContradictions(await sb(env, 'equip_inspections?select=n,s,notes,deficiencies&limit=500').catch(lost));
+  const contra = rowContradictions(await sb(env, 'equip_inspections?select=n,s,notes,deficiencies&limit=500').then(rowsOf, lost));
+  // 25/12/2026: the state keys of the update in one read instead of eight (three tables joined the run, and it has only 50
+  // requests); run takes Michael's settings and the day of the last update from the same read (st).
+  // A read that fails is as before: no workers' notes, no weather, and no line for what could not be counted.
+  let st = null;
+  // 25/12/2026 (review, finding 9): an answer that is not rows is a failed read too (st = null), never "no key was kept"
+  try { const rs = await sb(env, 'server_state?key=in.(' + GATHER_KEYS.join(',') + ')&select=key,value'); if (!Array.isArray(rs)) throw new Error('not rows'); st = {}; rs.forEach((r) => { st[r.key] = r.value; }); } catch (e) { st = null; }
+  const sv = (k) => (st && st[k] != null ? st[k] : null);
   let log = [];
-  try { log = JSON.parse((await stateGet(env, 'agent_log')) || '[]'); } catch (e) { log = []; }
+  try { log = JSON.parse(sv('agent_log') || '[]'); } catch (e) { log = []; }
   const since = now.getTime() - 86400000;
   // 20/10/2026 (Michael: "do it: the assistant does not report itself as failed"): an agent counts as
   // failed only when its latest report in the 24 hours failed. A failure followed by a good run is over.
@@ -402,25 +547,42 @@ export async function gather(env, now) {
   const notes = (Array.isArray(log) ? log : []).filter((x) => x && x.agent && x.for_michael && Date.parse(x.at) >= nsince)
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map((x) => ({ agent: x.agent, text: x.for_michael, at: x.at }));
   let weather = null;
-  try { weather = JSON.parse((await stateGet(env, 'weather_tomorrow')) || 'null'); } catch (e) { weather = null; }
+  try { weather = JSON.parse(sv('weather_tomorrow') || 'null'); } catch (e) { weather = null; }
   let devDone = null;
-  try { devDone = devClosedYesterday(JSON.parse((await stateGet(env, 'dev_inbox')) || '[]'), today); } catch (e) { devDone = null; }
+  try { devDone = st ? devClosedYesterday(JSON.parse(sv('dev_inbox') || '[]'), today) : null; } catch (e) { devDone = null; }
   let learnOpen = null;
-  try { learnOpen = JSON.parse((await stateGet(env, 'assistant_learned')) || '[]').filter((x) => x && x.status === 'new').length; } catch (e) { learnOpen = null; }
+  try { learnOpen = st ? JSON.parse(sv('assistant_learned') || '[]').filter((x) => x && x.status === 'new').length : null; } catch (e) { learnOpen = null; }
+  // 25/12/2026 (review, finding 4): a count that could not be read (a failure, or a 200 that is not rows) is named in the update
+  const UNREAD = { od: '\u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05d5\u05de\u05e9\u05d9\u05de\u05d5\u05ea', tr: '\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd', inc: '\u05ea\u05d0\u05d5\u05e0\u05d5\u05ea', nm: '\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2', ptw: '\u05d4\u05d9\u05ea\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4' }, miss = {};
+  const soft = (key, p) => p.then((v) => { if (!Array.isArray(v)) { miss[key] = 1; return null; } return v; }, () => { miss[key] = 1; return null; });
   let overdue = null;
   try {
-    const [hz, tk] = await Promise.all([
-      sb(env, 'tour_hazards?select=due&s=eq.' + encodeURIComponent('\u05e4\u05ea\u05d5\u05d7') + '&due=lt.' + today + '&limit=500'),
-      sb(env, 'tasks?select=due&status=in.(' + ['\u05e4\u05ea\u05d5\u05d7', '\u05d1\u05d4\u05ea\u05e7\u05d3\u05de\u05d5\u05ea'].map(encodeURIComponent).join(',') + ')&due=lt.' + today + '&limit=500')]);
-    overdue = overdueSummary(hz, tk, today);
+    // 25/12/2026 (gap 5): the open trustee findings too. One read of tasks serves both (the late ones, and the tasks findings
+    // were routed to, whatever their state), so the status is checked here; a task of a finding that is counted is not
+    // counted again. The reports not read = the line as before, without them.
+    const TASK_OPEN = ['\u05e4\u05ea\u05d5\u05d7', '\u05d1\u05d4\u05ea\u05e7\u05d3\u05de\u05d5\u05ea'];
+    const [hz, tk, tr] = await Promise.all([
+      soft('od', sb(env, 'tour_hazards?select=due&s=eq.' + encodeURIComponent('\u05e4\u05ea\u05d5\u05d7') + '&due=lt.' + today + '&limit=500')),
+      soft('od', sb(env, 'tasks?select=due,status,source_table,source_id,ts&or=(and(status.in.(' + TASK_OPEN.map(encodeURIComponent).join(',') + '),due.lt.' + today + '),source_table.eq.trustee_reports)&limit=1000')),
+      soft('tr', sb(env, 'trustee_reports?select=id,num,t,d,ts,ok,s,mgr_note,loc,resp&ok=is.false&s=neq.' + encodeURIComponent('\u05e0\u05e1\u05d2\u05e8') + '&limit=500'))]);
+    if (miss.od) throw new Error('not read'); // no line for what could not be counted, as before; named in the update now
+    let late = [];
+    try { late = trusteeLate(tr, tk, today) || []; } catch (e) { late = []; miss.tr = 1; }
+    const counted = new Set(late.map((x) => x.id));
+    overdue = overdueSummary(hz, (tk || []).filter((x) => x && TASK_OPEN.indexOf(x.status) >= 0 && !(x.source_table === 'trustee_reports' && counted.has(String(x.source_id)))), today, late);
   } catch (e) { overdue = null; }
+  const open = {};
+  const [incR, nmR, ptwR] = await Promise.all([['inc', INC_OPEN_Q], ['nm', NM_OPEN_Q], ['ptw', PTW_OVERDUE_Q]].map(([key, q]) => soft(key, sb(env, q))));
+  // the morning counts only near-miss reports of the last NM_RECENT_DAYS days (Michael, 25/12/2026); the Sunday mail counts all
+  open.inc = incOpen(incR, today); open.nm = nmOpen(nmR, today, NM_RECENT_DAYS); open.ptw = ptwOverdue(ptwR, today);
+  open.fail = ['inc', 'nm', 'ptw', 'od', 'tr'].filter((k) => miss[k] && !(k === 'tr' && miss.od)).map((k) => UNREAD[k]);
   let silent = [];
   try { silent = silentAgents(log, now); } catch (e) { silent = []; }
   let stale = [];
-  try { stale = openLists((await stateGet(env, OPEN_KEY)) || '[]', now.getTime(), today).other.filter((x) => x.stale); } catch (e) { stale = []; }
+  try { stale = openLists(sv(OPEN_KEY) || '[]', now.getTime(), today).other.filter((x) => x.stale); } catch (e) { stale = []; }
   let actlog = null;
-  try { actlog = logDay((await stateGet(env, CLAUDE_LOG_Q)) || '[]', ilDay(new Date(now.getTime() - 86400000))); } catch (e) { actlog = null; }
-  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog, readFail };
+  try { actlog = st ? logDay(sv(CLAUDE_LOG_Q) || '[]', ilDay(new Date(now.getTime() - 86400000))) : null; } catch (e) { actlog = null; }
+  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog, readFail, st, open };
 }
 // Pure: requests in dev_inbox closed (done_at) on the Israel day before today. A Sunday counts Saturday only.
 export function devClosedYesterday(list, today) {
@@ -461,7 +623,7 @@ export function eventDay(e, today) {
 // and the sent map pruned to what is still in the window (a renewed or deleted item leaves it).
 export function calendarPlan(rows, sent, today) {
   const ok = rows.filter((r) => r && !r.resp_area && !expOff(r) && r.id != null && r.n && /^\d{4}-\d{2}-\d{2}$/.test(String(r.e || '').slice(0, 10)))
-    .map((r) => Object.assign({}, r, { e: String(r.e).slice(0, 10), key: r.t + ':' + r.id + ':' + String(r.e).slice(0, 10) }))
+    .map((r) => Object.assign({}, r, { e: String(r.e).slice(0, 10), key: r.key || r.t + ':' + r.id + ':' + String(r.e).slice(0, 10) }))
     .sort((a, b) => a.e.localeCompare(b.e));
   const keep = {};
   ok.forEach((r) => { if (sent && sent[r.key]) keep[r.key] = 1; });
@@ -479,15 +641,19 @@ export function calendarPlan(rows, sent, today) {
   });
   return { todo, keep };
 }
-export async function calendarStep(env, now, dry) {
+export async function calendarStep(env, now, dry, moreIn) {
   if (!odConfigured(env)) return { skipped: 'onedrive not configured' };
   const today = ilDay(now), until = addDays(today, CAL_DAYS);
   const q = (t, cols) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + until + (t === 'equip_inspections' ? '&resp_area=is.null' : '') + '&order=e.asc&limit=100');
   const [docs, equip] = await Promise.all([q('docs', 'id,n,e,s'), q('equip_inspections', 'id,n,loc,vendor,resp_area,e,s')]);
-  const rows = [].concat((docs || []).map((x) => Object.assign({ t: 'docs' }, x)), (equip || []).map((x) => Object.assign({ t: 'equip' }, x)));
+  // 25/12/2026 (gap 1): trainings, hearing tests and contractors too (moreExpiryRows: grouped, no worker name)
+  const more = moreIn || await moreExpiryRead(env, now);
+  const rows = [].concat((docs || []).map((x) => Object.assign({ t: 'docs' }, x)), (equip || []).map((x) => Object.assign({ t: 'equip' }, x)), moreExpiryRows(more, until));
   let sent = {};
   try { sent = JSON.parse((await stateGet(env, CAL_KEY)) || '{}') || {}; } catch (e) { sent = {}; }
   const p = calendarPlan(rows, sent, today);
+  // a table that was not read keeps its keys: left out, every event of it would be written again tomorrow
+  (more.fail || []).forEach((t) => Object.keys(sent).forEach((k) => { if (k.indexOf(t + ':') === 0) p.keep[k] = 1; }));
   if (dry) return { would: p.todo.map((x) => ({ day: x.day, subject: JSON.parse(x.file).subject })) };
   const keep = p.keep;
   let written = 0, error = null;
@@ -712,6 +878,8 @@ export async function watch(env, now, partIn) {
   // 25/12/2026 ("tell me when..."): a watch Michael asked for (a hazard closed, a contractor's documents in, a valid-until date
   // changed) = one WhatsApp when it happened, no model; waits while his "reminders" setting is off (functions/_notifywhen.js)
   const nw = await (inPart(part, 2) ? notifyWhenStep(env, now.getTime(), { allow: remindOn }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 25/12/2026 (Michael: "do it: up to 10"): a standing order that is due wakes the assistant, one per tick (functions/_standing.js)
+  const so = await (inPart(part, 2) ? standingStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: build it with tests"): a draft request flow 3 did not report
   // in 15 minutes = one WhatsApp, and one more when the report arrives; quiet at night and on the weekend (functions/_draftlate.js)
   const dl = await (inPart(part, 3) ? draftLateStep(env, now.getTime(), { alert: equipAlert }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
@@ -728,7 +896,7 @@ export async function watch(env, now, partIn) {
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: an outside guard as a backup"): part 1 stamps that the
   // watch ran, so /api/watch-health (and the tapugan-clock Worker outside the server) can tell when pg_cron stopped calling it.
   if (inPart(part, 1)) await stateSet(env, WATCH_RAN_KEY, now.toISOString()).catch(() => null);
-  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, mw ? { mailWake: mw } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {}, nw ? { notifyWhen: nw } : {});
+  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, mw ? { mailWake: mw } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {}, nw ? { notifyWhen: nw } : {}, so ? { standing: so } : {});
 }
 async function watchReply(env, now) {
   const rows = await sb(env, 'notifications_log?select=ts,payload&event_type=eq.owner_in&order=ts.desc&limit=1').catch(() => []);
@@ -966,15 +1134,25 @@ export async function stagingPing() {
 // WEEKEND_SHOW lines, a reminder already closed (a promise kept, a request done) is dropped, the rest "and N more".
 // Any day the update goes out, not only Sunday: a list that missed Sunday comes on Monday. A read that fails = no list
 // this time; nothing is cleared, so it comes next time.
-export async function weekendStep(env) {
+// 25/12/2026 (review of the gaps PR, finding 9): also = one more key read in the same request (run asks for the day of
+// the last update when its joined read failed; a run has only 50 requests, so not a read of its own). x.also = its value
+// and x.alsoRead = true when the read answered rows.
+export async function weekendStep(env, also) {
   const at = new Date().toISOString();
+  const x = also ? { also: null, alsoRead: false } : {};
   try {
-    const raw = await stateGet(env, WEEKEND_KEY);
+    let raw;
+    if (also) {
+      const rows = await sb(env, 'server_state?key=in.(' + WEEKEND_KEY + ',' + also + ')&select=key,value');
+      if (!Array.isArray(rows)) throw new Error('not rows');
+      const of = (k) => { const r = rows.find((y) => y && y.key === k); return r ? r.value : null; };
+      raw = of(WEEKEND_KEY); x.also = of(also); x.alsoRead = true;
+    } else raw = await stateGet(env, WEEKEND_KEY);
     let list = []; try { list = JSON.parse(raw || '[]'); } catch (e) { list = []; }
-    if (!Array.isArray(list) || !list.length) return { at, raw: [], lines: [], more: 0, total: 0 };
+    if (!Array.isArray(list) || !list.length) return Object.assign({ at, raw: [], lines: [], more: 0, total: 0 }, x);
     const [pr, dv] = await Promise.all([stateGet(env, PROMISE_KEY), stateGet(env, 'dev_inbox')]);
-    return Object.assign({ at, raw: list }, weekendList(list, pr, dv));
-  } catch (e) { return { at, raw: [], lines: [], more: 0, total: 0 }; }
+    return Object.assign({ at, raw: list }, weekendList(list, pr, dv), x);
+  } catch (e) { return Object.assign({ at, raw: [], lines: [], more: 0, total: 0 }, x); }
 }
 export function weekendText(wk, compact, room) {
   if (!wk || !wk.lines || (!wk.lines.length && !wk.head)) return '';
@@ -1016,25 +1194,38 @@ async function dailySteps(env, now) {
 // The call itself, with the clock as an argument (tested at 07:47 Israel).
 // 20/10/2026 (Michael: "do it: buttons in WhatsApp"): three questions to tap under the update, inside
 // the window. A tap reaches the assistant as "1. ...", like a typed message.
+// Pure: may this run send today's update? cur = server_state wa_morning_last: "YYYY-MM-DD" = sent that day;
+// "YYYY-MM-DD try <iso> <n>" = run number n took the day at <iso>; anything else (another day, "... failed") = free.
+// { value } = the take to write; { why: 'sent' | 'busy' | 'tries' } = not this run.
+export const MORNING_TRY_MS = 3 * 60000, MORNING_TRIES = 2;
+export function morningTake(cur, today, nowMs) {
+  const v = String(cur == null ? '' : cur);
+  if (v === today) return { why: 'sent' };
+  const m = /^(\d{4}-\d{2}-\d{2}) try (\S+) (\d+)$/.exec(v), n = m && m[1] === today ? Number(m[3]) : 0;
+  if (n && nowMs - Date.parse(m[2]) < MORNING_TRY_MS) return { why: 'busy' };
+  if (n >= MORNING_TRIES) return { why: 'tries' };
+  return { value: today + ' try ' + new Date(nowMs).toISOString() + ' ' + (n + 1) };
+}
 export const MORNING_CHOICES = ['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3', '\u05de\u05d4 \u05de\u05d7\u05db\u05d4 \u05dc\u05d9', '\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea'];
 export async function run(env, now, body) {
   if (body.watch) return watch(env, now, body.part);
   if (body.calendar) return { ok: true, sent: false, cal: await calendarStep(env, now, false).catch((e) => ({ error: String(e.message || e).slice(0, 200) })) };
   if (!body.force && !body.dry && !dueNow(now)) return { ok: true, sent: false, reason: 'not 07:xx on a workday in Israel' };
   // Calendar first and on its own: a WhatsApp failure or "already sent today" does not stop it.
-  const cal = await calendarStep(env, now, !!body.dry).catch((e) => ({ error: String(e.message || e).slice(0, 200) }));
-  const g = await gather(env, now);
+  const more = await moreExpiryRead(env, now);
+  const cal = await calendarStep(env, now, !!body.dry, more).catch((e) => ({ error: String(e.message || e).slice(0, 200) }));
+  const g = await gather(env, now, more);
   // 11/12/2026 (the agents' meeting in /chat, _meet.js): today's openings are built and kept once, so the meeting opens at once.
   // After gather and before the send (review 11/12/2026: not ahead of the update's own reads); a failure only skips it.
   const meet = body.dry ? null : await meetPrepare(env, now).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   const open = await ownerWindowOpen(env, sbFrom(env), now.getTime());
   // 06/11/2026 (weekend quiet, _wa.js weekendHold): what was kept on Friday and Saturday comes with this update
-  const wk = await weekendStep(env);
+  const wk = await weekendStep(env, g.st ? null : LAST_KEY); // the joined read failed: the day of the last update comes with this read
   // 21/12/2026 (_msgpref.js, Michael's own settings): expiries quiet today = only an item that expired (today included) stays;
   // the morning update off = the urgent form only (expired items, disqualified equipment, a note that contradicts the
   // database, a failed agent) and the list kept from the night and the weekend, so a held fault or work permit is never
   // stuck (security review 21/12/2026). Nothing of these = nothing at all.
-  const prefs = prefsOf(await stateGet(env, MSG_PREF_KEY).catch(() => null));
+  const prefs = prefsOf(g.st && g.st[MSG_PREF_KEY] != null ? g.st[MSG_PREF_KEY] : null); // a failed read = none, as before
   const expired = (x) => x && x.e && String(x.e) <= g.today;
   if (!prefAllows(prefs, 'expiry', g.today, ilDow(now))) g.items = (g.items || []).filter(expired);
   const morningOff = !body.force && !prefAllows(prefs, 'morning', g.today, ilDow(now));
@@ -1047,16 +1238,56 @@ export async function run(env, now, body) {
     }
   }
   const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null, g.readFail)
-    : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog, g.readFail);
+    : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog, g.readFail, g.open);
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
-  const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
+  const text0 = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
+  // 25/12/2026 (_draftunsent.js): a draft the server made 2 working days ago and the mail-triage agent still saw in Drafts:
+  // one line at the end, once per draft, only when it fits whole; not on a morning Michael turned the update off
+  const du = morningOff ? null : await draftUnsentRead(env, now.getTime());
+  const duFits = !!du && text0.length + du.line.length + 3 <= (open ? 4096 : 1000) - 20;
+  const text = duFits ? text0 + (open ? '\n\n' : SEP) + du.line : text0;
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };
-  if (!body.force && (await stateGet(env, LAST_KEY).catch(() => null)) === g.today) return { ok: true, sent: false, reason: 'already sent today', cal, meet };
+  // 25/12/2026 (review, finding 9): when the joined read of the state failed (g.st = null) the day of the last update was
+  // taken as "not sent", so a second call the same morning sent again. Now the day is read once more, with the weekend
+  // list (weekendStep, no request added). Both reads failed = the update goes out all the same: the clock calls once a
+  // morning, so a second message needs two failed reads after a first send, while not sending would lose the morning
+  // with nobody knowing. lastUnknown in the answer says so.
+  const last = g.st ? g.st[LAST_KEY] : wk.also, lastUnknown = !g.st && !wk.alsoRead;
+  if (!body.force && last === g.today) return { ok: true, sent: false, reason: 'already sent today', cal, meet };
   if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return { ok: false, error: 'whatsapp not configured' };
   const to = await ownerWa(env, sbFrom(env));
   if (!to) return { ok: false, error: 'no owner number in notification_prefs' };
+  // 25/12/2026 (run): the day was marked only after the send, so two runs at once both sent, and a mark that could not be
+  // saved sent the update again on every call in that hour (with the contractors' steps each time; cron calls once). Now the run
+  // takes the day first (morningTake, through stateCas: of two runs one gets it), sends, and then marks it sent. A send
+  // that failed gives the day back, so a later call that day (there is none in cron today) may try again. A take nobody finished (the run died, or the
+  // last mark failed) is free again after MORNING_TRY_MS, MORNING_TRIES times a day at most (morningTake).
+  let mine = null;
+  if (!body.force) {
+    const k = env.SUPABASE_SERVICE_ROLE_KEY; let why = null;
+    const w = await stateCas(sbFrom(env), { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, LAST_KEY, (cur) => {
+      const t = morningTake(cur === undefined ? null : cur, g.today, now.getTime());
+      why = t.why || null; mine = t.value || null;
+      return t.value ? { value: t.value } : { write: false };
+    }, () => tmo(SB_TIMEOUT_MS)).catch(() => null);
+    if (why === 'sent') return { ok: true, sent: false, reason: 'already sent today', cal, meet };
+    if (why) return { ok: true, sent: false, reason: why === 'busy' ? 'another run is sending it now' : 'tried ' + MORNING_TRIES + ' times today with no end', cal, meet };
+    // the take could not be made (the write failed, the read failed, or it was saved and the answer was lost): the update
+    // goes anyway. cron calls once a day ('47 4,5 * * 0-4', one tick in 07:xx Israel), so waiting for "the next tick"
+    // meant no update that day (security review, 25/12/2026); a second update is the smaller harm
+    if (!w || !w.written) mine = null;
+  }
   const r = await sendToOwner(env, to, text, { kind: 'morning', windowOpen: open, choices: open ? MORNING_CHOICES : null });
-  if (r.ok) { await stateSet(env, LAST_KEY, g.today).catch(() => {}); await noteLastOut(env, sbFrom(env), text, 'morning'); }
+  if (r.ok) {
+    // twice: the mark is what stops a second update
+    await stateSet(env, LAST_KEY, g.today).catch(() => stateSet(env, LAST_KEY, g.today).catch(() => {}));
+    await noteLastOut(env, sbFrom(env), text, 'morning');
+  } else if (mine) {
+    const k = env.SUPABASE_SERVICE_ROLE_KEY;
+    await stateCas(sbFrom(env), { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, LAST_KEY,
+      (cur) => (cur === mine ? { value: g.today + ' failed' } : { write: false }), () => tmo(SB_TIMEOUT_MS)).catch(() => null);
+  }
+  if (r.ok && duFits) await draftUnsentMark(env, du.picks, now.getTime());
   const { ctr, board, remind } = r.ok ? await dailySteps(env, now) : { ctr: null, board: null, remind: null };
   // sent: the kept lines are done; one added while this ran (after wk.at) stays for the next update
   if (r.ok && wk.raw.length) {
@@ -1072,5 +1303,5 @@ export async function run(env, now, body) {
     body: JSON.stringify([{ id: 'wm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: now.toISOString(),
       event_type: 'assistant', channel: r.ok ? 'whatsapp' : 'whatsapp_error',
       payload: { title: clip(text, 120), kind: 'morning', via: r.via || null, wamid: r.wamid || null, detail: r.error || null } }]) }).catch(() => {});
-  return { ok: r.ok, sent: r.ok, via: r.via || null, error: r.error || null, chars: text.length, cal, ctr, board, remind, meet };
+  return { ok: r.ok, sent: r.ok, via: r.via || null, error: r.error || null, chars: text.length, cal, ctr, board, remind, meet, lastUnknown: lastUnknown || undefined };
 }
