@@ -102,6 +102,7 @@ export function mwErrClear(raw, nowMs) {
   return JSON.stringify({ at: new Date(nowMs).toISOString(), err: null, last: { at: v.at || null, err: v.err } });
 }
 
+const lim = () => tmo(10000); // every database call here, the writes of stateCas too (24/12/2026)
 const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; };
 // The step of one tick (wa-morning part 2). deps: token() -> Graph token, fire(af, text) -> fetch result (tests).
 export async function mailWakeStep(env, nowMs, deps) {
@@ -109,11 +110,11 @@ export async function mailWakeStep(env, nowMs, deps) {
   try {
     const r = await mailWakeRun(env, nowMs, deps, seenErr);
     if (!(r && r.error) && mwErrClear(seenErr.raw, nowMs || Date.now())) await stateCas(sbFrom(env), sbH(env, { 'Content-Type': 'application/json' }), MAIL_WAKE_ERR_KEY,
-      (cur) => { const v = mwErrClear(cur, nowMs || Date.now()); return v ? { value: v } : { write: false }; }).catch(() => null);
+      (cur) => { const v = mwErrClear(cur, nowMs || Date.now()); return v ? { value: v } : { write: false }; }, lim).catch(() => null);
     return r;
   } catch (e) {
     const err = 'throw ' + String((e && e.message) || e).slice(0, 160);
-    await stateCas(sbFrom(env), sbH(env, { 'Content-Type': 'application/json' }), MAIL_WAKE_ERR_KEY, () => ({ value: JSON.stringify({ at: new Date(nowMs || Date.now()).toISOString(), err }) })).catch(() => null);
+    await stateCas(sbFrom(env), sbH(env, { 'Content-Type': 'application/json' }), MAIL_WAKE_ERR_KEY, () => ({ value: JSON.stringify({ at: new Date(nowMs || Date.now()).toISOString(), err }) }), lim).catch(() => null);
     return { error: err };
   }
 }
@@ -130,7 +131,7 @@ async function mailWakeRun(env, nowMs, deps, seenErr) {
   // 21/12/2026: the first live run left no key and no trace; a failed list now leaves its status in MAIL_WAKE_ERR_KEY (read with state_get)
   if (!lr || !lr.ok) {
     const err = 'list ' + (lr ? lr.status : 'network') + ' ' + (lr ? String(await lr.text().catch(() => '')).slice(0, 160) : '');
-    await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), MAIL_WAKE_ERR_KEY, () => ({ value: JSON.stringify({ at: new Date(now).toISOString(), err }) })).catch(() => null);
+    await stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), MAIL_WAKE_ERR_KEY, () => ({ value: JSON.stringify({ at: new Date(now).toISOString(), err }) }), lim).catch(() => null);
     return { error: err };
   }
   const files = ((await lr.json().catch(() => null)) || {}).value || [];
@@ -144,7 +145,7 @@ async function mailWakeRun(env, nowMs, deps, seenErr) {
   if (!n.names.length && !n.first) return null;
   const waiting = mwWaiting(parseJ(vals.ctr_links), parseJ(vals.open_items), parseJ(vals.quote_track), now);
   if (n.first || !n.fresh.length || !waiting.length) {
-    await stateCas(SB, H, MAIL_WAKE_KEY, (cur) => ({ value: mwMark(cur, n.names) }));
+    await stateCas(SB, H, MAIL_WAKE_KEY, (cur) => ({ value: mwMark(cur, n.names) }), lim);
     return { marked: n.names.length, woke: false, first: n.first || undefined, waiting: waiting.length };
   }
   const hold = mwHold(raw, now);
@@ -153,7 +154,7 @@ async function mailWakeRun(env, nowMs, deps, seenErr) {
   if (!af) return { woke: false, error: 'no assistant fire' };
   // the names and the wake are taken BEFORE the fire: two ticks at once cannot both wake (like promiseCheck)
   const iso = new Date(now).toISOString();
-  const claim = await stateCas(SB, H, MAIL_WAKE_KEY, (cur) => (mwHold(cur, now) ? { write: false } : { value: mwMark(cur, n.names, iso) }));
+  const claim = await stateCas(SB, H, MAIL_WAKE_KEY, (cur) => (mwHold(cur, now) ? { write: false } : { value: mwMark(cur, n.names, iso) }), lim);
   if (!claim.written) return { woke: false, skipped: 'claimed' };
   const text = mwText(n.fresh, waiting, iso);
   const fr = d.fire ? await d.fire(af, text).catch(() => null) : await fetch(af.url, { method: 'POST', signal: tmo(20000),
@@ -164,12 +165,12 @@ async function mailWakeRun(env, nowMs, deps, seenErr) {
   if (!ok) unmark = await stateCas(SB, H, MAIL_WAKE_KEY, (cur) => { // a failed fire must not swallow the files: unmark them (the gap still spaces the retry)
     const st = mwState(cur); if (!st) return { write: false };
     return { value: JSON.stringify(Object.assign({}, st, { seen: st.seen.filter((x) => n.names.map(String).indexOf(x) < 0) })) };
-  }).catch((e) => ({ written: false, status: String((e && e.message) || e).slice(0, 80) }));
+  }, lim).catch((e) => ({ written: false, status: String((e && e.message) || e).slice(0, 80) }));
   // 24/12/2026: an unmark that failed was swallowed, and the files then never wake again: it is written in the log row and returned
   const lost = unmark && !unmark.written ? 'unmark ' + (unmark.status || (unmark.conflict ? 'conflict' : 'no state')) : null;
   const fj = ok && fr.json ? await fr.json().catch(() => null) : null;
   await fetch(SB + '/rest/v1/notifications_log', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
     body: JSON.stringify([{ id: 'mw' + now.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: iso, event_type: 'mail_wake', channel: ok ? 'routine' : 'routine_error',
-      payload: { title: n.fresh.length + ' files, ' + waiting.length + ' waiting', kind: 'mail_wake', status: fr ? fr.status : 'network', session: (fj && fj.claude_code_session_id) || null, ...(lost ? { unmark_error: lost } : {}) } }]) }).catch(() => null);
+      payload: { title: n.fresh.length + ' files, ' + waiting.length + ' waiting', kind: 'mail_wake', status: fr ? fr.status : 'network', session: (fj && fj.claude_code_session_id) || null, ...(lost ? { unmark_error: lost } : {}) } }]), signal: lim() }).catch(() => null);
   return { woke: ok, fresh: n.fresh.length, waiting: waiting.length, ...(lost ? { error: lost } : {}) };
 }

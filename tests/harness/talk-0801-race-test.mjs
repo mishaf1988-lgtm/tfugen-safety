@@ -26,7 +26,7 @@ globalThis.fetch = async (url, init) => {
   if (u.startsWith(SB + '/rest/v1/server_state')) {
     if (m === 'GET' && /key=like\./.test(u)) {
       const lt = Date.parse(decodeURIComponent(/updated_at=lt\.([^&]+)/.exec(u)[1])), gt = Date.parse(decodeURIComponent((/updated_at=gt\.([^&]+)/.exec(u) || [])[1] || '1970-01-01'));
-      return json([...st.entries()].filter(([k, v]) => k.startsWith('talk_0801_mail_') && Date.parse(v.at) < lt && Date.parse(v.at) > gt && !/"sent"/.test(v.value)).sort((a, b) => Date.parse(a[1].at) - Date.parse(b[1].at)).map(([k, v]) => ({ key: k, value: v.value, updated_at: v.at })));
+      return json([...st.entries()].filter(([k, v]) => k.startsWith('talk_0801_mail_') && Date.parse(v.at) < lt && Date.parse(v.at) > gt && !/"sent"/.test(v.value)).sort((a, b) => Date.parse(a[1].at) - Date.parse(b[1].at)).slice(0, +((/limit=(\d+)/.exec(u) || [])[1] || 1000)).map(([k, v]) => ({ key: k, value: v.value, updated_at: v.at })));
     }
     const key = decodeURIComponent((/key=eq\.([^&]+)/.exec(u) || [])[1] || '');
     if (m === 'GET') { const v = st.get(key); return json(v ? [{ value: v.value, updated_at: v.at }] : []); }
@@ -119,6 +119,14 @@ reset(); sign('one'); await defer(); age(F0801_MAIL_QUIET_MS + 60000);
 st.set('talk_0801_mail_old', { value: JSON.stringify({ id: 'old', folder: 'f', name: 'n', n: 1 }), at: new Date(Date.now() - F0801_MAIL_WINDOW_MS - 60000).toISOString() });
 ENV.META_PHONE_NUMBER_ID = ''; s = await digital0801MailStep(ENV); ENV.META_PHONE_NUMBER_ID = '1';
 check('an old note that cannot be told does not block a fresh one', s && s.id === 'a1', s);
+
+console.log('\n4. twenty old notes do not hide a new one (24/12/2026)');
+reset(); sign('one'); await defer(); age(F0801_MAIL_QUIET_MS + 60000);
+for (let i = 0; i < 20; i++) st.set('talk_0801_mail_old' + i, { value: JSON.stringify({ id: 'old' + i, folder: 'f', name: 'n', n: 1 }), at: new Date(Date.now() - F0801_MAIL_WINDOW_MS - 60000 - i).toISOString() });
+s = await digital0801MailStep(ENV);
+check('the new note goes out on this tick', s && s.id === 'a1' && s.told && !!note().sent, [s, note()]);
+s = await digital0801MailStep(ENV);
+check('and the old ones are still handled, one a tick', s && s.late && /^old/.test(s.id), s);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

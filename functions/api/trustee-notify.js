@@ -70,9 +70,9 @@ const LEASE_COST = 10, LEASE_MS = 60000;
 // The worst one hazard costs: claim 1, day count 2, task name 1, WhatsApp 2,
 // photo link 1, Outlook 6 (token read, refresh 4, send), Resend 1, log 1,
 // failure log 1, fail map 1, row read 1. The cap notice instead of the row:
-// claim or row read 1, day count 2, state 2, lock 3, notice 9, log 1, task name 1,
-// failure log 1, fail map 2.
-const HAZARD_MAX = 22;
+// claim or row read 1, the claim of a row held overnight 1, day count 2, state 2,
+// lock 3, notice 9, log 1, task name 1, failure log 1, fail map 2.
+const HAZARD_MAX = 23;
 // A row claimed this long ago with no log line and no failure noted: the run
 // that claimed it was cut before it sent (pg_net hangs up at 8s; waitUntil ends
 // at 30s). The sweep sends it again.
@@ -352,6 +352,12 @@ async function sweepOnce(env, serviceKey, B) {
     // A claimed row that never went out never passed the daily cap either, nor did
     // one whose cap notice failed on every channel (e.cap, 24/12/2026).
     if (mode !== 'retry' || (m[k] && m[k].cap)) {
+      // Claimed before midnight and only going out now (a failed cap notice, a cut run): claimed again, so it is
+      // counted in today's ceiling (24/12/2026: 20 rows held overnight all went out while the ceiling is 15).
+      if (mode !== 'claim' && Date.parse(raw.notified_at || 0) < Date.parse(ilDayStart(Date.now()))) {
+        const c = await sb(srcKey + '?id=eq.' + encodeURIComponent(raw.id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ notified_at: new Date().toISOString() }) });
+        if (!c.ok) throw new Error('claim ' + c.status);   // not counted = not sent: the next sweep tries again
+      }
       const capped = await capGate(env, sb, prefs, src, row, B);
       if (capped && capped.failed) {
         out.tried++; out.failed++;

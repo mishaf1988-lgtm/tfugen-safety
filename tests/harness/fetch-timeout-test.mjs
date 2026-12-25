@@ -56,11 +56,9 @@ check('backup-od: its counting wrapper gives every call the file limit', /return
 
 // 24/12/2026: the shared helpers were outside the check, and three reads (_incarrive, _indarrive) had no limit.
 console.log('\n2. the same for the shared helpers, functions/_*.js (24/12/2026)');
-// Known and not fixed here: the log line of _mailwake.js (another branch holds that file). Remove when it has a signal.
-const KNOWN = [['_mailwake.js', "fetch(SB + '/rest/v1/notifications_log'"]];
 const helpers = fs.readdirSync(path.join(ROOT, 'functions')).filter((f) => /^_.*\.js$/.test(f));
 const bareH = [];
-for (const f of helpers) for (const c of bareIn(f, 'functions', true)) if (!KNOWN.some(([kf, kc]) => kf === f && c.startsWith(kc))) bareH.push(f + ': ' + c.substring(0, 100));
+for (const f of helpers) for (const c of bareIn(f, 'functions', true)) bareH.push(f + ': ' + c.substring(0, 100));
 check(helpers.length + ' helpers, 0 calls without a signal', helpers.length > 30 && bareH.length === 0, bareH);
 check('the check itself: a bare fetch and a bare d.fetch are caught, with a signal they are not', bareOf("await fetch(a, { headers: h });\nawait d.fetch(b, {});", true).length === 2 && bareOf("await fetch(a, { signal: tmo(1) });\nawait d.fetch(b, { signal: tmo(1) });", true).length === 0);
 
