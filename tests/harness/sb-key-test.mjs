@@ -37,6 +37,14 @@ check('only the new key: the new key', sbKey({ SUPABASE_SECRET_KEY: NEW }) === N
 check('an empty new key: the old key', sbKey({ SUPABASE_SECRET_KEY: '', SUPABASE_SERVICE_ROLE_KEY: OLD }) === OLD);
 check('a blank new key (spaces): the old key', sbKey({ SUPABASE_SECRET_KEY: '  \n', SUPABASE_SERVICE_ROLE_KEY: OLD }) === OLD);
 check('a new key pasted with a line break: trimmed', sbKey({ SUPABASE_SECRET_KEY: NEW + '\n' }) === NEW);
+for (const [label, bad] of [['a publishable key', 'sb_publishable_' + 'N2ihyyjKabc'], ['an old JWT', OLD], ['wrapped in quotes', '"' + NEW + '"'], ['single quotes', "'" + NEW + "'"],
+  ['a non-ASCII character inside', PRE + 'FAKE' + String.fromCharCode(0x5d0) + 'x'], ['a space inside', PRE + 'FAKE x'], ['the prefix alone', PRE], ['the word Bearer before it', 'Bearer ' + NEW],
+  ['not a string', 12345], ['an object', { a: 1 }]]) {
+  let got, threw = false;
+  try { got = sbKey({ SUPABASE_SECRET_KEY: bad, SUPABASE_SERVICE_ROLE_KEY: OLD }); } catch (e) { threw = true; }
+  check('the new variable holds ' + label + ': back to the old key, no error', !threw && got === OLD, got);
+}
+check('a bad new variable and no old key: empty, so the caller answers "misconfigured"', sbKey({ SUPABASE_SECRET_KEY: 'sb_publishable_' + 'N2ihyyjKabc' }) === '');
 check('neither, or no env: an empty string', sbKey({}) === '' && sbKey(null) === '' && sbKey(undefined) === '');
 
 console.log('\n2. sbKeyH: the exact headers of a server call');
@@ -46,6 +54,15 @@ check('a new key that sits in the OLD variable (24/11/2026): apikey only', same(
 check('extra headers are merged (JWT)', same(sbKeyH({ SUPABASE_SERVICE_ROLE_KEY: OLD }, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
   { apikey: OLD, Authorization: 'Bearer ' + OLD, 'Content-Type': 'application/json', Prefer: 'return=minimal' }));
 check('extra headers are merged (new key)', same(sbKeyH({ SUPABASE_SECRET_KEY: NEW }, { 'Content-Type': 'application/json' }), { apikey: NEW, 'Content-Type': 'application/json' }));
+{
+  const names = (h) => Object.keys(h).map((k) => k.toLowerCase()).sort().join(',');
+  const evil = { authorization: 'Bearer other', APIKEY: 'other', ApiKey: 'x', AUTHORIZATION: 'y', 'Content-Type': 'application/json' };
+  const j = sbKeyH({ SUPABASE_SERVICE_ROLE_KEY: OLD }, evil), n = sbKeyH({ SUPABASE_SECRET_KEY: NEW }, evil);
+  check('extra cannot replace or double apikey / authorization in any letter case (JWT)', names(j) === 'apikey,authorization,content-type' && j.apikey === OLD && j.Authorization === 'Bearer ' + OLD, j);
+  check('extra cannot ADD an authorization to a new key (lowercase would be a second header)', names(n) === 'apikey,content-type' && n.apikey === NEW, n);
+  check('...and as real HTTP headers there is one value of each', new Headers(j).get('authorization') === 'Bearer ' + OLD && new Headers(j).get('apikey') === OLD && new Headers(n).get('authorization') === null);
+  check('the extra object of the caller is not changed', Object.keys(evil).length === 5);
+}
 check('a fresh object every call (a caller may add to it)', sbKeyH({ SUPABASE_SECRET_KEY: NEW }) !== sbKeyH({ SUPABASE_SECRET_KEY: NEW }));
 check('sbHdr: the same rule for a key that is not from env (the test project)', same(sbHdr(NEW2, { a: '1' }), { apikey: NEW2, a: '1' }) && same(sbHdr(OLD2), { apikey: OLD2, Authorization: 'Bearer ' + OLD2 }));
 // pairs: three shapes that go as apikey only, three that keep the Bearer
@@ -166,24 +183,58 @@ for (const f of ['functions/api/db-health.js', 'functions/api/watch-health.js', 
 }
 
 console.log('\n7. stage 3 baseline: lines that still send the server key as a Bearer may only go down');
-// The 51 files of stage 3 are converted area by area in later PRs. New code uses sbKeyH(env); a new line of the old
-// shape raises the count and fails here. When a PR converts files, lower BASE to the new count in the same PR.
+// The files of stage 3 are converted area by area in later PRs. New code uses sbKeyH(env); a new line of the old
+// shape raises the count and fails here. Only "not above BASE" fails: two parallel PRs that each lower the count must
+// both merge green (security review 25/12/2026), so a count below BASE prints a note asking to lower BASE, no failure.
 const BASE = { functions: 110, files: 47, workers: 5 };
-const OLD_SHAPE = /Bearer (?:' ?\+ ?(?:k|key|sk|serviceKey|env\.SUPABASE_SERVICE_ROLE_KEY)\b|\$\{(?:serviceKey|env\.SUPABASE_SERVICE_KEY)\})/;
-const hits = files.filter((f) => f.rel !== 'functions/_shared.js').map((f) => [f.rel, f.src.split('\n').filter((l) => OLD_SHAPE.test(l)).length]).filter((x) => x[1] > 0);
+// A line counts when it sends X as a Bearer AND the same X goes as apikey within NEAR lines (the same headers object):
+// by what is sent, not by the variable's name. A call to another service with a variable named key is not counted;
+// a server key under any other name (svcKey) is.
+const NEAR = 3;
+const BEARER_RE = /Bearer (?:['"] ?\+ ?([A-Za-z_$][\w$.]*)|\$\{([A-Za-z_$][\w$.]*)\})/g;
+const escRe = (x) => x.replace(/[.$]/g, '\\$&');
+function oldShape(src) {
+  const L = src.split('\n');
+  let n = 0;
+  L.forEach((l, i) => {
+    if (/^\s*\/\//.test(l)) return;
+    const near = L.slice(Math.max(0, i - NEAR), i + NEAR + 1).join('\n');
+    let m, hit = false;
+    BEARER_RE.lastIndex = 0;
+    while ((m = BEARER_RE.exec(l))) { const x = m[1] || m[2]; if (new RegExp('[\'"]?apikey[\'"]?\\s*:\\s*' + escRe(x) + '(?![\\w$.(])').test(near)) hit = true; }
+    if (hit) n++;
+  });
+  return n;
+}
+function baseVerdict(count, base) { return { ok: count <= base, note: count < base ? 'lower BASE to ' + count : '' }; }
+const hits = files.filter((f) => f.rel !== 'functions/_shared.js').map((f) => [f.rel, oldShape(f.src)]).filter((x) => x[1] > 0);
 const lines = hits.reduce((n, x) => n + x[1], 0);
-const wsrc = walk(path.join(ROOT, 'workers')).map((f) => fs.readFileSync(f, 'utf8').split('\n').filter((l) => OLD_SHAPE.test(l)).length).reduce((a, b) => a + b, 0);
+const wsrc = walk(path.join(ROOT, 'workers')).map((f) => oldShape(fs.readFileSync(f, 'utf8'))).reduce((a, b) => a + b, 0);
 console.log('  measured: ' + lines + ' lines in ' + hits.length + ' files under functions/, ' + wsrc + ' under workers/');
-check('functions/: not above the baseline of ' + BASE.functions + ' lines', lines <= BASE.functions, lines);
-check('functions/: not above the baseline of ' + BASE.files + ' files', hits.length <= BASE.files, hits.length);
-check('workers/: not above the baseline of ' + BASE.workers + ' lines', wsrc <= BASE.workers, wsrc);
-check('the baseline is kept current (lower BASE when the count drops)', lines === BASE.functions && hits.length === BASE.files && wsrc === BASE.workers, { lines, files: hits.length, workers: wsrc });
+for (const [label, n, b, key] of [['functions/ lines', lines, BASE.functions, 'functions'], ['functions/ files', hits.length, BASE.files, 'files'], ['workers/ lines', wsrc, BASE.workers, 'workers']]) {
+  const v = baseVerdict(n, b);
+  check(label + ': not above the baseline of ' + b, v.ok, n);
+  if (v.note) console.log('  note: ' + label + ' dropped to ' + n + '. Please ' + v.note + ' (BASE.' + key + ' in sb-key-test.mjs); this is not a failure.');
+}
+check('below the baseline is green with a note (two parallel PRs may both lower the count)', baseVerdict(100, 110).ok === true && /lower BASE to 100/.test(baseVerdict(100, 110).note));
+check('at the baseline: green, no note', baseVerdict(110, 110).ok === true && baseVerdict(110, 110).note === '');
+check('above the baseline: red', baseVerdict(111, 110).ok === false);
 const own = code(files.find((f) => f.rel === 'functions/_shared.js').src).filter((l) => /'Bearer ' \+ /.test(l));
-check('_shared.js writes a Bearer in two lines only: sbHdr (the server key) and sbUserH (the user token)', own.length === 2 && /sbHdr/.test(own[0]) && /sbUserH/.test(own[1]), own);
-// the detector itself: three lines it must count, three it must not
-for (const [l, yes] of [["{ apikey: k, Authorization: 'Bearer ' + k }", true], ["Authorization: 'Bearer ' + serviceKey,", true], ['Authorization: `Bearer ${serviceKey}`,', true],
-  ["Authorization: 'Bearer ' + token", false], ["Authorization: 'Bearer ' + at.token", false], ['headers: sbKeyH(env)', false]]) {
-  check('detector ' + (yes ? 'counts' : 'skips') + ': ' + l, OLD_SHAPE.test(l) === yes);
+check('_shared.js writes a Bearer in two lines only: sbHdr (the server key) and sbUserH (the user token)', own.length === 2 && /Bearer ' \+ key/.test(own[0]) && /sbUserH/.test(own[1]), own);
+// the detector itself: what it must count and what it must not
+for (const [src, want, label] of [
+  ["const h = { apikey: k, Authorization: 'Bearer ' + k };", 1, 'apikey and Bearer of the same variable on one line'],
+  ["headers: {\n  apikey: serviceKey,\n  Authorization: 'Bearer ' + serviceKey,\n  'Content-Type': 'application/json'\n}", 1, 'apikey one line above the Bearer'],
+  ['headers: { apikey: env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}` }', 1, 'a template string'],
+  ["const h = { apikey: svcKey, Authorization: 'Bearer ' + svcKey };", 1, 'a server key under another name (svcKey)'],
+  ["const h = { 'apikey': env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY };", 1, 'straight from env, quoted header name'],
+  ["const r = await fetch(GEMINI, { headers: { Authorization: 'Bearer ' + key } });", 0, 'another service with a variable named key, no apikey'],
+  ["headers: { apikey: key, Authorization: 'Bearer ' + token }", 0, 'the user token beside the server apikey (requireUser shape)'],
+  ["headers: { apikey: k, Authorization: 'Bearer ' + k2 }", 0, 'a different variable that only starts the same'],
+  ["const a = { apikey: k };\n\n\n\n\nconst b = { Authorization: 'Bearer ' + k };", 0, 'apikey too far away to be the same headers object'],
+  ["// { apikey: k, Authorization: 'Bearer ' + k }", 0, 'a comment'],
+  ['headers: sbKeyH(env)', 0, 'the shared helper']]) {
+  check('detector ' + (want ? 'counts' : 'skips') + ': ' + label, oldShape(src) === want, oldShape(src));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

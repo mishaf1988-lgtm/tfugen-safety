@@ -57,13 +57,22 @@ export const sbFrom = (env) => (env && env.SUPABASE_URL) || SB_LIVE;
 // The plan: a new variable SUPABASE_SECRET_KEY beside the old SUPABASE_SERVICE_ROLE_KEY; the code prefers the new one.
 // While only the old one is set nothing changes. On a preview build the middleware empties or swaps it (previewEnv).
 const SB_NEW_KEY_RE = /^sb_secret_/;
+// The new variable counts only when, trimmed, it is a whole secret key. Anything else pasted there (a publishable key,
+// a JWT, a value in quotes, a stray character) falls back to the old key instead of taking the server down
+// (security review 25/12/2026; 24/11/2026 was a wrong value in the old variable).
+const SB_NEW_VALUE_RE = /^sb_secret_[A-Za-z0-9_-]+$/;
 export function sbKey(env) {
   const s = env && typeof env.SUPABASE_SECRET_KEY === 'string' ? env.SUPABASE_SECRET_KEY.trim() : '';
-  return s || (env && env.SUPABASE_SERVICE_ROLE_KEY) || '';
+  return (SB_NEW_VALUE_RE.test(s) ? s : '') || (env && env.SUPABASE_SERVICE_ROLE_KEY) || '';
 }
 // Headers of a server call with a given key (sbKeyH for the server's own key; this one for a key that is not in the
 // two variables above, like the test project's key in routine-db staging_pw).
-export function sbHdr(key, extra) { return Object.assign(SB_NEW_KEY_RE.test(String(key)) ? { apikey: key } : { apikey: key, Authorization: 'Bearer ' + key }, extra || {}); }
+// extra never sets apikey or authorization, in any letter case: a lowercase "authorization" would be a second header.
+export function sbHdr(key, extra) {
+  const h = SB_NEW_KEY_RE.test(String(key)) ? { apikey: key } : { apikey: key, Authorization: 'Bearer ' + key };
+  for (const n of Object.keys(extra || {})) if (!/^(apikey|authorization)$/i.test(n)) h[n] = extra[n];
+  return h;
+}
 export function sbKeyH(env, extra) { return sbHdr(sbKey(env), extra); }
 // A call in the USER's name (requireUser): the server key says which project, the Bearer is always the user's token.
 export function sbUserH(env, token) { return { apikey: sbKey(env), Authorization: 'Bearer ' + token }; }
