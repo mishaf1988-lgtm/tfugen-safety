@@ -38,6 +38,7 @@ import { draftLateStep, draftTrashCheckStep } from '../_draftlate.js';
 import { liveScrub } from '../_liveview.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
 import { buildRegister } from './hazard-file.js';
+import { dataGaps } from './routine-db.js';
 import { OCR_ROOT, OCR_INBOX, OCR_AUTO_KEY, OCR_AUTO_GAP_MS, OCR_DONE_MAX, OCR_MAX_PAGES, OCR_MODELS, ocrAutoPick, ocrOne } from '../_ocr.js';
 
 export const LAST_KEY = 'wa_morning_last';
@@ -239,6 +240,22 @@ export function trusteeLate(reports, tasks, today) {
     .filter((x) => x.open && x.due && x.due < today).map((x) => ({ id: x.id, due: x.due }));
 }
 export const overdueLine = (o) => o && (o.h || o.t || o.r) ? '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: ' + o.h + ' \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, ' + (o.r ? o.r + ' \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd, ' : '') + o.t + ' \u05de\u05e9\u05d9\u05de\u05d5\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.' : '';
+// 25/12/2026 (integration matrix, gap 3; Michael in the questionnaire: "do it: close the 15 gaps between the modules"): an
+// accident whose investigation stays open was said only when someone asked (routine-db data_gaps, the weekly validity
+// check). Now the 07:00 update and the Sunday mail say it by themselves, as a count and the age of the oldest; never the
+// description or a name (the read asks for id, time and state only). The rule is dataGaps' own (open, GAP_INC_DAYS after
+// the accident, the day it was written when it has no time), with one difference on purpose: dataGaps looks for missing
+// absence days (dy), so an accident whose days were filled in drops out of it while its investigation is still open. Here
+// it stays until the accident is closed. Pure; rows null (the read failed) or nothing open = null, and no line.
+export function incOpen(rows, today) {
+  if (!Array.isArray(rows)) return null;
+  const g = dataGaps([], rows.map((r) => Object.assign({}, r, { dy: null })), today);
+  if (!g.inc_n) return null;
+  const since = g.inc.map((x) => x.dt).sort()[0];
+  return { n: g.inc_n, since, oldest: Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(since + 'T00:00:00Z')) / 86400000) };
+}
+export const incOpenLine = (o) => (!o || !o.n ? '' : o.n === 1 ? '\u05ea\u05d7\u05e7\u05d9\u05e8 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05e4\u05ea\u05d5\u05d7 \u05db\u05d1\u05e8 ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.' : '\u05ea\u05d7\u05e7\u05d9\u05e8\u05d9 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05de\u05e2\u05dc 3 \u05d9\u05de\u05d9\u05dd: ' + o.n + '. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.');
+export const INC_OPEN_Q = 'inc?select=id,dt,created_at,s&or=(s.is.null,s.neq.' + encodeURIComponent('\u05e1\u05d2\u05d5\u05e8') + ')&limit=500';
 // 14/12/2026 (Fable report, the main chat: a completion of what Michael approved; method.md 9 "an item that went quiet and
 // matters now: raise it with a draft to push"): "waiting for another" items (_open.js) that did not move for 7 days, up to 3,
 // numbered, in one line; "<n> \u05d1\u05e6\u05e2" makes the assistant prepare a DRAFT to push (never a send, CLAUDE.md rule 9). Pure.
@@ -249,7 +266,7 @@ export function staleLine(list) {
   return '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d7\u05e8 \u05de\u05e2\u05dc 7 \u05d9\u05de\u05d9\u05dd: ' + st.map((x, i) => (i + 1) + '. ' + clip(x.what, 60) + (x.who ? ' (' + clip(x.who, 30) + (dm(x.since) ? ', \u05de-' + dm(x.since) : '') + ')' : '')).join('; ')
     + '. \u05d8\u05d9\u05d5\u05d8\u05ea \u05d3\u05d7\u05d9\u05e4\u05d4? \u05e2\u05e0\u05d4 "<\u05de\u05e1\u05e4\u05e8> \u05d1\u05e6\u05e2".';
 }
-export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale, actlog, readFail) {
+export function buildBrief(items, failed, today, compact, notes, weather, devDone, learnOpen, urgent, waiting, disq, contra, overdue, silent, stale, actlog, readFail, open) {
   // 24/12/2026: readFail = the expiries were not read (gather): said first, never "nothing is waiting for you"
   const rfLine = readFail ? '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d5\u05d4\u05e6\u05d9\u05d5\u05d3 \u05de\u05d4\u05de\u05e1\u05d3. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05de\u05e1\u05da \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.' : '';
   // 23/12/2026 (deep-review): urgent = 'off' is the morning update turned off (run): the urgent form, but a contradiction stays.
@@ -274,7 +291,9 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   // (retro-prompt.md 7b). More than LEARN_ALERT open entries = the retro is not folding them; one line says so.
   const nb = Number.isInteger(learnOpen) && learnOpen > LEARN_ALERT ? '\u05d4\u05de\u05d7\u05d1\u05e8\u05ea \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8: ' + learnOpen + ' \u05d3\u05d1\u05e8\u05d9\u05dd \u05e9\u05dc\u05de\u05d3 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05db\u05e0\u05e1\u05d5 \u05dc\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05e9\u05dc\u05d5.' : '';
   // 14/12/2026 (Michael through the main chat: "a daily action log"): yesterday's writes, counted (_claudelog.js logDay)
-  const dev = [urgent ? '' : overdueLine(overdue), devLine, nb, urgent ? '' : logBriefLine(actlog)].filter(Boolean).join(' ');
+  // 25/12/2026 (gaps 3, 4, 13): open = {inc, ...}, what stays open with nobody asking; one short line each, none when there is nothing
+  const openL = urgent || !open ? '' : [incOpenLine(open.inc)].filter(Boolean).join(' ');
+  const dev = [urgent ? '' : overdueLine(overdue), openL, devLine, nb, urgent ? '' : logBriefLine(actlog)].filter(Boolean).join(' ');
   // 18/12/2026 (two blind reviews of PR 3635): the workers' notes came before the urgent expiries, and the loop that dropped
   // lines from the end dropped the failed agent and then the expiries. Now the safety items come first (urgent expiries,
   // disqualified, waiting for the report), then the failed agent and the rest, the notes last; when the text is too long
@@ -480,13 +499,15 @@ export async function gather(env, now, moreIn) {
     const counted = new Set(late.map((x) => x.id));
     overdue = overdueSummary(hz, (tk || []).filter((x) => x && TASK_OPEN.indexOf(x.status) >= 0 && !(x.source_table === 'trustee_reports' && counted.has(String(x.source_id)))), today, late);
   } catch (e) { overdue = null; }
+  const open = {};
+  try { open.inc = incOpen(await sb(env, INC_OPEN_Q), today); } catch (e) { open.inc = null; }
   let silent = [];
   try { silent = silentAgents(log, now); } catch (e) { silent = []; }
   let stale = [];
   try { stale = openLists(sv(OPEN_KEY) || '[]', now.getTime(), today).other.filter((x) => x.stale); } catch (e) { stale = []; }
   let actlog = null;
   try { actlog = st ? logDay(sv(CLAUDE_LOG_Q) || '[]', ilDay(new Date(now.getTime() - 86400000))) : null; } catch (e) { actlog = null; }
-  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog, readFail, st };
+  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog, readFail, st, open };
 }
 // Pure: requests in dev_inbox closed (done_at) on the Israel day before today. A Sunday counts Saturday only.
 export function devClosedYesterday(list, today) {
@@ -1110,7 +1131,7 @@ export async function run(env, now, body) {
     }
   }
   const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null, g.readFail)
-    : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog, g.readFail);
+    : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog, g.readFail, g.open);
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };

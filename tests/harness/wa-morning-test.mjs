@@ -13,6 +13,7 @@ const ENV = { TRUSTEE_NOTIFY_SECRET: 'sec', SUPABASE_SERVICE_ROLE_KEY: 'srv', ME
 let state = {}, metas = [], logs = [], docs = [], equip = [], puts = [], putFail = 0, readDown = '';
 let trRows = [], hearRows = [], ctrRows = []; const moreUrls = [], stateUrls = [];
 let hzRows = [], taskRows = [], trusteeRows = []; const lateUrls = [];
+let incRows = [], nmRows = [], ptwRows = []; const openUrls = [];
 const db = stateMock(() => state), sver = db.ver, casRead = db.casRead;
 globalThis.fetch = async (url, opt = {}) => {
   const m = opt.method || 'GET';
@@ -35,6 +36,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (readDown && url.startsWith(SB + '/rest/v1/' + readDown)) return new Response('{}', { status: 503 });
   for (const [t, rows] of [['tr', trRows], ['hearing_tests', hearRows], ['ctr', ctrRows]]) if (url.startsWith(SB + '/rest/v1/' + t + '?')) { moreUrls.push(url); return new Response(JSON.stringify(lim(rows)), { status: 200 }); }
   for (const [t, rows] of [['tour_hazards', () => hzRows], ['tasks', () => taskRows], ['trustee_reports', () => trusteeRows]]) if (url.startsWith(SB + '/rest/v1/' + t + '?')) { lateUrls.push(url); return new Response(JSON.stringify(lim(rows())), { status: 200 }); }
+  for (const [t, rows] of [['inc', () => incRows], ['near_miss', () => nmRows], ['ptw', () => ptwRows]]) if (url.startsWith(SB + '/rest/v1/' + t + '?')) { openUrls.push(url); return new Response(JSON.stringify(lim(rows())), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/docs')) return new Response(JSON.stringify(lim(docs)), { status: 200 });
   if (url.startsWith(SB + '/rest/v1/equip_inspections')) { equipUrls.push(url); return new Response(JSON.stringify(lim(equip)), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/notifications_log')) { logs.push(...JSON.parse(opt.body)); return new Response('', { status: 201 }); }
@@ -902,6 +904,38 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     d = await run(ENV, sun, { dry: true });
     check('gap 5: the reports are not read: the line stays with hazards and tasks (the task of finding a counts as a task then)', /\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: 1 \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, 2 \u05de\u05e9\u05d9\u05de\u05d5\u05ea\./.test(d.text) && !/\u05e0\u05d0\u05de\u05e0\u05d9\u05dd/.test(d.text), d.text);
     readDown = ''; hzRows = []; taskRows = []; trusteeRows = []; state = {};
+  }
+
+  console.log('\n13. an accident investigation left open is in the update (25/12/2026, integration matrix gap 3)');
+  { const T = '2026-12-27', OPEN = '\u05e4\u05ea\u05d5\u05d7', DONE = '\u05e1\u05d2\u05d5\u05e8';
+    const rows = [
+      { id: 'a', dt: '2026-10-20T11:00:00+00:00', created_at: '2026-10-28T09:00:00+00:00', s: OPEN, dy: 0, w: 'WORKER-NAME', d: 'FREE-TEXT' },   // 68 days
+      { id: 'b', dt: '2026-12-10T06:50:00+00:00', created_at: '2026-12-10T12:00:00+00:00', s: OPEN, dy: 4 },   // absence days filled, the investigation still open: counts
+      { id: 'c', dt: '2026-12-25T06:00:00+00:00', created_at: '2026-12-25T07:00:00+00:00', s: OPEN, dy: null }, // 2 days: not yet
+      { id: 'e', dt: '2026-09-01T06:00:00+00:00', created_at: '2026-09-01T07:00:00+00:00', s: DONE, dy: null }, // closed
+      { id: 'g', dt: null, created_at: '2026-12-01T07:00:00+00:00', s: OPEN, dy: null }];                       // no event time: the day it was written
+    const has = typeof WM.incOpen === 'function' && typeof WM.incOpenLine === 'function';
+    check('gap 3: incOpen and incOpenLine are there', has);
+    const o = has ? WM.incOpen(rows, T) : null;
+    check('gap 3: open and at least 3 days old; also one whose absence days are filled; not a closed one, not a new one', o && o.n === 3 && o.oldest === 68, o);
+    check('gap 3: nothing open = null, and a read that failed = null (no line, never "0")', has && WM.incOpen([rows[2], rows[3]], T) === null && WM.incOpen(null, T) === null);
+    const line = has ? WM.incOpenLine(o) : '', one = has ? WM.incOpenLine(WM.incOpen([rows[1]], T)) : '';
+    check('gap 3: the line, many', line === '\u05ea\u05d7\u05e7\u05d9\u05e8\u05d9 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05de\u05e2\u05dc 3 \u05d9\u05de\u05d9\u05dd: 3. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 68 \u05d9\u05de\u05d9\u05dd.', line);
+    check('gap 3: the line, one', one === '\u05ea\u05d7\u05e7\u05d9\u05e8 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05e4\u05ea\u05d5\u05d7 \u05db\u05d1\u05e8 17 \u05d9\u05de\u05d9\u05dd.', one);
+    check('gap 3: no line for nothing', has && WM.incOpenLine(null) === '');
+    check('gap 3: the line is in the full update and in the compact one, not in "what is urgent"', has && buildBrief([], [], T, false, [], null, null, null, false, [], [], [], null, [], [], null, false, { inc: o }).split('\n').includes(line)
+      && buildBrief([], [], T, true, [], null, null, null, false, [], [], [], null, [], [], null, false, { inc: o }).includes(line) && !buildBrief([], [], T, false, [], null, null, null, true, [], [], [], null, [], [], null, false, { inc: o }).includes(line));
+    state = { agent_log: '[]' }; docs = []; equip = []; openUrls.length = 0; incRows = rows;
+    const sun = new Date('2026-12-27T05:47:00Z');
+    let d = await run(ENV, sun, { dry: true });
+    check('gap 3: the 07:47 update carries the line', d.text.includes(line), d.text);
+    check('gap 3: no name and no description of the accident in the update', !/WORKER-NAME|FREE-TEXT/.test(d.text), d.text);
+    const u = openUrls.find((x) => x.includes('/inc?')) || '';
+    check('gap 3: the read asks only for id, time, state; open rows only', /select=id,dt,created_at,s&/.test(u) && /s\.neq\./.test(u), u);
+    readDown = 'inc';
+    d = await run(ENV, sun, { dry: true });
+    check('gap 3: the read fails: the update goes out without the line', d.dry && d.text && !/\u05ea\u05d7\u05e7\u05d9\u05e8/.test(d.text), d.text);
+    readDown = ''; incRows = []; state = {};
   }
   console.log('\nwa-morning-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

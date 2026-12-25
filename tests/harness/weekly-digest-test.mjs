@@ -194,6 +194,8 @@ const ROWS = [
       if (u.startsWith(SB + '/auth/v1/user')) return json(o.email ? { id: 'u1', email: o.email, is_anonymous: false } : { id: 'a', is_anonymous: true });
       if (u.startsWith(SB + '/rest/v1/app_users')) return json(o.row ? [o.row] : []);
       if (u.startsWith(SB + '/rest/v1/oauth_tokens')) return json(o.noToken ? [] : [{ user_email: 'sviva@tapugan.co.il', refresh_token: 'rt', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: o.scope || 'offline_access User.Read Files.ReadWrite Mail.Send' }]);
+      const opn = ['inc', 'near_miss'].find((t) => u.startsWith(SB + '/rest/v1/' + t + '?'));
+      if (opn) { (w.openUrls = w.openUrls || []).push(u); if (o.openFail === opn) return json({ error: 'x' }, 500); return json((o.open || {})[opn] || []); }
       if (u.startsWith(SB + '/rest/v1/tour_hazards')) return json(HZ);
       if (u.startsWith(SB + '/rest/v1/trustee_reports')) return json(TR);
       if (u.startsWith(SB + '/rest/v1/tasks') && u.includes('source_id=not.is.null')) { if (o.linksFail) return json({ error: 'x' }, 500); return json(o.links || []); }
@@ -599,6 +601,23 @@ const ROWS = [
     check('heightSplit: a register that could not be read (null) drops nothing by name, only the tag', (() => { const r = heightSplit([HR('פלוני אלמוני', 'בטיחות', -3), HR('מישהו', 'קבלן: נגב אקולוגיה', -3)], TODAY, null); return r.list.length === 1 && r.skipped === 1; })() && empKnown('x', undefined) === true && empKnown('', ['דוד כהן']) === false);
     const hs2 = heightHtml(sp.list, TODAY, sp.skipped);
     check('heightHtml: the skipped line has the count and no names; none skipped = no line', /2 לא הוצגו: מסומנים קבלן, או שאינם ברשימת העובדים/.test(hs2) && !hs2.includes('פלוני') && !/לא הוצגו/.test(heightHtml(sp.list, TODAY, 0)) && !/לא הוצגו/.test(heightHtml(sp.list, TODAY)));
+  }
+
+  console.log('\nan accident investigation left open is in the weekly mail (25/12/2026, integration matrix gap 3)');
+  { const WD = await import('./_build/weekly-digest.mjs');
+    const iso = (n) => new Date(Date.now() + n * 86400e3).toISOString();
+    const inc = [{ id: 'a', dt: iso(-40), created_at: iso(-39), s: '\u05e4\u05ea\u05d5\u05d7', dy: 2, w: 'WORKER-NAME', d: 'FREE-TEXT' }, { id: 'b', dt: iso(-1), created_at: iso(-1), s: '\u05e4\u05ea\u05d5\u05d7' }, { id: 'c', dt: iso(-90), created_at: iso(-90), s: '\u05e1\u05d2\u05d5\u05e8' }];
+    let c = await call({ open: { inc } }, { force: true }, 'nsec');
+    const html = c.w.mails.length ? c.w.mails[0].message.body.content : '';
+    check('gap 3: the weekly mail says one investigation is open, and since when (DD/MM/YYYY)', /\u05ea\u05d7\u05e7\u05d9\u05e8 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05e4\u05ea\u05d5\u05d7 \u05db\u05d1\u05e8 (39|40|41) \u05d9\u05de\u05d9\u05dd\. \(\u05de-\d{2}\/\d{2}\/\d{4}\)/.test(html), html.slice(0, 600));
+    check('gap 3: no name and no description of the accident in the mail', !/WORKER-NAME|FREE-TEXT/.test(html));
+    const u = (c.w.openUrls || []).find((x) => x.includes('/inc?')) || '';
+    check('gap 3: the read asks only for id, time, state', /select=id,dt,created_at,s&/.test(u), u);
+    c = await call({ open: { inc: [inc[1], inc[2]] } }, { force: true }, 'nsec');
+    check('gap 3: nothing open over 3 days = no line', c.w.mails.length > 0 && !/\u05ea\u05d7\u05e7\u05d9\u05e8/.test(c.w.mails[0].message.body.content));
+    c = await call({ openFail: 'inc' }, { force: true }, 'nsec');
+    check('gap 3: the read fails: the mail still goes, without the line', c.j && c.j.sent === true && !/\u05ea\u05d7\u05e7\u05d9\u05e8/.test(c.w.mails[0].message.body.content), c.j);
+    check('gap 3: digestHtml takes the line from meta.incOpen', typeof WD.digestHtml === 'function' && /INC-LINE/.test(WD.digestHtml(digestOf([], '2026-12-27'), '2026-12-27', { incOpen: { text: 'INC-LINE' } })) && !/INC-LINE/.test(WD.digestHtml(digestOf([], '2026-12-27'), '2026-12-27', {})));
   }
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
 })();
