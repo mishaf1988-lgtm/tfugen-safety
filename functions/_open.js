@@ -255,7 +255,7 @@ export function openWeek(openRaw, promiseRaw, nowMs, todayIso) {
   const all = parse(openRaw).filter((x) => x && x.what);
   const ilDmy = (iso) => { const d = new Date(Date.parse(iso)).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }); return dmy(d); };
   const sinceOf = (x) => { const h = Array.isArray(x.hist) ? x.hist : []; return Date.parse(h.length ? h[h.length - 1].at : x.at); };
-  const week = (at) => { const t = Date.parse(at); return !isNaN(t) && nowMs - t >= 0 && nowMs - t < OPEN_WEEK_DAYS * 86400000; };
+  const week = (at) => { const t = Date.parse(at); return !isNaN(t) && nowMs - t >= -60000 && nowMs - t < OPEN_WEEK_DAYS * 86400000; }; // a stamp a few ms ahead of this clock is still this week (lesson 210)
   const closed = all.filter((x) => x.state === 'closed' && week(x.done_at) && String(x.seen || '').length >= 5)
     .sort((a, b) => Date.parse(b.done_at) - Date.parse(a.done_at));
   const liveAll = all.filter((x) => OPEN_LIVE.indexOf(x.state) >= 0);
