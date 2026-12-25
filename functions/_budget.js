@@ -17,7 +17,13 @@ const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f
 // The same key as invoiceKey in routine-db.js (budget-test compares the two): two spellings are one supplier.
 export function budgetKey(supplier) { return clean(supplier, 80).replace(/\u05d1\u05e2["\u05f4']?\u05de|\bltd\b\.?|\binc\b\.?/gi, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(); }
 // A category as a person typed it (the sheet, the config): one short line, never a formula or a control character.
-export function budgetCat(v) { return typeof v === 'string' || typeof v === 'number' ? clean(v, BUDGET_CAT_MAX).replace(/^[=+\-@]+/, '').trim() : ''; }
+// review 25/12/2026: one pass of the sign class left "= =1+1" as "=1+1", and a hidden character (soft hyphen, word joiner,
+// BOM) or a full-width twin of the sign stood before it. NFKC folds the full-width signs to the plain ones, the hidden
+// characters go, and the whole run of signs and spaces at the start goes in one match.
+export function budgetCat(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return clean(String(v).normalize('NFKC').replace(/[\u00ad\u061c\u180e\u2060-\u2064\ufeff]/g, ''), BUDGET_CAT_MAX).replace(/^[\s=+\-@\u2212]+/, '').trim();
+}
 export function budgetYear(v) { const y = Number(v); return Number.isInteger(y) && y >= 2020 && y <= 2100 ? y : 0; }
 // Pure: the query of one year's invoices, or null. The year is the invoice date's, and the received day's only when
 // there is no invoice date (a day wider on both sides for the Israel offset; budgetStatus keeps the exact year).

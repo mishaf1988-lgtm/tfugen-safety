@@ -2,9 +2,9 @@
 // control board is rebuilt from docs, equip_inspections and tasks every night, the board in place moves to
 // 00_\u05d3\u05d5\u05d7\u05d5\u05ea \u05d5\u05de\u05e2\u05e7\u05d1/_\u05d2\u05e8\u05e1\u05d0\u05d5\u05ea \u05e7\u05d5\u05d3\u05de\u05d5\u05ea first, and nothing is written when the data did not change. The weekly mail line.
 // The rows below are made up; the real board is never copied into the public repo.
-import { onRequest, boardSheets, band, eqDomain, fdd, fday, invoiceSheets, STATE_KEY, BOARD, ARCHIVE, INV_DIR, INV_NAME, INV_OLD, INV_TOP, supplierSheet, SUP_SHEET, SUP_CAT_COL } from './_build/xlsx-gaps.mjs';
+import { onRequest, boardSheets, band, eqDomain, fdd, fday, invoiceSheets, STATE_KEY, BOARD, ARCHIVE, INV_DIR, INV_NAME, INV_OLD, INV_TOP, supplierSheet, keptCats, SUP_SHEET, SUP_CAT_COL } from './_build/xlsx-gaps.mjs';
 import { buildXlsxBook } from './_build/_xlsx.mjs';
-import { readSheetRows, sheetNames } from './_build/_xlsxpatch.mjs';
+import { readSheetRows, sheetNames, readZip, entryText, writeZip } from './_build/_xlsxpatch.mjs';
 import { xlsxGapsLine, invLine } from './_build/weekly-digest.mjs';
 
 let pass = 0, fail = 0;
@@ -168,7 +168,7 @@ const INV = [
   check('requests in budget: well under Cloudflare\'s 50', w.n > 0 && w.n <= 20, w.n);
   w = world({ noArchive: true });
   await onRequest({ request: req(S), env: ENV });
-  check('worst path (archive folder made, the ledger in place read, the budget config read): 17 requests at most', w.n <= 17, w.n);
+  check('the archive folder made, no book in place yet: 17 requests at most (the worst path, 18, is counted in 3b)', w.n <= 17, w.n);
   w = world({ invReadFail: true });
   await onRequest({ request: req(S), env: ENV });
   s = JSON.parse(w.state[STATE_KEY] || '{}');
@@ -195,7 +195,7 @@ const INV = [
     let wb = world({ inv });
     await onRequest({ request: req(S), env: ENV });
     let sb = JSON.parse(wb.state[STATE_KEY] || '{}'), bytes = await bookOf(wb);
-    check('first night (no book in place): the ledger sheet, then this year and last year by supplier', sb.invoices.ok === true && sb.invoices.cats === 0 && (await sheetNames(bytes)).join('|') === ['\u05e1\u05e4\u05e8 \u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea', SUP_SHEET(Y), SUP_SHEET(Y - 1)].join('|'), { inv: sb.invoices, names: await sheetNames(bytes) });
+    check('first night (no book in place): the ledger sheet, then this year and last year by supplier', sb.invoices.ok === true && sb.invoices.cats === 0 && JSON.stringify(sb.invoices.years) === JSON.stringify([Y - 1, Y]) && (await sheetNames(bytes)).join('|') === ['\u05e1\u05e4\u05e8 \u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea', SUP_SHEET(Y), SUP_SHEET(Y - 1)].join('|'), { inv: sb.invoices, names: await sheetNames(bytes) });
     const rowsY = await readSheetRows(bytes, { sheet: SUP_SHEET(Y), minRow: 3, maxRow: 100, lastCol: SUP_CAT_COL, dateCols: [] });
     check('a row per supplier with its sum, the category column empty', rowsY.length === 2 && rowsY[0].v[0] === 'Dummy A Ltd' && rowsY[0].v[1] === 2 && rowsY[0].v[2] === 150.5 && rowsY[0].v[SUP_CAT_COL] === undefined && rowsY[1].v[3] === 1 && rowsY[1].v[4] === 1, rowsY);
     check('the book is read before it is replaced', wb.calls.findIndex((c) => c.startsWith('GET') && c.includes(INV_NAME + ':/content')) >= 0 && wb.calls.findIndex((c) => c.startsWith('GET') && c.includes(INV_NAME + ':/content')) < wb.calls.findIndex((c) => c.startsWith('PUT') && c.includes(INV_NAME)), wb.calls);
@@ -217,7 +217,66 @@ const INV = [
     wb = world({ inv: inv2, book: new TextEncoder().encode('not a zip at all') });
     await onRequest({ request: req(S), env: ENV });
     sb = JSON.parse(wb.state[STATE_KEY] || '{}');
-    check('a book in place that is not a workbook: nothing kept, the ledger is written', sb.invoices.ok === true && sb.invoices.cats === 0 && Object.keys(wb.puts).some((k) => k.includes(INV_NAME)), sb.invoices);
+    // review 25/12/2026 (refuted in a run): a book in place that cannot be read was replaced with no categories and ok:true.
+    // Whatever stops the read stops the replace that night; only a year whose sheet is not in the book yet is skipped.
+    const notReplaced = async (label, book, extra) => {
+      const wx = world(Object.assign({ inv: inv2, book }, extra || {}));
+      await onRequest({ request: req(S), env: ENV });
+      const sx = JSON.parse(wx.state[STATE_KEY] || '{}');
+      check(label + ': the book is NOT replaced, ok false with the reason, the board is fine', sx.ok === true && sx.invoices.ok === false && /not replaced/.test(sx.invoices.err) && !Object.keys(wx.puts).some((k) => k.includes(INV_NAME)) && Object.keys(wx.puts).some((k) => k.includes(BOARD)), sx.invoices);
+      return sx;
+    };
+    await notReplaced('a book in place that is not a workbook', new TextEncoder().encode('not a zip at all'));
+    await notReplaced('a book with a password to open (a CFB container, not a zip)', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1].concat(new Array(3000).fill(7))));
+    await notReplaced('a download cut in the middle', typed.slice(0, 2000));
+    await notReplaced('an empty 200', new Uint8Array(0));
+    { const en = readZip(typed), t = en.find((e) => e.name.endsWith('sheet2.xml'));
+      t.text = (await entryText(t)).replace('</sheetData>', '</sheetData>' + ' '.repeat(40e6));
+      const wbE = en.find((e) => e.name === 'xl/workbook.xml'); wbE.text = await entryText(wbE); // rewritten, so it is deflated like a book Excel saved
+      const bomb = await writeZip(en);
+      const sx = await notReplaced('a small book whose sheet inflates to 40MB', bomb);
+      check('the inflate stops at the cap (the file itself is under 1MB)', bomb.length < 1e6 && /larger than/.test(sx.invoices.err), { size: bomb.length, err: sx.invoices.err });
+      let capped = ''; try { await readSheetRows(bomb, { sheet: SUP_SHEET(Y), minRow: 1, maxRow: 9, lastCol: 7, dateCols: [], maxText: 1e6 }); } catch (e) { capped = String(e.message); }
+      let names = ''; try { await sheetNames(bomb, 100); } catch (e) { names = String(e.message); }
+      check('readSheetRows and sheetNames take a cap; with no cap they read as before (the other callers)', /larger than 1000000/.test(capped) && /larger than 100 /.test(names) && (await sheetNames(typed)).length === 3 && (await readSheetRows(typed, { sheet: SUP_SHEET(Y), minRow: 1, maxRow: 9, lastCol: 7, dateCols: [] })).length === 4, { capped, names }); }
+    const oneSheet = (mod) => { const sh = supplierSheet(inv, Y, 'x', null, new Map([['dummya', 'PPE'], ['dummyb', 'Tests']])); if (mod) mod(sh); return buildXlsxBook(invoiceSheets(inv, 'x').concat([sh])); };
+    const nightOf = async (book, state) => { const wx = world({ inv, book, state }); await onRequest({ request: req(S), env: ENV }); const out = await bookOf(wx); return { inv: JSON.parse(wx.state[STATE_KEY] || '{}').invoices, cats: out ? await cats(out, Y) : null, out }; };
+    const prevState = { [STATE_KEY]: JSON.stringify({ invoices: { rows: 5, ok: true, err: '', cats: 2 } }) };
+    let n = await nightOf(oneSheet(), prevState);
+    check('control: one by-supplier sheet with two categories comes back whole', n.inv.ok === true && n.inv.cats === 2 && n.cats['Dummy A Ltd'] === 'PPE' && n.cats['Dummy B'] === 'Tests', n);
+    const sr = await notReplaced('the sheet was renamed, and last night had categories', oneSheet((sh) => { sh.name = 'mine'; }), { state: prevState });
+    check('the count of last night is carried in the failed state, so the night after is guarded too', sr.invoices.cats === 2, sr.invoices);
+    await notReplaced('a column was inserted before A (nothing readable where the categories were)', oneSheet((sh) => { sh.aoa = sh.aoa.map((r) => [''].concat(r)); }), { state: prevState });
+    // the same two on the very day he first typed (last night's count was still 0, so the count cannot see it)
+    const sd = await notReplaced('the sheet renamed on the first day (the last run wrote it, its count was 0)', oneSheet((sh) => { sh.name = 'mine'; }), { state: { [STATE_KEY]: JSON.stringify({ invoices: { rows: 5, ok: true, err: '', cats: 0, years: [Y] } }) } });
+    check('the reason names the sheet, and the years written are carried for the night after', /sheet by supplier .* is not in the ledger/.test(sd.invoices.err) && JSON.stringify(sd.invoices.years) === JSON.stringify([Y]), sd.invoices);
+    const sc = await notReplaced('a column inserted before A on the first day (no state at all)', oneSheet((sh) => { sh.aoa = sh.aoa.map((r) => [''].concat(r)); }));
+    check('the reason says the heading row is not where the app wrote it', /no heading row/.test(sc.invoices.err), sc.invoices);
+    { const wx = world({ inv, state: { [STATE_KEY]: JSON.stringify({ invoices: { rows: 5, ok: true, err: '', cats: 2, years: [Y - 1, Y] } }) } });
+      await onRequest({ request: req(S), env: ENV });
+      const sx = JSON.parse(wx.state[STATE_KEY] || '{}');
+      check('no book in place at all (404): nothing to lose, the ledger is written whatever the last run kept', sx.invoices.ok === true && sx.invoices.cats === 0 && Object.keys(wx.puts).some((k) => k.includes(INV_NAME)), sx.invoices); }
+    n = await nightOf(oneSheet(), { [STATE_KEY]: JSON.stringify({ invoices: { rows: 5, ok: true, err: '', cats: 2, years: [Y] } }) });
+    check('a wanted sheet the last run did not write is missing from the book (as on the first of January): written, the other sheet kept', n.inv.ok === true && n.inv.cats === 2 && n.cats['Dummy B'] === 'Tests', n.inv);
+    n = await nightOf(buildXlsxBook(invoiceSheets(inv, 'x')), { [STATE_KEY]: JSON.stringify({ invoices: { rows: 5, ok: true, err: '' } }) });
+    check('the night of the deploy (a readable book with the ledger sheet only, nothing kept before): written', n.inv.ok === true && n.inv.cats === 0 && !!n.out, n.inv);
+    // sorted through the filter in Excel: the heading row moves like any row, and a supplier lands in row 2
+    n = await nightOf(oneSheet((sh) => { const [t, h, ...r] = sh.aoa; sh.aoa = [t].concat(r.reverse(), [h]); }), prevState);
+    check('sorted in Excel (a supplier in row 2, the heading row last): both categories kept, the heading row is not a supplier', n.inv.ok === true && n.inv.cats === 2 && n.cats['Dummy A Ltd'] === 'PPE' && n.cats['Dummy B'] === 'Tests', n);
+    n = await nightOf(oneSheet((sh) => { sh.aoa.shift(); }), prevState);
+    check('the title row deleted (headings in row 1, suppliers from row 2): both categories kept', n.inv.ok === true && n.inv.cats === 2 && n.cats['Dummy A Ltd'] === 'PPE' && n.cats['Dummy B'] === 'Tests', n);
+    { const head = supplierSheet(inv, Y, 'x', null, null).aoa;
+      const k = keptCats([{ r: 1, v: head[0] }, { r: 2, v: ['Dummy B', 1, 0, '', '', '', '', 'Tests'] }, { r: 3, v: head[1] }]);
+      check('keptCats: the title row and the heading row are skipped wherever they are', k.size === 1 && k.get('dummyb') === 'Tests', Array.from(k)); }
+    { const xmlOf = async (b, i) => entryText(readZip(b).find((e) => e.name.endsWith('sheet' + i + '.xml')));
+      const sx = await xmlOf(n.out, 2), lx = await xmlOf(n.out, 1);
+      check('the filter of the by-supplier sheet sits on the heading row (row 2), so a sort leaves rows 1-2 in place; the ledger sheet keeps row 1', /<autoFilter ref="A2:H\d+"\/>/.test(sx) && /<pane ySplit="2" topLeftCell="A3"/.test(sx) && /<autoFilter ref="A1:/.test(lx) && /<pane ySplit="1" topLeftCell="A2"/.test(lx), { s: (/<autoFilter[^>]*>/.exec(sx) || [])[0], l: (/<autoFilter[^>]*>/.exec(lx) || [])[0] });
+      check('buildXlsxBook: head is per sheet, the default stays row 1 (the control board)', /<autoFilter ref="A1:B3"\/>/.test(await xmlOf(buildXlsxBook([{ name: 'a', aoa: [['h', 'g'], [1, 2], [3, 4]] }]), 1)) && /<autoFilter ref="A2:B3"\/>/.test(await xmlOf(buildXlsxBook([{ name: 'a', head: 2, aoa: [['t'], ['h', 'g'], [3, 4]] }]), 1)) && !/autoFilter/.test(await xmlOf(buildXlsxBook([{ name: 'a', head: 2, aoa: [['t'], ['h', 'g']] }]), 1))); }
+    wb = world({ inv: inv2, book: typed, noArchive: true, oldInv: true });
+    await onRequest({ request: req(S), env: ENV });
+    check('the worst path counted (archive folder made, the book in place read, the old copy moved): 18 requests', wb.n === 18, wb.n);
+    wb = world({ inv: inv2, book: typed });
+    await onRequest({ request: req(S), env: ENV });
     check('requests with the book read and the config read: still under 20', wb.n <= 20, wb.n); }
 
   console.log('\n4. the weekly mail');

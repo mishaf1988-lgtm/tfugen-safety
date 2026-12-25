@@ -132,12 +132,12 @@ function colIndex(ref) { const m = /^([A-Z]+)/.exec(ref); let n = 0; for (const 
 export function serial(ymd) { return Math.round((Date.parse(String(ymd).substring(0, 10) + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 86400000); }
 
 // The sheet's part path, by its tab name.
-async function sheetPath(entries, sheetName) {
+async function sheetPath(entries, sheetName, max) {
   const get = (n) => entries.find((e) => e.name === n);
-  const wb = await entryText(get('xl/workbook.xml'));
+  const wb = await entryText(get('xl/workbook.xml'), max);
   const m = new RegExp('<sheet [^>]*name="' + xmlEsc(sheetName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"[^>]*r:id="([^"]+)"').exec(wb);
   if (!m) throw new Error('sheet not found: ' + sheetName);
-  const rels = await entryText(get('xl/_rels/workbook.xml.rels'));
+  const rels = await entryText(get('xl/_rels/workbook.xml.rels'), max);
   const t = new RegExp('<Relationship [^>]*Id="' + m[1] + '"[^>]*Target="([^"]+)"').exec(rels) || new RegExp('<Relationship [^>]*Target="([^"]+)"[^>]*Id="' + m[1] + '"').exec(rels);
   if (!t) throw new Error('sheet part not found');
   return 'xl/' + t[1].replace(/^\/?xl\//, '').replace(/^\.\//, '');
@@ -162,9 +162,9 @@ function ymdOfText(t) {
   return y + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
 }
 
-// The tab names, in workbook order.
-export async function sheetNames(bytes) {
-  const wb = await entryText(readZip(bytes).find((e) => e.name === 'xl/workbook.xml'));
+// The tab names, in workbook order. max (optional): the most bytes the part may inflate to (entryText throws past it).
+export async function sheetNames(bytes, max) {
+  const wb = await entryText(readZip(bytes).find((e) => e.name === 'xl/workbook.xml'), max);
   const out = []; const re = /<sheet [^>]*name="([^"]+)"/g; let m;
   while ((m = re.exec(wb))) out.push(xmlUnesc(m[1]));
   return out;
@@ -175,14 +175,16 @@ export async function sheetNames(bytes) {
 // strings trimmed, numbers as numbers, and in dateCols a 'YYYY-MM-DD' string
 // (from Excel's serial day or from a typed date). A cell that cannot be read
 // as a date in a date column comes back as its text.
+// opts.maxText (optional, 25/12/2026): the most bytes each part read here may inflate to. A 400KB file can inflate to
+// 400MB (review run), so a caller that reads a file a person can replace passes it; without it nothing changes.
 export async function readSheetRows(bytes, opts) {
-  const entries = readZip(bytes);
-  const path = await sheetPath(entries, opts.sheet);
-  const xml = await entryText(entries.find((e) => e.name === path));
+  const entries = readZip(bytes), max = opts.maxText;
+  const path = await sheetPath(entries, opts.sheet, max);
+  const xml = await entryText(entries.find((e) => e.name === path), max);
   const ssE = entries.find((e) => e.name === 'xl/sharedStrings.xml');
   const shared = [];
   // an empty <si/> first (refute run 30/11/2026): matched by the long form it shifted every later index
-  if (ssE) { const ss = await entryText(ssE); const re = /<si(?:\s[^>]*)?\/>|<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g; let m; while ((m = re.exec(ss))) shared.push(runText(m[1] || '')); }
+  if (ssE) { const ss = await entryText(ssE, max); const re = /<si(?:\s[^>]*)?\/>|<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g; let m; while ((m = re.exec(ss))) shared.push(runText(m[1] || '')); }
   const dateCols = opts.dateCols || [], out = [];
   const rowRe = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g; let rm;
   while ((rm = rowRe.exec(xml))) {

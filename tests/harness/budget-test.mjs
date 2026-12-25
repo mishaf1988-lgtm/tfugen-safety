@@ -66,6 +66,11 @@ check('no total given: the categories\' budgets are the total', budgetStatus({ m
   check('pairs: a broken config is "no budget" (null), not a throw', budgetCfg('{') === null && budgetCfg('[]') === null && budgetCfg(null) === null && budgetCfg(5) === null && budgetCfg({ map: 'x', years: [] }) === null && budgetCfg({ map: { a: 'b' } }) !== null);
   check('the name "' + BUDGET_NONE + '" cannot be given as a category in the map', budgetCfg({ map: { a: BUDGET_NONE } }) === null); }
 check('pairs: a category is one short line: control and direction characters go, a leading formula sign goes, 40 characters', budgetCat('=HYPERLINK("x")') === 'HYPERLINK("x")' && budgetCat('+-@=a') === 'a' && budgetCat('a\u202eb\nc') === 'a b c' && budgetCat('x'.repeat(90)).length === 40 && budgetCat({}) === '' && budgetCat(null) === '' && budgetCat('  ציוד מגן ') === 'ציוד מגן');
+// review 25/12/2026: one pass left a second sign ("= =1+1" came back "=1+1"), and a hidden or full-width character hid the first
+check('pairs: a formula sign cannot hide behind a space, a hidden character or a full-width twin', budgetCat('= =1+1') === '1+1' && budgetCat('-  +@=x') === 'x' && budgetCat('\u2060=1+1') === '1+1' && budgetCat('\u00ad=1') === '1'
+  && budgetCat('\ufeff=1') === '1' && budgetCat('\u200f=\u200f=1') === '1' && budgetCat('\uff1d1+1') === '1+1' && budgetCat('\uff0b\uff20\u22121') === '1' && budgetCat('\t=1+1') === '1+1' && budgetCat('= @ +') === '',
+  ['= =1+1', '-  +@=x', '\u2060=1+1', '\u00ad=1', '\ufeff=1', '\uff1d1+1', '\uff0b\uff20\u22121'].map((x) => budgetCat(x)));
+check('pairs: a sign inside the text stays, and so does plain text', budgetCat('a=b - c') === 'a=b - c' && budgetCat('PPE + gloves') === 'PPE + gloves' && budgetCat('x@y') === 'x@y' && budgetCat('\u05e6\u05d9\u05d5\u05d3 - \u05de\u05d2\u05df') === '\u05e6\u05d9\u05d5\u05d3 - \u05de\u05d2\u05df');
 check('the key is the ledger\'s key (invoiceKey), spelling by spelling', ['ספק דמה א בע"מ', 'Dummy B Ltd.', 'A-B  Safety inc', 'ספק\u200f דמה', '', 'בע״מ טסט'].every((x) => budgetKey(x) === invoiceKey(x)));
 
 console.log('\n4. the text');
