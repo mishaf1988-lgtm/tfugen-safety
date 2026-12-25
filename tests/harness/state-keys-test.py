@@ -67,7 +67,7 @@ STATE_PRIVATE = [
     'hazard_xlsx_sheets', 'hazard_xlsx_sig', 'hazard_xlsx_url', 'hazard_xlsx_year', 'hazard_prune_day', 'hazard_prune_report',
     'hazard_snap_month',
     # the hazard report mail (hazard-report.js)
-    'hazard_report_last', 'hazard_send_key', 'hazard_status_depts', 'hazard_status_last',
+    'hazard_report_last', 'hazard_send_key', 'hazard_send_busy', 'hazard_status_depts', 'hazard_status_last',
     # the committee deck (hazard-deck.js)
     'deck_at', 'deck_ctag', 'deck_err', 'deck_err_at', 'deck_err_kind', 'deck_meeting_date',
     'deck_ok_at', 'deck_report', 'deck_s3_month', 'deck_s5', 'deck_sig', 'deck_url',
