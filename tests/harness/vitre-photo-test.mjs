@@ -150,11 +150,16 @@ console.log('\n5. only OUR Storage may be fetched: the service key goes nowhere 
 }
 
 {
-  for (const good of ['incidents-photos/vitre-tr-12.png', 'authenticated/incidents-photos/thz-1766000000000.jpg']) {
+  for (const good of ['incidents-photos/tru-link-12.png', 'authenticated/incidents-photos/tru-mail-1.jpg']) {
     const w = world();
     const r = await run(Object.assign({}, NOTE, { photo: SB + '/storage/v1/object/' + good }), WITH_KEY);
     check('a flat file of the photos bucket is accepted: ' + good, r.status === 200 && r.json.photo.ok, r.json);
   }
+}
+for (const other of ['sig-abc-x1.png', 'vitre-tr-12.png', 'thz-1766000000000.jpg']) {
+  const w = world();
+  const r = await run(Object.assign({}, NOTE, { photo: SB + '/storage/v1/object/public/incidents-photos/' + other }), WITH_KEY);
+  check('not a finding photo: not read, not uploaded, the message still goes: ' + other, r.status === 200 && r.json.ok && r.json.photo.ok === false && !storageGets(w).length && !uploads(w).length, r.json);
 }
 
 console.log('\n6. a photo link cannot make a bad DataKey');

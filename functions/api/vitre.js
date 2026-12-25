@@ -853,7 +853,11 @@ export async function onRequest({ request, env }) {
       const obj = ownStorageObject(env, photoLink);
       if (!obj) return jsonResp({ error: 'photo must be a link to the app\'s own Storage' }, 400, cors);
       const photoKey = String(env.VITRE_PHOTO_KEY || '').trim();
-      if (!/^[A-Za-z0-9_-]{1,60}$/.test(photoKey)) {
+      // The link is the report's photo_url, which the reporter writes: only a finding photo (tru-, the names a trustee
+      // report gets) leaves the system, never another file of the bucket (25/12/2026). The message goes either way.
+      if (!/^tru-/.test(obj.path)) {
+        photo = { ok: false, skipped: true, error: 'not a finding photo: left out of the form' };
+      } else if (!/^[A-Za-z0-9_-]{1,60}$/.test(photoKey)) {
         photo = { ok: false, skipped: true, error: 'VITRE_PHOTO_KEY unset: photo left out of the form' };
       } else {
         const got = await fetchOwnPhoto(env, obj);
