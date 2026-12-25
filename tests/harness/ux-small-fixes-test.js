@@ -46,6 +46,30 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   });
   check('a cut title ends with ..., a short one does not', ['n', 'i', 'l'].every((k) => cut[k].endsWith('...')) && cut.m.endsWith('קצר'), cut);
 
+  // security review 25/12/2026 (gap 6): the assistant's task_add now writes tasks on tr, ctr and near_miss. A task that is done
+  // or cancelled no longer hides the row's own automatic task there; an open one still does (DECISIONS 22/04/2026: no doubles).
+  const sib = await page.evaluate(() => {
+    const old = '2020-01-01';
+    DB.ncr = []; DB.inc = []; DB.near_miss = [{ id: 'm1', descr: 'x', s: 'פתוח' }];
+    DB.tr = [{ id: 't1', n: 'גובה', w: 'דוד', e: old }, { id: 't2', n: 'מלגזה', w: 'רון', e: old }];
+    DB.ctr = [{ id: 'c1', n: 'קבלן', e: old }]; DB.docs = [{ id: 'd1', n: 'נוהל', e: old }];
+    const has = () => _collectVirtualTasks().map((t) => t.source_table + ':' + t.source_id);
+    const mk = (st) => [['tr', 't1'], ['ctr', 'c1'], ['near_miss', 'm1'], ['docs', 'd1']].map((x) => ({ id: 'x' + x[1], title: 'כל כותרת', status: st, source_table: x[0], source_id: x[1] }));
+    const o = {};
+    DB.tasks = mk(_TSK_OPEN); o.open = has();
+    DB.tasks = mk(_TSK_PROG); o.prog = has();
+    DB.tasks = mk(_TSK_DONE); o.done = has();
+    DB.tasks = mk(_TSK_CANC); o.canc = has();
+    o.consts = [_TSK_DONE, _TSK_CANC].join();
+    DB.tasks = []; DB.tr = []; DB.ctr = []; DB.docs = []; DB.near_miss = [];
+    return o;
+  });
+  const MINE = ['tr:t1', 'ctr:c1', 'near_miss:m1'];
+  check('the closed states of a task are the ones the server uses (TASK_CLOSED)', sib.consts === 'הושלם,בוטל', sib.consts);
+  check('an open task (or one in work) on the row hides its automatic task, the next row stays', [sib.open, sib.prog].every((l) => MINE.concat(['docs:d1']).every((k) => !l.includes(k)) && l.includes('tr:t2')), sib);
+  check('a done or cancelled task on tr, ctr, near_miss: the automatic task is back (an expired training is not lost)', [sib.done, sib.canc].every((l) => MINE.every((k) => l.includes(k))), sib);
+  check('docs keep the 22/04/2026 rule as it was: any task on the row hides it', !sib.done.includes('docs:d1') && !sib.canc.includes('docs:d1'), sib);
+
   console.log('hazard statements');
   const lost = await page.evaluate(() => ['H314, H290', 'H360FD; H350i', 'H300+H310', 'Skin Corr. 1B H314', '', '314, 290', 'H314, 290', 'H314 EUH066'].map(_hzmHLost));
   check('readable text loses nothing', lost.slice(0, 5).every((x) => x === ''), lost);
