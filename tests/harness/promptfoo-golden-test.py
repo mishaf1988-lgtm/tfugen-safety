@@ -25,7 +25,7 @@ check("tests.json is what build-tests.py makes now (run it after changing the qu
 for c in ("promptfooconfig.yaml", "compare.yaml"):
     cfg = open(os.path.join(D, c), encoding="utf-8").read()
     refs = re.findall(r"file://([\w.\-]+)", cfg) + re.findall(r"answers: (\S+)", cfg)
-    check("%s: every file it names exists (%s)" % (c, ", ".join(refs)), refs and all(os.path.exists(os.path.join(D, r)) or os.path.exists(os.path.join(ROOT, r)) for r in refs))
+    check("%s: every file it names exists (%s)" % (c, ", ".join(refs)), refs and all(os.path.exists(os.path.join(D, r)) or os.path.exists(doc_path(r)) for r in refs))
     check("%s pins a promptfoo version" % c, re.search(r"promptfoo@\d+\.\d+\.\d+", cfg))
 gold = {q["id"]: q for q in json.load(open(internal_path("project-files/assistant-golden.json"), encoding="utf-8"))["questions"]}
 
