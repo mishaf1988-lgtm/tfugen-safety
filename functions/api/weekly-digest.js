@@ -44,6 +44,7 @@ import { meetingDate } from './hazard-deck.js';
 import { WATCH_KEY, ilTime } from '../_watchdog.js';
 import { UPLOAD_LOG } from './od-read.js';
 import { TBT_DEPTS, deptMatch, PERM_KINDS, TYPED_KINDS } from './talk.js';
+import { incOpen, incOpenLine, INC_OPEN_Q, nmOpen, nmOpenLine, NM_OPEN_Q } from './wa-morning.js';
 
 export const STATE_KEY = 'weekly_digest';
 export const APP_URL = SITE.appUrl;
@@ -535,6 +536,8 @@ export function digestHtml(d, today, meta) {
   if (m.eqiFail) h += '<p style="margin:4px 0;color:#b91c1c;font-weight:bold">' + esc(m.eqiFail.text) + '</p>';
   if (m.heightFail) h += '<p style="margin:4px 0;color:#b45309;font-weight:bold">' + esc(H.heightFail) + '</p>';
   if (m.hzmSds) h += '<p style="margin:4px 0;color:#b91c1c;font-weight:bold">' + esc(m.hzmSds.text) + '</p>';
+  if (m.incOpen) h += '<p style="margin:4px 0;color:#b91c1c;font-weight:bold">' + esc(m.incOpen.text) + '</p>';
+  if (m.nmOpen) h += '<p style="margin:4px 0;color:#b45309;font-weight:bold">' + esc(m.nmOpen.text) + '</p>';
   if (m.expiring) h += h2(H.exp, m.expiring.length) + expBlock(m.expiring, m.expFail);
   const qg = quoteGroups(m.expiring);
   if (qg.length) h += h2(H.qGroups, qg.length) + quoteBlock(qg);
@@ -1008,11 +1011,32 @@ export async function hzmNoSds(env) {
     return r.ok ? hzmSdsLine(await r.json()) : null;
   } catch (e) { return null; }
 }
+// 25/12/2026 (integration matrix, gap 3): an accident investigation left open, the same count as the 07:00 update
+// (wa-morning.js incOpen), with the day of the oldest. No description and no name. Pure; nothing open or not read = null.
+export function incOpenMail(rows, today) {
+  const o = incOpen(rows, today);
+  return o ? { text: incOpenLine(o) + ' (' + (o.n > 1 ? '\u05d4\u05d9\u05e9\u05df ' : '') + '\u05de-' + fd(o.since) + ')' } : null;
+}
+// 25/12/2026 (integration matrix, gap 4): open near-miss reports, the same count as the 07:00 update (wa-morning.js nmOpen).
+export function nmOpenMail(rows, today) {
+  const o = nmOpen(rows, today);
+  return o ? { text: nmOpenLine(o) + ' (' + (o.n > 1 ? '\u05d4\u05d9\u05e9\u05df ' : '') + '\u05de-' + fd(o.since) + ')' } : null;
+}
+// A read for a line of the mail: a failure is null (no line), never a failed mail.
+async function softRead(env, path) {
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  try {
+    const r = await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/' + path, { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return Array.isArray(j) ? j : null;
+  } catch (e) { return null; }
+}
 
 async function build(env) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   let stFail = false;
-  const [hazards, reports, tasks, st, empty, exp, tk, ul, aq, pl] = await Promise.all([
+  const [hazards, reports, tasks, st, empty, exp, tk, ul, aq, pl, incRows, nmRows] = await Promise.all([
     readAll(env, 'tour_hazards?select=id,n,d,tour_no,dept,loc,descr,sev,resp,resp2,action,due,s,closed_d,notes&order=n.asc'),
     readAll(env, 'trustee_reports?select=id,num,u,t,d,loc,ok,f,s,ref,mgr_note,action,closed_d,resp,ts&order=ts.asc'),
     readAll(env, TASKS_Q),
@@ -1023,6 +1047,8 @@ async function build(env) {
     odConfigured(env) ? uploadLog(env) : Promise.resolve({ error: 'not configured' }),
     assistantQueue(env),
     planData(env, today).catch(() => null),
+    softRead(env, INC_OPEN_Q),
+    softRead(env, NM_OPEN_Q),
   ]);
   const v = (k) => (st[k] && st[k].value) || '';
   let watch = null; try { watch = JSON.parse(v(WATCH_KEY) || 'null'); } catch (e) { watch = null; }
@@ -1036,7 +1062,7 @@ async function build(env) {
   const rg = registryProblem(v('registry_probe'), Date.now());
   if (rg) watchOpen.push(rg);
   const d = digestOf(buildRegister(hazards, reports, tasks).rows, today);
-  const meta = { plan: pl, meeting: meetingDate(today, v('deck_meeting_date')), deckAt: v('deck_at'), watchOpen, emptyRegs: empty, expiring: exp.expiring, expFail: exp.expFail, never: exp.never, eqiFail: exp.eqiFail, heightFail: !!exp.heightFail, talk: tk ? talkLine(tk.talks, tk.reads, tk.emps, today) : null, deptTalks: tk ? deptTalkLines(tk.dtalks, tk.reads, tk.emps, today) : null, openTyped: tk ? openTypedLines(tk.talks, today) : null, odNew: odScanFiles(v('od_scan'), Date.now()), upload: uploadLine(ul, Date.now()), nevo: nevoLine(v('nevo_versions'), Date.now()), agents: agentsLine(v('agent_log'), Date.now()), mf: mailFilingLine(v('mail_filing'), Date.now()), vd: validityLine(v('validity_run'), Date.now()), asst: assistantLine(aq, Date.now()), xg: xlsxGapsLine(v('xlsx_gaps'), Date.now()), locks: guessLocksLine(v('guess_locks'), Date.now()), pendAct: pendingActionsLine(hazards, reports), pwAge: passwordAgeLines(st, env, Date.now()), stateFail: stFail };
+  const meta = { incOpen: incOpenMail(incRows, today), nmOpen: nmOpenMail(nmRows, today), plan: pl, meeting: meetingDate(today, v('deck_meeting_date')), deckAt: v('deck_at'), watchOpen, emptyRegs: empty, expiring: exp.expiring, expFail: exp.expFail, never: exp.never, eqiFail: exp.eqiFail, heightFail: !!exp.heightFail, talk: tk ? talkLine(tk.talks, tk.reads, tk.emps, today) : null, deptTalks: tk ? deptTalkLines(tk.dtalks, tk.reads, tk.emps, today) : null, openTyped: tk ? openTypedLines(tk.talks, today) : null, odNew: odScanFiles(v('od_scan'), Date.now()), upload: uploadLine(ul, Date.now()), nevo: nevoLine(v('nevo_versions'), Date.now()), agents: agentsLine(v('agent_log'), Date.now()), mf: mailFilingLine(v('mail_filing'), Date.now()), vd: validityLine(v('validity_run'), Date.now()), asst: assistantLine(aq, Date.now()), xg: xlsxGapsLine(v('xlsx_gaps'), Date.now()), locks: guessLocksLine(v('guess_locks'), Date.now()), pendAct: pendingActionsLine(hazards, reports), pwAge: passwordAgeLines(st, env, Date.now()), stateFail: stFail };
   meta.hzmSds = await hzmNoSds(env);
   let last = null; try { last = JSON.parse(v(STATE_KEY) || 'null'); } catch (e) { last = null; }
   return { today, d, meta, last, html: digestHtml(d, today, meta), subject: digestSubject(d, today), height: exp.height || [], heightSkipped: exp.heightSkipped || 0, heightUnknown: exp.heightUnknown || 0, heightUnchecked: !!exp.heightUnchecked };
