@@ -588,6 +588,88 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     const pair = await Promise.all([run(ENV, T(47), {}), run(ENV, T(47), {})]);
     check('... and two healthy runs at 07:47 still give one update', metas.length === m0 + 1 && pair.filter((x) => x.sent).length === 1, pair.map((x) => x.reason || x.sent));
     globalThis.fetch = f0; state = keep; metas.length = keepM; }
+  { // 25/12/2026 (Michael: "do it: two more tries"): cron calls at minutes 47, 52 and 57 of both UTC hours
+    console.log('\n3p. three ticks a morning (47, 52, 57)');
+    const D = '2026-10-19', T = (min) => new Date(Date.parse('2026-10-19T04:00:00Z') + min * 60000);
+    const keep = state, keepM = metas.length, keepDocs = docs, keepEquip = equip, f0 = globalThis.fetch;
+    docs = []; equip = [];
+    let calls = [], wa = 'ok';
+    globalThis.fetch = async (url, opt = {}) => {
+      calls.push((opt.method || 'GET') + ' ' + String(url));
+      if (String(url).startsWith('https://graph.facebook.com/') && wa !== 'ok') return new Response('{"error":{"code":131000}}', { status: 500 });
+      return f0(url, opt);
+    };
+    const tick = async (at, env) => { calls = []; const r = await run(env || ENV, at instanceof Date ? at : T(at), {}); return { r, n: calls.length, writes: calls.filter((c) => !/^GET /.test(c)), meta: calls.filter((c) => /graph\.facebook/.test(c)).length }; };
+    const stepsRan = (x) => !!(x.ctr && x.board && x.remind);
+    const said = (x) => x.r.reason || (x.r.sent ? 'sent' : x.r.error);
+    // (a) the first tick sent it: the other two send nothing, write nothing, and do not run the contractors' daily steps
+    state = { agent_log: '[]' }; let m0 = metas.length;
+    let a = await tick(47), b = await tick(52), c = await tick(57);
+    check('three ticks, the first one sent: one update', a.r.sent === true && metas.length === m0 + 1 && [b, c].every((x) => x.r.sent === false && x.r.reason === 'already sent today' && x.meta === 0), [a, b, c].map(said));
+    check('... the daily steps ran once, with the tick that sent', stepsRan(a.r) && !stepsRan(b.r) && !stepsRan(c.r) && !('ctr' in b.r) && !('remind' in c.r), [b.r, c.r]);
+    check('... a tick that finds "already sent" writes nothing at all (no state, no log row, no message)', b.writes.length === 0 && c.writes.length === 0, [b.writes, c.writes]);
+    check('... and costs ' + b.n + ' requests, far from the 50 of one run', b.n > 0 && b.n <= 30 && c.n === b.n, [a.n, b.n, c.n]);
+    // the window is open (Michael wrote in the last 24 hours): free text with the three buttons, once
+    state = { agent_log: '[]', wa_owner_in_at: T(40).toISOString() }; m0 = metas.length;
+    a = await tick(47); b = await tick(52); c = await tick(57);
+    check('the window open: one message with the buttons, the other ticks none', a.r.sent === true && a.r.via !== 'template' && metas.length === m0 + 1 && metas[m0].type === 'interactive' && !b.r.sent && !c.r.sent, [a.r.via, metas[m0] && metas[m0].type, said(b), said(c)]);
+    // (b) WhatsApp refused the first tick: the second sends, the third does not
+    state = { agent_log: '[]' }; m0 = metas.length; wa = 'down';
+    a = await tick(47);
+    check('WhatsApp refuses at :47: not sent, the day is given back, no daily steps', a.r.sent === false && state[LAST_KEY] === D + ' failed' && !stepsRan(a.r) && metas.length === m0, [a.r, state[LAST_KEY]]);
+    wa = 'ok'; b = await tick(52); c = await tick(57);
+    check('... the :52 tick sends it with the daily steps, the :57 tick does not', b.r.sent === true && stepsRan(b.r) && metas.length === m0 + 1 && state[LAST_KEY] === D && c.r.sent === false && c.r.reason === 'already sent today' && !stepsRan(c.r), [said(b), said(c)]);
+    // WhatsApp down for :47 and :52: the third tick is still a whole try (a failed send does not use up MORNING_TRIES)
+    state = { agent_log: '[]' }; m0 = metas.length; wa = 'down';
+    a = await tick(47); b = await tick(52); wa = 'ok'; c = await tick(57);
+    check('WhatsApp refuses at :47 and :52: the :57 tick sends', !a.r.sent && !b.r.sent && c.r.sent === true && metas.length === m0 + 1 && state[LAST_KEY] === D, [said(a), said(b), said(c)]);
+    // all three refused: no update, three error rows, nothing marked as sent
+    state = { agent_log: '[]' }; m0 = metas.length; wa = 'down'; const l0 = logs.length;
+    a = await tick(47); b = await tick(52); c = await tick(57); wa = 'ok';
+    check('WhatsApp refuses all three: no update, the day stays free', [a, b, c].every((x) => x.r.sent === false && x.r.ok === false) && state[LAST_KEY] === D + ' failed' && metas.length === m0 && logs.slice(l0).filter((x) => x.channel === 'whatsapp_error' && x.payload && x.payload.kind === 'morning').length === 3, [state[LAST_KEY], logs.slice(l0).map((x) => x.channel)]);
+    // (c) the :47 run took the day and died before it sent: free again after MORNING_TRY_MS, so the :52 tick sends
+    state = { agent_log: '[]', [LAST_KEY]: D + ' try ' + T(47).toISOString() + ' 1' }; m0 = metas.length;
+    a = await tick(49);
+    check('a take left by a run that died: 2 minutes later another run waits', a.r.sent === false && /another run/.test(a.r.reason || '') && metas.length === m0, said(a));
+    b = await tick(52); c = await tick(57);
+    check('... the :52 tick (5 minutes later, past the ' + (MORNING_TRY_MS / 60000) + ' minutes) sends, the :57 tick does not', b.r.sent === true && c.r.sent === false && c.r.reason === 'already sent today' && metas.length === m0 + 1, [said(b), said(c)]);
+    state = { agent_log: '[]', [LAST_KEY]: D + ' try ' + T(52).toISOString() + ' ' + MORNING_TRIES }; m0 = metas.length;
+    c = await tick(57);
+    check('two runs died one after the other: the :57 tick does not send a third time', c.r.sent === false && /tried/.test(c.r.reason || '') && metas.length === m0, said(c));
+    state = { agent_log: '[]', [LAST_KEY]: D + ' try ' + T(47).toISOString() + ' 1' }; m0 = metas.length; wa = 'down';
+    b = await tick(52); wa = 'ok'; c = await tick(57);
+    check('a run that died at :47, WhatsApp refused at :52: the :57 tick sends', b.r.sent === false && c.r.sent === true && metas.length === m0 + 1, [said(b), said(c)]);
+    // (e) the other UTC hour of the schedule: its three ticks stop at the clock, before any request
+    state = { agent_log: '[]' }; m0 = metas.length;
+    const late = [await tick(60 + 47), await tick(60 + 52), await tick(60 + 57)];
+    check('summer, 05:47, 05:52, 05:57 UTC (08:xx Israel): no request at all, nothing sent', late.every((x) => x.n === 0 && x.r.sent === false && /not 07:xx/.test(x.r.reason || '')) && metas.length === m0, late.map((x) => [x.n, said(x)]));
+    const W = (h, min) => new Date('2026-11-02T0' + h + ':' + min + ':00Z');
+    const early = [await tick(W(4, 47)), await tick(W(4, 52)), await tick(W(4, 57))];
+    const win = [await tick(W(5, 47)), await tick(W(5, 52)), await tick(W(5, 57))];
+    check('winter: the 04:xx UTC ticks (06:xx Israel) do nothing, the 05:xx ones give one update', early.every((x) => x.n === 0 && !x.r.sent) && win[0].r.sent === true && !win[1].r.sent && !win[2].r.sent && metas.length === m0 + 1, [early.map(said), win.map(said)]);
+    // a morning Michael turned the update off and nothing is urgent: the daily steps run on every tick (nothing marks the
+    // day), so each of them has to hold by itself. The picture of an event's contractors: once
+    state = { agent_log: '[]', msg_prefs: JSON.stringify({ morning: { mode: 'off', until: null, dow: null, words: 'x', at: 'x' } }),
+      ctr_links: JSON.stringify([{ id: 'ca0000001', ev: 'stop-1', evn: 'Stop', status: 'approved', company: 'Co', ds: '2026-10-25', de: '2026-10-30', mobile: '0501234567' }]) };
+    m0 = metas.length;
+    a = await tick(47); b = await tick(52); c = await tick(57);
+    check('the update off, three ticks: the daily steps run each time, the picture of the event goes once', [a, b, c].every((x) => x.r.sent === false && /morning update off/.test(x.r.reason || '') && stepsRan(x.r)) && a.r.board.sent === 1 && b.r.board.sent === 0 && c.r.board.sent === 0 && metas.length === m0 + 1 && JSON.parse(state.ctr_board_last)['stop-1'] === D, [a.r.board, b.r.board, c.r.board, metas.length - m0]);
+    // the calendar step runs on every tick, before "already sent": CAL_MAX new events a day, not CAL_MAX a tick
+    const OD3 = Object.assign({}, ENV, { ONEDRIVE_CLIENT_ID: 'c', ONEDRIVE_CLIENT_SECRET: 's' });
+    docs = Array.from({ length: 12 }, (_, i) => ({ id: 100 + i, n: 'Doc' + i, e: '2026-11-' + String(10 + i) }));
+    state = { agent_log: '[]' }; puts = []; m0 = metas.length;
+    a = await tick(47, OD3); b = await tick(52, OD3); c = await tick(57, OD3);
+    check('12 expiries waiting, three ticks: ' + CAL_MAX + ' calendar events that day (before: ' + CAL_MAX + ' on every tick)', puts.length === CAL_MAX && a.r.cal.written === CAL_MAX && b.r.cal.written === 0 && c.r.cal.written === 0 && metas.length === m0 + 1, [puts.length, a.r.cal, b.r.cal, c.r.cal]);
+    check('... a tick after it, with OneDrive on: one write (the same calendar map), ' + b.n + ' requests', b.writes.length === 1 && /server_state/.test(b.writes[0]) && b.n <= 30, [b.n, b.writes]);
+    const day2 = await tick(new Date('2026-10-20T04:47:00Z'), OD3);
+    check('... and the next ' + CAL_MAX + ' the morning after', day2.r.cal.written === CAL_MAX && puts.length === 2 * CAL_MAX && new Set(puts.map((x) => x.url)).size === 2 * CAL_MAX, [day2.r.cal, puts.length]);
+    const day3 = await tick(new Date('2026-10-21T04:47:00Z'), OD3), day3b = await tick(new Date('2026-10-21T04:52:00Z'), OD3);
+    check('... the last 2 on the third morning, and nothing left for its second tick', day3.r.cal.written === 2 && day3b.r.cal.written === 0 && puts.length === 12, [day3.r.cal, day3b.r.cal, puts.length]);
+    // a failed upload at :47 is tried again at :52, inside the same daily count
+    docs = docs.slice(0, 3); state = { agent_log: '[]' }; puts = []; putFail = 2;
+    a = await tick(47, OD3); putFail = 0; b = await tick(52, OD3);
+    check('an upload that failed at :47 goes at :52', a.r.cal.written === 1 && /onedrive 503/.test(a.r.cal.error || '') && b.r.cal.written === 2 && puts.length === 3, [a.r.cal, b.r.cal, puts.length]);
+    globalThis.fetch = f0; state = keep; metas.length = keepM; docs = keepDocs; equip = keepEquip; puts = []; }
   // 03/11/2026 (Supabase: tfugen-staging to be paused after 7 idle days; docs: a few requests each day): the morning brief does not read it
   check('the morning brief itself does not read the test database (the 5-minute tick does)', stagingCalls.length === 0, stagingCalls);
   j = await run(ENV, new Date('2026-10-19T05:47:00Z'), {});
@@ -645,7 +727,7 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
   j = await run(OD, mon, { dry: true });
   check('dry: lists what it would write, writes nothing', j.cal && j.cal.would.length === 2 && !puts.length && !(CAL_KEY in state), j.cal);
   j = await run(OD, mon, {});
-  check('the 07:47 run: two files in the folder, the map saved', j.cal.written === 2 && puts.length === 2 && puts.every((x) => x.url.indexOf(encodeURIComponent('_\u05ea\u05d5\u05e8\u05d9\u05dd \u05dc\u05d9\u05d5\u05de\u05df')) > 0) && Object.keys(JSON.parse(state[CAL_KEY])).length === 2, [j.cal, puts.map((x) => x.url), state[CAL_KEY]]);
+  check('the 07:47 run: two files in the folder, the map saved', j.cal.written === 2 && puts.length === 2 && puts.every((x) => x.url.indexOf(encodeURIComponent('_\u05ea\u05d5\u05e8\u05d9\u05dd \u05dc\u05d9\u05d5\u05de\u05df')) > 0) && Object.keys(JSON.parse(state[CAL_KEY])).filter((k) => k[0] !== '#').length === 2 && JSON.parse(state[CAL_KEY])['#2026-10-19'] === 2, [j.cal, puts.map((x) => x.url), state[CAL_KEY]]);
   j = await run(OD, new Date('2026-10-19T04:48:00Z'), {});
   check('a second call: no file again, even when WhatsApp says already sent', j.reason === 'already sent today' && j.cal.written === 0 && puts.length === 2, j);
   equip = [{ id: 7, n: 'Crane', loc: 'A', vendor: 'V', e: '2027-11-30' }]; docs = [{ id: 3, n: 'Permit', e: '2026-09-01' }, { id: 4, n: 'Other', e: '2026-10-30' }, { id: 6, n: 'Third', e: '2026-10-31' }];
