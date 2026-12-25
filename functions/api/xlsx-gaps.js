@@ -18,13 +18,16 @@
 // is closed to anon) and writes 00_\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea/\u05e1\u05e4\u05e8 \u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea.xlsx (from 15/11/2026), one sheet, replaced every night (OneDrive keeps the
 // version history). It is also the backup of the table (backup-cron.js has no request budget left for it). A failed
 // read or write never fails the board: it is kept in server_state.xlsx_gaps.invoices as { rows, ok, err }.
-// Requests per run, worst case: 14 of Cloudflare's 50 (tests/harness/xlsx-gaps-test.mjs counts them).
+// From 25/12/2026 the book also has a sheet "by supplier" per year (ideas-lab 41 stage A, see supplierSheet below).
+// Requests per run, worst case: 17 of Cloudflare's 50 (tests/harness/xlsx-gaps-test.mjs counts them).
 
 import { jsonResp, GRAPH_TIMEOUT_MS as GRAPH_MS, tmo, secretOk } from '../_shared.js';
 import { odConfigured, accessToken, stateGet, stateSet, putFile } from '../_onedrive.js';
 import { buildXlsxBook, XLSX_TYPE } from '../_xlsx.js';
 import { readAll } from './hazard-file.js';
 import { ROOT } from './od-read.js';
+import { BUDGET_KEY, budgetStatus, budgetKey, budgetCat, budgetCfg, budgetRowYear, BUDGET_NONE } from '../_budget.js';
+import { readSheetRows } from '../_xlsxpatch.js';
 
 export const STATE_KEY = 'xlsx_gaps';
 export const BOARD_NAME = '00_\u05dc\u05d5\u05d7 \u05d1\u05e7\u05e8\u05d4 \u05de\u05e8\u05db\u05d6\u05d9 - \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d5\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4.xlsx';
@@ -101,7 +104,7 @@ export const INV_TOP = '00_\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea';
 export const INV_DIR = ROOT + INV_TOP;
 export const INV_NAME = '\u05e1\u05e4\u05e8 \u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea.xlsx';
 export const INV_OLD = ROOT + '00_\u05d3\u05d5\u05d7\u05d5\u05ea \u05d5\u05de\u05e2\u05e7\u05d1/' + INV_NAME;
-export const INV_READ = 'invoices?select=supplier,num,amount,currency,inv_date,received_at,forwarded_at,approved_at,has_report,report_ref,chk,note&order=received_at.asc.nullslast';
+export const INV_READ = 'invoices?select=supplier,supplier_key,num,amount,currency,inv_date,received_at,forwarded_at,approved_at,has_report,report_ref,chk,note&order=received_at.asc.nullslast';
 export const CUR = { ILS: '\u05e9"\u05d7', EUR: '\u05d0\u05d9\u05e8\u05d5', GBP: '\u05dc\u05d9\u05e9"\u05d8', USD: '\u05d3\u05d5\u05dc\u05e8' };
 // A timestamp is shown as its day in Israel (03:00 UTC is already the next day there); a plain date as is.
 export const fday = (v) => {
@@ -123,6 +126,49 @@ export function invoiceSheets(rows, stamp) {
   });
   return [{ name: '\u05e1\u05e4\u05e8 \u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea', aoa, widths: [30, 16, 12, 8, 13, 13, 15, 13, 22, 8, 50] }];
 }
+// The sheet "by supplier <year>" in the same book (25/12/2026, ideas-lab 41 stage A; Michael in the questionnaire: "do it:
+// first a 2026 report by supplier" and "also a sheet in OneDrive"; DECISIONS 25/12/2026): a row per supplier of the year's
+// invoices (the invoice date's year, else the received day's): how many, the ILS sum of the rows that are not "to
+// check", how many have no amount, how many are "to check" and their ILS sum, another currency as written, and the
+// column Michael fills: the category. The book is replaced every night, so what he typed in that column is read from
+// the book in place first and written back (keptCats); with nothing typed, the category of server_state safety_budget.
+export const SUP_SHEET = (year) => '\u05dc\u05e4\u05d9 \u05e1\u05e4\u05e7 ' + year, SUP_CAT_COL = 7, SUP_MAX_ROWS = 3000, SUP_BOOK_MAX = 8000000;
+// The years that get a sheet: this year, and last year while it has invoices (the 2026 report is what the 2027 budget is set from).
+export function supplierYears(rows, year) { return (rows || []).some((r) => budgetRowYear(r) === year - 1) ? [year - 1, year] : [year]; }
+// rows: invoices as read; cfg: the stored safety_budget (or null); kept: Map(supplier key -> the category typed in the sheet). Pure.
+export function supplierSheet(rows, year, stamp, cfg, kept) {
+  const c = budgetCfg(cfg), st = budgetStatus(c, rows, year);
+  const money = (o) => Object.keys(o || {}).map((k) => o[k] + ' ' + (CUR[k] || k)).join(', ');
+  const aoa = [['\u05d4\u05d5\u05e6\u05d0\u05d5\u05ea \u05dc\u05e4\u05d9 \u05e1\u05e4\u05e7 ' + year + ' - \u05e2\u05d5\u05d3\u05db\u05df \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05ea \u05de\u05d4\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4: ' + stamp + '. ' + st.count + ' \u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea, ' + st.ils + ' \u05e9"\u05d7 \u05d1\u05dc\u05d9 \u05e9\u05d5\u05e8\u05d5\u05ea "\u05dc\u05d1\u05d3\u05d5\u05e7". \u05d1\u05e2\u05de\u05d5\u05d3\u05d4 "\u05e7\u05d8\u05d2\u05d5\u05e8\u05d9\u05d4" \u05db\u05d5\u05ea\u05d1\u05d9\u05dd \u05dc\u05d0\u05d9\u05d6\u05d4 \u05e1\u05e2\u05d9\u05e3 \u05d4\u05e1\u05e4\u05e7 \u05e9\u05d9\u05d9\u05da (\u05d0\u05d5 "\u05dc\u05d0 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea"); \u05de\u05d4 \u05e9\u05e0\u05db\u05ea\u05d1 \u05e0\u05e9\u05de\u05e8 \u05de\u05dc\u05d9\u05dc\u05d4 \u05dc\u05dc\u05d9\u05dc\u05d4'],
+    ['\u05e1\u05e4\u05e7', '\u05de\u05e1\u05e4\u05e8 \u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea', '\u05e1\u05db\u05d5\u05dd \u05e9"\u05d7', '\u05d1\u05dc\u05d9 \u05e1\u05db\u05d5\u05dd', '\u05dc\u05d1\u05d3\u05d5\u05e7', '\u05e9"\u05d7 \u05d1\u05e9\u05d5\u05e8\u05d5\u05ea \u05dc\u05d1\u05d3\u05d5\u05e7', '\u05de\u05d8\u05d1\u05e2 \u05d6\u05e8 (\u05dc\u05d0 \u05d4\u05d5\u05de\u05e8)', '\u05e7\u05d8\u05d2\u05d5\u05e8\u05d9\u05d4']];
+  st.suppliers.forEach((s) => {
+    const typed = kept && kept.get(budgetKey(s.supplier));
+    aoa.push([cut(s.supplier, 80), s.count, s.ils, s.no_amount || '', s.chk || '', s.chk_ils || '', [money(s.foreign), s.chk_foreign ? '\u05dc\u05d1\u05d3\u05d5\u05e7: ' + money(s.chk_foreign) : ''].filter(Boolean).join('; '),
+      typed || (s.category && s.category !== BUDGET_NONE ? s.category : '')]);
+  });
+  return { name: SUP_SHEET(year), aoa, widths: [30, 12, 14, 10, 8, 16, 20, 24] };
+}
+// Pure: the rows read back from one "by supplier" sheet -> Map(supplier key -> category). Text a person typed: one short
+// line, no control characters, no leading formula sign (budgetCat).
+export function keptCats(sheetRows) {
+  const out = new Map();
+  (sheetRows || []).forEach((x) => { const k = budgetKey(x && x.v && x.v[0]), c = budgetCat(x && x.v && x.v[SUP_CAT_COL]); if (k && c) out.set(k, c); });
+  return out;
+}
+// The categories typed in the book in place, per year. No book yet (404) or no such sheet = nothing kept. A book that is
+// there and cannot be downloaded throws: replacing it would lose what Michael typed, so that night the ledger is not written.
+async function readKept(token, years) {
+  const out = new Map();
+  const r = await fetch(G + enc(INV_DIR + '/' + INV_NAME) + ':/content', { headers: { Authorization: 'Bearer ' + token }, signal: tmo(GRAPH_MS) });
+  if (r.status === 404) return out;
+  if (!r.ok) throw new Error('the ledger in place could not be read (onedrive ' + r.status + '): not replaced, so the categories typed in it stay');
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (bytes.length > SUP_BOOK_MAX) throw new Error('the ledger in place is too big to read: not replaced');
+  for (const y of years) {
+    try { out.set(y, keptCats(await readSheetRows(bytes, { sheet: SUP_SHEET(y), minRow: 3, maxRow: SUP_MAX_ROWS, lastCol: SUP_CAT_COL, dateCols: [] }))); } catch (e) { /* no such sheet yet */ }
+  }
+  return out;
+}
 // Reads and writes the ledger. Never throws: returns { rows, ok, err } for the state.
 export async function writeInvoices(env, token, stamp, now) {
   let rows = null;
@@ -130,8 +176,12 @@ export async function writeInvoices(env, token, stamp, now) {
     if (!token) throw new Error('no OneDrive token');
     const list = await readAll(env, INV_READ);
     rows = list.length;
-    await putFile(token, INV_DIR, INV_NAME, buildXlsxBook(invoiceSheets(list, stamp)), XLSX_TYPE);
-    return { rows, ok: true, err: '', old: await retireOldLedger(token, now) };
+    const years = supplierYears(list, Number((now || new Date()).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 4)));
+    const [kept, st] = await Promise.all([readKept(token, years), stateGet(env, [BUDGET_KEY]).catch(() => ({}))]);
+    const cfg = st && st[BUDGET_KEY] ? st[BUDGET_KEY].value : null;
+    const sheets = invoiceSheets(list, stamp).concat(years.slice().reverse().map((y) => supplierSheet(list, y, stamp, cfg, kept.get(y))));
+    await putFile(token, INV_DIR, INV_NAME, buildXlsxBook(sheets), XLSX_TYPE);
+    return { rows, ok: true, err: '', old: await retireOldLedger(token, now), cats: Array.from(kept.values()).reduce((n, m) => n + m.size, 0) };
   } catch (e) {
     return { rows, ok: false, err: String((e && e.message) || e).substring(0, 200) };
   }

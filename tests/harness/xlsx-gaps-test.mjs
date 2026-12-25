@@ -2,7 +2,9 @@
 // control board is rebuilt from docs, equip_inspections and tasks every night, the board in place moves to
 // 00_\u05d3\u05d5\u05d7\u05d5\u05ea \u05d5\u05de\u05e2\u05e7\u05d1/_\u05d2\u05e8\u05e1\u05d0\u05d5\u05ea \u05e7\u05d5\u05d3\u05de\u05d5\u05ea first, and nothing is written when the data did not change. The weekly mail line.
 // The rows below are made up; the real board is never copied into the public repo.
-import { onRequest, boardSheets, band, eqDomain, fdd, fday, invoiceSheets, STATE_KEY, BOARD, ARCHIVE, INV_DIR, INV_NAME, INV_OLD, INV_TOP } from './_build/xlsx-gaps.mjs';
+import { onRequest, boardSheets, band, eqDomain, fdd, fday, invoiceSheets, STATE_KEY, BOARD, ARCHIVE, INV_DIR, INV_NAME, INV_OLD, INV_TOP, supplierSheet, SUP_SHEET, SUP_CAT_COL } from './_build/xlsx-gaps.mjs';
+import { buildXlsxBook } from './_build/_xlsx.mjs';
+import { readSheetRows, sheetNames } from './_build/_xlsxpatch.mjs';
 import { xlsxGapsLine, invLine } from './_build/weekly-digest.mjs';
 
 let pass = 0, fail = 0;
@@ -59,7 +61,7 @@ const INV = [
   console.log('\n2. the endpoint');
   const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', ONEDRIVE_CLIENT_ID: 'cid', ONEDRIVE_CLIENT_SECRET: 'cs', TRUSTEE_NOTIFY_SECRET: 'nsec' };
   function world(o) {
-    const w = { state: Object.assign({}, o.state || {}), calls: [], n: 0, puts: {}, reads: [] };
+    const w = { state: Object.assign({}, o.state || {}), calls: [], n: 0, puts: {}, raw: {}, reads: [] };
     globalThis.fetch = async (url, init) => {
       const u = String(url), mth = (init && init.method) || 'GET', d = decodeURIComponent(u);
       w.n++;
@@ -72,17 +74,18 @@ const INV = [
       if (u.startsWith(SB + '/rest/v1/docs')) return json(DOCS);
       if (u.startsWith(SB + '/rest/v1/equip_inspections')) return json(EQ);
       if (u.startsWith(SB + '/rest/v1/tasks')) return json(TK);
-      if (u.startsWith(SB + '/rest/v1/invoices')) { w.reads.push({ d, key: init && init.headers && init.headers.apikey }); return o.invReadFail ? json({ message: 'x' }, 500) : json(INV); }
+      if (u.startsWith(SB + '/rest/v1/invoices')) { w.reads.push({ d, key: init && init.headers && init.headers.apikey }); return o.invReadFail ? json({ message: 'x' }, 500) : json(o.inv || INV); }
       if (u.startsWith('https://graph.microsoft.com/')) {
         w.calls.push(mth + ' ' + d);
         if (mth === 'GET' && d.includes(BOARD + '?')) return o.noBoard ? json({}, 404) : json({ id: 'B1', file: {}, parentReference: { id: 'H1' } });
+        if (mth === 'GET' && d.includes(INV_DIR + '/' + INV_NAME + ':/content')) return o.bookFail ? json({ error: 'x' }, 503) : o.book ? new Response(o.book, { status: 200 }) : json({}, 404);
         if (mth === 'GET' && d.includes(INV_OLD + '?')) return o.oldInv ? json({ id: 'L1', file: {} }) : json({}, 404);
         if (mth === 'GET' && d.includes(ARCHIVE + '?')) return o.noArchive ? json({}, 404) : json({ id: 'A1', folder: {} });
         if (mth === 'GET') return json({ id: 'P1' });
         if (mth === 'POST') return json({ id: 'A2', folder: {} }, 201);
         if (mth === 'PATCH' && o.oldMoveFail && d.includes('/items/L1')) return json({ error: 'locked' }, 423);
         if (mth === 'PATCH') return o.moveFail ? json({ error: 'locked' }, 423) : json({ id: 'B1' });
-        if (mth === 'PUT') w.puts[d.split('?')[0]] = new TextDecoder().decode(init.body);
+        if (mth === 'PUT') { w.puts[d.split('?')[0]] = new TextDecoder().decode(init.body); w.raw[d.split('?')[0]] = init.body; }
         if (mth === 'PUT' && d.includes(INV_NAME)) return o.invPutFail ? json({ error: { code: 'locked' } }, 423) : json({ webUrl: 'https://w', size: 9 }, 201);
         if (mth === 'PUT') return o.putFail ? json({ error: { code: 'x' } }, 500) : json({ webUrl: 'https://w', size: 9 }, 201);
       }
@@ -143,7 +146,7 @@ const INV = [
   s = JSON.parse(w.state[STATE_KEY] || '{}');
   const invPut = Object.keys(w.puts).find((k) => k.includes(INV_NAME));
   check('the ledger is written after the board, in 00_\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea, replaced (no conflict fail)', !!invPut && invPut.includes(INV_DIR + '/' + INV_NAME + ':/content')
-    && !w.calls.find((c) => c.includes(INV_NAME)).includes('conflictBehavior') && w.calls.findIndex((c) => c.includes(INV_NAME)) > w.calls.findIndex((c) => c.startsWith('PUT') && c.includes(BOARD)), w.calls);
+    && !w.calls.find((c) => c.startsWith('PUT') && c.includes(INV_NAME)).includes('conflictBehavior') && w.calls.findIndex((c) => c.includes(INV_NAME)) > w.calls.findIndex((c) => c.startsWith('PUT') && c.includes(BOARD)), w.calls);
   check('its own folder 00_\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea under the safety folder (DECISIONS 15/11/2026)', INV_TOP === '00_\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea' && INV_DIR.endsWith('\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/' + INV_TOP) && INV_OLD.includes('00_\u05d3\u05d5\u05d7\u05d5\u05ea \u05d5\u05de\u05e2\u05e7\u05d1/'));
   check('no old copy: one GET, nothing moved, old ""', s.invoices.old === '' && w.calls.filter((c) => c.includes(INV_OLD)).length === 1 && !w.calls.some((c) => c.startsWith('PATCH') && c.includes('/items/L1')), s.invoices);
   { const w2 = world({ oldInv: true });
@@ -165,7 +168,7 @@ const INV = [
   check('requests in budget: well under Cloudflare\'s 50', w.n > 0 && w.n <= 20, w.n);
   w = world({ noArchive: true });
   await onRequest({ request: req(S), env: ENV });
-  check('worst path (archive folder made): still under 20 requests', w.n <= 20, w.n);
+  check('worst path (archive folder made, the ledger in place read, the budget config read): 17 requests at most', w.n <= 17, w.n);
   w = world({ invReadFail: true });
   await onRequest({ request: req(S), env: ENV });
   s = JSON.parse(w.state[STATE_KEY] || '{}');
@@ -179,6 +182,41 @@ const INV = [
   await onRequest({ request: req(S), env: ENV });
   s = JSON.parse(w.state[STATE_KEY] || '{}');
   check('the board fails: the ledger is still written (it is the backup)', s.ok === false && s.invoices && s.invoices.ok === true, s);
+
+  // 25/12/2026 (ideas-lab 41, stage A): the sheet "by supplier <year>" in the same book, and the category Michael typed in
+  // the book in place is read first and written back. Made-up suppliers; the years follow the clock so the test does not age.
+  console.log('\n3b. the sheet by supplier, and the typed categories kept from night to night');
+  { const Y = Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 4));
+    const inv = [{ supplier: 'Dummy A Ltd', supplier_key: 'dummya', num: '1', amount: 100, currency: null, inv_date: Y + '-02-01', chk: false }, { supplier: 'Dummy A', supplier_key: 'dummya', num: '2', amount: 50.5, currency: null, inv_date: Y + '-03-01', chk: false },
+      { supplier: 'Dummy B', supplier_key: 'dummyb', num: '3', amount: null, currency: null, inv_date: Y + '-03-02', chk: true }, { supplier: 'Dummy C', supplier_key: 'dummyc', num: '4', amount: 7, currency: null, inv_date: (Y - 1) + '-06-01', chk: false }];
+    const bookOf = async (wd) => wd.raw[Object.keys(wd.raw).find((k) => k.includes(INV_NAME))];
+    const cats = async (bytes, y) => Object.fromEntries((await readSheetRows(bytes, { sheet: SUP_SHEET(y), minRow: 3, maxRow: 100, lastCol: SUP_CAT_COL, dateCols: [] })).map((x) => [x.v[0], x.v[SUP_CAT_COL] || '']));
+    let wb = world({ inv });
+    await onRequest({ request: req(S), env: ENV });
+    let sb = JSON.parse(wb.state[STATE_KEY] || '{}'), bytes = await bookOf(wb);
+    check('first night (no book in place): the ledger sheet, then this year and last year by supplier', sb.invoices.ok === true && sb.invoices.cats === 0 && (await sheetNames(bytes)).join('|') === ['\u05e1\u05e4\u05e8 \u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea', SUP_SHEET(Y), SUP_SHEET(Y - 1)].join('|'), { inv: sb.invoices, names: await sheetNames(bytes) });
+    const rowsY = await readSheetRows(bytes, { sheet: SUP_SHEET(Y), minRow: 3, maxRow: 100, lastCol: SUP_CAT_COL, dateCols: [] });
+    check('a row per supplier with its sum, the category column empty', rowsY.length === 2 && rowsY[0].v[0] === 'Dummy A Ltd' && rowsY[0].v[1] === 2 && rowsY[0].v[2] === 150.5 && rowsY[0].v[SUP_CAT_COL] === undefined && rowsY[1].v[3] === 1 && rowsY[1].v[4] === 1, rowsY);
+    check('the book is read before it is replaced', wb.calls.findIndex((c) => c.startsWith('GET') && c.includes(INV_NAME + ':/content')) >= 0 && wb.calls.findIndex((c) => c.startsWith('GET') && c.includes(INV_NAME + ':/content')) < wb.calls.findIndex((c) => c.startsWith('PUT') && c.includes(INV_NAME)), wb.calls);
+    // Michael types two categories (one with a formula sign) and a new supplier arrives the next day
+    const typed = buildXlsxBook(invoiceSheets(inv, 'x').concat([supplierSheet(inv, Y, 'x', null, new Map([['dummya', '\u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df'], ['dummyb', '=1+1']])), supplierSheet(inv, Y - 1, 'x', null, new Map([['dummyc', '\u05d9\u05d9\u05e2\u05d5\u05e5']]))]));
+    const inv2 = inv.concat([{ supplier: 'Dummy D', supplier_key: 'dummyd', num: '9', amount: 900, currency: null, inv_date: Y + '-04-01', chk: false }]);
+    wb = world({ inv: inv2, book: typed });
+    await onRequest({ request: req(S), env: ENV });
+    sb = JSON.parse(wb.state[STATE_KEY] || '{}'); bytes = await bookOf(wb);
+    const c1 = await cats(bytes, Y), c0 = await cats(bytes, Y - 1);
+    check('the next night: what he typed is written back per supplier and per year, the new supplier is empty', sb.invoices.ok === true && sb.invoices.cats === 3 && c1['Dummy A Ltd'] === '\u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df' && c1['Dummy D'] === '' && c0['Dummy C'] === '\u05d9\u05d9\u05e2\u05d5\u05e5', { c1, c0, inv: sb.invoices });
+    check('a typed formula comes back as plain text with no leading sign', c1['Dummy B'] === '1+1', c1);
+    check('the config category shows only where nothing was typed', await (async () => { const w5 = world({ inv: inv2, book: typed, state: { safety_budget: JSON.stringify({ map: { dummya: 'X', dummyd: '\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea' } }) } }); await onRequest({ request: req(S), env: ENV }); const c = await cats(await bookOf(w5), Y); return c['Dummy A Ltd'] === '\u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df' && c['Dummy D'] === '\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea'; })());
+    wb = world({ inv: inv2, bookFail: true });
+    await onRequest({ request: req(S), env: ENV });
+    sb = JSON.parse(wb.state[STATE_KEY] || '{}');
+    check('the book in place cannot be downloaded: it is NOT replaced (his categories stay), the reason is kept, the board is fine', sb.ok === true && sb.invoices.ok === false && /could not be read \(onedrive 503\)/.test(sb.invoices.err) && !Object.keys(wb.puts).some((k) => k.includes(INV_NAME)) && Object.keys(wb.puts).some((k) => k.includes(BOARD)), sb);
+    wb = world({ inv: inv2, book: new TextEncoder().encode('not a zip at all') });
+    await onRequest({ request: req(S), env: ENV });
+    sb = JSON.parse(wb.state[STATE_KEY] || '{}');
+    check('a book in place that is not a workbook: nothing kept, the ledger is written', sb.invoices.ok === true && sb.invoices.cats === 0 && Object.keys(wb.puts).some((k) => k.includes(INV_NAME)), sb.invoices);
+    check('requests with the book read and the config read: still under 20', wb.n <= 20, wb.n); }
 
   console.log('\n4. the weekly mail');
   const now = Date.parse('2026-10-29T04:00:00Z'), at = '2026-10-29T03:05:00Z';
