@@ -1670,6 +1670,54 @@ const callIn = async (body) => {
         check('ctr: the same date again: no change; an old line in ins_src is kept', expiryPatch({ ...cb, ins: '2027-03-31' }, { ins: '2027-03-31' }, '2026-11-15').patch === null && /^old \| /.test(expiryPatch({ ...cb, ins: '2027-04-30' }, { ins: '2027-03-31', ins_src: 'old' }, '2026-11-15').patch.ins_src));
         check('ctr: the agreement date (e) and the link (file_url) refused (security review 15/11/2026)', /field not allowed: e/.test(expiryPatch({ ...cb, e: '2027-01-01' }, {}, '2026-11-15').error || '') && /field not allowed: file_url/.test(expiryPatch({ ...cb, ins: '2027-01-01', file_url: 'x' }, {}, '2026-11-15').error || ''));
         check('ctr: another field (s, report_number) refused', !!expiryPatch({ ...cb, s: 'x' }, {}, '2026-11-15').error && !!expiryPatch({ ...cb, report_number: '1/2' }, {}, '2026-11-15').error); }
+      { // 25/12/2026 (integration matrix, gap 2; Michael in the questionnaire: "בצע: סגירת 15 הפערים בין המודולים"): the validity day of an
+        // existing training (tr). Only e, only with his own "בצע" (as tr_add), and the old and new day go to audit_log (tr has no note column).
+        const tb = { op: 'expiry_set', table: 'tr', id: 'tr1', agent: 'routine-wa-assistant', why: 'refresher done, certificate filed', doc: '23_x/cert.pdf', approved: 'בצע' };
+        const trow = { id: 'tr1', d: '2024-09-08', e: '2026-09-07' };
+        const T = '2026-12-25';
+        const p1 = expiryPatch({ ...tb, e: '2028-09-07' }, trow, T);
+        check('tr: the patch holds e alone, and the line for the audit says old -> new, why and the document', p1.patch && Object.keys(p1.patch).join() === 'e' && p1.patch.e === '2028-09-07' && /07\/09\/2026 -> 07\/09\/2028/.test(p1.line || '') && /cert\.pdf/.test(p1.line || '') && /routine-wa-assistant/.test(p1.line || ''), p1);
+        check('tr: without approved, or approved without his word, refused', /approved/.test(expiryPatch({ ...tb, approved: undefined, e: '2028-09-07' }, trow, T).error || '') && /approved/.test(expiryPatch({ ...tb, approved: 'אולי', e: '2028-09-07' }, trow, T).error || '') && /approved/.test(expiryPatch({ ...tb, approved: ['בצע'], e: '2028-09-07' }, trow, T).error || ''));
+        check('tr: a later e without a document refused', /doc required/.test(expiryPatch({ ...tb, doc: undefined, e: '2028-09-07' }, trow, T).error || ''));
+        check('tr: e null, empty, not a day, DD/MM/YYYY, 7 years ahead: refused', ['bad e', 'bad e', 'bad e', 'bad e', 'bad e'].join() === [null, '', '2028-02-30', '07/09/2028', '2033-01-01'].map((e) => expiryPatch({ ...tb, e }, trow, T).error).join());
+        check('tr: e not after the training day (d) refused', /after d/.test(expiryPatch({ ...tb, e: '2024-09-08' }, trow, T).error || '') && /after d/.test(expiryPatch({ ...tb, e: '2023-01-01' }, trow, T).error || ''));
+        check('tr: any other field refused (file_url, s, d, w, n, sc, sig, tr_name, report_number, inspector)', ['file_url', 's', 'd', 'w', 'n', 'sc', 'sig', 'tr_name', 'report_number', 'inspector'].every((k) => !!expiryPatch({ ...tb, e: '2028-09-07', [k]: k === 'file_url' ? FILE_URL_PREFIX + 'Documents/x.pdf' : '2026-01-01' }, trow, T).error));
+        check('tr: hidden direction marks in why or doc refused', !!expiryPatch({ ...tb, e: '2028-09-07', why: 'refresher\u202e done' }, trow, T).error && !!expiryPatch({ ...tb, e: '2028-09-07', doc: 'a\u200fb.pdf' }, trow, T).error);
+        check('tr: the same e again = no change', expiryPatch({ ...tb, e: '2026-09-07' }, trow, T).patch === null);
+        check('approved stays refused on the other tables', /field not allowed: approved/.test(expiryPatch({ ...base, e: '2026-04-01', approved: 'בצע' }, rows.docs[0], '2026-10-11').error || ''));
+        // the handler
+        const keepRows = rows, keepOwner = ownerIn;
+        const far = (y) => String(new Date().getFullYear() + y) + '-06-30';
+        rows = { tr: [{ id: 'tr1', w: 'דוד כהן', n: 'עבודה בגובה', c: 'בטיחות', d: '2024-09-08', e: '2026-09-07', s: 'הושלם', sig: false, file_url: null }] };
+        const snap = () => JSON.stringify(rows.tr[0]);
+        const s0 = snap();
+        ownerIn = []; calls = [];
+        let y = await call({ ...tb, e: far(1) });
+        check('tr handler: the read asks for id, e and d only (no worker name)', calls.some((c) => /\/rest\/v1\/tr\?select=id,e,d&id=eq\.tr1$/.test(c.url)), calls.map((c) => c.url));
+        check('tr handler: no "בצע" of Michael in owner_in: 400, nothing written', y.status === 400 && !y.json.ok && snap() === s0 && !calls.some((c) => c.method === 'PATCH' || /audit_log/.test(c.url)), y.json);
+        ownerIn = [{ ts: new Date(Date.now() + 5e6).toISOString(), text: 'בצע', title: null, voice: 'true', forwarded: null, media_id: null }];
+        y = await call({ ...tb, e: far(1) });
+        check('tr handler: a voice "בצע" does not count', y.status === 400 && snap() === s0, y.json);
+        calls = [];
+        y = await goG({ ...tb, id: 'nope', e: far(1) });
+        check('tr handler: a row id that is not there: row not found, nothing written', !y.json.ok && /row not found/.test(y.json.error) && snap() === s0 && !calls.some((c) => c.method === 'PATCH'), y.json);
+        calls = [];
+        y = await goG({ ...tb, e: far(1) });
+        const au = calls.filter((c) => c.method === 'POST' && /\/rest\/v1\/audit_log/.test(c.url)).map((c) => JSON.parse(c.body));
+        check('tr handler: his "בצע": e written, one PATCH by id that holds only while e is as read, nothing else on the row changes', y.json.ok && y.json.changed && rows.tr[0].e === far(1) && JSON.stringify({ ...rows.tr[0], e: '2026-09-07' }) === s0
+          && calls.filter((c) => c.method === 'PATCH' && !/server_state/.test(c.url)).length === 1 && calls.some((c) => c.method === 'PATCH' && /\/tr\?id=eq\.tr1&e=eq\.2026-09-07(&s=eq\.[^&]*)?$/.test(c.url) && c.body === JSON.stringify({ e: far(1) })), [y.json, calls.filter((c) => c.method === 'PATCH').map((c) => c.url)]);
+        check('tr handler: one audit_log line: the table, the row, old -> new, the agent, and the answer says logged', au.length === 1 && au[0].table_name === 'tr' && au[0].record_id === 'tr1' && au[0].op === 'upd' && au[0].source === 'expiry_set' && au[0].title.indexOf('07/09/2026 -> ' + far(1).slice(8) + '/' + far(1).slice(5, 7) + '/' + far(1).slice(0, 4)) >= 0 && /routine-wa-assistant/.test(au[0].title) && au[0].title.length <= 200 && y.json.logged === true, [au, y.json]);
+        check('tr handler: the answer carries no worker name', JSON.stringify(y.json).indexOf('דוד') < 0, y.json);
+        const s1 = snap();
+        y = await call({ ...tb, e: far(2) }); // the same message of his again
+        check('tr handler: one "בצע" = one write: the same message does not open a second change', y.status === 400 && snap() === s1, y.json);
+        raceRow = (row) => { row.e = far(3); };
+        y = await goG({ ...tb, e: far(2) });
+        check('tr handler: a day saved in between stays: changed meanwhile', !y.json.ok && /changed meanwhile/.test(y.json.error) && rows.tr[0].e === far(3), y.json);
+        y = await goG({ ...tb, e: far(3) });
+        check('tr handler: the same day: no change and no approval used', y.json.ok && y.json.changed === false, y.json);
+        rows = keepRows; ownerIn = keepOwner;
+      }
       check('inspector with a hidden direction mark: refused', !!expiryPatch({ op: 'expiry_set', table: 'equip_inspections', id: 'q1', agent: 'a-b', why: 'xxxxx', doc: 'r', inspector: 'a\u202eb' }, {}, '2026-10-27').error);
       check('inspector: without a document, or on docs, refused', !!expiryPatch({ op: 'expiry_set', table: 'equip_inspections', id: 'q1', agent: 'a-b', why: 'xxxxx', inspector: 'x' }, {}, '2026-10-27').error && !!expiryPatch({ ...base, doc: 'r', inspector: 'x' }, {}, '2026-10-27').error && !!expiryPatch({ op: 'expiry_set', table: 'equip_inspections', id: 'q1', agent: 'a-b', why: 'xxxxx', doc: 'r', inspector: ['x'] }, {}, '2026-10-27').error);
     }
@@ -1700,7 +1748,7 @@ const callIn = async (body) => {
     check('docs: s given in the call wins', sp({ e: '2026-09-01', s: EXP, nt: '' }, { e: '2026-11-01', s: CHK }).s === CHK);
     check('docs: "needs checking" is not overwritten', sp({ e: '2026-09-01', s: CHK, nt: '' }, { e: '2026-11-01' }).s === undefined);
     check('docs: the note says the state moved', /\u05d1\u05ea\u05d5\u05e7\u05e3/.test(sp({ e: '2026-09-01', s: EXP, nt: '' }, { e: '2026-11-01' }).nt));
-    check('only docs, equip_inspections and ctr (the insurance date, 15/11/2026)', Object.keys(EXPIRY_TABLES).join() === 'docs,equip_inspections,ctr');
+    check('only docs, equip_inspections, ctr (the insurance date, 15/11/2026) and tr (the validity day, with his approval, 25/12/2026)', Object.keys(EXPIRY_TABLES).join() === 'docs,equip_inspections,ctr,tr' && Object.keys(EXPIRY_TABLES).filter((k) => EXPIRY_TABLES[k].approved).join() === 'tr');
     check('without the key: 403, nothing written', (await call({ ...base, e: '2026-01-01' }, 'nope')).status === 403 && rows.docs[0].e === '2027-01-01');
     rows = {};
   }

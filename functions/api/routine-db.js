@@ -86,6 +86,8 @@
 //              A later e needs the document it came from (doc). The old value, the new
 //              one, why and the document are appended to the row's note, so every change
 //              is visible in the app. EXPIRY_TABLES, expiryPatch.
+//              tr (25/12/2026): e of one existing training, only with `approved` = Michael's own "do it" (used once);
+//              no other field; the line goes to audit_log (source expiry_set), the answer says logged.
 //   od_move  (11/10/2026, Michael in the questionnaire: "בצע: Power Automate + השרת")
 //              move one file that a Power Automate flow saved from the mail into the
 //              inbox folder (OD_INBOX) of the safety folder to a folder that already
@@ -1577,6 +1579,10 @@ export const EXPIRY_TABLES = {
   // 15/11/2026 (Michael in the interview: "do it: the agent, from the mail and the contractor files"): a contractor's
   // insurance end date (ins), always with the file it was read from; the line goes to ins_src (where it came from)
   ctr: { note: 'ins_src', extra: 'ins' },
+  // 25/12/2026 (integration matrix, gap 2): the validity day (e) of ONE existing training. Nothing else of the row. tr has no
+  // note column, so the line goes to audit_log (the handler), and the row holds workers' names, so it needs Michael's own
+  // "do it" quoted in `approved` and used once, the gate of tr_add (smallOwnerOk, smallOwnerUse).
+  tr: { note: null, extra: null, approved: true },
 };
 // 03/11/2026 (Michael in the questionnaire: "do it: a task for the manager, not a hazard"): a procedure from an investigation that
 // the department manager writes and trains the workers on is a task on the accident (inc), not a tour_hazards row. One accident
@@ -2205,6 +2211,12 @@ export function expiryPatch(b, row, today) {
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   const why = short(b.why, 300), doc = short(b.doc, 300);
   if (why.length < 5) return { error: 'why required' };
+  if (t.approved) {
+    const er = smallApprovedErr(b);
+    if (er) return { error: er };
+    if (SMALL_BAD.test(String(b.why || '')) || SMALL_BAD.test(String(b.doc || ''))) return { error: 'why, doc: control or direction characters' };
+    if (b.file_url !== undefined) return { error: 'field not allowed: file_url' };
+  }
   const patch = {}, said = [];
   const outOfTracking = b.table === 'equip_inspections' && b.s !== undefined;
   const setsOk = outOfTracking && b.s === EQUIP_OK;
@@ -2232,6 +2244,7 @@ export function expiryPatch(b, row, today) {
     const old = row.e ? String(row.e).slice(0, 10) : '';
     // later than now = the run read a document that says so; earlier is always allowed (careful)
     if ((!old || b.e > old) && !doc) return { error: 'doc required for a later e' };
+    if (b.table === 'tr' && row.d && b.e <= String(row.d).slice(0, 10)) return { error: 'e: after d (the training day)' }; // as tr_add
     if (b.e !== old) { patch.e = b.e; said.push('\u05ea\u05d5\u05e7\u05e3 ' + ddmm(old) + ' -> ' + ddmm(b.e)); }
   }
   if (b.file_url !== undefined) {
@@ -2258,7 +2271,7 @@ export function expiryPatch(b, row, today) {
     if (!doc) return { error: 'doc required for inspector' };
     if (v !== row.inspector) { patch.inspector = v; said.push('\u05d1\u05d5\u05d3\u05e7 ' + v); }
   }
-  if (b[t.extra] !== undefined) {
+  if (t.extra && b[t.extra] !== undefined) {
     const v = b[t.extra];
     if (t.extra === 's' && DOC_STATES.indexOf(v) < 0) return { error: 'bad s' };
     if (t.extra === 'd' && (!isDay(v) || v > today)) return { error: 'bad d' };
@@ -2292,10 +2305,11 @@ export function expiryPatch(b, row, today) {
     }
   }
   for (const k of Object.keys(b)) {
-    if (['op', 'table', 'id', 'agent', 'why', 'doc', 'e', 'file_url', 'report_number', 'inspector', t.extra].concat(outOfTracking ? ['s'] : []).indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+    if (['op', 'table', 'id', 'agent', 'why', 'doc', 'e', 'file_url', 'report_number', 'inspector'].concat(t.extra ? [t.extra] : [], t.approved ? ['approved'] : [], outOfTracking ? ['s'] : []).indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   }
   if (!said.length) return { patch: null };
   const line = ddmm(today) + ' Claude (' + b.agent + '): ' + said.join(', ') + '. ' + why + (doc ? '. \u05de\u05e1\u05de\u05da: ' + doc : '');
+  if (!t.note) return { patch, line }; // tr: no note column, the handler writes the line to audit_log
   const prev = String(row[t.note] || '').trim();
   patch[t.note] = prev ? prev + ' | ' + line : line;
   return { patch };
@@ -6667,7 +6681,8 @@ async function routineDbHandle(context) {
       if (!t) return jsonResp({ ok: false, error: 'table not allowed' }, 400, {});
       const id = String(body.id === undefined || body.id === null ? '' : body.id);
       if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
-      const cols = ['id', 'e', 'file_url', t.note, t.extra].concat(body.table === 'equip_inspections' ? ['report_number', 'inspector', 's'] : []).join(',');
+      // tr (25/12/2026): only the two days are read, so the answer never carries a worker's name
+      const cols = (body.table === 'tr' ? ['id', 'e', 'd'] : ['id', 'e', 'file_url', t.note, t.extra]).concat(body.table === 'equip_inspections' ? ['report_number', 'inspector', 's'] : []).join(',');
       const g = await fetch(url + '/rest/v1/' + body.table + '?select=' + cols + '&id=eq.' + encodeURIComponent(id), { headers: h, signal: tmo(SB_MS) });
       if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
       const rows = await g.json();
@@ -6676,6 +6691,9 @@ async function routineDbHandle(context) {
       const p = expiryPatch(body, rows[0], today);
       if (p.error) return jsonResp({ ok: false, error: p.error }, 400, {});
       if (!p.patch) return jsonResp({ ok: true, changed: false, row: rows[0] }, 200, {});
+      // tr: Michael's own "do it" in owner_in, looked up now and used right before the one write (as tr_add)
+      const okTs = t.approved ? await smallOwnerOk(url, h, body.approved) : '';
+      if (t.approved && !okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       if (p.patch.report_number) { // one report, one row (as equip_add)
         const q = await fetch(url + '/rest/v1/equip_inspections?select=id&report_number=eq.' + encodeURIComponent(p.patch.report_number), { headers: h, signal: tmo(SB_MS) });
         const other = q.ok ? await q.json() : null;
@@ -6684,12 +6702,20 @@ async function routineDbHandle(context) {
       }
       // security review 18/11/2026: s changes only if nobody changed it since the read (Michael marking it disqualified);
       // 24/12/2026: the same for e and every column written, so a newer date or a note line saved in between stays
+      if (t.approved && !(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       const w = await fetch(url + '/rest/v1/' + body.table + '?id=eq.' + encodeURIComponent(id) + asRead(rows[0], ['e', 's'].concat(Object.keys(p.patch))), {
         method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(p.patch), signal: tmo(SB_MS),
       });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
+      if (body.table === 'tr') {
+        // the trail: the database trigger already wrote "tr, upd, e" by itself; this line adds who, why and old -> new.
+        // The change is in, so a failed line does not undo it: the answer says logged false and the assistant tells Michael.
+        const lg = await fetch(url + '/rest/v1/audit_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
+          body: JSON.stringify({ user_email: null, table_name: 'tr', record_id: id, op: 'upd', source: 'expiry_set', title: p.line.slice(0, 200) }) }).catch(() => null);
+        return jsonResp({ ok: true, changed: true, before: { id, e: rows[0].e }, after: { id, e: after[0].e }, logged: !!(lg && lg.ok) }, 200, {});
+      }
       const linked = await linkAuto(autoLinkRow('expiry_set', body), true);
       return jsonResp({ ok: true, changed: true, before: rows[0], after: after[0], linked }, 200, {});
     }
