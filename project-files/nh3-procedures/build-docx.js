@@ -2,7 +2,8 @@
 // 16/10/2026 built in (project-files/nh3-emergency-equipment.md, "הוחלט 16/10/2026").
 // Michael, 16/10/2026: "the draft has to move into an official Tapugan document and into the file".
 // The draft of that morning was built in a session container and was lost with it, so the
-// builder lives here. Run: node build-docx.js  ->  two .docx beside this file.
+// builder lives here. Run: node build-docx.js  ->  the .docx files beside this file (since 25/12/2026 they are
+// not committed: the repository is public, .gitignore keeps them out).
 // Source text: 26.03 = the PDF of 04/02/2025 in 17_חירום/נהלים ותרחישים, 26.04 = the PDF of
 // 19/03/2015 (חידוש היתר/תוספות), both read in 365 on 16/10/2026. Keyboard characters only
 // (CLAUDE.md): no long dash, no Hebrew maqaf, no gershayim sign, no curly quotes.
