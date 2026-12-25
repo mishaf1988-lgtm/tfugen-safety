@@ -249,6 +249,10 @@ function missingImports(src) {
 const noImport = files.filter((f) => f.rel !== 'functions/_shared.js').map((f) => [f.rel, missingImports(f.src)]).filter((x) => x[1].length);
 check('no module calls a helper it did not import', noImport.length === 0, noImport);
 check('the detector sees a spread call with no import', missingImports("const h = { ...sbHdr(k) };").join() === 'sbHdr');
+check('...a plain call with no import', missingImports("const k = sbKey(env);").join() === 'sbKey');
+check('...and one helper missing beside an imported one', missingImports("import { sbKey } from './_shared.js';\nconst h = sbKeyH(env);").join() === 'sbKeyH');
+check('not a method of another object', missingImports("const h = mw.sbHdr(k);").length === 0);
+check('not a local function of the same name', missingImports("function sbHdr(k) { return k; }\nsbHdr(1);").length === 0);
 check('the detector accepts an imported helper', missingImports("import { sbHdr } from '../_shared.js';\nconst h = { ...sbHdr(k) };").length === 0);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
