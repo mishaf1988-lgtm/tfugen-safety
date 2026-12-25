@@ -118,6 +118,7 @@ const ROWS = [
       const curOf = (k) => (k in w.state ? w.state[k] : ((o.stateRows || []).find((r) => r.key === k) || {}).value);
       w.ver = w.ver || {}; const vAt = (k) => new Date(Date.UTC(2026, 10, 1) + (w.ver[k] || 0)).toISOString();
       if (one && mth === 'GET') { const k = one[1], v = curOf(k), out = v === undefined ? [] : [{ value: v, updated_at: vAt(k) }]; if (o.casRead && o.casRead[k]) { const f = o.casRead[k]; delete o.casRead[k]; f(w); w.ver[k] = (w.ver[k] || 0) + 1; } return json(out); }
+      if (o.sheetsDown && mth === 'GET' && /server_state\?select=key,value,updated_at&key=in\.\(hazard_xlsm_sheets\)/.test(u)) { if (o.sheetsDown === 'net') throw new Error('network'); return json({ message: 'down' }, 500); }
       if (u.startsWith(SB + '/rest/v1/server_state') && mth === 'GET') return json((o.stateRows || []).concat(o.sheets ? [{ key: 'hazard_xlsm_sheets', value: o.sheets, updated_at: 'x' }] : []));
       if (u.startsWith(SB + '/rest/v1/server_state') && mth === 'PATCH') { const du = decodeURIComponent(u), k = /key=eq\.([^&]+)/.exec(du)[1], ver = (/updated_at=eq\.([^&]+)/.exec(du) || [])[1]; if (ver !== vAt(k)) return json([]); w.state[k] = JSON.parse(init.body).value; w.ver[k] = (w.ver[k] || 0) + 1; return json([{ key: k }]); }
       if (u.startsWith(SB + '/rest/v1/server_state')) { if (mth === 'POST') { JSON.parse(init.body).forEach((r) => { w.state[r.key] = r.value; }); return json(JSON.parse(init.body).map((r) => ({ key: r.key })), 201); } return new Response(null, { status: 201 }); }
@@ -200,6 +201,15 @@ const ROWS = [
   check('... the file is in sync: sent without it', c.j.ok && c.w.mails.length === 1, c.j);
   c = await call({ email: 'admin@tfugen.local' }, { op: 'preview' });
   check('no digest stored yet (never written): not flagged', c.j.ok && c.j.unsynced === false, c.j.unsynced);
+  // 24/12/2026: the digest could not be read = not checked, not "in sync"
+  for (const sheetsDown of ['http', 'net']) for (const op of ['send', 'statusSend']) {
+    c = await call({ email: 'admin@tfugen.local', sheetsDown }, { op, depts: ['חומר גלם'], note: 'x' });
+    check(op + ', the digest read failed (' + sheetsDown + '): refused, nothing mailed, and not offered as "unsynced" (no bypass on the next tap)', !c.j.ok && /לא הצלחתי לבדוק/.test(c.j.error) && !c.j.unsynced && !c.w.mails.length, c.j);
+  }
+  c = await call({ email: 'admin@tfugen.local', sheetsDown: 'http' }, { op: 'preview' });
+  check('... the preview still opens', c.j.ok && c.j.reports.length === 6, c.j);
+  c = await call({ email: 'admin@tfugen.local', sheetsDown: 'http' }, { op: 'send', depts: ['חומר גלם'], anyway: true });
+  check('... "anyway" still sends', c.j.ok && c.w.mails.length === 1, c.j);
 
   console.log('\n3. required action: suggested, saved only when approved (06/10/2026)');
   c = await call({ email: 'admin@tfugen.local' }, { op: 'preview' });
