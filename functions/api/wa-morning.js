@@ -34,6 +34,7 @@ import { digital0801MailStep, inductionArrivalStep, equipAlert } from './talk.js
 import { incArrivalStep } from '../_incarrive.js';
 import { mailWakeStep } from '../_mailwake.js';
 import { draftLateStep, draftTrashCheckStep } from '../_draftlate.js';
+import { draftUnsentRead, draftUnsentMark } from '../_draftunsent.js';
 import { liveScrub } from '../_liveview.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
 import { OCR_ROOT, OCR_INBOX, OCR_AUTO_KEY, OCR_AUTO_GAP_MS, OCR_DONE_MAX, OCR_MAX_PAGES, OCR_MODELS, ocrAutoPick, ocrOne } from '../_ocr.js';
@@ -1039,7 +1040,12 @@ export async function run(env, now, body) {
   const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null, g.readFail)
     : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog, g.readFail);
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
-  const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
+  const text0 = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
+  // 25/12/2026 (_draftunsent.js): a draft the server made 2 working days ago and the mail-triage agent still saw in Drafts:
+  // one line at the end, once per draft, only when it fits whole; not on a morning Michael turned the update off
+  const du = morningOff ? null : await draftUnsentRead(env, now.getTime());
+  const duFits = !!du && text0.length + du.line.length + 3 <= (open ? 4096 : 1000) - 20;
+  const text = duFits ? text0 + (open ? '\n\n' : SEP) + du.line : text0;
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };
   if (!body.force && (await stateGet(env, LAST_KEY).catch(() => null)) === g.today) return { ok: true, sent: false, reason: 'already sent today', cal, meet };
   if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return { ok: false, error: 'whatsapp not configured' };
@@ -1047,6 +1053,7 @@ export async function run(env, now, body) {
   if (!to) return { ok: false, error: 'no owner number in notification_prefs' };
   const r = await sendToOwner(env, to, text, { kind: 'morning', windowOpen: open, choices: open ? MORNING_CHOICES : null });
   if (r.ok) { await stateSet(env, LAST_KEY, g.today).catch(() => {}); await noteLastOut(env, sbFrom(env), text, 'morning'); }
+  if (r.ok && duFits) await draftUnsentMark(env, du.picks, now.getTime());
   const { ctr, board, remind } = r.ok ? await dailySteps(env, now) : { ctr: null, board: null, remind: null };
   // sent: the kept lines are done; one added while this ran (after wk.at) stays for the next update
   if (r.ok && wk.raw.length) {
