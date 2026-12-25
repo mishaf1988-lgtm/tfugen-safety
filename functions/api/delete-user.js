@@ -1,7 +1,7 @@
 // Cloudflare Pages Function — admin-only delete user
 // Mirrors /api/delete-user.js (Vercel Edge Function).
 
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, mfaMissing } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, mfaMissing, sbHdr, sbKey } from '../_shared.js';
 
 let SUPABASE_URL = SB_LIVE; // set from env in onRequest (sbFrom)
 const ADMIN_EMAIL = SITE.adminEmail;
@@ -17,7 +17,7 @@ export async function onRequest({ request, env }) {
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
   if (!isAllowedCaller(request, allowed)) return jsonResp({ error: 'origin not allowed' }, 403, cors);
 
-  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceKey = sbKey(env);
   if (!serviceKey) return jsonResp({ error: 'server misconfigured: missing SUPABASE_SERVICE_ROLE_KEY' }, 500, cors);
 
   const auth = request.headers.get('authorization') || '';
@@ -48,7 +48,7 @@ export async function onRequest({ request, env }) {
     const all = [];
     for (let page = 1; page <= 10; page++) {
       const r = await fetch(SUPABASE_URL + '/auth/v1/admin/users?page=' + page + '&per_page=1000', {
-        headers: { apikey: serviceKey, Authorization: 'Bearer ' + serviceKey }, signal: tmo(SB_MS)
+        headers: sbHdr(serviceKey), signal: tmo(SB_MS)
       });
       if (!r.ok) break;
       const j = await r.json();
@@ -60,7 +60,7 @@ export async function onRequest({ request, env }) {
     if (targetUser) {
       const delResp = await fetch(SUPABASE_URL + '/auth/v1/admin/users/' + targetUser.id, {
         method: 'DELETE',
-        headers: { apikey: serviceKey, Authorization: 'Bearer ' + serviceKey }, signal: tmo(SB_MS)
+        headers: sbHdr(serviceKey), signal: tmo(SB_MS)
       });
       authStatus = (delResp.ok || delResp.status === 204) ? 'deleted' : ('failed: HTTP ' + delResp.status);
     } else {
@@ -75,8 +75,7 @@ export async function onRequest({ request, env }) {
     const delRowResp = await fetch(SUPABASE_URL + '/rest/v1/app_users?id=eq.' + encodeURIComponent(username), {
       method: 'DELETE',
       headers: {
-        apikey: serviceKey,
-        Authorization: 'Bearer ' + serviceKey,
+        ...sbHdr(serviceKey),
         Prefer: 'return=representation'
       }, signal: tmo(SB_MS)
     });

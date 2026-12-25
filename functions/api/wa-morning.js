@@ -23,7 +23,7 @@ import { meetPrepare } from '../_meet.js';
 import { MSG_PREF_KEY, prefsOf, prefAllows } from '../_msgpref.js';
 import { OPEN_KEY, openLists } from '../_open.js';
 import { CLAUDE_LOG_Q, logDay, logBriefLine } from '../_claudelog.js';
-import { jsonResp, sbFrom, SB_TIMEOUT_MS, tmo, SITE, secretOk } from '../_shared.js';
+import { jsonResp, sbFrom, SB_TIMEOUT_MS, tmo, SITE, secretOk, sbKey, sbHdr } from '../_shared.js';
 import { ownerWa, sendToOwner, ownerWindowOpen, noteLastOut, stripInternalIds, WEEKEND_KEY, WEEKEND_LAST_KEY, weekendList, PROMISE_KEY, promiseDue, promiseRemindText, promiseToCheck, promiseRetryCand, promiseRunAlive, promiseRetrySet, eveningAdd, isoWeekAdd, promiseCheckDue, promiseCheckFireText, assistantFire, assistantFireNow } from '../_wa.js';
 import { odConfigured, accessToken, putFile, sendMailTo } from '../_onedrive.js';
 import { worksTick, ptwOverdue, ptwOverdueLine, PTW_OVERDUE_Q, daysHe } from './works.js';
@@ -410,9 +410,9 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
 }
 
 async function sb(env, path, init) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   const r = await fetch(sbFrom(env) + '/rest/v1/' + path, Object.assign({ signal: tmo(SB_TIMEOUT_MS) }, init || {},
-    { headers: Object.assign({ apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, (init && init.headers) || {}) }));
+    { headers: Object.assign({ ...sbHdr(k), 'Content-Type': 'application/json' }, (init && init.headers) || {}) }));
   if (!r.ok) throw new Error('sb ' + r.status);
   return r.status === 204 || r.status === 201 ? null : r.json().catch(() => null);
 }
@@ -430,8 +430,8 @@ async function stateSet(env, key, value) {
 // routine-db (already on stateCas) and this cron. A promise the assistant saved between this cron's read and its write
 // was lost. change(raw) gets the list as it is now and returns the new list, or null to write nothing.
 async function promiseCas(env, change) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
-  const r = await stateCas(sbFrom(env), { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, PROMISE_KEY, (cur) => {
+  const k = sbKey(env);
+  const r = await stateCas(sbFrom(env), { ...sbHdr(k), 'Content-Type': 'application/json' }, PROMISE_KEY, (cur) => {
     const next = change(cur === undefined ? null : cur);
     return next ? { value: JSON.stringify(next) } : { write: false };
   }, () => tmo(SB_TIMEOUT_MS));
@@ -596,7 +596,7 @@ export async function onRequest(context) {
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, {});
   const want = env.TRUSTEE_NOTIFY_SECRET;
   if (!want || !(await secretOk(request.headers.get('x-notify-secret'), want))) return jsonResp({ error: 'forbidden' }, 403, {});
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return jsonResp({ error: 'server misconfigured' }, 500, {});
+  if (!sbKey(env)) return jsonResp({ error: 'server misconfigured' }, 500, {});
   let body = {}; try { body = await request.json(); } catch (e) { body = {}; }
   return jsonResp(await run(env, new Date(), body), 200, {});
 }
@@ -1269,8 +1269,8 @@ export async function run(env, now, body) {
   // last mark failed) is free again after MORNING_TRY_MS, MORNING_TRIES times a day at most (morningTake).
   let mine = null;
   if (!body.force) {
-    const k = env.SUPABASE_SERVICE_ROLE_KEY; let why = null;
-    const w = await stateCas(sbFrom(env), { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, LAST_KEY, (cur) => {
+    const k = sbKey(env); let why = null;
+    const w = await stateCas(sbFrom(env), { ...sbHdr(k), 'Content-Type': 'application/json' }, LAST_KEY, (cur) => {
       const t = morningTake(cur === undefined ? null : cur, g.today, now.getTime());
       why = t.why || null; mine = t.value || null;
       return t.value ? { value: t.value } : { write: false };
@@ -1290,8 +1290,8 @@ export async function run(env, now, body) {
     await stateSet(env, LAST_KEY, g.today).catch(() => stateSet(env, LAST_KEY, g.today).catch(() => {}));
     await noteLastOut(env, sbFrom(env), text, 'morning');
   } else if (mine) {
-    const k = env.SUPABASE_SERVICE_ROLE_KEY;
-    await stateCas(sbFrom(env), { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, LAST_KEY,
+    const k = sbKey(env);
+    await stateCas(sbFrom(env), { ...sbHdr(k), 'Content-Type': 'application/json' }, LAST_KEY,
       (cur) => (cur === mine ? { value: g.today + ' failed' } : { write: false }), () => tmo(SB_TIMEOUT_MS)).catch(() => null);
   }
   if (r.ok && duFits) await draftUnsentMark(env, du.picks, now.getTime());
@@ -1300,8 +1300,8 @@ export async function run(env, now, body) {
   if (r.ok && wk.raw.length) {
     await stateSet(env, WEEKEND_LAST_KEY, JSON.stringify({ at: now.toISOString(), list: wk.raw })).catch(() => {});
     // compare-and-swap: a line held while this ran (after wk.at) stays for the next update
-    const k = env.SUPABASE_SERVICE_ROLE_KEY;
-    await stateCas(sbFrom(env), { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, WEEKEND_KEY, (cur) => {
+    const k = sbKey(env);
+    await stateCas(sbFrom(env), { ...sbHdr(k), 'Content-Type': 'application/json' }, WEEKEND_KEY, (cur) => {
       let left = []; try { left = (JSON.parse(cur || '[]') || []).filter((x) => x && String(x.at) > wk.at); } catch (e) { left = []; }
       return { value: JSON.stringify(left) };
     }, () => tmo(SB_TIMEOUT_MS)).catch(() => {});

@@ -19,7 +19,7 @@
 // test: true sends each report to the connected account only.
 // key (send / statusSend): one per press in the app, the same on its retries;
 // a department already mailed under it is not mailed again (BACKLOG 14.8).
-import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, SB_TIMEOUT_MS as SB_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, SITE, SB_LIVE } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, SB_TIMEOUT_MS as SB_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, SITE, SB_LIVE, sbKey, sbHdr } from '../_shared.js';
 import { odConfigured, accessToken, tokenRow, hasMail, sendMailTo, stateSet, stateGet } from '../_onedrive.js';
 import { readSheetRows, sheetsDigest, picInfo } from '../_xlsxpatch.js';
 import { FILES, REPORT_DEPTS, buildRegister, readAll, TASKS_Q, photoOf, signPhotos, fetchThumb, ilYear, folderFor } from './hazard-file.js';
@@ -28,8 +28,8 @@ import { stateCas } from '../_cas.js';
 // 20/11/2026 (data-overwrite protection, DECISIONS 11/11/2026): a list or a map that is read and written back goes through
 // stateCas, so two requests at the same moment do not lose each other's entry. change(raw) returns the new text.
 const casState = async (env, key, change) => {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
-  const r = await stateCas(env.SUPABASE_URL || SB_LIVE, { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, key, (v) => ({ value: change(v === undefined ? null : v) }), () => AbortSignal.timeout(10000));
+  const k = sbKey(env);
+  const r = await stateCas(env.SUPABASE_URL || SB_LIVE, { ...sbHdr(k), 'Content-Type': 'application/json' }, key, (v) => ({ value: change(v === undefined ? null : v) }), () => AbortSignal.timeout(10000));
   if (!r || !r.written) throw new Error('state write ' + ((r && r.status) || 'conflict'));
 };
 
@@ -335,8 +335,8 @@ export async function onRequest(context) {
       const text = String(body.action || '').replace(/[\u2013\u2014\u05be]/g, '-').replace(/\s+/g, ' ').trim().substring(0, 300);
       if (!m || text.length < 4) return jsonResp({ ok: false, error: 'bad request' }, 400, cors);
       const table = m[1] === 'h' ? 'tour_hazards' : 'trustee_reports';
-      const key = env.SUPABASE_SERVICE_ROLE_KEY, base = env.SUPABASE_URL || SB_LIVE;
-      const up = await fetch(base + '/rest/v1/' + table + '?id=eq.' + encodeURIComponent(m[2]) + '&or=(action.is.null,action.eq.)', { method: 'PATCH', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ action: text }), signal: tmo(SB_MS) });
+      const key = sbKey(env), base = env.SUPABASE_URL || SB_LIVE;
+      const up = await fetch(base + '/rest/v1/' + table + '?id=eq.' + encodeURIComponent(m[2]) + '&or=(action.is.null,action.eq.)', { method: 'PATCH', headers: { ...sbHdr(key), 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ action: text }), signal: tmo(SB_MS) });
       const got = up.ok ? await up.json().catch(() => []) : [];
       return jsonResp({ ok: up.ok && got.length === 1, saved: got.length === 1, action: text }, 200, cors);
     }
@@ -349,8 +349,8 @@ export async function onRequest(context) {
       const resp = String(body.resp || '');
       if (!m || RESP_CHOICES.indexOf(resp) < 0) return jsonResp({ ok: false, error: 'bad request' }, 400, cors);
       const table = m[1] === 'h' ? 'tour_hazards' : 'trustee_reports';
-      const key = env.SUPABASE_SERVICE_ROLE_KEY, base = env.SUPABASE_URL || SB_LIVE;
-      const up = await fetch(base + '/rest/v1/' + table + '?id=eq.' + encodeURIComponent(m[2]), { method: 'PATCH', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(m[1] === 'h' ? { resp, resp2: null } : { resp }), signal: tmo(SB_MS) });
+      const key = sbKey(env), base = env.SUPABASE_URL || SB_LIVE;
+      const up = await fetch(base + '/rest/v1/' + table + '?id=eq.' + encodeURIComponent(m[2]), { method: 'PATCH', headers: { ...sbHdr(key), 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(m[1] === 'h' ? { resp, resp2: null } : { resp }), signal: tmo(SB_MS) });
       const got = up.ok ? await up.json().catch(() => []) : [];
       return jsonResp({ ok: up.ok && got.length === 1, saved: got.length === 1, resp }, 200, cors);
     }

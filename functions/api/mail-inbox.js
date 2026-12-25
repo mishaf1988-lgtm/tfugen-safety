@@ -18,7 +18,7 @@
 // so the finding is marked closed here, with the service key.
 // The Excel log follows on its own: the insert fires trustee_reports_log.
 // Nothing is ever deleted. Each message is handled once (ids in server_state).
-import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, sbFrom, FILE_TIMEOUT_MS as FILE_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, secretOk } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, sbFrom, FILE_TIMEOUT_MS as FILE_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, secretOk, sbKey, sbHdr } from '../_shared.js';
 import { odConfigured, accessToken, tokenRow, hasMailRead, stateGet, stateSet, sendMail } from '../_onedrive.js';
 import { imageInfo } from '../_xlsx.js';
 import { sendFailLine } from '../_sendfail.js';
@@ -63,8 +63,8 @@ export function classify(msg) {
 }
 
 function sbH(env, extra) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
-  return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) };
+  const k = sbKey(env);
+  return { ...sbHdr(k), ...(extra || {}) };
 }
 // The closure row's id comes from the mail itself (16/10/2026, BACKLOG 14.9): when the insert
 // went through but its answer was lost, the message is retried next run, and a random id would
@@ -194,7 +194,7 @@ export async function onRequest(context) {
   const cors = corsHeaders(request.headers.get('Origin') || '', allowed, 'POST,OPTIONS');
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return jsonResp({ error: 'server misconfigured' }, 500, cors);
+  if (!sbKey(env)) return jsonResp({ error: 'server misconfigured' }, 500, cors);
   if (/^Bearer\s+\S/i.test(request.headers.get('authorization') || '')) {
     const who = await requireRole(request, env, ['admin', 'manager']);
     if (!who.ok) return jsonResp({ error: who.error }, who.status, cors);

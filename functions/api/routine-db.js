@@ -292,7 +292,7 @@ import { cardsFor, CARDS } from '../_cards.js';
 import { transcribe } from '../_stt.js';
 import { voiceText, VOICE_RETRY_MS } from '../_voice.js';
 import { chatExport, CHAT_MAX_BYTES } from '../_chatexport.js';
-import { jsonResp, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS, tmo, SITE, SB_LIVE, sbHdr } from '../_shared.js';
+import { jsonResp, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS, tmo, SITE, SB_LIVE, sbHdr, sbKey } from '../_shared.js';
 import { extractApp, rewriteApp, buildOf, appSrc, PARTS } from '../_appjs.js';
 import { accessToken, putFile, sendMailTo, runLeased } from '../_onedrive.js';
 import { runDeck } from './hazard-deck.js';
@@ -1168,7 +1168,7 @@ async function odVidInto(res, into) {
 }
 // Best effort, after a finished upload: the waiting pieces are emptied (written over, nothing is deleted).
 async function odVidEmpty(url, k, upTo) {
-  for (let o = 0; o < upTo; o += OD_VID_CHUNK) await fetch(url + '/storage/v1/object/incidents-photos/' + odVidPiece(o), { method: 'POST', body: new Uint8Array(0), headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'video/mp4', 'x-upsert': 'true' }, signal: tmo(SB_MS) }).catch(() => null);
+  for (let o = 0; o < upTo; o += OD_VID_CHUNK) await fetch(url + '/storage/v1/object/incidents-photos/' + odVidPiece(o), { method: 'POST', body: new Uint8Array(0), headers: { ...sbHdr(k), 'Content-Type': 'video/mp4', 'x-upsert': 'true' }, signal: tmo(SB_MS) }).catch(() => null);
 }
 // Pure: the length in seconds of an mp4 from its movie header (mvhd), or null. Security review 30/11/2026: talk_video_wide
 // adds a copy to a training that may already be signed and can never be replaced, so the copy must be the same video:
@@ -1198,7 +1198,7 @@ async function putTalkWide(url, k, token, file, obj, mustSec) {
   if (String.fromCharCode(buf[4], buf[5], buf[6], buf[7]) !== 'ftyp') return { error: 'not an mp4 file' };
   if (mustSec !== undefined) { const sec = mp4Duration(buf); if (!(sec !== null && Math.abs(sec - mustSec) <= TALK_DUR_TOL)) return { error: 'not the same video as the training (length ' + (sec === null ? '?' : sec.toFixed(1)) + 's, the training ' + mustSec.toFixed(1) + 's)' }; }
   const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: buf, signal: tmo(60000),
-    headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'video/mp4', 'cache-control': 'max-age=31536000' } });
+    headers: { ...sbHdr(k), 'Content-Type': 'video/mp4', 'cache-control': 'max-age=31536000' } });
   // no upsert (security review 30/11/2026): a wide or HD copy is only added, never swapped under a training workers already signed
   if (!up.ok) return { error: up.status === 400 || up.status === 409 ? 'a copy is already there (it is never replaced)' : 'video upload ' + up.status };
   return { ok: true, bytes: buf.length };
@@ -5500,9 +5500,9 @@ export async function onRequest(context) {
       // security review 02/11/2026: a forward the server could not check (403) is not "done" yet; flow 11 checks the subject
       if (row && (out.subject_checked === 'flow 11' || out.subject_checked === 'flow 12')) row[4] = '\u05e0\u05e9\u05dc\u05d7 \u05dc\u05d6\u05e8\u05d9\u05de\u05d4, \u05d4\u05e0\u05d5\u05e9\u05d0 \u05e0\u05d1\u05d3\u05e7 \u05e9\u05dd';
       const env = context.env;
-      if (row && env.SUPABASE_SERVICE_ROLE_KEY) {
-        const url = env.SUPABASE_URL || SB_DEFAULT, k = env.SUPABASE_SERVICE_ROLE_KEY;
-        const h = { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' };
+      if (row && sbKey(env)) {
+        const url = env.SUPABASE_URL || SB_DEFAULT, k = sbKey(env);
+        const h = { ...sbHdr(k), 'Content-Type': 'application/json' };
         const now = new Date().toISOString();
         await stateCas(url, h, CLAUDE_LOG_Q, (raw) => ({ value: queueAdd(raw, row, now) }), () => tmo(SB_MS));
       }
@@ -5518,7 +5518,7 @@ async function routineDbHandle(context) {
   let peek = null;
   try { peek = await request.clone().json(); } catch (e) { peek = null; }
   if (peek && peek.op === 'live') return jsonResp(await liveInfo(request, env), 200, {});
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return jsonResp({ ok: false, error: 'server not configured' }, 200, {});
+  if (!sbKey(env)) return jsonResp({ ok: false, error: 'server not configured' }, 200, {});
   let body = {};
   try { body = await request.json(); } catch (e) { return jsonResp({ ok: false, error: 'bad json' }, 400, {}); }
   delete body.askInternal; // set only by the *_ask ops below, never by a caller (27/10/2026 retro)
@@ -5530,8 +5530,8 @@ async function routineDbHandle(context) {
   // data, not as the assistant's claim, so the wording gates below (claimGate, quote validity, asks to delete...) skip it.
   // Never set from the body: a local, so a caller cannot turn it on.
   let serverText = false;
-  const url = env.SUPABASE_URL || SB_DEFAULT, k = env.SUPABASE_SERVICE_ROLE_KEY;
-  const h = { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' };
+  const url = env.SUPABASE_URL || SB_DEFAULT, k = sbKey(env);
+  const h = { ...sbHdr(k), 'Content-Type': 'application/json' };
   const stateRead = async (keys) => {
     const r = await fetch(url + '/rest/v1/server_state?select=key,value,updated_at&key=in.(' + keys.map(encodeURIComponent).join(',') + ')', { headers: h, signal: tmo(SB_MS) });
     if (!r.ok) throw new Error('read ' + r.status);
@@ -7658,7 +7658,7 @@ async function routineDbHandle(context) {
       if (String.fromCharCode(buf[4], buf[5], buf[6], buf[7]) !== 'ftyp') return jsonResp({ ok: false, error: 'not an mp4 file' }, 200, {});
       const obj = 'talkvid-' + Date.now() + '-annual.mp4';
       const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: buf, signal: tmo(60000),
-        headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'video/mp4', 'cache-control': 'max-age=31536000' } });
+        headers: { ...sbHdr(k), 'Content-Type': 'video/mp4', 'cache-control': 'max-age=31536000' } });
       if (!up.ok) return jsonResp({ ok: false, error: 'video upload ' + up.status, detail: (await up.text()).slice(0, 200) }, 200, {});
       // the wide copy for a computer, when the folder has one (30/11/2026); a draft without it is as before
       const wideR = await putTalkWide(url, k, at.token, talkWideName(c.video), obj.replace(/\.mp4$/, '-wide.mp4')).catch((e) => ({ error: String(e).slice(0, 80) }));
@@ -7690,7 +7690,7 @@ async function routineDbHandle(context) {
       if (!obj) return jsonResp({ ok: false, error: 'the training has no video file of its own in Storage' }, 200, {});
       const at = await accessToken(env);
       // security review 30/11/2026: the copy must be the same video as the training's own file (its length)
-      const base = await fetch(url + '/storage/v1/object/incidents-photos/' + rows[0].video_url.split('/').pop(), { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(60000) });
+      const base = await fetch(url + '/storage/v1/object/incidents-photos/' + rows[0].video_url.split('/').pop(), { headers: sbHdr(k), signal: tmo(60000) });
       if (!base.ok || Number(base.headers.get('content-length') || 0) > TALK_VID_MAX) return jsonResp({ ok: false, error: 'the training video read ' + base.status }, 200, {});
       const baseSec = mp4Duration(new Uint8Array(await base.arrayBuffer()));
       if (baseSec === null) return jsonResp({ ok: false, error: 'the training video length could not be read' }, 200, {});
@@ -7790,12 +7790,12 @@ async function routineDbHandle(context) {
       };
       // his saved signature (the private bucket, as sign_now), copied under the training's own name: a later new signature
       // image never changes what this training shows
-      const sg = await fetch(url + '/storage/v1/object/' + SIGN_BUCKET + '/' + SIGN_OBJ, { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_MS) }).catch(() => null);
+      const sg = await fetch(url + '/storage/v1/object/' + SIGN_BUCKET + '/' + SIGN_OBJ, { headers: sbHdr(k), signal: tmo(SB_MS) }).catch(() => null);
       if (!sg || !sg.ok) return giveBack('no signature image (' + (sg ? sg.status : 'fetch') + '); nothing was published');
       const sig = new Uint8Array(await sg.arrayBuffer().catch(() => new ArrayBuffer(0)));
       if (!sig.length || sig.length > TALK_PUB_SIG_MAX || sig[0] !== 0x89 || sig[1] !== 0x50 || sig[2] !== 0x4E || sig[3] !== 0x47) return giveBack('the signature image is not a PNG; nothing was published');
       const obj = 'sig-' + row.id + '-trainer-' + Array.from(crypto.getRandomValues(new Uint8Array(6))).map((x) => x.toString(16).padStart(2, '0')).join('') + '.png';
-      const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: sig, signal: tmo(SB_MS), headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'image/png', 'x-upsert': 'false' } }).catch(() => null);
+      const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: sig, signal: tmo(SB_MS), headers: { ...sbHdr(k), 'Content-Type': 'image/png', 'x-upsert': 'false' } }).catch(() => null);
       if (!up || !up.ok) return giveBack('signature upload ' + (up ? up.status : 'fetch') + '; nothing was published');
       const sigUrl = url + '/storage/v1/object/public/incidents-photos/' + obj;
       // still a draft with no trainer signature at the moment of the write, else nothing is written
@@ -8320,7 +8320,7 @@ async function routineDbHandle(context) {
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       const G = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
       const path = (OD_ROOT + TALK_VID_DIR + '/' + c.name).split('/').filter(Boolean).map(encodeURIComponent).join('/');
-      const sbk = { apikey: k, Authorization: 'Bearer ' + k };
+      const sbk = sbHdr(k);
       const rows = await stateRead([OD_VID_KEY]).catch(() => []);
       const raw = Array.isArray(rows) && rows[0] ? rows[0].value : null;
       let s;

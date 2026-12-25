@@ -38,7 +38,7 @@
 // force:true; admin/manager session). One file per request (CPU budget): the
 // xlsm, then the request calls itself for the xlsx.
 
-import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, SB_LIVE, SITE, secretOk } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, SB_LIVE, SITE, secretOk, sbHdr, sbKey, sbKeyH } from '../_shared.js';
 import { odConfigured, accessToken, stateGet, stateSet, tokenRow, runLeased } from '../_onedrive.js';
 import { patchSheetRows, sheetsDigest, readSheetRows, picInfo, PIC_ROW_PT } from '../_xlsxpatch.js';
 import { runWatch, WATCH_KEY } from '../_watchdog.js';
@@ -47,8 +47,8 @@ import { stateCas } from '../_cas.js';
 // 20/11/2026 (data-overwrite protection, DECISIONS 11/11/2026): a list or a map that is read and written back goes through
 // stateCas, so two requests at the same moment do not lose each other's entry. change(raw) returns the new text.
 const casState = async (env, key, change) => {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
-  const r = await stateCas(env.SUPABASE_URL || SB_LIVE, { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, key, (v) => ({ value: change(v === undefined ? null : v) }), () => AbortSignal.timeout(10000));
+  const k = sbKey(env);
+  const r = await stateCas(env.SUPABASE_URL || SB_LIVE, { ...sbHdr(k), 'Content-Type': 'application/json' }, key, (v) => ({ value: change(v === undefined ? null : v) }), () => AbortSignal.timeout(10000));
   if (!r || !r.written) throw new Error('state write ' + ((r && r.status) || 'conflict'));
 };
 
@@ -290,12 +290,12 @@ const AFTER_PICS = 3;
 // the same again when it goes once more; 1 more per round for the mark check.
 const LEASE_COST = 7;
 export async function readAll(env, path, budget) {
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = sbKey(env);
   const base = (env.SUPABASE_URL || SB_LIVE) + '/rest/v1/';
   const out = [];
   for (let page = 0; page < READ_MAX_PAGES; page++) {
     if (budget) budget.spend(1);
-    const r = await fetch(base + pagedPath(path, page * READ_PAGE), { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+    const r = await fetch(base + pagedPath(path, page * READ_PAGE), { headers: sbHdr(key), signal: tmo(SB_MS) });
     if (!r.ok) throw new Error('read ' + path.split('?')[0] + ' failed (' + r.status + ')');
     const j = await r.json();
     if (!Array.isArray(j)) return out;
@@ -571,14 +571,14 @@ export function photoOf(id, hazards, reports) {
   return rec.photo_url;
 }
 const sbBase = (env) => env.SUPABASE_URL || SB_LIVE;
-const sbHdr = (env) => ({ apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY });
+const hzHdr = (env) => (sbKeyH(env));
 // url -> a link that opens the photo for a year (one call per bucket).
 export async function signPhotos(env, urls) {
   const base = sbBase(env), out = {}, buckets = {};
   (urls || []).forEach((u) => { const sp = storagePath(u, base); if (sp) (buckets[sp.bucket] = buckets[sp.bucket] || []).push({ u, path: sp.path }); });
   for (const b of Object.keys(buckets)) {
     try {
-      const r = await fetch(base + '/storage/v1/object/sign/' + encodeURIComponent(b), { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, sbHdr(env)), body: JSON.stringify({ expiresIn: SIGN_SECONDS, paths: buckets[b].map((x) => x.path) }), signal: tmo(SB_MS) });
+      const r = await fetch(base + '/storage/v1/object/sign/' + encodeURIComponent(b), { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, hzHdr(env)), body: JSON.stringify({ expiresIn: SIGN_SECONDS, paths: buckets[b].map((x) => x.path) }), signal: tmo(SB_MS) });
       const j = r.ok ? await r.json() : [];
       (Array.isArray(j) ? j : []).forEach((e) => {
         if (!e || !e.signedURL || e.error) return;
@@ -595,7 +595,7 @@ export async function fetchThumb(env, url, width) {
   const obj = encodeURIComponent(sp.bucket) + '/' + sp.path.split('/').map(encodeURIComponent).join('/');
   try {
     // format=origin: otherwise WebP, which Excel does not show (trustee-log.js, 27/09).
-    const r = await fetch(base + '/storage/v1/render/image/authenticated/' + obj + '?width=' + (width || THUMB_W) + '&quality=60&resize=contain&format=origin', { headers: sbHdr(env), signal: tmo(FILE_MS) });
+    const r = await fetch(base + '/storage/v1/render/image/authenticated/' + obj + '?width=' + (width || THUMB_W) + '&quality=60&resize=contain&format=origin', { headers: hzHdr(env), signal: tmo(FILE_MS) });
     if (!r.ok) return null;
     const b = new Uint8Array(await r.arrayBuffer());
     return picInfo(b) ? b : null;
@@ -677,8 +677,8 @@ export function mergeDropped(prevItems, items, reg, hazards, reports, nowIso, op
 // memory. More than MAX_PULL writes: the rest waits for the next run, and the
 // file is not rewritten until then (it would drop them).
 export async function applyEdits(env, ed, hazards, reports, max) {
-  const key = env.SUPABASE_SERVICE_ROLE_KEY, base = (env.SUPABASE_URL || SB_LIVE) + '/rest/v1/';
-  const h = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
+  const key = sbKey(env), base = (env.SUPABASE_URL || SB_LIVE) + '/rest/v1/';
+  const h = { ...sbHdr(key), 'Content-Type': 'application/json', Prefer: 'return=minimal' };
   let budget = max == null ? MAX_PULL : Math.min(MAX_PULL, max), done = { created: 0, hazards: 0, reports: 0, written: [], calls: 0 };
   if (ed.fresh.length && budget <= 0) { done.pending = true; return done; }
   if (ed.fresh.length) {
@@ -941,7 +941,7 @@ export async function onRequest(context) {
   const cors = corsHeaders(request.headers.get('Origin') || '', allowed, 'POST,OPTIONS');
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return jsonResp({ error: 'server misconfigured' }, 500, cors);
+  if (!sbKey(env)) return jsonResp({ error: 'server misconfigured' }, 500, cors);
   let body = {}; try { body = await request.json(); } catch (e) {}
   let force = false;
   const B = subBudget();

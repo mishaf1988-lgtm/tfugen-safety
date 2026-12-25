@@ -20,7 +20,7 @@
 // (signature in public.server_state). A failed upload leaves the signature
 // alone, so the next call tries again, and records the error for the tile.
 
-import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, secretOk } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, secretOk, sbHdr, sbKey } from '../_shared.js';
 import { buildXlsx, XLSX_TYPE, imageInfo } from '../_xlsx.js';
 import { odConfigured, accessToken, putFile, itemUrl, stateGet, stateSet, tokenRow, hasMail, hasMailRead, runLeased } from '../_onedrive.js';
 import { readAll } from './hazard-file.js';
@@ -139,9 +139,9 @@ export function storagePath(url, base) {
 export async function attachPhotos(env, aoa, reports, now, od) {
   now = now || Date.now();
   // od: {token, copied: {reportId: webUrl}} to copy photos to OneDrive; absent = links only.
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = sbKey(env);
   const base = env.SUPABASE_URL || SB_LIVE;
-  const hdr = { apikey: key, Authorization: 'Bearer ' + key };
+  const hdr = sbHdr(key);
   const byId = {};
   (reports || []).forEach((r) => { if (r && r.id) byId[r.id] = r; });
   const rows = [];
@@ -326,7 +326,7 @@ export async function onRequest(context) {
   const cors = corsHeaders(origin, allowed, 'POST,OPTIONS');
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return jsonResp({ error: 'server misconfigured' }, 500, cors);
+  if (!sbKey(env)) return jsonResp({ error: 'server misconfigured' }, 500, cors);
 
   let body = {}; try { body = await request.json(); } catch (e) {}
   const hasBearer = /^Bearer\s+\S/i.test(request.headers.get('authorization') || '');

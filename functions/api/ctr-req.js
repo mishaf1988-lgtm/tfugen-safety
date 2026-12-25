@@ -18,7 +18,7 @@
 // server_state ctr_reqs and not turned off, so ctr_req_off closes a leaked link at once. The page shows only the
 // requester's own contractors. Posts are counted per address (guess_hit, REQ_POSTS_HOUR) and per requester per day
 // (REQ_DAY_ADDS). A company already registered for the same event is shown, not made twice.
-import { sbFrom, SITE, SB_LIVE, ipBucket } from '../_shared.js';
+import { sbFrom, SITE, SB_LIVE, ipBucket, sbKey, sbHdr } from '../_shared.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
 import { stateCas } from '../_cas.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
@@ -41,7 +41,7 @@ const MAX_BODY = 16 * 1024;
 const TZ_END = (ymd) => Date.parse(addDays(ymd, 1) + 'T00:00:00+02:00');   // the end of that day, Israel winter time
 
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-function sbH(env, extra) { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; }
+function sbH(env, extra) { const k = sbKey(env); return { ...sbHdr(k), ...(extra || {}) }; }
 const newNonce = () => Array.from(crypto.getRandomValues(new Uint8Array(12))).map((b) => b.toString(16).padStart(2, '0')).join('');
 const isDay = (s) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return false; const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; };
 export const normMobile = (s) => String(s || '').replace(/[\s.()-]/g, '');
@@ -1075,7 +1075,7 @@ export async function onRequest(context) {
   const { request, env } = context;
   const nowMs = Date.now();
   try {
-    if (!env.SUPABASE_SERVICE_ROLE_KEY) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
+    if (!sbKey(env)) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
     if (request.method === 'GET') {
       const sp = new URL(request.url).searchParams;
       if (sp.get('w')) return await ctrWaOpen(env, sp.get('w'), nowMs);
@@ -1096,7 +1096,7 @@ export async function onRequest(context) {
 const okSide = (e) => Object.assign({}, e, { __ok: { wa_id: e.wa_id, wa_deliv: e.wa_deliv, wa_fail: e.wa_fail }, wa_id: e.ok_wa_id, wa_deliv: e.ok_wa_deliv || null, wa_fail: e.ok_wa_fail || null });
 const okBack = (e) => { const o = e.__ok, r = Object.assign({}, e, { ok_wa_deliv: e.wa_deliv || null, ok_wa_fail: e.wa_fail || null, wa_id: o.wa_id, wa_deliv: o.wa_deliv, wa_fail: o.wa_fail }); delete r.__ok; return r; };
 export async function ctrWaStatus(env, body, nowMs) {
-  const k = env && env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = env && sbKey(env);
   if (!k) return null;
   const got = [];
   ((body && body.entry) || []).forEach((e) => ((e && e.changes) || []).forEach((c) => {
@@ -1111,7 +1111,7 @@ export async function ctrWaStatus(env, body, nowMs) {
     });
   }));
   if (!got.length) return null;
-  const url = env.SUPABASE_URL || SB_LIVE, h = { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' };
+  const url = env.SUPABASE_URL || SB_LIVE, h = { ...sbHdr(k), 'Content-Type': 'application/json' };
   let marked = 0;
   const r = await stateCas(url, h, CTR_STATE, (cur) => {
     marked = 0;

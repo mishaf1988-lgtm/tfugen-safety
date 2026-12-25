@@ -29,7 +29,7 @@
 //   VITRE_API_KEY_SECRET  "מפתח סודי"        -> header X-api-key-secret
 // Never in code, never in the browser. Same posture as META_ACCESS_TOKEN / RESEND_KEY.
 
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireUser, CF_PROD, CF_PREVIEW_RE, SB_TIMEOUT_MS as SB_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, SITE, SB_LIVE, secretOk } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireUser, CF_PROD, CF_PREVIEW_RE, SB_TIMEOUT_MS as SB_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, SITE, SB_LIVE, secretOk, sbHdr, sbKey } from '../_shared.js';
 import { stateGet, stateSet, stateLock, stateUnlock } from '../_onedrive.js';
 
 const VITRE_BASE = 'https://publicapi.hbinov.com';
@@ -64,12 +64,12 @@ async function staffRole(env, user) {
   if (at.length !== 2 || at[1] !== SITE.loginDomain) return null;
   const id = at[0];
   if (!/^[a-z0-9._-]{1,60}$/.test(id)) return null;
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = sbKey(env);
   const SUPABASE_URL = env.SUPABASE_URL || SB_LIVE;
   if (!key) return null;
   try {
     const r = await fetch(SUPABASE_URL + '/rest/v1/app_users?id=eq.' + encodeURIComponent(id) + '&select=role,active',
-      { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+      { headers: sbHdr(key), signal: tmo(SB_MS) });
     if (!r.ok) return null;
     const rows = await r.json();
     const u = Array.isArray(rows) ? rows[0] : null;
@@ -218,11 +218,11 @@ function ownStorageObject(env, link) {
   return PHOTO_NAME.test(path) ? { bucket: m[1], path } : null;
 }
 async function fetchOwnPhoto(env, obj) {
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = sbKey(env);
   if (!key) return { ok: false, error: 'missing SUPABASE_SERVICE_ROLE_KEY' };
   const SUPABASE_URL = env.SUPABASE_URL || SB_LIVE;
   try {
-    const r = await fetch(SUPABASE_URL + '/storage/v1/object/' + obj.bucket + '/' + obj.path, { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(FILE_MS) });
+    const r = await fetch(SUPABASE_URL + '/storage/v1/object/' + obj.bucket + '/' + obj.path, { headers: sbHdr(key), signal: tmo(FILE_MS) });
     if (!r.ok) return { ok: false, error: 'storage ' + r.status };
     const ct = (r.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
     if (!/^image\//.test(ct)) return { ok: false, error: 'not an image (' + ct + ')' };
@@ -428,7 +428,7 @@ function trRow(t, v) {
 // The result goes to server_state for the home-screen line, error included,
 // so a quiet failure is visible the next morning.
 async function runSync(env) {
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = sbKey(env);
   const SUPABASE_URL = env.SUPABASE_URL || SB_LIVE;
   const res = { at: new Date().toISOString(), ok: false, found: 0, added: 0, failed: 0, pending: 0, newest: null, pages: 0, error: null };
   // Refreshers Vitre could not show, id -> when last tried: they wait behind the ones never tried, so
@@ -454,7 +454,7 @@ async function runSync(env) {
     }
     res.found = all.length;
     all.forEach(t => { const c = String(t.createDate || '').slice(0, 10); if (c && (!res.newest || c > res.newest)) res.newest = c; });
-    const h = { apikey: key, Authorization: 'Bearer ' + key };
+    const h = sbHdr(key);
     const ex = await fetch(SUPABASE_URL + '/rest/v1/toolbox?select=ext_id&ext_id=not.is.null&limit=100000', { headers: h, signal: tmo(SB_MS) });
     if (!ex.ok) throw new Error('toolbox read ' + ex.status);
     const have = {};
@@ -913,7 +913,7 @@ export async function onRequest({ request, env }) {
     // short-lived SAS link, so a copy has to happen right after listing.
     const img = pickImage(list);
     if (img && img.url && url.searchParams.get('copy') === '1') {
-      const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+      const serviceKey = sbKey(env);
       const SUPABASE_URL = env.SUPABASE_URL || SB_LIVE;
       if (!serviceKey) out.photoError = 'missing SUPABASE_SERVICE_ROLE_KEY';
       else {
@@ -927,7 +927,7 @@ export async function onRequest({ request, env }) {
             const body = await src.arrayBuffer();
             const up = await fetch(SUPABASE_URL + '/storage/v1/object/incidents-photos/' + fname, {
               method: 'POST',
-              headers: { apikey: serviceKey, Authorization: 'Bearer ' + serviceKey, 'Content-Type': ct, 'x-upsert': 'true', 'cache-control': 'max-age=31536000' },
+              headers: { ...sbHdr(serviceKey), 'Content-Type': ct, 'x-upsert': 'true', 'cache-control': 'max-age=31536000' },
               body, signal: tmo(FILE_MS)
             });
             if (up.ok) out.photoUrl = SUPABASE_URL + '/storage/v1/object/public/incidents-photos/' + fname;

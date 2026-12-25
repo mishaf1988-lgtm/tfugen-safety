@@ -38,7 +38,7 @@
 // the photos take what is left, PHOTO_MAX per run at most, and the rest wait
 // for tomorrow (photos_left says how many).
 import { odConfigured, accessToken, stateGet, stateSet } from '../_onedrive.js';
-import { corsHeaders, defaultAllowedOrigins, jsonResp, requireRole, FILE_TIMEOUT_MS as FILE_MS, tmo, SITE, SB_LIVE, secretOk } from '../_shared.js';
+import { corsHeaders, defaultAllowedOrigins, jsonResp, requireRole, FILE_TIMEOUT_MS as FILE_MS, tmo, SITE, SB_LIVE, secretOk, sbHdr, sbKey } from '../_shared.js';
 
 export const STATE_KEY = 'backup_od';
 export const BASE = SITE.odRoot + '/_Backups';
@@ -147,8 +147,8 @@ function seg(path) { return String(path).split('/').filter(Boolean).map(encodeUR
 
 async function run(env) {
   const sbUrl = env.SUPABASE_URL || SB_DEFAULT;
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
-  const sbh = { apikey: key, Authorization: 'Bearer ' + key };
+  const key = sbKey(env);
+  const sbh = sbHdr(key);
   const limit = (parseInt(env.SUBREQ_LIMIT, 10) || SUB_DEFAULT) - RESERVE;
   let used = 0;
   const f = (url, init) => { if (used >= limit) throw new Error('subrequest budget exhausted'); used++; return fetch(url, init && init.signal ? init : { ...(init || {}), signal: tmo(FILE_MS) }); };

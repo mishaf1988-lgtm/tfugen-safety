@@ -19,7 +19,7 @@
 // Unset TRUSTEE_CODE means closed, not open. Nobody is using the trustee
 // screen yet, and a lock that defaults to open is not a lock.
 
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, ipBucket, sbFrom, SITE, SB_LIVE } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, ipBucket, sbFrom, SITE, SB_LIVE, sbKey, sbKeyH } from '../_shared.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { stateCas } from '../_cas.js';
 import { sendFailLine } from '../_sendfail.js';
@@ -37,7 +37,7 @@ export const GUESS_LIMIT = 10;
 let GUESS_SB = SB_LIVE; // set from env in onRequest (sbFrom)
 // 15/10/2026 (owner: "no hang"): every Supabase call here gives up after 10s.
 const SB_MS = 10000;
-const guessH = (env) => ({ apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' });
+const guessH = (env) => ({ ...sbKeyH(env), 'Content-Type': 'application/json' });
 export async function guessKey(scope, request) {
   const ip = ipBucket(request.headers.get('cf-connecting-ip') || request.headers.get('x-real-ip'));
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('guess|' + ip)));
@@ -88,7 +88,7 @@ async function lockMail(env, scope) {
 // waitUntil (optional, 15/10/2026): the lock record and the mail go on after the answer, so the
 // eleventh guess is not held up by Microsoft.
 export async function guessGate(env, scope, request, waitUntil) {
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return { key: null, locked: false };
+  if (!sbKey(env)) return { key: null, locked: false };
   const key = await guessKey(scope, request);
   const n = await guessHit(env, key);
   if (n === GUESS_LIMIT + 1) {
@@ -104,9 +104,9 @@ let SB = SB_LIVE; // set from env in onRequest (sbFrom)
 // back to TRUSTEE_CODE: a failed read used to look empty, so during a database
 // blink the current code was refused and an old, rotated-out one let in.
 export async function appCode(env) {
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return { ok: true, code: '' };
+  if (!sbKey(env)) return { ok: true, code: '' };
   try {
-    const r = await fetch(SB + '/rest/v1/server_state?key=eq.trustee_code&select=value', { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY }, signal: AbortSignal.timeout(SB_MS) });
+    const r = await fetch(SB + '/rest/v1/server_state?key=eq.trustee_code&select=value', { headers: sbKeyH(env), signal: AbortSignal.timeout(SB_MS) });
     if (!r.ok) return { ok: false };
     const rows = await r.json();
     if (!Array.isArray(rows)) return { ok: false };

@@ -21,7 +21,7 @@
 // From 25/12/2026 the book also has a sheet "by supplier" per year (ideas-lab 41 stage A, see supplierSheet below).
 // Requests per run, worst case: 18 of Cloudflare's 50 (tests/harness/xlsx-gaps-test.mjs counts them).
 
-import { jsonResp, GRAPH_TIMEOUT_MS as GRAPH_MS, tmo, secretOk } from '../_shared.js';
+import { jsonResp, GRAPH_TIMEOUT_MS as GRAPH_MS, tmo, secretOk, sbKey } from '../_shared.js';
 import { odConfigured, accessToken, stateGet, stateSet, putFile } from '../_onedrive.js';
 import { buildXlsxBook, XLSX_TYPE } from '../_xlsx.js';
 import { readAll } from './hazard-file.js';
@@ -298,7 +298,7 @@ export async function onRequest(context) {
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, {});
   const want = env.TRUSTEE_NOTIFY_SECRET;
   if (!want || !(await secretOk(request.headers.get('x-notify-secret'), want))) return jsonResp({ error: 'forbidden' }, 403, {});
-  if (!odConfigured(env) || !env.SUPABASE_SERVICE_ROLE_KEY) return jsonResp({ ok: false, error: 'server not configured' }, 200, {});
+  if (!odConfigured(env) || !sbKey(env)) return jsonResp({ ok: false, error: 'server not configured' }, 200, {});
   const now = new Date(), at = now.toISOString();
   const today = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   const save = (o) => stateSet(env, { [STATE_KEY]: JSON.stringify(Object.assign({ at, gaps: [] }, o)) }).catch(() => {});

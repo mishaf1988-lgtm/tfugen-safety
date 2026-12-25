@@ -2,7 +2,7 @@
 // functions/_meeting.js for the definitions. POST {ref?: 'YYYY-MM-DD'} (the
 // meeting date, default today in Israel). Admin/manager session, or the server
 // secret (x-notify-secret) so the numbers can be checked from the database.
-import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, secretOk } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, secretOk, sbKey } from '../_shared.js';
 import { buildRegister, readAll, TASKS_Q } from './hazard-file.js';
 import { meetingHazards, meetingAccidents, meetingTrustees } from '../_meeting.js';
 
@@ -17,7 +17,7 @@ export async function onRequest(context) {
     const who = await requireRole(request, env, ['admin', 'manager']);
     if (!who.ok) return jsonResp({ error: who.error }, who.status, cors);
   }
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return jsonResp({ error: 'server misconfigured' }, 500, cors);
+  if (!sbKey(env)) return jsonResp({ error: 'server misconfigured' }, 500, cors);
   let body = {}; try { body = await request.json(); } catch (e) {}
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   const ref = /^\d{4}-\d{2}-\d{2}$/.test(String(body.ref || '')) ? body.ref : today;

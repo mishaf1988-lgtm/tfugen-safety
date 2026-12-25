@@ -1,7 +1,7 @@
 // Cloudflare Pages Function — admin-only create user
 // Mirrors /api/create-user.js (Vercel Edge Function).
 
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, mfaMissing } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, mfaMissing, sbKey, sbHdr } from '../_shared.js';
 
 let SUPABASE_URL = SB_LIVE; // set from env in onRequest (sbFrom)
 const ADMIN_EMAIL = SITE.adminEmail;
@@ -32,7 +32,7 @@ export async function onRequest({ request, env }) {
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
   if (!isAllowedCaller(request, allowed)) return jsonResp({ error: 'origin not allowed' }, 403, cors);
 
-  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceKey = sbKey(env);
   if (!serviceKey) return jsonResp({ error: 'server misconfigured: missing SUPABASE_SERVICE_ROLE_KEY' }, 500, cors);
 
   const auth = request.headers.get('authorization') || '';
@@ -74,8 +74,7 @@ export async function onRequest({ request, env }) {
   const createAuthResp = await fetch(SUPABASE_URL + '/auth/v1/admin/users', {
     method: 'POST',
     headers: {
-      apikey: serviceKey,
-      Authorization: 'Bearer ' + serviceKey,
+      ...sbHdr(serviceKey),
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
@@ -105,8 +104,7 @@ export async function onRequest({ request, env }) {
   const upsertResp = await fetch(SUPABASE_URL + '/rest/v1/app_users', {
     method: 'POST',
     headers: {
-      apikey: serviceKey,
-      Authorization: 'Bearer ' + serviceKey,
+      ...sbHdr(serviceKey),
       'Content-Type': 'application/json',
       Prefer: 'resolution=merge-duplicates'
     },

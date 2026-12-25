@@ -1,7 +1,7 @@
 // Cloudflare Pages Function — admin-only rename user
 // Mirrors /api/rename-user.js (Vercel Edge Function).
 
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, mfaMissing } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, mfaMissing, sbHdr, sbKey } from '../_shared.js';
 
 let SUPABASE_URL = SB_LIVE; // set from env in onRequest (sbFrom)
 const ADMIN_EMAIL = SITE.adminEmail;
@@ -17,7 +17,7 @@ export async function onRequest({ request, env }) {
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
   if (!isAllowedCaller(request, allowed)) return jsonResp({ error: 'origin not allowed' }, 403, cors);
 
-  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceKey = sbKey(env);
   if (!serviceKey) return jsonResp({ error: 'server misconfigured: missing SUPABASE_SERVICE_ROLE_KEY' }, 500, cors);
 
   const auth = request.headers.get('authorization') || '';
@@ -55,7 +55,7 @@ export async function onRequest({ request, env }) {
     const all = [];
     for (let page = 1; page <= 10; page++) {
       const r = await fetch(SUPABASE_URL + '/auth/v1/admin/users?page=' + page + '&per_page=1000', {
-        headers: { apikey: serviceKey, Authorization: 'Bearer ' + serviceKey }, signal: tmo(SB_MS)
+        headers: sbHdr(serviceKey), signal: tmo(SB_MS)
       });
       if (!r.ok) throw new Error('lookup failed: HTTP ' + r.status);
       const j = await r.json();
@@ -81,8 +81,7 @@ export async function onRequest({ request, env }) {
   const updAuthResp = await fetch(SUPABASE_URL + '/auth/v1/admin/users/' + targetUser.id, {
     method: 'PUT',
     headers: {
-      apikey: serviceKey,
-      Authorization: 'Bearer ' + serviceKey,
+      ...sbHdr(serviceKey),
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({ email: newEmail, email_confirm: true }), signal: tmo(SB_MS)
@@ -95,8 +94,7 @@ export async function onRequest({ request, env }) {
   const patchResp = await fetch(SUPABASE_URL + '/rest/v1/app_users?id=eq.' + encodeURIComponent(oldUsername), {
     method: 'PATCH',
     headers: {
-      apikey: serviceKey,
-      Authorization: 'Bearer ' + serviceKey,
+      ...sbHdr(serviceKey),
       'Content-Type': 'application/json',
       Prefer: 'return=representation'
     },

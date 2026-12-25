@@ -186,7 +186,7 @@ console.log('\n7. stage 3 baseline: lines that still send the server key as a Be
 // The files of stage 3 are converted area by area in later PRs. New code uses sbKeyH(env); a new line of the old
 // shape raises the count and fails here. Only "not above BASE" fails: two parallel PRs that each lower the count must
 // both merge green (security review 25/12/2026), so a count below BASE prints a note asking to lower BASE, no failure.
-const BASE = { functions: 87, files: 28, workers: 5 };
+const BASE = { functions: 0, files: 0, workers: 5 };
 // A line counts when it sends X as a Bearer AND the same X goes as apikey within NEAR lines (the same headers object):
 // by what is sent, not by the variable's name. A call to another service with a variable named key is not counted;
 // a server key under any other name (svcKey) is.
@@ -236,6 +236,24 @@ for (const [src, want, label] of [
   ['headers: sbKeyH(env)', 0, 'the shared helper']]) {
   check('detector ' + (want ? 'counts' : 'skips') + ': ' + label, oldShape(src) === want, oldShape(src));
 }
+
+console.log('\n8. every key helper a module calls is also imported there (node --check does not catch this)');
+// 25/12/2026: a mechanical conversion left 13 modules calling sbHdr/sbKeyH without the import; a ReferenceError at
+// run time, partly swallowed by a catch (the guess lock stopped counting). Found by the security review.
+const HELPERS = ['sbKey', 'sbHdr', 'sbKeyH', 'sbUserH'];
+function missingImports(src) {
+  const imp = [...src.matchAll(/^import \{([^}]*)\} from '[^']*_shared\.js';/gm)].flatMap((m) => m[1].split(',').map((a) => a.trim().split(/\s+as\s+/).pop()));
+  const body = code(src.replace(/^import .*$/gm, '')).join('\n');
+  return HELPERS.filter((n) => new RegExp('(^|[^\\w$.]|\\.\\.\\.)' + n + '\\(', 'm').test(body) && !imp.includes(n) && !new RegExp('(const|let|function) ' + n + '\\b').test(body));
+}
+const noImport = files.filter((f) => f.rel !== 'functions/_shared.js').map((f) => [f.rel, missingImports(f.src)]).filter((x) => x[1].length);
+check('no module calls a helper it did not import', noImport.length === 0, noImport);
+check('the detector sees a spread call with no import', missingImports("const h = { ...sbHdr(k) };").join() === 'sbHdr');
+check('...a plain call with no import', missingImports("const k = sbKey(env);").join() === 'sbKey');
+check('...and one helper missing beside an imported one', missingImports("import { sbKey } from './_shared.js';\nconst h = sbKeyH(env);").join() === 'sbKeyH');
+check('not a method of another object', missingImports("const h = mw.sbHdr(k);").length === 0);
+check('not a local function of the same name', missingImports("function sbHdr(k) { return k; }\nsbHdr(1);").length === 0);
+check('the detector accepts an imported helper', missingImports("import { sbHdr } from '../_shared.js';\nconst h = { ...sbHdr(k) };").length === 0);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

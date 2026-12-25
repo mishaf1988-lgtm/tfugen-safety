@@ -24,7 +24,7 @@
 // tells the link holder about one worker, and asking costs a signature in that
 // worker's name when they had not signed (checker, 03/10/2026; accepted).
 // Not in MACHINE_PATHS: a person opens it, so the Israel-only rule applies.
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, ipBucket, sbFrom, SITE, SB_LIVE } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, ipBucket, sbFrom, SITE, SB_LIVE, sbKey, sbHdr, sbKeyH } from '../_shared.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
 import { goUrl } from '../_golink.js';
 import { sendFailLine } from '../_sendfail.js';
@@ -572,8 +572,8 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 function sbH(env, extra) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
-  return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) };
+  const k = sbKey(env);
+  return { ...sbHdr(k), ...(extra || {}) };
 }
 function newId() { return Date.now().toString(36) + Math.random().toString(36).substring(2, 6); }
 function fdate(d) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
@@ -748,7 +748,7 @@ async function codeGate(env, talk, cookieHeader) {
 // every test that loads either file.
 export const GUESS_LIMIT = 10;
 let GUESS_SB = SB_LIVE; // set from env in onRequest (sbFrom)
-const guessH = (env) => ({ apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' });
+const guessH = (env) => ({ ...sbKeyH(env), 'Content-Type': 'application/json' });
 export async function guessKey(scope, request) {
   const ip = ipBucket(request.headers.get('cf-connecting-ip') || request.headers.get('x-real-ip'));
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('guess|' + ip)));
@@ -797,7 +797,7 @@ async function lockMail(env, scope) {
 }
 // n attempts so far in the window, including this one; true = refuse without checking.
 export async function guessGate(env, scope, request) {
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return { key: null, locked: false };
+  if (!sbKey(env)) return { key: null, locked: false };
   const key = await guessKey(scope, request);
   const n = await guessHit(env, key);
   if (n === GUESS_LIMIT + 1) { await guessLocked(env, scope); await lockMail(env, scope); }
@@ -819,14 +819,14 @@ export { heText };
 export async function nameHe(env, request, raw) {
   const direct = heName(raw);
   if (direct) return direct;
-  if (env.SUPABASE_SERVICE_ROLE_KEY && (await guessHit(env, await guessKey('tlk', request))) > TLK_AI_LIMIT) return null;
+  if (sbKey(env) && (await guessHit(env, await guessKey('tlk', request))) > TLK_AI_LIMIT) return null;
   return hebrewName(env, raw);
 }
 // The same for a job, an agency or a company (15/10/2026, B7): the answer is checked as text, digits kept.
 export async function textHe(env, request, raw) {
   const direct = heText(raw);
   if (direct) return direct;
-  if (env.SUPABASE_SERVICE_ROLE_KEY && (await guessHit(env, await guessKey('tlk', request))) > TLK_AI_LIMIT) return null;
+  if (sbKey(env) && (await guessHit(env, await guessKey('tlk', request))) > TLK_AI_LIMIT) return null;
   return hebrewText(env, raw);
 }
 export async function guessOk(env, g) { if (g && g.key) await guessClear(env, g.key); }
@@ -2874,7 +2874,7 @@ export async function onRequest(context) {
       const allowed = defaultAllowedOrigins(env);
       return new Response(null, { headers: corsHeaders(request.headers.get('origin') || '', allowed, 'POST,OPTIONS') });
     }
-    if (!env.SUPABASE_SERVICE_ROLE_KEY) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
+    if (!sbKey(env)) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
     if (request.method === 'GET') {
       const q = new URL(request.url).searchParams;
       if (q.get('op') === 'say') return await sayTalk(env, q.get('k') || '', q.get('l') || '', q.get('g') === '1', context, request.headers.get('cookie'), q.get('s'));
