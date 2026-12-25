@@ -1049,3 +1049,9 @@
 הכלל: אחרי `putFile` ב-`rename`, כל קריאה או המרה של הקובץ משתמשת ב-`name` שחזר. מזוייף בבדיקות של OneDrive שומר קבצים ומשנה שם כמו האמיתי, אחרת התקלה לא נראית.
 נאכף: `ctr-link-test.mjs` סעיף 11 ("a second send the same day"), נכשל על הקוד הישן ובשבירה של כל אחד משלושת המקומות.
 חזר: 0
+
+**401. כלל חדש לעוזר שבר שלוש בדיקות שלא נוגעות בו (25/12/2026, "תודיע לי כש").**
+מה קרה: (א) שיניתי את הכותרת המודגשת `**הבטחה או מעקב**` בליבה כדי להוסיף לה "תודיע לי כש", ושתי בדיקות שמעגנות עליה מיקום של כלל אחר נכשלו (`wa-typo-rule-test.py`, `wa-which-event-rule-test.py`). (ב) שליחה חדשה למיכאל (`sendToOwner`) בקובץ חדש לא נרשמה ב-`KNOWN_SITES` של `weekend-owner-test.mjs`. (ג) שינוי ב-`project-files/domains/rules/` בלי `python3 tools/domains-build.py` הפיל את `domains-test.py`. שלושתן התגלו רק בריצה המלאה, לא בבדיקה של הקובץ החדש.
+הכלל: כלל חדש לעוזר נכנס ל-`wa-topics/`, ובליבה (49,997 מתוך 50,000 תווים ב-25/12/2026) משנים רק את הסוגריים שאחרי כותרת מודגשת קיימת, לא את הכותרת, וסופרים תווים. קובץ שרת חדש ששולח למיכאל: להוסיף ל-`KNOWN_SITES`. אחרי כל שינוי בליבה, ב-`wa-topics/` או ב-`domains/rules/`: `tools/domains-build.py` ו-`build-map.py`, ואז `run.sh` על `wa-`, `domains`, `weekend-owner`, `system-map`, `state-keys` לפני ה-push.
+נאכף: הבדיקות עצמן (`wa-core-cap-test.py`, `wa-typo-rule-test.py`, `weekend-owner-test.mjs`, `domains-test.py`); הכלל חוסך את הסבב.
+חזר: 0
