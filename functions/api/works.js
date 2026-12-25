@@ -1066,6 +1066,7 @@ async function submitSend(env, form, nowMs) {
   if (d.err) return d.err;
   const r = await worksMailNow(env, new Date(nowMs), mailDeps);
   if (r.ok) return page('\u05d4\u05de\u05d9\u05d9\u05dc \u05e0\u05e9\u05dc\u05d7', '<p>\u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc: ' + esc(r.to.concat(r.cc).join(', ')) + '.</p>', 'ok', 200);
+  if (r.maybe_sent) return page('\u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05d4\u05de\u05d9\u05d9\u05dc \u05e0\u05e9\u05dc\u05d7', '<p>\u05dc\u05d0 \u05d4\u05ea\u05e7\u05d1\u05dc\u05d4 \u05ea\u05e9\u05d5\u05d1\u05d4 \u05d1\u05e8\u05d5\u05e8\u05d4 \u05de-Outlook, \u05d5\u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05d4\u05de\u05d9\u05d9\u05dc \u05d9\u05e6\u05d0. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05dc\u05e4\u05e0\u05d9 \u05e0\u05d9\u05e1\u05d9\u05d5\u05df \u05e0\u05d5\u05e1\u05e3. \u05d4\u05e9\u05d1\u05d5\u05e2 \u05e1\u05d5\u05de\u05df \u05db\u05e0\u05e9\u05dc\u05d7 \u05db\u05d3\u05d9 \u05e9\u05dc\u05d0 \u05d9\u05d9\u05e6\u05d0 \u05de\u05d9\u05d9\u05dc \u05db\u05e4\u05d5\u05dc.</p>');
   if (/already sent/.test(r.error || '')) return page('\u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7', '<p>\u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05e9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2 \u05d4\u05d6\u05d4 \u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7. \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05e9\u05d5\u05d1.</p>', 'ok', 200);
   return page('\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7', '<p>\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05d1\u05d2\u05dc\u05dc \u05ea\u05e7\u05dc\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea. \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.</p>', 'err', 503);
 }
@@ -1675,8 +1676,12 @@ export async function worksMailNow(env, now, deps) {
   // spend it. The send page (a signed link he opened himself) hands none.
   if (deps.gate && !(await deps.gate())) return { ok: false, gate: false, error: 'not approved' };
   if (!(await claimWeek(env, friday, prev))) return { ok: false, error: 'already sent for ' + friday };
-  let sent;
-  try { sent = await mailWeek(env, friday, list, '', now.getTime(), deps); } catch (e) { sent = { error: String((e && e.message) || e).slice(0, 120) }; }
+  // security review 25/12/2026: once the send was handed to Outlook, only its own refusal (4xx) is "not sent". A timeout or a
+  // lost answer may be a mail that went: the Friday is NOT given back (a second try would send it twice), and the answer says so.
+  let sent, tried = false;
+  const d2 = Object.assign({}, deps, { sendMailTo: (...a) => { tried = true; return deps.sendMailTo(...a); } });
+  try { sent = await mailWeek(env, friday, list, '', now.getTime(), d2); } catch (e) { sent = { error: String((e && e.message) || e).slice(0, 120) }; }
+  if (sent.error && tried && !/^outlook 4\d\d/.test(sent.error)) return { ok: false, maybe_sent: true, friday, error: sent.error };
   if (sent.error) { await giveBack(env, prev); return { ok: false, error: sent.error }; }
   return { ok: true, friday, to: list.to, cc: list.cc };
 }

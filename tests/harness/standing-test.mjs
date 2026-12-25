@@ -329,36 +329,76 @@ check('wa-boot routes the words to the topic file', /"msgprefs\.md": \[[^\]]*"ה
 check('no migration for it: the orders live in server_state', !fs.readdirSync(new URL('../../migrations/', import.meta.url)).some((x) => /standing/.test(x)));
 
 // integration review 25/12/2026: a "do it" tapped ON the standing order question opened another small write (drl_add, wst_add,
-// leg_eval, ctr_remind...), because only standing_add looked at the message it was on. Now smallOwnerOk refuses it for every other op.
-console.log('\nhis tap on the standing order question opens standing_add only');
+// leg_eval...), because only standing_add looked at the message it was on. Now smallOwnerOk refuses it for every other op.
+// security review of the same day: works_mail_now and ctr_remind take only a "do it" on their own question (ref), in both directions.
+console.log('\nhis tap on a question opens the action of that question only');
 {
-  const sw = (o) => call(Object.assign({ op: 'ctr_remind', agent: A, mode: 'test', why: 'another small write', approved: DO }, o || {}));
-  const drl = () => call({ op: 'drl_add', agent: A, approved: DO, why: 'a drill row', ty: 'תרגיל פינוי כולל', d: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) });
-  fresh(); plantW('x1x1x1x1', 300000, 'wamid.SQ1');
-  owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.SQ1' });
-  const o1 = await sw(), o2 = await drl();
-  check('a tap on the standing question does not open another small write (the switch of the reminders, a drill row)', o1.s === 400 && /no unused/.test(o1.j.error) && o2.s === 400 && /no unused/.test(o2.j.error) && !store.ctr_remind_mode && !store[SMALL_OK_KEY], [o1, o2]);
+  const TODAY = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  const sw = (mode) => call({ op: 'ctr_remind', agent: A, mode: mode || 'on', why: 'the switch', approved: DO });
+  const wm = () => call({ op: 'works_mail_now', agent: A, approved: DO });
+  const drl = () => call({ op: 'drl_add', agent: A, approved: DO, why: 'a drill row', ty: 'תרגיל פינוי כולל', d: TODAY });
+  const noGate = (r) => r.s === 400 && /no unused/.test(r.j.error) && !store[SMALL_OK_KEY];
+  const past = (r) => !/no unused/.test((r.j && r.j.error) || '');
+  const Q = (agoMs, wamid, ref) => sent.push({ ts: ago(agoMs), wamid, ref });
+  const tap = (agoMs, ctx, extra) => owner.push(Object.assign({ ts: ago(agoMs), text: DO, title: DO, choice: 1, ctx }, extra || {}));
+  const clean = () => { fresh(); delete store.ctr_remind_mode; };
+  // the standing order question
+  clean(); plantW('x1x1x1x1', 300000, 'wamid.SQ1'); tap(60000, 'wamid.SQ1');
+  const o1 = await sw(), o2 = await drl(), o2b = await wm();
+  check('a tap on the standing question does not open another action (the switch of the reminders, a drill row, the works mail)', noGate(o1) && noGate(o2) && noGate(o2b) && !store.ctr_remind_mode, [o1, o2, o2b]);
   const o3 = await add();
   check('...and still opens the order it was asked about', o3.s === 200 && o3.j.ok === true && savedN() === 1, o3);
-  fresh(); plantW('x2x2x2x2', 300000, 'wamid.SQ2'); sent.push({ ts: ago(120000), wamid: 'wamid.PLAIN' });
-  owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.PLAIN' });
-  const o4 = await sw();
-  check('a tap on a plain question of the assistant (no kept ref) still opens the small write', o4.s === 200 && o4.j.ok === true && store.ctr_remind_mode.value === 'test', o4);
-  fresh(); sent.push({ ts: ago(120000), wamid: 'wamid.UNK' });
-  owner.push({ ts: ago(60000), text: DO, title: DO, ctx: 'wamid.GONE' });
-  const o5 = await sw();
-  check('a reply to a message the log does not know (not a kept question) still opens it', o5.s === 200 && o5.j.ok === true, o5);
-  fresh(); plantW('x3x3x3x3', 300000, 'wamid.SQ3');
-  owner.push({ ts: ago(60000), text: DO, title: DO });
-  const o6 = await sw();
-  check('a typed approval that is on no message is not tied to the order question', o6.s === 200 && o6.j.ok === true, o6);
-  // the read of the message he tapped on fails = refused (closed), for the plain tap too
-  fresh(); delete store.ctr_remind_mode; sent.push({ ts: ago(120000), wamid: 'wamid.PLAIN2' });
-  owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.PLAIN2' });
-  const realF = globalThis.fetch;
-  globalThis.fetch = async (u, i) => (/event_type=eq\.assistant/.test(String(u)) && /wamid=eq\./.test(String(u)) ? new Response('{}', { status: 500 }) : realF(u, i));
-  let o7; try { o7 = await sw(); } finally { globalThis.fetch = realF; }
-  check('the message he tapped on cannot be read = refused, nothing written, his approval not used', o7.s === 400 && !store.ctr_remind_mode && !store[SMALL_OK_KEY], o7);
+  // a plain question of the assistant (ref none)
+  clean(); Q(120000, 'wamid.PLAIN', 'none'); tap(60000, 'wamid.PLAIN');
+  const p1 = await sw(), p2 = await wm();
+  check('security review path 2a: a tap on a plain question of the assistant (a draft, a row) does not open the switch or the works mail', noGate(p1) && noGate(p2) && !store.ctr_remind_mode, [p1, p2]);
+  const p3 = await drl();
+  check('...and still opens the small write it was asked about (used once)', past(p3) && !!store[SMALL_OK_KEY], p3);
+  for (const ref of ['workscond:abcd1234', 'ctrcond:abcd1234', 'calmove:abcd1234', 'calinvite:abcd1234', 'talkpub:abcd1234', 'msgpref:abcd1234', 'tourclose:abcd1234', 'sign:abcd']) {
+    clean(); Q(120000, 'wamid.S', ref); tap(60000, 'wamid.S');
+    const a = await wm(), b = await sw('off');
+    check('path 2b: a tap on a question of another flow (' + ref + ') opens neither', noGate(a) && noGate(b), [a, b]);
+  }
+  // the questions of the two actions themselves
+  clean(); Q(120000, 'wamid.ON', 'ctr_remind:on'); tap(60000, 'wamid.ON');
+  const c1 = await sw('off'), c2 = await sw('test'), c3 = await wm(), c4 = await drl(), c5 = await add();
+  check('a tap on "turn the reminders on" approves nothing else: not off, not test, not the works mail, not a row, not a standing order', [c1, c2, c3, c4].every(noGate) && c5.s === 400 && !store.ctr_remind_mode && savedN() === 0, [c1, c2, c3, c4, c5]);
+  const c6 = await sw('on');
+  check('...and turns the reminders on, once', c6.s === 200 && c6.j.ok === true && store.ctr_remind_mode.value === 'on' && (await sw('on')).s === 400, c6);
+  clean(); Q(120000, 'wamid.OFF', 'ctr_remind:off'); tap(60000, 'wamid.OFF');
+  const d1 = await sw('on'), d1no = noGate(d1), d2 = await sw('off');
+  check('a tap on "stop the reminders" stops them, and does not turn them on', d1no && d2.j.ok === true && store.ctr_remind_mode.value === 'off', [d1, d2]);
+  clean(); Q(120000, 'wamid.WM', 'works_mail:now'); tap(60000, 'wamid.WM');
+  const e1 = await sw('on'), e2 = await drl(), e3 = await wm();
+  check('a tap on the works mail question opens the works mail only (here the weekly mail is off, so the works code answers)', noGate(e1) && noGate(e2) && e3.s === 200 && /weekly mail is off/.test(e3.j.error), [e1, e2, e3]);
+  // a typed approval, on no message: the last message that went to him decides
+  clean(); Q(120000, 'wamid.ON2', 'ctr_remind:on'); owner.push({ ts: ago(60000), text: DO, title: DO });
+  const f1 = await sw('on');
+  check('a typed "do it" right after the question of the switch = that question', f1.j.ok === true, f1);
+  clean(); Q(180000, 'wamid.ON3', 'ctr_remind:on'); Q(120000, 'wamid.OTHER', 'none'); owner.push({ ts: ago(60000), text: DO, title: DO });
+  const f2 = await sw('on');
+  check('a typed "do it" after another message went out = not that question', noGate(f2), f2);
+  clean(); plantW('x4x4x4x4', 120000, 'wamid.SQ4'); owner.push({ ts: ago(60000), text: DO, title: DO, channel: 'chat' });
+  const f3 = await wm(), f4 = await drl();
+  check('path 4b: a "do it" in the chat page (no message id) right after the standing question opens no other action', noGate(f3) && noGate(f4), [f3, f4]);
+  clean(); Q(120000, 'wamid.ON4', 'ctr_remind:on'); owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1 });
+  const f5 = await sw('on');
+  check('a WhatsApp tap that names no message is tied to nothing', noGate(f5), f5);
+  clean(); owner.push({ ts: ago(60000), text: DO, title: DO, ctx: 'wamid.GONE' });
+  const g1 = await sw('on'), g1no = noGate(g1), g2 = await drl();
+  check('a reply to a message the log does not know: not the switch; a plain small write still opens', g1no && past(g2), [g1, g2]);
+  // path 4d (a false refusal): a valid tap on the question, then a tap on another one
+  clean(); Q(400000, 'wamid.ON5', 'ctr_remind:on'); tap(300000, 'wamid.ON5'); plantW('x5x5x5x5', 200000, 'wamid.SQ5'); tap(60000, 'wamid.SQ5');
+  const h1 = await sw('on'), h2 = await add();
+  check('path 4d: a later tap on the standing question does not hide his "do it" on the switch, and each opens its own', h1.j.ok === true && store.ctr_remind_mode.value === 'on' && h2.j.ok === true && savedN() === 1, [h1, h2]);
+  // the read of the message he tapped on fails = refused (closed)
+  for (const [ref, run] of [['none', drl], ['ctr_remind:on', () => sw('on')], ['works_mail:now', wm]]) {
+    clean(); Q(120000, 'wamid.F', ref); tap(60000, 'wamid.F');
+    const realF = globalThis.fetch;
+    globalThis.fetch = async (u, i) => (/event_type=eq\.assistant/.test(String(u)) ? new Response('{}', { status: 500 }) : realF(u, i));
+    let o7; try { o7 = await run(); } finally { globalThis.fetch = realF; }
+    check('the question he tapped on (' + ref + ') cannot be read = refused, nothing written, his approval not used', noGate(o7) && !store.ctr_remind_mode, o7);
+  }
   delete store.ctr_remind_mode;
 }
 

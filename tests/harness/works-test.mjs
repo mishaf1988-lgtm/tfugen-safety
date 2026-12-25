@@ -554,11 +554,21 @@ console.log('\n11b. reminder and approval (05/11/2026, Michael: "a reminder that
   check('the clock after the send: nothing more', db.mails.length === 1 && db.wa.length === 1);
   // a failed send gives the Friday back
   delete db.state.works_mail_last; db.mails = [];
-  const failDeps = { accessToken: mailDeps.accessToken, sendMailTo: async () => { throw new Error('graph 500'); } };
+  // security review 25/12/2026: only a clear refusal of Outlook (4xx) is "not sent"; a lost answer may be a mail that went
+  const failDeps = { accessToken: mailDeps.accessToken, sendMailTo: async () => { throw new Error('outlook 400: ErrorInvalidRecipients'); } };
   const fr = await worksMailNow(ENV, THU12, failDeps);
-  check('a send that fails: not stamped (given back as "none"), so a second try can send', fr.ok === false && db.state.works_mail_last === 'none', [fr, db.state.works_mail_last]);
+  check('a send Outlook refused: not stamped (given back as "none"), so a second try can send', fr.ok === false && !fr.maybe_sent && db.state.works_mail_last === 'none', [fr, db.state.works_mail_last]);
+  const noTok = await worksMailNow(ENV, THU12, { accessToken: async () => { throw new Error('not connected'); }, sendMailTo: mailDeps.sendMailTo });
+  check('a failure before the send was handed over (no token) is "not sent" too', noTok.ok === false && !noTok.maybe_sent && db.state.works_mail_last === 'none' && db.mails.length === 0, noTok);
+  for (const msg of ['The operation was aborted due to timeout', 'outlook 503', 'graph 500', 'fetch failed']) {
+    delete db.state.works_mail_last; db.mails = [];
+    const lost = await worksMailNow(ENV, THU12, { accessToken: mailDeps.accessToken, sendMailTo: async () => { throw new Error(msg); } });
+    const again = await worksMailNow(ENV, THU12, mailDeps);
+    check('an unclear answer of Outlook (' + msg + '): the mail may have gone, the Friday stays taken, a second try sends nothing', lost.ok === false && lost.maybe_sent === true && db.state.works_mail_last === FRI && again.ok === false && /already sent/.test(again.error) && db.mails.length === 0, [lost, again]);
+  }
+  delete db.state.works_mail_last; db.mails = [];
   const fr2 = await worksMailNow(ENV, THU12, mailDeps);
-  check('...and the second try sends', fr2.ok === true && db.mails.length === 1 && db.state.works_mail_last === FRI, fr2);
+  check('...and after a clear refusal the second try sends', fr2.ok === true && db.mails.length === 1 && db.state.works_mail_last === FRI, fr2);
   db.mails = [];
   // an old week's link
   NOW = Date.parse('2026-11-11T16:05:00Z');

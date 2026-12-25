@@ -298,7 +298,7 @@ import { accessToken, putFile, sendMailTo, runLeased } from '../_onedrive.js';
 import { runDeck } from './hazard-deck.js';
 import { sendFailLine } from '../_sendfail.js';
 import { DRAFT_TRASH_CONFIRM_MIN } from '../_draftlate.js';
-import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow, WEEK_COLS as WORKS_COLS, S_PEND as WORKS_S_PEND, rowToWork as worksRowToWork, condBuild as worksCondBuild, condSaid as worksCondSaid, itemSaid as worksItemSaid, fwSaid as worksFwSaid, fwMatch as worksFwMatch, condFp as worksCondFp, condAskText as worksCondAskText, BLK as WORKS_BLK } from './works.js';
+import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow, mailList as worksMailList, WEEK_COLS as WORKS_COLS, S_PEND as WORKS_S_PEND, rowToWork as worksRowToWork, condBuild as worksCondBuild, condSaid as worksCondSaid, itemSaid as worksItemSaid, fwSaid as worksFwSaid, fwMatch as worksFwMatch, condFp as worksCondFp, condAskText as worksCondAskText, BLK as WORKS_BLK } from './works.js';
 import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
 import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
@@ -2038,6 +2038,8 @@ export function smallApprovedErr(b) {
   const ap = b && typeof b.approved === 'string' ? b.approved : '';
   return ap.length <= 300 && SMALL_DO.test(ap) && !SMALL_BAD.test(ap) ? '' : 'approved: Michael\'s own words with "\u05d1\u05e6\u05e2" (his message exactly), after he saw every value (up to 300 characters)';
 }
+// The refusal of the two ops whose approval must answer the server's own question (works_mail_now, ctr_remind)
+export const OWN_ASK_NO_OK = (ask) => 'no unused "\u05d1\u05e6\u05e2" of Michael from the last 2 hours that answers the question of this very action: send `' + ask + '` first (the server words the question and sends it with "\u05d1\u05e6\u05e2" / "\u05dc\u05d0"), wait for his tap or his reply on THAT message, then call again with his message quoted in `approved`. A "\u05d1\u05e6\u05e2" on another question, by voice, forwarded or older than 2 hours does not count; one "\u05d1\u05e6\u05e2" = one action. Do not try another way';
 export const SMALL_OK_KEY = 'small_ok_used';
 // 24/12/2026: a "\u05d1\u05e6\u05e2" that answered a question of the server itself (the fast lane of wa-hook, e.g. closing a tour finding) was not
 // marked, so the same message still opened one more small write. The key now holds { w, f }: w = the newest message a small
@@ -2089,18 +2091,55 @@ async function pdfAgainCheck(url, h, names) {
 // ref "standing:<k>") opened any other small write, because only standing_add looked at the message the tap was on. The message
 // found is now checked: when it is on a message (owner_in ctx) that carries such a ref, only the op that owns the ref (`own`)
 // may use it. The read of that message failing = refused.
-export const SMALL_REF_OWNED = ['standing:'];
-async function smallOwnerOk(url, h, approved, own) {
-  const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,ctx:payload->>ctx,text:payload->>text,title:payload->>title,voice:payload->>voice,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+// Security review 25/12/2026 (works_mail_now, ctr_remind): a "do it" on ANY other question (a draft, a calendar move) opened these
+// two, and a mail went to people. An op that hands `need` takes only an approval tied to the question the server itself sent for
+// it (ref "works_mail:now", "ctr_remind:<mode>"): the message the tap or the reply is on (ctx) carries that ref, or, when the
+// message is on nothing (typed, or the chat page, which logs no ctx), the last message that went to Michael before it does. A
+// WhatsApp tap with no message id is tied to nothing. Every candidate of the 2 hours is looked at, newest first, so a later tap on
+// another question does not hide a valid one. An op with no `need` skips a message tied to a ref another op owns.
+export const CTR_REMIND_ASK = {
+  on: '\u05dc\u05d4\u05e4\u05e2\u05d9\u05dc \u05d0\u05ea \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea \u05d4\u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05d5\u05dc\u05de\u05d6\u05de\u05d9\u05e0\u05d9\u05dd \u05e9\u05dc \u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc? \u05de\u05d9\u05d9\u05dc\u05d9\u05dd \u05d5\u05d4\u05d5\u05d3\u05e2\u05d5\u05ea \u05d9\u05d9\u05e6\u05d0\u05d5 \u05d0\u05dc\u05d9\u05d4\u05dd \u05dc\u05e4\u05d9 \u05d4\u05dc\u05d5\u05d7 \u05e9\u05d0\u05d5\u05e9\u05e8.',
+  test: '\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d0\u05ea \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05de\u05e6\u05d1 \u05e0\u05d9\u05e1\u05d9\u05d5\u05df? \u05db\u05dc \u05de\u05d9\u05d9\u05dc \u05d5\u05d4\u05d5\u05d3\u05e2\u05d4 \u05d9\u05d2\u05d9\u05e2\u05d5 \u05e8\u05e7 \u05d0\u05dc\u05d9\u05da.',
+  off: '\u05dc\u05e2\u05e6\u05d5\u05e8 \u05d0\u05ea \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea \u05d4\u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05d5\u05dc\u05de\u05d6\u05de\u05d9\u05e0\u05d9\u05dd? \u05e9\u05d5\u05dd \u05de\u05d9\u05d9\u05dc \u05d0\u05d5 \u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05d0 \u05d9\u05d9\u05e6\u05d0\u05d5 \u05d0\u05dc\u05d9\u05d4\u05dd \u05e2\u05d3 \u05e9\u05ea\u05e4\u05e2\u05d9\u05dc \u05e9\u05d5\u05d1.',
+};
+export const SMALL_REF_OWNED = ['standing:', 'works_mail:', 'ctr_remind:'];
+export const WORKS_MAIL_REF = 'works_mail:now';
+export const ctrRemindRef = (mode) => 'ctr_remind:' + mode;
+// Pure: every message of `rows` that is the approval quoted in `approved`, newest first (smallApproval keeps the newest).
+export function smallApprovals(rows, approved) {
+  const out = [], left = (rows || []).slice();
+  for (let n = 0; n < 6; n++) {
+    const ts = smallApproval(left, approved);
+    if (!ts) break;
+    out.push(ts);
+    for (let k = left.length - 1; k >= 0; k--) if (left[k] && left[k].ts === ts) left.splice(k, 1);
+  }
+  return out;
+}
+// The refs of the question one message of Michael answers: [] = tied to nothing known, null = the read failed (refused).
+async function smallRefsOf(url, h, row) {
+  const on = String((row && row.ctx) || '');
+  const q = on ? '&payload->>wamid=eq.' + encodeURIComponent(on) + '&limit=5'
+    : (row.channel || 'whatsapp') === 'whatsapp' && row.choice !== null && row.choice !== undefined && row.choice !== '' ? null
+      : '&ts=lt.' + encodeURIComponent(row.ts) + '&order=ts.desc&limit=1';
+  if (q === null) return [];
+  const tr = await fetch(url + '/rest/v1/notifications_log?select=ts,ref:payload->>ref&event_type=eq.assistant&channel=eq.whatsapp' + q, { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  return Array.isArray(tr) ? tr.filter(Boolean).map((x) => String(x.ref || '')) : null;
+}
+async function smallOwnerOk(url, h, approved, own, need) {
+  const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,channel,ctx:payload->>ctx,choice:payload->>choice,text:payload->>text,title:payload->>title,voice:payload->>voice,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
   // a message the fast lane used is skipped, so an earlier unused one with the same words is still found; smallOwnerUse decides
   const st = await fetch(url + '/rest/v1/server_state?select=value&key=eq.' + SMALL_OK_KEY, { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
   let f = []; try { f = smallSpent(st && st[0] ? st[0].value : '').f.map((x) => Date.parse(x)); } catch (e) { f = []; }
-  const ts = smallApproval((rows || []).filter((r) => !(r && f.indexOf(Date.parse(r.ts)) >= 0)), approved);
-  const on = ts ? String(((rows || []).find((r) => r && r.ts === ts) || {}).ctx || '') : '';
-  if (!on) return ts;
-  const tr = await fetch(url + '/rest/v1/notifications_log?select=ref:payload->>ref&event_type=eq.assistant&channel=eq.whatsapp&payload->>wamid=eq.' + encodeURIComponent(on) + '&limit=5', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-  if (!Array.isArray(tr)) return '';
-  return tr.some((x) => x && SMALL_REF_OWNED.some((p) => p !== own && String(x.ref || '').indexOf(p) === 0)) ? '' : ts;
+  const free = (rows || []).filter((r) => !(r && f.indexOf(Date.parse(r.ts)) >= 0));
+  for (const ts of smallApprovals(free, approved)) {
+    const refs = await smallRefsOf(url, h, free.find((r) => r && r.ts === ts));
+    if (refs === null) return '';
+    if (need) { if (refs.indexOf(need) >= 0) return ts; continue; }
+    if (refs.some((ref) => SMALL_REF_OWNED.some((p) => p !== own && ref.indexOf(p) === 0))) continue;
+    return ts;
+  }
+  return '';
 }
 // One "\u05d1\u05e6\u05e2" = one write: the ts of the message used is saved with compare and set (two calls at once cannot both use it), and a ts not
 // newer than the saved one is refused. Called right before the single write, after every check.
@@ -5384,10 +5423,22 @@ export async function withCards(reqCopy, res) {
     return new Response(JSON.stringify(out), { status: 200, headers: h });
   } catch (e) { return res; }
 }
+// Security review 25/12/2026: in reminder mode the clock sends Michael a signed link that sends the weekly works mail with one
+// click (works.js sendUrl), and the approval mail carries signed approve links (okUrl). An agent read such a link back (state_get
+// wa_last_out, out_log, wa_review...) and could open it with no "do it". No answer of this endpoint carries one: the link is
+// replaced by a fixed text, whatever op returned it. The links people get by design (a contractor's form, a talk) are untouched.
+export const GO_ACT_RE = /(?:https?:\/\/[^\s"'<>\\]*)?\/go\/(?:send|ok)\/[^\s"'<>\\]+/g;
+export const GO_ACT_HIDDEN = '[\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e4\u05e2\u05d5\u05dc\u05d4 \u05e9\u05e8\u05e7 \u05de\u05d9\u05db\u05d0\u05dc \u05dc\u05d5\u05d7\u05e5 \u05e2\u05dc\u05d9\u05d5]';
+export const hideActLinks = (t) => String(t).replace(GO_ACT_RE, GO_ACT_HIDDEN);
+async function hideLinks(res) {
+  const t = await res.clone().text().catch(() => null);
+  if (t === null || t.indexOf('/go/') < 0 || !/\/go\/(?:send|ok)\//.test(t)) return res;
+  return new Response(hideActLinks(t), { status: res.status, headers: res.headers });
+}
 export async function onRequest(context) {
   const copy = context.request.method === 'POST' ? context.request.clone() : null;
   const cardCopy = context.request.method === 'POST' ? context.request.clone() : null;
-  const res = await withCards(cardCopy, await routineDbHandle(context));
+  const res = await hideLinks(await withCards(cardCopy, await routineDbHandle(context)));
   if (copy && res.status === 200) {
     try {
       // the request first: a read op (select, wa_media, pdf_read) is not cloned and parsed at all (retro 02/11/2026)
@@ -5689,16 +5740,18 @@ async function routineDbHandle(context) {
       for (const k of Object.keys(body)) if (['op', 'agent', 'approved'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const apErr = smallApprovedErr(body);
       if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
-      const okTs = await smallOwnerOk(url, h, body.approved);
-      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved, '', WORKS_MAIL_REF);
+      if (!okTs) return jsonResp({ ok: false, error: OWN_ASK_NO_OK('works_mail_ask') }, 400, {});
       let used = false;
       const gate = async () => { used = await smallOwnerUse(url, h, okTs); return used; };
       try {
         const out = await worksMailNow(env, new Date(), { accessToken, sendMailTo, gate });
-        if (out && out.gate === false) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
-        return jsonResp(used && out && out.ok !== true ? Object.assign({}, out, { note: 'his "do it" was used and no mail went: ask him again before another try' }) : out, 200, {});
+        if (out && out.gate === false) return jsonResp({ ok: false, error: OWN_ASK_NO_OK('works_mail_ask') }, 400, {});
+        // security review 25/12/2026: Outlook's answer lost = the mail may have gone; the Friday stays taken, and the note says to look first
+        if (out && out.maybe_sent) return jsonResp(Object.assign({}, out, { note: 'no clear answer from Outlook: the mail MAY have gone out. The week stays marked as sent and his "do it" was used. Tell Michael to look in his Sent Items before anything else; never try again on your own' }), 200, {});
+        return jsonResp(used && out && out.ok !== true ? Object.assign({}, out, { note: 'his "do it" was used and no mail went: send works_mail_ask again and wait for his tap before another try' }) : out, 200, {});
       }
-      catch (e) { return jsonResp(Object.assign({ ok: false, error: String((e && e.message) || e).substring(0, 160) }, used ? { note: 'his "do it" was used: ask him again before another try' } : {}), 200, {}); }
+      catch (e) { return jsonResp(Object.assign({ ok: false, error: String((e && e.message) || e).substring(0, 160) }, used ? { note: 'his "do it" was used: send works_mail_ask again and wait for his tap before another try' } : {}), 200, {}); }
     }
     if (body.op === 'works_approve_mail') {
       for (const k of Object.keys(body)) if (['op', 'agent'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
@@ -7271,9 +7324,9 @@ async function routineDbHandle(context) {
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       const apErr = smallApprovedErr(body);
       if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
-      const okTs = await smallOwnerOk(url, h, body.approved);
-      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
-      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved, '', ctrRemindRef(c.mode));
+      if (!okTs) return jsonResp({ ok: false, error: OWN_ASK_NO_OK('ctr_remind_ask') }, 400, {});
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: OWN_ASK_NO_OK('ctr_remind_ask') }, 400, {});
       let was = 'off';
       const w = await stateCas(url, h, REMIND_MODE, (cur) => { was = ['test', 'on'].indexOf(String(cur)) >= 0 ? String(cur) : 'off'; return { value: c.mode }; }, () => tmo(SB_MS)).catch(() => null);
       return jsonResp(w && w.written ? { ok: true, mode: c.mode, was } : { ok: false, error: 'write (his "do it" was used: ask him again before another try)' }, 200, {});
@@ -9138,6 +9191,27 @@ async function routineDbHandle(context) {
       if (a.error === 'dup') return jsonResp({ ok: true, same: true, note: 'this order is already saved: nothing written' }, 200, {});
       if (!cas.written) return jsonResp({ ok: false, error: cas.conflict ? 'write conflict, try again' : 'write ' + cas.status }, 200, {});
       return jsonResp({ ok: true, n: a.order.n, active: a.list.filter((x) => x.status === 'on').length, max: STANDING_MAX, text: standingSavedText(a.order, Date.now()), note: 'send `text` to Michael as it is' }, 200, {});
+    }
+    // security review 25/12/2026: the questions of works_mail_now and ctr_remind. The server words them and sends them with its own
+    // ref, so his "do it" is tied to this action and to this mode (a tap on "turn on" does not approve "turn off"). Nothing is
+    // kept: the ref itself says what was asked.
+    if (body.op === 'works_mail_ask') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const rows = await stateRead(['works_mail_on', 'works_mail_to']).catch(() => null);
+      if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
+      const val = (key) => { const r = rows.find((x) => x.key === key); return r ? r.value : null; };
+      if (String(val('works_mail_on') || '').trim() !== 'true') return jsonResp({ ok: false, error: 'weekly mail is off (works_mail_on): nothing was asked' }, 200, {});
+      const list = worksMailList(val('works_mail_to'));
+      if (!list) return jsonResp({ ok: false, error: 'no recipients (works_mail_to): nothing was asked' }, 200, {});
+      serverText = true;
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: '\u05dc\u05e9\u05dc\u05d5\u05d7 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d9\u05d9\u05dc \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9? \u05d4\u05de\u05d9\u05d9\u05dc \u05d9\u05d5\u05e6\u05d0 \u05de\u05d4\u05ea\u05d9\u05d1\u05d4 \u05e9\u05dc\u05da \u05d0\u05dc: ' + list.to.concat(list.cc).join(', ') + '. \u05e4\u05e2\u05dd \u05d0\u05d7\u05ea \u05d1\u05e9\u05d1\u05d5\u05e2.', choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: WORKS_MAIL_REF };
+    }
+    if (body.op === 'ctr_remind_ask') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers', 'mode'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const mode = typeof body.mode === 'string' ? body.mode : '';
+      if (!Object.prototype.hasOwnProperty.call(CTR_REMIND_ASK, mode)) return jsonResp({ ok: false, error: 'mode: off, test or on' }, 400, {});
+      serverText = true;
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: CTR_REMIND_ASK[mode], choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: ctrRemindRef(mode) };
     }
     if (body.op === 'standing_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers', 'text', 'words', 'dow', 'dom', 'hour'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

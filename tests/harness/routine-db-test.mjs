@@ -22,6 +22,7 @@ const ENV = { ROUTINE_KEY: 'k-123', SUPABASE_SERVICE_ROLE_KEY: 'srv', WEEKEND_QU
 let calls = [], state = {}, stateVer = {}, raceOnce = null, raceRow = null, slowPost = 0, fires = [], fireSession = 'cse_01POSTMAN';
 let mediaBody = null, ghCalls = [], mediaMeta = null, claudeReads = [], ownerIn = null;
 let empMock = null;
+let asstOut = null; // security review 25/12/2026: the assistant lines of the log a test sets ([{ts, ref, wamid}]); null = the default answer
 globalThis.fetch = async (url, opt = {}) => {
   if (String(url).startsWith('https://www.nevo.co.il/law_html/')) { const b = new TextEncoder().encode('<html><head><meta charset="utf-8"><script>x()</script></head><body><p>75. (\u05d0) \u05dc\u05e4\u05d7\u05d5\u05ea \u05d0\u05d7\u05ea \u05dc\u05e9\u05e9\u05d4 \u05d7\u05d3\u05e9\u05d9\u05dd</p></body></html>'); const res = new Response(b, { status: 200, headers: { 'content-type': 'text/html' } }); Object.defineProperty(res, 'url', { value: String(url) }); return res; }
   if (String(url).startsWith('https://graph.facebook.com/v25.0/90000001')) return new Response(JSON.stringify(mediaMeta), { status: 200 });
@@ -44,6 +45,11 @@ globalThis.fetch = async (url, opt = {}) => {
     }
     const keys = decodeURIComponent((/key=(?:in\.\(([^)]*)\)|eq\.(.*))/.exec(url) || []).slice(1).filter(Boolean)[0] || '').split(',');
     return new Response(JSON.stringify(keys.filter((k) => k in state).map((k) => ({ key: k, value: state[k], updated_at: stateVer[k] || 'v0' }))), { status: 200 });
+  }
+  if (asstOut && String(url).startsWith(SB + '/rest/v1/notifications_log') && /event_type=eq\.assistant/.test(url) && (opt.method || 'GET') === 'GET') {
+    const byId = decodeURIComponent((/payload->>wamid=eq\.([^&]+)/.exec(url) || [])[1] || ''), lt = decodeURIComponent((/[?&]ts=lt\.([^&]+)/.exec(url) || [])[1] || '');
+    const r = asstOut.filter((x) => (byId ? x.wamid === byId : !lt || x.ts < lt)).sort((a, b) => (a.ts < b.ts ? 1 : -1));
+    return new Response(JSON.stringify(byId ? r : r.slice(0, 1)), { status: 200 });
   }
   // ownerIn: the owner_in rows a test sets (wa_me stale, 26/10/2026 retro); null = the default row below
   if (ownerIn && url.startsWith(SB + '/rest/v1/notifications_log') && /event_type=eq\.owner_in/.test(url)) {
@@ -2550,7 +2556,7 @@ const callIn = async (body) => {
       // database, once per Friday, only while works_mail_on). The lookup is the first call, and the use is handed to worksMailNow.
       const FIXED_MAIL = ['works_mail_now'];
       const fixedMail = (op) => {
-        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), send = b.search(/worksMailNow\(env, new Date\(\), \{ accessToken, sendMailTo, gate \}\)/), firstCall = b.search(/\bfetch\(|accessToken\b/);
+        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved, '', WORKS_MAIL_REF\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), send = b.search(/worksMailNow\(env, new Date\(\), \{ accessToken, sendMailTo, gate \}\)/), firstCall = b.search(/\bfetch\(|accessToken\b/);
         return /^if \(body\.op === 'works_mail_now'\) \{\s*for \(const k of Object\.keys\(body\)\) if \(\['op', 'agent', 'approved'\]\.indexOf\(k\) < 0\)/.test(b) && ok >= 0 && use > ok && send > use && ok < firstCall
           && b.split('sendMailTo').length === 2 && !/sendToOwner|sendDocToOwner|metaPost|putFile|\/me\/events|\/messages\/|method: '(POST|PATCH|PUT|DELETE)'|body\.(text|to|cc|subject|html)/.test(b);
       };
@@ -2939,6 +2945,7 @@ const callIn = async (body) => {
   console.log('\nowner gate (25/12/2026, security review; Michael: "בצע: להוסיף לשתיהן (מומלץ)"): ctr_remind and works_mail_now need his own בצע, used once');
   {
     const { REMIND_MODE } = await import('./_build/ctr-req.mjs');
+    const M0 = await import('./_build/routine-db.mjs');
     let sq = 0;
     const OKG = (extra, text) => [{ ts: new Date(Date.now() - 60e3 + (++sq) * 10).toISOString(), text: text || 'בצע', title: null, voice: null, forwarded: null, media_id: null, ...(extra || {}) }];
     const OLD = () => [{ ...OKG()[0], ts: new Date(Date.now() - 3 * 3600e3).toISOString() }];
@@ -2950,7 +2957,9 @@ const callIn = async (body) => {
     const mailOn = () => { state.works_mail_on = 'true'; state.works_mail_to = JSON.stringify({ to: [LIST_TO] }); };
     const R = { op: 'ctr_remind', agent: 'routine-wa-assistant', mode: 'on', why: 'Michael: turn the reminders on', approved: 'בצע' };
     const W = { op: 'works_mail_now', agent: 'routine-wa-assistant', approved: 'בצע' };
-    const callG = (b) => call(b, 'k-123', 'POST', { ...ENV, TRUSTEE_NOTIFY_SECRET: 'nsec' }); // the works mail builds a signed link: these calls carry the secret
+    let qForce = null; // the ref of the last question that went to Michael; null = the question of the very action called
+    const refOf = (b) => (b.op === 'ctr_remind' ? 'ctr_remind:' + b.mode : 'works_mail:now');
+    const callG = (b) => { asstOut = [{ ts: new Date(Date.now() - 600e3).toISOString(), ref: qForce === null ? refOf(b) : qForce, wamid: 'w.q' }]; return call(b, 'k-123', 'POST', { ...ENV, TRUSTEE_NOTIFY_SECRET: 'nsec' }); }; // the works mail builds a signed link: these calls carry the secret
     const worksRead = () => calls.filter((c) => /server_state/.test(c.url) && /works_mail_on/.test(c.url)).length;
     const modeW = () => calls.filter((c) => /server_state/.test(c.url) && c.method !== 'GET' && (c.url.indexOf(REMIND_MODE) >= 0 || String(c.body || '').indexOf(REMIND_MODE) >= 0)).length;
     try {
@@ -3034,10 +3043,118 @@ const callIn = async (body) => {
         const twoW = await Promise.all([callG(W), callG(W)]);
         check('works_mail_now: two calls at once with one "בצע" = one mail', sent.length === 1 && twoW.filter((y) => y.json.ok).length === 1, twoW.map((y) => y.json));
         fresh(); ownerIn = OKG(); mailOn();
-        graph = async () => new Response('{}', { status: 500 });
+        graph = async () => new Response(JSON.stringify({ error: { code: 'ErrorInvalidRecipients', message: 'bad' } }), { status: 400 });
         x = await callG(W);
-        check('works_mail_now: a send that failed gives the Friday back, and says his "בצע" was used', x.status === 200 && !x.json.ok && !!state.small_ok_used && /used/.test(x.json.note || '') && !/^\d{4}-\d\d-\d\d$/.test(String(state.works_mail_last || '')), { x: x.json, last: state.works_mail_last });
+        check('works_mail_now: a send Outlook refused (400) gives the Friday back, and says his "בצע" was used and no mail went', x.status === 200 && !x.json.ok && !x.json.maybe_sent && !!state.small_ok_used && /no mail went/.test(x.json.note || '') && !/^\d{4}-\d\d-\d\d$/.test(String(state.works_mail_last || '')), { x: x.json, last: state.works_mail_last });
+        // security review 25/12/2026 (path 2c): Outlook took the mail and the answer was lost; a second "בצע" sent it again
+        for (const [name, g] of [['the answer of Outlook is lost (timeout)', async (u) => { if (/\/me\/sendMail$/.test(String(u))) { sent.push('gone'); throw new Error('The operation was aborted due to timeout'); } return new Response('{}', { status: 500 }); }], ['Outlook answers 503', async (u) => { if (/\/me\/sendMail$/.test(String(u))) { sent.push('gone'); return new Response('{}', { status: 503 }); } return new Response('{}', { status: 500 }); }]]) {
+          fresh(); ownerIn = OKG(); mailOn(); graph = g;
+          x = await callG(W);
+          const fri = state.works_mail_last;
+          check('works_mail_now: ' + name + ' = "may have gone", the week stays taken, the note says to look in Sent Items', x.status === 200 && !x.json.ok && x.json.maybe_sent === true && /^\d{4}-\d\d-\d\d$/.test(String(fri)) && /MAY have gone/.test(x.json.note) && /Sent Items/.test(x.json.note) && sent.length === 1, { x: x.json, fri });
+          ownerIn = OKG();
+          x = await callG(W);
+          check('...and a second "בצע" does not send it again', !x.json.ok && /already sent/.test(x.json.error || '') && sent.length === 1 && state.works_mail_last === fri, x.json);
+        }
         graph = async (u, o) => { if (/\/me\/sendMail$/.test(String(u))) { sent.push(JSON.parse(o.body)); return new Response('', { status: 202 }); } return new Response('{}', { status: 500 }); };
+      }
+      // ---- security review 25/12/2026 (path 2a): the "בצע" must answer the question of this very action ----
+      for (const ref of ['none', 'standing:abcd1234', 'workscond:abcd1234', 'calmove:abcd1234', 'talkpub:abcd1234', 'tourclose:abcd1234', 'ctr_remind:off', 'ctr_remind:test', 'works_mail:now']) {
+        fresh('off'); ownerIn = OKG(); qForce = ref;
+        x = await callG(R);
+        check('ctr_remind (on): a typed "בצע" after another question (' + ref + ') = 400, the switch is not written, his "בצע" not used', x.status === 400 && /ctr_remind_ask/.test(x.json.error) && state[REMIND_MODE] === 'off' && !state.small_ok_used, x.json);
+      }
+      for (const ref of ['none', 'standing:abcd1234', 'workscond:abcd1234', 'calinvite:abcd1234', 'msgpref:abcd1234', 'sign:abcd', 'ctr_remind:on']) {
+        fresh(); ownerIn = OKG(); mailOn(); qForce = ref;
+        x = await callG(W);
+        check('works_mail_now: a typed "בצע" after another question (' + ref + ') = 400, no mail, his "בצע" not used', x.status === 400 && /works_mail_ask/.test(x.json.error) && sent.length === 0 && worksRead() === 0 && !state.small_ok_used, x.json);
+      }
+      qForce = null;
+      { // a tap ON the question (ctx), with other messages after it
+        const t0 = Date.now();
+        const Q = (ms, wamid, ref) => ({ ts: new Date(t0 - ms).toISOString(), wamid, ref });
+        const tapOn = (ctx, ms) => [{ ...OKG()[0], ts: new Date(t0 - (ms || 60e3)).toISOString(), choice: '1', ctx }];
+        const raw = (b) => call(b, 'k-123', 'POST', { ...ENV, TRUSTEE_NOTIFY_SECRET: 'nsec' });
+        fresh('off'); asstOut = [Q(300e3, 'w.on', 'ctr_remind:on'), Q(200e3, 'w.draft', 'none')]; ownerIn = tapOn('w.on');
+        x = await raw({ ...R, mode: 'off' });
+        const y = await raw(W);
+        check('a tap on "turn on" does not approve "turn off", and not the works mail', x.status === 400 && y.status === 400 && state[REMIND_MODE] === 'off' && sent.length === 0 && !state.small_ok_used, [x.json, y.json]);
+        x = await raw(R);
+        check('...and approves "turn on", though another message went out after the question', x.json.ok === true && state[REMIND_MODE] === 'on', x.json);
+        fresh('off'); asstOut = [Q(300e3, 'w.draft', 'none'), Q(200e3, 'w.on', 'ctr_remind:on')]; ownerIn = tapOn('w.draft');
+        x = await raw(R);
+        check('path 2a: a tap on an unrelated plain question does not open the switch, though its own question is the last message', x.status === 400 && state[REMIND_MODE] === 'off', x.json);
+        fresh(); mailOn(); asstOut = [Q(300e3, 'w.draft', 'none'), Q(200e3, 'w.mail', 'works_mail:now')]; ownerIn = tapOn('w.draft');
+        x = await raw(W);
+        check('path 2a: a tap on an unrelated plain question does not send the works mail', x.status === 400 && sent.length === 0 && worksRead() === 0, x.json);
+        ownerIn = tapOn('w.mail');
+        x = await raw(W);
+        check('...a tap on the works mail question does', x.json.ok === true && sent.length === 1, x.json);
+        fresh('off'); asstOut = [Q(200e3, 'w.on', 'ctr_remind:on')]; ownerIn = [{ ...OKG()[0], ts: new Date(t0 - 60e3).toISOString(), choice: '1' }];
+        x = await raw(R);
+        check('a WhatsApp tap that names no message is tied to nothing = 400', x.status === 400 && state[REMIND_MODE] === 'off', x.json);
+        // path 4b: the chat page logs no ctx; the last message that went to him decides
+        fresh(); mailOn(); asstOut = [Q(300e3, 'w.mail', 'works_mail:now'), Q(200e3, 'w.st', 'standing:q1q1q1q1')]; ownerIn = [{ ...OKG()[0], ts: new Date(t0 - 60e3).toISOString(), channel: 'chat' }];
+        x = await raw(W);
+        check('path 4b: a "בצע" in the chat page after the standing order question does not send the works mail', x.status === 400 && sent.length === 0, x.json);
+        asstOut = [Q(300e3, 'w.st', 'standing:q1q1q1q1'), Q(200e3, 'w.mail', 'works_mail:now')];
+        x = await raw(W);
+        check('...and after the works mail question it does', x.json.ok === true && sent.length === 1, x.json);
+        // path 4d (a false refusal): a valid "בצע" on the question, then a tap on another question
+        fresh('off'); asstOut = [Q(400e3, 'w.on', 'ctr_remind:on'), Q(200e3, 'w.st', 'standing:q1q1q1q1')];
+        ownerIn = [{ ...OKG()[0], ts: new Date(t0 - 300e3).toISOString(), choice: '1', ctx: 'w.on' }, { ...OKG()[0], ts: new Date(t0 - 60e3).toISOString(), choice: '1', ctx: 'w.st' }];
+        x = await raw(R);
+        check('path 4d: a later tap on another question does not hide the valid "בצע" on this one', x.json.ok === true && state[REMIND_MODE] === 'on' && Date.parse(JSON.parse(state.small_ok_used).w || state.small_ok_used) === t0 - 300e3, { x: x.json, used: state.small_ok_used });
+      }
+      // ---- the two questions: the server words them and sends them with its own ref ----
+      {
+        const logged = () => calls.filter((c) => /notifications_log/.test(c.url) && c.method === 'POST').map((c) => JSON.parse(c.body)[0]).filter((r) => r && r.event_type === 'assistant');
+        for (const mode of ['on', 'test', 'off']) {
+          calls = [];
+          x = await callSent({ op: 'ctr_remind_ask', agent: 'routine-wa-assistant', why: 'Michael asked', mode });
+          const row = logged()[0];
+          check('ctr_remind_ask (' + mode + '): the question goes out with the ref of this mode, worded by the server', x.json.ok === true && row && row.payload.ref === 'ctr_remind:' + mode && row.payload.text === M0.CTR_REMIND_ASK[mode] && /\?/.test(row.payload.text), { x: x.json, row });
+        }
+        check('the three questions differ, keyboard characters only', new Set(Object.values(M0.CTR_REMIND_ASK)).size === 3 && Object.values(M0.CTR_REMIND_ASK).every((t) => !/[\u2013\u2014\u200b-\u200f\u202a-\u202e]/.test(t)));
+        const badAsk = []; // one after another: callSent swaps the global fetch
+        for (const b of [{ mode: 'maybe' }, { mode: ['on'] }, { mode: 'on', text: 'my words' }, { mode: 'on', ref: 'works_mail:now' }, { mode: 'constructor' }, {}]) badAsk.push(await callSent({ op: 'ctr_remind_ask', agent: 'routine-wa-assistant', ...b }));
+        check('ctr_remind_ask: a bad mode, a list, a text or a ref from the caller = 400', badAsk.every((y) => y.status === 400 && !y.json.ok), badAsk.map((y) => y.json));
+        fresh(); calls = [];
+        x = await callSent({ op: 'works_mail_ask', agent: 'routine-wa-assistant' });
+        check('works_mail_ask: the weekly mail is off = nothing is asked', !x.json.ok && /off/.test(x.json.error) && logged().length === 0, x.json);
+        mailOn(); calls = [];
+        x = await callSent({ op: 'works_mail_ask', agent: 'routine-wa-assistant' });
+        const wrow = logged()[0];
+        check('works_mail_ask: the question names the list of the database and carries the ref of the works mail', x.json.ok === true && wrow && wrow.payload.ref === M0.WORKS_MAIL_REF && wrow.payload.text.indexOf(LIST_TO) > 0, { x: x.json, wrow });
+        const bw = [];
+        for (const b of [{ text: 'x' }, { to: ['x'] }, { ref: 'x' }, { approved: 'בצע' }]) bw.push(await callSent({ op: 'works_mail_ask', agent: 'routine-wa-assistant', ...b }));
+        check('works_mail_ask: a text, recipients, a ref or `approved` from the caller = 400', bw.every((y) => y.status === 400), bw.map((y) => y.json));
+        check('the refs of the two questions are owned (they open no other small write)', ['works_mail:', 'ctr_remind:', 'standing:'].every((p) => M0.SMALL_REF_OWNED.indexOf(p) >= 0) && M0.WORKS_MAIL_REF.indexOf('works_mail:') === 0 && M0.ctrRemindRef('on') === 'ctr_remind:on');
+      }
+      // ---- security review 25/12/2026 (path 5): a signed action link is never read back by an agent ----
+      {
+        const { sendUrl, okUrl, worksUrl } = await import('./_build/works.mjs');
+        const SEND = sendUrl('2027-01-01.abc_DEF-123.sig'), OKL = okUrl('wk-2027-01-01-1.zzz.sig'), FORM = worksUrl('2027-01-01.form.sig');
+        const hid = M0.GO_ACT_HIDDEN;
+        check('pairs: three action links are hidden', [SEND, OKL, 'לחץ כאן: ' + SEND + ' תודה'].every((t) => M0.hideActLinks(t).indexOf('/go/') < 0 && M0.hideActLinks(t).indexOf(hid) >= 0) && M0.hideActLinks('"/go/send/tok1"') === '"' + hid + '"');
+        check('pairs: three texts that are not action links stay as they are', [FORM, 'https://x.test/go/ctr/tok', 'the page /go/sending is not a link, nor go/send/x'].every((t) => M0.hideActLinks(t) === t || (t.indexOf('go/send/x') > 0 && M0.hideActLinks(t) === t)), [M0.hideActLinks(FORM)]);
+        const text = 'תזכורת: הגיע הזמן לשלוח. לשליחה: ' + SEND + ' ולאישור: ' + OKL + ' הטופס: ' + FORM;
+        state.wa_last_out = JSON.stringify({ at: new Date().toISOString(), text });
+        x = await call({ op: 'state_get', agent: 'routine-wa-assistant', key: 'wa_last_out' });
+        const body = JSON.stringify(x.json);
+        check('state_get wa_last_out: the send link and the approve link are hidden, the form link stays', x.status === 200 && body.indexOf('/go/send/') < 0 && body.indexOf('/go/ok/') < 0 && body.indexOf(hid) > 0 && body.indexOf('/go/works/') > 0 && body.indexOf('abc_DEF-123') < 0, body.slice(0, 400));
+        delete state.wa_last_out;
+        const realL = globalThis.fetch;
+        globalThis.fetch = async (u, o) => (/notifications_log/.test(String(u)) && ((o && o.method) || 'GET') === 'GET' ? new Response(JSON.stringify([{ id: 'n1', ts: new Date().toISOString(), event_type: 'assistant', channel: 'whatsapp', text, title: text.slice(0, 120), payload: { text, title: text } }]), { status: 200 }) : realL(u, o));
+        try {
+          for (const b of [{ op: 'out_log', agent: 'routine-wa-assistant', since: new Date(Date.now() - 3600e3).toISOString() }, { op: 'wa_review', agent: 'retro', days: 1 }]) {
+            x = await call(b);
+            const t = JSON.stringify(x.json);
+            check(b.op + ': returns the message text with the action links hidden', x.status === 200 && t.indexOf('תזכורת: הגיע הזמן') > 0 && t.indexOf('/go/send/') < 0 && t.indexOf('/go/ok/') < 0 && t.indexOf(hid) > 0, t.slice(0, 300));
+          }
+        } finally { globalThis.fetch = realL; }
+        const srcL = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
+        check('every answer of the endpoint passes through the filter (whatever op returned the text)', /const res = await hideLinks\(await withCards\(cardCopy, await routineDbHandle\(context\)\)\);/.test(srcL) && srcL.split('await routineDbHandle(context)').length === 2);
       }
       // ---- a read or a write of the gate that fails: closed ----
       const realF = globalThis.fetch; let failOn = null, thrown = false;
@@ -3045,7 +3162,8 @@ const callIn = async (body) => {
       try {
         const isOwner = (u) => /notifications_log/.test(u) && /owner_in/.test(u), isUsed = (u) => /server_state/.test(u) && /small_ok_used/.test(u);
         for (const [name, f, th] of [['the owner_in read answers 500', isOwner, false], ['the owner_in read throws', isOwner, true], ['the used-key read and write answer 500', isUsed, false], ['the used-key read and write throw', isUsed, true],
-          ['the used-key write answers 500', (u, m) => isUsed(u) && m !== 'GET', false], ['the used-key write throws', (u, m) => isUsed(u) && m !== 'GET', true]]) {
+          ['the used-key write answers 500', (u, m) => isUsed(u) && m !== 'GET', false], ['the used-key write throws', (u, m) => isUsed(u) && m !== 'GET', true],
+          ['the read of the question he answered answers 500', (u) => /notifications_log/.test(u) && /event_type=eq\.assistant/.test(u), false], ['the read of the question he answered throws', (u) => /notifications_log/.test(u) && /event_type=eq\.assistant/.test(u), true]]) {
           fresh('off'); ownerIn = OKG(); failOn = f; thrown = th;
           const a = await callG(R);
           const modeAfter = state[REMIND_MODE];
@@ -3059,10 +3177,11 @@ const callIn = async (body) => {
       const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
       for (const op of ['ctr_remind', 'works_mail_now']) {
         const a0 = src.indexOf("if (body.op === '" + op + "') {"), seg = src.slice(a0, src.indexOf('\n    }\n', a0));
+        check(op + ': the lookup asks for the ref of its own question', /smallOwnerOk\(url, h, body\.approved, '', (WORKS_MAIL_REF|ctrRemindRef\(c\.mode\))\)/.test(seg), seg.slice(0, 200));
         const iOk = seg.indexOf('smallOwnerOk('), iUse = seg.indexOf('smallOwnerUse('), iW = seg.search(/stateCas\(url, h, REMIND_MODE|worksMailNow\(/);
         check(op + ': in the code the lookup comes before the use, and the use before the one write; no agent name opens it', a0 > 0 && iOk > 0 && iUse > iOk && (op === 'works_mail_now' ? iW > iOk : iW > iUse) && !/body\.agent/.test(seg) && seg.split('smallOwnerUse(').length === 2, { iOk, iUse, iW });
       }
-    } finally { graph = keepGraph; ownerIn = keepOwner; delete state.small_ok_used; delete state[REMIND_MODE]; WKEYS.forEach((k) => { delete state[k]; }); }
+    } finally { graph = keepGraph; ownerIn = keepOwner; asstOut = null; delete state.small_ok_used; delete state[REMIND_MODE]; WKEYS.forEach((k) => { delete state[k]; }); }
   }
 
   console.log('\nworks_permit (05/11/2026): the signed permit of one approved work again');
