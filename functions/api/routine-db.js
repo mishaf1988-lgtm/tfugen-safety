@@ -292,7 +292,7 @@ import { cardsFor, CARDS } from '../_cards.js';
 import { transcribe } from '../_stt.js';
 import { voiceText, VOICE_RETRY_MS } from '../_voice.js';
 import { chatExport, CHAT_MAX_BYTES } from '../_chatexport.js';
-import { jsonResp, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS, tmo, SITE, SB_LIVE } from '../_shared.js';
+import { jsonResp, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS, tmo, SITE, SB_LIVE, sbHdr } from '../_shared.js';
 import { extractApp, rewriteApp, buildOf, appSrc, PARTS } from '../_appjs.js';
 import { accessToken, putFile, sendMailTo, runLeased } from '../_onedrive.js';
 import { runDeck } from './hazard-deck.js';
@@ -5389,8 +5389,8 @@ export async function stagingPw(env, pw, liveUrl) {
   if (pw !== undefined && !(typeof pw === 'string' && STAGING_PW_RE.test(pw))) return { ok: false, bad: true, error: 'pw: 20-64 lowercase hex characters, or leave it out for a random one' };
   const set = pw === undefined ? 'random' : 'caller';
   const pass = pw === undefined ? Array.from(crypto.getRandomValues(new Uint8Array(18))).map((x) => x.toString(16).padStart(2, '0')).join('') : pw;
-  // a new-style secret key (sb_secret_...) is not a JWT: Supabase Auth refuses it as a Bearer token, so only apikey (18/11/2026, first live call: 403)
-  const h = /^sb_secret_/.test(sk) ? { apikey: sk, 'Content-Type': 'application/json' } : { apikey: sk, Authorization: 'Bearer ' + sk, 'Content-Type': 'application/json' };
+  // a new-style secret key is not a JWT: Supabase Auth refuses it as a Bearer token, so only apikey (18/11/2026, first live call: 403; the rule lives in _shared.js sbHdr)
+  const h = sbHdr(sk, { 'Content-Type': 'application/json' });
   const why = async (r) => { const j = await r.json().catch(() => ({})); return String((j && (j.error_code || j.msg || j.message || j.error)) || '').replace(/[^\w .:-]/g, '').slice(0, 80); };
   const lr = await fetch(su + '/auth/v1/admin/users?page=1&per_page=200', { headers: h, signal: tmo(SB_MS) });
   if (!lr.ok) return { ok: false, error: ('list users ' + lr.status + ' ' + (await why(lr))).trim() };

@@ -51,6 +51,32 @@ export const tmo = (ms) => AbortSignal.timeout(ms);
 export const SB_LIVE = SITE.supabaseUrl;
 export const sbFrom = (env) => (env && env.SUPABASE_URL) || SB_LIVE;
 
+// ---- the server's Supabase key (25/12/2026, Michael in the questionnaire: "do it: the new Supabase keys") ----------
+// Supabase retires the old JWT keys (service_role) for secret keys that start with sb_secret_. A secret key is not a
+// JWT: it goes in the apikey header ONLY, and is refused as a Bearer token (18/11/2026, first live call: 403).
+// The plan: a new variable SUPABASE_SECRET_KEY beside the old SUPABASE_SERVICE_ROLE_KEY; the code prefers the new one.
+// While only the old one is set nothing changes. On a preview build the middleware empties or swaps it (previewEnv).
+const SB_NEW_KEY_RE = /^sb_secret_/;
+// The new variable counts only when, trimmed, it is a whole secret key. Anything else pasted there (a publishable key,
+// a JWT, a value in quotes, a stray character) falls back to the old key instead of taking the server down
+// (security review 25/12/2026; 24/11/2026 was a wrong value in the old variable).
+const SB_NEW_VALUE_RE = /^sb_secret_[A-Za-z0-9_-]+$/;
+export function sbKey(env) {
+  const s = env && typeof env.SUPABASE_SECRET_KEY === 'string' ? env.SUPABASE_SECRET_KEY.trim() : '';
+  return (SB_NEW_VALUE_RE.test(s) ? s : '') || (env && env.SUPABASE_SERVICE_ROLE_KEY) || '';
+}
+// Headers of a server call with a given key (sbKeyH for the server's own key; this one for a key that is not in the
+// two variables above, like the test project's key in routine-db staging_pw).
+// extra never sets apikey or authorization, in any letter case: a lowercase "authorization" would be a second header.
+export function sbHdr(key, extra) {
+  const h = SB_NEW_KEY_RE.test(String(key)) ? { apikey: key } : { apikey: key, Authorization: 'Bearer ' + key };
+  for (const n of Object.keys(extra || {})) if (!/^(apikey|authorization)$/i.test(n)) h[n] = extra[n];
+  return h;
+}
+export function sbKeyH(env, extra) { return sbHdr(sbKey(env), extra); }
+// A call in the USER's name (requireUser): the server key says which project, the Bearer is always the user's token.
+export function sbUserH(env, token) { return { apikey: sbKey(env), Authorization: 'Bearer ' + token }; }
+
 export function jsonResp(payload, status, cors) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -95,15 +121,14 @@ export function mfaMissing(user, token) {
 }
 export async function requireUser(request, env, opts) {
   const allowAnonymous = !!(opts && opts.allowAnonymous);
-  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!serviceKey) return { ok: false, status: 500, error: 'server misconfigured: missing SUPABASE_SERVICE_ROLE_KEY' };
+  if (!sbKey(env)) return { ok: false, status: 500, error: 'server misconfigured: missing SUPABASE_SERVICE_ROLE_KEY' };
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (!token) return { ok: false, status: 401, error: 'missing bearer token' };
   const SUPABASE_URL = env.SUPABASE_URL || SB_LIVE;
   let resp, user;
   try {
     resp = await fetch(SUPABASE_URL + '/auth/v1/user', {
-      headers: { apikey: serviceKey, Authorization: 'Bearer ' + token },
+      headers: sbUserH(env, token),
       signal: AbortSignal.timeout(SB_TIMEOUT_MS)
     });
   } catch (e) {
@@ -162,12 +187,11 @@ async function roleRead(env, user) {
   if (at.length !== 2 || at[1] !== SITE.loginDomain) return null;
   const id = at[0];
   if (!/^[a-z0-9._-]{1,60}$/.test(id)) return null;
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
   const SUPABASE_URL = env.SUPABASE_URL || SB_LIVE;
-  if (!key) return null;
+  if (!sbKey(env)) return null;
   try {
     const r = await fetch(SUPABASE_URL + '/rest/v1/app_users?id=eq.' + encodeURIComponent(id) + '&select=role,active',
-      { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(SB_TIMEOUT_MS) });
+      { headers: sbKeyH(env), signal: AbortSignal.timeout(SB_TIMEOUT_MS) });
     if (!r.ok) return { role: null, failed: true };
     const rows = await r.json();
     if (!Array.isArray(rows)) return { role: null, failed: true };

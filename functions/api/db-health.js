@@ -10,7 +10,7 @@
 // no Supabase message. One small read with the service key (the same key every server function uses), and the answer
 // is kept for CACHE_MS, so calling it often costs the database at most one read a minute per worker.
 
-import { sbFrom } from '../_shared.js';
+import { sbFrom, sbKey, sbKeyH } from '../_shared.js';
 
 export const CACHE_MS = 60 * 1000;
 export const TIMEOUT_MS = 8000;
@@ -18,10 +18,8 @@ let last = { at: 0, ok: false };
 let pending = null;   // one probe in flight, shared by the calls that arrive while it runs (security review 24/11/2026)
 
 export async function probe(env, fetchFn = fetch) {
-  const key = (env && env.SUPABASE_SERVICE_ROLE_KEY) || '';
-  if (!key) return false;
-  // a new-style secret key (sb_secret_...) is not a JWT: only apikey (as routine-db.js, 18/11/2026)
-  const headers = /^sb_secret_/.test(key) ? { apikey: key } : { apikey: key, Authorization: 'Bearer ' + key };
+  if (!sbKey(env)) return false;
+  const headers = sbKeyH(env);   // a new-style secret key goes as apikey only (_shared.js)
   try {
     const r = await fetchFn(sbFrom(env) + '/rest/v1/tasks?select=id&limit=1', { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
     return r.ok;

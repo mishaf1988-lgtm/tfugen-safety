@@ -7,7 +7,7 @@
 //   GET  ?m=1      the manifest of the home-screen icon (no login: a manifest holds no data).
 //   GET  ?f=<id>&e=<exp>&s=<sig>  a file the server sent him (25/10/2026): the link comes signed in GET's rows (24
 //                  hours), so the phone opens it in its own viewer without a login header; only files in the safety folder.
-import { jsonResp, requireRole, ADMIN_EMAIL, defaultAllowedOrigins, originPasses, corsHeaders, SB_LIVE, SB_TIMEOUT_MS, tmo, secretOk } from '../_shared.js';
+import { jsonResp, requireRole, ADMIN_EMAIL, defaultAllowedOrigins, originPasses, corsHeaders, SB_LIVE, SB_TIMEOUT_MS, tmo, secretOk, sbKey, sbKeyH } from '../_shared.js';
 import { TOPICS_KEY, topicsLine, assistantFire, assistantFireNow, recentLine, lastOut, hmacHex, ownerWa, LEARN_KEY, learnedLine, learnedLabel, LEARNED_MAX } from '../_wa.js';
 import { fastRoute, runFast, rateOf, rateNote, RATE_CHOICES, mediaName } from './wa-hook.js';
 import { accessToken, putFile } from '../_onedrive.js';
@@ -74,7 +74,17 @@ export function upName(raw, ext, now) {
     .formatToParts(now).reduce((o, x) => { o[x.type] = x.value; return o; }, {});
   return p.day + '-' + p.month + '-' + p.year + ' ' + p.hour + '.' + p.minute + '.' + p.second + ' - ' + base + '.' + ext;
 }
-export async function fileSig(env, id, exp) { return (await hmacHex(env.SUPABASE_SERVICE_ROLE_KEY, 'chat-file.' + id + '.' + exp)).slice(0, 32); }
+// 25/12/2026 (the new Supabase keys): a link is signed with the key the server prefers (sbKey). A link lives 24 hours,
+// so a link signed with the old key must still open after the new key is added: the check accepts either key while
+// both are set. Every candidate is compared (secretOk, constant time), with no early exit.
+const fileSigWith = async (key, id, exp) => (await hmacHex(key, 'chat-file.' + id + '.' + exp)).slice(0, 32);
+export async function fileSig(env, id, exp) { return fileSigWith(sbKey(env), id, exp); }
+export async function fileSigOk(env, id, exp, sig) {
+  const keys = [sbKey(env), (env && env.SUPABASE_SERVICE_ROLE_KEY) || ''].filter((k, i, a) => k && a.indexOf(k) === i);
+  let ok = false;
+  for (const k of keys) if (await secretOk(sig, await fileSigWith(k, id, exp))) ok = true;
+  return ok;
+}
 export function filePathOk(p) {
   const s = String(p || '');
   return s.indexOf(OD_ROOT) === 0 && s.length > OD_ROOT.length && !s.split('/').some((x) => x === '..' || x === '.') && /\.(pdf|docx|xlsx|doc|xls|jpg|jpeg|png)$/i.test(s);
@@ -85,11 +95,11 @@ const FILE_TYPES = { pdf: 'application/pdf', docx: 'application/vnd.openxmlforma
 export async function serveFile(env, u) {
   const id = String(u.searchParams.get('f') || ''), exp = Number(u.searchParams.get('e') || 0), sig = String(u.searchParams.get('s') || '');
   const no = (st, t) => new Response(t, { status: st, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
-  if (!/^[a-z0-9]{6,40}$/.test(id) || !exp || exp < Date.now() || !env.SUPABASE_SERVICE_ROLE_KEY) return no(403, 'expired');
-  if (!(await secretOk(sig, await fileSig(env, id, exp)))) return no(403, 'bad link');
-  const k = env.SUPABASE_SERVICE_ROLE_KEY, url = env.SUPABASE_URL || SB_LIVE;
+  if (!/^[a-z0-9]{6,40}$/.test(id) || !exp || exp < Date.now() || !sbKey(env)) return no(403, 'expired');
+  if (!(await fileSigOk(env, id, exp, sig))) return no(403, 'bad link');
+  const url = env.SUPABASE_URL || SB_LIVE;
   const rr = await fetch(url + '/rest/v1/notifications_log?id=eq.' + id + '&event_type=in.(wa_out,owner_in)&select=file:payload->>file,name:payload->>name',
-    { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_TIMEOUT_MS) }).catch(() => null);
+    { headers: sbKeyH(env), signal: tmo(SB_TIMEOUT_MS) }).catch(() => null);
   const row = rr && rr.ok ? ((await rr.json().catch(() => []))[0] || null) : null;
   if (!row || !filePathOk(row.file)) return no(404, 'no file');
   let at; try { at = await accessToken(env); } catch (e) { at = null; }
