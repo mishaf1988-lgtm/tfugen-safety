@@ -31,6 +31,8 @@ STATE_PRIVATE = [
     'live_view_frame', 'live_view_ctl',
     # draft requests flow 3 has not reported yet, with their mail subjects (14/12/2026, _draftlate.js)
     'draft_late_alert',
+    # request files of drafts already told in the morning update as "not sent yet" (25/12/2026, _draftunsent.js)
+    'draft_unsent_said',
     # ids of incidents already announced on WhatsApp (13/12/2026, _incarrive.js)
     'inc_arrival_seen',
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
