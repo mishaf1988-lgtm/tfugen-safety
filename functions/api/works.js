@@ -506,6 +506,23 @@ export function submitText(friday, works, again) {
 }
 export const remindText = (friday) => '\u05e2\u05d3 \u05e2\u05db\u05e9\u05d9\u05d5 \u05dc\u05d0 \u05d4\u05ea\u05e7\u05d1\u05dc\u05d4 \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05dc\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday)
   + ' \u05de\u05d4\u05d0\u05d7\u05d6\u05e7\u05d4. \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc\u05d9\u05d4\u05dd \u05d1\u05d9\u05d5\u05dd \u05e8\u05d1\u05d9\u05e2\u05d9. \u05db\u05d3\u05d0\u05d9 \u05dc\u05d4\u05d6\u05db\u05d9\u05e8 \u05dc\u05d4\u05dd, \u05d0\u05d5 \u05dc\u05d4\u05e2\u05ea\u05d9\u05e7 \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05de\u05d7\u05d3\u05e9 \u05d1\u05de\u05e1\u05da \u05d4\u05d9\u05ea\u05e8\u05d9 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4: ' + SITE.appUrl + '/#ptw';
+// 25/12/2026 (integration matrix, gap 13): a permit still open after its end day. worksTick below says it once, on the
+// Sunday after, and only for the permits of last Friday's list (wk-<friday>-*). A permit made in the app, or one of an
+// older Friday that nobody closed, was never said again. This is the count for the daily 07:00 update (wa-morning.js),
+// over every permit: open = any state outside NOT_APPROVED (so "in work" too), and the end day (the start day when it has
+// none) is before today. A count and the age of the oldest; no contractor and no description (the read does not ask).
+// Pure; rows null (not read) or nothing past its day = null, and no line.
+export const PTW_OVERDUE_Q = 'ptw?select=id,ds,de,s&s=not.in.(' + NOT_APPROVED.map(encodeURIComponent).join(',') + ')&limit=500';
+export function ptwOverdue(rows, today) {
+  if (!Array.isArray(rows)) return null;
+  const days = rows.filter((r) => r && r.id != null && NOT_APPROVED.indexOf(String(r.s || '').trim()) < 0)
+    .map((r) => String(r.de || r.ds || '').slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < today);
+  if (!days.length) return null;
+  const since = days.slice().sort()[0];
+  return { n: days.length, since, oldest: Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(since + 'T00:00:00Z')) / 86400000) };
+}
+export const ptwOverdueLine = (o) => (!o || !o.n ? '' : o.n === 1 ? '\u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e4\u05ea\u05d5\u05d7 \u05e9\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e1\u05d9\u05d5\u05dd \u05e9\u05dc\u05d5 \u05e2\u05d1\u05e8 \u05dc\u05e4\u05e0\u05d9 ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.'
+  : '\u05d4\u05d9\u05ea\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05e9\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e1\u05d9\u05d5\u05dd \u05e9\u05dc\u05d4\u05dd \u05e2\u05d1\u05e8: ' + o.n + '. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: \u05dc\u05e4\u05e0\u05d9 ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.');
 // url (06/12/2026, Michael: the Sunday link opened the app, where nothing closes): the signed link of that Friday's week,
 // WORKS_TTL_DAYS counted from that Friday (covers Sunday to the next Friday); no token (no secret) = the app screen as before.
 export function openText(friday, rows, url) {

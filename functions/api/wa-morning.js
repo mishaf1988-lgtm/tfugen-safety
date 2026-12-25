@@ -26,7 +26,7 @@ import { CLAUDE_LOG_Q, logDay, logBriefLine } from '../_claudelog.js';
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, tmo, SITE, secretOk } from '../_shared.js';
 import { ownerWa, sendToOwner, ownerWindowOpen, noteLastOut, stripInternalIds, WEEKEND_KEY, WEEKEND_LAST_KEY, weekendList, PROMISE_KEY, promiseDue, promiseRemindText, promiseToCheck, promiseRetryCand, promiseRunAlive, promiseRetrySet, eveningAdd, isoWeekAdd, promiseCheckDue, promiseCheckFireText, assistantFire, assistantFireNow } from '../_wa.js';
 import { odConfigured, accessToken, putFile, sendMailTo } from '../_onedrive.js';
-import { worksTick } from './works.js';
+import { worksTick, ptwOverdue, ptwOverdueLine, PTW_OVERDUE_Q } from './works.js';
 import { stateCas } from '../_cas.js';
 import { ctrMorning, ctrSay } from '../_ctrok.js';
 import { eventBoard, remindTick } from './ctr-req.js';
@@ -307,7 +307,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   const nb = Number.isInteger(learnOpen) && learnOpen > LEARN_ALERT ? '\u05d4\u05de\u05d7\u05d1\u05e8\u05ea \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8: ' + learnOpen + ' \u05d3\u05d1\u05e8\u05d9\u05dd \u05e9\u05dc\u05de\u05d3 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05db\u05e0\u05e1\u05d5 \u05dc\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05e9\u05dc\u05d5.' : '';
   // 14/12/2026 (Michael through the main chat: "a daily action log"): yesterday's writes, counted (_claudelog.js logDay)
   // 25/12/2026 (gaps 3, 4, 13): open = {inc, ...}, what stays open with nobody asking; one short line each, none when there is nothing
-  const openL = urgent || !open ? '' : [incOpenLine(open.inc), nmOpenLine(open.nm)].filter(Boolean).join(' ');
+  const openL = urgent || !open ? '' : [incOpenLine(open.inc), nmOpenLine(open.nm), ptwOverdueLine(open.ptw)].filter(Boolean).join(' ');
   const dev = [urgent ? '' : overdueLine(overdue), openL, devLine, nb, urgent ? '' : logBriefLine(actlog)].filter(Boolean).join(' ');
   // 18/12/2026 (two blind reviews of PR 3635): the workers' notes came before the urgent expiries, and the loop that dropped
   // lines from the end dropped the failed agent and then the expiries. Now the safety items come first (urgent expiries,
@@ -515,8 +515,8 @@ export async function gather(env, now, moreIn) {
     overdue = overdueSummary(hz, (tk || []).filter((x) => x && TASK_OPEN.indexOf(x.status) >= 0 && !(x.source_table === 'trustee_reports' && counted.has(String(x.source_id)))), today, late);
   } catch (e) { overdue = null; }
   const open = {};
-  const [incR, nmR] = await Promise.all([sb(env, INC_OPEN_Q).catch(() => null), sb(env, NM_OPEN_Q).catch(() => null)]);
-  open.inc = incOpen(incR, today); open.nm = nmOpen(nmR, today);
+  const [incR, nmR, ptwR] = await Promise.all([INC_OPEN_Q, NM_OPEN_Q, PTW_OVERDUE_Q].map((q) => sb(env, q).catch(() => null)));
+  open.inc = incOpen(incR, today); open.nm = nmOpen(nmR, today); open.ptw = ptwOverdue(ptwR, today);
   let silent = [];
   try { silent = silentAgents(log, now); } catch (e) { silent = []; }
   let stale = [];

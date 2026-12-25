@@ -971,6 +971,29 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('gap 4: the read fails: the update goes out without the line', d.dry && d.text && !/\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2/.test(d.text), d.text);
     readDown = ''; nmRows = []; state = {};
   }
+
+  console.log('\n15. a work permit still open after its end day is in the update (25/12/2026, integration matrix gap 13)');
+  { const T = '2026-12-27', line = '\u05d4\u05d9\u05ea\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05e9\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e1\u05d9\u05d5\u05dd \u05e9\u05dc\u05d4\u05dd \u05e2\u05d1\u05e8: 2. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: \u05dc\u05e4\u05e0\u05d9 15 \u05d9\u05de\u05d9\u05dd.';
+    const rows = [{ id: 'p1', ds: '2026-12-10', de: '2026-12-12', s: '\u05e4\u05ea\u05d5\u05d7', con: 'CONTRACTOR-NAME', desc: 'FREE-TEXT' }, { id: 'wk-2026-12-18-2', ds: '2026-12-18', de: '2026-12-18', s: '\u05d1\u05d1\u05d9\u05e6\u05d5\u05e2' }, { id: 'p3', ds: T, de: T, s: '\u05e4\u05ea\u05d5\u05d7' }];
+    const nm = { n: 3, oldest: 426, since: '2025-10-27' }, ptw = { n: 2, oldest: 15, since: '2026-12-12' };
+    const full = buildBrief([], [], T, false, [], null, null, null, false, [], [], [], null, [], [], null, false, { nm, ptw });
+    check('gap 13: in the full update after the near-miss line, and in the compact one; not in "what is urgent"', full.includes(WM.nmOpenLine(nm) + ' ' + line)
+      && buildBrief([], [], T, true, [], null, null, null, false, [], [], [], null, [], [], null, false, { ptw }).includes(line) && !buildBrief([], [], T, false, [], null, null, null, true, [], [], [], null, [], [], null, false, { ptw }).includes(line), full);
+    state = { agent_log: '[]' }; docs = []; equip = []; openUrls.length = 0; ptwRows = rows;
+    const sun = new Date('2026-12-27T05:47:00Z');
+    let d = await run(ENV, sun, { dry: true });
+    check('gap 13: the 07:47 update carries the line', d.text.includes(line), d.text);
+    check('gap 13: no contractor name and no work description', !/CONTRACTOR-NAME|FREE-TEXT/.test(d.text), d.text);
+    const u = openUrls.find((x) => x.includes('/ptw?')) || '';
+    check('gap 13: one read of ptw: id, days, state', openUrls.filter((x) => x.includes('/ptw?')).length === 1 && /select=id,ds,de,s&/.test(u), u);
+    ptwRows = [rows[2]];
+    d = await run(ENV, sun, { dry: true });
+    check('gap 13: no permit past its day = no line', !/\u05d4\u05d9\u05ea\u05e8/.test(d.text), d.text);
+    ptwRows = rows; readDown = 'ptw';
+    d = await run(ENV, sun, { dry: true });
+    check('gap 13: the read fails: the update goes out without the line', d.dry && d.text && !/\u05d4\u05d9\u05ea\u05e8/.test(d.text), d.text);
+    readDown = ''; ptwRows = []; state = {};
+  }
   console.log('\nwa-morning-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();
