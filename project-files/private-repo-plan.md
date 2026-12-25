@@ -84,3 +84,22 @@
 
 **מה לא פתור (לשאלון הבא):** (1) איך שיחת ענן ו-Routine מקבלות את הפרטי כ-`INTERNAL_DIR` בכל הקמה (`add_repo` בתחילת כל שיחה, או שכפול בסקריפט הקמה); (2) ה-`tests` ב-CI בציבורי לא יוכל לבדוק מסמכים שאינם שם: או שהבדיקות האלה עוברות לרוץ בפרטי או מקומית ב-hook, ולכן ממצאי `lessons-gate` על STATUS ו-DECISIONS ידרשו החלטה; (3) מה עם ההיסטוריה (ההחלטה הפתוחה מ-30/11/2026).
 **שלוש סיבות לכישלון של התכנון ומה עושים:** (1) hook שנשכח ונשבר בשקט: סריקת `grep` לכל `"project-files/"` ללא `internal_path` כבדיקה ב-CI. (2) `INTERNAL_DIR` לא מוגדר בשיחה חדשה והמסמכים "נעלמים": ברירת המחדל נשארת השורש עד שלב ד. (3) העוזר קורא ממקום ישן: שאלות הזהב (19) אחרי כל שלב.
+
+## שלב 4ב: הקוראים עברו לעוזר, וההוכחה הראשונה (25/12/2026, מיכאל בשאלון: "בצע: שלב 4 עד ההוכחה, בלי מחיקה")
+**מה נעשה:** 28 כלים ב-`tools/` ו-53 קובצי בדיקה ב-`tests/harness/` קוראים את `STATUS.md`, `DECISIONS.md` ו-`project-files/` דרך העוזרים (`tools/_internal.py`, `tests/harness/lib/docs.py`, `tests/harness/lib/internal.mjs`, `project-files/_internal.sh`). שלושת העוזרים דוחים נתיב עם `..` או נתיב מוחלט. בלי `INTERNAL_DIR` הכול נקרא מהשורש כמו קודם. לא נמחק קובץ, והמסמכים נשארים בריפו הציבורי.
+
+**ההוכחה (שיטה):** עותק עבודה מנותק של הענף שבו `STATUS.md`, `DECISIONS.md` ו-`project-files/` הוסרו (קומיט מקומי זמני, לא נדחף), `INTERNAL_DIR` מצביע על עותק של המסמכים בתיקייה מחוץ למאגר, ו-`PARALLEL=4 bash tests/harness/run.sh`. מה שנכשל הוא מה שעוד קורא מהשורש.
+
+**התוצאה:** בשלב 3 (04/12/2026) נכשלו 51 מתוך 407. היום, מתוך 480 סוויטות: בהרצה הראשונה נכשלו 13, אחרי תיקון הבדיקות נשארו 6. אף אחת מהשש אינה נתיב בכלי או בבדיקה:
+| סוויטה | למה נכשלת בלי המסמכים | מה צריך |
+|---|---|---|
+| `domains-test.py` (10 בדיקות) | ה-hook `domain-load.py` קורא `project-files/domains/` מהשורש | שיחת מחשב: hooks |
+| `action-cards-test.py` (14) | `action-card.py`, `action-complete.py`, `session-start.py` קוראים `action-cards.md` מהשורש | שיחת מחשב: hooks |
+| `push-gate-test.py` (2) | ה-hook מריץ בדיקות שנשענות על `build-map.py` | נפתר עם השורה הבאה |
+| `system-map-test.py` | `project-files/system-map/build-map.py` יושב בתיקיית המסמכים ומחשב את שורש הקוד לפי המקום שלו | החלטה: איפה יושב קוד שנמצא היום בתוך `project-files` |
+| `promptfoo-golden-test.py` | `project-files/research/promptfoo-golden/judge.py`, `build-tests.py`, `replay.py`: אותו דבר | אותה החלטה |
+| `monthly-metrics-test.py` | `.github/scripts/monthly-metrics.py` קורא `project-files/` מהשורש | שיחת מחשב: `.github` |
+
+**קוד שיושב בתוך `project-files` (החלטה שחסרה):** `_internal.sh`, `claim.sh`, `routine-db.sh`, `live-check.sh`, `system-map/build-map.py`, `research/promptfoo-golden/*.py`, `training-deck/fx.py` ועוד. הטבלה "מה עובר ומה נשאר" לא מבדילה ביניהם לבין מסמכים. שתי דרכים: (א) הקוד עובר ל-`tools/` ונשאר ציבורי, ורק מסמכים עוברים; (ב) הקוד עובר עם המסמכים ומקבל את שורש הקוד במשתנה. עד ההחלטה שתי הסוויטות האלה נשארות אדומות בהוכחה.
+
+**מה נשאר עד שאפשר לשאול על מחיקה:** (1) ה-hooks וה-`.github` בשיחת מחשב (הרשימה ב-STATUS); (2) ההחלטה על הקוד שבתוך `project-files`; (3) ההוכחה שוב, מול `tfugen-internal` עצמו (לא עותק מקומי), עד 480 מתוך 480; (4) איך שיחת ענן ו-Routine מקבלות את `INTERNAL_DIR` בכל הקמה; (5) מה ה-`tests` ב-CI הציבורי בודק כשהמסמכים אינם שם; (6) העותק ב-`tfugen-internal` מ-04/12/2026 מיושן וצריך רענון לפני ההוכחה. המחיקה עצמה: שאלון נפרד עם "בצע" (חוק 9).

@@ -16,7 +16,7 @@ doms = {k: v for k, v in idx.items() if not k.startswith("_")}
 spec = importlib.util.spec_from_file_location("db", os.path.join(ROOT, "tools/domains-build.py")); db = importlib.util.module_from_spec(spec); spec.loader.exec_module(db)
 check("functions/_domains.js is the build of index.json (run python3 tools/domains-build.py)", open(os.path.join(ROOT, "functions/_domains.js"), encoding="utf-8").read() == db.build())
 for k, v in doms.items():
-    p = os.path.join(ROOT, v["file"])
+    p = doc_path(v["file"])
     ok = os.path.exists(p)
     check(k + ": the branch file exists", ok, v["file"])
     if not ok: continue

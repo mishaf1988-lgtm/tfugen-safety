@@ -21,11 +21,11 @@ for rel in FILES:
 
 page = open(doc_path(FILES[0]), encoding='utf-8').read()
 check('the office page reads meta/workers', "db.doc('meta/workers')" in page)
-relay = open(os.path.join(ROOT, FILES[1]), encoding='utf-8').read()
+relay = open(doc_path(FILES[1]), encoding='utf-8').read()
 # 18/10/2026, lesson 117 (lessons-archive.md): the watch was missing for an hour and two messages waited 3 hours.
 check('the courier renews the ArtifactComments watch every round', '0א.' in relay and 'ArtifactComments watch' in relay)
 check('a relayed message is re-checked after 10 minutes', '1א.' in relay and 'delay_minutes 10' in relay)
-rot = open(os.path.join(ROOT, FILES[2]), encoding='utf-8').read()
+rot = open(doc_path(FILES[2]), encoding='utf-8').read()
 check('rotation: handoff doc_id in English, with the fixed map', 'docs-coordinator' in rot and 'reports-coordinator' in rot and 'doc_id <שם העובד' not in rot)
 check('rotation: get_session on the old one before archive_session, open work passed on', 'רגע לפני archive_session: get_session' in rot and 'עבודה פתוחה מהשיחה הקודמת' in rot)
 check('rotation: a blocked update_trigger goes to the dev session, no waiting', 'update_trigger נחסם במסווג' in rot and 'meta/workers.dev' in rot)
