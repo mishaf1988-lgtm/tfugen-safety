@@ -147,6 +147,20 @@ console.log('op=sync: failures');
   check('one task unreadable: the other still goes in, the failure is reported', w.inserted.length === 1 && w.inserted[0].ext_id === '2' && r.json.failed === 1 && !r.json.ok && r.json.error, r.json);
 }
 {
+  // 12 refreshers Vitre cannot show, older than two good ones: they must not hold the 10 places of every run
+  const ts = []; for (let i = 1; i <= 14; i++) ts.push(task(200 + i, '2026-09-01'));
+  const bad = ts.slice(0, 12).map(t => t.id);
+  const w = world({ pages: [ts], failDetail: bad });
+  await go(cron('cron-secret'));
+  const r2 = await go(cron('cron-secret'));
+  check('unreadable ones go to the back: the next run imports the two good ones', w.inserted.map(x => x.ext_id).join() === '213,214', [w.inserted.map(x => x.ext_id), r2.json]);
+  w.have.push('213', '214'); w.failDetail.length = 0;
+  await go(cron('cron-secret')); w.have.push(...w.inserted.map(x => x.ext_id));
+  await go(cron('cron-secret'));
+  check('...and are tried again: readable later, all 14 are in', new Set(w.inserted.map(x => x.ext_id)).size === 14, w.inserted.map(x => x.ext_id));
+  check('...nothing tried is remembered once imported or gone', Object.keys(JSON.parse(w.state.vitre_sync).tried || {}).every(k => +k <= 212), w.state.vitre_sync);
+}
+{
   const w = world({ pages: [[task(1, '2026-09-29')]], insertStatus: 400 });
   const r = await go(cron('cron-secret'));
   check('the insert fails: reported, not ok', !r.json.ok && /toolbox insert 400/.test(r.json.error) && r.json.added === 0, r.json);

@@ -325,7 +325,7 @@ console.log('\n7. role is resolved by the full login email, never the local part
   // <id>@tfugen.local email. This guards against a future migration bringing
   // the local-part form back: for each function, only its LAST definition (the
   // one Postgres keeps) is judged.
-  const FNS = ['is_admin_manager', 'is_admin_only', 'is_viewer'];
+  const FNS = ['is_admin_manager', 'is_admin_only', 'is_viewer', 'is_known_user'];
   for (const fn of FNS) {
     const defs = files.filter((f) => new RegExp('FUNCTION\\s+private\\.' + fn + '\\b').test(src[f])).sort();
     const last = defs[defs.length - 1];
@@ -346,6 +346,16 @@ console.log('\n7. role is resolved by the full login email, never the local part
   check('functions/_shared.js userRole requires the @tfugen.local domain',
     // since 17/10/2026 the domain comes from _site.js (SITE.loginDomain)
     (/!==\s*'tfugen\.local'/.test(shared) || (/!==\s*SITE\.loginDomain/.test(shared) && /loginDomain: 'tfugen\.local'/.test(fs.readFileSync(path.join(ROOT, 'functions/_site.js'), 'utf8')))), 'userRole domain guard missing');
+}
+
+// 25/12/2026: a disabled or unknown account is refused by the database, not only by the app.
+// known_user_only must sit beside mfa_required on every table (a new table needs both).
+{
+  const live = fs.readFileSync(path.join(ROOT, 'tools/platform/schema-live.sql'), 'utf8');
+  const tables = (name) => [...live.matchAll(new RegExp('^create policy ' + name + ' on (\\S+) as RESTRICTIVE for ALL to authenticated', 'gm'))].map((m) => m[1]);
+  const mfa = tables('mfa_required'), known = tables('known_user_only');
+  const missing = mfa.filter((t) => !known.includes(t));
+  check('every table with mfa_required also has known_user_only (' + mfa.length + ')', mfa.length > 50 && !missing.length, missing);
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

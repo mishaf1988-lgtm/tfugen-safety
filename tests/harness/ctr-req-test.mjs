@@ -605,6 +605,65 @@ console.log('the approval of a shutdown contractor, sent by itself (20/12/2026, 
   check('the state cannot be written: nothing is sent, the caller keeps the draft', dn.err && !dn.busy && mails.length === 0, dn);
   db.state[CTR_STATE] = keepL; if (keepM) db.state[REMIND_MODE] = keepM; else delete db.state[REMIND_MODE];
 }
+console.log('two runs at the same moment: the first message, the reminder and the daily picture (24/12/2026)');
+{
+  const keep = db.state[CTR_STATE], keepM = db.state[REMIND_MODE];
+  const W = { ...ENV, META_ACCESS_TOKEN: 'x', META_PHONE_NUMBER_ID: 'y' };
+  const mails = [], wa = [];
+  const D = { accessToken: async () => ({ token: 't', email: 'owner@example.test' }), sendMailTo: async (tok, to) => { mails.push(to); return true; }, metaPost: async (env, p) => { wa.push(p); return { ok: true }; },
+    ownerWa: async () => '972547000000', templates: async () => ({ templates: [CTR_TPL_FIRST, CTR_TPL_AGAIN].map((name) => ({ name, status: 'APPROVED', category: 'UTILITY' })) }) };
+  const E = (o) => Object.assign({ id: 'cdd000001', ev: 'stop-2027-01', status: 'sent', company: 'אלקטרו', contact: 'דני', email: 'dani@example.test', mobile: '050-1234567', ds: addD(today, 20), de: addD(today, 25), kind: 'temp', ins: true, exp: new Date(NOW + 30 * 864e5).toISOString() }, o || {});
+  db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' };
+  const put = (o) => { db.state[CTR_STATE] = { value: JSON.stringify([E(o)]), updated_at: 'x' }; mails.length = 0; wa.length = 0; };
+  put();
+  const two = await Promise.all([remindTick(W, NOW, D), remindTick(W, NOW, D)]);
+  check('first message: one mail, one WhatsApp', mails.length === 1 && wa.length === 1 && two[0].sent + two[1].sent === 1 && two[0].err + two[1].err === 0, { two, m: mails.length, w: wa.length });
+  check('marked, no lease left', links()[0].inv_at && links()[0].wa_at && !links()[0].mail_try, links()[0]);
+  put({ inv_at: addD(today, -3) + 'T08:00:00Z' });
+  await Promise.all([remindTick(W, NOW, D), remindTick(W, NOW, D)]);
+  check('reminder: one mail, one WhatsApp, counted once', mails.length === 1 && wa.length === 1 && links()[0].rem_n === 1, { m: mails.length, w: wa.length, l: links()[0] });
+  // a run that read the state before the other one finished
+  put();
+  const stale = db.state[CTR_STATE].value;
+  let late = null;
+  const slow = { ...D, accessToken: async () => { if (!late) { late = 1; await remindTick(W, NOW, D); } return D.accessToken(); } };
+  const r = await remindTick(W, NOW, slow);
+  check('a run with an old read sends nothing after the other one sent', stale && mails.length === 1 && wa.length === 1 && r.sent === 0, { r, m: mails.length });
+  put();
+  await remindTick(W, NOW, { ...D, sendMailTo: async () => { throw new Error('503 busy'); } });
+  const f = links()[0];
+  await remindTick(W, NOW, D);
+  check('a failed mail gives the lease back: the next run sends mail and WhatsApp', !f.mail_try && f.mail_err && !f.inv_at && mails.length === 1 && wa.length === 1, f);
+  put({ mail_try: new Date(NOW - 60000).toISOString() + '#a' });
+  await remindTick(W, NOW, D);
+  const held = mails.length;
+  await remindTick(W, NOW + 16 * 60000, D);
+  check('a run that died in the middle: held for 15 minutes, then sent', held === 0 && mails.length === 1, { held, m: mails.length });
+  const realF = globalThis.fetch;
+  put();
+  globalThis.fetch = async (u, i) => (i && i.method === 'PATCH' ? new Response('', { status: 503 }) : realF(u, i));
+  const dn = await remindTick(W, NOW, D);
+  globalThis.fetch = realF;
+  check('the state cannot be written: nothing is sent', dn.err === 1 && mails.length === 0 && wa.length === 0, dn);
+
+  db.state[CTR_STATE] = { value: JSON.stringify([E()]), updated_at: 'x' }; delete db.state[BOARD_LAST];
+  const said = [];
+  const say = async (env, t) => { said.push(t); return { ok: true }; };
+  const b = await Promise.all([eventBoard(W, NOW, say), eventBoard(W, NOW, say)]);
+  check('the daily picture: one message', said.length === 1 && b[0].sent + b[1].sent === 1 && JSON.parse(db.state[BOARD_LAST].value)['stop-2027-01'] === today && !/try:/.test(db.state[BOARD_LAST].value), { b, v: db.state[BOARD_LAST] });
+  for (const [name, bad] of [['refused', async () => ({ ok: false })], ['thrown', async () => { throw new Error('x'); }]]) {
+    delete db.state[BOARD_LAST]; said.length = 0;
+    await eventBoard(W, NOW, bad);
+    check('a picture ' + name + ' gives the lease back, and the next run sends', !/try:/.test(db.state[BOARD_LAST].value) && (await eventBoard(W, NOW, say)).sent === 1 && said.length === 1, db.state[BOARD_LAST]);
+  }
+  delete db.state[BOARD_LAST];
+  let n = 0;
+  const hold = async () => { n++; return { ok: true, held: true }; };
+  await Promise.all([eventBoard(W, NOW, hold), eventBoard(W, NOW, hold)]);
+  await eventBoard(W, NOW + 60000, hold);
+  check('a held picture is queued once, and waits for a later day', n === 1 && !JSON.parse(db.state[BOARD_LAST].value)['stop-2027-01'] && (await eventBoard(W, NOW + 864e5, say)).sent === 1, { n });
+  db.state[CTR_STATE] = keep; delete db.state[BOARD_LAST]; if (keepM) db.state[REMIND_MODE] = keepM; else delete db.state[REMIND_MODE];
+}
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

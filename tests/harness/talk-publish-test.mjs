@@ -6,6 +6,7 @@
 import { onRequest, talkPubAskWhy, talkPublishCheck, talkPublishFields, talkPubRowWhy, talkPubState, ownerIsTrainer, PUB_ASK_RE,
   TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF, talkPubStanding, talkStandWhy, talkMadeList, talkPubFp, talkPubWaiting, TALK_PUB_ASK_MS } from './_build/routine-db.mjs';
 import { SITE } from './_build/_site.mjs';
+import { fastTalkPub, TALK_PUB_ALREADY } from './_build/wa-hook.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -430,6 +431,30 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
     reset({ owner: [], talks: [draft({ ts: TS, dur: 'שעה', trainer_signed_at: '2026-12-01T09:00:00Z' })] });
     r = await callIn(TAP, true);
     check('already signed: refused, nothing written', !r.json.ok && !wrote().length, r.json);
+  }
+
+  console.log('\n10d. his tap through wa-hook and the real talk_publish, with the answer cut after the write (security review 24/12/2026)');
+  {
+    const TS = '2026-12-01T09:51:00.000Z', K = 'ab12cd34', real = globalThis.fetch;
+    // the ask row, kept apart from the one state of this file, with the version check
+    let row, cut = false;
+    globalThis.fetch = async (url, opt = {}) => {
+      const m = opt.method || 'GET', js = (x) => new Response(JSON.stringify(x), { status: 200 });
+      if (String(url).includes('server_state') && String(url).includes('eq.talk_pub_ask')) { if (m === 'GET') return js([row]); row = JSON.parse(opt.body); return js([row]); }
+      const r = await real(url, opt);
+      if (cut && m === 'PATCH' && String(url).includes('toolbox_talks')) throw new Error('The operation was aborted due to timeout');
+      return r;
+    };
+    const begin = (o) => { reset({ owner: [], talks: [draft({ ts: TS, dur: 'שעה' })] }); row = { value: JSON.stringify({ k: K, id: talks[0].id, ts: TS, fp: talkPubFp(talks[0]), why: 'Michael: publish', at: new Date().toISOString() }), updated_at: 't0' }; cut = !!(o && o.cut); if (o && o.sig) sigStatus = o.sig; };
+    begin({ cut: true }); let a = await fastTalkPub(ENV, { id: K, yes: true });
+    check('written and then cut: he is told it is published, one write, nothing waits', talks[0].s === TALK_PUB && a === TALK_PUB_ALREADY && wrote().length === 1 && row.value === 'null', { a, row });
+    begin({ sig: 503 }); a = await fastTalkPub(ENV, { id: K, yes: true });
+    const kept = JSON.parse(row.value); sigStatus = 200; const b = await fastTalkPub(ENV, { id: K, yes: true });
+    check('the signature could not be read: kept; the second tap publishes once, not refused as used', a && a.ref === 'talkpub:' + K && kept.k === K && !kept.busy && typeof b === 'string' && b.includes('https:') && talks[0].s === TALK_PUB && wrote().length === 1, { a, b });
+    begin(); state = JSON.stringify([{ ask: 'tap:' + talks[0].id + ':' + TS, id: talks[0].id, at: new Date().toISOString() }]);
+    a = await fastTalkPub(ENV, { id: K, yes: true }); const c = await fastTalkPub(ENV, { id: K, yes: true });
+    check('a run that marked the tap and died before the signature: kept, and the next tap publishes', a && a.ref === 'talkpub:' + K && typeof c === 'string' && c.includes('https:') && talks[0].s === TALK_PUB && wrote().length === 1, { a, c });
+    globalThis.fetch = real;
   }
 
   console.log('\n10b. a question asked at night waits for the morning tap, and is not asked twice in 30 minutes (24/12/2026)');

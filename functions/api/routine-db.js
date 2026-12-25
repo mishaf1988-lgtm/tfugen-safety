@@ -3333,17 +3333,23 @@ export function calMoveRefOf(about, prev) {
   return r ? r[1] : null;
 }
 // several moves: one numbered line each (subject, now, to), then who gets an update and what "do it" does
-export function calMoveManyAskText(cs, runs, b) {
+// k opens the text (24/12/2026), as in talkPubAskText: two move questions never share their first 150 characters
+export function calMoveManyAskText(cs, runs, b, k) {
   const dmy = (x) => x.slice(8, 10) + '/' + x.slice(5, 7) + '/' + x.slice(0, 4);
   const who = String(b.who || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-  return '\u05dc\u05d4\u05d6\u05d9\u05d6 \u05d1\u05d9\u05d5\u05de\u05df ' + cs.length + ' \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd?'
+  return (k ? '[' + k + '] ' : '') + '\u05dc\u05d4\u05d6\u05d9\u05d6 \u05d1\u05d9\u05d5\u05de\u05df ' + cs.length + ' \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd?'
     + cs.map((c, i) => { const was = String(runs[i].was || ''); return '\n' + (i + 1) + '. ' + c.subject.slice(0, 80) + (CAL_T.test(was) ? ': \u05e2\u05db\u05e9\u05d9\u05d5 ' + dmy(was) + ' ' + was.slice(11) + ', \u05dc\u05e9\u05e2\u05d4 ' : ': \u05dc\u05e9\u05e2\u05d4 ') + dmy(c.start) + ' ' + c.start.slice(11) + '-' + c.end.slice(11); }).join('')
     + (who ? '\n\u05d9\u05e7\u05d1\u05dc\u05d5 \u05e2\u05d3\u05db\u05d5\u05df: ' + who + '\n\u05d1"\u05d1\u05e6\u05e2" \u05db\u05dc \u05d4\u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05d6\u05d6\u05d9\u05dd, \u05d5\u05d4\u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd \u05de\u05e7\u05d1\u05dc\u05d9\u05dd \u05e2\u05d3\u05db\u05d5\u05df.' : '\n\u05d1"\u05d1\u05e6\u05e2" \u05db\u05dc \u05d4\u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05d6\u05d6\u05d9\u05dd.');
 }
-export function calMoveAskText(c, b) {
+export async function calMoveFileName(req, file) {
+  if (!req) return new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(file))));
+  return 'mv-' + req + '-' + Array.from(d.slice(0, 8)).map((x) => x.toString(16).padStart(2, '0')).join('') + '.txt';
+}
+export function calMoveAskText(c, b, k) {
   const dmy = (x) => x.slice(8, 10) + '/' + x.slice(5, 7) + '/' + x.slice(0, 4);
   const was = String(b.was || ''), who = String(b.who || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-  return '\u05dc\u05d4\u05d6\u05d9\u05d6 \u05d1\u05d9\u05d5\u05de\u05df?\n\u05e0\u05d5\u05e9\u05d0: ' + c.subject + (CAL_T.test(was) ? '\n\u05e2\u05db\u05e9\u05d9\u05d5: ' + dmy(was) + ' ' + was.slice(11) : '')
+  return (k ? '[' + k + '] ' : '') + '\u05dc\u05d4\u05d6\u05d9\u05d6 \u05d1\u05d9\u05d5\u05de\u05df?\n\u05e0\u05d5\u05e9\u05d0: ' + c.subject + (CAL_T.test(was) ? '\n\u05e2\u05db\u05e9\u05d9\u05d5: ' + dmy(was) + ' ' + was.slice(11) : '')
     + '\n\u05dc\u05e9\u05e2\u05d4: ' + dmy(c.start) + ' ' + c.start.slice(11) + '-' + c.end.slice(11)
     + (who ? '\n\u05d9\u05e7\u05d1\u05dc\u05d5 \u05e2\u05d3\u05db\u05d5\u05df: ' + who + '\n\u05d1"\u05d1\u05e6\u05e2" \u05d4\u05d0\u05d9\u05e8\u05d5\u05e2 \u05d6\u05d6, \u05d5\u05d4\u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd \u05de\u05e7\u05d1\u05dc\u05d9\u05dd \u05e2\u05d3\u05db\u05d5\u05df.' : '\n\u05d1"\u05d1\u05e6\u05e2" \u05d4\u05d0\u05d9\u05e8\u05d5\u05e2 \u05d6\u05d6.');
 }
@@ -7586,16 +7592,21 @@ async function routineDbHandle(context) {
     }
     if (CAL_SERVER_ONLY.indexOf(body.op) >= 0 && context.internal !== true) return jsonResp({ ok: false, error: body.op + ' runs only on Michael\'s tap: use ' + body.op + '_ask (26/10/2026)' }, 403, {});
     if (body.op === 'cal_move') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'subject', 'start', 'end', 'approved'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'subject', 'start', 'end', 'approved', 'req'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const c = calMoveCheck(body, Date.now());
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      if (body.req !== undefined && !/^[a-z0-9]{8}$/.test(String(body.req))) return jsonResp({ ok: false, error: 'bad req' }, 400, {});
       const at = await accessToken(env);
-      const name = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + '-' + Math.random().toString(36).slice(2, 8) + '.txt';
-      await putFile(at.token, OD_ROOT + OD_CAL_MOVE, name, c.file, 'text/plain');
+      // refutation 24/12/2026: a write cut after it reached OneDrive, or a run that died, was written again under another name on
+      // the next tap: a second file, a second update to the attendees. The name now comes from the request and the move, and an
+      // existing file is never written over: the same move of the same question is one file, so flow 7 sees it once.
+      const name = await calMoveFileName(body.req, c.file);
+      let already = false;
+      try { await putFile(at.token, OD_ROOT + OD_CAL_MOVE, name, c.file, 'text/plain', 'fail'); } catch (e) { if (!(body.req && e && e.status === 409 && /exist/i.test(String(e.message)))) throw e; already = true; }
       const line = { at: new Date().toISOString(), subject: c.subject, start: c.start, end: c.end, file: name, agent: body.agent, approved: String(body.approved).slice(0, 200) };
       // 13/11/2026 (ideas-lab 12, one key per PR): through stateCas, so a move logged between our read and our write is kept
-      await stateCas(url, h, CAL_MOVED_KEY, (raw) => ({ value: calLogAdd(raw, line) }), () => tmo(SB_MS)).catch(() => null);
-      return jsonResp({ ok: true, file: OD_CAL_MOVE + '/' + name, start: c.start, end: c.end }, 200, {});
+      await stateCas(url, h, CAL_MOVED_KEY, (raw) => (already && String(raw || '').indexOf(name) >= 0 ? { write: false } : { value: calLogAdd(raw, line) }), () => tmo(SB_MS)).catch(() => null);
+      return jsonResp({ ok: true, ...(already ? { already: true } : {}), file: OD_CAL_MOVE + '/' + name, start: c.start, end: c.end }, 200, {});
     }
     if (body.op === 'cal_invite') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'subject', 'start', 'end', 'to', 'cc', 'location', 'body', 'approved', 'draft'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
@@ -8650,9 +8661,9 @@ async function routineDbHandle(context) {
       if (hasInternalId(body.who) || hasPersonalNo(body.who)) return jsonResp({ ok: false, error: 'who: names only' }, 400, {});
       // security review 03/12/2026: a closed 24-hour window sends the template cut at 1000 characters, and buttons go above
       // 1024, so a long list could hide moves his one tap still runs: the whole question must fit, or it is refused
-      const askText = rs.runs.length === 1 ? calMoveAskText(rs.checks[0], body) : calMoveManyAskText(rs.checks, rs.runs, body);
-      if (askText.length > CAL_MOVE_ASK_TEXT_MAX) return jsonResp({ ok: false, error: 'the question is ' + askText.length + ' characters, over ' + CAL_MOVE_ASK_TEXT_MAX + ': fewer moves per question, a shorter subject or who' }, 400, {});
       const k = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+      const askText = rs.runs.length === 1 ? calMoveAskText(rs.checks[0], body, k) : calMoveManyAskText(rs.checks, rs.runs, body, k);
+      if (askText.length > CAL_MOVE_ASK_TEXT_MAX) return jsonResp({ ok: false, error: 'the question is ' + askText.length + ' characters, over ' + CAL_MOVE_ASK_TEXT_MAX + ': fewer moves per question, a shorter subject or who' }, 400, {});
       const mvs = rs.runs.map((r) => { const mv = {}; for (const f of CAL_MOVE_FIELDS) mv[f] = r[f]; mv.why = body.why; return mv; });
       // one move keeps the old shape {mv}; several = {mvs}, and fastCalMove runs each (03/12/2026)
       askPending = { key: CAL_MOVE_ASK_KEY, value: JSON.stringify(Object.assign({ k, at: new Date().toISOString() }, mvs.length === 1 ? { mv: mvs[0] } : { mvs })) }; // written after the question went out (retro 27/10/2026 (c))
@@ -8923,8 +8934,8 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrr|ctrw|opensug|learnchk|msgpref):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrr|ctrw|opensug|learnchk|msgpref):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
       if (!serverText && mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {

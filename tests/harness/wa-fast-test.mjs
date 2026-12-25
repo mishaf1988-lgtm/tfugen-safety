@@ -2,6 +2,7 @@
 // A number 1-4 that answers a hazard alert, and "what is urgent" / "expiries", are answered by wa-hook
 // itself by rules; everything else, and anything unclear, still goes to the assistant.
 import { talkPubAskText } from './_build/routine-db.mjs';
+import { fastCalMove, fastTalkPub, askPassing, CAL_MOVE_GONE, CAL_MOVE_NO, TALK_PUB_GONE, TALK_PUB_NO, TALK_PUB_ALREADY, TALK_PUB_UNSURE, ASK_BUSY } from './_build/wa-hook.mjs';
 import { fastHazard, failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, runFast, fastTourClose, TOUR_CLOSE_GONE, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
 import { HAZARD_OPTIONS, hazardAsk, assistantFire, pickFire, accountOf, fireUrlOf, fastModel, fastFire, ASSISTANT_FAST_TRIGGER } from './_build/_wa.mjs';
 import { rateAgain } from './_build/chat.mjs';
@@ -136,7 +137,11 @@ console.log('\n8b. sign and publish a training only on his tap on that very ques
 console.log('\n9. move an event only on his yes to that question (26/10/2026 retro)');
 {
   const prev = { ref: 'calmove:ab12cd34' };
-  const y = fastRoute({ text: 'בצע' }, null, prev), n = fastRoute({ text: 'לא' }, null, prev), q = fastRoute({ text: 'לא, ליום חמישי' }, null, prev);
+  const ab = 'assistant | x | ref calmove:ab12cd34 | t';
+  const y = fastRoute({ text: '1. בצע', choice: 1 }, ab, prev), n = fastRoute({ text: '2. לא', choice: 2 }, ab, prev), q = fastRoute({ text: 'לא, ליום חמישי' }, ab, prev);
+  { const P = { ref: 'calmove:ab12cd34', text: '[ab12cd34] move the course' }, k = (x) => (x || {}).kind;
+    check('a move runs only on a tap on that very question or a reply to it (security review 24/12/2026)', k(fastRoute({ text: 'בצע' }, ab, P)) === 'cal_move' && k(fastRoute({ text: 'בצע', choice: 1, tapped: P.text }, null, P)) === 'cal_move'
+      && k(fastRoute({ text: 'בצע' }, null, P)) !== 'cal_move' && k(fastRoute({ text: 'בצע', choice: 1, tapped: '[zz99zz99] move the course' }, null, P)) !== 'cal_move' && k(fastRoute({ text: 'בצע', choice: 1 }, 'assistant | y | ref del:ab12cd34 | t', P)) !== 'cal_move'); }
   check('"בצע" = move, "לא" = no, a correction = to the assistant', y && y.kind === 'cal_move' && y.id === 'ab12cd34' && y.yes === true && n && n.kind === 'cal_move' && n.yes === false && (!q || q.kind !== 'cal_move'), { y, n, q });
   { const t = calInviteManyText([{ draft: false, attendees: 7 }, { draft: false, attendees: 7 }], ['2027-01-12T08:00']);
     check('several invites: how many were sent and which day failed, DD/MM/YYYY (24/11/2026)', t.indexOf('2 ') === 0 && t.indexOf('7 ') > 0 && t.indexOf('12/01/2027') > 0, t);
@@ -469,7 +474,8 @@ console.log('\n8z. /chat: a tap on an older question does not run the newest one
   const old = is({ text: YES, choice: 1, tapped: Q.replace('12', '11') }), none = is({ text: YES, choice: 1 });
   check(kind + ': a tap on an older question, or one whose message is not known, does nothing', !old && !none, { old, none });
   const now = is({ text: YES, choice: 1, tapped: Q }), typed = is({ text: '\u05d1\u05e6\u05e2', choice: null }), wa = is({ text: YES, choice: 1 }, 'assistant | q | ref ' + ref + ':newnew11 | 2026-12-24');
-  check(kind + ': a tap on the newest question, a typed yes after it, and a WhatsApp tap with its message still count', now && typed && wa, { now, typed, wa });
+  // a calendar move is stricter: attendees get an update, so a typed yes counts only as a reply (DECISIONS 26/10/2026, review of #3780)
+  check(kind + ': a tap on the newest question and a WhatsApp tap with its message count; a typed yes after it: ' + (kind === 'cal_move' ? 'no' : 'yes'), now && wa && typed === (kind !== 'cal_move'), { now, typed, wa });
 });
 console.log('\n9. one approval, one write; a tap on an older tour question closes nothing (24/12/2026)');
 await (async () => {
@@ -507,6 +513,127 @@ await (async () => {
   w = db({}); await runFast(ENV, '', { text: '2. \u05dc\u05d0', choice: 2, at: AT }, { kind: 'tour_close', id: 'newnew11', yes: false }, {}, true);
   check('a "no" marks nothing and closes nothing', w.state.small_ok_used === undefined && !w.closed.length);
   globalThis.fetch = real;
+})();
+// 24/12/2026: a failed call used to lose his approval (the request was deleted before the action)
+console.log('\n11. the approval outlives a passing failure, and runs once');
+await (async () => {
+  const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', ROUTINE_KEY: 'k' }, ID = 'ab12cd34', saveFetch = globalThis.fetch;
+  let talkS = 'טיוטה'; // the training as a read finds it; null = the read fails
+  // server_state with the version check of PostgREST, so two taps at once race as they do live
+  function db(rows) {
+    const w = {}; let n = 0;
+    for (const k of Object.keys(rows)) w[k] = { value: JSON.stringify(rows[k]), updated_at: '2026-12-24T00:00:00.000Z' };
+    globalThis.fetch = async (url, init) => {
+      const u = new URL(String(url)), mth = (init && init.method) || 'GET', key = String(u.searchParams.get('key') || '').slice(3), ver = u.searchParams.get('updated_at');
+      const json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
+      await new Promise((r) => setTimeout(r, 1));
+      if (u.pathname.endsWith('/toolbox_talks')) return talkS === null ? json({}, 503) : json([{ s: talkS }]);
+      if (!u.pathname.endsWith('/server_state')) return json({ error: 'unexpected' }, 599);
+      if (mth === 'GET') return json(w[key] ? [w[key]] : []);
+      if (mth === 'DELETE') { delete w[key]; return new Response(null, { status: 204 }); }
+      if (mth !== 'PATCH') return json({ error: 'unexpected' }, 599);
+      if (!w[key] || ver !== 'eq.' + w[key].updated_at) return json([]);
+      w[key] = JSON.parse(init.body); n++; return json([w[key]]);
+    };
+    return { get: (k) => (w[k] ? JSON.parse(w[k].value) : null), set: (k, v) => { w[k] = { value: JSON.stringify(v), updated_at: 'x' + (++n) }; } };
+  }
+  const at = new Date().toISOString(), mv = { id: 'AAMk1', subject: 'course', start: '2027-01-14T08:00', end: '2027-01-14T10:00' };
+  const mv2 = Object.assign({}, mv, { id: 'AAMk2', subject: 'tour' });
+  const okMove = { ok: true, status: 200, start: mv.start, end: mv.end };
+  const runner = (answers) => { const o = { calls: [] }; o.op = async (e, b) => { o.calls.push(b); await new Promise((r) => setTimeout(r, 5)); const a = answers.length > 1 ? answers.shift() : answers[0]; return a; }; return o; };
+  const yes = { id: ID, yes: true }, no = { id: ID, yes: false };
+  const down = { ok: false, status: 200, error: 'graph 503' };
+
+  let d = db({ cal_move_ask: { k: ID, at, mv } }), o = runner([down, okMove]);
+  let a = await fastCalMove(ENV, yes, o);
+  check('move, a passing failure: the request stays (not busy), and the answer carries the button', a && a.ref === 'calmove:' + ID && a.choices.length === 2 && (d.get('cal_move_ask') || {}).k === ID && !d.get('cal_move_ask').busy && a.text.indexOf('course (14/01/2027)') > 0, { a, st: d.get('cal_move_ask') });
+  const again = fastRoute({ text: '1. \u05d1\u05e6\u05e2', choice: 1 }, 'assistant | x | ref calmove:' + ID + ' | t', null);
+  a = await fastCalMove(ENV, again, o);
+  check('move, the second tap works, a third finds nothing', typeof a === 'string' && a.indexOf('14/01/2027') > 0 && o.calls.length === 2 && await fastCalMove(ENV, yes, o) === CAL_MOVE_GONE && o.calls.length === 2, { a, n: o.calls.length });
+  d = db({ cal_move_ask: { k: ID, at, mv } }); o = runner([okMove]);
+  let two = await Promise.all([fastCalMove(ENV, yes, o), fastCalMove(ENV, yes, o)]);
+  check('move, two taps at once: moved once, the other is told it is in work', o.calls.length === 1 && two.filter((x) => x === ASK_BUSY).length === 1, { two, n: o.calls.length });
+  d = db({ cal_move_ask: { k: ID, at, mvs: [mv, mv2] } }); o = runner([okMove, down, okMove]);
+  a = await fastCalMove(ENV, yes, o);
+  check('several moves, one failed: only that one waits', ((d.get('cal_move_ask') || {}).mvs || []).length === 1 && d.get('cal_move_ask').mvs[0].id === 'AAMk2' && a.text.indexOf('[' + ID + '] 1 ') === 0 && a.text.indexOf('tour') > 0, { a, st: d.get('cal_move_ask') });
+  await fastCalMove(ENV, yes, o);
+  check('several moves, the next tap moves only what failed', o.calls.length === 3 && o.calls[2].id === 'AAMk2' && d.get('cal_move_ask') === null, o.calls.map((x) => x.id));
+  d = db({ cal_move_ask: { k: ID, at, mv } }); o = runner([{ ok: false, status: 400, error: 'start in the past' }]);
+  check('move, a final refusal: to the assistant as before, nothing waits', await fastCalMove(ENV, yes, o) === null && d.get('cal_move_ask') === null);
+  d = db({ cal_move_ask: { k: ID, at, mv } }); o = runner([okMove]);
+  check('move, "no": nothing runs, nothing waits', await fastCalMove(ENV, no, o) === CAL_MOVE_NO && !o.calls.length && d.get('cal_move_ask') === null);
+  d = db({ cal_move_ask: { k: ID, at, mv, busy: new Date(Date.now() - 10 * 60e3).toISOString() + ' dead' } });
+  check('a run that died in the middle: the next tap takes the request after 3 minutes', typeof await fastCalMove(ENV, yes, o) === 'string' && o.calls.length === 1);
+  d = db({ cal_move_ask: { k: ID, at, mv } }); const newer = { k: 'zz99zz99', at, mv: mv2 };
+  await fastCalMove(ENV, yes, { op: async () => { d.set('cal_move_ask', newer); return down; } });
+  check('a newer question that came meanwhile is not overwritten', JSON.stringify(d.get('cal_move_ask')) === JSON.stringify(newer), d.get('cal_move_ask'));
+  d = db({ cal_move_ask: { k: ID, at: new Date(Date.now() - 25 * 3600e3).toISOString(), mv } }); o = runner([okMove]);
+  check('a request over a day old, or another key: nothing runs', await fastCalMove(ENV, yes, o) === CAL_MOVE_GONE && await fastCalMove(ENV, { id: 'zz99zz99', yes: true }, o) === CAL_MOVE_GONE && !o.calls.length);
+
+  const ask = { k: ID, id: 'tt1', ts: 'T1', fp: 'f', why: 'x', at }, pub = { ok: true, status: 200, text: 'published' };
+  const other = { ask: 'tap:tt9:T9', id: 'tt9', at };
+  d = db({ talk_pub_ask: ask, talk_publish: [other, { ask: 'tap:tt1:T1', id: 'tt1', at }] }); o = runner([{ ok: false, status: 200, error: 'signature upload 503' }, pub]);
+  a = await fastTalkPub(ENV, yes, o);
+  check('publish, a passing failure: the request stays, the text opens with the code, the button is there', a && a.ref === 'talkpub:' + ID && a.text.indexOf('[' + ID + ']') === 0 && JSON.stringify(d.get('talk_pub_ask')) === JSON.stringify(ask), { a, st: d.get('talk_pub_ask') });
+  check('publish, the "used" mark of this tap is dropped (else the next tap is refused), another mark stays', JSON.stringify(d.get('talk_publish')) === JSON.stringify([other]), d.get('talk_publish'));
+  check('publish, the second tap works, a third finds nothing', await fastTalkPub(ENV, yes, o) === 'published' && await fastTalkPub(ENV, yes, o) === TALK_PUB_GONE && o.calls.length === 2, o.calls.length);
+  d = db({ talk_pub_ask: ask }); o = runner([pub]); two = await Promise.all([fastTalkPub(ENV, yes, o), fastTalkPub(ENV, yes, o)]);
+  check('publish, two taps at once: published once', o.calls.length === 1 && two.filter((x) => x === 'published').length === 1 && two.filter((x) => x === ASK_BUSY).length === 1, two);
+  d = db({ talk_pub_ask: ask, talk_publish: [{ ask: 'tap:tt1:T1', id: 'tt1', at }] }); o = runner([{ ok: false, status: 400, why: 'changed', error: 'x' }]);
+  a = await fastTalkPub(ENV, yes, o);
+  check('publish, a final refusal (the draft changed): said, nothing waits, the mark stays', typeof a === 'string' && a.indexOf('changed') > 0 && d.get('talk_pub_ask') === null && d.get('talk_publish').length === 1, a);
+  d = db({ talk_pub_ask: ask }); o = runner([pub]);
+  check('publish, "no": nothing runs, nothing waits', await fastTalkPub(ENV, no, o) === TALK_PUB_NO && !o.calls.length && d.get('talk_pub_ask') === null);
+  d = db({ talk_pub_ask: ask, talk_publish: [{ ask: 'tap:tt1:T1', id: 'tt1', at }] }); o = runner([{ ok: false, status: 400, why: 'used', error: 'x' }, pub]);
+  a = await fastTalkPub(ENV, yes, o);
+  check('publish, an earlier run marked the tap and died: the draft is still a draft, so the mark goes and the request stays; the next tap publishes', a && a.ref === 'talkpub:' + ID && d.get('talk_publish').length === 0 && await fastTalkPub(ENV, yes, o) === 'published', a);
+  { const cut = { ok: false, status: 0, error: 'timeout' };
+    d = db({ talk_pub_ask: ask }); talkS = 'פורסמה'; a = await fastTalkPub(ENV, yes, runner([cut]));
+    check('publish, the answer was cut after the row was written: says it is published, nothing waits', a === TALK_PUB_ALREADY && d.get('talk_pub_ask') === null, a);
+    d = db({ talk_pub_ask: ask }); talkS = null; a = await fastTalkPub(ENV, yes, runner([cut]));
+    check('publish, cut and the row cannot be read: not clear, and never "not published"; the request waits', a.text.indexOf(TALK_PUB_UNSURE) > 0 && a.text.indexOf('לא פורסם') < 0 && d.get('talk_pub_ask').k === ID, a);
+    a = await fastTalkPub(ENV, yes, runner([{ ok: false, status: 400, why: 'published', error: 'x' }]));
+    check('publish, the next tap finds it published: says so', a === TALK_PUB_ALREADY && d.get('talk_pub_ask') === null, a); talkS = 'טיוטה'; }
+  check('passing or final', [{ status: 0 }, { status: 200, error: 'read 503' }, { status: 200, why: 'limit' }].every(askPassing) && ![{ ok: true, status: 200 }, { status: 400 }, { status: 403 }, { status: 200, why: 'missing' }].some(askPassing));
+  // refutation 24/12/2026, on the real cal_move: OneDrive keeps files, and a write can be cut after it arrived
+  { const real = globalThis.fetch, day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), files = {}; let cut = 0;
+    const M = (n) => ({ id: 'AAMkAGIabcdefghijklmnop1234567890abcdefghijklmnop' + n, subject: 'course ' + n, start: day + 'T08:00', end: day + 'T10:00', why: 'asked to move' });
+    const drive = (rows) => { const dd = db(rows), sbf = globalThis.fetch; Object.keys(files).forEach((k) => delete files[k]);
+      globalThis.fetch = async (url, init) => {
+        const u = String(url), json = (x, st = 200) => new Response(JSON.stringify(x), { status: st });
+        if (u.includes('/oauth_tokens')) return json([{ user_email: 'm', refresh_token: 'r', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite.All' }]);
+        if (u.includes('graph.microsoft.com') && init && init.method === 'PUT') {
+          const nm = u.split('/').pop().replace(/:$/, ''), key = decodeURIComponent(u);
+          if (files[key] && u.includes('conflictBehavior=fail')) return json({ error: { message: 'An item with the same name already exists' } }, 409);
+          files[key] = init.body; if (cut > 0) { cut--; throw new Error('The operation was aborted due to timeout'); }
+          return json({ size: 1, name: nm }, 201); }
+        return sbf(url, init); };
+      return dd; };
+    d = drive({ cal_move_ask: { k: ID, at, mv: M(1) } }); cut = 1;
+    a = await fastCalMove(ENV, yes);
+    const t1 = a && a.text, n1 = Object.keys(files).length, b = await fastCalMove(ENV, yes);
+    check('a move cut after its file was written: "not clear", never "not moved"; the next tap writes no second file', n1 === 1 && /לא ברור אם הוזז/.test(t1) && !/לא הוזז/.test(t1) && typeof b === 'string' && b.indexOf('/' + day.slice(5, 7) + '/') > 0 && Object.keys(files).length === 1, { t1, b, files: Object.keys(files) });
+    const three = { k: ID, at, mvs: [M(1), M(2), M(3)] };
+    d = drive({ cal_move_ask: three }); await fastCalMove(ENV, yes); const all = Object.keys(files);
+    d.set('cal_move_ask', Object.assign({}, three, { busy: new Date(Date.now() - 10 * 60e3).toISOString() + ' dead' })); delete files[all[2]];
+    const c3 = await fastCalMove(ENV, yes);
+    check('three moves, the run died after two: the next tap writes only the third', all.length === 3 && Object.keys(files).sort().join() === all.sort().join() && String(c3).indexOf('3 ') === 0, { c3, n: Object.keys(files) });
+    globalThis.fetch = real; }
+  // the whole way: runFast, the real cal_move with OneDrive down, WhatsApp mocked
+  { const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+    d = db({ cal_move_ask: { k: ID, at, mv: { id: 'AAMkAGIabcdefghijklmnop1234567890abcdefghijklmnop', subject: 'course', start: day + 'T08:00', end: day + 'T10:00', why: 'asked to move' } } });
+    const sbf = globalThis.fetch, sent = [], logs = [];
+    globalThis.fetch = async (url, init) => {
+      const u = String(url), json = (x) => new Response(JSON.stringify(x), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (u.includes('graph.facebook.com')) { sent.push(String(init.body)); return json({ messages: [{ id: 'wamid.1' }] }); }
+      if (u.includes('/notifications_log') && init && init.method === 'POST') { logs.push(...[].concat(JSON.parse(init.body))); return json([]); }
+      return sbf(url, init);
+    };
+    const seen = {}, E2 = Object.assign({ META_PHONE_NUMBER_ID: '1', META_ACCESS_TOKEN: 't', OWNER_WA: '972500000000' }, ENV);
+    const ran = await runFast(E2, '972500000000', { id: 'w1', text: 'x', choice: 1 }, { kind: 'cal_move', id: ID, yes: true }, seen);
+    const st = d.get('cal_move_ask');
+    check('runFast: the failure goes to him with the buttons, and is logged with the ref a tap needs', ran === true && seen.fast === 'cal_move' && sent.some((x) => x.indexOf('interactive') > 0) && logs.some((l) => l.event_type === 'assistant' && l.payload.ref === 'calmove:' + ID) && st && st.k === ID && !st.busy, { ran, seen, sent, logs, st }); }
+  globalThis.fetch = saveFetch;
 })();
 console.log('\n9. the hazard answer does not overwrite a line added meanwhile (24/12/2026)');
 for (const [src, table, col] of [['trustee_hazard', 'trustee_reports', 'mgr_note'], ['near_miss', 'near_miss', 'notes']]) {

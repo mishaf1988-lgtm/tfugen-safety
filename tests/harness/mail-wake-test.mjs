@@ -48,15 +48,22 @@ check('the waiting list is in the text', /cabc123456/.test(t) && /o1/.test(t) &&
 
 console.log('\n4. the step (fake Graph, state and fire)');
 const realFetch = globalThis.fetch;
+const bare = []; // database calls with no time limit, over all runs
 const env = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k' };
 async function run(state, files, nowMs, failFire, x) {
   x = x || {}; const urls = [];
   const store = Object.assign({}, state); let fires = []; const logs = [];
   globalThis.fetch = async (url, o) => {
     url = String(url); o = o || {};
+    if (url.startsWith('https://x.supabase.co/') && !o.signal) bare.push(url);
     const J = (v, st) => ({ ok: (st || 200) < 300, status: st || 200, json: async () => v });
     if (url.includes('graph.microsoft.com')) { urls.push(url); return x.listStatus ? { ok: false, status: x.listStatus, text: async () => 'bad list' } : J({ value: files }); }
-    if (url.includes('notifications_log')) { logs.push(JSON.parse(o.body)); return J([]); }
+    if (url.includes('notifications_log')) {
+      logs.push(JSON.parse(o.body));
+      // never answers: only a signal can end it (without one, stand in for the platform cut after 2s)
+      if (x.hangLog) return new Promise((res, rej) => { if (!o.signal) { setTimeout(() => { x.cut = true; res(J([])); }, 2000); return; } o.signal.addEventListener('abort', () => rej(new Error('aborted'))); });
+      return J([]);
+    }
     if (url.includes('server_state?select=key,value&key=in.')) return J(Object.keys(store).map((k) => ({ key: k, value: store[k] })));
     // one row per key, as in the real table (the error key and the mark key are two rows)
     const key = decodeURIComponent((/[?&]key=eq\.([^&]+)/.exec(url) || [])[1] || '');
@@ -105,6 +112,17 @@ check('an error newer than this run is not cleared', mwErrClear(JSON.stringify({
 check('the list asks for the newest files first (#3701)', /\$orderby=lastModifiedDateTime desc/.test(decodeURIComponent(s.urls[0])), s.urls);
 s = await run(Object.assign({ [MAIL_WAKE_KEY]: seen, [MAIL_WAKE_ERR_KEY]: oldErr }, wait), [f('2026-12-21 0950 - c.pdf', 6e5)], undefined, true, { failWrite: (k, fired) => k === MAIL_WAKE_KEY && fired > 0 });
 check('the fire failed and the unmark failed: in the log row and in the result, the error key is not cleared', s.logs[0][0].payload.unmark_error === 'unmark 500' && s.r.error === 'unmark 500' && errOf(s).err === 'list 400 old', [s.r, s.logs]);
+
+console.log('\n4c. time limits (24/12/2026)');
+{
+  const realTimeout = AbortSignal.timeout, keep = setInterval(() => {}, 20);
+  AbortSignal.timeout = () => realTimeout.call(AbortSignal, 30);
+  const x = { hangLog: true };
+  const q = await run(Object.assign({ [MAIL_WAKE_KEY]: seen }, wait), [f('2026-12-21 0950 - d.pdf', 6e5)], undefined, false, x);
+  AbortSignal.timeout = realTimeout; clearInterval(keep);
+  check('a log write that never answers ends by its own limit, the wake stands', !x.cut && q.r.woke === true && q.logs.length === 1, { cut: x.cut, r: q.r });
+  check('every database call of every run above carries a signal', bare.length === 0, bare.slice(0, 5));
+}
 
 console.log('\n5. wiring');
 const morning = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');

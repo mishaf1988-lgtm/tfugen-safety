@@ -120,6 +120,9 @@ const req = (method, headers) => new Request(ORIGIN + '/api/wa-templates', {
     const r = await onRequest({ request: req('GET'), env });
     check('GET without a session → 401', r.status === 401, r.status);
     check('...and Meta is never asked', !w.calls.some((c) => c.u.includes('graph.facebook.com')), w.calls.map((c) => c.u));
+    const w2 = world({ email: 'r1@tfugen.local', role: '\u05de\u05d3\u05d5\u05d5\u05d7' });
+    const rr = await onRequest({ request: req('GET', { Authorization: 'Bearer good' }), env });
+    check('a reporter may not read the list: 403, Meta never asked', rr.status === 403 && !w2.calls.some((c) => c.u.includes('graph.facebook.com')), rr.status);
     world({ email: 'v1@tfugen.local', role: 'צופה' });
     const r2 = await onRequest({ request: req('GET', { Authorization: 'Bearer good' }), env });
     check('a viewer may read the list (system state screen)', r2.status === 200, r2.status);

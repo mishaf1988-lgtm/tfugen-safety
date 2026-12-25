@@ -82,6 +82,17 @@ export function isAllowedCaller(request, allowed) {
 // verified WhatsApp number, or burn an AI quota use this instead.
 //
 // Returns { ok, status, error, user } — never throws.
+// The second factor, as the database has it (private.mfa_ok, migrations/2026-09-24_viewer_mfa_active.sql): an account
+// with a verified factor needs an aal2 session. These endpoints work with the service key, so the database's rule never
+// sees them. Read the claim only after Supabase accepted the token.
+export function mfaMissing(user, token) {
+  const f = user && user.factors;
+  if (!Array.isArray(f) || !f.some((x) => x && x.status === 'verified')) return false;
+  try {
+    const t = String(token || '').split('.')[1] || '';
+    return JSON.parse(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4))).aal !== 'aal2';
+  } catch (e) { return true; }
+}
 export async function requireUser(request, env, opts) {
   const allowAnonymous = !!(opts && opts.allowAnonymous);
   const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
@@ -110,6 +121,7 @@ export async function requireUser(request, env, opts) {
   if (anonymous && !allowAnonymous) {
     return { ok: false, status: 403, error: 'anonymous session not allowed here', anonymous: true };
   }
+  if (mfaMissing(user, token)) return { ok: false, status: 401, error: 'mfa required' };
   return { ok: true, user, anonymous: !!anonymous };
 }
 

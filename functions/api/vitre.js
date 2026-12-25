@@ -431,6 +431,14 @@ async function runSync(env) {
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
   const SUPABASE_URL = env.SUPABASE_URL || SB_LIVE;
   const res = { at: new Date().toISOString(), ok: false, found: 0, added: 0, failed: 0, pending: 0, newest: null, pages: 0, error: null };
+  // Refreshers Vitre could not show, id -> when last tried: they wait behind the ones never tried, so
+  // ten of them cannot hold the run's places for ever (24/12/2026, as maint-hook's queue).
+  let tried = {};
+  try {
+    const prev = JSON.parse((((await stateGet(env, [SYNC_KEY]))[SYNC_KEY]) || {}).value || 'null');
+    if (prev && prev.tried && typeof prev.tried === 'object') tried = prev.tried;
+  } catch (e) { /* unread = list order, as before */ }
+  res.tried = tried;
   try {
     if (!key) throw new Error('missing SUPABASE_SERVICE_ROLE_KEY');
     if (!env.VITRE_API_KEY_ID || !env.VITRE_API_KEY_SECRET) throw new Error('missing VITRE_API_KEY_ID / VITRE_API_KEY_SECRET');
@@ -453,12 +461,17 @@ async function runSync(env) {
     (await ex.json()).forEach(x => { if (x && x.ext_id) have[String(x.ext_id)] = 1; });
     const seen = {}, todo = [];
     all.forEach(t => { const k = String(t.id); if (!seen[k] && !have[k]) { seen[k] = 1; todo.push(t); } });
-    const now = todo.slice(0, SYNC_MAX_NEW);
+    const was = tried, at = (t) => String(was[String(t.id)] || '');
+    tried = {};
+    todo.forEach(t => { if (was[String(t.id)]) tried[String(t.id)] = was[String(t.id)]; }); // imported or gone = forgotten
+    res.tried = tried;
+    const now = todo.slice().sort((a, b) => at(a).localeCompare(at(b))).slice(0, SYNC_MAX_NEW);
     res.pending = todo.length - now.length;
     const rows = [];
     for (const t of now) {
       const v = await trainingDetail(env, t.id);
-      if (v.ok) rows.push(trRow(t, v.out)); else res.failed++;
+      if (v.ok) { rows.push(trRow(t, v.out)); delete tried[String(t.id)]; }
+      else { res.failed++; tried[String(t.id)] = new Date().toISOString(); }
     }
     if (rows.length) {
       const ins = await fetch(SUPABASE_URL + '/rest/v1/toolbox', {
@@ -840,7 +853,11 @@ export async function onRequest({ request, env }) {
       const obj = ownStorageObject(env, photoLink);
       if (!obj) return jsonResp({ error: 'photo must be a link to the app\'s own Storage' }, 400, cors);
       const photoKey = String(env.VITRE_PHOTO_KEY || '').trim();
-      if (!/^[A-Za-z0-9_-]{1,60}$/.test(photoKey)) {
+      // The link is the report's photo_url, which the reporter writes: only a finding photo (tru-, the names a trustee
+      // report gets) leaves the system, never another file of the bucket (25/12/2026). The message goes either way.
+      if (!/^tru-/.test(obj.path)) {
+        photo = { ok: false, skipped: true, error: 'not a finding photo: left out of the form' };
+      } else if (!/^[A-Za-z0-9_-]{1,60}$/.test(photoKey)) {
         photo = { ok: false, skipped: true, error: 'VITRE_PHOTO_KEY unset: photo left out of the form' };
       } else {
         const got = await fetchOwnPhoto(env, obj);

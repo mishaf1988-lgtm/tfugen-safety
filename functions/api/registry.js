@@ -9,14 +9,14 @@
 // Only the server calls data.gov.il: fixed resource ids, the query only as a URL parameter (no host or path
 // from the caller), a short timeout, and the answer trimmed to the fields the card shows.
 //
-//   GET  /api/registry?op=ctr&q=<name>      a signed-in user: up to 3 candidates from each registry by name
+//   GET  /api/registry?op=ctr&q=<name>      admin or manager: up to 3 candidates from each registry by name
 //   GET  /api/registry?op=ctr&cid=<9 digits> the same by company ID (exact, pinkas only: asbest has no ID)
 //   POST /api/registry?op=check             pg_cron weekly (migration 2026-11-08_ctr_cid.sql) with the Vault
 //                                           secret: one known query per registry, writes server_state.registry_probe
 //                                           {at, ok, error}. The weekly mail reports a failure or a stale probe, so a
 //                                           changed or fallen site never turns into a silent "nothing found".
 
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireUser, secretOk } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, secretOk } from '../_shared.js';
 import { stateSet } from '../_onedrive.js';
 
 export const CKAN = 'https://data.gov.il/api/3/action/datastore_search';
@@ -127,7 +127,8 @@ export async function onRequest({ request, env }) {
   }
   if (request.method !== 'GET') return jsonResp({ error: 'method not allowed' }, 405, cors);
   if (!isAllowedCaller(request, allowed)) return jsonResp({ error: 'origin not allowed' }, 403, cors);
-  const who = await requireUser(request, env);
+  // The button that asks is on the contractor form, which only the people who run the system fill in.
+  const who = await requireRole(request, env, ['admin', 'manager']);
   if (!who.ok) return jsonResp({ error: who.error }, who.status, cors);
   if (op !== 'ctr') return jsonResp({ error: 'unknown op (ctr)' }, 400, cors);
   const cid = sp.get('cid') ? cleanCid(sp.get('cid')) : null;

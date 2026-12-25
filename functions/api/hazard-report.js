@@ -50,7 +50,43 @@ async function keyDone(env, kind, key) {
   const st = await stateGet(env, [SEND_KEY]).catch(() => ({}));
   try { const v = JSON.parse((st[SEND_KEY] && st[SEND_KEY].value) || 'null'); return v && v.kind === kind && v.key === key && Array.isArray(v.sent) ? v.sent : []; } catch (e) { return []; }
 }
-const keyMark = (env, kind, key, sent) => (key ? stateSet(env, { [SEND_KEY]: JSON.stringify({ kind, key, sent }) }).catch(() => {}) : null);
+// Merged by department into the row as it is now (25/12/2026): two requests with one key, each mailing another department,
+// overwrote each other's entry, and the department that dropped out was mailed again.
+const keyMark = (env, kind, key, sent) => (key ? casState(env, SEND_KEY, (raw) => {
+  let v = null; try { v = JSON.parse(raw || 'null'); } catch (e) { v = null; }
+  const was = v && v.kind === kind && v.key === key && Array.isArray(v.sent) ? v.sent : [];
+  return JSON.stringify({ kind, key, sent: was.filter((x) => !sent.some((y) => y.dept === x.dept)).concat(sent) });
+}).catch(() => {}) : null);
+// keyDone reads before the mail goes, so two requests with one key at the same moment both mailed (25/12/2026). Each
+// department is claimed atomically for the time of its send. A state that cannot be written leaves the send as before.
+const BUSY_KEY = 'hazard_send_busy', BUSY_MS = 120000;
+const busyId = (kind, key, dept) => kind + '|' + key + '|' + dept;
+async function busySet(env, id, take) {
+  let held = false;
+  try {
+    await casState(env, BUSY_KEY, (raw) => {
+      let m = {}; try { m = JSON.parse(raw || '{}') || {}; } catch (e) { m = {}; }
+      const now = Date.now();
+      Object.keys(m).forEach((k) => { if (!(now - m[k] < BUSY_MS)) delete m[k]; });
+      held = take && !!m[id];
+      if (take) { if (!held) m[id] = now; } else delete m[id];
+      return JSON.stringify(m);
+    });
+  } catch (e) { /* as before */ }
+  return !held;
+}
+// Before a mail: {go} = send it; {done} = already mailed under this key; {busy} = being mailed by another request now.
+async function claimSend(env, kind, key, dept) {
+  if (!key) return { go: true };
+  const id = busyId(kind, key, dept);
+  if (!(await busySet(env, id, true))) return { busy: true };
+  // finished by another request between this request's first read and now
+  const done = (await keyDone(env, kind, key)).find((x) => x.dept === dept);
+  if (done) { await busySet(env, id, false); return { done }; }
+  return { go: true };
+}
+const freeSend = (env, kind, key, dept) => (key ? busySet(env, busyId(kind, key, dept), false) : null);
+const BUSY_MSG = '\u05e9\u05dc\u05d9\u05d7\u05d4 \u05e7\u05d5\u05d3\u05de\u05ea \u05e2\u05d3\u05d9\u05d9\u05df \u05e8\u05e6\u05d4. \u05dc\u05e0\u05e1\u05d5\u05ea \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.';
 const OLD = ' - \u05de\u05e1\u05d9\u05d5\u05e8 \u05e7\u05d5\u05d3\u05dd!';
 // The choices of the hazard form (index.html _THZ_RESP), the only values setResp writes.
 export const RESP_CHOICES = ['\u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05d7\u05dc\u05e7\u05d4', '\u05d0\u05d7\u05d6\u05e7\u05d4', '\u05d7\u05e9\u05de\u05dc', '\u05d4\u05e0\u05d3\u05e1\u05d4', '\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea'];
@@ -255,10 +291,11 @@ async function loadAll(env, token) {
   // A save in Excel the server has not taken yet (upgrade review 16, 29/09): the
   // sheets differ from the ones the server last wrote (hazard-file.js keeps
   // their digest). A report sent now would list what the manager just closed there.
-  const st = await stateGet(env, ['hazard_xlsm_sheets']).catch(() => ({}));
-  const ours = st.hazard_xlsm_sheets && st.hazard_xlsm_sheets.value;
+  // 24/12/2026: a failed read used to read as "in sync" and both mails went out. Now it is "not checked".
+  const st = await stateGet(env, ['hazard_xlsm_sheets'], true).catch(() => null);
+  const ours = st && st.hazard_xlsm_sheets && st.hazard_xlsm_sheets.value;
   const unsynced = !!ours && ours !== await sheetsDigest(book).catch(() => ours);
-  return { rows: reg.rows, urls, idOf, raw, rcpt: parseRecipients(rc, await rcptExtra(env)), texts: { open: t1 && t1.v[11], sign: t2 && t2.v[11] }, unsynced };
+  return { rows: reg.rows, urls, idOf, raw, rcpt: parseRecipients(rc, await rcptExtra(env)), texts: { open: t1 && t1.v[11], sign: t2 && t2.v[11] }, unsynced, unchecked: !st };
 }
 
 // When each department last got a status mail (14/10/2026, Michael: "when I
@@ -321,7 +358,7 @@ export async function onRequest(context) {
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     // A save in Excel not taken yet: neither mail goes out unless the manager saw the warning
     // (24/12/2026: the status mail skipped this check and went out with the old rows).
-    const stale = data.unsynced && body.anyway !== true ? () => jsonResp({ ok: false, unsynced: true, error: '\u05d9\u05e9 \u05d1\u05e7\u05d5\u05d1\u05e5 \u05e9\u05de\u05d9\u05e8\u05d4 \u05de-Excel \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e7\u05dc\u05d8\u05d4. \u05e7\u05dc\u05d5\u05d8 \u05d0\u05d5\u05ea\u05d4 \u05e7\u05d5\u05d3\u05dd.' }, 200, cors) : null;
+    const stale = data.unsynced && body.anyway !== true ? () => jsonResp({ ok: false, unsynced: true, error: '\u05d9\u05e9 \u05d1\u05e7\u05d5\u05d1\u05e5 \u05e9\u05de\u05d9\u05e8\u05d4 \u05de-Excel \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e7\u05dc\u05d8\u05d4. \u05e7\u05dc\u05d5\u05d8 \u05d0\u05d5\u05ea\u05d4 \u05e7\u05d5\u05d3\u05dd.' }, 200, cors) : data.unchecked && body.anyway !== true ? () => jsonResp({ ok: false, error: '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d0\u05dd \u05d9\u05e9 \u05e9\u05de\u05d9\u05e8\u05d4 \u05de-Excel \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e7\u05dc\u05d8\u05d4, \u05dc\u05db\u05df \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05db\u05dc\u05d5\u05dd. \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1.' }, 200, cors) : null;
     // The status mail (14/10/2026): one per department ticked, to the same
     // people as the department report. "since" = that department's last status,
     // or a week back; a department with nothing open and nothing closed is skipped.
@@ -361,8 +398,12 @@ export async function onRequest(context) {
         if (!test && !s.to.length) { skipped.push({ dept, why: '\u05d0\u05d9\u05df \u05e0\u05de\u05e2\u05df \u05d1\u05d2\u05d9\u05dc\u05d9\u05d5\u05df \u05e0\u05de\u05e2\u05e0\u05d9\u05dd' }); continue; }
         const to = test ? [me] : s.to, cc = test ? [] : s.cc;
         const html = test ? '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:13px;background:#fff8e1;border:1px solid #e0c46c;padding:8px;margin-bottom:10px">\u05de\u05d9\u05d9\u05dc \u05d1\u05d3\u05d9\u05e7\u05d4, \u05e0\u05e9\u05dc\u05d7 \u05e8\u05e7 \u05d0\u05dc\u05d9\u05da. \u05d1\u05e9\u05dc\u05d9\u05d7\u05d4 \u05d0\u05de\u05d9\u05ea\u05d9\u05ea: \u05d0\u05dc ' + esc(s.to.join(', ') || '(\u05d0\u05d9\u05df \u05e0\u05de\u05e2\u05df)') + ' | \u05e2\u05d5\u05ea\u05e7 ' + esc(s.cc.join(', ')) + '</div>' + s.html : s.html;
+        const cl = await claimSend(env, kind, key, dept);
+        if (cl.busy) { failed.push({ dept, error: BUSY_MSG }); continue; }
+        if (cl.done) { sent.push(Object.assign({}, cl.done, { again: true })); continue; }
         try { await sendMailTo(token, to, cc, (test ? '\u05d1\u05d3\u05d9\u05e7\u05d4 - ' : '') + s.title, html, attachments); sent.push({ dept, to, cc, test, since, count: s.open, closed: s.closed, overdue: s.overdue, photos: attachments.length }); await keyMark(env, kind, key, done.concat(sent.filter((x) => !x.again))); }
         catch (e) { failed.push({ dept, error: String((e && e.message) || e).substring(0, 160) }); }
+        await freeSend(env, kind, key, dept);
       }
       const at = new Date().toISOString();
       if (!test && sent.some((x) => !x.again)) {
@@ -416,8 +457,12 @@ export async function onRequest(context) {
       const to = test ? [me] : rep.to, cc = test ? [] : rep.cc;
       const subject = (test ? '\u05d1\u05d3\u05d9\u05e7\u05d4 - ' : '') + rep.title;
       const html = test ? '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:13px;background:#fff8e1;border:1px solid #e0c46c;padding:8px;margin-bottom:10px">\u05de\u05d9\u05d9\u05dc \u05d1\u05d3\u05d9\u05e7\u05d4, \u05e0\u05e9\u05dc\u05d7 \u05e8\u05e7 \u05d0\u05dc\u05d9\u05da. \u05d1\u05e9\u05dc\u05d9\u05d7\u05d4 \u05d0\u05de\u05d9\u05ea\u05d9\u05ea: \u05d0\u05dc ' + esc(rep.to.join(', ') || '(\u05d0\u05d9\u05df \u05e0\u05de\u05e2\u05df)') + ' | \u05e2\u05d5\u05ea\u05e7 ' + esc(rep.cc.join(', ')) + '</div>' + rep.html : rep.html;
+      const cl = await claimSend(env, kind, key, rep.dept);
+      if (cl.busy) { failed.push({ dept: rep.dept, error: BUSY_MSG }); continue; }
+      if (cl.done) { sent.push(Object.assign({}, cl.done, { again: true })); continue; }
       try { await sendMailTo(token, to, cc, subject, html, attachments); sent.push({ dept: rep.dept, to, cc, count: rep.count, test, photos: attachments.length }); await keyMark(env, kind, key, done.concat(sent.filter((x) => !x.again))); }
       catch (e) { failed.push({ dept: rep.dept, error: String((e && e.message) || e).substring(0, 160) }); }
+      await freeSend(env, kind, key, rep.dept);
     }
     if (!test && sent.some((x) => !x.again)) await stateSet(env, { hazard_report_last: JSON.stringify({ at: new Date().toISOString(), by: (who.user && who.user.email) || null, sent: sent.filter((x) => !x.again).map((x) => x.dept) }) }).catch(() => {});
     return jsonResp({ ok: !failed.length, sent, skipped, failed }, 200, cors);

@@ -1,7 +1,7 @@
 // Cloudflare Pages Function — admin-only create user
 // Mirrors /api/create-user.js (Vercel Edge Function).
 
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SITE, SB_LIVE, mfaMissing } from '../_shared.js';
 
 let SUPABASE_URL = SB_LIVE; // set from env in onRequest (sbFrom)
 const ADMIN_EMAIL = SITE.adminEmail;
@@ -47,6 +47,7 @@ export async function onRequest({ request, env }) {
   if (!userInfo || userInfo.email !== ADMIN_EMAIL) {
     return jsonResp({ error: 'admin only' }, 403, cors);
   }
+  if (mfaMissing(userInfo, token)) return jsonResp({ error: 'mfa required' }, 401, cors);
 
   const bodyText = await request.text();
   if (bodyText.length > MAX_BODY_BYTES) return jsonResp({ error: 'body too large' }, 413, cors);

@@ -15,7 +15,7 @@
 // who reached this endpoint must not be able to submit arbitrary text for
 // approval in the factory's name.
 
-import { defaultAllowedOrigins, corsHeaders, isAllowedCaller, jsonResp, requireUser, requireRole, GRAPH_TIMEOUT_MS as GRAPH_MS, tmo, SITE } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, isAllowedCaller, jsonResp, requireRole, GRAPH_TIMEOUT_MS as GRAPH_MS, tmo, SITE } from '../_shared.js';
 
 const META_API_VERSION = 'v25.0';
 const FALLBACK_WABA_ID = SITE.wabaId;
@@ -67,9 +67,12 @@ export async function onRequest({ request, env }) {
   }
 
   // BACKLOG 13.10 (12/10/2026): the Origin header can be set by any script, so the gate
-  // above alone let anyone read the template list. Both screens that read it (notification
-  // settings, system state) belong to a signed-in user and now send the token.
-  const who = await requireUser(request, env);
+  // above alone let anyone read the template list. The two screens that read it (notification
+  // settings, system state) are shown to admin, manager and viewer. Submitting in the factory's
+  // name (POST) is for the people who run the system only.
+  const who = request.method === 'POST'
+    ? await requireRole(request, env, ['admin', 'manager'])
+    : await requireRole(request, env, ['admin', 'manager', 'viewer']);
   if (!who.ok) return jsonResp({ error: who.error }, who.status, cors);
 
   const TOKEN = env.META_ACCESS_TOKEN;
@@ -83,12 +86,6 @@ export async function onRequest({ request, env }) {
 
   // ---- POST: submit the safety template for approval ----
   if (request.method === 'POST') {
-    // Submitting in the factory's name is not something an anonymous kiosk
-    // session may do. Same gate as the test path in trustee-notify.
-    // Any signed-in user could submit (BACKLOG 13.10); only the people who run the system may.
-    const lead = await requireRole(request, env, ['admin', 'manager']);
-    if (!lead.ok) return jsonResp({ error: lead.error }, lead.status, cors);
-
     let res;
     try {
       res = await fetch(`https://graph.facebook.com/${META_API_VERSION}/${WABA}/message_templates`, {

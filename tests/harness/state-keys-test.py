@@ -34,6 +34,7 @@ STATE_PRIVATE = [
     # ids of incidents already announced on WhatsApp (13/12/2026, _incarrive.js)
     'inc_arrival_seen',
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
+    'talk_pub_ask',  # 24/12/2026: the publish question waiting for his tap; wa-hook takes it and puts it back on a failure
     'undo_log', 'undo_ask', 'draft_trash_ask', 'msg_pref_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
     'sign_mail', 'claude_log_q',
     # the ts of the last owner_in message a small write (ctr_add, nm_add, ppe_add, tr_add, task_edit) used as Michael's approval: one message, one write (11/12/2026)
@@ -66,7 +67,7 @@ STATE_PRIVATE = [
     'hazard_xlsx_sheets', 'hazard_xlsx_sig', 'hazard_xlsx_url', 'hazard_xlsx_year', 'hazard_prune_day', 'hazard_prune_report',
     'hazard_snap_month',
     # the hazard report mail (hazard-report.js)
-    'hazard_report_last', 'hazard_send_key', 'hazard_status_depts', 'hazard_status_last',
+    'hazard_report_last', 'hazard_send_key', 'hazard_send_busy', 'hazard_status_depts', 'hazard_status_last',
     # the committee deck (hazard-deck.js)
     'deck_at', 'deck_ctag', 'deck_err', 'deck_err_at', 'deck_err_kind', 'deck_meeting_date',
     'deck_ok_at', 'deck_report', 'deck_s3_month', 'deck_s5', 'deck_sig', 'deck_url',

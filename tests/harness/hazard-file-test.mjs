@@ -84,6 +84,7 @@ function world(o) {
       return json({ candidates: [{ content: { parts: [{ text: '1. **לתקן את הפנס** — ולוודא תאורה תקינה\nעוד שורה' }] } }] });
     }
     if (u.startsWith(SB + '/rest/v1/server_state')) {
+      if (o.stateFail && m === 'GET' && /key=in\./.test(decodeURIComponent(u))) return json({}, 503);
       const pref = (init && init.headers && init.headers.Prefer) || '';
       w.ver = w.ver || {}; const vAt = (k) => new Date(Date.UTC(2026, 10, 1) + (w.ver[k] || 0)).toISOString();
       if (m === 'POST') { const wrote = []; JSON.parse(init.body).forEach((r) => { if (/ignore-duplicates/.test(pref) && r.key in w.state) return; w.state[r.key] = r.value; w.ver[r.key] = (w.ver[r.key] || 0) + 1; wrote.push({ key: r.key }); }); return /return=representation/.test(pref) ? json(wrote, 201) : new Response(null, { status: 201 }); }
@@ -109,12 +110,14 @@ function world(o) {
       // exists only once something was PUT there (the roll-over, review 24).
       if (o.years) { const du = decodeURIComponent(u).split('?')[0].replace(/:\/content$/, ''), y = /13_סיורי מפגעים\/(\d{4})\//.exec(du); if (y && o.years.indexOf(+y[1]) < 0 && !w.puts.some((p) => du.endsWith(p.path.replace(/:\/content$/, '')))) return json({ error: { code: 'itemNotFound' } }, 404); }
       if (/:\/content$/.test(u)) { w.dl = (w.dl || 0) + 1; if (!/^Bearer \S+/.test((init && init.headers && init.headers.Authorization) || '')) return json({}, 401); return new Response(w.file, { status: 200 }); }
-      return json({ id: 'i1', cTag: w.meta.cTag, lastModifiedDateTime: '2026-09-28T10:37:00Z', webUrl: 'https://od/file' });
+      return json({ id: 'i1', cTag: w.meta.cTag, eTag: 'e-' + w.meta.cTag, lastModifiedDateTime: '2026-09-28T10:37:00Z', webUrl: 'https://od/file' });
     }
     if (u.startsWith(SB + '/storage/v1/object/sign/')) { w.signs = (w.signs || 0) + 1; return json(JSON.parse(init.body).paths.map((p) => ({ path: p, signedURL: '/object/sign/incidents-photos/' + p + '?token=t' }))); }
     if (u.startsWith(SB + '/storage/v1/render/image/')) { w.thumbs = (w.thumbs || 0) + 1; return new Response(o.badThumb ? new Uint8Array([1, 2, 3]) : JPEG, { status: 200 }); }
     if (u.startsWith('https://graph.microsoft.com/') && m === 'PUT') {
       if (o.locked && !/%D7%90%D7%A8%D7%9B%D7%99%D7%95%D7%9F/.test(u)) return json({ error: { code: 'resourceLocked', message: 'locked' } }, 423);
+      const im = init.headers['If-Match'];
+      if (im) { w.ifMatch = (w.ifMatch || []).concat([im]); if (w.savedMeanwhile) { w.savedMeanwhile(); if (!o.savesAlways) w.savedMeanwhile = null; } if (im !== 'e-' + w.meta.cTag) return json({ error: { code: 'preconditionFailed' } }, 412); }
       w.puts.push({ path: decodeURIComponent(u.split('/root:/')[1]), body: init.body });
       return json({ cTag: 'c-ours-' + w.puts.length, webUrl: 'https://od/file' });
     }
@@ -269,7 +272,7 @@ const sheetOf = async (bytes, name) => entryText(readZip(bytes).find((e) => e.na
   const hzApp = HZ.map((h) => (h.id === 'th-2' ? Object.assign({}, h, { s: 'בטיפול' }) : h));
   ed = diffEdits(back, last1, hzApp, TR, '2026-09-28');
   check('changed in the app too since the last write: the app wins for that field', !ed.hazards.some((x) => x.id === 'th-2' && 's' in x), ed.hazards);
-  ed = diffEdits(back, last1, HZ.concat([{ id: 'th-9', n: 3, d: '2026-09-28', dept: 'תוצג', descr: 'כבל חשוף', s: 'פתוח' }]), TR, '2026-09-28');
+  ed = diffEdits(back, last1, HZ.concat([{ id: 'th-9', n: 3, d: '2026-09-28', dept: 'תוצג', loc: 'מחסן', descr: 'כבל חשוף', s: 'פתוח' }]), TR, '2026-09-28');
   check('a new row already created on an earlier run is not created again', ed.fresh.length === 0, ed.fresh);
   ed = diffEdits(await readSheetRows(out, { sheet: 'מאגר מפגעים', lastCol: 12, maxRow: 8, dateCols: [1, 9, 11] }), last1, HZ, TR, '2026-09-28');
   check('the file exactly as the server wrote it: no edits, nothing reported as not taken', !ed.hazards.length && !ed.reports.length && !ed.fresh.length && ed.dropped.length === 0, ed);
@@ -338,7 +341,7 @@ const sheetOf = async (bytes, name) => entryText(readZip(bytes).find((e) => e.na
   const x2 = await readSheetRows(w.puts[0].body, { sheet: 'מאגר מפגעים', lastCol: 12, maxRow: 8, dateCols: [1, 9, 11] });
   check('the rewritten file: hazard 2 closed with today, the description as fixed in Excel, the new hazard as 3, trustee closed with its date', (() => {
     const b = (k) => x2.find((q) => q.v[0] === k);
-    return b(2) && b(2).v[10] === 'סגור' && b(2).v[11] === new Date().toISOString().substring(0, 10) && b(2).v[5] === 'תיאור ששונה ב-Excel' && b(3) && b(3).v[5] === 'כבל חשוף' && b('נ-1').v[10] === 'סגור' && b('נ-1').v[11] === '2026-09-27';
+    return b(2) && b(2).v[10] === 'סגור' && b(2).v[11] === new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) && b(2).v[5] === 'תיאור ששונה ב-Excel' && b(3) && b(3).v[5] === 'כבל חשוף' && b('נ-1').v[10] === 'סגור' && b('נ-1').v[11] === '2026-09-27';
   })(), x2.map((q) => [q.v[0], q.v[5], q.v[10], q.v[11]]));
   w = world({ file: xEdited, state: s1, cTag: 'saved-in-excel', hzFail: true });
   r = await runFile(ENV, 'xlsm', false);
@@ -708,6 +711,98 @@ const sheetOf = async (bytes, name) => entryText(readZip(bytes).find((e) => e.na
     const trp = SB + '/storage/v1/object/public/incidents-photos/tru-ph-1-1.jpg', mf = SB + '/storage/v1/object/public/incidents-photos/mf-a-1.jpg';
     check('photoOf: a trustee row only with its tru- photo; a hazard row keeps its own', photoOf('t:r1', [], [{ id: 'r1', photo_url: trp }]) === trp
       && photoOf('t:r2', [], [{ id: 'r2', photo_url: mf }]) === null && photoOf('t:r4', [], [{ id: 'r4', photo_url: mf + '?x=/incidents-photos/tru-a' }]) === null && photoOf('t:r3', [], [{ id: 'r3', photo_url: sig }]) === null && photoOf('h:h1', [{ id: 'h1', photo_url: mf }], []) === mf);
+  }
+  // 24/12/2026: four ways a save in Excel could be lost or dated wrong
+  {
+    const S = 'מאגר מפגעים', RO = { sheet: S, lastCol: 12, maxRow: 8, dateCols: [1, 9, 11] };
+    const main = (x) => x.puts.filter((p) => /2026\/ניהול סיורי מפגעים\.xlsm:/.test(p.path));
+    // (1) the state cannot be read
+    let q = world({ file: xEdited, state: s1, cTag: 'saved-in-excel', stateFail: true });
+    let z = await runFile(ENV, 'xlsm', false);
+    check('state read 503: not a first run; nothing written to OneDrive or the database, tried again', !z.ok && z.retry && !q.puts.length && !q.hz && !q.patches && q.state.hazard_xlsm_last === s1.hazard_xlsm_last, [z, q.puts.length]);
+    z = null; try { z = await runArchive(ENV, new Date('2026-10-01T05:00:00Z')); } catch (e) { z = 'threw'; }
+    check('...and the monthly copy is not marked as done', z === 'threw' && !('hazard_snap_month' in q.state), [z, q.state.hazard_snap_month]);
+    // (2) the same words, department and date in another place
+    const twin = HZ.concat([{ id: 'th-9', n: 3, d: '2026-09-28', dept: 'תוצג', loc: 'חצר', descr: 'כבל חשוף', s: 'פתוח' }]);
+    let e = diffEdits(back, last1, twin, TR, '2026-09-28');
+    check('a new row like an existing hazard but in another location: a new hazard, not dropped', e.fresh.length === 1 && e.fresh[0].loc === 'מחסן' && e.fresh[0].n === 4, e.fresh);
+    e = diffEdits(back, last1, twin.map((h) => (h.id === 'th-9' ? Object.assign({}, h, { loc: 'מחסן' }) : h)), TR, '2026-09-28');
+    check('...the same location too: the one from the earlier run, not created twice', e.fresh.length === 0, e.fresh);
+    // (3) saved in Excel between our read and our write
+    q = world({ file: out, state: s1, cTag: 'c-other', hazards: HZ.map((h) => Object.assign({}, h, h.id === 'th-1' ? { notes: 'מהאפליקציה' } : {})) });
+    q.savedMeanwhile = () => { q.file = xEdited; q.meta.cTag = 'saved-meanwhile'; };
+    z = await runFileLocked(ENV, 'xlsm', false);
+    const got = main(q).length ? await readSheetRows(main(q)[0].body, RO) : [];
+    check('saved between the read and the write: 412, read again, the edits taken and written once', z.ok && z.pushed && main(q).length === 1 && (q.ifMatch || []).join() === 'e-c-other,e-saved-meanwhile' && z.pulled && z.pulled.created === 1 && got.some((x) => x.v[5] === 'כבל חשוף'), [z, q.ifMatch]);
+    q = world({ file: out, state: s1, cTag: 'c-other', savesAlways: true, hazards: HZ.slice(0, 1) });
+    let k = 0; q.savedMeanwhile = () => { q.meta.cTag = 'again-' + (++k); };
+    z = await runFileLocked(ENV, 'xlsm', false);
+    check('...saved again and again: two tries, nothing overwritten, left for the next tick', !z.ok && z.retry && k === 2 && !main(q).length && q.state.hazard_xlsm_sig === s1.hazard_xlsm_sig && !q.state.hazard_xlsm_err, [z, k]);
+    // (2b) security review of PR 3776: opened from the file, the write refused (423), then the location changes
+    for (const [name, loc0] of [['another location', 'מחסן'], ['an empty location filled', null]]) {
+      const src2 = base.map((x) => x.slice()); src2[4][4] = loc0;
+      const file = await patchSheetRows(out, src2, RO);
+      const q1 = world({ file, state: s1, cTag: 'saved-in-excel', locked: true });
+      const z1 = await runFile(ENV, 'xlsm', false);
+      const nu = (q1.hz || []).find((x) => x.m === 'POST').body[0];
+      const after = HZ.map((h) => { const pt = q1.hz.find((x) => x.m === 'PATCH' && x.u.endsWith('eq.' + h.id)); return Object.assign({}, h, pt && pt.body); });
+      const again = (f, l) => { const x = world({ file: f, state: q1.state, cTag: 'saved-in-excel', hazards: after.concat([Object.assign({}, nu, { loc: l })]) }); return runFile(ENV, 'xlsm', false).then((y) => [x, y]); };
+      const [qa, za] = await again(file, 'חצר');
+      check('423 after a new hazard, then ' + name + ' in the app: not opened twice, the app\'s location written', z1.locked && za.pushed && !(qa.hz || []).some((x) => x.m === 'POST') && !JSON.parse(qa.state.hazard_xlsm_last).made && JSON.parse(qa.state.hazard_xlsm_last).rows.some((x) => x[5] === 'כבל חשוף' && x[4] === 'חצר'), [z1, za, qa.hz]);
+      const src3 = src2.map((x) => x.slice()); src3[4][4] = 'חצר';
+      const [qb, zb] = await again(await patchSheetRows(out, src3, RO), loc0);
+      check('... ' + name + ' in Excel: not opened twice, and the change is not lost', zb.pushed && !(qb.hz || []).some((x) => x.m === 'POST') && ((qb.hz || []).some((x) => x.u.endsWith('eq.' + nu.id) && x.body.loc === 'חצר') || JSON.parse(qb.state.hazard_xlsm_dropped).items.some((x) => x.ci === 4 && x.val === 'חצר')), [zb, qb.hz, qb.state.hazard_xlsm_dropped]);
+      const src4 = src2.concat([src2[4].slice()]); src4[5][4] = 'גג';
+      const [qc] = await again(await patchSheetRows(out, src4, RO), 'גג');
+      const pc = (qc.hz || []).filter((x) => x.m === 'POST');
+      check('... and a real second row in that location is still opened, once', pc.length === 1 && pc[0].body.length === 1 && pc[0].body[0].loc === 'גג', qc.hz);
+    }
+    // Second review of PR 3776: two new rows alike (the same location, or the second without one), the write refused
+    for (const [name, loc2] of [['the same location', 'מחסן'], ['the second without a location', null]]) {
+      const two = base.concat([base[4].slice()]); two[5][4] = loc2;
+      const file = await patchSheetRows(out, two, RO);
+      const q1 = world({ file, state: s1, cTag: 'saved-in-excel', locked: true });
+      await runFile(ENV, 'xlsm', false);
+      const p1 = (q1.hz || []).filter((x) => x.m === 'POST'), nu = p1[0].body[0];
+      const res = [];
+      for (const l of [nu.loc, 'חצר']) {
+        const q2 = world({ file, state: q1.state, cTag: 'saved-in-excel', hazards: HZ.concat([Object.assign({}, nu, { loc: l })]) });
+        const z2 = await runFile(ENV, 'xlsm', false);
+        res.push(z2.pushed && !(q2.hz || []).some((x) => x.m === 'POST'));
+      }
+      check('two new rows alike, ' + name + ', and 423: one hazard, also on the next run and after its location changed in the app', p1.length === 1 && p1[0].body.length === 1 && res[0] && res[1], [p1.map((x) => x.body.length), res]);
+    }
+    // Third check of PR 3776: after the 423 the opened row is reworded in Excel; its twin without a location is then a hazard of its own
+    {
+      const two = base.concat([base[4].slice()]); two[5][4] = null;
+      const q1 = world({ file: await patchSheetRows(out, two, RO), state: s1, cTag: 'saved-in-excel', locked: true });
+      await runFile(ENV, 'xlsm', false);
+      const nu = (q1.hz || []).find((x) => x.m === 'POST').body[0];
+      const after = HZ.concat([nu]);
+      const edited = two.map((x) => x.slice()); edited[4][5] = 'ארון חשמל פתוח';
+      const file2 = await patchSheetRows(out, edited, RO);
+      const q2 = world({ file: file2, state: q1.state, cTag: 'saved-in-excel', hazards: after, locked: true });
+      await runFile(ENV, 'xlsm', false);
+      const p2 = (q2.hz || []).filter((x) => x.m === 'POST');
+      check('423, then the opened row is reworded: its twin without a location is opened, not erased', p2.length === 1 && p2[0].body.length === 1 && p2[0].body[0].descr === 'כבל חשוף' && !p2[0].body[0].loc, p2.map((x) => x.body));
+      const q3 = world({ file: file2, state: q2.state, cTag: 'saved-in-excel', hazards: after.concat(p2.length ? p2[0].body : []) });
+      const z3 = await runFile(ENV, 'xlsm', false);
+      const last = JSON.parse(q3.state.hazard_xlsm_last);
+      check('... and after a second 423: not opened again, both rows stay in the file', z3.pushed && !(q3.hz || []).some((x) => x.m === 'POST') && last.rows.filter((x) => x[5] === 'כבל חשוף').length === 2, [z3, q3.hz, last.rows.map((x) => x[5])]);
+    }
+    // The hazard was opened and a later write of the same run failed: the row is remembered all the same.
+    {
+      const q1 = world({ file: xEdited, state: s1, cTag: 'saved-in-excel', patchFail: true });
+      const z1 = await runFile(ENV, 'xlsm', false), nu = (q1.hz || []).find((x) => x.m === 'POST').body[0];
+      const q2 = world({ file: xEdited, state: q1.state, cTag: 'saved-in-excel', hazards: HZ.concat([Object.assign({}, nu, { loc: 'חצר' })]) });
+      const z2 = await runFile(ENV, 'xlsm', false);
+      check('opened, then another edit fails, then the location changes in the app: not opened twice', !z1.ok && z2.pushed && !(q2.hz || []).some((x) => x.m === 'POST'), [z1, z2, q2.hz]);
+    }
+    // (12) 00:30 in Israel is still yesterday in UTC
+    q = world({ file: xEdited, state: s1, cTag: 'saved-in-excel' });
+    await runFile(ENV, 'xlsm', false, { now: new Date('2026-09-28T21:30:00Z') });
+    const cl = (q.hz || []).find((x) => /id=eq\.th-2/.test(x.u));
+    check('closed in Excel at 00:30 Israel time: that day, not the UTC day before', cl && cl.body.closed_d === '2026-09-29', cl);
   }
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
