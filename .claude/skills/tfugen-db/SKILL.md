@@ -62,6 +62,12 @@ description: How to read and change the live Supabase database of tfugen-safety,
 
 **טבלה חדשה ובדיקה כמשתמש (25/12/2026, `known_user_only`):** ליד `mfa_required` כל טבלה חדשה צריכה גם policy `known_user_only` (`as restrictive`, `private.is_known_user()`). בבדיקה עם `request.jwt.claims` לכתוב `"is_anonymous":false` למשתמש רשום: בלי השדה ה-policies של Storage מחשיבות אותו אנונימי.
 
+## שינוי תזמון של עבודת pg_cron קיימת (25/12/2026, עדכון הבוקר בשלוש פעימות)
+- קודם לקרוא את החי: `select jobid, jobname, schedule, command, active from cron.job`, ו-`cron.job_run_details` לפי `jobid` לריצות האחרונות. במסד pg_cron 1.6.4, ו-`cron.alter_job` קיים.
+- רק התזמון: `select cron.alter_job((select jobid from cron.job where jobname = '<שם>'), schedule := '<חדש>')`. אותו jobid, אותה פקודה, בלי `unschedule` (שמוחק את העבודה ואת הקישור להיסטוריית הריצות שלה).
+- **לפני שמוסיפים פעימות: לעבור על כל צעד שרץ לפני הבדיקה "כבר נעשה היום"** בפונקציה שהעבודה קוראת לה. תקרה "ליום" שנספרת בתוך ריצה אחת הופכת לתקרה לפעימה (התורים ליומן ב-`wa-morning.js`: 5 ביום היו נעשים 15). בדיקה: אותו שעון שלוש פעמים מול `state-mock`, וספירת הכתיבות בפעימה השנייה.
+- `schema-live.sql` ו-`ACCOUNT-INVENTORY.md` (טבלת העבודות) מתעדכנים אחרי ההרצה והאימות, לא לפני: הם מתארים את המסד החי.
+
 ## כללי Postgres של Supabase, מה שרלוונטי כאן (02/10/2026)
 מתוך `supabase/agent-skills`, skill `supabase-postgres-best-practices` (MIT, תוכן בלבד). לא הותקן כולו (8 קטגוריות, רובן על טבלאות של מיליוני שורות; כאן עשרות עד מאות). חמשת הכללים שחלים, ומה נמדד:
 1. **פונקציה ב-policy עטופה ב-`(select ...)`**, אחרת היא רצה לכל שורה: `using ((select private.is_admin_manager()))`. נמדד **במסד החי** (02/10/2026, `pg_policies`): 14 לא עטופות מתוך 372, תוקנו ב-`2026-10-02_rls_wrap_select.sql`; עכשיו 0. כל policy חדשה נכתבת עטופה. (הספירה מקבצי ההגירות נתנה 44: קבצים ישנים שכבר הוחלפו. טענה על המסד רק מ-`pg_policies`, לקח 18.)

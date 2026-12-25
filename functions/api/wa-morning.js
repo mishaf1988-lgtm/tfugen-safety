@@ -621,13 +621,13 @@ export function eventDay(e, today) {
 }
 // Pure. rows = [{t, id, n, e, vendor, loc, resp_area}] (a row with resp_area is another area's, no calendar entry), sent = {key: 1}. Returns the files to write, in e order,
 // and the sent map pruned to what is still in the window (a renewed or deleted item leaves it).
-export function calendarPlan(rows, sent, today) {
+export function calendarPlan(rows, sent, today, room) {
   const ok = rows.filter((r) => r && !r.resp_area && !expOff(r) && r.id != null && r.n && /^\d{4}-\d{2}-\d{2}$/.test(String(r.e || '').slice(0, 10)))
     .map((r) => Object.assign({}, r, { e: String(r.e).slice(0, 10), key: r.key || r.t + ':' + r.id + ':' + String(r.e).slice(0, 10) }))
     .sort((a, b) => a.e.localeCompare(b.e));
   const keep = {};
   ok.forEach((r) => { if (sent && sent[r.key]) keep[r.key] = 1; });
-  const todo = ok.filter((r) => !keep[r.key]).slice(0, CAL_MAX).map((r) => {
+  const todo = ok.filter((r) => !keep[r.key]).slice(0, room == null ? CAL_MAX : Math.max(0, Math.min(CAL_MAX, Number(room) || 0))).map((r) => {
     const day = eventDay(r.e, today);
     const what = r.loc ? clip(r.n, 70) + ', ' + clip(r.loc, 40) : clip(r.n, 90);
     const lines = ['\u05ea\u05e4\u05d5\u05d2\u05d4: ' + dmy(r.e) + (r.e < today ? ' (\u05db\u05d1\u05e8 \u05e4\u05d2)' : '')];
@@ -651,7 +651,11 @@ export async function calendarStep(env, now, dry, moreIn) {
   const rows = [].concat((docs || []).map((x) => Object.assign({ t: 'docs' }, x)), (equip || []).map((x) => Object.assign({ t: 'equip' }, x)), moreExpiryRows(more, until));
   let sent = {};
   try { sent = JSON.parse((await stateGet(env, CAL_KEY)) || '{}') || {}; } catch (e) { sent = {}; }
-  const p = calendarPlan(rows, sent, today);
+  // 25/12/2026 (three ticks a morning): this step runs on every tick, before "already sent today", so CAL_MAX was a tick's
+  // cap and not a day's (12 waiting = 12 events in one morning). The day's count is kept in the same map, under '#<day>'
+  // (never a row's key, which is "table:id:e"); a file that failed at :47 is tried again at :52 inside the same count.
+  const dayKey = '#' + today, used = Math.max(0, Number(sent[dayKey]) || 0);
+  const p = calendarPlan(rows, sent, today, CAL_MAX - used);
   // a table that was not read keeps its keys: left out, every event of it would be written again tomorrow
   (more.fail || []).forEach((t) => Object.keys(sent).forEach((k) => { if (k.indexOf(t + ':') === 0) p.keep[k] = 1; }));
   if (dry) return { would: p.todo.map((x) => ({ day: x.day, subject: JSON.parse(x.file).subject })) };
@@ -666,6 +670,7 @@ export async function calendarStep(env, now, dry, moreIn) {
       }
     } catch (e) { error = String(e.message || e).slice(0, 200); }
   }
+  if (used + written) keep[dayKey] = used + written;
   await stateSet(env, CAL_KEY, JSON.stringify(keep));
   return { written, error };
 }
@@ -1249,18 +1254,18 @@ export async function run(env, now, body) {
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };
   // 25/12/2026 (review, finding 9): when the joined read of the state failed (g.st = null) the day of the last update was
   // taken as "not sent", so a second call the same morning sent again. Now the day is read once more, with the weekend
-  // list (weekendStep, no request added). Both reads failed = the update goes out all the same: the clock calls once a
-  // morning, so a second message needs two failed reads after a first send, while not sending would lose the morning
-  // with nobody knowing. lastUnknown in the answer says so.
+  // list (weekendStep, no request added). Both reads failed = the run goes on all the same: the take below
+  // (morningTake) reads the mark a third time, so a second message needs three failed reads after a first send, while
+  // not sending would lose the morning with nobody knowing. lastUnknown in the answer says so.
   const last = g.st ? g.st[LAST_KEY] : wk.also, lastUnknown = !g.st && !wk.alsoRead;
   if (!body.force && last === g.today) return { ok: true, sent: false, reason: 'already sent today', cal, meet };
   if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return { ok: false, error: 'whatsapp not configured' };
   const to = await ownerWa(env, sbFrom(env));
   if (!to) return { ok: false, error: 'no owner number in notification_prefs' };
   // 25/12/2026 (run): the day was marked only after the send, so two runs at once both sent, and a mark that could not be
-  // saved sent the update again on every call in that hour (with the contractors' steps each time; cron calls once). Now the run
+  // saved sent the update again on every call in that hour (with the contractors' steps each time). Now the run
   // takes the day first (morningTake, through stateCas: of two runs one gets it), sends, and then marks it sent. A send
-  // that failed gives the day back, so a later call that day (there is none in cron today) may try again. A take nobody finished (the run died, or the
+  // that failed gives the day back, so the next tick that morning (:52, :57) tries again. A take nobody finished (the run died, or the
   // last mark failed) is free again after MORNING_TRY_MS, MORNING_TRIES times a day at most (morningTake).
   let mine = null;
   if (!body.force) {
@@ -1273,8 +1278,10 @@ export async function run(env, now, body) {
     if (why === 'sent') return { ok: true, sent: false, reason: 'already sent today', cal, meet };
     if (why) return { ok: true, sent: false, reason: why === 'busy' ? 'another run is sending it now' : 'tried ' + MORNING_TRIES + ' times today with no end', cal, meet };
     // the take could not be made (the write failed, the read failed, or it was saved and the answer was lost): the update
-    // goes anyway. cron calls once a day ('47 4,5 * * 0-4', one tick in 07:xx Israel), so waiting for "the next tick"
-    // meant no update that day (security review, 25/12/2026); a second update is the smaller harm
+    // goes anyway. With one tick a day, waiting for "the next tick" meant no update that day (security review, 25/12/2026);
+    // a second update is the smaller harm. Kept with the three ticks ('47,52,57 4,5 * * 0-4', 25/12/2026, Michael: "do it:
+    // two more tries"): the code must not lean on a later tick being there, and while the state cannot be written at all
+    // Michael gets the update up to three times instead of not at all
     if (!w || !w.written) mine = null;
   }
   const r = await sendToOwner(env, to, text, { kind: 'morning', windowOpen: open, choices: open ? MORNING_CHOICES : null });
