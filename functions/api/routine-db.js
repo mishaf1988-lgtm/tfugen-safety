@@ -298,6 +298,7 @@ import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
 import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY, openLoad } from '../_open.js';
 import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
+import { nwRegister, nwStop, nwShow } from '../_notifywhen.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, ctrRefilePartialRow, answerRow, logDay, logList } from '../_claudelog.js';
 import { SIGN_KEY, SIGN_CHOICES, SIGN_REPLY_FIELDS, SIGN_BUCKET, SIGN_OBJ, signAdd, signMark, signAskText, signPlace, signReplyCheck, signTake, signRun, signHashOpts, sha256Hex } from '../_sign.js';
 import { findSignSpot, pdfFirstText } from '../_pdftext.js';
@@ -6363,6 +6364,13 @@ async function routineDbHandle(context) {
       if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read ' + (g ? g.status : 'network') }, 200, {});
       const val = (k) => { const r = rows.find((x) => x && x.key === k); return r ? r.value : '[]'; };
       return jsonResp(Object.assign({ ok: true, today }, openLoad(val(OPEN_KEY), val(LEARN_KEY), Date.now(), today)), 200, {});
+    }
+    // notify_when / notify_list / notify_off (25/12/2026, "tell me when...", _notifywhen.js): the assistant registers one watch
+    // from a closed list (a hazard closed, a contractor's documents in, a valid-until date changed); the server clock checks it
+    // with no model and sends Michael one WhatsApp. Read only; the assistant only.
+    if (body.op === 'notify_when' || body.op === 'notify_list' || body.op === 'notify_off') {
+      const r = await (body.op === 'notify_when' ? nwRegister(url, h, body, Date.now()) : body.op === 'notify_off' ? nwStop(url, h, body, Date.now()) : nwShow(url, h, body, Date.now()));
+      return jsonResp(r.body, r.status, {});
     }
     // actlog (14/12/2026, Michael through the main chat: "a daily action log"): the writes of one Israel day from the Claude Log
     // queue, numbered, read only. day = YYYY-MM-DD, or none for yesterday. partial = the queue is full and may have dropped some.

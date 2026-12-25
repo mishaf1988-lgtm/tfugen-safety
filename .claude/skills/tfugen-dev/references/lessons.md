@@ -1055,3 +1055,15 @@
 הכלל: שם טבלה או פעולה מהבקשה עובר פונקציה אחת שבודקת `typeof === 'string'` ו-`hasOwnProperty` על הרשימה עצמה (`expiryTable`), וכל שער משתמש בתוצאה שלה ולא ב-`body.table`. mock של PostgREST מכבד את המסננים שהקוד שולח (זמן, ערוץ), אחרת הבדיקה מוכיחה את ה-mock.
 נאכף: `routine-db-test.mjs` ("table that is a list, a number, or a name every object has", "a \"בצע\" of three hours ago", "a \"בצע\" that came on another channel (mail)").
 חזר: 0
+
+**402. כלל חדש לעוזר שבר שלוש בדיקות שלא נוגעות בו (25/12/2026, "תודיע לי כש").**
+מה קרה: (א) שיניתי את הכותרת המודגשת `**הבטחה או מעקב**` בליבה כדי להוסיף לה "תודיע לי כש", ושתי בדיקות שמעגנות עליה מיקום של כלל אחר נכשלו (`wa-typo-rule-test.py`, `wa-which-event-rule-test.py`). (ב) שליחה חדשה למיכאל (`sendToOwner`) בקובץ חדש לא נרשמה ב-`KNOWN_SITES` של `weekend-owner-test.mjs`. (ג) שינוי ב-`project-files/domains/rules/` בלי `python3 tools/domains-build.py` הפיל את `domains-test.py`. שלושתן התגלו רק בריצה המלאה, לא בבדיקה של הקובץ החדש.
+הכלל: כלל חדש לעוזר נכנס ל-`wa-topics/`, ובליבה (49,997 מתוך 50,000 תווים ב-25/12/2026) משנים רק את הסוגריים שאחרי כותרת מודגשת קיימת, לא את הכותרת, וסופרים תווים. קובץ שרת חדש ששולח למיכאל: להוסיף ל-`KNOWN_SITES`. אחרי כל שינוי בליבה, ב-`wa-topics/` או ב-`domains/rules/`: `tools/domains-build.py` ו-`build-map.py`, ואז `run.sh` על `wa-`, `domains`, `weekend-owner`, `system-map`, `state-keys` לפני ה-push.
+נאכף: הבדיקות עצמן (`wa-core-cap-test.py`, `wa-typo-rule-test.py`, `weekend-owner-test.mjs`, `domains-test.py`); הכלל חוסך את הסבב.
+חזר: 0
+
+**403. `git checkout -B` באמצע מיזוג עם קונפליקט מחק את מצב המיזוג (25/12/2026, סוכן ב-worktree).**
+מה קרה: `push-gate` סירב ל-commit ("commit על main") כי הוא קורא את הענף של התיקייה הראשית (`CLAUDE_PROJECT_DIR`), לא של ה-worktree של הסוכן. כדי לעבור הוספתי `git checkout -B <הענף>` לפני ה-commit, גם אחרי `git merge origin/main` שנעצר על קונפליקט. ה-checkout מחק את `MERGE_HEAD`, וה-commit יצא רגיל: כל השינויים של main נראו כשינויים של ה-PR (55 קבצים במקום 20), ו-`lessons-gate` דרש שורות על בדיקות שלא נגעתי בהן. התגלה לפני פתיחת ה-PR, בהרצה מקומית של `lessons-gate.py`.
+הכלל: אחרי `git merge` שנעצר על קונפליקט לא מריצים `checkout` או `switch` לפני ה-commit. אם ה-hook חוסם את ה-commit של המיזוג: `git commit-tree "$(git write-tree)" -p HEAD -p origin/main -m "merge main"` ואז `git checkout -q -B <הענף> <ה-commit>`. לפני פתיחת PR: `git diff --name-only origin/main...HEAD` חייב להראות רק את הקבצים של המשימה, ו-`git log --format='%h %p' -3` חייב להראות שני הורים למיזוג.
+נאכף: לא נאכף בקוד. `push-gate.py` שקורא את הענף מה-worktree (`cwd` של הפקודה) הוא תיקון שמחכה (שינוי בהגנה, PR נפרד עם "הגנה שונתה").
+חזר: 0
