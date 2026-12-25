@@ -1,9 +1,9 @@
 // Induction mail arrival check (09/12/2026). Called from talk.js (fileInduction queues, wa-morning's watch checks).
 import { stateCas } from './_cas.js';
 import { accessToken } from './_onedrive.js';
-import { SB_TIMEOUT_MS, sbFrom, tmo } from './_shared.js';
+import { SB_TIMEOUT_MS, sbFrom, tmo, sbHdr, sbKey } from './_shared.js';
 import { keyboardText, waOneLine } from './_wa.js';
-const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; };
+const sbH = (env, extra) => { const k = sbKey(env); return sbHdr(k, extra); };
 // 09/12/2026 (Michael in the questionnaire: "do it: an automatic check after 10 minutes"): on 09/12/2026 04:48 UTC an
 // induction mail got 202 from Graph, mailed_at was written, and the mail never reached Michael's inbox (not Junk, no NDR;
 // as the swallowed mails of 08/12/2026, DECISIONS "mail_probe"). Each induction mail that went out is queued here

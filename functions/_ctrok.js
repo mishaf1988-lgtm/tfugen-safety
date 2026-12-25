@@ -8,7 +8,7 @@
 // - A request waiting more than a day is asked again after the morning update (wa-morning run, ctrMorning).
 // - 30 days before a permanent contractor's year in the register ends, a new link is made and sent to Michael to forward.
 // The state of each request stays in server_state ctr_links (one entry per request), so several can wait at once.
-import { SITE, sbFrom, tmo, SB_TIMEOUT_MS } from './_shared.js';
+import { SITE, sbFrom, tmo, SB_TIMEOUT_MS, sbHdr, sbKey } from './_shared.js';
 import { accessToken, sendMailTo } from './_onedrive.js';
 import { stateCas } from './_cas.js';
 import { docBadLine } from './_ctrdoc.js';
@@ -175,7 +175,7 @@ export function endedText(e) {
 }
 
 // ---- the database and WhatsApp ----
-const hdr = (env) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }; };
+const hdr = (env) => { const k = sbKey(env); return sbHdr(k, { 'Content-Type': 'application/json' }); };
 async function sb(env, path, opt) {
   const o = opt || {};
   const r = await fetch(sbFrom(env) + '/rest/v1/' + path, { method: o.method || 'GET', headers: Object.assign(hdr(env), o.headers || {}), body: o.body, signal: tmo(SB_TIMEOUT_MS) });

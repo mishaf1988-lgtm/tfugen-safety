@@ -20,7 +20,7 @@
 //   another person, write to Microsoft 365, the database or OneDrive, or pass a "do it": every such op keeps its own
 //   gate (a fresh "do it" of Michael, which the stored text is not; the word itself is refused in an order's text).
 import { stateCas } from './_cas.js';
-import { sbFrom, tmo } from './_shared.js';
+import { sbFrom, tmo, sbKey, sbKeyH } from './_shared.js';
 import { assistantFireNow } from './_wa.js';
 
 export const STANDING_KEY = 'standing_orders', STANDING_ASK_KEY = 'standing_ask';
@@ -204,11 +204,11 @@ export function standingFireText(o, nowIso) {
     + 'If the order asks for one of those, tell him in one line what waits for his approval.'].join('\n');
 }
 // ---- the clock step (wa-morning watch): at most one wake per tick ----
-const sbH = (env, more) => Object.assign({ apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY }, more || {});
+const sbH = (env, more) => sbKeyH(env, more);
 const lim = () => tmo(10000);
 export async function standingStep(env, nowMs, deps) {
   const now = nowMs || Date.now(), d = Object.assign({ fireNow: assistantFireNow }, deps || {});
-  if (!env || !env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  if (!env || !sbKey(env)) return null;
   const hr = standingNow(now).hour;
   if (hr < STANDING_FROM || hr >= STANDING_TO) return null; // no read at all at night
   const SB = sbFrom(env), H = sbH(env, { 'Content-Type': 'application/json' });

@@ -5,9 +5,9 @@
 // Kind 'incident' is a NOW kind: an accident is the exception to the Friday and Saturday quiet (_wa.js OWNER_NOW_KINDS).
 // A row created more than a day ago (a back-dated import, a restore) is marked seen without a message.
 import { stateCas } from './_cas.js';
-import { SB_TIMEOUT_MS, sbFrom, tmo } from './_shared.js';
+import { SB_TIMEOUT_MS, sbFrom, tmo, sbHdr, sbKey } from './_shared.js';
 import { keyboardText, ownerWa, ownerWindowOpen, sendToOwner, waOneLine } from './_wa.js';
-const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; };
+const sbH = (env, extra) => { const k = sbKey(env); return sbHdr(k, extra); };
 export const INC_ARRIVE_KEY = 'inc_arrival_seen';
 export const INC_ARRIVE_FRESH_MS = 86400000, INC_ARRIVE_READ = 50, INC_ARRIVE_KEEP = 200, INC_ARRIVE_SHOW = 3;
 const IL_DATE = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric' });

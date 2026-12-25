@@ -8,7 +8,7 @@
 // Called from wa-morning's watch, part 3. Pure functions first; draftLateStep reads, decides and sends.
 import { stateCas } from './_cas.js';
 import { accessToken } from './_onedrive.js';
-import { sbFrom } from './_shared.js';
+import { sbFrom, sbHdr, sbKey } from './_shared.js';
 import { keyboardText, waOneLine, nightIL, weekendIL } from './_wa.js';
 
 // the same paths and report head as routine-db.js (OD_ROOT, OD_DRAFT_DONE, DRAFT_DONE_HEAD); a copy, because routine-db.js
@@ -80,7 +80,7 @@ export function draftLateNext(alerts, plan, dec, sentLate, sentBack, nowIso) {
     .concat((dec.ok || []).filter((r) => !has(r.file)).map((r) => ({ file: r.file, at: r.at, ok: true })));
   return keep.concat(add).slice(-300);
 }
-const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; };
+const sbH = (env, extra) => { const k = sbKey(env); return sbHdr(k, extra); };
 const seg = (p) => p.split('/').filter(Boolean).map(encodeURIComponent).join('/');
 // One tick. deps: {alert} (talk.js equipAlert, given by the caller), {accessToken, fetch} in tests.
 export async function draftLateStep(env, nowMs, deps) {

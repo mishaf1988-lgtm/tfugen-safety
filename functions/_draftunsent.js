@@ -12,7 +12,7 @@
 // The check is from the agent's last run (usually the morning before), so the line says the day it was checked.
 // Working days = Sunday to Thursday in Israel; holidays are not known here.
 import { stateCas } from './_cas.js';
-import { sbFrom } from './_shared.js';
+import { sbFrom, sbHdr, sbKey } from './_shared.js';
 import { keyboardText, waOneLine } from './_wa.js';
 
 export const DU_SAID_KEY = 'draft_unsent_said', DU_WORKDAYS = 2, DU_MAX_DAYS = 14, DU_FRESH_MS = 4 * 864e5, DU_FILES_MAX = 50, DU_SHOW = 2, DU_SUBJ = 45, DU_SAID_MAX = 200;
@@ -80,7 +80,7 @@ export function duSaidNext(said, picks, nowIso) {
   const kept = {}; keys.forEach((k) => { kept[k] = out[k]; });
   return kept;
 }
-const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; };
+const sbH = (env, extra) => { const k = sbKey(env); return sbHdr(k, extra); };
 // For the morning update (wa-morning run): { line, picks } or null. Read only; never throws.
 export async function draftUnsentRead(env, nowMs, deps) {
   try {

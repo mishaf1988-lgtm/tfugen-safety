@@ -10,7 +10,7 @@ import { countText } from './_pdftext.js';
 import { fillCtrForm } from './_ctrform.js';
 import { accessToken, putFile } from './_onedrive.js';
 import { sendToOwner, ownerWa, ownerWindowOpen } from './_wa.js';
-import { sbFrom, tmo, SB_TIMEOUT_MS } from './_shared.js';
+import { sbFrom, tmo, SB_TIMEOUT_MS, sbHdr, sbKey } from './_shared.js';
 import { formTemplate, ltrDay } from './api/ctr-link.js';
 import { graphPdf } from './api/talk.js';
 
@@ -53,7 +53,7 @@ export function probeText(bad) {
     + '\n\u05d4\u05e7\u05d5\u05d1\u05e5 \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4: 00_\u05d3\u05d5\u05d7\u05d5\u05ea \u05d5\u05de\u05e2\u05e7\u05d1/_\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05d5\u05ea/' + PROBE_NAME + '. \u05d8\u05e4\u05e1\u05d9\u05dd \u05e9\u05dc \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05d0\u05de\u05d9\u05ea\u05d9\u05d9\u05dd \u05e2\u05dc\u05d5\u05dc\u05d9\u05dd \u05dc\u05e6\u05d0\u05ea \u05db\u05da \u05e2\u05d3 \u05e9\u05d6\u05d4 \u05d9\u05ea\u05d5\u05e7\u05df.';
 }
 
-const hdr = (env) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }; };
+const hdr = (env) => { const k = sbKey(env); return sbHdr(k, { 'Content-Type': 'application/json' }); };
 async function stateGet(env) {
   const r = await fetch(sbFrom(env) + '/rest/v1/server_state?select=value&key=eq.' + PROBE_KEY, { headers: hdr(env), signal: tmo(SB_TIMEOUT_MS) });
   if (!r.ok) throw new Error('state ' + r.status);

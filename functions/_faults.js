@@ -10,7 +10,7 @@
 // (agent fault-alert), and the server fires the immediate developer with it, as dev_request does (devFireTarget).
 import { stateGet, stateSet } from './_onedrive.js';
 import { ownerWa, sendToOwner, ownerWindowOpen } from './_wa.js';
-import { SB_LIVE, tmo } from './_shared.js';
+import { SB_LIVE, tmo, sbHdr, sbKey } from './_shared.js';
 import { DEV_INBOX_KEY, devInboxAdd, devInboxFired, devFireTarget, devFireText, SECOND_MISS, EXPECTED_REFUSAL, SECOND_CHECK_AGENTS, WA_RULES_HASH, DEV_RESENT_NOTE } from './api/routine-db.js';
 import { stateCas } from './_cas.js';
 
@@ -166,7 +166,7 @@ export function faultTodo(items, inbox) {
 }
 // one request for the faults of this tick, then the fire; a failure here never stops the WhatsApp
 async function openFix(env, url, k, items, nowIso, fireOk) {
-  const h = { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' };
+  const h = sbHdr(k, { 'Content-Type': 'application/json' });
   let st; try { st = await stateGet(env, [DEV_INBOX_KEY], true); } catch (e) { return { ok: false }; }
   const raw = (st[DEV_INBOX_KEY] && st[DEV_INBOX_KEY].value) || '[]';
   // one open fault-alert request at a time: a flood of new keys cannot fill the inbox or fire again and again
@@ -236,9 +236,9 @@ export function goldenAlready(st) {
 }
 // one open golden-auto request at a time; the fire is the same as the fault alert's
 export async function runGolden(env, nowIso) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   if (!k) return { ok: false, error: 'no service key' };
-  const url = env.SUPABASE_URL || SB_LIVE, h = { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' };
+  const url = env.SUPABASE_URL || SB_LIVE, h = sbHdr(k, { 'Content-Type': 'application/json' });
   let st; try { st = await stateGet(env, [GOLDEN_KEY, DEV_INBOX_KEY], true); } catch (e) { return { ok: false, error: 'state read failed' }; }
   let prev = null; try { prev = JSON.parse((st[GOLDEN_KEY] && st[GOLDEN_KEY].value) || 'null'); } catch (e) { prev = null; }
   const t = hourDowIL(nowIso), g = goldenStep(prev, WA_RULES_HASH, nowIso, t.hour, t.dow);
@@ -266,7 +266,7 @@ export async function runGolden(env, nowIso) {
   } catch (x) { return { ok: true, id: r.id, fired: false }; }
 }
 export async function runFaultAlert(env, nowIso) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   if (!k) return { ok: false, error: 'no service key' };
   const url = env.SUPABASE_URL || SB_LIVE;
   let st; try { st = await stateGet(env, [FAULT_KEY, 'agent_log'], true); } catch (e) { return { ok: false, error: 'state read failed' }; }
@@ -274,7 +274,7 @@ export async function runFaultAlert(env, nowIso) {
   let log = []; try { log = JSON.parse((st.agent_log && st.agent_log.value) || '[]'); } catch (e) { log = []; }
   const since = (prev && prev.at) || new Date(Date.parse(nowIso) - FAULT_FIRST_MS).toISOString();
   const r = await fetch(url + '/rest/v1/audit_log?select=ts,title&table_name=eq.client_error&ts=gt.' + encodeURIComponent(since) + '&order=ts.asc&limit=50',
-    { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(10000) }).catch(() => null);
+    { headers: sbHdr(k), signal: tmo(10000) }).catch(() => null);
   // a failed read is not "no errors": keep the old mark so the next tick looks again
   if (!r || !r.ok) return { ok: false, error: 'audit_log read ' + (r ? r.status : 'failed') };
   const rows = await r.json().catch(() => []);

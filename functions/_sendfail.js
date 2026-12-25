@@ -8,7 +8,7 @@
 // the action itself (the lock, the password, the closure) already happened.
 import { agentEntry, trimLog } from './api/routine-db.js';
 import { stateCas } from './_cas.js';
-import { sbFrom, tmo, SB_TIMEOUT_MS } from './_shared.js';
+import { sbFrom, tmo, SB_TIMEOUT_MS, sbHdr, sbKey } from './_shared.js';
 
 export const SEND_FAIL_AGENT = 'server-mail', SEND_FAIL_GAP_MS = 20 * 3600e3;
 export const SEND_FAIL_TEXT = {
@@ -34,9 +34,9 @@ export function sendFailAdd(log, kind, nowIso) {
 }
 export async function sendFailLine(env, kind, nowIso) {
   try {
-    const k = env.SUPABASE_SERVICE_ROLE_KEY;
+    const k = sbKey(env);
     if (!k) return false;
-    const h = { 'Content-Type': 'application/json', apikey: k, Authorization: 'Bearer ' + k };
+    const h = sbHdr(k, { 'Content-Type': 'application/json' });
     const r = await stateCas(sbFrom(env), h, 'agent_log', (cur) => {
       let log = []; try { log = JSON.parse(cur || '[]'); } catch (x) { log = []; }
       const next = sendFailAdd(log, kind, nowIso || new Date().toISOString());

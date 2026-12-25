@@ -14,7 +14,7 @@
 // (typed: true) and carries the file's path for pdf_read / ocr_txt.
 // A read that failed is never "nothing there" (lesson 179): the folder and the workers come back as null with the
 // reason, and the report says what was not read.
-import { sbFrom, tmo, SB_TIMEOUT_MS } from './_shared.js';
+import { sbFrom, tmo, SB_TIMEOUT_MS, sbHdr, sbKey } from './_shared.js';
 import { CTR_STATE, CTR_DIR, CTR_DOCS, CTR_DOC_L, CTR_HGT_JOB, CTR_HGT_FILE, RID_RE, requiredDocs, optionalDocs, safeName, stateList, addDays } from './_ctr.js';
 import { normName, matchCtr } from './_ctrok.js';
 import { workLabel, ilDay } from './api/ctr-link.js';
@@ -240,7 +240,7 @@ export function ctrRegisterOnly(reg, today) {
 }
 
 // ---- the reads (GET only) ----
-const hdr = (env) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k }; };
+const hdr = (env) => { const k = sbKey(env); return sbHdr(k); };
 async function sbGet(env, path) {
   const r = await fetch(sbFrom(env) + '/rest/v1/' + path, { method: 'GET', headers: hdr(env), signal: tmo(SB_TIMEOUT_MS) });
   if (!r.ok) throw new Error(path.split('?')[0] + ' ' + r.status);
