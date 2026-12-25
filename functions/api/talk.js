@@ -1915,14 +1915,24 @@ export async function digital0801MailStep(env, nowMs) {
   SB = sbFrom(env);
   const now = nowMs || Date.now();
   const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
-  const r = await fetch(SB + '/rest/v1/server_state?select=key,value,updated_at&key=like.' + F0801_MAIL_KEY + '*&updated_at=lt.' + iso(now - F0801_MAIL_QUIET_MS)
-    + '&updated_at=gt.' + iso(now - F0801_LATE_MAX_MS) + '&value=not.like.' + encodeURIComponent('*"sent"*') + '&order=updated_at.asc&limit=20', { headers: sbH(env) });
-  if (!r.ok) return { error: 'read ' + r.status };
-  const rows = await r.json(), all = Array.isArray(rows) ? rows : [], old = (x) => Date.parse(x.updated_at) <= now - F0801_MAIL_WINDOW_MS;
-  const late = f0801MailPick(all.filter(old));
-  if (late) { const e = await f0801LateStep(env, late, now); if (e) return e; }
-  const pick = f0801MailPick(all.filter((x) => !old(x)));
-  if (!pick) return null;
+  // The new notes and the three-days-old ones are read apart: in one list, oldest first, twenty old ones filled the
+  // limit and a new note was never read (24/12/2026). The new one goes first; an old one when nothing new went out.
+  const read = async (range) => {
+    const r = await fetch(SB + '/rest/v1/server_state?select=key,value,updated_at&key=like.' + F0801_MAIL_KEY + '*&' + range
+      + '&value=not.like.' + encodeURIComponent('*"sent"*') + '&order=updated_at.asc&limit=20', { headers: sbH(env) });
+    if (!r.ok) return { error: 'read ' + r.status };
+    const rows = await r.json();
+    return { pick: f0801MailPick(rows) };
+  };
+  const fresh = await read('updated_at=lt.' + iso(now - F0801_MAIL_QUIET_MS) + '&updated_at=gt.' + iso(now - F0801_MAIL_WINDOW_MS));
+  if (fresh.error) return { error: fresh.error };
+  const done = fresh.pick ? await f0801FreshStep(env, fresh.pick, now) : null;
+  if (done && !done.wait) return done;
+  const old = await read('updated_at=lt.' + iso(now - F0801_MAIL_WINDOW_MS + 1) + '&updated_at=gt.' + iso(now - F0801_LATE_MAX_MS));
+  if (old.error) return done || { error: old.error };
+  return (old.pick && await f0801LateStep(env, old.pick, now)) || done;
+}
+async function f0801FreshStep(env, pick, now) {
   const { key, raw, q } = pick;
   // Written only if the note is still the one read: a signature filed in between keeps its own (fuller) note.
   const mark = (extra) => stateCas(SB, sbH(env, { 'Content-Type': 'application/json' }), key, (cur) => cur === raw ? { value: JSON.stringify(Object.assign({}, q, extra)) } : { write: false });
