@@ -6,7 +6,7 @@
 //   200 "watch ok"      the stamp is at most STALE_MIN minutes old
 //   503 "watch stale"   older, or no stamp at all
 //   503 "watch unknown" the database did not answer (db-health tells that one; the Worker does not alert on it)
-import { sbFrom } from '../_shared.js';
+import { sbFrom, sbKey, sbKeyH } from '../_shared.js';
 
 export const STALE_MIN = 20;          // four missed ticks of the */5 cron
 const CACHE_MS = 60000, TIMEOUT_MS = 8000;
@@ -19,10 +19,9 @@ export function verdict(stamp, nowMs) {
 }
 
 async function read(env) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!k) return { ok: false };
+  if (!sbKey(env)) return { ok: false };
   try {
-    const h = String(k).startsWith('sb_secret_') ? { apikey: k } : { apikey: k, Authorization: 'Bearer ' + k };
+    const h = sbKeyH(env);
     const r = await fetch(sbFrom(env) + '/rest/v1/server_state?key=eq.wa_watch_ran&select=value', { headers: h, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!r.ok) return { ok: false };
     const rows = await r.json();

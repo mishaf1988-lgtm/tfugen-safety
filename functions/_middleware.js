@@ -144,12 +144,15 @@ function blocked(country) {
 // site never reads, STAGING_SUPABASE_URL and STAGING_SUPABASE_SERVICE_ROLE_KEY, and the swap is
 // made here, once, before any Function runs. Production (tapugan-safety.pages.dev itself) is
 // untouched: its host never matches.
+// 25/12/2026 (the new Supabase keys): the server prefers SUPABASE_SECRET_KEY (sbKey in _shared.js), so a preview must
+// never keep the live one: it is emptied with the outside secrets, and STAGING_SUPABASE_SECRET_KEY (optional, the test
+// project's own new key) takes its place when it is set.
 export const PREVIEW_HOST_RE = SITE.previewHostRe;
 // Secrets that reach the outside world. On a preview they are removed, so a test can never send
 // a WhatsApp, an email, a Vitre call, a GitHub write or a machine-path request for real.
 export const PREVIEW_STRIP = ['DUET_MCP_TOKEN', 'META_ACCESS_TOKEN', 'META_PHONE_NUMBER_ID', 'META_WABA_ID', 'RESEND_KEY',
   'VITRE_API_KEY_ID', 'VITRE_API_KEY_SECRET', 'VITRE_PHOTO_KEY', 'ONEDRIVE_CLIENT_ID', 'ONEDRIVE_CLIENT_SECRET',
-  'ONEDRIVE_TENANT_ID', 'GH_SKILLS_TOKEN', 'ROUTINE_KEY', 'TRUSTEE_NOTIFY_SECRET', 'META_APP_SECRET', 'WA_VERIFY_TOKEN', 'ASSISTANT_FIRE_TOKEN', 'ASSISTANT2_FIRE_TOKEN'];
+  'ONEDRIVE_TENANT_ID', 'GH_SKILLS_TOKEN', 'ROUTINE_KEY', 'TRUSTEE_NOTIFY_SECRET', 'META_APP_SECRET', 'WA_VERIFY_TOKEN', 'ASSISTANT_FIRE_TOKEN', 'ASSISTANT2_FIRE_TOKEN', 'SUPABASE_SECRET_KEY'];
 // Returns true when env now points at the test database (and the outside secrets are gone).
 // Any failure, or a missing STAGING_ variable, returns false, and the caller refuses /api/*:
 // a preview that cannot be made safe answers nothing rather than reaching the live database.
@@ -167,8 +170,10 @@ export function previewEnv(env) {
     env.SUPABASE_URL = env.STAGING_SUPABASE_URL;
     env.SUPABASE_SERVICE_ROLE_KEY = env.STAGING_SUPABASE_SERVICE_ROLE_KEY;
     PREVIEW_STRIP.forEach((k) => { env[k] = ''; });
+    if (env.STAGING_SUPABASE_SECRET_KEY) env.SUPABASE_SECRET_KEY = env.STAGING_SUPABASE_SECRET_KEY;
   } catch (e) { return false; }
-  const ok = env.SUPABASE_URL === env.STAGING_SUPABASE_URL && PREVIEW_STRIP.every((k) => !env[k]);
+  const ok = env.SUPABASE_URL === env.STAGING_SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY === env.STAGING_SUPABASE_SERVICE_ROLE_KEY
+    && PREVIEW_STRIP.every((k) => (k === 'SUPABASE_SECRET_KEY' ? env[k] === (env.STAGING_SUPABASE_SECRET_KEY || '') : !env[k]));
   previewWhy = ok ? '' : 'env did not change';
   return ok;
 }
