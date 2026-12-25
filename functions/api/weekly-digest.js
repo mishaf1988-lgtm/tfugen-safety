@@ -534,6 +534,7 @@ export function digestHtml(d, today, meta) {
   if (nv.length) h += '<p style="color:#b91c1c;font-weight:bold">' + esc(H.never + nv.join(', ') + H.neverWhy) + '</p>';
   if (m.eqiFail) h += '<p style="margin:4px 0;color:#b91c1c;font-weight:bold">' + esc(m.eqiFail.text) + '</p>';
   if (m.heightFail) h += '<p style="margin:4px 0;color:#b45309;font-weight:bold">' + esc(H.heightFail) + '</p>';
+  if (m.hzmSds) h += '<p style="margin:4px 0;color:#b91c1c;font-weight:bold">' + esc(m.hzmSds.text) + '</p>';
   if (m.expiring) h += h2(H.exp, m.expiring.length) + expBlock(m.expiring, m.expFail);
   const qg = quoteGroups(m.expiring);
   if (qg.length) h += h2(H.qGroups, qg.length) + quoteBlock(qg);
@@ -988,6 +989,26 @@ export function invLine(inv) {
   return { text: ' \u05e1\u05e4\u05e8 \u05d4\u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05d5\u05ea \u05dc\u05d0 \u05e0\u05db\u05ea\u05d1 (' + String(inv.err || '').substring(0, 100) + ').', red: true };
 }
 
+// 25/12/2026 (integration matrix, gap 8; Michael in the questionnaire: "do it: close the 15 gaps between the modules"): a hazardous
+// material with no safety data sheet (hzm.file_url empty) was said to nobody; the mail only checked that the register is not
+// empty. One red line: how many and which. A read that fails says nothing (null), as emptyRegs. Kept apart from the other
+// lines on purpose (its own read, its own meta key).
+export const HZM_SDS_MAX = 8, HZM_SDS = '\u05d7\u05d5\u05de\u05e8\u05d9\u05dd \u05de\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05d1\u05dc\u05d9 \u05d2\u05d9\u05dc\u05d9\u05d5\u05df \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', HZM_SDS_MORE = '\u05d5\u05e2\u05d5\u05d3 ';
+export function hzmSdsLine(rows) {
+  const f = (Array.isArray(rows) ? rows : []).filter((r) => r && r.id != null && !String(r.file_url || '').trim());
+  if (!f.length) return null;
+  // security review 25/12/2026: no control or direction characters from a name in the mail, and a cut never leaves half a character
+  const one = (r) => String(r.n || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 60).replace(/[\ud800-\udbff]$/, '') || String(r.id);
+  return { text: HZM_SDS + ' (' + f.length + '): ' + f.slice(0, HZM_SDS_MAX).map(one).join(', ') + (f.length > HZM_SDS_MAX ? ', ' + HZM_SDS_MORE + (f.length - HZM_SDS_MAX) : ''), red: true, n: f.length };
+}
+export async function hzmNoSds(env) {
+  try {
+    const key = env.SUPABASE_SERVICE_ROLE_KEY;
+    const r = await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/hzm?select=id,n,file_url&limit=1000', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+    return r.ok ? hzmSdsLine(await r.json()) : null;
+  } catch (e) { return null; }
+}
+
 async function build(env) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   let stFail = false;
@@ -1016,6 +1037,7 @@ async function build(env) {
   if (rg) watchOpen.push(rg);
   const d = digestOf(buildRegister(hazards, reports, tasks).rows, today);
   const meta = { plan: pl, meeting: meetingDate(today, v('deck_meeting_date')), deckAt: v('deck_at'), watchOpen, emptyRegs: empty, expiring: exp.expiring, expFail: exp.expFail, never: exp.never, eqiFail: exp.eqiFail, heightFail: !!exp.heightFail, talk: tk ? talkLine(tk.talks, tk.reads, tk.emps, today) : null, deptTalks: tk ? deptTalkLines(tk.dtalks, tk.reads, tk.emps, today) : null, openTyped: tk ? openTypedLines(tk.talks, today) : null, odNew: odScanFiles(v('od_scan'), Date.now()), upload: uploadLine(ul, Date.now()), nevo: nevoLine(v('nevo_versions'), Date.now()), agents: agentsLine(v('agent_log'), Date.now()), mf: mailFilingLine(v('mail_filing'), Date.now()), vd: validityLine(v('validity_run'), Date.now()), asst: assistantLine(aq, Date.now()), xg: xlsxGapsLine(v('xlsx_gaps'), Date.now()), locks: guessLocksLine(v('guess_locks'), Date.now()), pendAct: pendingActionsLine(hazards, reports), pwAge: passwordAgeLines(st, env, Date.now()), stateFail: stFail };
+  meta.hzmSds = await hzmNoSds(env);
   let last = null; try { last = JSON.parse(v(STATE_KEY) || 'null'); } catch (e) { last = null; }
   return { today, d, meta, last, html: digestHtml(d, today, meta), subject: digestSubject(d, today), height: exp.height || [], heightSkipped: exp.heightSkipped || 0, heightUnknown: exp.heightUnknown || 0, heightUnchecked: !!exp.heightUnchecked };
 }
