@@ -20,6 +20,8 @@ workers' page plays them. An older video gets its standing HD from a new render 
 Work files stay in ~/.deck-video (audio already made is reused the next day).
 """
 import base64, datetime as dt, json, os, re, secrets, shutil, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 W = os.path.expanduser('~/.deck-video')
@@ -47,7 +49,7 @@ def sh(args, **kw):
 
 
 def rdb(body):
-    r = sh(['bash', os.path.join(ROOT, 'project-files', 'routine-db.sh'), json.dumps(body, ensure_ascii=False)])
+    r = sh(['bash', internal_path('project-files/routine-db.sh', ROOT), json.dumps(body, ensure_ascii=False)])
     try: return json.loads(r.stdout)
     except Exception: return {'ok': False, 'error': (r.stdout or r.stderr)[:200]}
 
@@ -198,7 +200,7 @@ def project(hf, t, work, index, tag):
     shutil.copy(os.path.join(work, index), os.path.join(proj, 'index.html'))
     shutil.copytree(os.path.join(work, 'audio'), os.path.join(proj, 'audio'))
     shutil.copy(os.path.join(ROOT, 'logo.jpg'), proj)
-    img = os.path.join(ROOT, 'project-files/decks/img', t)
+    img = internal_path('project-files/decks/img/' + t, ROOT)
     if os.path.isdir(img):
         for f in os.listdir(img):
             if f.endswith(('.jpg', '.png')): shutil.copy(os.path.join(img, f), proj)
@@ -254,7 +256,7 @@ def main():
     todo = []
     for t in QUEUE:
         if only and t not in only: continue
-        p = os.path.join(ROOT, 'project-files/decks/video', t, 'scenes.json')
+        p = internal_path('project-files/decks/video/' + t + '/scenes.json', ROOT)
         if not os.path.exists(p): continue
         sc = json.load(open(p, encoding='utf-8'))
         name = fname(t, sc)

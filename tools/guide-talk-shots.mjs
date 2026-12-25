@@ -19,12 +19,13 @@ import path from 'path';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import { loadTalk } from './_talk-module.mjs';
+import { internalPath } from '../tests/harness/lib/internal.mjs'; // INTERNAL_DIR, 25/12/2026
 
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); }
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = path.join(ROOT, 'project-files', 'guide-training');
+const OUT = internalPath('project-files/guide-training', ROOT);
 
 // talk.js and its neighbours, loaded as ES modules (tools/_talk-module.mjs).
 const { T, cleanup } = await loadTalk(ROOT);

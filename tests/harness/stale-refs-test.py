@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as t:
         "e `savedFresh` f `weekendGone()` g `afterDateTime` h `{\"op\":\"state_get\"}` i `{\"op\":\"no_such_op\"}`",
         "j `tools/*.py` k `ordinary words`"]))
     w(".claude/skills/systematic-debugging/SKILL.md", "`missingFromAnotherProject`")
-    old = sr.ROOT; sr.ROOT = t
+    old = sr.ROOT; sr.ROOT = t; os.environ.pop("INTERNAL_DIR", None)  # 25/12/2026: the fake tree holds its own documents
     try:
         got = sorted((f[2], f[3]) for f in sr.scan())
     finally:

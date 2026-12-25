@@ -5,13 +5,14 @@ and Michael corrected: "the last accident in the table", 20/10). A judgment erro
 the rule sits in routine-wa-core.md (the file the live trigger reads), and in the full procedure and the accidents
 procedure. The ordinary case must still pass without a question: a request with a date or a worker name."""
 import os
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 passed = failed = 0
 def check(label, cond, detail=None):
     global passed, failed
     if cond: passed += 1; print('  ✓ ' + label)
     else: failed += 1; print('  ✗ ' + label + ('  -> ' + str(detail) if detail is not None else ''))
-def read(*p): return open(os.path.join(ROOT, *p), encoding='utf-8').read()
+def read(*p): return open(doc_path(*p), encoding='utf-8').read()
 
 for name in ('routine-wa-core.md', 'routine-wa-assistant.md'):
     s = read('project-files', name)

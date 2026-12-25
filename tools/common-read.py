@@ -9,8 +9,10 @@ pulls the whole 43 thousand characters into its context, where every later step 
 A name that matches no section is an error (exit 2), so a renamed heading is not skipped in silence.
 """
 import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 
-PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "project-files", "agent-common.md")
+PATH = internal_path("project-files/agent-common.md")
 
 
 def sections(text):

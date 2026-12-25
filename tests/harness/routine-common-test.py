@@ -3,6 +3,7 @@
 # A new routine-*.md written without it would run without the shared knowledge and
 # without writing its learning line. A file marked "הוחלף, לא נחוץ" is skipped.
 import glob, os, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 passed = failed = 0
 def check(label, cond, detail=None):
@@ -20,7 +21,7 @@ def problems(name, text):
         return [name + ': the first prompt line is not step 0 with agent-common.md']
     return []
 
-files = sorted(glob.glob(os.path.join(ROOT, 'project-files', 'routine-*.md'))) + [os.path.join(ROOT, 'project-files', 'retro-prompt.md')]
+files = sorted(glob.glob(internal_path('project-files/routine-*.md'))) + [internal_path('project-files/retro-prompt.md')]
 real = [p for f in files for p in problems(os.path.basename(f), open(f, encoding='utf-8').read())]
 check('every Routine prompt in the repo opens with step 0 (agent-common.md)', real == [], real)
 
@@ -38,7 +39,7 @@ def batch_problems(name, text):
     lines = text.split('\n'); marks = [i for i, l in enumerate(lines) if l == '---']
     prompt = '\n'.join(lines[marks[0] + 1:marks[1]]) if len(marks) >= 2 else ''
     return [name + ': ' + w for w in ('"todo"', '"done"', '"left"', 'left_what', 'agent_log') if w not in prompt]
-real = [p for b in BATCH for p in batch_problems(b, open(os.path.join(ROOT, 'project-files', b), encoding='utf-8').read())]
+real = [p for b in BATCH for p in batch_problems(b, open(os.path.join(internal_path('project-files'), b), encoding='utf-8').read())]
 check('every batch agent reports todo/done/left/left_what and reads its last agent_log', real == [], real)
 check('a batch prompt without left_what fails', len(batch_problems('a', 'x\n---\n"todo" "done" "left" agent_log\n---\n')) == 1)
 # asked-before (18/11/2026, quality checker: repeated twice): before a question in for_michael every agent greps
@@ -48,7 +49,7 @@ def asked_problems(text):
     if i < 0: return ['no asked-before rule']
     rule = text[i:i + 900]
     return [w for w in ('DECISIONS.md', 'item_card', 'learned', 'השאלה נשארת ב-`for_michael`') if w not in rule]
-common = open(os.path.join(ROOT, 'project-files', 'agent-common.md'), encoding='utf-8').read()
+common = open(internal_path('project-files/agent-common.md'), encoding='utf-8').read()
 check('agent-common: grep DECISIONS and the notebook before a question in for_michael', asked_problems(common) == [], asked_problems(common))
 check('the rule keeps a new question (no decision) in for_michael', 'השאלה נשארת ב-`for_michael`' in common)
 check('a rule without the notebook check fails', asked_problems('לפני שאלה ב-`for_michael`: DECISIONS.md, השאלה נשארת ב-`for_michael`') != [])

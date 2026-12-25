@@ -8,6 +8,7 @@ import { stateMock } from './lib/state-mock.mjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  \u2713 ' + l); } else { fail++; console.log('  \u2717 ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 500) : '')); } };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -120,9 +121,9 @@ check('no new permission: the agent writes only its own key (mail_triage was wri
 const mod = fs.readFileSync(path.join(ROOT, 'functions/_draftunsent.js'), 'utf8');
 check('the module reads no mailbox and writes nothing but its said list (no Graph call)', !/graph\.microsoft\.com/.test(mod) && !/accessToken/.test(mod) && (mod.match(/stateCas\(/g) || []).length === 1 && !/method: '(POST|PATCH|DELETE)'/.test(mod));
 check('no raw Hebrew in the module (CLAUDE.md rule 1)', !/[\u0590-\u05ff]/.test(mod));
-const triage = fs.readFileSync(path.join(ROOT, 'project-files/routine-mail-triage.md'), 'utf8');
+const triage = fs.readFileSync(internalPath('project-files/routine-mail-triage.md'), 'utf8');
 check('the mail-triage agent is told to look the drafts up in Drafts and to save drafts_left', /4\u05d1\. \*\*\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea \u05e9\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7\u05d5\*\*/.test(triage) && /drafts_left = \{"at"/.test(triage) && /_draftunsent\.js/.test(triage));
-const topic = fs.readFileSync(path.join(ROOT, 'project-files/wa-topics/docs.md'), 'utf8');
+const topic = fs.readFileSync(internalPath('project-files/wa-topics/docs.md'), 'utf8');
 check('the assistant is told what the line is and what to do with each answer', /0\u05d16\u05d2\./.test(topic) && /_draftunsent\.js/.test(topic) && /draft_trash_ask/.test(topic.split('0\u05d16\u05d2.')[1].split('\n')[0]));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

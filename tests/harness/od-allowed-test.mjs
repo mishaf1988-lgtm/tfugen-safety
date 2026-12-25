@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
+import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const py = (...a) => spawnSync('python3', [path.join(ROOT, 'tools', 'od-allowed.py'), ...a], { encoding: 'utf8' });
 
@@ -16,7 +17,7 @@ check('od-allowed.py --json runs', j.status === 0, j.stderr);
 const v = JSON.parse(j.stdout || '{}');
 const block = py().stdout.trimEnd();
 for (const f of ['project-files/wa-topics/docs.md', 'project-files/routine-wa-assistant.md']) {
-  const t = fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const t = fs.readFileSync(internalPath(f), 'utf8');
   const i = t.indexOf('<!-- od-allowed:start'), k = t.indexOf('<!-- od-allowed:end -->');
   check(f + ': the block is what the script prints (run python3 tools/od-allowed.py --write)', i >= 0 && k > i && t.slice(i, k + '<!-- od-allowed:end -->'.length) === block);
 }

@@ -4,9 +4,10 @@
 # This test fails when an open item's bold title (up to the first " (") is found
 # inside a [x] line of project-files/STATUS-archive.md.
 import os, re, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
-S = os.path.join(ROOT, 'STATUS.md')
-A = os.path.join(ROOT, 'project-files', 'STATUS-archive.md')
+S = internal_path('STATUS.md')
+A = internal_path('project-files/STATUS-archive.md')
 MIN = 13  # "יומן הנאמנים" is 12 characters and matches unrelated archive lines
 passed = failed = 0
 def check(label, cond, detail=None):
