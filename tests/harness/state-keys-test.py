@@ -31,6 +31,8 @@ STATE_PRIVATE = [
     'live_view_frame', 'live_view_ctl',
     # draft requests flow 3 has not reported yet, with their mail subjects (14/12/2026, _draftlate.js)
     'draft_late_alert',
+    # "tell me when...": the watches Michael asked for, with names of contractors and items; the assistant reads them through notify_list (25/12/2026, _notifywhen.js)
+    'notify_when',
     # ids of incidents already announced on WhatsApp (13/12/2026, _incarrive.js)
     'inc_arrival_seen',
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
@@ -54,6 +56,8 @@ STATE_PRIVATE = [
     'wa_watch_last', 'voice_replied',
     # the morning cron's own marks
     'cal_sent', 'dev_warned', 'ocr_auto', 'deck_check',
+    # the proactive messages check (25/12/2026, _proactive.js): since when taps are kept, the day of the last check, what was offered
+    'pro_offer',
     # once-a-day counters and probes of routine-db
     'fire_probe_day', 'hazard_probe_day', 'invoice_set_day', 'task_add_day', 'task_done_day', 'skip_moved',
     # thz_add calls of the last 2 minutes: the reserved number and ref (24/12/2026)
