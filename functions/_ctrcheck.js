@@ -32,6 +32,10 @@ const dmy = (d) => (YMD.test(String(d || '')) ? String(d).slice(8, 10) + '/' + S
 const one = (s, n) => String(s || '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 // what a model or a contractor typed goes into a question as plain letters only (no markup, no link, no control character)
 const plain = (s, n) => one(String(s || '').replace(/[^\u05d0-\u05eaA-Za-z0-9 ,()'-]/g, ' '), n);
+// The company's name is typed by the contractor and goes back to Michael in the text (security review 25/12/2026): plain
+// letters as above, plus what a Hebrew company name really holds: the quote of "\u05d1\u05e2"\u05de" and the dot of initials
+// ("\u05d0.\u05d1."). A dot beside a Latin letter or a digit is dropped, so no address or link survives.
+const coName = (s) => one(String(s || '').replace(/[^\u05d0-\u05eaA-Za-z0-9 ,()'".-]/g, ' ').replace(/(?<![\u05d0-\u05ea])\.|\.(?=[A-Za-z0-9])/g, ' '), 80);
 const STATUS_L = { sent: '\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05de\u05d9\u05dc\u05d0 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1', filled: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc\u05da', approved: '\u05de\u05d0\u05d5\u05e9\u05e8', rejecting: '\u05d4\u05d5\u05d7\u05d6\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df, \u05de\u05d7\u05db\u05d4 \u05dc\u05e1\u05d9\u05d1\u05d4', closed: '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4' };
 const STATE_L = { ok: '\u05ea\u05e7\u05d9\u05df', missing: '\u05d7\u05e1\u05e8', expired: '\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e3', short: '\u05e4\u05d2 \u05dc\u05e4\u05e0\u05d9 \u05e1\u05d5\u05e3 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4', soon: '\u05e4\u05d2 \u05d1\u05e7\u05e8\u05d5\u05d1', bad: '\u05d4\u05e7\u05d5\u05d1\u05e5 \u05dc\u05d0 \u05ea\u05d5\u05d0\u05dd \u05dc\u05de\u05e9\u05d1\u05e6\u05ea' };
 export const CHECK_RANK = ['bad', 'missing', 'expired', 'short', 'soon', 'ok'];
@@ -57,7 +61,7 @@ export function ctrFind(list, body) {
   const names = Array.from(new Set(hit.map((x) => normName(x.company))));
   if (names.length > 1) {
     return { candidates: names.slice(0, CHECK_CAND_MAX).map((k) => { const x = hit.find((y) => normName(y.company) === k && y.status !== 'closed') || hit.find((y) => normName(y.company) === k);
-      return { id: x.id, company: one(x.company, 80), kind: x.kind || null, status: x.status || null, ds: x.ds || null, de: x.de || null }; }), more: Math.max(0, names.length - CHECK_CAND_MAX) };
+      return { id: x.id, company: coName(x.company), kind: x.kind || null, status: x.status || null, ds: x.ds || null, de: x.de || null }; }), more: Math.max(0, names.length - CHECK_CAND_MAX) };
   }
   // the list is newest first: the newest request that is not closed, else the newest
   const e = hit.find((x) => x.status !== 'closed') || hit[0];
@@ -117,15 +121,17 @@ export function ctrHeight(e, reads, today) {
 
 // ---- pure: the report ----
 // e = the request, reg = its register row or null, names = the folder's file names or null (not read),
-// reads = the talk's rows or null (not read), today = YYYY-MM-DD.
-export function ctrDocsReport(e, reg, names, reads, today) {
+// reads = the talk's rows or null (not read), today = YYYY-MM-DD. more = { register_read: false } when the register could
+// not be read (reg = null then means "unknown", not "no row"), { folder_partial: true } when the folder has more files than were read.
+export function ctrDocsReport(e, reg, names, reads, today, more) {
+  const regRead = !(more && more.register_read === false), partial = !!(more && more.folder_partial);
   const works = Array.isArray(e.works) ? e.works.filter((w) => typeof w === 'string') : [];
   const docE = e.doc_e && typeof e.doc_e === 'object' ? e.doc_e : {};
   const bad = Array.isArray(e.bad_docs) ? e.bad_docs : [];
   const chk = e.doc_chk && typeof e.doc_chk === 'object' ? e.doc_chk : {};
   const fl = ctrFilesBySlot(names);
   const folder = typeof e.folder === 'string' && e.folder.indexOf(OD_SAFETY) === 0 ? e.folder.slice(OD_SAFETY.length) : null;
-  const base = { id: e.id, company: one(e.company, 80), kind: e.kind === 'temp' ? 'temp' : 'perm', status: e.status || null, ds: e.ds || null, de: e.de || null,
+  const base = { id: e.id, company: coName(e.company), kind: e.kind === 'temp' ? 'temp' : 'perm', status: e.status || null, ds: e.ds || null, de: e.de || null,
     until: YMD.test(String(e.until || '')) ? e.until : null, works: works.map(workLabel), folder };
   const filled = e.status !== 'sent' && (e.files != null || Object.keys(docE).length > 0 || Number(e.workers) > 0);
   const items = [];
@@ -156,7 +162,7 @@ export function ctrDocsReport(e, reg, names, reads, today) {
   items.sort((a, b) => CHECK_RANK.indexOf(a.state || 'ok') - CHECK_RANK.indexOf(b.state || 'ok'));
   const questions = filled ? ctrQuestions(e, items) : [];
   const out = Object.assign(base, { filled, items, register, questions: questions.slice(0, CHECK_Q_MAX), questions_more: Math.max(0, questions.length - CHECK_Q_MAX),
-    folder_read: !!fl, folder_other: fl ? fl.other : null, folder_hgt: fl ? fl.hgt : null, workers_read: Array.isArray(reads), signed: Number(e.workers) || 0 });
+    register_read: regRead, folder_partial: partial, folder_read: !!fl, folder_other: fl ? fl.other : null, folder_hgt: fl ? fl.hgt : null, workers_read: Array.isArray(reads), signed: Number(e.workers) || 0 });
   out.text = ctrCheckText(out, today);
   return out;
 }
@@ -198,7 +204,9 @@ export function ctrCheckText(r, today) {
   const line = (it) => {
     if (it.key === PER_WORKER && it.read) return '\u05d0\u05d9\u05e9\u05d5\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4: ' + it.n + ' \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05d1\u05d2\u05d5\u05d1\u05d4' + (it.no_date || it.no_file ? ', \u05dc-' + Math.max(it.no_date, it.no_file) + ' \u05d7\u05e1\u05e8 \u05d0\u05d9\u05e9\u05d5\u05e8' : '') + (it.expired ? ', ' + it.expired + ' \u05e4\u05d2\u05d5' : '')
       + (it.short ? ', ' + it.short + ' \u05e4\u05d2\u05d9\u05dd \u05dc\u05e4\u05e0\u05d9 \u05e1\u05d5\u05e3 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4' : '') + (it.e ? ', \u05d4\u05e8\u05d0\u05e9\u05d5\u05df \u05e4\u05d2 \u05d1-' + dmy(it.e) : '');
-    return it.label + (it.e ? ' (\u05e2\u05d3 ' + dmy(it.e) + (it.from === 'register' ? ', \u05de\u05d4\u05de\u05e8\u05e9\u05dd' : '') + ')' : '') + (it.seen ? ' (\u05e0\u05e8\u05d0\u05d4: ' + it.seen + ')' : '') + (it.need === 'optional' ? ' (\u05dc\u05d0 \u05d7\u05d5\u05d1\u05d4)' : '');
+    return it.label + (it.e ? ' (\u05e2\u05d3 ' + dmy(it.e) + (it.from === 'register' ? ', \u05de\u05d4\u05de\u05e8\u05e9\u05dd' : '') + ')' : '') + (it.seen ? ' (\u05e0\u05e8\u05d0\u05d4: ' + it.seen + ')' : '')
+      // the folder was read, whole, and holds no file for a slot that has a date: "ok" alone would hide it
+      + (it.in_folder === 0 && it.e && !r.folder_partial ? ' (\u05d4\u05e7\u05d5\u05d1\u05e5 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4)' : '') + (it.need === 'optional' ? ' (\u05dc\u05d0 \u05d7\u05d5\u05d1\u05d4)' : '');
   };
   for (const s of CHECK_RANK) {
     const g = r.items.filter((x) => x.state === s && !(s === 'missing' && x.need === 'optional'));
@@ -207,12 +215,15 @@ export function ctrCheckText(r, today) {
   if (!r.items.length) lines.push('\u05dc\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d4\u05d0\u05dc\u05d4 \u05d0\u05d9\u05df \u05de\u05e1\u05de\u05da \u05d7\u05d5\u05d1\u05d4 \u05d1\u05e8\u05e9\u05d9\u05de\u05d4.');
   if (r.items.some((x) => x.typed)) lines.push('\u05d4\u05ea\u05d0\u05e8\u05d9\u05db\u05d9\u05dd \u05d4\u05dd \u05de\u05d4 \u05e9\u05d4\u05e7\u05d1\u05dc\u05df \u05d4\u05e7\u05dc\u05d9\u05d3, \u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d5 \u05de\u05d4\u05de\u05e1\u05de\u05db\u05d9\u05dd.');
   if (!r.folder_read) lines.push('\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05e7\u05d1\u05dc\u05df \u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d4 \u05e2\u05db\u05e9\u05d9\u05d5, \u05d4\u05d1\u05d3\u05d9\u05e7\u05d4 \u05dc\u05e4\u05d9 \u05d4\u05e8\u05e9\u05d5\u05de\u05d4 \u05d1\u05dc\u05d1\u05d3.');
+  if (r.folder_read && r.folder_partial) lines.push('\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05e7\u05d1\u05dc\u05df \u05e0\u05e7\u05e8\u05d0\u05d4 \u05d7\u05dc\u05e7\u05d9\u05ea (200 \u05d4\u05e7\u05d1\u05e6\u05d9\u05dd \u05d4\u05e8\u05d0\u05e9\u05d5\u05e0\u05d9\u05dd), \u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05d9\u05e9 \u05d1\u05d4 \u05e7\u05d1\u05e6\u05d9\u05dd \u05e9\u05dc\u05d0 \u05e0\u05e1\u05e4\u05e8\u05d5.');
+  // the register is where the insurance comes from when the request carries none: not read = not checked, said in words
+  if (r.register_read === false) lines.push('\u05de\u05e8\u05e9\u05dd \u05d4\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0 \u05e2\u05db\u05e9\u05d9\u05d5, ' + (r.items.some((x) => x.key === 'ins') ? '\u05d4\u05d1\u05d9\u05d8\u05d5\u05d7 \u05dc\u05e4\u05d9 \u05d4\u05e8\u05e9\u05d5\u05de\u05d4 \u05d1\u05dc\u05d1\u05d3.' : '\u05d4\u05d1\u05d9\u05d8\u05d5\u05d7 \u05dc\u05d0 \u05e0\u05d1\u05d3\u05e7.'));
   if (!r.workers_read && r.items.some((x) => x.key === PER_WORKER)) lines.push('\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05d1\u05d2\u05d5\u05d1\u05d4 \u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d4 \u05e2\u05db\u05e9\u05d9\u05d5.');
   if (r.questions.length) {
     lines.push('\u05e9\u05d0\u05dc\u05d5\u05ea \u05de\u05d5\u05e6\u05e2\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05df:');
     r.questions.forEach((q, i) => lines.push((i + 1) + '. ' + q));
     if (r.questions_more) lines.push('\u05d5\u05e2\u05d5\u05d3 ' + r.questions_more + ' \u05e9\u05d0\u05dc\u05d5\u05ea.');
-  } else lines.push('\u05d0\u05d9\u05df \u05e9\u05d0\u05dc\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05df \u05de\u05d4\u05e8\u05e9\u05d5\u05de\u05d4.');
+  } else if (r.register_read !== false) lines.push('\u05d0\u05d9\u05df \u05e9\u05d0\u05dc\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05df \u05de\u05d4\u05e8\u05e9\u05d5\u05de\u05d4.');
   return lines.join('\n').slice(0, 3000);
 }
 
@@ -277,6 +288,6 @@ export async function ctrDocsCheck(env, body, nowMs, deps) {
   }
   const fo = e.folder ? await ctrFolderNames(env, e.folder, deps).catch(() => ({ err: 'onedrive' })) : { err: 'no folder' };
   const reads = e.talk && e.status !== 'sent' ? await sbGet(env, 'toolbox_reads?select=job,equip&limit=400&talk_id=eq.' + encodeURIComponent(String(e.talk))).catch(() => null) : null;
-  const out = ctrDocsReport(e, row, fo.names || null, Array.isArray(reads) ? reads : null, today);
-  return Object.assign({ ok: true, found: 'request', others: f.others, register_read: Array.isArray(reg), folder_err: fo.err || null, folder_partial: !!fo.partial }, out);
+  const out = ctrDocsReport(e, row, fo.names || null, Array.isArray(reads) ? reads : null, today, { register_read: Array.isArray(reg), folder_partial: !!fo.partial });
+  return Object.assign({ ok: true, found: 'request', others: f.others, folder_err: fo.err || null }, out);
 }
