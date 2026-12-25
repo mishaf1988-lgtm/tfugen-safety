@@ -86,7 +86,8 @@ export function jsonResp(payload, status, cors) {
 
 export function isAllowedCaller(request, allowed) {
   const origin = request.headers.get('origin') || '';
-  if (originPasses(origin, allowed)) return true;
+  // 25/12/2026: an Origin that is present decides alone (a foreign one used to be rescued by our Referer).
+  if (origin) return originPasses(origin, allowed);
   // Safari sometimes omits Origin — fall back to Referer
   const referer = request.headers.get('referer') || '';
   if (referer) {

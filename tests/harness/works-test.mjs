@@ -15,6 +15,7 @@ import { SIGN_MARK, FILED_DIR, OD_SAFETY } from './_build/_permit.mjs';
 import { makeLinkToken } from './_build/_closelink.mjs';
 import { run as morningRun } from './_build/wa-morning.mjs';
 import { SITE } from './_build/_site.mjs';
+import { isAllowedCaller } from './_build/_shared.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 500) : '')); } };
@@ -627,7 +628,14 @@ console.log('\n11b. reminder and approval (05/11/2026, Michael: "a reminder that
     const lost = await worksMailNow(ENV, THU12, { accessToken: mailDeps.accessToken, sendMailTo: async () => { throw new Error(msg); } });
     const again = await worksMailNow(ENV, THU12, mailDeps);
     check('an unclear answer of Outlook (' + msg + '): the mail may have gone, the Friday stays taken and marked, a second try sends nothing', lost.ok === false && lost.maybe_sent === true && db.state.works_mail_last === FRI && db.state.works_mail_maybe === FRI && again.ok === false && again.maybe_sent === true && /already sent/.test(again.error) && db.mails.length === 0, [lost, again]);
-    // "send again" (Michael looked in his Sent Items): only for the marked week, one mail even from two calls at once
+    // 25/12/2026: the mark "may have gone" is retried; two failed writes do not leave the week held with no way out
+  delete db.state.works_mail_last; delete db.state.works_mail_maybe; db.mails = [];
+  { const through = globalThis.fetch; let drops = 0;
+    globalThis.fetch = async (u, o) => { if (o && o.method === 'POST' && /server_state/.test(String(u)) && /"works_mail_maybe"/.test(String(o.body)) && drops < 2) { drops++; return new Response('', { status: 500 }); } return through(u, o); };
+    const lost = await worksMailNow(ENV, THU12, { accessToken: mailDeps.accessToken, sendMailTo: async () => { throw new Error('outlook 504'); } });
+    globalThis.fetch = through;
+    check('the "may have gone" mark is written on the third try', drops === 2 && lost.maybe_sent === true && db.state.works_mail_maybe === FRI, [drops, db.state.works_mail_maybe]); }
+  // "send again" (Michael looked in his Sent Items): only for the marked week, one mail even from two calls at once
     let gates = 0;
     const two = await Promise.all([1, 2].map(() => worksMailNow(ENV, THU12, { ...mailDeps, again: true, gate: async () => { gates++; return true; } })));
     check('...send again, two calls at once: one mail, the mark is cleared', two.filter((r) => r.ok === true && r.again === true).length === 1 && db.mails.length === 1 && db.state.works_mail_maybe === 'none' && db.state.works_mail_last === FRI && gates === 2, two);
@@ -1055,6 +1063,11 @@ console.log('\na permit that is still open after its end day (25/12/2026, integr
   check('review: one permit that ended yesterday: "yesterday", never "1 days"', has && WK.ptwOverdueLine(WK.ptwOverdue([{ id: 'a', ds: '2026-12-26', de: '2026-12-26', s: '\u05e4\u05ea\u05d5\u05d7' }], T)) === '\u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e4\u05ea\u05d5\u05d7 \u05e9\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e1\u05d9\u05d5\u05dd \u05e9\u05dc\u05d5 \u05e2\u05d1\u05e8 \u05d0\u05ea\u05de\u05d5\u05dc.', has && WK.ptwOverdueLine(WK.ptwOverdue([{ id: 'a', ds: '2026-12-26', de: '2026-12-26', s: '\u05e4\u05ea\u05d5\u05d7' }], T)));
   check('review: many, the oldest from yesterday, and from two days ago', has && /\u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: \u05d0\u05ea\u05de\u05d5\u05dc\.$/.test(WK.ptwOverdueLine({ n: 2, oldest: 1 })) && /\u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: \u05dc\u05e4\u05e0\u05d9 \u05d9\u05d5\u05de\u05d9\u05d9\u05dd\.$/.test(WK.ptwOverdueLine({ n: 2, oldest: 2 })) && !/1 \u05d9\u05de\u05d9\u05dd/.test(WK.ptwOverdueLine({ n: 1, oldest: 1 }) + WK.ptwOverdueLine({ n: 2, oldest: 1 })));
   check('review: an end day that is no day is not counted (never "NaN days")', has && WK.ptwOverdue([{ id: 'a', ds: '2026-12-01', de: '2026-13-45', s: '\u05e4\u05ea\u05d5\u05d7' }], T) === null);
+}
+{ // 25/12/2026: an Origin that is present decides alone; the Referer is read only when there is no Origin
+  const ours = 'https://tapugan-safety.pages.dev', req = (h) => isAllowedCaller(new Request(ours + '/api/x', { headers: h }), [ours]);
+  check('allowed: our Origin / no Origin with our Referer / our Origin with a foreign Referer', req({ origin: ours }) && req({ referer: ours + '/p' }) && req({ origin: ours, referer: 'https://evil.example/' }));
+  check('refused: foreign Origin with our Referer / "null" Origin with our Referer / nothing at all', !req({ origin: 'https://evil.example', referer: ours + '/p' }) && !req({ origin: 'null', referer: ours + '/p' }) && !req({}));
 }
 Date.now = realNow;
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -551,7 +551,7 @@ async function stateGet(env, key) {
 // second can both notify Michael (two messages, nothing lost); accepted, the rows themselves are saved in ptw.
 async function stateSet(env, key, value) {
   const r = await fetch(SB + '/rest/v1/server_state?on_conflict=key', { method: 'POST', /* cas-ok: whole values, see above */ headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
-    body: JSON.stringify([{ key, value, updated_at: new Date().toISOString() }]) });
+    body: JSON.stringify([{ key, value, updated_at: new Date().toISOString() }]), signal: tmo(8000) });
   if (!r.ok) throw new Error('state ' + r.status);
 }
 const parseJson = (v) => { try { const o = JSON.parse(v || 'null'); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } };
@@ -1101,7 +1101,7 @@ async function submitSend(env, form, nowMs) {
   const r = await worksMailNow(env, new Date(nowMs), mailDeps);
   if (r.ok) return page('\u05d4\u05de\u05d9\u05d9\u05dc \u05e0\u05e9\u05dc\u05d7', '<p>\u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc: ' + esc(r.to.concat(r.cc).join(', ')) + '.</p>', 'ok', 200);
   if (r.maybe_sent) return page('\u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05d4\u05de\u05d9\u05d9\u05dc \u05e0\u05e9\u05dc\u05d7', '<p>\u05dc\u05d0 \u05d4\u05ea\u05e7\u05d1\u05dc\u05d4 \u05ea\u05e9\u05d5\u05d1\u05d4 \u05d1\u05e8\u05d5\u05e8\u05d4 \u05de-Outlook, \u05d5\u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05d4\u05de\u05d9\u05d9\u05dc \u05d9\u05e6\u05d0. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05dc\u05e4\u05e0\u05d9 \u05e0\u05d9\u05e1\u05d9\u05d5\u05df \u05e0\u05d5\u05e1\u05e3. \u05d4\u05e9\u05d1\u05d5\u05e2 \u05e1\u05d5\u05de\u05df \u05db\u05e0\u05e9\u05dc\u05d7 \u05db\u05d3\u05d9 \u05e9\u05dc\u05d0 \u05d9\u05d9\u05e6\u05d0 \u05de\u05d9\u05d9\u05dc \u05db\u05e4\u05d5\u05dc.</p>');
-  if (/already sent/.test(r.error || '')) return page('\u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7', '<p>\u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05e9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2 \u05d4\u05d6\u05d4 \u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7. \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05e9\u05d5\u05d1.</p>', 'ok', 200);
+  if (/already sent/.test(r.error || '')) return page('\u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7', '<p>\u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05e9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2 \u05d4\u05d6\u05d4 \u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7, \u05d0\u05d5 \u05e0\u05e9\u05dc\u05d7 \u05de\u05de\u05e9 \u05e2\u05db\u05e9\u05d9\u05d5. \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05e9\u05d5\u05d1. \u05db\u05d3\u05d0\u05d9 \u05dc\u05d5\u05d5\u05d3\u05d0 \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5.</p>', 'ok', 200);
   return page('\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7', '<p>\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05d1\u05d2\u05dc\u05dc \u05ea\u05e7\u05dc\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea. \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.</p>', 'err', 503);
 }
 
@@ -1714,12 +1714,17 @@ async function claimWeek(env, friday, prev, key) {
 // The one send of the weekly mail, with the answer sorted (security review 25/12/2026): {} = sent, {error} = not sent,
 // {error, unclear: true} = handed to Outlook and no clear answer (the mail may have gone). On unclear the week is marked
 // (works_mail_maybe), so the question "send again" exists only then.
+// 25/12/2026: the mark is the only way out of a week held after a failed send, so one failed write is not the end.
+async function markMaybe(env, friday) {
+  for (let i = 0; i < 3; i++) { try { await stateSet(env, 'works_mail_maybe', friday); return true; } catch (e) { if (i < 2) await new Promise((r) => setTimeout(r, 300 * (i + 1))); } }
+  return false;
+}
 async function sendWeek(env, friday, list, now, deps) {
   let tried = false, sent;
   const hand = deps.sendMailTo; // the same one sender, only marked as reached (not a new mail)
   const d2 = Object.assign({}, deps, { sendMailTo: (...a) => { tried = true; return hand(...a); } });
   try { sent = await mailWeek(env, friday, list, '', now.getTime(), d2); } catch (e) { sent = { error: String((e && e.message) || e).slice(0, 120), unclear: unclearSend(e, tried) }; }
-  if (sent.error && sent.unclear) await stateSet(env, 'works_mail_maybe', friday).catch(() => {});
+  if (sent.error && sent.unclear) await markMaybe(env, friday);
   return sent.error ? { error: sent.error, unclear: !!sent.unclear } : {};
 }
 export async function worksMailNow(env, now, deps) {
@@ -1741,7 +1746,7 @@ export async function worksMailNow(env, now, deps) {
     if (!(await claimWeek(env, 'none', friday, 'works_mail_maybe'))) return { ok: false, error: 'already sent again for ' + friday };
     const again = await sendWeek(env, friday, list, now, deps);
     if (again.error && again.unclear) return { ok: false, maybe_sent: true, friday, error: again.error };
-    if (again.error) { await stateSet(env, 'works_mail_maybe', friday).catch(() => {}); return { ok: false, error: again.error }; }
+    if (again.error) { await markMaybe(env, friday); return { ok: false, error: again.error }; }
     return { ok: true, friday, to: list.to, cc: list.cc, again: true };
   }
   if (st.works_mail_last === friday) return { ok: false, error: 'already sent for ' + friday + (maybe ? ' (marked "may have gone": no clear answer from Outlook)' : ''), ...(maybe ? { maybe_sent: true } : {}) };
