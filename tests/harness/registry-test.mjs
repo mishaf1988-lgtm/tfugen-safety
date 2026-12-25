@@ -41,6 +41,7 @@ const A = (name, exp) => ({ Name: name, LicenseNumber: '46194', LicenseType: 'מ
       const json = (x, st = 200) => new Response(typeof x === 'string' ? x : JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
       if (u.startsWith(SB + '/rest/v1/server_state') && mth === 'POST') { JSON.parse(init.body).forEach((x) => { w.state[x.key] = x.value; }); return new Response(null, { status: 201 }); }
       if (u.startsWith(SB + '/auth/v1/user')) return o.user === 'anon' ? json({ id: 'a', is_anonymous: true }) : o.user ? json({ id: 'u1', email: 'x@tfugen.local' }) : json({ msg: 'bad' }, 401);
+      if (u.startsWith(SB + '/rest/v1/app_users')) return json([{ role: o.role || '\u05de\u05e0\u05d4\u05dc', active: o.active !== false }]);
       if (u.startsWith(CKAN + '?')) {
         const sp = new URL(u).searchParams, res = sp.get('resource_id');
         w.calls.push({ res, q: sp.get('q'), filters: sp.get('filters'), signal: !!(init && init.signal) });
@@ -62,6 +63,15 @@ const A = (name, exp) => ({ Name: name, LicenseNumber: '46194', LicenseType: 'מ
   w = world({ user: 'anon' });
   res = await onRequest({ request: get('op=ctr&q=x1', { Authorization: 'Bearer anon' }), env: ENV });
   check('anonymous user: refused', res.status === 401 || res.status === 403, res.status);
+  // signed in is not enough: the role decides (reporter, viewer, a deactivated manager)
+  for (const [label, o] of [['a reporter', { role: '\u05de\u05d3\u05d5\u05d5\u05d7' }], ['a viewer', { role: '\u05e6\u05d5\u05e4\u05d4' }], ['a deactivated manager', { active: false }]]) {
+    w = world(Object.assign({ user: true }, o));
+    res = await onRequest({ request: get('op=ctr&q=x1', { Authorization: 'Bearer good' }), env: ENV });
+    check(label + ': 403, data.gov.il not called', res.status === 403 && w.calls.length === 0, res.status);
+  }
+  w = world({ user: true, role: '\u05d0\u05d3\u05de\u05d9\u05df' });
+  res = await onRequest({ request: get('op=ctr&q=x1', { Authorization: 'Bearer good' }), env: ENV });
+  check('an admin: allowed', res.status === 200, res.status);
   w = world({ user: true });
   res = await onRequest({ request: new Request(ORIGIN + '/api/registry?op=ctr&q=ab', { headers: { Origin: 'https://evil.example', Authorization: 'Bearer good' } }), env: ENV });
   check('a foreign origin: 403', res.status === 403);
