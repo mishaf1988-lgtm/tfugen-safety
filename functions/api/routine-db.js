@@ -265,6 +265,11 @@
 //   ctr_doc_ok  (22/12/2026, dev-20261222075949-l3yd) {id, docs: [slot keys], e: YYYY-MM-DD, why}: the reverse of ctr_doc_bad,
 //              slots marked bad that Michael accepts after all leave bad_docs and get the date e; first_e is counted again;
 //              until, the register and the status stay. Only slots in bad_docs, e not past. _ctrok.js ctrDocOk.
+//   ctr_docs_check (25/12/2026, ideas-lab idea 35) {agent, why, id c... | company}: READ ONLY. One contractor request beside the
+//              required documents of its works (_ctr.js CTR_REQ), the register (ins, e), its height workers (counted, never
+//              named) and the file names of its folder: {found: request|register|many|none, items: [{key, label, need, state:
+//              ok|missing|expired|short|soon|bad, e, typed, files}], questions (up to 5, for the contractor), text}. Nothing is
+//              written or sent; a read that failed is said (folder_err, workers_read), never an empty list. _ctrcheck.js.
 //   ctr_wa_link (24/12/2026) {agent, why, id c..., text 5-900}: a short /go/wa link Michael taps to send the text to that
 //              contractor from his own phone. Nothing is sent by the server.
 //   ctr_link    (15/11/2026) {kind: perm|temp, ins: true|false, ds, de (temp only), company (optional)}: a contractor
@@ -306,6 +311,7 @@ import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet, ctrWaSave, ctrWaMobileOk } from './ctr-req.js';
 import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
 import { CTR_STATE, CTR_DIR, statePatch, stateList, ctrRefilePlan, swapPrefix } from '../_ctr.js';
+import { ctrDocsCheck } from '../_ctrcheck.js';
 import { formProbe } from '../_formprobe.js';
 import { GEMINI_ASK_DAILY, GEMINI_ASK_EVENT, geminiAskCheck, geminiGate, geminiMedical, geminiNameHit, geminiAskPrompt, geminiAskParse, geminiAskCall } from '../_geminiask.js';
 export const TTS_GEMINI = 'gemini', TTS_GEMINI_FILE = 'hakraa-ivrit.wav', TTS_FMTS = ['audio/mpeg', 'audio/ogg', 'audio/mp3'];
@@ -6986,6 +6992,14 @@ async function routineDbHandle(context) {
     // security review 15/11/2026: a leaked "new worker" link of a contractor is closed from WhatsApp. Raising link_v
     // makes every permanent token of that contractor talk stop working (talk.js readPermToken / permOk).
     // 19/11/2026 (dev-20261119145522-xlxt, Michael: "extend it until tomorrow at four"): the same permit, a later end.
+    // 25/12/2026 (ideas-lab idea 35, Michael: "do it: contractor documents"): what a contractor's request has, what is missing
+    // or expired, and the questions to ask him. GET only: no database write, no Microsoft 365 write, nothing sent. _ctrcheck.js.
+    if (body.op === 'ctr_docs_check') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'company'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const r = await ctrDocsCheck(env, body, Date.now(), { accessToken }).catch((x) => ({ ok: false, error: String(x && x.message || x).slice(0, 200) }));
+      return jsonResp(r, 200, {});
+    }
     if (body.op === 'ctr_doc_bad') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'docs'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
