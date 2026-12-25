@@ -7,13 +7,14 @@
 // A new lesson enforced by a server gate adds its real text to CASES in the PR that adds the lesson.
 import { readFileSync, readdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
 import { claimGate, draftAttachGate, mentionsQuoteValidity, asksOwnerToAttach, refusesWithoutFlow, asksApiCredit, hasPassport, replyToCheck, savedFresh } from './_build/routine-db.mjs';
 import { hasInternalId } from './_build/_wa.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  \u2713 ' + l); } else { fail++; console.log('  \u2717 ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const ROOT = new URL('../../', import.meta.url);
-const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
+const read = (p) => readFileSync(p.startsWith('project-files/') ? internalPath(p) : new URL(p, ROOT), 'utf8');
 
 // 1. [lesson or date, when, gate (true = refused), the real text of the mistake, a fair text]
 const CASES = [
@@ -39,6 +40,7 @@ const lessonText = ['.claude/skills/tfugen-lessons/SKILL.md', '.claude/skills/tf
 const enf = (lessonText.match(/\u05e0\u05d0\u05db\u05e3:.*/g) || []).join('\n');
 const tracked = execSync('git ls-files', { cwd: ROOT.pathname, encoding: 'utf8' }).split('\n');
 const base = new Set(tracked.map((f) => f.split('/').pop()));
+for (const f of readdirSync(internalPath('project-files'), { recursive: true })) base.add(String(f).split('/').pop()); // INTERNAL_DIR (25/12/2026): scripts that sit with the documents
 // outside the repository on purpose: the reason is the value
 const OUTSIDE = { 'stop-hook-git-check.sh': 'the cloud environment\'s own Stop hook (~/.claude), not in the repository' };
 const files = [...new Set((enf.match(/`[^`]+\.(py|mjs|js|sh)`/g) || []).map((x) => x.slice(1, -1)))];
@@ -50,7 +52,7 @@ const missingIds = ids.filter((i) => !new RegExp('\\b' + i + '\\b').test(code));
 check('every enforcement function a lesson names still exists in the code (' + ids.length + ' names)', ids.length >= 10 && missingIds.length === 0, missingIds);
 
 // 3. the gates the domain files name still exist
-const dom = readdirSync(new URL('project-files/domains/', ROOT)).filter((f) => f.endsWith('.md')).map((f) => read('project-files/domains/' + f)).join('\n');
+const dom = readdirSync(internalPath('project-files/domains')).filter((f) => f.endsWith('.md')).map((f) => read('project-files/domains/' + f)).join('\n');
 const dIds = [...new Set((dom.match(/`[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*`/g) || []).map((x) => x.slice(1, -1)))];
 const dMissing = dIds.filter((i) => !new RegExp('\\b' + i + '\\b').test(code));
 check('every gate a domain file names still exists in the code (' + dIds.length + ' names)', dIds.length >= 8 && dMissing.length === 0, dMissing);

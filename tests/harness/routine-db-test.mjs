@@ -13,6 +13,7 @@ import { smallApproval, pdfAgainGate } from './_build/routine-db.mjs';
 import { incPDone, incActionOf, incPDoneWrite, incPDoneArgs } from './_build/routine-db.mjs';
 import { draftStatusCheck, draftStatusPick, draftStatusRow, DRAFT_STATUS_MAX } from './_build/routine-db.mjs';
 import { docReadCheck, docReadSensitive, docReadText, docReadPage, docReadGuard, docReadMed, DOC_READ_CUT, DOC_READ_CHARS, DOC_READ_OFFSET_MAX } from './_build/routine-db.mjs';
+import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
@@ -416,7 +417,7 @@ const callIn = async (body) => {
     return OD_TRIGGER_DIRS.every((d) => mk(d, 'x').error === 'bad parent' && mk('22_x', d).error === 'bad name' && put(d) === 'bad dir') && !mk('22_x', 'new').error && put('22_x') !== 'bad dir';
   })());
   check('every OneDrive trigger folder in power-automate-mail.md is in OD_TRIGGER_DIRS (01/11/2026, STATUS retro 25/10)', (() => {
-    const doc = readFileSync(new URL('../../project-files/power-automate-mail.md', import.meta.url), 'utf8');
+    const doc = readFileSync(internalPath('project-files/power-automate-mail.md'), 'utf8');
     const dirs = [...doc.matchAll(/\u05e2\u05dc `\/[^`]*\/(_[^`/]+)`/g)].map((m) => m[1]);
     return dirs.length >= 7 && dirs.every((d) => OD_TRIGGER_DIRS.indexOf(d) >= 0);
   })());
@@ -924,7 +925,7 @@ const callIn = async (body) => {
       check('24/11/2026: next rides on the office head with a next- row, says it is not from Michael, and points at step 0\u05d03', NEXT_ROW.test(row) && t.split('\n')[0] === DRILL_HEAD + row + ']' && t.includes('text: send the pdf') && t.includes('0\u05d03') && t.includes('\u05dc\u05d0 \u05d4\u05d5\u05d3\u05e2\u05d4 \u05de\u05de\u05d9\u05db\u05d0\u05dc'), t);
       check('24/11/2026 (security review): hidden characters are cut from next, and an office line cannot use a next- or drill- row', !nextFireText(row, 'a\u202eb\u200bc', 'r', 't').includes('\u202e') && nextFireText(row, 'a\u202eb\u200bc', 'r', 't').includes('text: abc') && (await call({ op: 'office', row: 'next-abcdef', text: 'x' })).status === 400);
       for (const f of ['routine-wa-core.md', 'routine-wa-assistant.md']) {
-        const md = readFileSync(new URL('../../project-files/' + f, import.meta.url), 'utf8');
+        const md = readFileSync(internalPath('project-files/' + f), 'utf8');
         check('24/11/2026: ' + f + ' has step 0\u05d03 for a next- row', /^0\u05d03\. .*next-/m.test(md));
       }
     }
@@ -978,7 +979,7 @@ const callIn = async (body) => {
         check('drill text (21/11/2026): the office answer and the closing agent_report are named as allowed, and no bare "no writing to the database"', /agent_report/.test(dr) && /\u05de\u05d5\u05ea\u05e8\u05d5\u05ea \u05d5\u05e0\u05d3\u05e8\u05e9\u05d5\u05ea/.test(dr) && !/\u05d1-365 \u05d0\u05d5 \u05d1\u05de\u05e1\u05d3/.test(dr), dr);
         check('drill_ask: the office head with a drill- row (accepted by the routine prompt), office answer only, no wa_me, the notebook rides along, no conversation (01/11/2026)', dr.startsWith(DRILL_HEAD + 'drill-0111-1]') && dr.split('\n')[0] === officeFireText('drill-0111-1', 'x', 't').split('\n')[0] && dr.indexOf('לענות לו בוואטסאפ') < 0 && dr.includes('ans-drill-0111-1') && dr.includes('בלי wa_me') && dr.split('\n').pop().startsWith('learned (') && dr.indexOf('recent (') < 0, dr);
         for (const f of ['routine-wa-core.md', 'routine-wa-assistant.md']) {
-          const md = readFileSync(new URL('../../project-files/' + f, import.meta.url), 'utf8');
+          const md = readFileSync(internalPath('project-files/' + f), 'utf8');
           const step1 = (md.split('\n').find((l) => l.startsWith('1. **')) || '');
           check('drill_ask: the drill rides on the office head that ' + f + ' step 1 already accepts, and step 0\u05d02 reads a drill- row as a drill (01/11/2026: the routine prompt lists its first lines and cannot be changed from here)', step1.includes('`' + DRILL_HEAD + '`') && /0\u05d02\. \*\*[^\n]*`drill-`/.test(md), step1.slice(0, 200));
         }
@@ -1048,7 +1049,7 @@ const callIn = async (body) => {
         const src = readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
         const fc = src.slice(src.indexOf("body.op === 'forms_check'"), src.indexOf("body.op === 'resp_check'"));
         check('forms_check takes only op and agent, reads metadata of DOMAIN_FORMS, and answers with formsVerdict', /\['op', 'agent'\]/.test(fc) && /DOMAIN_FORMS\.map/.test(fc) && /formsVerdict\(/.test(fc) && !/:\/content/.test(fc));
-        const q = readFileSync(new URL('../../project-files/routine-quality.md', import.meta.url), 'utf8');
+        const q = readFileSync(internalPath('project-files/routine-quality.md'), 'utf8');
         check('the quality checker runs forms_check on Sundays', /forms_check/.test(q));
       }
       { // 01/11/2026 (mechanism 2): a Word file the assistant saved keeps the controlled form's marks

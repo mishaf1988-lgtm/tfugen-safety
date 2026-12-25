@@ -3,6 +3,7 @@
 import { faultItems, faultText, faultDevText, faultTodo, FAULT_FIXERS, goldenStep, goldenAlready, faultInternal, faultEscalate, faultEscalateText, FAULT_ESCALATE_MS, GOLDEN_SETTLE_MS, GOLDEN_GAP_MS, GOLDEN_TEXT, FAULT_LINES, FAULT_FIRST_MS, DRILL_LINE } from './_build/_faults.mjs';
 import { devInboxAdd, devInboxDone, devFaultSiblings, faultAgentsOf, DEV_SIBLING_MS, DEV_RESENT_NOTE } from './_build/routine-db.mjs';
 import fs from 'node:fs';
+import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d) : '')); } };
 const err = (ts, m, p) => ({ ts, title: JSON.stringify({ m, f: 'app.js', l: 9, p: p || 'dash' }) });
@@ -215,7 +216,7 @@ check('golden: one automatic round a working day at most (20 hours between round
   check('case 3: the message says not fixed in 3 hours and lists the faults; no raw ids', /^\u26a0\ufe0f \u05ea\u05e7\u05dc\u05d4 \u05e9\u05dc\u05d0 \u05ea\u05d5\u05e7\u05e0\u05d4 \u05ea\u05d5\u05da 3 \u05e9\u05e2\u05d5\u05ea:\n- b\n- c\n/.test(faultEscalateText(['b', 'c'])));
   check('case 3: a failed send or an unreadable inbox keeps them for the next tick; held only after the at-once part was sent', /if \(ok\) held = esc\.keep/.test(fsrc) && /if \(Array\.isArray\(inbox\)\)/.test(fsrc) && /if \(sentOk\) items\.filter\(\(x\) => !x\.quiet && x\.internal\)/.test(fsrc) && /fault\.held = held/.test(fsrc));
   const rsrc = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
-  check('case 2: a fault-alert or golden-auto request (15/11/2026) closed as fixed, or resent by the evening net, sends no WhatsApp (not fixed still does)', /quietFixed = !!\(closedReq && SERVER_REQUESTERS\.indexOf\(closedReq\.agent\) >= 0 && \(body\.fixed === true \|\| String\(body\.note \|\| ''\)\.trim\(\) === DEV_RESENT_NOTE\)\)/.test(rsrc) && fs.readFileSync(new URL('../../project-files/routine-dev-safety.md', import.meta.url), 'utf8').includes('"note":"' + 'הבקשה נשלחה שוב למפתח, כי לא טופלה תוך 3 שעות.' + '"') && /body\.op !== 'dev_done' \|\| quietFixed \? ''/.test(rsrc));
+  check('case 2: a fault-alert or golden-auto request (15/11/2026) closed as fixed, or resent by the evening net, sends no WhatsApp (not fixed still does)', /quietFixed = !!\(closedReq && SERVER_REQUESTERS\.indexOf\(closedReq\.agent\) >= 0 && \(body\.fixed === true \|\| String\(body\.note \|\| ''\)\.trim\(\) === DEV_RESENT_NOTE\)\)/.test(rsrc) && fs.readFileSync(internalPath('project-files/routine-dev-safety.md'), 'utf8').includes('"note":"' + 'הבקשה נשלחה שוב למפתח, כי לא טופלה תוך 3 שעות.' + '"') && /body\.op !== 'dev_done' \|\| quietFixed \? ''/.test(rsrc));
 }
 { // 12/11/2026 (STATUS "repeat fault"): the retro asked for a fix 14:08, the alert opened its own request 14:15 on the same failure;
   // closing the retro's request closes the alert's too, quietly; an alert on another agent or with browser errors stays

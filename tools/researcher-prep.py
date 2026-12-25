@@ -23,6 +23,9 @@ import re
 import sys
 from datetime import date, datetime, timedelta
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 W_MONTHLY, W_SCOUT, W_EVENT = 'חודשי', 'סקאוט', 'ענף'
 H_OPEN, H_CLOSED, H_RESULTS = 'פתוח', 'נסגר', 'תוצאות'
@@ -83,7 +86,7 @@ def decide(queue_text, exam_text, log_text, today):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--skills', required=True)
-    ap.add_argument('--log', default=os.path.join(ROOT, 'project-files', 'agent-log.md'))
+    ap.add_argument('--log', default=internal_path('project-files/agent-log.md', ROOT))
     ap.add_argument('--today')
     a = ap.parse_args()
     today = datetime.strptime(a.today, '%Y-%m-%d').date() if a.today else datetime.now().date()

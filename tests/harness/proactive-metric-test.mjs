@@ -10,6 +10,7 @@ import { stateMock } from './lib/state-mock.mjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  \u2713 ' + l); } else { fail++; console.log('  \u2717 ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -190,7 +191,7 @@ const wm = fs.readFileSync(path.join(ROOT, 'functions/api/wa-morning.js'), 'utf8
 check('the watch runs the check in part 3 with ctrSay (buttons, and a log row with the ref)', /inPart\(part, 3\) \? proOfferStep\(env, now\.getTime\(\), \{ say: ctrSay \}\)/.test(wm));
 check('the monthly message asks for the lines', /usageText\(c, st, checks, ym, await proMonthLines\(env, now\.getTime\(\)\)\)/.test(wm));
 check('no raw Hebrew in the module (CLAUDE.md rule 1)', !/[\u0590-\u05ff]/.test(fs.readFileSync(path.join(ROOT, 'functions/_proactive.js'), 'utf8')));
-const topic = fs.readFileSync(path.join(ROOT, 'project-files/wa-topics/msgprefs.md'), 'utf8');
+const topic = fs.readFileSync(internalPath('project-files/wa-topics/msgprefs.md'), 'utf8');
 check('the assistant\'s instructions tell it about the offer', /\u05dc\u05d4\u05e4\u05d5\u05da \u05dc\u05e4\u05e2\u05dd \u05d1\u05e9\u05d1\u05d5\u05e2/.test(topic) && /_proactive\.js/.test(topic));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

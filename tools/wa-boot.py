@@ -24,10 +24,12 @@ the message names a drill row, or holds the text of a golden question.
 A topic file named in ROUTES that is missing, or a wa-topics file with no route, is an error (exit 2), not a silent skip.
 """
 import json, os, re, shutil, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-CORE = os.path.join(ROOT, "project-files", "routine-wa-core.md")
-TOPICS = os.path.join(ROOT, "project-files", "wa-topics")
+CORE = internal_path("project-files/routine-wa-core.md", ROOT)
+TOPICS = internal_path("project-files/wa-topics", ROOT)
 NOTEBOOK = "notebook.md"
 MAX_SECTIONS = 3
 TOPIC_CHARS = 12000
@@ -256,7 +258,7 @@ def pick(msg):
     return chosen, [t for _, t in nlines], left, not_routed, matched - len(nlines)
 
 
-# the files that hold what a golden question expects (relative to ROOT)
+# the files that hold what a golden question expects (relative to the documents' folder, tools/_internal.py)
 GOLDEN = "project-files/assistant-golden.json"
 ANSWER_FILES = [GOLDEN, "project-files/assistant-golden.md", "project-files/assistant-golden-labeled.json",
                 "project-files/research/promptfoo-golden", "project-files/handoffs/pr-golden-new-tools.md"]
@@ -270,7 +272,7 @@ def flat(text):
 def is_drill(msg):
     if DRILL_ROW.search(msg or ""):
         return True
-    path = os.path.join(ROOT, GOLDEN)
+    path = internal_path(GOLDEN, ROOT)
     if not os.path.exists(path):
         return False
     got = flat(msg)
@@ -284,7 +286,7 @@ def hide_answers(msg):
     if not is_drill(msg):
         return
     for rel in ANSWER_FILES:
-        path = os.path.join(ROOT, rel)
+        path = internal_path(rel, ROOT)
         if os.path.isdir(path):
             shutil.rmtree(path, ignore_errors=True)
         elif os.path.exists(path):

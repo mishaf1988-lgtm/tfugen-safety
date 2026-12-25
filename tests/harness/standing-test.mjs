@@ -5,6 +5,7 @@ import { STANDING_KEY, STANDING_ASK_KEY, STANDING_MAX, STANDING_HEAD, STANDING_F
   standingAskText, standingPending, standingAdd, standingSavedText, standingCancel, standingListText, standingDue, standingMark, standingAfter, standingFireText, standingStep, standingRoom, standingUnread, STANDING_UNREAD } from './_build/_standing.mjs';
 import { onRequest, SMALL_OK_KEY } from './_build/routine-db.mjs';
 import fs from 'fs';
+import { internalPath } from './lib/internal.mjs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  \u2713 ' + l); } else { fail++; console.log('  \u2717 ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 500) : '')); } };
 const DO = 'בצע';
@@ -317,7 +318,7 @@ const g1 = await call({ op: 'state_get', agent: A, key: STANDING_ASK_KEY });
 check('state_get: the waiting question (and its key) is not readable by an agent', !(g1.j && g1.j.ok && g1.j.value), g1);
 
 console.log('\n11. the wiring: the clock, the instructions, no schema');
-const src = (p) => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
+const src = (p) => fs.readFileSync(/^(project-files\/|STATUS\.md$|DECISIONS\.md$)/.test(p) ? internalPath(p) : new URL('../../' + p, import.meta.url), 'utf8'); // INTERNAL_DIR (25/12/2026)
 const wm = src('functions/api/wa-morning.js');
 check('wa-morning: the watch runs standingStep in part 2', /inPart\(part, 2\) \? standingStep\(env, now\.getTime\(\)\)/.test(wm) && /so \? \{ standing: so \}/.test(wm));
 const core = src('project-files/routine-wa-core.md'), topic = src('project-files/wa-topics/msgprefs.md'), full = src('project-files/routine-wa-assistant.md');

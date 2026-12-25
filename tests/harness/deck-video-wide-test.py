@@ -5,6 +5,7 @@
 # no new recording (100 a day); deck-video-subs.py --wide puts the same captions in the wide frame; deck-video-run.py
 # builds both and names the wide one "<name> (wide).mp4". Fails on the code before 30/11/2026 (no --wide, no split).
 import base64, importlib.util, json, os, re, subprocess, sys, tempfile
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TOOL = os.path.join(ROOT, "tools", "deck-video.py")
@@ -33,11 +34,11 @@ FF = shutil.which("ffmpeg") and shutil.which("ffprobe")
 print("2. html --wide: the same scenes and timing in 1920x1080" + ("" if FF else " (no ffmpeg here: 2 and 3 skipped)"))
 tmp = tempfile.mkdtemp()
 if FF:
-    sc = json.load(open(os.path.join(ROOT, "project-files/decks/video/electric/scenes.json"), encoding="utf-8"))
+    sc = json.load(open(internal_path("project-files/decks/video/electric/scenes.json"), encoding="utf-8"))
     os.makedirs(os.path.join(tmp, "audio"))
     for i in range(len(sc)):
         sh("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", "%.2f" % (2 + i % 3), os.path.join(tmp, "audio", "%d.wav" % i))
-    p = os.path.join(ROOT, "project-files/decks/video/electric/scenes.json")
+    p = internal_path("project-files/decks/video/electric/scenes.json")
     r1 = sh(sys.executable, TOOL, "html", p, tmp); r2 = sh(sys.executable, TOOL, "html", p, tmp, "--wide")
     check("both build", r1.returncode == 0 and r2.returncode == 0, r1.stderr + r2.stderr)
     tall = open(os.path.join(tmp, "index.html"), encoding="utf-8").read() if not r1.returncode else ""
@@ -74,7 +75,7 @@ if FF:
     lens = [dv.dur(os.path.join(out, "audio", "%d.wav" % i)) for i in range(3)] if r.returncode == 0 else []
     want = [3.0 - 1.6, 3.5 - 1.6, 2.5 - 1.6]
     check("each narration = its scene less PAD and LEAD (within a frame)", lens and all(abs(a - b) < 0.08 for a, b in zip(lens, want)), (lens, want))
-    r = sh(sys.executable, TOOL, "split", os.path.join(ROOT, "project-files/decks/video/electric/scenes.json"), os.path.join(tmp, "s2"), vid)
+    r = sh(sys.executable, TOOL, "split", internal_path("project-files/decks/video/electric/scenes.json"), os.path.join(tmp, "s2"), vid)
     check("split refuses when the video has a different number of scenes", r.returncode != 0 and "scenes" in (r.stdout + r.stderr), r.stderr[-200:])
 
 print("4. the captions in the wide frame")

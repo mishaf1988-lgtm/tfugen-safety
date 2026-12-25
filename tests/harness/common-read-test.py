@@ -1,6 +1,7 @@
 # tools/common-read.py (24/11/2026, Michael in the questionnaire: "do it: the shared knowledge file"): an agent reads only
 # the sections of agent-common.md it needs, not the whole file. A renamed heading must fail here, not be skipped in silence.
 import glob, os, re, subprocess, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import importlib.util
@@ -25,7 +26,7 @@ toy = 'x\n## אלף (1)\na\n## בית\nb\n## אלףא\nc\n'
 check('a heading matches by its start; two that start the same both come', cr.pick(toy, ['אלף'])[0] == '## אלף (1)\na\n## אלףא\nc\n', cr.pick(toy, ['אלף'])[0])
 # every routine that calls the script names sections that exist
 bad = []
-for f in glob.glob(os.path.join(ROOT, 'project-files', 'routine-*.md')):
+for f in glob.glob(internal_path('project-files/routine-*.md')):
     for m in re.finditer(r'common-read\.py ([^`]+)`', open(f, encoding='utf-8').read()):
         names = re.findall(r'"([^"]+)"|(\S+)', m.group(1))
         names = [a or b for a, b in names]
