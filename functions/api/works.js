@@ -1679,7 +1679,8 @@ export async function worksMailNow(env, now, deps) {
   // security review 25/12/2026: once the send was handed to Outlook, only its own refusal (4xx) is "not sent". A timeout or a
   // lost answer may be a mail that went: the Friday is NOT given back (a second try would send it twice), and the answer says so.
   let sent, tried = false;
-  const d2 = Object.assign({}, deps, { sendMailTo: (...a) => { tried = true; return deps.sendMailTo(...a); } });
+  const hand = deps.sendMailTo; // the same one sender, only marked as reached (not a new mail)
+  const d2 = Object.assign({}, deps, { sendMailTo: (...a) => { tried = true; return hand(...a); } });
   try { sent = await mailWeek(env, friday, list, '', now.getTime(), d2); } catch (e) { sent = { error: String((e && e.message) || e).slice(0, 120) }; }
   if (sent.error && tried && !/^outlook 4\d\d/.test(sent.error)) return { ok: false, maybe_sent: true, friday, error: sent.error };
   if (sent.error) { await giveBack(env, prev); return { ok: false, error: sent.error }; }
