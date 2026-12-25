@@ -2327,8 +2327,9 @@ const callIn = async (body) => {
       const blockOf = (op) => { const i = src.indexOf("if (body.op === '" + op + "') {"); const j = src.indexOf("\n    if (body.op === '", i + 10); return src.slice(i, j > 0 ? j : i + 6000); };
       // the order too (security review 11/12/2026): the message is looked up before any other call, used right before the first write, and the block
       // sends nothing to a person and files nothing in OneDrive
+      // 25/12/2026: standing_add (functions/_standing.js) writes one server_state key with compare and set (stateCas), so that write counts as the write too
       const gated = (op) => {
-        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), write = b.search(/method: '(POST|PATCH|PUT|DELETE)'|tourPatch\(/), firstCall = b.search(/\bfetch\(|accessToken\(/);
+        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), write = b.search(/method: '(POST|PATCH|PUT|DELETE)'|tourPatch\(|stateCas\(url, h, STANDING_KEY, /), firstCall = b.search(/\bfetch\(|accessToken\(/);
         return ok >= 0 && use > ok && write > use && ok <= firstCall && !/sendMail|sendToOwner|sendDocToOwner|metaPost|putFile|\/me\/events|\/messages\/|method: 'DELETE'/.test(b);
       };
       check('every op whose allowed fields include "approved" is server-only (CAL_SERVER_ONLY), or a database-only write whose approval the server finds in owner_in and uses once; a new one needs an _ask op and wa-hook (lesson 169)', takes.length >= 2 && takes.every((op) => CAL_SERVER_ONLY.indexOf(op) >= 0 || gated(op)), { takes, CAL_SERVER_ONLY, ungated: takes.filter((op) => CAL_SERVER_ONLY.indexOf(op) < 0 && !gated(op)) });
