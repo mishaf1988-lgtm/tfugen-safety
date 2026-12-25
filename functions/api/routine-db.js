@@ -1903,6 +1903,18 @@ export function drlAddRow(b, today, rand) {
   row.n = smallNote(b, today, row.n);
   return { row };
 }
+// wst_add: one row of the waste log (table wst), a pickup with its disposal certificate: the day, the type of the app's form,
+// and when given the quantity in kg, the waste code, the hauler, the receiving site, the certificate number and the treatment.
+// No file_url: the screen reads that column as a picture in the app's own storage, and where the certificate is filed in
+// OneDrive is not decided yet (Michael, 25/12/2026). No notes column, so no note.
+export const WST_TYPES = ['\u05e4\u05e1\u05d5\u05dc\u05ea \u05e8\u05d2\u05d9\u05dc\u05d4', '\u05e4\u05e1\u05d5\u05dc\u05ea \u05de\u05e1\u05d5\u05db\u05e0\u05ea', '\u05e4\u05e1\u05d5\u05dc\u05ea \u05de\u05ea\u05db\u05dc\u05ea', '\u05e4\u05e1\u05d5\u05dc\u05ea \u05d0\u05dc\u05e7\u05d8\u05e8\u05d5\u05e0\u05d9\u05ea', '\u05e9\u05de\u05df', '\u05db\u05d9\u05de\u05d9\u05e7\u05dc\u05d9\u05dd'];
+export function wstAddRow(b, today, rand) {
+  const base = smallBase(b, ['d', 'ty', 'q', 'c', 'h', 'site', 'cert', 't']); if (base.error) return base;
+  const row = { id: rand };
+  const er = smallFields(b, row, [['d', 'd', '2000-01-01', today, 1], ['ty', 'p', WST_TYPES, 0, 1], ['c', 's', 1, 40], ['h', 's', 2, 80], ['site', 's', 2, 80], ['cert', 's', 1, 40], ['t', 's', 2, 300]])
+    || smallNum(b, row, 'q', 0.01, 1000000, 2);
+  return er ? { error: er } : { row };
+}
 // task_edit: the owner, the target day or the text of ONE task that is not closed. Never the status, never a delete.
 // null clears the owner or the day. The old values go into notes, so the change can be undone by hand.
 export function taskEditCheck(b, today) {
@@ -6823,6 +6835,7 @@ async function routineDbHandle(context) {
         tr_add: { table: 'tr', check: trAddRow, emp: true, dup: (r) => 'select=id&w=eq.' + enc(r.w) + '&n=eq.' + enc(r.n) + '&d=eq.' + r.d },
         // 25/12/2026: the registers of the hidden screens. cap = counted in the day limit REG_ADD_MAX
         drl_add: { table: 'drl', check: drlAddRow, cap: true, dup: (r) => 'select=id&ty=eq.' + enc(r.ty) + '&d=eq.' + r.d },
+        wst_add: { table: 'wst', check: wstAddRow, cap: true, dup: (r) => (r.cert ? 'select=id&cert=eq.' + enc(r.cert) : 'select=id&d=eq.' + r.d + '&ty=eq.' + enc(r.ty)) },
       }[body.op];
       if (!SA) return jsonResp({ ok: false, error: 'unknown op' }, 400, {});
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
