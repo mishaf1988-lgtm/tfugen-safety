@@ -36,10 +36,10 @@
   "note": "cropped to the label"
  },
  {
-  "file": "factory-balance-tank.jpg",
-  "title": "סיור 29.10 תמונה 3 - מיכל פתוח (תחקיר 29/10/2026)",
-  "creator": "תפוגן, מחלקת בטיחות",
-  "license": "תמונת מפעל, לא מהאינטרנט",
-  "source_url": "OneDrive: 12_תאונות ואירועים/תאונות עבודה/2026/<תיקיית האירוע 29.10.2026>"
+  "file": "tank-placeholder.jpg",
+  "title": "איור כללי: מלבן עם כיתוב (מיכל פתוח)",
+  "creator": "נוצר בקוד: project-files/decks/img/placeholder.py",
+  "license": "נוצר בקוד, לא תמונה",
+  "source_url": "project-files/decks/img/placeholder.py"
  }
 ]
