@@ -170,6 +170,7 @@ open(os.path.join(work, "b.txt"), "w").write("b3\n"); sh(work, "git", "commit", 
 r = sup.verdict(work, "סיימתי.", set(), False)
 check("a new commit after the squash: blocks again", r and "commits" in r, r)
 
+os.environ.pop("CLAUDE_CODE_DISABLE_ARTIFACT", None)  # a cloud session sets it; the cases below start with the tool
 print("\nthe office: opened after every SessionStart (16/10/2026, Michael: \"לא תמיד מציג את המשרד\")")
 OFF = "https://claude.ai/artifact/AmxFowGHYDqyhd1sE9qphi"
 def start(f, kind):
@@ -197,6 +198,26 @@ def run_main(path):
     return p.stdout
 out = run_main(tr([lambda f: start(f, "resume"), lambda f: tline(f, "assistant", [{"type": "text", "text": "לבצע?"}])]))
 check("the hook blocks with the url, even on a closing question", '"block"' in out and OFF in out, out)
+
+print("\nno Artifact tool (cloud, 25/12/2026): a link to the office in a reply is enough")
+def said(t): return lambda f: tline(f, "assistant", [{"type": "text", "text": t}])
+def tool_missing(f): tline(f, "user", [{"type": "tool_result", "tool_use_id": "x", "is_error": True, "content": "<tool_use_error>Error: No such tool available: Artifact</tool_use_error>"}])
+S = lambda f: start(f, "startup")
+LINK = said("המשרד: " + OFF)
+os.environ["CLAUDE_CODE_DISABLE_ARTIFACT"] = "1"
+check("no tool, link in the reply: nothing pending", sup.office_pending(tr([S, LINK])) is None)
+check("no tool, link in an earlier reply: nothing pending", sup.office_pending(tr([S, LINK, lambda f: tline(f, "user", "עוד משהו"), said("בוצע.")])) is None)
+check("no tool, no link: pending", sup.office_pending(tr([S, said("בוצע.")])) == OFF)
+check("no tool, a link to another artifact: pending", sup.office_pending(tr([S, said("https://claude.ai/artifact/Other123")])) == OFF)
+check("no tool, a longer id that starts the same: pending", sup.office_pending(tr([S, said(OFF + "x")])) == OFF)
+check("no tool, the link only in Michael's message: pending", sup.office_pending(tr([S, lambda f: tline(f, "user", OFF)])) == OFF)
+out = run_main(tr([S, said("בוצע.")]))
+check("no tool: the reason asks for a link, not for Artifact open", '"block"' in out and OFF in out and "קישור" in out and "לקרוא ל-Artifact" not in out, out)
+os.environ["CLAUDE_CODE_DISABLE_ARTIFACT"] = "0"
+check("the tool exists: a link is not enough", sup.office_pending(tr([S, LINK])) == OFF)
+os.environ.pop("CLAUDE_CODE_DISABLE_ARTIFACT")
+check("no variable: a link is not enough", sup.office_pending(tr([S, LINK])) == OFF)
+check("the call failed with 'No such tool', then a link: nothing pending", sup.office_pending(tr([S, tool_missing, LINK])) is None)
 
 print("\nSTATUS 99 (17/10/2026): 'I added to X' and X did not change")
 g = os.path.join(root, "g"); sh(root, "git", "clone", "-q", origin, g)

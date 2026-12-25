@@ -19,7 +19,7 @@ missing = [c for c in cmds(new) if not any(os.path.exists(os.path.join(d, c)) fo
 check("every hook in the settings exists", not missing, missing)
 check("no current hook dropped", cmds(old) <= cmds(new), cmds(old) - cmds(new))
 check("permissions unchanged", new.get("permissions") == old.get("permissions"))
-check("pr-gate, push-recheck, hebrew-midturn, session-start wired", {"pr-gate.py", "push-recheck.py", "hebrew-midturn.py", "session-start.py", "questionnaire-hebrew.py"} <= cmds(new))
+check("pr-gate, push-recheck, hebrew-midturn, session-start wired", {"pr-gate.py", "push-recheck.py", "hebrew-midturn.py", "session-start.py", "questionnaire-hebrew.py", "ask-form.py", "hebrew-after-fail.py"} <= cmds(new))
 # The rules checker on Stop (27/10/2026, Michael: "not only language, working by the rules"): a prompt hook
 # that never loops (stop_hook_active) and names all eight rules (7-8 from 27/10/2026: too long or technical,
 # a change from what was agreed with no reason; tested on 8 sample replies, 8 right); session-start.py must skip it (no "command").
