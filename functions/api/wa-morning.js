@@ -256,6 +256,21 @@ export function incOpen(rows, today) {
 }
 export const incOpenLine = (o) => (!o || !o.n ? '' : o.n === 1 ? '\u05ea\u05d7\u05e7\u05d9\u05e8 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05e4\u05ea\u05d5\u05d7 \u05db\u05d1\u05e8 ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.' : '\u05ea\u05d7\u05e7\u05d9\u05e8\u05d9 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05de\u05e2\u05dc 3 \u05d9\u05de\u05d9\u05dd: ' + o.n + '. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.');
 export const INC_OPEN_Q = 'inc?select=id,dt,created_at,s&or=(s.is.null,s.neq.' + encodeURIComponent('\u05e1\u05d2\u05d5\u05e8') + ')&limit=500';
+// 25/12/2026 (integration matrix, gap 4): a near-miss report (near_miss) that is still open was seen only in the meeting
+// deck. Open = every state but closed, as the deck counts it (in work is still open; a row with no state too). The update
+// and the Sunday mail give the count and the age of the oldest, by the event day (the day it arrived when it has none);
+// never the text of the report or who reported (the read does not ask for them). Pure; not read or nothing open = null.
+export function nmOpen(rows, today) {
+  if (!Array.isArray(rows)) return null;
+  const days = rows.filter((r) => r && r.id != null && String(r.s || '').trim() !== '\u05e1\u05d2\u05d5\u05e8')
+    .map((r) => String(r.d || r.received_at || '').slice(0, 10)).map((d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today ? d : today));
+  if (!days.length) return null;
+  const since = days.slice().sort()[0];
+  return { n: days.length, since, oldest: Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(since + 'T00:00:00Z')) / 86400000) };
+}
+export const nmOpenLine = (o) => (!o || !o.n ? '' : o.n > 1 ? '\u05d3\u05d9\u05d5\u05d5\u05d7\u05d9 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd: ' + o.n + '. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.'
+  : '\u05d3\u05d9\u05d5\u05d5\u05d7 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7 ' + (o.oldest > 0 ? '\u05db\u05d1\u05e8 ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.' : '\u05de\u05d4\u05d9\u05d5\u05dd.'));
+export const NM_OPEN_Q = 'near_miss?select=id,d,s,received_at&or=(s.is.null,s.neq.' + encodeURIComponent('\u05e1\u05d2\u05d5\u05e8') + ')&limit=500';
 // 14/12/2026 (Fable report, the main chat: a completion of what Michael approved; method.md 9 "an item that went quiet and
 // matters now: raise it with a draft to push"): "waiting for another" items (_open.js) that did not move for 7 days, up to 3,
 // numbered, in one line; "<n> \u05d1\u05e6\u05e2" makes the assistant prepare a DRAFT to push (never a send, CLAUDE.md rule 9). Pure.
@@ -292,7 +307,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   const nb = Number.isInteger(learnOpen) && learnOpen > LEARN_ALERT ? '\u05d4\u05de\u05d7\u05d1\u05e8\u05ea \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8: ' + learnOpen + ' \u05d3\u05d1\u05e8\u05d9\u05dd \u05e9\u05dc\u05de\u05d3 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05db\u05e0\u05e1\u05d5 \u05dc\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05e9\u05dc\u05d5.' : '';
   // 14/12/2026 (Michael through the main chat: "a daily action log"): yesterday's writes, counted (_claudelog.js logDay)
   // 25/12/2026 (gaps 3, 4, 13): open = {inc, ...}, what stays open with nobody asking; one short line each, none when there is nothing
-  const openL = urgent || !open ? '' : [incOpenLine(open.inc)].filter(Boolean).join(' ');
+  const openL = urgent || !open ? '' : [incOpenLine(open.inc), nmOpenLine(open.nm)].filter(Boolean).join(' ');
   const dev = [urgent ? '' : overdueLine(overdue), openL, devLine, nb, urgent ? '' : logBriefLine(actlog)].filter(Boolean).join(' ');
   // 18/12/2026 (two blind reviews of PR 3635): the workers' notes came before the urgent expiries, and the loop that dropped
   // lines from the end dropped the failed agent and then the expiries. Now the safety items come first (urgent expiries,
@@ -500,7 +515,8 @@ export async function gather(env, now, moreIn) {
     overdue = overdueSummary(hz, (tk || []).filter((x) => x && TASK_OPEN.indexOf(x.status) >= 0 && !(x.source_table === 'trustee_reports' && counted.has(String(x.source_id)))), today, late);
   } catch (e) { overdue = null; }
   const open = {};
-  try { open.inc = incOpen(await sb(env, INC_OPEN_Q), today); } catch (e) { open.inc = null; }
+  const [incR, nmR] = await Promise.all([sb(env, INC_OPEN_Q).catch(() => null), sb(env, NM_OPEN_Q).catch(() => null)]);
+  open.inc = incOpen(incR, today); open.nm = nmOpen(nmR, today);
   let silent = [];
   try { silent = silentAgents(log, now); } catch (e) { silent = []; }
   let stale = [];

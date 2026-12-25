@@ -937,6 +937,40 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('gap 3: the read fails: the update goes out without the line', d.dry && d.text && !/\u05ea\u05d7\u05e7\u05d9\u05e8/.test(d.text), d.text);
     readDown = ''; incRows = []; state = {};
   }
+
+  console.log('\n14. an open near-miss report is in the update (25/12/2026, integration matrix gap 4)');
+  { const T = '2026-12-27';
+    const rows = [
+      { id: 'a', d: '2025-10-27', s: '\u05e4\u05ea\u05d5\u05d7', descr: 'FREE-TEXT', rep: 'REPORTER-NAME' },   // 426 days
+      { id: 'b', d: '2026-12-23', s: '\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc' },                                           // in work is still open
+      { id: 'c', d: '2026-12-01', s: '\u05e1\u05d2\u05d5\u05e8' },                                             // closed
+      { id: 'e', d: null, received_at: '2026-12-26T08:00:00+00:00', s: null }];            // no event day: the day it arrived; no state = open
+    const has = typeof WM.nmOpen === 'function' && typeof WM.nmOpenLine === 'function';
+    check('gap 4: nmOpen and nmOpenLine are there', has);
+    const o = has ? WM.nmOpen(rows, T) : null;
+    check('gap 4: open = every state but closed (in work too, and a row with no state); the oldest by the event day', o && o.n === 3 && o.oldest === 426 && o.since === '2025-10-27', o);
+    check('gap 4: nothing open = null, and a read that failed = null', has && WM.nmOpen([rows[2]], T) === null && WM.nmOpen(null, T) === null);
+    const line = has ? WM.nmOpenLine(o) : '';
+    check('gap 4: the line, many', line === '\u05d3\u05d9\u05d5\u05d5\u05d7\u05d9 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd: 3. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 426 \u05d9\u05de\u05d9\u05dd.', line);
+    check('gap 4: the line, one', has && WM.nmOpenLine(WM.nmOpen([rows[1]], T)) === '\u05d3\u05d9\u05d5\u05d5\u05d7 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7 \u05db\u05d1\u05e8 4 \u05d9\u05de\u05d9\u05dd.', has && WM.nmOpenLine(WM.nmOpen([rows[1]], T)));
+    check('gap 4: the line, one from today', has && WM.nmOpenLine(WM.nmOpen([{ id: 'x', d: T, s: '\u05e4\u05ea\u05d5\u05d7' }], T)) === '\u05d3\u05d9\u05d5\u05d5\u05d7 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e4\u05ea\u05d5\u05d7 \u05de\u05d4\u05d9\u05d5\u05dd.', has && WM.nmOpenLine(WM.nmOpen([{ id: 'x', d: T, s: '\u05e4\u05ea\u05d5\u05d7' }], T)));
+    check('gap 4: no line for nothing', has && WM.nmOpenLine(null) === '');
+    const inc = { n: 2, oldest: 68, since: '2026-10-20' };
+    const full = buildBrief([], [], T, false, [], null, null, null, false, [], [], [], null, [], [], null, false, { inc, nm: o });
+    check('gap 4: in the full update and in the compact one, after the accident line; not in "what is urgent"', has && full.includes(WM.incOpenLine(inc) + ' ' + line)
+      && buildBrief([], [], T, true, [], null, null, null, false, [], [], [], null, [], [], null, false, { nm: o }).includes(line) && !buildBrief([], [], T, false, [], null, null, null, true, [], [], [], null, [], [], null, false, { nm: o }).includes(line), full);
+    state = { agent_log: '[]' }; docs = []; equip = []; openUrls.length = 0; nmRows = rows;
+    const sun = new Date('2026-12-27T05:47:00Z');
+    let d = await run(ENV, sun, { dry: true });
+    check('gap 4: the 07:47 update carries the line', d.text.includes(line), d.text);
+    check('gap 4: no text of the report and no name of who reported', !/FREE-TEXT|REPORTER-NAME/.test(d.text), d.text);
+    const u = openUrls.find((x) => x.includes('/near_miss?')) || '';
+    check('gap 4: the read asks only for id, day, state, arrival', /select=id,d,s,received_at&/.test(u) && /s\.neq\./.test(u), u);
+    readDown = 'near_miss';
+    d = await run(ENV, sun, { dry: true });
+    check('gap 4: the read fails: the update goes out without the line', d.dry && d.text && !/\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2/.test(d.text), d.text);
+    readDown = ''; nmRows = []; state = {};
+  }
   console.log('\nwa-morning-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();
