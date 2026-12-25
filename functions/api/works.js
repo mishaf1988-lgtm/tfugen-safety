@@ -954,6 +954,12 @@ async function reaskCount(env, id) {
     return typeof n === 'number' ? n : 0;
   } catch (e) { return 0; }
 }
+const aal2 = (request) => {
+  try {
+    const t = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim().split('.')[1] || '';
+    return JSON.parse(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4))).aal === 'aal2';
+  } catch (e) { return false; }
+};
 async function appOp(env, request, nowMs, bg) {
   const allowed = defaultAllowedOrigins(env);
   const cors = corsHeaders(request.headers.get('origin') || '', allowed, 'POST,OPTIONS');
@@ -1014,6 +1020,34 @@ async function appOp(env, request, nowMs, bg) {
       return jsonResp({ error: M[0] }, M[1], cors);
     }
     return jsonResp({ ok: true, s: res.s, safety: res.safety, mailed: res.mailed && res.mailed.to ? { to: res.mailed.to, trial: !!res.mailed.trial } : { error: (res.mailed && res.mailed.error) || 'no mail' }, permit: res.permit || '' }, 200, cors);
+  }
+  if (b && (b.op === 'mail_state' || b.op === 'mail_send')) {
+    // 25/12/2026 (Michael in a questionnaire: "do it: a send button in the app"): the weekly mail to maintenance from the app,
+    // so the signed send link can leave the backup mail (an agent that reads his mailbox could open it). Only the admin
+    // (Michael, signed in; requireRole asks for his second factor), never a manager: the mail leaves his mailbox. The send is
+    // the same worksMailNow as the send page: the list from the database, this Friday still open, once per Friday. Nothing
+    // of the mail comes from the caller; friday only says which week the screen showed.
+    if (who.role !== 'admin') return jsonResp({ error: 'only the safety officer sends' }, 403, cors);
+    // Security review 25/12/2026: requireRole asks for the second factor only of an account that has one. This send asks for it
+    // always (an aal2 session, read from the token Supabase has just accepted), so an admin account without a factor cannot send.
+    if (!aal2(request)) return jsonResp({ error: 'mfa required' }, 401, cors);
+    const now = new Date(nowMs), friday = fridayOf(now);
+    try {
+      if (b.op === 'mail_state') {
+        const rows = await sbGet(env, 'server_state?key=in.(' + MAIL_KEYS.join(',') + ')&select=key,value');
+        const st = {}; (Array.isArray(rows) ? rows : []).forEach((x) => { st[x.key] = x.value; });
+        const list = mailList(st.works_mail_to);
+        return jsonResp({ friday, on: String(st.works_mail_on || '').trim() === 'true' && !!list, open: listOpen(friday, nowMs), sent: st.works_mail_last === friday,
+          maybe: st.works_mail_last === friday && st.works_mail_maybe === friday, to: list ? list.to : [], cc: list ? list.cc : [] }, 200, cors);
+      }
+      if (String(b.friday || '') !== friday) return jsonResp({ error: 'another week' }, 409, cors);
+      const r = await worksMailNow(env, now, mailDeps);
+      if (r.ok) return jsonResp({ ok: true, friday: r.friday, to: r.to, cc: r.cc }, 200, cors);
+      if (r.maybe_sent) return jsonResp({ error: 'maybe sent', maybe_sent: true }, 502, cors);
+      if (/^already sent/.test(r.error || '')) return jsonResp({ error: 'already sent' }, 409, cors);
+      if (/^(weekly mail is off|no recipients|friday passed)/.test(r.error || '')) return jsonResp({ error: 'off' }, 409, cors);
+      return jsonResp({ error: 'not sent' }, 502, cors);
+    } catch (e) { return jsonResp({ error: 'not sent' }, 503, cors); }
   }
   return jsonResp({ error: 'unknown op' }, 400, cors);
 }

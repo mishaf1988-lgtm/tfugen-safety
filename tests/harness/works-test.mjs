@@ -106,7 +106,7 @@ globalThis.fetch = async (url, init) => {
     const p = decodeURIComponent(u.slice((SB + '/storage/v1/object/incidents-photos/').length));
     db.files[p] = { size: init.body.length, type: init.headers['Content-Type'] }; return json({ Key: p });
   }
-  if (u === SB + '/auth/v1/user') { const tok = init.headers.Authorization.replace('Bearer ', ''); return tok === 'admin' ? json({ id: 'u0', email: SITE.adminEmail }) : tok === 'good' ? json({ id: 'u1', email: 'michael@tfugen.local' }) : json({ id: 'u2', email: 'viewer@tfugen.local' }); }
+  if (u === SB + '/auth/v1/user') { const tok = init.headers.Authorization.replace('Bearer ', ''); return tok === 'admin' || tok === ADMIN2 || tok === ADMIN1 ? json({ id: 'u0', email: SITE.adminEmail }) : tok === 'good' ? json({ id: 'u1', email: 'michael@tfugen.local' }) : json({ id: 'u2', email: 'viewer@tfugen.local' }); }
   if (u.startsWith('https://graph.facebook.com/')) { db.wa.push(JSON.parse(init.body)); return json({ messages: [{ id: 'wamid.' + db.wa.length }] }); }
   return json({ error: 'unexpected ' + u }, 599);
 };
@@ -403,6 +403,9 @@ check('over 4MB: 413', u.st === 413);
 for (let i = 0; i < 5; i++) await upload(1, 'ins', jpg, 'b.jpg', 'image/jpeg');
 u = await upload(1, 'ins', jpg, 'b.jpg', 'image/jpeg');
 check('at most 6 files a work', u.st === 409 && Object.keys(db.files).length === 6, [u.st, Object.keys(db.files).length]);
+// a session token as Supabase signs it, with the level of the sign-in inside (aal2 = with the second factor)
+const jwtOf = (aal) => 'h.' + Buffer.from(JSON.stringify({ aal })).toString('base64url') + '.s';
+const ADMIN2 = jwtOf('aal2'), ADMIN1 = jwtOf('aal1');
 const app = async (body, auth) => { const x = await onRequest({ request: new Request(URL0, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Origin: ORIGIN, ...(auth ? { Authorization: 'Bearer ' + auth } : {}) } }), env: ENV }); return { st: x.status, j: await x.json().catch(() => null) }; };
 let ap = await app({ op: 'files', id: 'wk-2026-11-06-1' }, 'good');
 check('the app lists them with links that open for an hour', ap.st === 200 && ap.j.files.length === 6 && ap.j.files[0].url.startsWith(SB + '/storage/v1/object/sign/') && ap.j.files[0].kind === 'תעודות עובדים', ap.j);
@@ -943,6 +946,59 @@ console.log('\n16. op reask: an approved work a manager changed goes back to Mic
     check('a pending work whose Friday passed: 409, no mail', y.st === 409 && /friday/.test(y.j.error) && db.mails.length === n0, [y.st, y.j]); delete db.ptw[OLD]; }
   for (let i = 0; i < 4; i++) x = await app({ op: 'reask', id: P }, 'good');
   check('more than REASK_HOUR an hour for one work: 429, no more mail', x.st === 429 && db.mails.length === REASK_HOUR, [x.st, db.mails.length]);
+}
+
+console.log('\n17. the weekly mail to maintenance from the app (25/12/2026, ops mail_state / mail_send)');
+{ const keepState = db.state, keepMails = db.mails, keepNow = NOW, keepSend = mailDeps.sendMailTo;
+  NOW = Date.parse('2026-11-05T08:00:00Z');
+  const AT = String.fromCharCode(64), A1 = 'worker14' + AT + 'tapugan.co.il', A2 = 'worker15' + AT + 'tapugan.co.il', OWN = 'owner' + AT + 'tapugan.co.il';
+  db.state = { works_mail_on: 'true', works_mail_to: JSON.stringify({ to: [A1, A2], cc: [OWN] }) }; db.mails = [];
+  let x = await app({ op: 'mail_state' }, ADMIN2);
+  check('mail_state (admin): the Friday, on, open, not sent, the list from the database; sends nothing', x.st === 200 && x.j.friday === FRI && x.j.on === true && x.j.open === true && x.j.sent === false && x.j.maybe === false && x.j.to.join() === A1 + ',' + A2 && x.j.cc.join() === OWN && !db.mails.length, [x.st, x.j]);
+  { const r1 = [(await app({ op: 'mail_state' }, ADMIN1)), (await app({ op: 'mail_send', friday: FRI }, ADMIN1)), (await app({ op: 'mail_send', friday: FRI }, 'admin'))];
+    check('the admin without the second factor in this session (aal1, or a token with no level): 401 "mfa required" on both ops, nothing sent', r1.every((r) => r.st === 401 && r.j.error === 'mfa required') && !db.mails.length && !db.state.works_mail_last, r1.map((r) => [r.st, r.j])); }
+  const refused = [];
+  for (const op of ['mail_state', 'mail_send']) for (const who of ['good', 'viewer', undefined]) refused.push((await app({ op, friday: FRI }, who)).st);
+  check('a manager, a viewer and no sign-in: refused on both ops (403, 403, 401), nothing sent, the week not taken', refused.join() === '403,403,401,403,403,401' && !db.mails.length && !db.state.works_mail_last, refused);
+  { const r = await onRequest({ request: new Request(URL0, { method: 'POST', body: JSON.stringify({ op: 'mail_send', friday: FRI }), headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example', Authorization: 'Bearer ' + ADMIN2 } }), env: ENV });
+    check('another origin with the admin session: 403, nothing sent', r.status === 403 && !db.mails.length, r.status); }
+  x = await app({ op: 'mail_send', friday: '2026-10-30' }, ADMIN2);
+  const noFri = await app({ op: 'mail_send' }, ADMIN2);
+  check('mail_send for a week the screen did not show (or none): 409, nothing sent', x.st === 409 && x.j.error === 'another week' && noFri.st === 409 && !db.mails.length && !db.state.works_mail_last, [x.st, noFri.st]);
+  db.casRace = true; db.state.works_mail_last = '2026-10-30';
+  x = await app({ op: 'mail_send', friday: FRI }, ADMIN2);
+  check('two clicks at once (the other took the Friday first): 409 "already sent", this one sends nothing', x.st === 409 && x.j.error === 'already sent' && !db.mails.length, [x.st, x.j]);
+  delete db.state.works_mail_last;
+  x = await app({ op: 'mail_send', friday: FRI, to: ['thief' + AT + 'tapugan.co.il'], cc: ['x' + AT + 'evil.example'], html: '<b>x</b>', subject: 'x' }, ADMIN2);
+  check('mail_send (admin): ONE mail, to the list from the database only (nothing of the mail comes from the caller), kept in Sent Items, the Friday stamped',
+    x.st === 200 && x.j.ok === true && db.mails.length === 1 && db.mails[0].to.join() === A1 + ',' + A2 && db.mails[0].cc.join() === OWN && db.mails[0].subj === MAIL_SUBJECT(FRI) && db.mails[0].html.includes('/go/works/') && !db.mails[0].html.includes('<b>x</b>') && db.mails[0].save === true && db.state.works_mail_last === FRI, [x.st, x.j, db.mails.length]);
+  x = await app({ op: 'mail_send', friday: FRI }, ADMIN2);
+  const st2 = await app({ op: 'mail_state' }, ADMIN2);
+  check('a second click: 409 "already sent", no second mail; mail_state says sent', x.st === 409 && x.j.error === 'already sent' && db.mails.length === 1 && st2.j.sent === true && st2.j.maybe === false, [x.st, st2.j]);
+  delete db.state.works_mail_last; db.state.works_mail_on = 'false'; db.mails = [];
+  x = await app({ op: 'mail_send', friday: FRI }, ADMIN2);
+  const stOff = await app({ op: 'mail_state' }, ADMIN2);
+  check('the weekly mail switched off: 409, nothing sent, the week not taken; mail_state says off', x.st === 409 && x.j.error === 'off' && !db.mails.length && !db.state.works_mail_last && stOff.j.on === false, [x.st, x.j]);
+  db.state.works_mail_on = 'true'; db.state.works_mail_to = JSON.stringify({ to: ['a' + AT + 'evil.example'], cc: [] });
+  x = await app({ op: 'mail_send', friday: FRI }, ADMIN2);
+  check('a list in the database that is not of the factory domain: 409, nothing sent', x.st === 409 && !db.mails.length, [x.st, x.j]);
+  db.state.works_mail_to = JSON.stringify({ to: [A1], cc: [] });
+  mailDeps.sendMailTo = async () => { throw new Error('outlook 500'); };
+  x = await app({ op: 'mail_send', friday: FRI }, ADMIN2);
+  const st3 = await app({ op: 'mail_state' }, ADMIN2);
+  mailDeps.sendMailTo = keepSend;
+  const after = await app({ op: 'mail_send', friday: FRI }, ADMIN2);
+  check('an unclear answer of Outlook: 502 "maybe sent", the Friday stays taken and marked, mail_state says maybe, a second click sends nothing and says "maybe sent" again',
+    x.st === 502 && x.j.maybe_sent === true && db.state.works_mail_last === FRI && db.state.works_mail_maybe === FRI && st3.j.sent === true && st3.j.maybe === true && after.st === 502 && after.j.maybe_sent === true && !db.mails.length, [x.st, x.j, st3.j, after.st]);
+  delete db.state.works_mail_last; delete db.state.works_mail_maybe;
+  mailDeps.sendMailTo = async () => { throw new Error('outlook 403'); };
+  x = await app({ op: 'mail_send', friday: FRI }, ADMIN2);
+  mailDeps.sendMailTo = keepSend;
+  check('a send Outlook refused: 502 "not sent", the Friday given back', x.st === 502 && x.j.error === 'not sent' && !x.j.maybe_sent && db.state.works_mail_last === 'none', [x.st, x.j, db.state.works_mail_last]);
+  NOW = Date.parse('2026-11-07T08:00:00Z');
+  x = await app({ op: 'mail_send', friday: FRI }, ADMIN2);
+  check('a click with last week\'s Friday after it passed: 409, nothing sent', x.st === 409 && x.j.error === 'another week' && !db.mails.length, [x.st, x.j]);
+  db.state = keepState; db.mails = keepMails; NOW = keepNow; mailDeps.sendMailTo = keepSend;
 }
 
 console.log('\na permit that is still open after its end day (25/12/2026, integration matrix gap 13)');
