@@ -1150,7 +1150,7 @@ One real defect the claim does NOT mention, and it is the one that bites on a ph
 כל פריט: מאמץ (S/M/L), האם צריך את מיכאל, ומה לעשות.
 
 - `push-gate.py` בודק את ה-HEAD של העץ הראשי ולא את ה-worktree שממנו דוחפים; חסם 6 דחיפות תקינות ב-25/12/2026. S, בלי מיכאל, רק משיחה במחשב (hooks חסומים בענן).
-- מפתחות `sb_secret` של Supabase: עוזר `sbKeyH` ב-`_shared.js`, כ-110 שורות ב-47 קבצים, ו-`workers/backup-cron.js` שמודבק ביד; `chat.js:77` קישורים חתומים נשברים בהחלפה. M, צריך את מיכאל (יוצר מפתחות ב-Supabase וב-Cloudflare), לפני תחילת 2027.
+- מפתחות `sb_secret` של Supabase: **התשתית נכנסה 25/12/2026** (העוזרים `sbKey`/`sbKeyH`/`sbHdr`/`sbUserH` ב-`_shared.js`, גרסת תצוגה, קישורי /chat שמקבלים חתימה משני המפתחות, `sb-key-test.mjs`; DECISIONS 25/12/2026). נשאר: 110 שורות ב-47 קבצים (שלב 3, הבדיקה נועלת את המספר), ריצה במסד הניסוי, `workers/backup-cron.js` שמודבק ביד (5 שורות), וההחלפה בחי. M, צריך את מיכאל (יוצר מפתחות ב-Supabase וב-Cloudflare), לפני תחילת 2027. הפירוט: STATUS, "מעבר למפתחות Supabase החדשים".
 - להסיר את melotts (`TTS_MODELS` ב-`_ocr.js`, ענף ב-`tts_probe`). S, בלי מיכאל.
 - `pdf_read` על sonnet-4-6: לא לפני 17/02/2027; קודם ההחלטה על קרדיט API (DECISIONS 28/11/2026). S.
 - `hazard-file.js:681` קריאה לא קפדנית (חשד, לא הוכח). S. נבדק עכשיו בסוכן בדיקות העומק.

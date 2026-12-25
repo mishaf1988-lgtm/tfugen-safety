@@ -14,7 +14,7 @@
 //   502 "delivery mail failed"
 // The key: the Worker secret DELIVERY_KEY; the server keeps only its SHA-256 hex in server_state delivery_key_hash, a key
 // that STATE_READ does not list (no agent reads it). No Pages variable is written (Michael: a Pages API write can wipe secrets).
-import { sbFrom } from '../_shared.js';
+import { sbFrom, sbKey, sbHdr as sbH } from '../_shared.js';
 import { stateCas } from '../_cas.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { failMailHtml, failUrgent, weekendIL } from '../_wa.js';
@@ -26,7 +26,6 @@ const TIMEOUT_MS = 8000, HASH_CACHE_MS = 60000;
 // the hash, kept a minute in memory (security review 14/12/2026: a stranger with a long header made one database read per call)
 let hashCache = null;
 export function resetCache() { hashCache = null; }
-const sbH = (k, extra) => Object.assign(String(k).startsWith('sb_secret_') ? { apikey: k } : { apikey: k, Authorization: 'Bearer ' + k }, extra || {});
 const word = (w, status) => new Response(w, { status, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
 
 export async function sha256Hex(s) {
@@ -74,7 +73,7 @@ export async function onRequest(context, deps) {
   // no key at all = refused before any read (a stranger touches nothing)
   const given = request.headers.get('x-delivery-key');
   if (!given || given.length < 16 || given.length > 512) return word('forbidden', 403);
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   if (!k) return word('delivery off', 503);
   const SB = sbFrom(env), now = Date.now();
   const read = async (key) => {

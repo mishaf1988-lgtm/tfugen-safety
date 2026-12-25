@@ -29,6 +29,8 @@
 
 ## פונקציות השרת בגרסת תצוגה (16/10/2026, אחרי C15)
 מיכאל לא מצא בטלפון את הבחירה Preview ב-Cloudflare, ולכן הוסיף שני משתנים חדשים לטבלה המשותפת: `STAGING_SUPABASE_URL` ו-`STAGING_SUPABASE_SERVICE_ROLE_KEY` (16/10/2026, "בוצע"). האתר החי לא קורא אותם.
+
+`STAGING_SUPABASE_SECRET_KEY` (25/12/2026, רשות; עוד לא הוגדר): המפתח הסודי החדש (`sb_secret`) של מסד הניסוי. בגרסת תצוגה `SUPABASE_SECRET_KEY` של החי תמיד מרוקן, והמשתנה הזה, אם הוגדר, נכנס במקומו; בלעדיו גרסת התצוגה ממשיכה עם `STAGING_SUPABASE_SERVICE_ROLE_KEY`. יידרש בשלב 4 של המעבר למפתחות החדשים (STATUS).
 - `functions/_middleware.js`, `previewEnv`: בכתובת `*.tapugan-safety.pages.dev` (ולא בכתובת החי עצמה) `env.SUPABASE_URL` ו-`SUPABASE_SERVICE_ROLE_KEY` מוחלפים בשל הניסוי, לפני שפונקציה כלשהי רצה. 13 סודות שיוצאים החוצה (`PREVIEW_STRIP`: WhatsApp, Resend, Vitre, OneDrive, GitHub, ROUTINE_KEY, TRUSTEE_NOTIFY_SECRET) מתרוקנים.
 - גרסת תצוגה שאי אפשר להפוך לבטוחה (חסר משתנה, הכתובת היא של החי, או `env` שאי אפשר לשנות) עונה 503 על `/api/*`. היא לא מגיעה למסד החי.
 - בגרסת תצוגה מוגדרת מותר גם US, כדי ש-Claude יוכל לבדוק אותה מהענן. כתובת החי לא משתנה.

@@ -7,7 +7,7 @@
 // live_view_ctl = JSON {sid, stop, at}: written only by the owner's stop button, so a frame upload can never
 // overwrite a stop.
 import { stateGet, stateSet } from './_onedrive.js';
-import { sbFrom, SB_TIMEOUT_MS, tmo } from './_shared.js';
+import { sbFrom, SB_TIMEOUT_MS, tmo, sbKey, sbKeyH } from './_shared.js';
 
 export const FRAME_KEY = 'live_view_frame', CTL_KEY = 'live_view_ctl';
 export const FRAME_MAX = 300000;                 // bytes of one JPEG; the browser side scales to fit
@@ -74,9 +74,8 @@ export function liveStops(ctl, nowMs) {
 }
 
 async function del(env, keys) {
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!key) return false;
-  const h = /^sb_secret_/.test(key) ? { apikey: key } : { apikey: key, Authorization: 'Bearer ' + key };
+  if (!sbKey(env)) return false;
+  const h = sbKeyH(env);
   const r = await fetch(sbFrom(env) + '/rest/v1/server_state?key=in.(' + keys.map(encodeURIComponent).join(',') + ')', { method: 'DELETE', headers: h, signal: tmo(SB_TIMEOUT_MS) });
   return r.ok;
 }
