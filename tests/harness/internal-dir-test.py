@@ -1,5 +1,5 @@
 """INTERNAL_DIR helpers (16/12/2026, private-repo-plan.md step 4, phase A): the same answer in Python, Bash and JS,
-and the default is the repo root, so nothing changes until a caller is moved over."""
+and the default is the repo root, so nothing changes while INTERNAL_DIR is not set."""
 import os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 sys.stdout.reconfigure(encoding="utf-8")
@@ -61,8 +61,20 @@ with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as oth
     check("the command line of _internal.py prints the same path (for shell callers)", cli == os.path.join(other, "STATUS.md"), cli)
     os.rmdir(os.path.join(root, ".internal"))
     check("bash and js: no variable and no .internal/ = the repo root", sh(root, {}) == root and js(root, {}) == root, (sh(root, {}), js(root, {})))
-check("nobody calls the helpers yet (phase A changes no behaviour)", subprocess.run(
-    ["grep", "-rlE", "_internal import|_internal\\.sh|lib/internal\\.mjs", "tools", "tests", ".claude", ".github", "functions", "--include=*.py", "--include=*.mjs", "--include=*.sh", "--include=*.yml", "--include=*.js"],
-    cwd=ROOT, capture_output=True, text=True).stdout.split() in ([], ["tests/harness/internal-dir-test.py"]))
+# 25/12/2026, phase B (tools): no tool builds a document path by itself any more. A new one that does is caught here.
+import glob, re
+BUILDS = re.compile(r"""(?:join\([^()\n]*|[A-Za-z_]+\s*\+\s*)['"]/?(?:project-files|STATUS\.md|DECISIONS\.md)""")
+bad = []
+for f in sorted(glob.glob(os.path.join(ROOT, "tools", "**", "*"), recursive=True)):
+    if not f.endswith((".py", ".sh", ".mjs", ".js")) or os.path.basename(f) == "_internal.py":
+        continue
+    for n, line in enumerate(open(f, encoding="utf-8", errors="ignore"), 1):
+        code = line.split("#")[0] if f.endswith((".py", ".sh")) else line.split("//")[0]
+        if BUILDS.search(code) or "/project-files/" in code and ("$here" in code or "$root" in code):
+            bad.append("%s:%d" % (os.path.relpath(f, ROOT), n))
+check("no file in tools/ builds a path to STATUS.md, DECISIONS.md or project-files by itself", not bad, bad)
+callers = subprocess.run(["grep", "-rlE", "from _internal import|_internal\\.py|lib/internal\\.mjs", "tools"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+callers = [c for c in callers if "__pycache__" not in c and not c.endswith("_internal.py")]
+check("the tools that read documents call the helper (28 files on 25/12/2026)", len(callers) >= 28, len(callers))
 print("\n%d passed, %d failed" % (res["p"], res["f"]))
 sys.exit(1 if res["f"] else 0)

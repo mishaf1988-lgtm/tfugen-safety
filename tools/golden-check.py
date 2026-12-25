@@ -23,6 +23,8 @@ printed, only one total score (the final check; do not tune the judge until it s
 Never runs a question: the answers and the actlog come from files.
 """
 import json, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -187,8 +189,8 @@ def labeled_report(labeled, gold):
 
 
 def labeled_main():
-    gold = json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"]
-    lab = json.load(open(os.path.join(ROOT, "project-files/assistant-golden-labeled.json"), encoding="utf-8"))["cases"]
+    gold = json.load(open(internal_path("project-files/assistant-golden.json", ROOT), encoding="utf-8"))["questions"]
+    lab = json.load(open(internal_path("project-files/assistant-golden-labeled.json", ROOT), encoding="utf-8"))["cases"]
     groups, held = labeled_report(lab, gold)
     pct = lambda a, b: "n/a" if not b else "%d%%" % round(100 * a / b)
     tb = tc = tg = tf = 0
@@ -206,7 +208,7 @@ def main(argv):
         print(__doc__); return 2
     if argv[1] == "--labeled":
         return labeled_main()
-    gold = json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"]
+    gold = json.load(open(internal_path("project-files/assistant-golden.json", ROOT), encoding="utf-8"))["questions"]
     ans = json.load(open(argv[1], encoding="utf-8"))
     log = json.load(open(argv[2], encoding="utf-8")) if len(argv) > 2 else None
     ok = heb_ok = 0

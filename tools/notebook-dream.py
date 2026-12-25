@@ -9,6 +9,8 @@
 # N = the last rule number the previous run checked (from its agent-log line "dream: up to rule N"); 0 = start.
 # After the last rule it wraps to rule 1. Output ends with the line "next: N" for the coach's closing line.
 import argparse, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RULE_RE = re.compile(r"^- \[(\d{2})(?:-\d{2})?/(\d{2})/(\d{4})\]\s*(.+)$")
@@ -78,8 +80,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--last", type=int, default=0)
     ap.add_argument("--count", type=int, default=10)
-    ap.add_argument("--notebook", default=os.path.join(ROOT, "project-files", "wa-topics", "notebook.md"))
-    ap.add_argument("--decisions", default=os.path.join(ROOT, "DECISIONS.md"))
+    ap.add_argument("--notebook", default=internal_path("project-files/wa-topics/notebook.md", ROOT))
+    ap.add_argument("--decisions", default=internal_path("DECISIONS.md", ROOT))
     a = ap.parse_args()
     rs, decs = rules(a.notebook), decisions(a.decisions)
     idx, nxt = batch(rs, a.last, a.count)

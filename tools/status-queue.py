@@ -14,6 +14,8 @@ No key or the server is down (claim.sh exit 3/4): the push goes on; step 1 still
 Test: python3 tests/harness/status-queue-test.py
 """
 import os, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ITEM = "status-md"
@@ -46,7 +48,7 @@ def main():
     crc, cout = (0, "")
     if not moved:
         _, br = run(["git", "branch", "--show-current"])
-        crc, cout = run(["bash", os.path.join(ROOT, "project-files", "claim.sh"), ITEM, br.strip() or "?"], 40)
+        crc, cout = run(["bash", internal_path("project-files/claim.sh", ROOT), ITEM, br.strip() or "?"], 40)
     code, msg = verdict(moved, crc, cout)
     print(msg)
     return code
