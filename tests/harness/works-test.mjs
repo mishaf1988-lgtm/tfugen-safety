@@ -796,6 +796,33 @@ console.log('\n15. the signed permit (stage B, 05/11/2026): approve -> filled, r
     check('a viewer role: 403, still pending', x.st === 403 && db.ptw[B].s === S_PEND, x.st);
     x = await app({ op: 'decide', id: B, ver: db.ptw[B].ver, act: 'reject', why: 'x' });
     check('no sign-in: 401', x.st === 401 && db.ptw[B].s === S_PEND, x.st);
+console.log('\n15b. works_permit_err after a good run of the same work (24/12/2026: never cleared)');
+{
+  const { permitErrClear } = await import('./_build/works.mjs');
+  const X = 'wk-2026-11-06-9', Y = 'wk-2026-11-06-10';
+  const keep = [db.state.works_mail_on, db.state.works_mail_to, db.state[PERMIT_ERR]];
+  db.state.works_mail_on = 'false'; db.ptw[X] = row(X, { num: 'WK-0611-9' }); db.ptw[Y] = row(Y, { num: 'WK-0611-10' });
+  const old = (id, error, more) => JSON.stringify({ id, closed: false, at: '2026-11-05T08:00:00.000Z', error, ...more });
+  const errNow = () => JSON.parse(db.state[PERMIT_ERR]);
+  db.state[PERMIT_ERR] = old(X, 'template missing');
+  let x = await app({ op: 'decide', id: X, ver: db.ptw[X].ver, act: 'approve' }, 'admin');
+  check('the permit of the failed work is filed on a later run: error null, the old one kept as last', x.j.permit === 'done' && errNow().error === null && errNow().last.error === 'template missing' && errNow().last.id === X, [x.j.permit, db.state[PERMIT_ERR]]);
+  db.state[PERMIT_ERR] = old(X, 'template missing');
+  x = await app({ op: 'decide', id: Y, ver: db.ptw[Y].ver, act: 'approve' }, 'admin');
+  check('a good run of ANOTHER work leaves it: that permit is still missing', x.j.permit === 'done' && errNow().error === 'template missing', db.state[PERMIT_ERR]);
+  const r = await worksPermit(ENV, X, false, mailDeps);
+  check('the recovery op (routine-db works_permit) clears it too', r.ok && errNow().error === null, [r.ok, db.state[PERMIT_ERR]]);
+  db.state[PERMIT_ERR] = old(X, 'mail: 500');
+  await worksPermit(ENV, X, false, mailDeps);
+  check('... but not a failed mail to maintenance: the recovery mails Michael only', errNow().error === 'mail: 500', db.state[PERMIT_ERR]);
+  const T0 = Date.parse('2026-11-06T00:00:00Z');
+  check('an error newer than the run, a failed closed version after an approved run, or no error: left', permitErrClear(old(X, 'e', { at: '2026-11-06T01:00:00.000Z' }), X, false, T0, false, T0) === null
+    && permitErrClear(old(X, 'e', { closed: true }), X, false, T0, false, T0) === null && permitErrClear(undefined, X, false, T0, false, T0) === null
+    && JSON.parse(permitErrClear(old(X, 'e'), X, true, T0, false, T0)).error === null);
+  [db.state.works_mail_on, db.state.works_mail_to, db.state[PERMIT_ERR]] = keep; if (keep[2] === undefined) delete db.state[PERMIT_ERR];
+  delete db.ptw[X]; delete db.ptw[Y];
+}
+
     { const E = 'wk-2026-11-06-8'; db.ptw[E] = row(E, { num: 'WK-0611-8' }); db.mails = [];
       const m = await app({ op: 'decide', id: E, act: 'approve' }, 'good');
       check('security review 06/11/2026: a manager who is not the safety officer cannot approve (the permit carries his signature): 403, nothing sent', m.st === 403 && db.ptw[E].s === S_PEND && !db.mails.length, m);

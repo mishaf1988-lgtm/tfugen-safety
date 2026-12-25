@@ -30,13 +30,14 @@
 // works_mail_on; else to his own mailbox, marked as a trial). When maintenance closes the permit in the link, the closed
 // version is filed beside it and mailed to him. Both run after the decision is saved (waitUntil) and never undo it: a
 // failure goes to server_state works_permit_err; the filed path is a line "[\u05d4\u05e8\u05e9\u05d0\u05d4] " / "[\u05d4\u05e8\u05e9\u05d0\u05d4 \u05e1\u05d2\u05d5\u05e8\u05d4] " in ptw.safety.
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, sbFrom, SITE, SB_LIVE } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, sbFrom, SITE, SB_LIVE, tmo } from '../_shared.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
 import { ownerWa, sendToOwner, ownerWindowOpen, noteLastOut } from '../_wa.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { buildPermit, pdfAttachment, ATTACH_MAX } from '../_permit.js';
 import { ilDate } from '../_sign.js';
 import { goUrl } from '../_golink.js';
+import { stateCas } from '../_cas.js';
 // The mail functions the request path uses (the approval mail); a test replaces them.
 export const mailDeps = { accessToken, sendMailTo };
 
@@ -1281,12 +1282,29 @@ export async function permitRun(env, id, closed, nowMs, deps, ownerOnly) {
   } catch (e) { mailed = { error: String((e && e.message) || e).slice(0, 120) }; }
   return { ok: true, path: b.path, spot: b.spot, missing: b.missing, recorded, mailed };
 }
+// Pure: the error key after a good run of the same work (24/12/2026: it was never cleared and read as a current failure).
+// The old value stays beside it as last. null = leave it: no error, another work, an error newer than this run, the closed
+// version failed and only the approved one ran, or a mail to maintenance failed and this run mailed Michael only.
+export function permitErrClear(raw, id, closed, startMs, ownerOnly, nowMs) {
+  const v = parseJson(raw);
+  if (!v || !v.error || v.id !== id || Date.parse(v.at) > startMs || (v.closed && !closed)) return null;
+  if (ownerOnly && !closed && !v.closed && String(v.error).indexOf('mail: ') === 0) return null;
+  return JSON.stringify({ at: new Date(nowMs).toISOString(), error: null, last: { id: v.id, closed: v.closed, at: v.at, error: v.error } });
+}
+const permitFault = (r) => (!r.ok ? r.error : r.mailed && r.mailed.error ? 'mail: ' + r.mailed.error : !r.recorded ? 'not recorded on the row: ' + r.path : '');
+async function permitCleared(env, id, closed, startMs, ownerOnly) {
+  try {
+    await stateCas(sbFrom(env), sbH(env, { 'Content-Type': 'application/json' }), PERMIT_ERR,
+      (cur) => { const v = permitErrClear(cur, id, closed, startMs, ownerOnly, Date.now()); return v ? { value: v } : { write: false }; }, () => tmo(10000));
+  } catch (e) { /* the permit is filed; the old error stays */ }
+}
 // Never throws: a failure (or a filed permit whose mail did not go) is kept in server_state for Michael and the agents.
 async function permitJob(env, id, closed, nowMs) {
   let r;
   try { r = await permitRun(env, id, closed, nowMs, mailDeps); } catch (e) { r = { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }
-  const err = !r.ok ? r.error : r.mailed && r.mailed.error ? 'mail: ' + r.mailed.error : !r.recorded ? 'not recorded on the row: ' + r.path : '';
-  if (err) { try { await stateSet(env, PERMIT_ERR, JSON.stringify({ id, closed: !!closed, at: new Date(nowMs).toISOString(), error: String(err).slice(0, 200) })); } catch (e) { /* nothing more to do */ } }
+  const err = permitFault(r);
+  if (!err) await permitCleared(env, id, !!closed, nowMs, false);
+  else { try { await stateSet(env, PERMIT_ERR, JSON.stringify({ id, closed: !!closed, at: new Date(nowMs).toISOString(), error: String(err).slice(0, 200) })); } catch (e) { /* nothing more to do */ } }
   return r;
 }
 // After the answer when the platform allows it (waitUntil), else inline with a cap. 'later' | 'done' | 'failed'.
@@ -1302,7 +1320,10 @@ async function permitLater(env, id, closed, nowMs, bg) {
 export async function worksPermit(env, id, closed, deps) {
   SB = sbFrom(env);
   // The routine-db op: Michael's mailbox only, marked as a trial (security review 05/11/2026: mail to a person waits for him).
-  return permitRun(env, id, !!closed, Date.now(), deps, true);
+  const start = Date.now();
+  const r = await permitRun(env, id, !!closed, start, deps, true);
+  if (!permitFault(r)) await permitCleared(env, id, !!closed, start, true);
+  return r;
 }
 
 // ---- Michael's conditions on a work, filled by the WhatsApp assistant (03/12/2026, DECISIONS "\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d4\u05e8\u05e9\u05d0\u05d4") ----
