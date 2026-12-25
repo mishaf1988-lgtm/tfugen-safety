@@ -301,6 +301,18 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
 
   check('one "got it" per message tried, the 500 also gets "could not pass it on", none for another number or a repeat', metas.filter((x) => x.text.body === ACK_TEXT).length === fires.length && metas.filter((x) => x.text.body === FAIL_TEXT).length === 1 && metas.every((x) => x.to === OWNER), metas.map((x) => x.text.body.slice(0, 6)));
   metas.length = 0;
+  { // 25/12/2026 (run): the seen list cannot be read = the message was dropped with no word to him
+    const f0 = globalThis.fetch, nf2 = fires.length;
+    globalThis.fetch = async (u, o = {}) => (String(u).includes('/rest/v1/server_state') && String(u).includes('key=eq.wa_hook_seen') ? new Response('{}', { status: 503 }) : f0(u, o));
+    const two = JSON.stringify({ entry: [{ changes: [{ value: { messages: ['wamid.SEEN1', 'wamid.SEEN2'].map((id) => ({ from: OWNER, id, timestamp: '1792400000', type: 'text', text: { body: 'x ' + id } })) } }] }] });
+    await post(two, await sign(two, ENV.META_APP_SECRET));
+    globalThis.fetch = f0;
+    check('the seen list cannot be read: nothing fired, and he is told once to send again (before: no word)', fires.length === nf2 && metas.filter((x) => x.text && x.text.body === FAIL_TEXT).length === 1 && metas.length === 1 && state.wa_hook_last.seen_told === true, [fires.length - nf2, metas.map((x) => x.text && x.text.body)]);
+    metas.length = 0;
+    await post(two, await sign(two, ENV.META_APP_SECRET));
+    check('... and the same messages sent again afterwards are taken', fires.length > nf2, fires.length - nf2);
+    metas.length = 0;
+  }
   console.log('\n3. wa_me: only to Michael');
   const call = async (body) => (await rdb({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-1', 'content-type': 'application/json' }, body: JSON.stringify(body) }), env: ENV })).json();
   state.wa_owner_in_at = new Date().toISOString(); // Michael wrote a minute ago: the window is open

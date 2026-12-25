@@ -36,6 +36,7 @@ STATE_PRIVATE = [
     # ids of incidents already announced on WhatsApp (13/12/2026, _incarrive.js)
     'inc_arrival_seen',
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
+    'works_cond_ask', 'ctr_cond_ask',  # 25/12/2026: wa-hook takes them on his tap and puts them back on a passing failure (his own words)
     'talk_pub_ask',  # 24/12/2026: the publish question waiting for his tap; wa-hook takes it and puts it back on a failure
     'undo_log', 'undo_ask', 'draft_trash_ask', 'msg_pref_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
     'sign_mail', 'claude_log_q',

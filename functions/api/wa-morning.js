@@ -1007,6 +1007,18 @@ async function dailySteps(env, now) {
 // The call itself, with the clock as an argument (tested at 07:47 Israel).
 // 20/10/2026 (Michael: "do it: buttons in WhatsApp"): three questions to tap under the update, inside
 // the window. A tap reaches the assistant as "1. ...", like a typed message.
+// Pure: may this run send today's update? cur = server_state wa_morning_last: "YYYY-MM-DD" = sent that day;
+// "YYYY-MM-DD try <iso> <n>" = run number n took the day at <iso>; anything else (another day, "... failed") = free.
+// { value } = the take to write; { why: 'sent' | 'busy' | 'tries' } = not this run.
+export const MORNING_TRY_MS = 3 * 60000, MORNING_TRIES = 2;
+export function morningTake(cur, today, nowMs) {
+  const v = String(cur == null ? '' : cur);
+  if (v === today) return { why: 'sent' };
+  const m = /^(\d{4}-\d{2}-\d{2}) try (\S+) (\d+)$/.exec(v), n = m && m[1] === today ? Number(m[3]) : 0;
+  if (n && nowMs - Date.parse(m[2]) < MORNING_TRY_MS) return { why: 'busy' };
+  if (n >= MORNING_TRIES) return { why: 'tries' };
+  return { value: today + ' try ' + new Date(nowMs).toISOString() + ' ' + (n + 1) };
+}
 export const MORNING_CHOICES = ['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3', '\u05de\u05d4 \u05de\u05d7\u05db\u05d4 \u05dc\u05d9', '\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea'];
 export async function run(env, now, body) {
   if (body.watch) return watch(env, now, body.part);
@@ -1051,8 +1063,36 @@ export async function run(env, now, body) {
   if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return { ok: false, error: 'whatsapp not configured' };
   const to = await ownerWa(env, sbFrom(env));
   if (!to) return { ok: false, error: 'no owner number in notification_prefs' };
+  // 25/12/2026 (run): the day was marked only after the send, so two runs at once both sent, and a mark that could not be
+  // saved sent the update again on every call in that hour (with the contractors' steps each time; cron calls once). Now the run
+  // takes the day first (morningTake, through stateCas: of two runs one gets it), sends, and then marks it sent. A send
+  // that failed gives the day back, so a later call that day (there is none in cron today) may try again. A take nobody finished (the run died, or the
+  // last mark failed) is free again after MORNING_TRY_MS, MORNING_TRIES times a day at most (morningTake).
+  let mine = null;
+  if (!body.force) {
+    const k = env.SUPABASE_SERVICE_ROLE_KEY; let why = null;
+    const w = await stateCas(sbFrom(env), { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, LAST_KEY, (cur) => {
+      const t = morningTake(cur === undefined ? null : cur, g.today, now.getTime());
+      why = t.why || null; mine = t.value || null;
+      return t.value ? { value: t.value } : { write: false };
+    }, () => tmo(SB_TIMEOUT_MS)).catch(() => null);
+    if (why === 'sent') return { ok: true, sent: false, reason: 'already sent today', cal, meet };
+    if (why) return { ok: true, sent: false, reason: why === 'busy' ? 'another run is sending it now' : 'tried ' + MORNING_TRIES + ' times today with no end', cal, meet };
+    // the take could not be made (the write failed, the read failed, or it was saved and the answer was lost): the update
+    // goes anyway. cron calls once a day ('47 4,5 * * 0-4', one tick in 07:xx Israel), so waiting for "the next tick"
+    // meant no update that day (security review, 25/12/2026); a second update is the smaller harm
+    if (!w || !w.written) mine = null;
+  }
   const r = await sendToOwner(env, to, text, { kind: 'morning', windowOpen: open, choices: open ? MORNING_CHOICES : null });
-  if (r.ok) { await stateSet(env, LAST_KEY, g.today).catch(() => {}); await noteLastOut(env, sbFrom(env), text, 'morning'); }
+  if (r.ok) {
+    // twice: the mark is what stops a second update
+    await stateSet(env, LAST_KEY, g.today).catch(() => stateSet(env, LAST_KEY, g.today).catch(() => {}));
+    await noteLastOut(env, sbFrom(env), text, 'morning');
+  } else if (mine) {
+    const k = env.SUPABASE_SERVICE_ROLE_KEY;
+    await stateCas(sbFrom(env), { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, LAST_KEY,
+      (cur) => (cur === mine ? { value: g.today + ' failed' } : { write: false }), () => tmo(SB_TIMEOUT_MS)).catch(() => null);
+  }
   if (r.ok && duFits) await draftUnsentMark(env, du.picks, now.getTime());
   const { ctr, board, remind } = r.ok ? await dailySteps(env, now) : { ctr: null, board: null, remind: null };
   // sent: the kept lines are done; one added while this ran (after wk.at) stays for the next update
