@@ -19,7 +19,7 @@ import { buildReport, buildStatus, SIGNATURE } from './_build/hazard-report.mjs'
 import { missMailHtml } from './_build/talk.mjs';
 import { remindHtml, remindText } from './_build/ctr-req.mjs';
 import { failMailHtml } from './_build/_wa.mjs';
-import { approvalHtml, decisionHtml, permitHtml, mailHtml as worksMailHtml, askHtml } from './_build/works.mjs';
+import { approvalHtml, decisionHtml, permitHtml, mailHtml as worksMailHtml, askHtml, maybeHtml } from './_build/works.mjs';
 import { mailHtml as ctrMailHtml } from './_build/ctr-link.mjs';
 import { updateMailHtml as indEditMail } from './_build/_indedit.mjs';
 import { ctrExtendMail } from './_build/_ctrok.mjs';
@@ -69,7 +69,7 @@ check('Graph sendMail/createReply appear only in _onedrive.js and routine-db.js'
 // works.js: every HTML builder is one of the five checked below
 const worksSrc = fs.readFileSync(path.join(FN, 'api/works.js'), 'utf8');
 const worksBuilders = Array.from(new Set((worksSrc.match(/export function\s+\w*[Hh]tml\w*\(/g) || []).map((s) => s.replace(/export function\s+|\(/g, '')))).sort();
-check('works.js HTML builders are exactly the five checked', JSON.stringify(worksBuilders) === JSON.stringify(['approvalHtml', 'askHtml', 'decisionHtml', 'mailHtml', 'permitHtml']), worksBuilders.join(','));
+check('works.js HTML builders are exactly the six checked', JSON.stringify(worksBuilders) === JSON.stringify(['approvalHtml', 'askHtml', 'decisionHtml', 'mailHtml', 'maybeHtml', 'permitHtml']), worksBuilders.join(','));
 
 // ---------- 2. rendered builders ----------
 console.log('\n2. rendered mails: inline RTL, signature where owed, keyboard characters');
@@ -90,6 +90,7 @@ const RENDER = [
   ['talk.missMailHtml', 'dept managers', missMailHtml({ id: 't', title: 'ttl', kind: 'weekly', d: '2026-11-05' }, 'dept', [{ n: 'name' }], 'https://x/y', []), true],
   ['works.approvalHtml', 'Michael only', approvalHtml(FRI, [{ w: work }], false), false],
   ['works.askHtml', 'Michael only', askHtml(FRI, { to: ['a@x.il'], cc: ['b@x.il'] }, 'https://x/y'), false],
+  ['works.maybeHtml', 'Michael only', maybeHtml(FRI), false], // 25/12/2026: the backup of "the weekly mail may have gone", no link
   ['works.decisionHtml', 'contractor/dept', decisionHtml(true, work, FRI, 'note', 'https://x/y'), true],
   ['works.permitHtml', 'contractor/dept', permitHtml(work, FRI, false, 'a.pdf', 'https://x/y', true), true],
   ['works.mailHtml', 'contractor list', worksMailHtml(FRI, 'https://x/y'), true],

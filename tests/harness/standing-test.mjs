@@ -207,7 +207,7 @@ globalThis.fetch = async (u, init) => {
     if (/event_type=eq\.assistant/.test(url)) { // by the message id, by the log line id (the chat page), by ref (eq / like), by time
       const q = new URL(url).searchParams, g = (k) => q.get(k) || '', ref = g('payload->>ref'), logId = g('id').replace(/^eq\./, ''), tss = q.getAll('ts');
       const r = sent.filter((x) => (!byId || x.wamid === byId) && (!logId || x.id === logId)
-        && (!ref || (ref.indexOf('eq.') === 0 ? x.ref === ref.slice(3) : String(x.ref).indexOf(ref.slice(5).replace(/\*$/, '')) === 0))
+        && (!ref || (ref.indexOf('eq.') === 0 ? x.ref === ref.slice(3) : ref.indexOf('in.(') === 0 && ref.slice(4, -1).split(',').map((v) => v.replace(/^"|"$/g, '')).indexOf(x.ref) >= 0))
         && tss.every((t) => (t.indexOf('lt.') === 0 ? x.ts < t.slice(3) : t.indexOf('gte.') === 0 ? x.ts >= t.slice(4) : true))).sort((a, b) => (a.ts < b.ts ? 1 : -1));
       return json(byId || logId ? r : r.slice(0, Number(g('limit')) || 1));
     }
@@ -339,6 +339,8 @@ check('no migration for it: the orders live in server_state', !fs.readdirSync(ne
 console.log('\nhis tap on a question opens the action of that question only');
 {
   const TODAY = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  const { fridayOf } = await import('./_build/works.mjs');
+  const WMN = 'works_mail:now:' + fridayOf(new Date()), WMA = 'works_mail:again:' + fridayOf(new Date()); // round 3: the ref names the week
   const sw = (mode) => call({ op: 'ctr_remind', agent: A, mode: mode || 'on', why: 'the switch', approved: DO });
   const wm = () => call({ op: 'works_mail_now', agent: A, approved: DO });
   const drl = () => call({ op: 'drl_add', agent: A, approved: DO, why: 'a drill row', ty: 'תרגיל פינוי כולל', d: TODAY });
@@ -373,14 +375,14 @@ console.log('\nhis tap on a question opens the action of that question only');
   clean(); Q(120000, 'wamid.OFF', 'ctr_remind:off'); tap(60000, 'wamid.OFF');
   const d1 = await sw('on'), d1no = noGate(d1), d2 = await sw('off');
   check('a tap on "stop the reminders" stops them, and does not turn them on', d1no && d2.j.ok === true && store.ctr_remind_mode.value === 'off', [d1, d2]);
-  clean(); Q(120000, 'wamid.WM', 'works_mail:now'); tap(60000, 'wamid.WM');
+  clean(); Q(120000, 'wamid.WM', WMN); tap(60000, 'wamid.WM');
   const e1 = await sw('on'), e2 = await drl(), e3 = await wm();
   check('a tap on the works mail question opens the works mail only (here the weekly mail is off, so the works code answers)', noGate(e1) && noGate(e2) && e3.s === 200 && /weekly mail is off/.test(e3.j.error), [e1, e2, e3]);
   // round 2 of the review: a typed approval on no message is not taken by the two ops (he may mean an earlier question)
   clean(); Q(120000, 'wamid.ON2', 'ctr_remind:on'); owner.push({ ts: ago(60000), text: DO, title: DO });
   const f1 = await sw('on');
   check('a typed "do it" right after the question of the switch, on no message = refused, and the refusal says to tap the button', noGate(f1) && /tap the button/.test(f1.j.error), f1);
-  clean(); Q(120000, 'wamid.WM2', 'works_mail:now'); owner.push({ ts: ago(60000), text: DO, title: DO, channel: 'chat' });
+  clean(); Q(120000, 'wamid.WM2', WMN); owner.push({ ts: ago(60000), text: DO, title: DO, channel: 'chat' });
   const f2 = await wm();
   check('a typed "do it" in the chat page right after the works mail question = refused', noGate(f2), f2);
   clean(); Q(120000, 'wamid.ON3', 'ctr_remind:on'); owner.push({ ts: ago(60000), text: DO, title: DO, ctx: 'wamid.ON3' });
@@ -401,7 +403,7 @@ console.log('\nhis tap on a question opens the action of that question only');
   const k3 = await add();
   check('chat page: a tap on the standing order question still saves the order', k3.s === 200 && k3.j.ok === true && savedN() === 1, k3);
   // the question has an age, and only the newest question of the family counts
-  clean(); Q(3 * 3600000, 'wamid.OLDQ', 'works_mail:now'); tap(60000, 'wamid.OLDQ');
+  clean(); Q(3 * 3600000, 'wamid.OLDQ', WMN); tap(60000, 'wamid.OLDQ');
   const a1 = await wm();
   check('a fresh tap on a question sent 3 hours ago = refused', noGate(a1), a1);
   clean(); Q(3600000, 'wamid.ON6', 'ctr_remind:on'); Q(1800000, 'wamid.OFF6', 'ctr_remind:off'); tap(60000, 'wamid.ON6');
@@ -409,7 +411,7 @@ console.log('\nhis tap on a question opens the action of that question only');
   tap(50000, 'wamid.OFF6');
   const a3 = await sw('off');
   check('an older "turn on" after "stop" was asked = refused; the tap on the newest question works', a2no && a3.j.ok === true && store.ctr_remind_mode.value === 'off', [a2, a3]);
-  clean(); Q(120000, 'wamid.AG', 'works_mail:again'); tap(60000, 'wamid.AG');
+  clean(); Q(120000, 'wamid.AG', WMA); tap(60000, 'wamid.AG');
   const a4 = await wm(), a5 = await call({ op: 'works_mail_now', agent: A, approved: DO, again: true });
   check('a tap on "send again" does not open the plain send; it opens "again" (here the weekly mail is off, so the works code answers)', noGate(a4) && a5.s === 200 && /weekly mail is off/.test(a5.j.error), [a4, a5]);
   clean(); Q(120000, 'wamid.ON4', 'ctr_remind:on'); owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1 });
@@ -422,8 +424,18 @@ console.log('\nhis tap on a question opens the action of that question only');
   clean(); Q(400000, 'wamid.ON5', 'ctr_remind:on'); tap(300000, 'wamid.ON5'); plantW('x5x5x5x5', 200000, 'wamid.SQ5'); tap(60000, 'wamid.SQ5');
   const h1 = await sw('on'), h2 = await add();
   check('path 4d: a later tap on the standing question does not hide his "do it" on the switch, and each opens its own', h1.j.ok === true && store.ctr_remind_mode.value === 'on' && h2.j.ok === true && savedN() === 1, [h1, h2]);
+  clean(); Q(120000, 'wamid.OLDW', 'works_mail:now:2026-01-02'); tap(60000, 'wamid.OLDW');
+  const w1 = await wm();
+  clean(); Q(120000, 'wamid.NOW', 'works_mail:now'); tap(60000, 'wamid.NOW');
+  const w2 = await wm();
+  check('round 3: a tap on the works mail question of another week, or on a ref with no week = refused', noGate(w1) && noGate(w2), [w1, w2]);
+  clean(); owner.push({ ts: ago(60000), text: DO, title: DO, channel: 'chat', choice: 1 });
+  const w3 = await drl(), w3no = noGate(w3);
+  owner.push({ ts: ago(50000), text: DO, title: DO, channel: 'chat' });
+  const w4 = await drl();
+  check('round 3: a tap in the chat page that matched no message opens no small write; typed text in the chat still does', w3no && past(w4), [w3, w4]);
   // the read of the message he tapped on fails = refused (closed)
-  for (const [ref, run] of [['none', drl], ['ctr_remind:on', () => sw('on')], ['works_mail:now', wm]]) {
+  for (const [ref, run] of [['none', drl], ['ctr_remind:on', () => sw('on')], [WMN, wm]]) {
     clean(); Q(120000, 'wamid.F', ref); tap(60000, 'wamid.F');
     const realF = globalThis.fetch;
     globalThis.fetch = async (u, i) => (/event_type=eq\.assistant/.test(String(u)) ? new Response('{}', { status: 500 }) : realF(u, i));

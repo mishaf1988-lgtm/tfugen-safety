@@ -2105,7 +2105,14 @@ export const CTR_REMIND_ASK = {
   off: '\u05dc\u05e2\u05e6\u05d5\u05e8 \u05d0\u05ea \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea \u05d4\u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05d5\u05dc\u05de\u05d6\u05de\u05d9\u05e0\u05d9\u05dd? \u05e9\u05d5\u05dd \u05de\u05d9\u05d9\u05dc \u05d0\u05d5 \u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05d0 \u05d9\u05d9\u05e6\u05d0\u05d5 \u05d0\u05dc\u05d9\u05d4\u05dd \u05e2\u05d3 \u05e9\u05ea\u05e4\u05e2\u05d9\u05dc \u05e9\u05d5\u05d1.',
 };
 export const SMALL_REF_OWNED = ['standing:', 'works_mail:', 'ctr_remind:'];
-export const WORKS_MAIL_REF = 'works_mail:now', WORKS_AGAIN_REF = 'works_mail:again';
+// round 3: the ref of the works mail question names its Friday, so a tap after the week turned does not send the next week's mail
+export const worksMailRef = (again, friday) => 'works_mail:' + (again ? 'again' : 'now') + ':' + friday;
+// The exact refs of one family (round 3: "_" is a wildcard in LIKE, so the newest question is read by a list, not by a pattern)
+export function smallFamily(need) {
+  const p = String(need).split(':');
+  return p[0] === 'ctr_remind' ? Object.keys(CTR_REMIND_ASK).map(ctrRemindRef) : p[0] === 'works_mail' ? [worksMailRef(false, p[2]), worksMailRef(true, p[2])] : [String(need)];
+}
+const refIn = (list) => 'payload->>ref=in.(' + list.map((x) => encodeURIComponent('"' + x + '"')).join(',') + ')';
 export const ctrRemindRef = (mode) => 'ctr_remind:' + mode;
 // Pure: every message of `rows` that is the approval quoted in `approved`, newest first (smallApproval keeps the newest).
 export function smallApprovals(rows, approved) {
@@ -2133,12 +2140,13 @@ async function smallRefsOf(url, h, row) {
   return Array.isArray(tr) ? tr.filter(Boolean) : null;
 }
 // Pure: the question `need` among the messages he answered (qs), still valid for an approval at okTs; latest = the newest question of the family.
-export function smallAskValid(qs, need, okTs, latest) {
-  const t = Date.parse(okTs);
-  const q = (qs || []).find((x) => x && x.ref === need && Date.parse(x.ts) <= t && t - Date.parse(x.ts) <= SMALL_OK_MS);
+export function smallAskValid(qs, need, okTs, latest, after) {
+  const t = Date.parse(okTs), from = after ? Date.parse(after) : 0;
+  // `after` (round 3): the question must be newer than this time (the mark of "send again": a question asked before the last try is spent)
+  const q = (qs || []).find((x) => x && x.ref === need && Date.parse(x.ts) <= t && t - Date.parse(x.ts) <= SMALL_OK_MS && (!after || Date.parse(x.ts) > from));
   return !!q && !!latest && latest.ts === q.ts && latest.ref === need;
 }
-async function smallOwnerOk(url, h, approved, own, need) {
+async function smallOwnerOk(url, h, approved, own, need, after) {
   const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,channel,ctx:payload->>ctx,choice:payload->>choice,text:payload->>text,title:payload->>title,voice:payload->>voice,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
   // a message the fast lane used is skipped, so an earlier unused one with the same words is still found; smallOwnerUse decides
   const st = await fetch(url + '/rest/v1/server_state?select=value&key=eq.' + SMALL_OK_KEY, { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
@@ -2153,13 +2161,15 @@ async function smallOwnerOk(url, h, approved, own, need) {
     if (need) {
       if (!refs.some((x) => x.ref === need)) continue;
       if (latest === undefined) {
-        const lr = await fetch(url + '/rest/v1/notifications_log?select=ts,ref:payload->>ref&event_type=eq.assistant&channel=eq.whatsapp&payload->>ref=like.' + encodeURIComponent(need.split(':')[0] + ':*') + '&order=ts.desc&limit=1', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        const lr = await fetch(url + '/rest/v1/notifications_log?select=ts,ref:payload->>ref&event_type=eq.assistant&channel=eq.whatsapp&' + refIn(smallFamily(need)) + '&order=ts.desc&limit=1', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
         if (!Array.isArray(lr)) return '';
         latest = lr[0] || null;
       }
-      if (smallAskValid(refs, need, ts, latest)) return ts;
+      if (smallAskValid(refs, need, ts, latest, after)) return ts;
       continue;
     }
+    // round 3: a tap in the chat page that matched no message is tied to nothing, and opens no write
+    if (row.channel === 'chat' && !String(row.ctx || '') && row.choice !== null && row.choice !== undefined && row.choice !== '') continue;
     if (refs.some((x) => SMALL_REF_OWNED.some((p) => p !== own && String(x.ref || '').indexOf(p) === 0))) continue;
     return ts;
   }
@@ -2168,8 +2178,18 @@ async function smallOwnerOk(url, h, approved, own, need) {
 // One question per ref in 10 minutes (round 2: 20 asks in a row went to his phone). true = one already went, null = the read failed.
 export const ASK_AGAIN_MS = 10 * 60000;
 async function askedLately(url, h, ref) {
-  const r = await fetch(url + '/rest/v1/notifications_log?select=ts&event_type=eq.assistant&channel=in.(whatsapp,held)&payload->>ref=eq.' + encodeURIComponent(ref) + '&ts=gte.' + encodeURIComponent(new Date(Date.now() - ASK_AGAIN_MS).toISOString()) + '&limit=1', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-  return Array.isArray(r) ? r.length > 0 : null;
+  const get = (q) => fetch(url + '/rest/v1/notifications_log?select=id,ts,wamid:payload->>wamid' + q, { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  const r = await get('&event_type=eq.assistant&channel=in.(whatsapp,held)&payload->>ref=eq.' + encodeURIComponent(ref) + '&ts=gte.' + encodeURIComponent(new Date(Date.now() - ASK_AGAIN_MS).toISOString()) + '&order=ts.desc&limit=1');
+  if (!Array.isArray(r)) return null;
+  if (!r[0]) return false;
+  // round 3: a question that is no longer the newest of its family, or that he already answered, cannot be tapped any more: ask again
+  const last = await get('&event_type=eq.assistant&channel=in.(whatsapp,held)&' + refIn(smallFamily(ref)) + '&order=ts.desc&limit=1');
+  if (!Array.isArray(last)) return null;
+  if (!last[0] || last[0].ts !== r[0].ts) return false;
+  const on = [r[0].wamid, r[0].id ? 'log:' + r[0].id : ''].filter(Boolean);
+  if (!on.length) return true;
+  const ans = await get('&event_type=eq.owner_in&ts=gte.' + encodeURIComponent(r[0].ts) + '&payload->>ctx=in.(' + on.map((x) => encodeURIComponent('"' + x + '"')).join(',') + ')&limit=1');
+  return Array.isArray(ans) ? ans.length === 0 : null;
 }
 const ASKED_LATELY = { ok: true, duplicate: true, note: 'this very question went to Michael in the last 10 minutes: nothing was sent again. Wait for his tap on it' };
 // One "\u05d1\u05e6\u05e2" = one write: the ts of the message used is saved with compare and set (two calls at once cannot both use it), and a ts not
@@ -5771,7 +5791,15 @@ async function routineDbHandle(context) {
       if (body.again !== undefined && body.again !== true) return jsonResp({ ok: false, error: 'again: true, or leave it out' }, 400, {});
       const apErr = smallApprovedErr(body);
       if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
-      const okTs = await smallOwnerOk(url, h, body.approved, '', body.again === true ? WORKS_AGAIN_REF : WORKS_MAIL_REF);
+      // round 3: the ref names this week's Friday; "again" also needs a question asked after the last try (the time works_mail_maybe
+      // was last written), so two taps on one "send again" question send one mail
+      let after = '';
+      if (body.again === true) {
+        const mr = await stateRead(['works_mail_maybe']).catch(() => null);
+        if (!Array.isArray(mr)) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
+        after = (mr[0] && mr[0].updated_at) || '';
+      }
+      const okTs = await smallOwnerOk(url, h, body.approved, '', worksMailRef(body.again === true, worksFridayOf(new Date())), after);
       if (!okTs) return jsonResp({ ok: false, error: OWN_ASK_NO_OK('works_mail_ask') }, 400, {});
       let used = false;
       const gate = async () => { used = await smallOwnerUse(url, h, okTs); return used; };
@@ -9240,7 +9268,7 @@ async function routineDbHandle(context) {
       const fri = worksFridayOf(new Date()), taken = val('works_mail_last') === fri, maybe = taken && val('works_mail_maybe') === fri;
       if (body.again === true && !maybe) return jsonResp({ ok: false, error: 'again: only for a week marked "may have gone" (no clear answer from Outlook). This week is not: nothing was asked' }, 200, {});
       if (body.again !== true && taken) return jsonResp({ ok: false, error: maybe ? 'the weekly mail of this Friday MAY have gone (no clear answer from Outlook) and the week is marked as sent: nothing was asked. Tell Michael to look in his Sent Items; only if he says the mail is not there, send works_mail_ask with again: true' : 'the weekly mail of this Friday was already sent: nothing was asked' }, 200, {});
-      const wref = body.again === true ? WORKS_AGAIN_REF : WORKS_MAIL_REF, lately = await askedLately(url, h, wref);
+      const wref = worksMailRef(body.again === true, fri), lately = await askedLately(url, h, wref);
       if (lately === null) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
       if (lately) return jsonResp(ASKED_LATELY, 200, {});
       serverText = true;

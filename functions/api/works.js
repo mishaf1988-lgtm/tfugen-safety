@@ -1557,7 +1557,7 @@ export async function worksCondApprove(env, a, nowMs) {
 // Thursday from 12:00: nothing came for this Friday (works_sub) = one WhatsApp to Michael (works_remind_last); only
 // while the mail is on. Sunday from 08:00: approved permits of the Friday before that are not closed = one WhatsApp
 // (works_open_last), whether the mail is on or not (the permits exist). Outside these hours the tick costs nothing.
-export const MAIL_KEYS = ['works_mail_on', 'works_mail_to', 'works_mail_last', 'works_mail_maybe', 'works_remind_last', 'works_open_last', 'works_mail_mode', 'works_ask_last', STATE_SUB];
+export const MAIL_KEYS = ['works_mail_on', 'works_mail_to', 'works_mail_last', 'works_mail_maybe', 'works_maybe_told', 'works_remind_last', 'works_open_last', 'works_mail_mode', 'works_ask_last', STATE_SUB];
 export const ilDow = (d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' }).format(d));
 export const ilHour = (d) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(d));
 export const mailDue = (now) => ilDow(now) === 3 && ilHour(now) >= 18 && ilHour(now) < 23;
@@ -1659,6 +1659,9 @@ export function unclearSend(e, tried) {
   return true;
 }
 export const REMIND_MAYBE = ' \u05e9\u05d9\u05dd \u05dc\u05d1: \u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05dc\u05d0 \u05d9\u05e6\u05d0 \u05d4\u05e9\u05d1\u05d5\u05e2 (\u05dc\u05d0 \u05d4\u05ea\u05e7\u05d1\u05dc\u05d4 \u05ea\u05e9\u05d5\u05d1\u05d4 \u05d1\u05e8\u05d5\u05e8\u05d4 \u05de-Outlook). \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5.';
+// The backup of that message in Michael's own mailbox: the same words, no link at all.
+export function maybeHtml(friday) { return '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:15px">' + esc(MAYBE_SENT_TEXT(friday)) + '</div>'; }
+export const MAYBE_SUBJECT = (friday) => '\u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05de\u05d9\u05d9\u05dc \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05d9\u05e6\u05d0: \u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday);
 export const MAYBE_SENT_TEXT = (friday) => '\u05de\u05d9\u05d9\u05dc \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05dc\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday) + ': \u05dc\u05d0 \u05d4\u05ea\u05e7\u05d1\u05dc\u05d4 \u05ea\u05e9\u05d5\u05d1\u05d4 \u05d1\u05e8\u05d5\u05e8\u05d4 \u05de-Outlook, \u05d5\u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05d4\u05de\u05d9\u05d9\u05dc \u05d9\u05e6\u05d0. \u05dc\u05d0 \u05d0\u05e9\u05dc\u05d7 \u05e9\u05d5\u05d1 \u05dc\u05d1\u05d3. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05d1-Outlook, \u05d5\u05d0\u05dd \u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05e9\u05dd, \u05dc\u05e9\u05dc\u05d5\u05d7 \u05d0\u05d5\u05ea\u05d5 \u05d1\u05d9\u05d3.';
 const giveBack = (env, prev) => stateSet(env, 'works_mail_last', prev || 'none').catch(() => {});
 // works_mail_last from prev to friday, only if it still holds prev (no row yet: insert, ignored if one appeared).
@@ -1737,6 +1740,19 @@ async function askOwner(env, friday, list, st, now, deps) {
   if (wa.ok || mailed) await stateSet(env, 'works_ask_last', friday);
   return { ask: true, wa: waTold(wa), held: !!wa.held, mailed, error: wa.ok || mailed ? null : (wa.error || 'not sent') };
 }
+// The one message "the weekly mail may have gone" of the automatic send, kept until it is delivered (round 3 of the review: with
+// WhatsApp down or no owner number it was lost, and nobody knew). works_maybe_told = the Friday once delivered, "<friday>#<n>"
+// after n failed tries. From the second try on, a failed WhatsApp falls back to a mail to Michael's own mailbox, with NO signed link.
+async function tellMaybe(env, friday, told, now, deps) {
+  const fails = Number(String(told || '').split('#')[1]) || 0;
+  const wa = await waOwner(env, MAYBE_SENT_TEXT(friday), 'works maybe sent ' + friday, now.getTime()).catch((e) => ({ ok: false, error: String((e && e.message) || e).slice(0, 80) }));
+  let mailed = false;
+  if (!wa.ok && fails >= 1) {
+    try { const od = await deps.accessToken(env); if (od && od.email) { await sendOut(deps, od.token, [od.email], [], MAYBE_SUBJECT(friday), maybeHtml(friday)); mailed = true; } } catch (e) { mailed = false; }
+  }
+  await stateSet(env, 'works_maybe_told', wa.ok || mailed ? friday : friday + '#' + (fails + 1)).catch(() => {});
+  return { wa: waTold(wa), held: !!wa.held, mailed, told: !!(wa.ok || mailed) };
+}
 // deps = {accessToken, sendMailTo} from _onedrive.js (wa-morning passes them; a test passes its own).
 // deps.due (tests only, 28/11/2026): {mail, remind, open} in place of mailDue/remindDue/openDue, to run a path on another day.
 export async function worksTick(env, now, deps) {
@@ -1760,6 +1776,9 @@ export async function worksTick(env, now, deps) {
   }
   if (String(st.works_mail_on || '').trim() !== 'true') return { off: true };
   if (m) {
+    // round 3 of the review: the "may have gone" message that did not reach Michael is tried again by the next ticks (the message
+    // only, never the mail), until it is delivered
+    if (st.works_mail_last === friday && st.works_mail_maybe === friday && String(st.works_maybe_told || '').indexOf(friday + '#') === 0) return Object.assign({ mail: false, maybe_sent: true, friday, retold: true }, await tellMaybe(env, friday, st.works_maybe_told, now, deps));
     if (st.works_mail_last === friday) return null;
     const list = mailList(st.works_mail_to);
     if (!list) return { mail: false, error: 'no recipients' };
@@ -1773,8 +1792,8 @@ export async function worksTick(env, now, deps) {
     // gives the Friday back and the next tick tries again, as before.
     const sent = await sendWeek(env, friday, list, now, deps);
     if (sent.error && sent.unclear) {
-      const wa = await waOwner(env, MAYBE_SENT_TEXT(friday), 'works maybe sent ' + friday, now.getTime()).catch((e) => ({ ok: false, error: String((e && e.message) || e).slice(0, 80) }));
-      return { mail: false, maybe_sent: true, friday, error: sent.error, wa: waTold(wa), held: !!wa.held };
+      const told = await tellMaybe(env, friday, '', now, deps);
+      return Object.assign({ mail: false, maybe_sent: true, friday, error: sent.error }, told);
     }
     if (sent.error) { await giveBack(env, prev); return { mail: false, error: sent.error }; }
     return { mail: true, friday, to: list.to.length, cc: list.cc.length };

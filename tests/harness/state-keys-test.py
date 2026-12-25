@@ -91,7 +91,7 @@ STATE_PRIVATE = [
     'mail_inbox_since', 'registry_probe', 'vitre_sync', 'weekly_digest',
     'push_gone', 'push_last', 'push_ok_at', 'induction_equip_alert', 'talk_0801_alert_*', 'talk_0801_mail_*',
     # works.js: the permit mails and reminders
-    'works_ask_last', 'works_mail_last', 'works_mail_maybe', 'works_open_last', 'works_remind_last', 'works_sub',
+    'works_ask_last', 'works_mail_last', 'works_mail_maybe', 'works_maybe_told', 'works_open_last', 'works_remind_last', 'works_sub',
 ]
 
 # Pieces of a key that exist only at run time: (file, the expression as written) -> what it can be.

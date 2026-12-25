@@ -504,7 +504,7 @@ check('the mail is right-to-left in the style too (Outlook drops dir=, 05/11/202
     let handed = 0;
     const lostDeps = { ...deps, sendMailTo: async () => { handed++; throw new Error(msg); } };
     const m1 = await worksTick(ENV, WED18, lostDeps);
-    check('auto, an unclear answer of Outlook (' + msg + '): the Friday stays taken, ONE WhatsApp to Michael with no send link', m1 && m1.mail === false && m1.maybe_sent === true && m1.wa === true && handed === 1 && db.state.works_mail_last === FRI && db.state.works_mail_maybe === FRI && db.wa.length === 1 && /ייתכן שהמייל יצא/.test(waText(db.wa[0])) && /בפריטים שנשלחו/.test(waText(db.wa[0])) && !/\/go\//.test(waText(db.wa[0])), [m1, db.state.works_mail_last, db.wa.map(waText)]);
+    check('auto, an unclear answer of Outlook (' + msg + '): the Friday stays taken, ONE WhatsApp to Michael with no send link', m1 && m1.mail === false && m1.maybe_sent === true && m1.wa === true && handed === 1 && db.state.works_mail_last === FRI && db.state.works_mail_maybe === FRI && db.state.works_maybe_told === FRI && m1.told === true && db.wa.length === 1 && /ייתכן שהמייל יצא/.test(waText(db.wa[0])) && /בפריטים שנשלחו/.test(waText(db.wa[0])) && !/\/go\//.test(waText(db.wa[0])), [m1, db.state.works_mail_last, db.wa.map(waText)]);
     await worksTick(ENV, new Date(WED18.getTime() + 5 * 60000), deps);
     await worksTick(ENV, new Date(WED18.getTime() + 10 * 60000), lostDeps);
     check('...the next ticks send no mail and no second message', db.mails.length === 0 && handed === 1 && db.wa.length === 1, [db.mails.length, handed, db.wa.length]);
@@ -516,6 +516,28 @@ check('the mail is right-to-left in the style too (Outlook drops dir=, 05/11/202
     check('auto, ' + name + ': the Friday is given back, no message to Michael', m2 && m2.mail === false && !m2.maybe_sent && db.state.works_mail_last === 'none' && !db.state.works_mail_maybe && db.wa.length === 0 && db.mails.length === 0, [m2, db.state.works_mail_last]);
     const m3 = await worksTick(ENV, new Date(WED18.getTime() + 5 * 60000), deps);
     check('...and the next tick tries again and sends, as before', m3 && m3.mail === true && db.mails.length === 1 && db.state.works_mail_last === FRI, m3);
+  }
+  // round 3: the message that did not reach Michael is kept and tried again (the message only), then falls back to his own mailbox
+  {
+    delete db.state.works_mail_last; delete db.state.works_mail_maybe; delete db.state.works_maybe_told; db.mails = []; db.wa = [];
+    let handed = 0;
+    const noWa = { ...ENV, META_ACCESS_TOKEN: '' }, lostDeps = { ...deps, accessToken: async () => ({ token: 'gt', email: 'owner' + String.fromCharCode(64) + 'x.test' }), sendMailTo: async (tok, to, cc, subj, html) => { if (/ייתכן/.test(subj)) { db.mails.push({ to, cc, subj, html }); return true; } handed++; throw new Error('The operation was aborted due to timeout'); } };
+    const n1 = await worksTick(noWa, WED18, lostDeps);
+    check('auto, unclear, and WhatsApp is down: nothing delivered, the message is kept (try 1), no backup mail yet', n1.maybe_sent === true && n1.told === false && n1.mailed === false && db.state.works_maybe_told === FRI + '#1' && db.mails.length === 0 && handed === 1, [n1, db.state.works_maybe_told]);
+    const n2 = await worksTick(noWa, new Date(WED18.getTime() + 5 * 60000), lostDeps);
+    check('...the next tick tries the message again, not the weekly mail; WhatsApp still down = a mail to his own mailbox only, with no signed link', n2.retold === true && n2.mailed === true && n2.told === true && handed === 1 && db.mails.length === 1 && db.mails[0].to.length === 1 && db.mails[0].cc.length === 0 && !/\/go\//.test(db.mails[0].html) && /בפריטים שנשלחו/.test(db.mails[0].html) && db.state.works_maybe_told === FRI, [n2, db.mails[0]]);
+    const n3 = await worksTick(noWa, new Date(WED18.getTime() + 10 * 60000), lostDeps);
+    check('...and once delivered, nothing more', n3 === null && db.mails.length === 1 && handed === 1, n3);
+    delete db.state.works_mail_last; delete db.state.works_mail_maybe; delete db.state.works_maybe_told; db.mails = []; db.wa = [];
+    await worksTick(noWa, WED18, lostDeps);
+    const n4 = await worksTick(ENV, new Date(WED18.getTime() + 5 * 60000), lostDeps);
+    check('...WhatsApp is back at the next tick: one WhatsApp, no backup mail', n4.retold === true && n4.wa === true && n4.mailed === false && db.wa.length === 1 && db.mails.length === 0 && db.state.works_maybe_told === FRI, n4);
+    const n5 = await worksTick(noWa, new Date(WED18.getTime() + 5 * 60000), { ...lostDeps, accessToken: async () => { throw new Error('not connected'); } });
+    delete db.state.works_mail_last; delete db.state.works_mail_maybe; delete db.state.works_maybe_told; db.mails = []; db.wa = [];
+    await worksTick(noWa, WED18, lostDeps);
+    const n6 = await worksTick(noWa, new Date(WED18.getTime() + 5 * 60000), { ...lostDeps, accessToken: async () => { throw new Error('not connected'); } });
+    check('...both ways fail: the count goes up and the next tick tries again', n5 === null && n6.told === false && db.state.works_maybe_told === FRI + '#2', [n5, n6, db.state.works_maybe_told]);
+    delete db.state.works_maybe_told; db.wa = []; db.mails = [];
   }
   // pairs: what "may have gone" is
   const E = (msg, code, name) => { const e = new Error(msg); if (code) e.cause = { code }; if (name) e.name = name; return e; };

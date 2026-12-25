@@ -566,9 +566,10 @@ export async function noteOwnerIn(env, sbUrl, iso) {
 export const LAST_OUT_KEY = 'wa_last_out';
 export const LAST_OUT_MS = 3 * 3600000;
 // Security review 25/12/2026 (two rounds): a signed link that ACTS on one click (the send link of the weekly works mail, the approve
-// links of the approval mail) is for Michael's finger only. It never reaches an agent: every answer of routine-db and every text
+// links of the approval mail) is for Michael's finger only. The server never hands it to an agent: every answer of routine-db and every text
 // handed to the assistant (wa-hook fireText, chat chatFireText) passes here, and the link becomes a fixed text. The message Michael
-// himself gets keeps the full link. Also the escaped and encoded forms of "/" and the form "/api/works?...s=<token>". The domain
+// himself gets keeps the full link. NOT covered (round 3, recorded in STATUS): the mails in Michael's own mailbox (the backup of
+// the Wednesday question when WhatsApp is down, the approval mail), which an agent with Microsoft 365 access can read. Also the escaped and encoded forms of "/" and the form "/api/works?...s=<token>". The domain
 // part stops at "/" (a long run with no spaces took 69 seconds before). Links for people (a contractor's form, a talk) stay.
 const GO_S = '(?:\\\\?\\/|%2F|\\\\u002f)';
 export const GO_ACT_RE = new RegExp('(?:https?:' + GO_S + '{2}[^\\s"\'<>\\\\\\/%]*)?(?:' + GO_S + 'go' + GO_S + '(?:send|ok)' + GO_S + '|' + GO_S + 'api' + GO_S + 'works\\?(?:[^\\s"\'<>\\\\&]*&)*s=)[^\\s"\'<>\\\\&]+', 'gi');

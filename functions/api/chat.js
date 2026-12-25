@@ -263,7 +263,7 @@ export function rateAgain(m, prev) {
 export function chatTapOn(rows, choice, tapped) {
   if (!choice) return {};
   const head = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 150), a = head(tapped);
-  const on = a.length >= 10 ? (rows || []).find((r) => r && r.event_type === 'assistant' && r.channel === 'whatsapp' && r.id && head(r.payload && r.payload.text) === a) : null;
+  const on = a.length >= 10 ? (rows || []).find((r) => r && r.event_type === 'assistant' && (r.channel === 'whatsapp' || r.channel === 'whatsapp_error') && r.id && head(r.payload && r.payload.text) === a) : null;
   return Object.assign({ choice }, on ? { ctx: 'log:' + String(on.id).slice(0, 80) } : {});
 }
 async function chatSend(env, url, h, cors, text, media, choice, tapped) {
