@@ -1040,7 +1040,7 @@ async function appOp(env, request, nowMs, bg) {
         return jsonResp({ friday, on: String(st.works_mail_on || '').trim() === 'true' && !!list, open: listOpen(friday, nowMs), sent: st.works_mail_last === friday,
           maybe: st.works_mail_last === friday && st.works_mail_maybe === friday, to: list ? list.to : [], cc: list ? list.cc : [] }, 200, cors);
       }
-      if (String(b.friday || '') !== friday) return jsonResp({ error: 'another week' }, 409, cors);
+      if (typeof b.friday !== 'string' || b.friday !== friday) return jsonResp({ error: 'another week' }, 409, cors);
       const r = await worksMailNow(env, now, mailDeps);
       if (r.ok) return jsonResp({ ok: true, friday: r.friday, to: r.to, cc: r.cc }, 200, cors);
       if (r.maybe_sent) return jsonResp({ error: 'maybe sent', maybe_sent: true }, 502, cors);

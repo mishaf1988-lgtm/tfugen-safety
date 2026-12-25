@@ -106,7 +106,7 @@ globalThis.fetch = async (url, init) => {
     const p = decodeURIComponent(u.slice((SB + '/storage/v1/object/incidents-photos/').length));
     db.files[p] = { size: init.body.length, type: init.headers['Content-Type'] }; return json({ Key: p });
   }
-  if (u === SB + '/auth/v1/user') { const tok = init.headers.Authorization.replace('Bearer ', ''); return tok === 'admin' || tok === ADMIN2 || tok === ADMIN1 ? json({ id: 'u0', email: SITE.adminEmail }) : tok === 'good' ? json({ id: 'u1', email: 'michael@tfugen.local' }) : json({ id: 'u2', email: 'viewer@tfugen.local' }); }
+  if (u === SB + '/auth/v1/user') { const tok = init.headers.Authorization.replace('Bearer ', ''); return tok === 'admin' || tok === ADMIN2 || tok === ADMIN1 || (ADMIN_ALSO && tok === ADMIN_ALSO) ? json({ id: 'u0', email: SITE.adminEmail }) : tok === 'good' ? json({ id: 'u1', email: 'michael@tfugen.local' }) : json({ id: 'u2', email: 'viewer@tfugen.local' }); }
   if (u.startsWith('https://graph.facebook.com/')) { db.wa.push(JSON.parse(init.body)); return json({ messages: [{ id: 'wamid.' + db.wa.length }] }); }
   return json({ error: 'unexpected ' + u }, 599);
 };
@@ -406,6 +406,7 @@ check('at most 6 files a work', u.st === 409 && Object.keys(db.files).length ===
 // a session token as Supabase signs it, with the level of the sign-in inside (aal2 = with the second factor)
 const jwtOf = (aal) => 'h.' + Buffer.from(JSON.stringify({ aal })).toString('base64url') + '.s';
 const ADMIN2 = jwtOf('aal2'), ADMIN1 = jwtOf('aal1');
+let ADMIN_ALSO = null; // one more token the sign-in mock accepts as the admin (hostile token shapes)
 const app = async (body, auth) => { const x = await onRequest({ request: new Request(URL0, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Origin: ORIGIN, ...(auth ? { Authorization: 'Bearer ' + auth } : {}) } }), env: ENV }); return { st: x.status, j: await x.json().catch(() => null) }; };
 let ap = await app({ op: 'files', id: 'wk-2026-11-06-1' }, 'good');
 check('the app lists them with links that open for an hour', ap.st === 200 && ap.j.files.length === 6 && ap.j.files[0].url.startsWith(SB + '/storage/v1/object/sign/') && ap.j.files[0].kind === 'תעודות עובדים', ap.j);
@@ -995,6 +996,32 @@ console.log('\n17. the weekly mail to maintenance from the app (25/12/2026, ops 
   x = await app({ op: 'mail_send', friday: FRI }, ADMIN2);
   mailDeps.sendMailTo = keepSend;
   check('a send Outlook refused: 502 "not sent", the Friday given back', x.st === 502 && x.j.error === 'not sent' && !x.j.maybe_sent && db.state.works_mail_last === 'none', [x.st, x.j, db.state.works_mail_last]);
+  // hostile input (25/12/2026; the separate agent's run was blocked, so its cases are here)
+  { delete db.state.works_mail_last; delete db.state.works_mail_maybe; db.mails = [];
+    const raw = async (headers, body) => { const r = await onRequest({ request: new Request(URL0, { method: 'POST', body, headers: { Origin: ORIGIN, ...headers } }), env: ENV }); let j = null; try { j = await r.clone().json(); } catch (e) {} return { st: r.status, j }; };
+    const J = { 'Content-Type': 'application/json' }, send = JSON.stringify({ op: 'mail_send', friday: FRI });
+    const bad = [];
+    for (const f of [[FRI], { toString: 1 }, 20261106, true, null, FRI + ' ', ' ' + FRI, FRI + '\n']) bad.push((await app({ op: 'mail_send', friday: f }, ADMIN2)).st);
+    check('friday that is not exactly the string of this week (an array holding it, a number, an object, spaces): 409, nothing sent', bad.every((st) => st === 409) && !db.mails.length && !db.state.works_mail_last, bad);
+    const opArr = await app({ op: ['mail_send'], friday: FRI }, ADMIN2);
+    check('op as an array: unknown op, nothing sent', opArr.st === 400 && !db.mails.length, opArr.st);
+    const b64 = (v) => 'h.' + Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url') + '.s';
+    const toks = [{ aal: ['aal2'] }, { aal: 'AAL2' }, { aal: 'aal2 ' }, { aal: 'aal3' }, { aal: 2 }, { aal: null }, { aal: { aal: 'aal2' } }, '["aal2"]', '"aal2"', 'null'].map(b64)
+      .concat(['h.%%%.s', 'h..s', ADMIN2.split('.')[1], 'x'.repeat(200000)]);
+    const aalSt = []; for (const t of toks) { ADMIN_ALSO = t; aalSt.push((await raw({ ...J, Authorization: 'Bearer ' + t }, send)).st); } ADMIN_ALSO = null;
+    check('an accepted admin session whose token does not say exactly aal2 (a list, other case, a space, other shapes, not a token): 401 each, nothing sent', aalSt.every((st) => st === 401) && !db.mails.length && !db.state.works_mail_last, aalSt);
+    const noJson = await raw({ ...J, Authorization: 'Bearer ' + ADMIN2 }, '{op:');
+    const huge = await raw({ ...J, Authorization: 'Bearer ' + ADMIN2 }, '{"op":"mail_send","friday":"' + FRI + '","__proto__":{"role":"admin","ok":true},"constructor":{"prototype":{"ok":true}},"pad":"' + 'x'.repeat(1000000) + '"}');
+    check('a body that is not JSON: unknown op; a 1MB body with __proto__: handled as an ordinary send (one mail), only the fixed fields come back', noJson.st === 400 && huge.st === 200 && db.mails.length === 1 && Object.keys(huge.j).sort().join() === 'cc,friday,ok,to', [noJson.st, huge.st, db.mails.length]);
+    delete db.state.works_mail_last; db.mails = [];
+    const many = await Promise.all(Array.from({ length: 20 }, () => app({ op: 'mail_send', friday: FRI }, ADMIN2)));
+    check('20 sends at once: ONE mail, one 200, the rest 409', db.mails.length === 1 && many.filter((r) => r.st === 200).length === 1 && many.filter((r) => r.st === 409).length === 19, [db.mails.length, many.map((r) => r.st).join()]);
+    delete db.state.works_mail_last; db.mails = [];
+    db.state.works_mail_to = JSON.stringify({ to: ['<img src=x onerror=1>' + AT + 'tapugan.co.il', 'a\r\nBcc: x' + AT + 'tapugan.co.il', 'ok' + AT + 'tapugan.co.il.evil.example', A1], cc: Array.from({ length: 500 }, (_, i) => 'w' + i + AT + 'tapugan.co.il') });
+    const odd = await app({ op: 'mail_state' }, ADMIN2);
+    check('odd values in the list of the database: only plain factory addresses come back (no markup, no control characters), at most 6 and 4', odd.st === 200 && odd.j.to.join() === A1 && odd.j.cc.length === 4 && !/[<>\r\n]/.test(JSON.stringify(odd.j)), odd.j);
+    db.state.works_mail_to = JSON.stringify({ to: [A1], cc: [] });
+  }
   NOW = Date.parse('2026-11-07T08:00:00Z');
   x = await app({ op: 'mail_send', friday: FRI }, ADMIN2);
   check('a click with last week\'s Friday after it passed: 409, nothing sent', x.st === 409 && x.j.error === 'another week' && !db.mails.length, [x.st, x.j]);
