@@ -30,7 +30,7 @@ check('the app\'s upload does not ask to replace (no x-upsert header)', up && !/
 check('the app never deletes a photo from the browser', !/method:\s*'DELETE'[^;]{0,200}storage\/v1\/object/.test(html) && !/storage\/v1\/object\/[^;]{0,200}method:\s*'DELETE'/.test(html));
 check('the app never inserts a reset request itself (only reads / updates them)', !/password_reset_requests['"]?[^;]{0,120}method:\s*'POST'/.test(html));
 const sr = src('functions/api/self-recovery.js');
-check('/api/self-recovery inserts with the service role key', /apikey: serviceKey/.test(sr) && /rest\/v1\/password_reset_requests`, \{/.test(sr));
+check('/api/self-recovery inserts with the service role key', /rest\/v1\/password_reset_requests`, \{[^;]{0,160}\.\.\.sbHdr\(serviceKey\)/.test(sr) && /const serviceKey = sbKey\(env\);/.test(sr));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
