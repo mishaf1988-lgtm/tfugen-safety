@@ -1049,3 +1049,9 @@
 הכלל: אחרי `putFile` ב-`rename`, כל קריאה או המרה של הקובץ משתמשת ב-`name` שחזר. מזוייף בבדיקות של OneDrive שומר קבצים ומשנה שם כמו האמיתי, אחרת התקלה לא נראית.
 נאכף: `ctr-link-test.mjs` סעיף 11 ("a second send the same day"), נכשל על הקוד הישן ובשבירה של כל אחד משלושת המקומות.
 חזר: 0
+
+**401. `git checkout -B` באמצע מיזוג מחק את ההורה השני, וה-commit יצא בלי המיזוג (25/12/2026, PR זה).**
+מה קרה: סוכן ב-worktree. `push-gate` בודק את הענף של התיקייה הראשית (`main`) ולא של ה-worktree, ולכן חסם `git commit`; הדרך שהוא מתיר היא `git checkout -B <הענף>` באותה פקודה. באמצע `git merge origin/main` הפקודה הזו מחקה את `MERGE_HEAD`, וה-commit נשמר עם הורה אחד: התוכן נכון, אבל ה-PR היה מציג את כל השינויים של main כשלו.
+הכלל: ב-worktree, commit של מיזוג: אחרי ה-commit `git merge-base origin/main HEAD` חייב להחזיר את `origin/main`, ו-`git diff --stat origin/main...HEAD` רק את הקבצים שלי. לא יצא = לבנות את ה-commit מחדש עם שני ההורים (`git commit-tree 'HEAD^{tree}' -p <שלי> -p origin/main`, ואז `git reset --soft`). גם `git add` שבאותה פקודה עם commit שנחסם לא רץ: לבדוק `git status` לפני ה-commit הבא.
+נאכף: טקסט (אין דרך בקוד: ה-hook רואה רק את הפקודה, לא את מצב המיזוג של ה-worktree).
+חזר: 0.
