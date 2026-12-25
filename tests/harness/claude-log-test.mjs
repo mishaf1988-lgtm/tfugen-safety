@@ -138,6 +138,12 @@ const NOW = '2026-11-01T23:10:00.000Z';
     check('leg_eval: the evidence is written as its path in the drive, never as a link', r && /evidence: תיקייה\/report 2026\.pdf$/.test(r[3]) && !/https?:|sharepoint/.test(r[3]), r && r[3]);
     const first = done('leg_eval', { id: 'leg-7', c: 'לא רלוונטי' }, { ...out, c: 'לא רלוונטי', was: { c: 'טרם הוערך', c_date: null, c_by: null, evidence: false } });
     check('leg_eval: a first evaluation says it replaced "not yet evaluated", with no date and no evidence', first && /c: לא רלוונטי; was: טרם הוערך$/.test(first[3]), first && first[3]);
+      const rep = done('leg_eval', { id: 'leg-7', c: 'מציית', file_url: EVU }, { ...out, was: { ...out.was, evidence_was: 'תיקייה/report 2025.pdf' } });
+      check('leg_eval (review 2): the evidence that was replaced is in the line, so it is not lost', rep && /was: אינו מציית 2025-11-01 old-user \+evidence; was evidence: תיקייה\/report 2025\.pdf; evidence: תיקייה\/report 2026\.pdf$/.test(rep[3]), rep && rep[3]);
+      const kept = done('leg_eval', { id: 'leg-7', c: 'מציית' }, { ...out, evidence_kept: true });
+      check('leg_eval (review 1): evidence that was kept and not looked at again is said in the line', kept && /evidence kept, not checked again/.test(kept[3]) && !/was evidence/.test(kept[3]), kept && kept[3]);
+      const rr = done('leg_eval', { id: 'leg-7', c: 'מציית' }, { ...out, reread: true });
+      check('leg_eval (improvement 3): a write confirmed by reading the law again says so', rr && /confirmed by a second read/.test(rr[3]), rr && rr[3]);
     check('leg_eval: nothing changed (the same determination today) = no line', done('leg_eval', { id: 'leg-7', c: 'מציית' }, { ok: true, changed: false, id: 'leg-7', table: 'leg' }) === null);
     check('leg_eval: has a "fix by hand" line of the database kind', LOG_FIX_OP.leg_eval === 'db' && !!LOG_FIX[LOG_FIX_OP.leg_eval]);
     }

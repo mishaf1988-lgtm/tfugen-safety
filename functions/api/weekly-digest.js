@@ -149,7 +149,10 @@ export const REC_SRC = [
 // when mgmt_reviews is empty). Pure: only a table that was read and came back empty.
 export const neverOf = (sets) => REC_SRC.filter(([, t, , , red]) => red && Array.isArray((sets || {})[t]) && !sets[t].length).map(([label]) => label);
 // Pure. sets = {table: rows}; the lists expiringOf takes.
-export const recurringOf = (sets) => REC_SRC.map(([label, t, , f]) => [label, ['name'], ['owner'], f((sets || {})[t])]);
+// Security review 25/12/2026: a register with many risks past their review would fill the table (EXP_SHOW rows) and push
+// expired equipment out of the mail. More than REC_MERGE[table] rows of one duty that are due = ONE row: how many, the oldest.
+export const REC_MERGE = { rsk: [5, ' \u05e1\u05d9\u05db\u05d5\u05e0\u05d9\u05dd \u05dc\u05e1\u05e7\u05d9\u05e8\u05d4', '\u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8, '] };
+export const recurringOf = (sets) => REC_SRC.map(([label, t, , f]) => [label, ['name'], ['owner'], f((sets || {})[t]), undefined, undefined, REC_MERGE[t]]);
 const S_DONE = '\u05e1\u05d2\u05d5\u05e8';
 const SEV_RANK = { '\u05d2\u05d1\u05d5\u05d4\u05d4': 3, '\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea': 2, '\u05e0\u05de\u05d5\u05db\u05d4': 1 };
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -377,7 +380,7 @@ function table(items, opt) {
 export function expiringOf(lists, today) {
   const pick = (r, cols) => cols.map((k) => r[k]).find((v) => v != null && String(v).trim() !== '') || '';
   const out = [];
-  (lists || []).forEach(([label, nc, oc, rows, t, src]) => (rows || []).forEach((r) => {
+  (lists || []).forEach(([label, nc, oc, rows, t, src, merge]) => { const at = out.length; (rows || []).forEach((r) => {
     // 01/11/2026 (Michael: a disqualified item read "expired" and asked a quote for its inspection), as
     // _expOff/_eqiFail in index.html: "\u05dc\u05d0 \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9" is not listed; a failed inspection is "not fit, to replace".
     if (EXP_OFF.test(String((r && r.s) || ''))) return;
@@ -392,7 +395,9 @@ export function expiringOf(lists, today) {
     if (t) { x.t = t; x.row = r; }
     if (src && r.id != null) { x.src = src; x.id = String(r.id); }
     out.push(x);
-  }));
+  });
+    if (merge && out.length - at > merge[0]) { const part = out.splice(at).sort((a, b) => a.days - b.days); out.push({ label, name: part.length + merge[1], owner: merge[2] + part[0].owner, e: part[0].e, days: part[0].days }); }
+  });
   return out.sort((a, b) => a.days - b.days);
 }
 // Quote request (08/10/2026, Michael: "\u05d1\u05e6\u05e2: \u05db\u05de\u05d5 \u05d1\u05ea\u05d5\u05db\u05e0\u05d9\u05ea", "\u05d1\u05e6\u05e2: \u05e7\u05d9\u05e9\u05d5\u05e8 + \u05de\u05e2\u05e7\u05d1 \u05d3\u05e8\u05db\u05d9"): next to an

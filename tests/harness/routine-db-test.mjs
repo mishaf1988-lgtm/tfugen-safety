@@ -4008,6 +4008,75 @@ const callIn = async (body) => {
       globalThis.fetch = async (u, o) => (/server_state/.test(String(u)) && (o.method || 'GET') !== 'GET' && (String(u).indexOf(REG_ADD_KEY) >= 0 || String(o.body || '').indexOf(REG_ADD_KEY) >= 0) ? new Response('{}', { status: 500 }) : real(u, o));
       try { x = await call(A); } finally { globalThis.fetch = real; }
       check('the day count could not be saved: nothing written, and the answer says the "בצע" was used', !x.json.ok && /day count was not saved/.test(x.json.error) && snap() === s0, x.json);
+      // security review 25/12/2026 (confirmed 1): evidence already on the row counts only when it stood behind a positive determination
+      {
+        const OLD = 'https://app.example/storage/leg-old.pdf';
+        const withRow = (r) => { fresh(); rows.leg.push({ id: 'leg-3', s: 'חוק לדוגמה', summary: 'x', ...r }); };
+        for (const [name, r] of [['of a law found not compliant', { c: NO, c_date: '2025-11-01', c_by: 'u', c_evidence_url: OLD }], ['of a law not yet evaluated', { c: NONE, c_date: null, c_by: null, c_evidence_url: OLD }], ['of a law found not relevant', { c: NA, c_date: '2025-11-01', c_by: 'u', c_evidence_url: OLD }], ['that is one space', { c: YES, c_date: '2025-11-01', c_by: 'u', c_evidence_url: ' ' }]]) {
+          withRow(r); const before = snap();
+          const y = await call({ ...A, id: 'leg-3', file_url: undefined });
+          check('review 1: old evidence ' + name + ' does not serve "compliant": refused, nothing written, the "בצע" is not used', !y.json.ok && /evidence required/.test(y.json.error) && snap() === before && !state.small_ok_used, y.json);
+        }
+        withRow({ c: PART, c_date: '2025-11-01', c_by: 'u', c_evidence_url: OLD });
+        let y = await call({ ...A, id: 'leg-3', file_url: undefined });
+        check('review 1: old evidence of a law found partly compliant serves "compliant", and the answer says it was kept and not looked at again', y.json.ok && y.json.changed && y.json.evidence_kept === true && rows.leg[2].c_evidence_url === OLD && graphCalls === 0, y.json);
+        withRow({ c: PART, c_date: '2025-11-01', c_by: 'u', c_evidence_url: OLD });
+        y = await call({ ...A, id: 'leg-3' });
+        check('review 1: with a new file nothing is "kept"', y.json.ok && y.json.evidence_kept === undefined && rows.leg[2].c_evidence_url === EV, y.json);
+        // confirmed 2: the link that was replaced is not lost
+        check('review 2: the answer carries the evidence that was replaced, a link outside the drive in full', y.json.was.evidence === true && y.json.was.evidence_was === OLD, y.json.was);
+        withRow({ c: YES, c_date: '2025-11-01', c_by: 'u', c_evidence_url: EV });
+        y = await call({ ...A, id: 'leg-3', file_url: EV2 });
+        check('review 2: ...and one in the drive as its path, not as a link', y.json.ok && y.json.was.evidence_was === decodeURIComponent(EV.split('/Documents/')[1]) && !/https?:/.test(y.json.was.evidence_was), y.json.was);
+        fresh();
+        y = await call({ ...A });
+        check('review 2: no evidence before = none in the answer', y.json.ok && y.json.was.evidence === false && y.json.was.evidence_was === undefined, y.json.was);
+      }
+      // improvement 4: only "not found" is "no such file"; a drive that did not answer is "not checked", and the approval stays
+      for (const [name, g2] of [['the drive does not answer (the call throws)', async () => { throw new Error('timeout'); }], ['the drive answers 503', async () => new Response('{}', { status: 503 })], ['the drive answers 401', async () => new Response('{}', { status: 401 })]]) {
+        fresh(); const kg = graph; graph = g2;
+        try { x = await call(A); } finally { graph = kg; }
+        check('improvement 4: ' + name + ': "not checked, try again", never "no such file", nothing written, the "בצע" is not used', !x.json.ok && /not checked/.test(x.json.error) && !/no such file/.test(x.json.error) && snap() === s0 && !state.small_ok_used, x.json);
+      }
+      // improvement 3: the write went out and the connection dropped
+      {
+        const realF = globalThis.fetch;
+        const isW = (u, o) => /\/rest\/v1\/leg\?/.test(String(u)) && (o || {}).method === 'PATCH';
+        fresh();
+        globalThis.fetch = async (u, o) => { if (isW(u, o)) { await realF(u, o); throw new Error('The operation was aborted due to timeout'); } return realF(u, o); };
+        try { x = await call(A); } finally { globalThis.fetch = realF; }
+        check('improvement 3: the write landed and the answer was lost: the law is read again, the answer is ok with what was there before (so the Claude Log gets its line)', x.json.ok && x.json.changed === true && x.json.reread === true && x.json.was && x.json.was.c === NONE && rows.leg[0].c === YES && rows.leg[0].c_date === TODAY, x.json);
+        fresh();
+        globalThis.fetch = async (u, o) => { if (isW(u, o)) throw new Error('The operation was aborted due to timeout'); return realF(u, o); };
+        try { x = await call(A); } finally { globalThis.fetch = realF; }
+        check('improvement 3: the write never landed: read again, "not written", no ok', !x.json.ok && x.json.changed === undefined && /not written/.test(x.json.error) && /approval was used/.test(x.json.error) && snap() === s0, x.json);
+        fresh();
+        let dead = false;
+        globalThis.fetch = async (u, o) => { if (isW(u, o)) { await realF(u, o); dead = true; throw new Error('timeout'); } if (dead && /\/rest\/v1\/leg\?select=/.test(String(u))) return new Response('{}', { status: 500 }); return realF(u, o); };
+        try { x = await call(A); } finally { globalThis.fetch = realF; }
+        check('improvement 3: the write was lost and the law cannot be read again: "not known", told to read the law before anything else', !x.json.ok && /not known/.test(x.json.error), x.json);
+        fresh(); dead = false;
+        globalThis.fetch = async (u, o) => { if (isW(u, o)) { await realF(u, o); dead = true; throw new Error('timeout'); } if (dead && /\/rest\/v1\/leg\?select=/.test(String(u))) return new Response('[]', { status: 200 }); return realF(u, o); };
+        try { x = await call(A); } finally { globalThis.fetch = realF; }
+        check('improvement 3: ...and a second read that finds no such law is "not known" too, not a crash', x.status === 200 && !x.json.ok && /not known/.test(x.json.error), x.json);
+      }
+      // improvements 1 and 2: the day limit under a race, and a count that cannot be read
+      {
+        const realF = globalThis.fetch;
+        fresh();
+        rows.leg = [1, 2, 3, 4].map((i) => ({ id: 'l' + i, s: 'x', c: NONE, c_date: null, c_by: null, c_evidence_url: null }));
+        ownerIn = [1, 2, 3, 4].map((i) => ({ ts: new Date(Date.now() + (++seq) * 1000).toISOString(), text: 'בצע ' + i, title: null, voice: null, forwarded: null, media_id: null }));
+        state[REG_ADD_KEY] = TODAY + ':' + (REG_ADD_MAX - 1);
+        let k = 0; // every call waits between its look at the count and its take, so all four saw one place left
+        globalThis.fetch = async (u, o) => { if (/key=eq\.small_ok_used/.test(String(u)) && (!(o || {}).method || o.method === 'GET') && !/key=in/.test(String(u)) && /select=value,updated_at|updated_at/.test(String(u))) await new Promise((r) => setTimeout(r, 60 * (++k))); return realF(u, o); };
+        let rs;
+        try { rs = await Promise.all([1, 2, 3, 4].map((i) => call({ ...A, approved: 'בצע ' + i, id: 'l' + i, c: NA, file_url: undefined }))); } finally { globalThis.fetch = realF; }
+        check('improvement 1: one place left in the day and four different approvals at once: one law written, the count stops at the limit, the others are told the limit', k >= 4 && rs.filter((y) => y.json.ok && y.json.changed).length === 1 && rows.leg.filter((r) => r.c === NA).length === 1 && state[REG_ADD_KEY] === TODAY + ':' + REG_ADD_MAX && rs.filter((y) => /max \d+/.test(y.json.error || '')).length === 3, [k, state[REG_ADD_KEY], rs.map((y) => (y.json.error || 'ok').slice(0, 50))]);
+        fresh();
+        globalThis.fetch = async (u, o) => (String(u).indexOf('server_state') >= 0 && String(u).indexOf(REG_ADD_KEY) >= 0 ? new Response('{}', { status: 500 }) : realF(u, o));
+        try { x = await call(A); } finally { globalThis.fetch = realF; }
+        check('improvement 2: the day count cannot be read: refused ("state read failed"), nothing written, the "בצע" is not used', !x.json.ok && /state read failed/.test(x.json.error) && snap() === s0 && !state.small_ok_used, x.json);
+      }
       // the handler in the source
       const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
       const a0 = src.indexOf("if (body.op === 'leg_eval') {"), a1 = src.indexOf("\n    if (body.op === '", a0 + 10), seg = src.slice(a0, a1);

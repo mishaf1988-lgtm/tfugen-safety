@@ -1979,6 +1979,12 @@ export function legEvalCheck(b) {
   }
   return { id: b.id, c: b.c, file, why: base.why };
 }
+// A link to evidence as the Claude Log keeps it: the path in the drive when it is under Documents/, the link itself otherwise.
+export function legEvPath(link) {
+  const s = String(link || ''), i = s.indexOf('/Documents/');
+  if (i < 0 || !s.startsWith(SITE.odFileUrl)) return s;
+  try { return decodeURIComponent(s.slice(i + '/Documents/'.length)); } catch (e) { return s; }
+}
 // The day limit of the register writes (drl_add, wst_add, env_add, leg_eval). Look: no write, so a full day is refused before
 // the approval is used. Take: after the approval was used, with the limit checked again inside the compare and set. Each
 // returns an error text or ''.
@@ -7044,14 +7050,19 @@ async function routineDbHandle(context) {
       if (!Array.isArray(cur)) return jsonResp({ ok: false, error: 'read ' + (g ? g.status : 'failed') }, 200, {});
       if (cur.length !== 1) return jsonResp({ ok: false, error: 'no such law in the register (select on leg for the id)' }, 200, {});
       const l0 = cur[0];
-      if (LEG_C_NEED.indexOf(c.c) >= 0 && !c.file && !l0.c_evidence_url) return jsonResp({ ok: false, error: 'file_url: evidence required for "' + c.c + '": a file under ' + docsFilePrefix() + ' that shows it (ask Michael which file); the approval was not used' }, 200, {});
+      // security review 25/12/2026: evidence already on the row counts only when it stood behind a positive determination
+      // (the link of a law found not compliant proves nothing for "compliant"), and a blank is not a link
+      const oldEv = typeof l0.c_evidence_url === 'string' ? l0.c_evidence_url.trim() : '';
+      if (LEG_C_NEED.indexOf(c.c) >= 0 && !c.file && !(oldEv && LEG_C_NEED.indexOf(l0.c) >= 0)) return jsonResp({ ok: false, error: 'file_url: evidence required for "' + c.c + '": a file under ' + docsFilePrefix() + ' that shows it (ask Michael which file); the approval was not used' }, 200, {});
       if (l0.c === c.c && l0.c_date === today && (!c.file || c.file === l0.c_evidence_url)) return jsonResp({ ok: true, changed: false, id: c.id, table: 'leg' }, 200, {});
       if (c.file) { // the evidence is really there, and it is a file (a link alone proves nothing)
-        const at = await accessToken(env);
+        // only "not found" is "no such file": a drive that did not answer is "not checked", and the approval stays (security review 25/12/2026)
         const rel = decodeURIComponent(c.file.slice((SITE.odFileUrl + 'Documents/').length));
-        const fr = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + rel.split('/').filter(Boolean).map(encodeURIComponent).join('/') + '?select=id,file', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) }).catch(() => null);
-        const fj = fr && fr.ok ? await fr.json().catch(() => ({})) : {};
-        if (!fr || !fr.ok || !fj.file) return jsonResp({ ok: false, error: 'file_url: no such file (' + (fr ? fr.status : 'failed') + '); a folder is not evidence' }, 200, {});
+        const fr = await (async () => { const at = await accessToken(env); return fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + rel.split('/').filter(Boolean).map(encodeURIComponent).join('/') + '?select=id,file', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) }); })().catch(() => null);
+        if (fr && fr.status === 404) return jsonResp({ ok: false, error: 'file_url: no such file (404); the approval was not used' }, 200, {});
+        const fj = fr && fr.ok ? await fr.json().catch(() => null) : null;
+        if (!fj) return jsonResp({ ok: false, error: 'file_url: not checked, the drive did not answer (' + (fr ? fr.status : 'failed') + '): try again; the approval was not used' }, 200, {});
+        if (!fj.file) return jsonResp({ ok: false, error: 'file_url: no such file: a folder is not evidence; the approval was not used' }, 200, {});
       }
       const full = await regCapLook(url, h, today);
       if (full) return jsonResp({ ok: false, error: full }, 200, {});
@@ -7060,12 +7071,27 @@ async function routineDbHandle(context) {
       if (over) return jsonResp({ ok: false, error: over }, 200, {});
       const patch = { c: c.c, c_date: today, c_by: LEG_BY };
       if (c.file) patch.c_evidence_url = c.file;
-      const w = await fetch(url + '/rest/v1/leg?id=eq.' + encodeURIComponent(c.id) + asRead(l0, ['c', 'c_date', 'c_by', 'c_evidence_url']), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(patch), signal: tmo(SB_MS) });
+      // what was there before (the row has no notes column): the answer carries it and the Claude Log keeps it. The evidence that
+      // is replaced goes as its path in the drive, or in full when it is a link outside it (security review 25/12/2026).
+      const was = { c: l0.c === undefined ? null : l0.c, c_date: l0.c_date || null, c_by: l0.c_by || null, evidence: !!oldEv };
+      if (oldEv && c.file && c.file !== oldEv) was.evidence_was = short(legEvPath(oldEv), 600);
+      const done = { ok: true, changed: true, id: c.id, table: 'leg', law: short(l0.s, 120), c: c.c, c_date: today, was };
+      if (oldEv && !c.file) done.evidence_kept = true; // kept as it was, not looked at again: the assistant says so to Michael
+      // The write may land and its answer be lost (a timeout): the law is read again, so a row that did change still gets its
+      // line in the Claude Log with what it replaced (security review 25/12/2026).
+      const w = await fetch(url + '/rest/v1/leg?id=eq.' + encodeURIComponent(c.id) + asRead(l0, ['c', 'c_date', 'c_by', 'c_evidence_url']), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(patch), signal: tmo(SB_MS) }).catch(() => null);
+      if (!w) {
+        const g2 = await fetch(url + '/rest/v1/leg?select=id,s,c,c_date,c_by,c_evidence_url&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+        const now = g2 && g2.ok ? await g2.json().catch(() => null) : null;
+        if (!Array.isArray(now) || now.length !== 1) return jsonResp({ ok: false, error: 'write failed and the law could not be read again: not known whether it was written. Read the law (select on leg) before anything else; the approval was used' }, 200, {});
+        const n0 = now[0];
+        if (n0.c === patch.c && n0.c_date === patch.c_date && n0.c_by === patch.c_by && (!c.file || n0.c_evidence_url === c.file)) return jsonResp({ ...done, reread: true }, 200, {});
+        return jsonResp({ ok: false, error: 'write failed: not written (the law is as it was); the approval was used, ask Michael for a new one' }, 200, {});
+      }
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again; the approval was used' }, 200, {});
-      const was = { c: l0.c === undefined ? null : l0.c, c_date: l0.c_date || null, c_by: l0.c_by || null, evidence: !!l0.c_evidence_url };
-      return jsonResp({ ok: true, changed: true, id: c.id, table: 'leg', law: short(l0.s, 120), c: c.c, c_date: today, was }, 200, {});
+      return jsonResp(done, 200, {});
     }
     if (body.op === 'inc_add') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'w', 'day', 'time', 'l', 'dept', 'd', 'r', 'p', 'rc', 'src', 'dy', 'reported', 'file_url'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

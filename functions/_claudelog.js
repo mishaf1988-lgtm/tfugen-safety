@@ -149,6 +149,9 @@ export function answerRow(row, body, out) {
     if (out.c) d.push('c: ' + short(out.c, 20));
     const was = out.was && typeof out.was === 'object' ? out.was : null;
     if (was) d.push('was: ' + short(was.c == null ? '-' : was.c, 20) + (was.c_date ? ' ' + short(was.c_date, 10) : '') + (was.c_by ? ' ' + short(was.c_by, 40) : '') + (was.evidence ? ' +evidence' : ''));
+    if (was && typeof was.evidence_was === 'string' && was.evidence_was) d.push('was evidence: ' + short(was.evidence_was, 160)); // the one that was replaced (security review 25/12/2026)
+    if (out.evidence_kept === true) d.push('evidence kept, not checked again');
+    if (out.reread === true) d.push('confirmed by a second read');
     if (typeof body.file_url === 'string' && body.file_url.indexOf('/Documents/') >= 0) { let rel = ''; try { rel = decodeURIComponent(body.file_url.split('/Documents/').slice(1).join('/Documents/')); } catch (e) { rel = ''; } if (rel) d.push('evidence: ' + short(rel, 160)); } // the path in the drive, never the link
   }
   if (out.friday) d.push('friday: ' + short(out.friday, 12));
