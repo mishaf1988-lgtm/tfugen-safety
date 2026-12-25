@@ -953,7 +953,10 @@ export async function onRequest(context) {
       const keys = [];
       Object.keys(FILES).forEach((k) => ['at', 'err', 'err_at', 'url', 'dropped', 'rows'].forEach((x) => keys.push('hazard_' + k + '_' + x)));
       keys.push(WATCH_KEY);
-      const s = await stateGet(env, keys).catch(() => ({}));
+      // 25/12/2026 (run): a failed read used to answer 200 with every field empty, so the home screen took it as "no sync
+      // problem, no error, nothing waiting" and cleared what it showed. Strict now: no answer = 503 with no `configured`,
+      // and the page keeps what it had (it takes an answer only when `configured` is a boolean).
+      let s; try { s = await stateGet(env, keys, true); } catch (e) { return jsonResp({ ok: false, error: 'state read failed, try again' }, 503, cors); }
       const v = (k) => (s[k] && s[k].value) || null;
       let row = null; try { row = odConfigured(env) ? await tokenRow(env) : null; } catch (e) {}
       const files = {};
