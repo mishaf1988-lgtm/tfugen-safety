@@ -737,7 +737,7 @@ const callIn = async (body) => {
     // 11/12/2026: task_edit, the owner, the day or the text of one task that is not closed (Michael: "בצע: הקטנים קודם")
     // 14/12/2026: incPDoneWrite (before the ops, so its owner is ''), inc.p of one accident, only the action of a closed
     // investigation hazard marked done, guarded by p as read (inc_action_done and wa-hook fastTourClose)
-    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p), and tour_sev_set (15/12/2026: severity and notes of one OPEN tour finding, after Michael asked), and tour_text_set (21/12/2026: the wording of one OPEN tour finding, after his בצע)', dels.length === 1 && patches.length === 21 && own === 'ctr_refile,ctr_refile,ctr_refile,ctr_refile,ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
+    check('no other DELETE; one PATCH each in expiry_set, hazard_choice, od_archive/od_expire, od_move, od_pull, od_swap (31/10/2026, the old file moves to a versions folder) and od_trash (24/10/2026, moves, not deletes) and talk_field, and gemini_ask (23/11/2026: it patches only its own log row by id, notifications_log, to fill in the result after the call), and talk_publish (29/11/2026: one draft to published, guarded by s and trainer_signed_at; talk-publish-test.mjs), and task_done (01/12/2026: one open task to done, guarded by its status), and inc_reported (01/12/2026: reported false -> true on one accident, the receipt in its own folder), and task_edit (11/12/2026: owner, day or text of one open task, guarded by its status, only after Michael\'s "בצע"), and incPDoneWrite (14/12/2026: the action of a closed investigation hazard marked done in inc.p), and tour_sev_set (15/12/2026: severity and notes of one OPEN tour finding, after Michael asked), and tour_text_set (21/12/2026: the wording of one OPEN tour finding, after his בצע), and leg_eval (25/12/2026: the compliance evaluation of one law, guarded by the four fields as read, after his בצע)', dels.length === 1 && patches.length === 22 && own === 'ctr_refile,ctr_refile,ctr_refile,ctr_refile,ctr_revoke,expiry_set,gemini_ask,hazard_choice,inc_reported,invoice_set,leg_eval,od_expire,od_move,od_pull,od_swap,od_trash,talk_field,talk_publish,task_done,task_edit,,' && /body\.op === 'od_archive' \|\| body\.op === 'od_expire'/.test(src), own);
   }
 
   console.log('\n4b. agent_report: append-only run log');
@@ -3890,6 +3890,206 @@ const callIn = async (body) => {
         check('the weekly mail reads only columns the ops write (id, ty, d)', src2 === 'drl:id,ty,d env:id,ty,d', src2);
       }
     } finally { rows = {}; ownerIn = null; delete state.small_ok_used; delete state[REG_ADD_KEY]; }
+  }
+
+  console.log('\n4f3d4. leg_eval: a compliance evaluation of one law from WhatsApp (25/12/2026, gap 9; Michael: "בצע: שניהם עכשיו")');
+  {
+    const M = await import('./_build/routine-db.mjs');
+    const { REG_ADD_MAX, REG_ADD_KEY, LEG_C, LEG_C_NEED, legEvalCheck } = M;
+    const TODAY = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+    let seq = 12000;
+    const OK = (extra) => [{ ts: new Date(Date.now() + (++seq) * 1000).toISOString(), text: 'בצע', title: null, voice: null, forwarded: null, media_id: null, ...(extra || {}) }];
+    const go = (b, extra) => { ownerIn = OK(extra); return call(b); };
+    const EV = docsFilePrefix() + '03_legal/height/report 2026.pdf', EV2 = docsFilePrefix() + '03_legal/height/report 2027.pdf', DIR = docsFilePrefix() + '03_legal/height';
+    const NONE = 'טרם הוערך', YES = 'מציית', PART = 'חלקית', NO = 'אינו מציית', NA = 'לא רלוונטי';
+    const A = { op: 'leg_eval', agent: 'routine-wa-assistant', approved: 'בצע', why: 'Michael: the height regulations, compliant', id: 'leg-1', c: YES, file_url: EV };
+    const keepGraph = graph;
+    let graphCalls = 0;
+    const base = () => [
+      { id: 'leg-1', s: 'תקנות עבודה בגובה', a: 'בטיחות בעבודה', c: NONE, c_date: null, c_by: null, c_evidence_url: null, summary: 'keep me', last_review: '2026-10-07', src_url: 'https://www.nevo.co.il/x' },
+      { id: 'leg-2', s: 'חוק החשמל', c: YES, c_date: '2025-11-01', c_by: 'old-user', c_evidence_url: 'https://app.example/storage/leg-old.pdf', summary: 'other' },
+    ];
+    const fresh = () => { rows = { leg: base() }; ownerIn = OK(); delete state.small_ok_used; delete state[REG_ADD_KEY]; calls = []; graphCalls = 0; };
+    const legW = () => calls.filter((c) => /\/rest\/v1\/leg\?/.test(c.url) && c.method === 'PATCH');
+    const snap = () => JSON.stringify(rows.leg);
+    try {
+      graph = async (u) => { graphCalls++; const d = decodeURIComponent(String(u)); return /report 202[67]\.pdf\?select=id,file$/.test(d) ? new Response(JSON.stringify({ id: 'F1', file: {} }), { status: 200 }) : /height\?select=id,file$/.test(d) ? new Response(JSON.stringify({ id: 'D1', folder: {} }), { status: 200 }) : new Response('{}', { status: 404 }); };
+      check('the four determinations of the app\'s form, word for word; "not yet evaluated" is not one of them; compliant and partly need evidence', LEG_C.join() === [YES, PART, NO, NA].join() && LEG_C.indexOf(NONE) < 0 && LEG_C_NEED.join() === [YES, PART].join() && /<option>&#1502;&#1510;&#1497;&#1497;&#1514;<\/option><option>&#1495;&#1500;&#1511;&#1497;&#1514;<\/option><option>&#1488;&#1497;&#1504;&#1493; &#1502;&#1510;&#1497;&#1497;&#1514;<\/option><option>&#1500;&#1488; &#1512;&#1500;&#1493;&#1493;&#1504;&#1496;&#1497;<\/option>/.test(fs.readFileSync(new URL('../../index.html', import.meta.url), 'utf8')), LEG_C);
+      // the write
+      fresh();
+      const s0 = snap();
+      let x = await call(A);
+      let r = rows.leg[0];
+      check('his "בצע": the determination, today, who and the evidence are written on that law only, nothing else on the row changes', x.json.ok && x.json.changed === true && x.json.id === 'leg-1' && x.json.table === 'leg' && r.c === YES && r.c_date === TODAY && r.c_by === SITE.owner + ' (דרך העוזר)' && r.c_evidence_url === EV
+        && JSON.stringify([{ ...r, c: NONE, c_date: null, c_by: null, c_evidence_url: null }, rows.leg[1]]) === s0, { x: x.json, r });
+      check('ONE write, by id, that holds only while the four fields are as read', legW().length === 1 && /\/leg\?id=eq\.leg-1&c=eq\.[^&]+&c_date=is\.null&c_by=is\.null&c_evidence_url=is\.null$/.test(legW()[0].url) && legW()[0].body === JSON.stringify({ c: YES, c_date: TODAY, c_by: SITE.owner + ' (דרך העוזר)', c_evidence_url: EV }), legW());
+      check('the answer carries what was there before (the Claude Log keeps it: the row has no notes column)', x.json.was && x.json.was.c === NONE && x.json.was.c_date === null && x.json.law === 'תקנות עבודה בגובה', x.json);
+      check('the day count went up by one (the same count as the registers)', state[REG_ADD_KEY] === TODAY + ':1', state[REG_ADD_KEY]);
+      check('the evidence was looked up on the drive, once, as a file', graphCalls === 1, graphCalls);
+      x = await call({ ...A, id: 'leg-2', c: NO, file_url: undefined });
+      check('the same "בצע" again on another law: refused, one "בצע" = one write', x.status === 400 && !x.json.ok && legW().length === 1 && rows.leg[1].c === YES, x.json);
+      x = await go(A);
+      check('the same determination, day and evidence again: ok, changed false, nothing written and the "בצע" is not used', x.json.ok && x.json.changed === false && legW().length === 1 && state[REG_ADD_KEY] === TODAY + ':1', x.json);
+      const again = await call({ ...A, id: 'leg-2', c: NO, file_url: undefined });
+      check('...so the same message still serves the next law', again.json.ok && rows.leg[1].c === NO, again.json);
+      // a year later: the same determination is stamped again (as the app's "still holds" button), the evidence in the row stays
+      fresh();
+      x = await call({ ...A, id: 'leg-2', file_url: undefined });
+      r = rows.leg[1];
+      check('the same determination on an older day = stamped today, and the evidence already on the row is kept', x.json.ok && x.json.changed && r.c === YES && r.c_date === TODAY && r.c_evidence_url === 'https://app.example/storage/leg-old.pdf' && x.json.was.c_date === '2025-11-01' && x.json.was.c_by === 'old-user' && !('c_evidence_url' in JSON.parse(legW()[0].body)), { x: x.json, r });
+      fresh();
+      x = await call({ ...A, id: 'leg-2', file_url: EV2 });
+      check('new evidence replaces the old link, and the answer says there was one', x.json.ok && rows.leg[1].c_evidence_url === EV2 && x.json.was.evidence === true, x.json);
+      // evidence
+      for (const c of [YES, PART]) {
+        fresh();
+        x = await call({ ...A, c, file_url: undefined });
+        check('"' + c + '" with no evidence on the row and none given: refused, nothing written, the "בצע" is not used', !x.json.ok && /evidence/.test(x.json.error) && snap() === s0 && !state.small_ok_used && !state[REG_ADD_KEY], x.json);
+      }
+      for (const c of [NO, NA]) {
+        fresh();
+        x = await call({ ...A, c, file_url: undefined });
+        check('"' + c + '" needs no evidence: written, no link', x.json.ok && rows.leg[0].c === c && rows.leg[0].c_evidence_url === null && graphCalls === 0, x.json);
+      }
+      fresh();
+      x = await call({ ...A, file_url: docsFilePrefix() + '03_legal/height/missing.pdf' });
+      check('evidence that is not on the drive: refused, nothing written, the "בצע" is not used', !x.json.ok && /file_url: no such file/.test(x.json.error) && snap() === s0 && !state.small_ok_used, x.json);
+      fresh();
+      x = await call({ ...A, file_url: DIR });
+      check('a folder is not evidence: refused', !x.json.ok && /file_url: no such file/.test(x.json.error) && snap() === s0, x.json);
+      // the pure check
+      const bad = [{ c: NONE }, { c: 'עומד' }, { c: '' }, { c: undefined }, { c: [YES] }, { id: undefined }, { id: 'a b' }, { id: 'x'.repeat(81) }, { id: ['leg-1'] }, { file_url: 'https://evil.example/x.pdf' }, { file_url: SITE.odFileUrl + 'Documents/other/x.pdf' }, { file_url: EV + '/../../x' }, { file_url: EV + String.fromCharCode(0x202e) }, { file_url: 'x'.repeat(601) },
+        { c_date: '2020-01-01' }, { c_by: 'someone' }, { c_evidence_url: EV }, { s: 'renamed' }, { summary: 'x' }, { last_review: TODAY }, { table: 'ncr' }, { why: 'x' }, { why: 'אב' + String.fromCharCode(0x202e) + 'גד הה' }, { approved: 'לא' }, { approved: 'x'.repeat(301) }, { agent: 'Bad Agent' }];
+      let nBad = 0;
+      for (const b of bad) { fresh(); const y = await call({ ...A, ...b }); if (y.status === 400 && !y.json.ok && snap() === s0 && !state.small_ok_used && !calls.some((c) => /\/rest\/v1\/leg/.test(c.url))) nBad++; else console.log('  ✗ DBG not refused: ' + JSON.stringify(b).slice(0, 80) + ' ' + JSON.stringify(y.json).slice(0, 120)); }
+      check('a value outside the form\'s list, "not yet evaluated", a bad id, a link outside the safety folder, a field that is not in the list (the date, who, another column): 400 before any read (' + nBad + '/' + bad.length + ')', nBad === bad.length);
+      check('the id: three ids of the register pass, a space, a slash and a quote do not', ['leg-1', 'leg-nevo-61', 'a1B2.c_3'].every((id) => legEvalCheck({ ...A, id }).id === id) && ['leg 1', 'leg/1', "leg'1"].every((id) => legEvalCheck({ ...A, id }).error === 'bad id'));
+      check('the evidence link: three paths under the safety folder pass (a file, a Hebrew name, a deep folder); another site, another folder of the drive and a path that climbs out do not', [EV, docsFilePrefix() + '03_legal/' + encodeURIComponent('אישור כיול') + '.pdf', docsFilePrefix() + 'a/b/c/d/e.docx'].every((f) => legEvalCheck({ ...A, file_url: f }).file === f) && ['https://evil.example/x.pdf', SITE.odFileUrl + 'Documents/other/x.pdf', EV + '/../../x'].every((f) => /^file_url/.test(legEvalCheck({ ...A, file_url: f }).error || '')));
+      check('legEvalCheck is pure: the fields only', legEvalCheck({ ...A }).id === 'leg-1' && legEvalCheck({ ...A }).c === YES && legEvalCheck({ ...A }).file === EV && legEvalCheck({ ...A, file_url: null }).file === '' && !!legEvalCheck({ ...A, c: NONE }).error);
+      // the gate
+      fresh(); ownerIn = [];
+      x = await call(A);
+      check('no "בצע" of Michael: 400, nothing read or written', x.status === 400 && !x.json.ok && snap() === s0 && !calls.some((c) => /\/rest\/v1\/leg/.test(c.url)) && graphCalls === 0, x.json);
+      for (const [name, extra] of [['a voice message', { voice: 'true' }], ['a forwarded message', { forwarded: 'true' }], ['a message with a file', { media_id: 'm1' }], ['"לא, בצע"', { text: 'לא, בצע' }]]) {
+        fresh(); ownerIn = OK(extra);
+        x = await call({ ...A, approved: extra.text || 'בצע' });
+        check(name + ' is not an approval: 400, nothing written', x.status === 400 && snap() === s0, x.json);
+      }
+      fresh();
+      x = await call({ ...A, id: 'leg-9' });
+      check('a law that is not in the register: refused, nothing written, the "בצע" is not used', !x.json.ok && /no such law/.test(x.json.error) && snap() === s0 && !state.small_ok_used, x.json);
+      // the read that fails is not "no such law"
+      fresh();
+      const real = globalThis.fetch;
+      globalThis.fetch = async (u, o) => (/\/rest\/v1\/leg\?select=/.test(String(u)) ? new Response('{"message":"x"}', { status: 500 }) : real(u, o));
+      try { x = await call(A); } finally { globalThis.fetch = real; }
+      check('the register could not be read: "read 500", never "no such law", nothing written, the "בצע" is not used', !x.json.ok && /^read 500/.test(x.json.error) && snap() === s0 && !state.small_ok_used, x.json);
+      fresh();
+      globalThis.fetch = async (u, o) => (/\/rest\/v1\/leg\?select=/.test(String(u)) ? new Response('{"message":"not a list"}', { status: 200 }) : real(u, o));
+      try { x = await call(A); } finally { globalThis.fetch = real; }
+      check('an answer that is not a list is a failed read too', !x.json.ok && /^read /.test(x.json.error) && snap() === s0 && !state.small_ok_used, x.json);
+      // changed meanwhile
+      fresh();
+      raceRow = (rr) => { rr.c = NO; rr.c_date = '2026-12-01'; };
+      x = await call(A);
+      check('the law was evaluated in the app between the read and the write: nothing is overwritten', !x.json.ok && /changed meanwhile/.test(x.json.error) && rows.leg[0].c === NO && rows.leg[0].c_date === '2026-12-01' && rows.leg[0].c_evidence_url === null, x.json);
+      raceRow = null;
+      // the day limit
+      fresh(); state[REG_ADD_KEY] = TODAY + ':' + REG_ADD_MAX;
+      x = await call(A);
+      const full = !x.json.ok && /max \d+/.test(x.json.error) && snap() === s0 && !state.small_ok_used;
+      state[REG_ADD_KEY] = TODAY + ':' + (REG_ADD_MAX - 1);
+      x = await call(A);
+      check('the day limit (with the registers): a full day is refused and does not use the "בצע", the last place passes', full && x.json.ok && state[REG_ADD_KEY] === TODAY + ':' + REG_ADD_MAX, [full, x.json]);
+      fresh();
+      const many = await Promise.all(Array.from({ length: 8 }, () => call(A)));
+      check('8 calls at once on one "בצע": one write, the day count is one', many.filter((y) => y.json.ok && y.json.changed).length === 1 && legW().length === 1 && state[REG_ADD_KEY] === TODAY + ':1', many.map((y) => y.json.error || 'ok'));
+      fresh();
+      globalThis.fetch = async (u, o) => (/server_state/.test(String(u)) && (o.method || 'GET') !== 'GET' && (String(u).indexOf(REG_ADD_KEY) >= 0 || String(o.body || '').indexOf(REG_ADD_KEY) >= 0) ? new Response('{}', { status: 500 }) : real(u, o));
+      try { x = await call(A); } finally { globalThis.fetch = real; }
+      check('the day count could not be saved: nothing written, and the answer says the "בצע" was used', !x.json.ok && /day count was not saved/.test(x.json.error) && snap() === s0, x.json);
+      // security review 25/12/2026 (confirmed 1): evidence already on the row counts only when it stood behind a positive determination
+      {
+        const OLD = 'https://app.example/storage/leg-old.pdf';
+        const withRow = (r) => { fresh(); rows.leg.push({ id: 'leg-3', s: 'חוק לדוגמה', summary: 'x', ...r }); };
+        for (const [name, r] of [['of a law found not compliant', { c: NO, c_date: '2025-11-01', c_by: 'u', c_evidence_url: OLD }], ['of a law not yet evaluated', { c: NONE, c_date: null, c_by: null, c_evidence_url: OLD }], ['of a law found not relevant', { c: NA, c_date: '2025-11-01', c_by: 'u', c_evidence_url: OLD }], ['that is one space', { c: YES, c_date: '2025-11-01', c_by: 'u', c_evidence_url: ' ' }]]) {
+          withRow(r); const before = snap();
+          const y = await call({ ...A, id: 'leg-3', file_url: undefined });
+          check('review 1: old evidence ' + name + ' does not serve "compliant": refused, nothing written, the "בצע" is not used', !y.json.ok && /evidence required/.test(y.json.error) && snap() === before && !state.small_ok_used, y.json);
+        }
+        withRow({ c: PART, c_date: '2025-11-01', c_by: 'u', c_evidence_url: OLD });
+        let y = await call({ ...A, id: 'leg-3', file_url: undefined });
+        check('review 1: old evidence of a law found partly compliant serves "compliant", and the answer says it was kept and not looked at again', y.json.ok && y.json.changed && y.json.evidence_kept === true && rows.leg[2].c_evidence_url === OLD && graphCalls === 0, y.json);
+        withRow({ c: PART, c_date: '2025-11-01', c_by: 'u', c_evidence_url: OLD });
+        y = await call({ ...A, id: 'leg-3' });
+        check('review 1: with a new file nothing is "kept"', y.json.ok && y.json.evidence_kept === undefined && rows.leg[2].c_evidence_url === EV, y.json);
+        // confirmed 2: the link that was replaced is not lost
+        check('review 2: the answer carries the evidence that was replaced, a link outside the drive in full', y.json.was.evidence === true && y.json.was.evidence_was === OLD, y.json.was);
+        withRow({ c: YES, c_date: '2025-11-01', c_by: 'u', c_evidence_url: EV });
+        y = await call({ ...A, id: 'leg-3', file_url: EV2 });
+        check('review 2: ...and one in the drive as its path, not as a link', y.json.ok && y.json.was.evidence_was === decodeURIComponent(EV.split('/Documents/')[1]) && !/https?:/.test(y.json.was.evidence_was), y.json.was);
+        fresh();
+        y = await call({ ...A });
+        check('review 2: no evidence before = none in the answer', y.json.ok && y.json.was.evidence === false && y.json.was.evidence_was === undefined, y.json.was);
+      }
+      // improvement 4: only "not found" is "no such file"; a drive that did not answer is "not checked", and the approval stays
+      for (const [name, g2] of [['the drive does not answer (the call throws)', async () => { throw new Error('timeout'); }], ['the drive answers 503', async () => new Response('{}', { status: 503 })], ['the drive answers 401', async () => new Response('{}', { status: 401 })]]) {
+        fresh(); const kg = graph; graph = g2;
+        try { x = await call(A); } finally { graph = kg; }
+        check('improvement 4: ' + name + ': "not checked, try again", never "no such file", nothing written, the "בצע" is not used', !x.json.ok && /not checked/.test(x.json.error) && !/no such file/.test(x.json.error) && snap() === s0 && !state.small_ok_used, x.json);
+      }
+      // improvement 3: the write went out and the connection dropped
+      {
+        const realF = globalThis.fetch;
+        const isW = (u, o) => /\/rest\/v1\/leg\?/.test(String(u)) && (o || {}).method === 'PATCH';
+        fresh();
+        globalThis.fetch = async (u, o) => { if (isW(u, o)) { await realF(u, o); throw new Error('The operation was aborted due to timeout'); } return realF(u, o); };
+        try { x = await call(A); } finally { globalThis.fetch = realF; }
+        check('improvement 3: the write landed and the answer was lost: the law is read again, the answer is ok with what was there before (so the Claude Log gets its line)', x.json.ok && x.json.changed === true && x.json.reread === true && x.json.was && x.json.was.c === NONE && rows.leg[0].c === YES && rows.leg[0].c_date === TODAY, x.json);
+        fresh();
+        globalThis.fetch = async (u, o) => { if (isW(u, o)) throw new Error('The operation was aborted due to timeout'); return realF(u, o); };
+        try { x = await call(A); } finally { globalThis.fetch = realF; }
+        check('improvement 3: the write never landed: read again, "not written", no ok', !x.json.ok && x.json.changed === undefined && /not written/.test(x.json.error) && /approval was used/.test(x.json.error) && snap() === s0, x.json);
+        fresh();
+        let dead = false;
+        globalThis.fetch = async (u, o) => { if (isW(u, o)) { await realF(u, o); dead = true; throw new Error('timeout'); } if (dead && /\/rest\/v1\/leg\?select=/.test(String(u))) return new Response('{}', { status: 500 }); return realF(u, o); };
+        try { x = await call(A); } finally { globalThis.fetch = realF; }
+        check('improvement 3: the write was lost and the law cannot be read again: "not known", told to read the law before anything else', !x.json.ok && /not known/.test(x.json.error), x.json);
+        fresh(); dead = false;
+        globalThis.fetch = async (u, o) => { if (isW(u, o)) { await realF(u, o); dead = true; throw new Error('timeout'); } if (dead && /\/rest\/v1\/leg\?select=/.test(String(u))) return new Response('[]', { status: 200 }); return realF(u, o); };
+        try { x = await call(A); } finally { globalThis.fetch = realF; }
+        check('improvement 3: ...and a second read that finds no such law is "not known" too, not a crash', x.status === 200 && !x.json.ok && /not known/.test(x.json.error), x.json);
+      }
+      // improvements 1 and 2: the day limit under a race, and a count that cannot be read
+      {
+        const realF = globalThis.fetch;
+        fresh();
+        rows.leg = [1, 2, 3, 4].map((i) => ({ id: 'l' + i, s: 'x', c: NONE, c_date: null, c_by: null, c_evidence_url: null }));
+        ownerIn = [1, 2, 3, 4].map((i) => ({ ts: new Date(Date.now() + (++seq) * 1000).toISOString(), text: 'בצע ' + i, title: null, voice: null, forwarded: null, media_id: null }));
+        state[REG_ADD_KEY] = TODAY + ':' + (REG_ADD_MAX - 1);
+        let k = 0; // every call waits between its look at the count and its take, so all four saw one place left
+        globalThis.fetch = async (u, o) => { if (/key=eq\.small_ok_used/.test(String(u)) && (!(o || {}).method || o.method === 'GET') && !/key=in/.test(String(u)) && /select=value,updated_at|updated_at/.test(String(u))) await new Promise((r) => setTimeout(r, 60 * (++k))); return realF(u, o); };
+        let rs;
+        try { rs = await Promise.all([1, 2, 3, 4].map((i) => call({ ...A, approved: 'בצע ' + i, id: 'l' + i, c: NA, file_url: undefined }))); } finally { globalThis.fetch = realF; }
+        check('improvement 1: one place left in the day and four different approvals at once: one law written, the count stops at the limit, the other three are refused (the limit, or an approval that lost the race for the marker)', k >= 4 && rs.filter((y) => y.json.ok && y.json.changed).length === 1 && rows.leg.filter((r) => r.c === NA).length === 1 && state[REG_ADD_KEY] === TODAY + ':' + REG_ADD_MAX && rs.filter((y) => !y.json.ok && /max \d+|no unused/.test(y.json.error || '')).length === 3 && rs.some((y) => /max \d+/.test(y.json.error || '')), [k, state[REG_ADD_KEY], rs.map((y) => (y.json.error || 'ok').slice(0, 50))]);
+        fresh();
+        globalThis.fetch = async (u, o) => (String(u).indexOf('server_state') >= 0 && String(u).indexOf(REG_ADD_KEY) >= 0 ? new Response('{}', { status: 500 }) : realF(u, o));
+        try { x = await call(A); } finally { globalThis.fetch = realF; }
+        check('improvement 2: the day count cannot be read: refused ("state read failed"), nothing written, the "בצע" is not used', !x.json.ok && /state read failed/.test(x.json.error) && snap() === s0 && !state.small_ok_used, x.json);
+      }
+      // the handler in the source
+      const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
+      const a0 = src.indexOf("if (body.op === 'leg_eval') {"), a1 = src.indexOf("\n    if (body.op === '", a0 + 10), seg = src.slice(a0, a1);
+      check('the handler: the owner check before any call, the use right before the one PATCH, on leg only, no POST, no DELETE, nothing sent', a0 > 0 && a1 > a0 && seg.search(/smallOwnerOk\(url, h, body\.approved\)/) >= 0 && seg.search(/smallOwnerOk\(url, h, body\.approved\)/) < seg.search(/\bfetch\(|accessToken\(/) && seg.search(/smallOwnerUse\(url, h, okTs\)/) > seg.search(/smallOwnerOk/) && seg.search(/method: 'PATCH'/) > seg.search(/smallOwnerUse/)
+        && (seg.match(/method: '/g) || []).length === 1 && !/DELETE|DROP|TRUNCATE|\/rest\/v1\/ncr|\/rpc\/|sendMail|sendToOwner|metaPost|putFile/.test(seg) && (seg.match(/\/rest\/v1\/[a-z_]+/g) || []).every((t) => t === '/rest/v1/leg'), seg.length);
+      // what the op writes is what the weekly mail and the app's expiry page compute the next evaluation from
+      const WD = await import('./_build/weekly-digest.mjs');
+      fresh();
+      await call(A);
+      const rec = WD.recurringOf({ leg: rows.leg });
+      const of = (label) => ((rec.find((y) => y[0] === label) || [])[3] || []).map((y) => y.name + '=' + y.e).join(';');
+      check('the weekly mail gets the next evaluation of that law, 12 months after today', of('הערכת ציות').split(';').indexOf('תקנות עבודה בגובה=' + WD.plusMonths(TODAY, 12)) >= 0, of('הערכת ציות'));
+    } finally { rows = {}; ownerIn = null; graph = keepGraph; raceRow = null; delete state.small_ok_used; delete state[REG_ADD_KEY]; }
   }
 
   console.log('\n4f3e. task_done: the assistant closes a task Michael said is done (01/12/2026, "סגור את שתיהן")');

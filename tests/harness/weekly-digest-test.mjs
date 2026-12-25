@@ -6,7 +6,8 @@
 // missing permission or a refusing Outlook is reported, not swallowed.
 import { planLateLine, planLate, pendingActionsLine } from './_build/weekly-digest.mjs';
 import { attachQuotes, quoteKey, contactOf, vendorOf, QUOTE_WAIT_DAYS, QUOTE_HREF_MAX } from './_build/weekly-digest.mjs';
-import { onRequest, digestOf, digestHtml, digestSubject, expiringOf, recurringOf, neverOf, plusMonths, STATE_KEY, T, EXP_SHOW, talkLine, latestTalk, uploadLine, logText, UPLOAD_STALE_DAYS, nevoLine, NEVO_STALE_DAYS, assistantLine, assistantQueue, agentsLine, AGENT_PERIODS, mailFilingLine, MF_STALE_DAYS, validityLine, VD_STALE_DAYS, statusBlock, eqiFailLine, markNoTask, NO_TASK_DAYS, heightOf, heightSplit, empKnown, heightHtml, heightSubject, trHeight } from './_build/weekly-digest.mjs';
+import fsR from 'node:fs';
+import { onRequest, digestOf, digestHtml, digestSubject, expiringOf, recurringOf, neverOf, plusMonths, REC_SRC, STATE_KEY, T, EXP_SHOW, talkLine, latestTalk, uploadLine, logText, UPLOAD_STALE_DAYS, nevoLine, NEVO_STALE_DAYS, assistantLine, assistantQueue, agentsLine, AGENT_PERIODS, mailFilingLine, MF_STALE_DAYS, validityLine, VD_STALE_DAYS, statusBlock, eqiFailLine, markNoTask, NO_TASK_DAYS, heightOf, heightSplit, empKnown, heightHtml, heightSubject, trHeight } from './_build/weekly-digest.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -168,6 +169,29 @@ const ROWS = [
   check('never done (live 02/10/2026: mgmt_reviews 0 rows): only the review, only when read and empty', neverOf({ mgmt_reviews: [], drl: [], leg: [] }).join() === 'סקירת הנהלה' && !neverOf({}).length && !neverOf({ mgmt_reviews: [{ id: 'm1', ts: plus(-10) }] }).length);
   const RE = expiringOf(recurringOf({ env: [{ id: 'v1', ty: 'דיגום שפכים חודשי', d: plus(-40) }, { id: 'v2', ty: 'דיגום שפכים שנתי', d: plus(-200) }, { id: 'v3', ty: 'בדיקת פליטות בארובות', d: (+TODAY.substring(0, 4) - 2) + '-06-01' }, { id: 'v4', ty: 'צריכת מים', d: plus(-900) }] }), TODAY);
   check('factory measurements (04/10/2026): monthly sewage 40 days ago is due, stacks two years ago overdue since 31/12 last year, yearly sewage 200 days ago not yet, other types never', RE.map((x) => x.name).sort().join() === ['בדיקת פליטות בארובות', 'דיגום שפכים חודשי'].sort().join() && RE.find((x) => x.name === 'בדיקת פליטות בארובות').e === (+TODAY.substring(0, 4) - 1) + '-12-31', RE);
+  // 25/12/2026 (gap 15 of the integration matrix): a risk in the register is due for review 12 months after its last review
+  // (as _rskReviewMeta in the app: 365 days), and one that was never reviewed 12 months after it was written down
+  const RK = expiringOf(recurringOf({ rsk: [
+    { id: 'r1', d: 'נפילה מגובה בעבודה על גג המחסן', a: 'מחסן', last_review: plus(-366), created_at: plus(-900) + 'T08:00:00Z' },
+    { id: 'r2', d: 'היפגעות ממלגזה', a: 'רחבה', last_review: plus(-100), created_at: plus(-900) + 'T08:00:00Z' },
+    { id: 'r3', d: 'חשיפה לאמוניה', a: null, last_review: null, created_at: plus(-400) + 'T08:00:00Z' },
+    { id: 'r4', d: 'רעש', a: 'ייצור', last_review: null, created_at: plus(-20) + 'T08:00:00Z' },
+    { id: 'r5', d: 'בלי תאריכים', last_review: null, created_at: null },
+    { id: 'r6', d: 'x'.repeat(200), a: 'אחזקה', last_review: plus(-340), created_at: plus(-340) + 'T08:00:00Z' },
+  ] }), TODAY);
+  check('risk review: overdue by the last review, due soon (340 days), never reviewed and written 400 days ago; reviewed 100 days ago, written 20 days ago and a row with no date are not listed', RK.length === 3 && RK.map((x) => x.name.slice(0, 5)).join() === 'חשיפה,נפילה,xxxxx' && RK.every((x) => x.label === 'סקירת סיכון'), RK);
+  check('risk review: the name is the risk and its area, the owner column says when it was last reviewed or that it never was', RK.length === 3 && RK[1].name === 'נפילה מגובה בעבודה על גג המחסן (מחסן)' && RK[1].owner === 'נסקר: ' + plus(-366).split('-').reverse().join('/') && RK[0].name === 'חשיפה לאמוניה' && RK[0].owner === 'לא נסקר מאז שנרשם: ' + plus(-400).split('-').reverse().join('/') && RK[1].e === plusMonths(plus(-366), 12), RK);
+  check('risk review: a long description is cut', RK.length === 3 && RK[2].name.length <= 80 && /\.\.\. \(אחזקה\)$/.test(RK[2].name), RK[2].name);
+  // security review 25/12/2026 (improvement 5): many risks past their review must not push expired equipment out of the table (EXP_SHOW rows)
+  const manyR = (n) => Array.from({ length: n }, (_, i) => ({ id: 'k' + i, d: 'סיכון ' + i, a: 'ייצור', last_review: plus(-400 - i), created_at: plus(-900) + 'T08:00:00Z' }));
+  const R5 = expiringOf(recurringOf({ rsk: manyR(5) }), TODAY), R6 = expiringOf(recurringOf({ rsk: manyR(6) }), TODAY), R60 = expiringOf(recurringOf({ rsk: manyR(60) }), TODAY);
+  check('risk review: up to 5 risks are a row each', R5.length === 5 && R5.every((x) => x.label === 'סקירת סיכון' && /^סיכון \d/.test(x.name)), R5.length);
+  check('risk review: more than 5 are ONE row with the count, the oldest review and its due day', R6.length === 1 && R6[0].name === '6 סיכונים לסקירה' && R6[0].owner === 'הישן ביותר, נסקר: ' + plus(-405).split('-').reverse().join('/') && R6[0].e === plusMonths(plus(-405), 12) && R60.length === 1 && R60[0].name === '60 סיכונים לסקירה', [R6, R60.length]);
+  const mix = expiringOf([['ציוד', ['n'], ['o'], Array.from({ length: EXP_SHOW - 1 }, (_, i) => ({ id: 'e' + i, n: 'מלגזה ' + i, o: 'x', e: plus(-3) }))]].concat(recurringOf({ rsk: manyR(60), drl: Array.from({ length: 8 }, (_, i) => ({ id: 'd' + i, ty: 'סוג ' + i, d: plus(-500) })) })), TODAY);
+  const shown = mix.slice(0, EXP_SHOW);
+  check('risk review: 60 overdue risks take one of the ' + EXP_SHOW + ' rows of the table, and other duties are not merged', mix.filter((x) => x.label === 'סקירת סיכון').length === 1 && mix.filter((x) => x.label === 'תרגיל חירום').length === 8 && mix.filter((x) => x.label === 'ציוד').length === EXP_SHOW - 1 && shown.some((x) => x.label === 'סקירת סיכון'), mix.length);
+  check('risk review: an empty register (live 25/12/2026: 0 rows, the survey is a file in the folder) = no row and no "never done" line', expiringOf(recurringOf({ rsk: [] }), TODAY).length === 0 && !neverOf({ rsk: [] }).length);
+  check('risk review: the mail reads only columns of the table (schema-live.sql)', (() => { const r = REC_SRC.find((x) => x[1] === 'rsk'); const cols = /create table if not exists public\.rsk \(([^;]*)\);/.exec(fsR.readFileSync(new URL('../../tools/platform/schema-live.sql', import.meta.url), 'utf8'))[1].split(', ').map((c) => c.split(' ')[0]); return !!r && r[2].split(',').every((c) => cols.indexOf(c) >= 0) && r.length === 4; })());
   const hn = digestHtml(e, TODAY, { meeting: '2026-10-06', deckAt: '', watchOpen: [], emptyRegs: [], expiring: [], expFail: [], never: ['סקירת הנהלה'] });
   check('never done: a red line before the expiry block', /<p style="color:#b91c1c;font-weight:bold">לא נרשם במערכת אף פעם: סקירת הנהלה\./.test(hn) && hn.indexOf('לא נרשם במערכת אף פעם') < hn.indexOf(T.exp), hn.substring(0, 600));
 
@@ -187,7 +211,7 @@ const ROWS = [
       if (u.startsWith(SB + '/rest/v1/emp?select=n&')) { w.empReads = (w.empReads || 0) + 1; if (w.empReads <= (o.empFail || 0)) return json({ error: 'x' }, 500); }
       if (o.empNames && u.startsWith(SB + '/rest/v1/emp?select=n&')) return json(o.empNames.map((n) => ({ n })));
       if (u.includes('&e=lte.')) { const t = u.slice((SB + '/rest/v1/').length).split('?')[0]; (w.expUrls = w.expUrls || []).push(u); if (o.expFail === t) return json({ error: 'x' }, 500); return json((o.exp || {})[t] || []); }
-      const rec = ['drl', 'auds', 'mgmt_reviews', 'leg', 'env'].find((t) => u.startsWith(SB + '/rest/v1/' + t + '?'));
+      const rec = ['drl', 'auds', 'mgmt_reviews', 'leg', 'env', 'rsk'].find((t) => u.startsWith(SB + '/rest/v1/' + t + '?'));
       if (rec) { (w.recUrls = w.recUrls || []).push(u); if (o.recFail === rec) return json({ error: 'x' }, 500); return json((o.rec || {})[rec] || []); }
       if (u.startsWith(SB + '/rest/v1/hzm?select=id,n,file_url')) { w.hzmReads = (w.hzmReads || 0) + 1; if (o.hzmFail) return json({ error: 'x' }, 500); return json(o.hzm || []); } // 25/12/2026: materials with no safety data sheet
       const reg = ['equip_inspections', 'hearing_tests', 'tr', 'hzm'].find((t) => u.startsWith(SB + '/rest/v1/' + t + '?'));
@@ -349,7 +373,11 @@ const ROWS = [
   check('the endpoint: tasks not read = no "בלי משימה" at all, and the mail still goes', c.j.sent && !/בלי משימה/.test(c.w.mails[0].message.body.content), c.j);
   c = await call({ rec: { drl: [{ id: 'd1', ty: 'פינוי חירום', d: plus(-370, now) }] } }, { op: 'send', force: true }, 'nsec');
   const mr = c.w.mails[0] && c.w.mails[0].message.body.content;
-  check('the endpoint reads the five duty tables, and a drill past its 12 months is in the block, counted as expired', (c.w.recUrls || []).length === 5 && /תרגיל חירום<\/td><td[^>]*>פינוי חירום/.test(mr) && c.j.counts.expiring === 1 && c.j.counts.expired === 1, [c.j.counts, c.w.recUrls]);
+  check('the endpoint reads the six duty tables (25/12/2026: the risk register too), each once, and a drill past its 12 months is in the block, counted as expired', (c.w.recUrls || []).length === 6 && c.w.recUrls.filter((u) => u.indexOf('/rest/v1/rsk?select=id,d,a,last_review,created_at&limit=1000') >= 0).length === 1 && /תרגיל חירום<\/td><td[^>]*>פינוי חירום/.test(mr) && c.j.counts.expiring === 1 && c.j.counts.expired === 1, [c.j.counts, c.w.recUrls]);
+  c = await call({ rec: { rsk: [{ id: 'r1', d: 'נפילה מגובה', a: 'מחסן', last_review: plus(-370, now), created_at: plus(-800, now) + 'T08:00:00Z' }] } }, { op: 'send', force: true }, 'nsec');
+  check('the endpoint: a risk past its yearly review is a row of the expiry block in the mail', /סקירת סיכון<\/td><td[^>]*>נפילה מגובה \(מחסן\)/.test(c.w.mails[0] && c.w.mails[0].message.body.content) && c.j.counts.expired === 1, c.j.counts);
+  c = await call({ recFail: 'rsk' }, {}, 'nsec');
+  check('the risk register that fails to read is named in the mail, not taken as "nothing to review"', c.w.mails[0] && c.w.mails[0].message.body.content.includes(T.expFail + 'סקירת סיכון'), c.j);
   c = await call({ recFail: 'leg' }, {}, 'nsec');
   check('a duty table that fails to read is named, not taken as "none"', c.w.mails[0] && c.w.mails[0].message.body.content.includes(T.expFail + 'הערכת ציות'), c.j);
   c = await call({ expFail: 'ctr' }, {}, 'nsec');

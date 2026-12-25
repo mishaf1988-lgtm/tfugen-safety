@@ -107,7 +107,7 @@ const NOW = '2026-11-01T23:10:00.000Z';
   check('the check sees writes made inside a helper: sign_now, ind_refile, ctr_extend, form_probe', ['sign_now', 'ind_refile', 'ctr_extend', 'form_probe'].every((op) => flagged[op]), flagged);
   // 11/12/2026: the five small database writes of the assistant are logged although they write no Microsoft 365 file or mail
   // (ctr and ppe have no audit trigger), so the detector, which looks for Graph writes, does not see them
-  const DB_ONLY = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add', 'tour_sev_set', 'tour_text_set', 'drl_add', 'wst_add', 'env_add']; // drl_add, wst_add, env_add 25/12/2026 (security review of gaps 10-12: wst and env have no notes column, this line is their trail); equip_add and docs_add joined on 11/12/2026 (Michael: same gate and log); tour_sev_set 15/12/2026; tour_text_set 21/12/2026
+  const DB_ONLY = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add', 'tour_sev_set', 'tour_text_set', 'drl_add', 'wst_add', 'env_add', 'leg_eval']; // leg_eval 25/12/2026 (gap 9: the line keeps the determination it replaced); drl_add, wst_add, env_add 25/12/2026 (security review of gaps 10-12: wst and env have no notes column, this line is their trail); equip_add and docs_add joined on 11/12/2026 (Michael: same gate and log); tour_sev_set 15/12/2026; tour_text_set 21/12/2026
   check('every logged op is seen as a write by the check (the detector misses none of LOG_OPS), except the database-only ops', Object.keys(LOG_OPS).filter((op) => DB_ONLY.indexOf(op) < 0).every((op) => flagged[op]), Object.keys(LOG_OPS).filter((op) => !flagged[op] && DB_ONLY.indexOf(op) < 0));
   check('the database-only ops are in LOG_OPS and really are database-only (no Graph call, no mail in their handlers)', DB_ONLY.every((op) => LOG_OPS[op] && !flagged[op]), DB_ONLY.filter((op) => !LOG_OPS[op] || flagged[op]));
   if (process.env.SHOW_FLAGGED) console.log(JSON.stringify(flagged, null, 1));
@@ -129,6 +129,24 @@ const NOW = '2026-11-01T23:10:00.000Z';
     check('drl_add, wst_add and env_add each leave a line in the Claude Log with the agent and why, each with its own label', Object.keys(REG).every((op) => { const r = L(op); return r && /routine-wa-assistant: Michael asked/.test(r[1]) && typeof LOG_OPS[op] === 'string' && r[2] === LOG_OPS[op]; }) && new Set(Object.keys(LOG_OPS).map((o) => LOG_OPS[o])).size === Object.keys(LOG_OPS).length);
     check('drl_add, wst_add, env_add: the line names the new id and the table, and says done', Object.keys(REG).every((op) => { const r = done(op, { ty: 'x', d: '2026-12-24' }, { ok: true, id: 'abc123abc123', table: REG[op] }); return r && new RegExp('id: abc123abc123; table: ' + REG[op] + '$').test(r[3]) && r[4] === '\u05d1\u05d5\u05e6\u05e2'; }), Object.keys(REG).map((op) => done(op, {}, { ok: true, id: 'abc123abc123', table: REG[op] })));
     check('drl_add, wst_add, env_add: each has a "fix by hand" line of the database kind', Object.keys(REG).every((op) => LOG_FIX_OP[op] === 'db' && LOG_FIX[LOG_FIX_OP[op]]));
+    { // 25/12/2026 (gap 9): a compliance evaluation of one law. leg has no notes column, so the line is the only place that keeps what was there before
+    const out = { ok: true, changed: true, id: 'leg-7', table: 'leg', law: 'x', c: 'מציית', c_date: '2026-12-25', was: { c: 'אינו מציית', c_date: '2025-11-01', c_by: 'old-user', evidence: true } };
+    const EVU = 'https://tenant-my.sharepoint.com/personal/u/Documents/' + encodeURIComponent('תיקייה') + '/report%202026.pdf';
+    const r = done('leg_eval', { id: 'leg-7', c: 'מציית', file_url: EVU }, out);
+    check('leg_eval: a line with the agent and why, its own label, the law id and the table, and says done', r && /routine-wa-assistant: Michael asked/.test(r[1]) && typeof LOG_OPS.leg_eval === 'string' && r[2] === LOG_OPS.leg_eval && /^id: leg-7; table: leg; /.test(r[3]) && r[4] === '\u05d1\u05d5\u05e6\u05e2' && new Set(Object.keys(LOG_OPS).map((o) => LOG_OPS[o])).size === Object.keys(LOG_OPS).length, r);
+    check('leg_eval: the line keeps the new determination and the one it replaced (what, when, by whom, and that there was evidence)', r && /c: מציית; was: אינו מציית 2025-11-01 old-user \+evidence/.test(r[3]), r && r[3]);
+    check('leg_eval: the evidence is written as its path in the drive, never as a link', r && /evidence: תיקייה\/report 2026\.pdf$/.test(r[3]) && !/https?:|sharepoint/.test(r[3]), r && r[3]);
+    const first = done('leg_eval', { id: 'leg-7', c: 'לא רלוונטי' }, { ...out, c: 'לא רלוונטי', was: { c: 'טרם הוערך', c_date: null, c_by: null, evidence: false } });
+    check('leg_eval: a first evaluation says it replaced "not yet evaluated", with no date and no evidence', first && /c: לא רלוונטי; was: טרם הוערך$/.test(first[3]), first && first[3]);
+      const rep = done('leg_eval', { id: 'leg-7', c: 'מציית', file_url: EVU }, { ...out, was: { ...out.was, evidence_was: 'תיקייה/report 2025.pdf' } });
+      check('leg_eval (review 2): the evidence that was replaced is in the line, so it is not lost', rep && /was: אינו מציית 2025-11-01 old-user \+evidence; was evidence: תיקייה\/report 2025\.pdf; evidence: תיקייה\/report 2026\.pdf$/.test(rep[3]), rep && rep[3]);
+      const kept = done('leg_eval', { id: 'leg-7', c: 'מציית' }, { ...out, evidence_kept: true });
+      check('leg_eval (review 1): evidence that was kept and not looked at again is said in the line', kept && /evidence kept, not checked again/.test(kept[3]) && !/was evidence/.test(kept[3]), kept && kept[3]);
+      const rr = done('leg_eval', { id: 'leg-7', c: 'מציית' }, { ...out, reread: true });
+      check('leg_eval (improvement 3): a write confirmed by reading the law again says so', rr && /confirmed by a second read/.test(rr[3]), rr && rr[3]);
+    check('leg_eval: nothing changed (the same determination today) = no line', done('leg_eval', { id: 'leg-7', c: 'מציית' }, { ok: true, changed: false, id: 'leg-7', table: 'leg' }) === null);
+    check('leg_eval: has a "fix by hand" line of the database kind', LOG_FIX_OP.leg_eval === 'db' && !!LOG_FIX[LOG_FIX_OP.leg_eval]);
+    }
     const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
     // lesson 405: every op of the small-insert handler (the SA list) is logged, so a new one cannot be added without its line
     const sa0 = src.indexOf('      const SA = {'), saOps = sa0 > 0 ? (src.slice(sa0, src.indexOf('}[body.op];', sa0)).match(/^ {8}([a-z_]+): \{ table:/gm) || []).map((x) => x.trim().split(':')[0]) : [];
