@@ -553,11 +553,27 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('a send that failed gives the day back', bad.sent === false && state[LAST_KEY] === D + ' failed' && metas.length === m0, [bad.error, state[LAST_KEY]]);
     block = null; const good = await run(ENV, T(5), {});
     check('... and the next tick sends it', good.sent === true && state[LAST_KEY] === D && metas.length === m0 + 1, [good, state[LAST_KEY]]);
-    // the take itself cannot be written
-    globalThis.fetch = async (url, opt = {}) => (String(url).startsWith(SB + '/rest/v1/server_state') && opt.method && opt.method !== 'GET' && (String(url).includes('key=eq.' + LAST_KEY) || /"wa_morning_last"/.test(String(opt.body))) ? new Response('{}', { status: 503 }) : f0(url, opt));
-    state = { agent_log: '[]' }; m0 = metas.length;
-    const early = await run(ENV, T(10), {}), late = await run(ENV, T(50), {});
-    check('the day cannot be taken: not sent early in the hour (the next tick tries), sent at the end of it, so the update is not lost', early.sent === false && /could not take/.test(early.error || '') && late.sent === true && metas.length === m0 + 1, [early, late.sent]);
+    // the take cannot be made (25/12/2026, security review): cron sends one tick a day ('47 4,5 * * 0-4'), so "the next tick
+    // tries again" meant no update that day. The update goes anyway, with the daily steps, once
+    const isKey = (url, opt) => String(url).startsWith(SB + '/rest/v1/server_state') && (String(url).includes('key=eq.' + LAST_KEY) || /"wa_morning_last"/.test(String(opt.body || '')));
+    const steps = (x) => !!(x.ctr && !x.ctr.error && x.board && !x.board.error && x.remind && !x.remind.error);
+    const noTake = {
+      'the take cannot be written': async (url, opt = {}) => (isKey(url, opt) && opt.method && opt.method !== 'GET' && /try /.test(String(opt.body)) ? new Response('{}', { status: 503 }) : f0(url, opt)),
+      'no write of the mark works at all': async (url, opt = {}) => (isKey(url, opt) && opt.method && opt.method !== 'GET' ? new Response('{}', { status: 503 }) : f0(url, opt)),
+      'the mark cannot be read': async (url, opt = {}) => (isKey(url, opt) && (!opt.method || opt.method === 'GET') && /updated_at/.test(String(url)) ? new Response('{}', { status: 503 }) : f0(url, opt)),
+      'the take was saved and its answer was lost': async (url, opt = {}) => { const r = await f0(url, opt); return isKey(url, opt) && opt.method && opt.method !== 'GET' && /try /.test(String(opt.body)) ? new Response('{}', { status: 503 }) : r; },
+    };
+    for (const [name, f] of Object.entries(noTake)) {
+      globalThis.fetch = f; state = { agent_log: '[]' }; m0 = metas.length;
+      const one = await run(ENV, T(47), {});
+      check('at 07:47, the only tick of the day, ' + name + ': the update goes anyway, with the daily steps (before: none that day)', one.sent === true && metas.length === m0 + 1 && steps(one), [one.sent, one.error, metas.length - m0, one.ctr, one.board, one.remind]);
+      state = { agent_log: '[]' }; m0 = metas.length;
+      const early = await run(ENV, T(10), {});
+      check('... and early in the hour too: no minute of the hour holds it back', early.sent === true && metas.length === m0 + 1, [early.sent, early.error]);
+    }
+    globalThis.fetch = f0; state = { agent_log: '[]' }; m0 = metas.length;
+    const pair = await Promise.all([run(ENV, T(47), {}), run(ENV, T(47), {})]);
+    check('... and two healthy runs at 07:47 still give one update', metas.length === m0 + 1 && pair.filter((x) => x.sent).length === 1, pair.map((x) => x.reason || x.sent));
     globalThis.fetch = f0; state = keep; metas.length = keepM; }
   // 03/11/2026 (Supabase: tfugen-staging to be paused after 7 idle days; docs: a few requests each day): the morning brief does not read it
   check('the morning brief itself does not read the test database (the 5-minute tick does)', stagingCalls.length === 0, stagingCalls);

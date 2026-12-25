@@ -1009,7 +1009,7 @@ async function dailySteps(env, now) {
 // Pure: may this run send today's update? cur = server_state wa_morning_last: "YYYY-MM-DD" = sent that day;
 // "YYYY-MM-DD try <iso> <n>" = run number n took the day at <iso>; anything else (another day, "... failed") = free.
 // { value } = the take to write; { why: 'sent' | 'busy' | 'tries' } = not this run.
-export const MORNING_TRY_MS = 3 * 60000, MORNING_TRIES = 2, MORNING_OPEN_MIN = 50;
+export const MORNING_TRY_MS = 3 * 60000, MORNING_TRIES = 2;
 export function morningTake(cur, today, nowMs) {
   const v = String(cur == null ? '' : cur);
   if (v === today) return { why: 'sent' };
@@ -1058,9 +1058,9 @@ export async function run(env, now, body) {
   const to = await ownerWa(env, sbFrom(env));
   if (!to) return { ok: false, error: 'no owner number in notification_prefs' };
   // 25/12/2026 (run): the day was marked only after the send, so two runs at once both sent, and a mark that could not be
-  // saved sent the update again on every tick of the hour (12 times, with the contractors' steps each time). Now the run
+  // saved sent the update again on every call in that hour (with the contractors' steps each time; cron calls once). Now the run
   // takes the day first (morningTake, through stateCas: of two runs one gets it), sends, and then marks it sent. A send
-  // that failed gives the day back, so the next tick tries again as before. A take nobody finished (the run died, or the
+  // that failed gives the day back, so a later call that day (there is none in cron today) may try again. A take nobody finished (the run died, or the
   // last mark failed) is free again after MORNING_TRY_MS, MORNING_TRIES times a day at most (morningTake).
   let mine = null;
   if (!body.force) {
@@ -1072,9 +1072,10 @@ export async function run(env, now, body) {
     }, () => tmo(SB_TIMEOUT_MS)).catch(() => null);
     if (why === 'sent') return { ok: true, sent: false, reason: 'already sent today', cal, meet };
     if (why) return { ok: true, sent: false, reason: why === 'busy' ? 'another run is sending it now' : 'tried ' + MORNING_TRIES + ' times today with no end', cal, meet };
-    // the take could not be written: the next tick tries again. From MORNING_OPEN_MIN past the hour the update goes anyway
-    // (the last ticks of 07:xx), so a mark that cannot be saved all hour costs two updates, not none
-    if (!w || !w.written) { mine = null; if (now.getUTCMinutes() < MORNING_OPEN_MIN) return { ok: false, sent: false, error: 'could not take the day (the next tick tries again)', cal, meet }; }
+    // the take could not be made (the write failed, the read failed, or it was saved and the answer was lost): the update
+    // goes anyway. cron calls once a day ('47 4,5 * * 0-4', one tick in 07:xx Israel), so waiting for "the next tick"
+    // meant no update that day (security review, 25/12/2026); a second update is the smaller harm
+    if (!w || !w.written) mine = null;
   }
   const r = await sendToOwner(env, to, text, { kind: 'morning', windowOpen: open, choices: open ? MORNING_CHOICES : null });
   if (r.ok) {

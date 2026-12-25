@@ -856,7 +856,9 @@ async function fastCalInvite(env, r) {
   const t = await askTake(env, CAL_INVITE_ASK_KEY, r.id, CAL_INVITE_ASK_MS, Date.now());
   if (t.gone) return CAL_INVITE_GONE;
   if (t.busy) return ASK_BUSY;
-  await askEnd(env, CAL_INVITE_ASK_KEY, t.tok, null);
+  // security review 25/12/2026: the end is what stops a second tap. When it cannot be written nothing goes out (before:
+  // the invite went out, the request stayed, and a tap after ASK_BUSY_MS made a second one); that later tap takes it again
+  if (!(await askEnd(env, CAL_INVITE_ASK_KEY, t.tok, null))) throw new Error('ask not ended');
   if (!r.yes) return CAL_INVITE_NO;
   // 24/11/2026 (dev-20261124132506-p71z): an invite with dates = one meeting per day, all on this one tap
   const rs = calInviteRuns(st.inv, Date.now());
@@ -1011,7 +1013,8 @@ export async function fastWorksCond(env, r) {
   if (!r.yes) { await askEnd(env, WORKS_COND_ASK_KEY, t.tok, null); return WORKS_COND_NO; }
   try { await sbJson(env, 'ptw?id=eq.' + encodeURIComponent(st.id) + '&select=id'); }
   catch (e) { return await askEnd(env, WORKS_COND_ASK_KEY, t.tok, t.st) ? WORKS_COND_LATER : null; }
-  await askEnd(env, WORKS_COND_ASK_KEY, t.tok, null);
+  // security review 25/12/2026: not ended = not approved (the approval mails maintenance; a later tap would do it again)
+  if (!(await askEnd(env, WORKS_COND_ASK_KEY, t.tok, null))) throw new Error('ask not ended');
   let res;
   try { res = await worksCondApprove(env, st, Date.now()); } catch (e) { res = { err: 'error', why: String((e && e.message) || e).slice(0, 120) }; }
   return worksCondDoneText(res);
@@ -1454,7 +1457,8 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
           else if (t.gone) cst = null;
           else {
             try { await ctrEntries(env); } catch (e) { await askEnd(env, CTR_COND_ASK_KEY, t.tok, t.st); throw e; }
-            await askEnd(env, CTR_COND_ASK_KEY, t.tok, null);
+            // security review 25/12/2026: not ended = nothing saved or sent (a later tap would do it again)
+            if (!(await askEnd(env, CTR_COND_ASK_KEY, t.tok, null))) throw new Error('ask not ended');
           }
         }
       }

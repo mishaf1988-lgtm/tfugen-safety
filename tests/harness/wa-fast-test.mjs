@@ -706,6 +706,39 @@ await (async () => {
   const s1 = {}, s2 = {};
   await Promise.all([runFast(ENV, '972500000000', tap(), { kind: 'cal_invite', id: 'ab12cd34', yes: true }, s1, false), runFast(ENV, '972500000000', tap(new Date(Date.now() + 2000).toISOString()), { kind: 'cal_invite', id: 'ab12cd34', yes: true }, s2, false)]);
   check('cal_invite, two taps at the same moment: only one goes on to the invite, the other hears it is being handled (before: two invites)', w.meta.filter((x) => x === ASK_BUSY).length === 1 && w.meta.filter((x) => x === CAL_INVITE_GONE).length === 0, [w.meta, s1, s2]);
+  // 25/12/2026 (security review): the end of the request is the only thing that stops a second tap. When it cannot be
+  // written, nothing may go out: before, the invite / the approval went out, the request stayed, and a tap 3 minutes later did it again
+  const endFails = (w, key) => { // the second write on the request (askEnd) fails; what is fetched after it is kept in w.after
+    const f = globalThis.fetch; let n = 0; w.after = null; w.puts = [];
+    globalThis.fetch = async (url, init = {}) => {
+      const u = decodeURIComponent(String(url)), m = init.method || 'GET';
+      // OneDrive answers, so an invite that is tried is really written (the request file of flow 6)
+      if (u.includes('/oauth_tokens?')) return new Response(JSON.stringify([{ user_email: 'm@example.com', refresh_token: 'r', access_token: 'a', expires_at: new Date(Date.now() + 36e5).toISOString(), scope: '' }]));
+      if (u.includes('graph.microsoft.com') && m === 'PUT') { w.puts.push(u); return new Response(JSON.stringify({ id: 'f' + w.puts.length, name: 'x.txt' }), { status: 201 }); }
+      if (key && u.includes('/rest/v1/server_state') && u.includes('key=eq.' + key) && m === 'PATCH' && ++n === 2) { w.after = []; return new Response('{}', { status: 503 }); }
+      if (w.after && !u.includes('graph.facebook.com') && !u.includes('/notification_prefs') && !u.includes('/notifications_log')) w.after.push(m + ' ' + u.slice(0, 120));
+      return f(url, init);
+    };
+  };
+  const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+  const invSt = () => ({ cal_invite_ask: JSON.stringify({ k: 'ab12cd34', at: AT, inv: { subject: 'safety walk', start: day + 'T10:00', end: day + 'T11:00', to: 'a@example.com', body: 'hello' } }) });
+  const tapInv = async (sn, at) => runFast(ENV, '972500000000', tap(at), { kind: 'cal_invite', id: 'ab12cd34', yes: true }, sn, false);
+  w = world.cur = world(invSt()); endFails(w, null); seen = {};
+  const e0 = await tapInv(seen);
+  check('cal_invite in this world, nothing fails: one invite is written and the request is ended', e0 === true && w.puts.length === 1 && ask('cal_invite_ask') === null, [e0, seen, w.puts.length]);
+  w = world.cur = world(invSt()); endFails(w, 'cal_invite_ask'); seen = {};
+  const e1 = await tapInv(seen);
+  check('cal_invite, the end of the request cannot be written: no invite is made, and the fast lane says it failed', e1 === false && seen.fast_fail === 'cal_invite' && w.puts.length === 0 && Array.isArray(w.after) && w.after.length === 0 && ask('cal_invite_ask') && ask('cal_invite_ask').k === 'ab12cd34', [e1, seen, w.puts.length, w.after]);
+  // 3 minutes later the take is free again: his next tap makes the invite, the only one
+  { const st = ask('cal_invite_ask'); st.busy = new Date(Date.now() - WH.ASK_BUSY_MS - 1000).toISOString() + ' old'; w.db.set('cal_invite_ask', JSON.stringify(st)); }
+  seen = {}; const e2 = await tapInv(seen, new Date(Date.now() + 3000).toISOString());
+  check('... and the tap after ' + (WH.ASK_BUSY_MS / 60e3) + ' minutes makes the one invite (before: this was the second)', e2 === true && w.puts.length === 1 && ask('cal_invite_ask') === null, [e2, seen, w.puts.length]);
+  w = world.cur = world({ works_cond_ask: JSON.stringify({ k: 'abcd1234', at: AT, id: 'wk-2027-01-01-1', fp: 'x', cond: ['a'] }) }); endFails(w, 'works_cond_ask');
+  let wThrew = false, wOut = null; try { wOut = await fastWorksCond(ENV, { kind: 'works_cond', id: 'abcd1234', yes: true }); } catch (e) { wThrew = true; }
+  check('works_cond, the end of the request cannot be written: the approval does not run', wThrew && wOut === null && Array.isArray(w.after) && w.after.length === 0 && ask('works_cond_ask') && ask('works_cond_ask').k === 'abcd1234', [wThrew, wOut, w.after]);
+  w = world.cur = world({ ctr_cond_ask: JSON.stringify({ k: 'abcd1234', at: AT, rid: 'c1', lines: ['\u05de\u05d8\u05e3 \u05d1\u05e7\u05e8\u05d1\u05ea \u05de\u05e7\u05d5\u05dd'], sat: AT }) }); endFails(w, 'ctr_cond_ask'); seen = {};
+  const e3 = await runFast(ENV, '972500000000', tap(), { kind: 'ctr_cond', id: 'abcd1234', yes: true }, seen, false);
+  check('ctr_cond, the end of the request cannot be written: the conditions are not handled, and the fast lane says it failed', e3 === false && seen.fast_fail === 'ctr_cond' && Array.isArray(w.after) && w.after.length === 0 && ask('ctr_cond_ask') && ask('ctr_cond_ask').k === 'abcd1234', [e3, seen, w.after]);
   globalThis.fetch = real;
 })();
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
