@@ -1601,8 +1601,10 @@ export const TASK_BY_TITLE = { inc: 1, committee: 1, tr: 1, ctr: 1, near_miss: 1
 // (1) equipment with a date (d or e) and no file_url, out of tracking excluded; (2) an open accident GAP_INC_DAYS
 // days after it happened with dy null or 0. 16/11/2026 (fix): 0 is what a new row gets on insert (audit_log of the 20/10
 // accident: dy 0 from the insert on 28/10, never changed), not an answer; a closed accident is not checked. Procedures are not in the DB: the Routine reads their header dates in the folder.
+// 25/12/2026 (integration matrix, gap 8): (3) a hazardous material (hzm) with no safety data sheet: file_url empty. The sheet
+// is a legal duty (DECISIONS 04/10/2026), and until now nothing said one was missing. Only id and name come back.
 export const GAP_INC_DAYS = 3, GAP_MAX = 200;
-export function dataGaps(eq, inc, today) {
+export function dataGaps(eq, inc, today, hzm) {
   const day = (x) => (x ? String(x).slice(0, 10) : null);
   const lim = new Date(Date.parse(today + 'T00:00:00Z') - GAP_INC_DAYS * 86400000).toISOString().slice(0, 10);
   const equip = (Array.isArray(eq) ? eq : []).filter((r) => r && r.id != null && (r.d || r.e) && !String(r.file_url || '').trim() && r.s !== EQUIP_OUT)
@@ -1614,7 +1616,9 @@ export function dataGaps(eq, inc, today) {
     return !!when && when <= lim;
   }).map((r) => ({ id: r.id, dt: day(r.dt) || day(r.created_at) }));
   const dup = equipDups(eq);
-  return { equip: equip.slice(0, GAP_MAX), equip_n: equip.length, inc: incs.slice(0, GAP_MAX), inc_n: incs.length, dup: dup.slice(0, GAP_MAX), dup_n: dup.length };
+  const noSds = (Array.isArray(hzm) ? hzm : []).filter((r) => r && r.id != null && !String(r.file_url || '').trim())
+    .map((r) => ({ id: r.id, n: short(r.n, 80) })).sort((a, b) => a.n.localeCompare(b.n));
+  return { equip: equip.slice(0, GAP_MAX), equip_n: equip.length, inc: incs.slice(0, GAP_MAX), inc_n: incs.length, dup: dup.slice(0, GAP_MAX), dup_n: dup.length, hzm: noSds.slice(0, GAP_MAX), hzm_n: noSds.length };
 }
 // equipDups (27/11/2026, Michael in the questionnaire: "do it: a check that there is no duplicate equipment in the DB", after
 // fa-mazah-106520/106965 sat beside xl1008-e95/e96 for the same backflow preventers): groups of rows in tracking that look
@@ -6496,11 +6500,11 @@ async function routineDbHandle(context) {
     if (body.op === 'data_gaps') {
       for (const k of Object.keys(body)) if (['op', 'agent'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const get = (path) => fetch(url + '/rest/v1/' + path, { headers: h, signal: tmo(SB_MS) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      const [eq, inc] = await Promise.all([get('equip_inspections?select=id,code,n,d,e,s,file_url,report_number,serial_number&limit=5000'), get('inc?select=id,dt,created_at,s,dy&limit=5000')]);
+      const [eq, inc, hzm] = await Promise.all([get('equip_inspections?select=id,code,n,d,e,s,file_url,report_number,serial_number&limit=5000'), get('inc?select=id,dt,created_at,s,dy&limit=5000'), get('hzm?select=id,n,file_url&limit=5000')]);
       // a failed read is not "no gaps" (as resp_check)
-      if (!Array.isArray(eq) || !Array.isArray(inc)) return jsonResp({ ok: false, error: 'read failed: ' + [!Array.isArray(eq) ? 'equip_inspections' : '', !Array.isArray(inc) ? 'inc' : ''].filter(Boolean).join(', ') }, 200, {});
+      if (!Array.isArray(eq) || !Array.isArray(inc) || !Array.isArray(hzm)) return jsonResp({ ok: false, error: 'read failed: ' + [!Array.isArray(eq) ? 'equip_inspections' : '', !Array.isArray(inc) ? 'inc' : '', !Array.isArray(hzm) ? 'hzm' : ''].filter(Boolean).join(', ') }, 200, {});
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
-      return jsonResp(Object.assign({ ok: true, checked: { equip_inspections: eq.length, inc: inc.length } }, dataGaps(eq, inc, today)), 200, {});
+      return jsonResp(Object.assign({ ok: true, checked: { equip_inspections: eq.length, inc: inc.length, hzm: hzm.length } }, dataGaps(eq, inc, today, hzm)), 200, {});
     }
     if (body.op === 'agent_report') {
       // 09/12/2026 (review of PR 3386, improvement 2): the server writes the lines of a mail that failed in silence under

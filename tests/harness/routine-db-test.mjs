@@ -79,7 +79,7 @@ globalThis.fetch = async (url, opt = {}) => {
     if (sq) return new Response(JSON.stringify(rows[m[1]].filter((r) => r.src_ref === decodeURIComponent(sq[1])).map((r) => ({ id: r.id, n: r.n, s: r.s }))), { status: 200 });
     if (/^select=id,dt,dept,l,d,rc,p,s,w&/.test(m[2] || '')) return new Response(JSON.stringify(rows[m[1]].map((r) => ({ id: r.id, dt: r.dt, dept: r.dept, l: r.l, d: r.d, rc: r.rc, p: r.p, s: r.s, w: r.w }))), { status: 200 });
     if (/^select=code,report_number,previous_report_number/.test(m[2] || '')) return new Response(JSON.stringify(rows[m[1]].map((r) => ({ code: r.code, report_number: r.report_number, previous_report_number: r.previous_report_number }))), { status: 200 });
-    if (/^select=id,code,n,d,e,s,file_url|^select=id,dt,created_at,s,dy/.test(m[2] || '')) return new Response(JSON.stringify(rows[m[1]].map((r) => ({ ...r }))), { status: 200 });
+    if (/^select=id,code,n,d,e,s,file_url|^select=id,dt,created_at,s,dy|^select=id,n,file_url&limit=/.test(m[2] || '')) return new Response(JSON.stringify(rows[m[1]].map((r) => ({ ...r }))), { status: 200 });
     if (/^select=id,resp/.test(m[2] || '')) return new Response(JSON.stringify(rows[m[1]].map((r) => ({ id: r.id, resp: r.resp, resp2: r.resp2, s: r.s }))), { status: 200 });
     if (/^select=n&order=n\.desc/.test(m[2] || '')) return new Response(JSON.stringify(rows[m[1]].map((r) => ({ n: r.n })).sort((x, y) => y.n - x.n).slice(0, 1)), { status: 200 });
     const id = decodeURIComponent((/id=eq\.([^&]*)/.exec(m[2] || '') || [])[1] || '');
@@ -1445,6 +1445,23 @@ const callIn = async (body) => {
     globalThis.fetch = f0;
     check('data_gaps op: a failed read is an error, never "no gaps"', y.json.ok === false && /inc/.test(y.json.error), y.json);
     check('data_gaps op: a field outside the list is refused', (await call({ op: 'data_gaps', agent: 'routine-validity', table: 'med' })).status === 400);
+    { // 25/12/2026 (integration matrix, gap 8; Michael in the questionnaire: "בצע: סגירת 15 הפערים בין המודולים"): a hazardous material with no safety data sheet
+      const HZ = [{ id: 'h1', n: 'Nalco 73540', file_url: null }, { id: 'h2', n: 'אמוניה', file_url: 'https://x/sds.pdf' }, { id: 'h3', n: 'חומצה גופרתית', file_url: '  ' }, { id: 'h4', n: 'b'.repeat(200), file_url: '' }, null, { n: 'no id', file_url: null }];
+      const g8 = dataGaps([], [], '2026-12-25', HZ);
+      check('data_gaps: a material with an empty file_url (null, blank, spaces) is a gap; one with a sheet, a row with no id and a null row are not', g8.hzm_n === 3 && g8.hzm.map((r) => r.id).sort().join() === 'h1,h3,h4' && Object.keys(g8.hzm[0]).join() === 'id,n' && g8.hzm.every((r) => r.n.length <= 80), g8.hzm);
+      const g9 = dataGaps([], [], '2026-12-25');
+      check('data_gaps: no materials given (equip_folders calls it so): an empty list, not an error', Array.isArray(g9.hzm) && g9.hzm_n === 0 && dataGaps([], [], '2026-12-25', 'x').hzm_n === 0);
+      rows = { equip_inspections: [], inc: [], hzm: HZ.slice(0, 2) };
+      calls = [];
+      const x8 = await call({ op: 'data_gaps', agent: 'routine-wa-assistant' });
+      check('data_gaps op: the materials are read (id, name and file only), counted in checked, and the one with no sheet comes back', x8.json.ok && x8.json.checked.hzm === 2 && x8.json.hzm_n === 1 && x8.json.hzm[0].id === 'h1' && x8.json.hzm[0].n === 'Nalco 73540'
+        && calls.some((c) => /\/rest\/v1\/hzm\?select=id,n,file_url&limit=5000$/.test(c.url)) && calls.every((c) => c.method === 'GET'), x8.json);
+      const f8 = globalThis.fetch;
+      globalThis.fetch = async (u, o) => (/\/rest\/v1\/hzm\?/.test(String(u)) ? new Response('err', { status: 500 }) : f8(u, o));
+      const y8 = await call({ op: 'data_gaps', agent: 'routine-wa-assistant' });
+      globalThis.fetch = f8;
+      check('data_gaps op: the materials not read = an error that names hzm, never "all have a sheet"', y8.json.ok === false && /hzm/.test(y8.json.error), y8.json);
+    }
     rows = {};
   }
   console.log('\n4c9d. equip_folders (06/12/2026, dev-20261206044516-s3n7): the equipment folder scan in one call');

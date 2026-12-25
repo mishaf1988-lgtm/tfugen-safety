@@ -189,6 +189,7 @@ const ROWS = [
       if (u.includes('&e=lte.')) { const t = u.slice((SB + '/rest/v1/').length).split('?')[0]; (w.expUrls = w.expUrls || []).push(u); if (o.expFail === t) return json({ error: 'x' }, 500); return json((o.exp || {})[t] || []); }
       const rec = ['drl', 'auds', 'mgmt_reviews', 'leg', 'env'].find((t) => u.startsWith(SB + '/rest/v1/' + t + '?'));
       if (rec) { (w.recUrls = w.recUrls || []).push(u); if (o.recFail === rec) return json({ error: 'x' }, 500); return json((o.rec || {})[rec] || []); }
+      if (u.startsWith(SB + '/rest/v1/hzm?select=id,n,file_url')) { w.hzmReads = (w.hzmReads || 0) + 1; if (o.hzmFail) return json({ error: 'x' }, 500); return json(o.hzm || []); } // 25/12/2026: materials with no safety data sheet
       const reg = ['equip_inspections', 'hearing_tests', 'tr', 'hzm'].find((t) => u.startsWith(SB + '/rest/v1/' + t + '?'));
       if (reg) { if (o.regFail === reg) return json({ error: 'x' }, 500); return json((o.emptyRegs || []).includes(reg) ? [] : [{ id: 'r1' }]); }
       if (u.startsWith(SB + '/auth/v1/user')) return json(o.email ? { id: 'u1', email: o.email, is_anonymous: false } : { id: 'a', is_anonymous: true });
@@ -271,6 +272,12 @@ const ROWS = [
   c = await call({ emptyRegs: ['hearing_tests', 'hzm'] }, {}, 'nsec');
   const m2 = c.w.mails[0] && c.w.mails[0].message;
   check('two registers empty: the red line in the mail, in the order of the app, counted', m2 && /מרשמי חובה ריקים: בדיקות שמיעה, חומרים מסוכנים\./.test(m2.body.content) && c.j.counts.emptyRegs === 2, c.j.counts);
+  c = await call({ hzm: [{ id: 'h1', n: 'Nalco 73540', file_url: null }, { id: 'h2', n: 'אמוניה', file_url: 'https://x/sds.pdf' }] }, {}, 'nsec');
+  { const mh = c.w.mails[0] && c.w.mails[0].message;
+    check('a material with no safety data sheet: the line is in the mail that goes out, with the name (gap 8, 25/12/2026)', !!mh && /חומרים מסוכנים בלי גיליון בטיחות \(1\): Nalco 73540/.test(mh.body.content) && !/גיליון בטיחות[^<]*אמוניה/.test(mh.body.content) && c.w.hzmReads === 1, mh && mh.body.content.slice(0, 600));
+    c = await call({ hzm: [{ id: 'h1', n: 'Nalco 73540', file_url: null }], hzmFail: true }, {}, 'nsec');
+    const mf = c.w.mails[0] && c.w.mails[0].message;
+    check('the materials not read: the mail still goes out, without the line', !!mf && !/בלי גיליון בטיחות/.test(mf.body.content), c.j); }
   c = await call({ emptyRegs: ['tr'], regFail: 'equip_inspections' }, {}, 'nsec');
   const m3 = c.w.mails[0] && c.w.mails[0].message;
   check('a register read that fails is not called empty, and does not stop the mail', c.j.ok && c.j.sent && m3 && /מרשמי חובה ריקים: הדרכות עם תוקף \(תעודות והסמכות\)\./.test(m3.body.content) && !/בדיקות ציוד/.test(m3.body.content.split('מרשמי חובה ריקים')[1].split('</p>')[0]), c.j);
@@ -441,6 +448,31 @@ const ROWS = [
     const h = digestHtml(digestOf([], '2026-10-04'), '2026-10-04', { meeting: '2026-10-06', deckAt: '', watchOpen: [], nevo: ch });
     check('in the mail, red', /color:#b91c1c;font-weight:bold">מעקב נבו/.test(h));
     check('no nevo meta: no line', !/מעקב נבו/.test(digestHtml(digestOf([], '2026-10-04'), '2026-10-04', { meeting: '2026-10-06', deckAt: '', watchOpen: [] })));
+    console.log('\nHazardous materials with no safety data sheet (integration matrix gap 8, 25/12/2026)');
+    {
+      const { hzmSdsLine, hzmNoSds, HZM_SDS_MAX } = await import('./_build/weekly-digest.mjs');
+      const HZ = [{ id: 'h1', n: 'Nalco 73540', file_url: null }, { id: 'h2', n: 'אמוניה', file_url: 'https://x/sds.pdf' }, { id: 'h3', n: 'חומצה גופרתית', file_url: '  ' }, { id: 'h4', n: '', file_url: '' }, null];
+      const l = hzmSdsLine(HZ);
+      check('three of four with no sheet: one line, the count and the names, the one with a sheet left out', l && l.n === 3 && /^חומרים מסוכנים בלי גיליון בטיחות \(3\): /.test(l.text) && /Nalco 73540/.test(l.text) && /חומצה גופרתית/.test(l.text) && !/אמוניה/.test(l.text) && !/\n/.test(l.text), l);
+      check('a material with no name is counted and shown by its id', /h4/.test(l.text));
+      check('all with a sheet, no rows, or not a list: no line', hzmSdsLine([{ id: 'a', n: 'x', file_url: 'u' }]) === null && hzmSdsLine([]) === null && hzmSdsLine(null) === null && hzmSdsLine('x') === null);
+      const many = hzmSdsLine(Array.from({ length: HZM_SDS_MAX + 4 }, (_, i) => ({ id: 'i' + i, n: 'חומר ' + i, file_url: null })));
+      check('many: cut at ' + HZM_SDS_MAX + ' names with the rest counted, the count is of all', many.n === HZM_SDS_MAX + 4 && /ועוד 4$/.test(many.text) && many.text.indexOf('(' + (HZM_SDS_MAX + 4) + ')') > 0, many.text);
+      check('a long name is cut, and a name with markup is escaped in the mail', hzmSdsLine([{ id: 'a', n: 'x'.repeat(300), file_url: null }]).text.length < 140
+        && !/<img/.test(digestHtml(digestOf([], '2026-10-04'), '2026-10-04', { meeting: '2026-10-06', deckAt: '', watchOpen: [], hzmSds: hzmSdsLine([{ id: 'a', n: '<img src=x>', file_url: null }]) })));
+      const h = digestHtml(digestOf([], '2026-10-04'), '2026-10-04', { meeting: '2026-10-06', deckAt: '', watchOpen: [], hzmSds: l });
+      check('in the mail: one red line', (h.match(/חומרים מסוכנים בלי גיליון בטיחות/g) || []).length === 1 && /color:#b91c1c;font-weight:bold">חומרים מסוכנים בלי גיליון בטיחות/.test(h));
+      check('no meta: no line', !/בלי גיליון בטיחות/.test(digestHtml(digestOf([], '2026-10-04'), '2026-10-04', { meeting: '2026-10-06', deckAt: '', watchOpen: [] })));
+      const f0 = globalThis.fetch; let asked = '';
+      globalThis.fetch = async (u) => { asked = String(u); return new Response(JSON.stringify(HZ.slice(0, 2)), { status: 200 }); };
+      const got = await hzmNoSds({ SUPABASE_SERVICE_ROLE_KEY: 'k' });
+      globalThis.fetch = async () => new Response('x', { status: 500 });
+      const bad = await hzmNoSds({ SUPABASE_SERVICE_ROLE_KEY: 'k' });
+      globalThis.fetch = async () => { throw new Error('net'); };
+      const thrown = await hzmNoSds({ SUPABASE_SERVICE_ROLE_KEY: 'k' });
+      globalThis.fetch = f0;
+      check('the read: id, name and file of hzm only; a failed read is no line (not a false "missing")', /\/rest\/v1\/hzm\?select=id,n,file_url&limit=\d+$/.test(asked) && got && got.n === 1 && bad === null && thrown === null, { asked, got, bad });
+    }
     console.log('\nFailed equipment (BACKLOG 12.1, 09/10/2026)');
     {
       const rows = [{ id: 'a', n: 'עגורן', s: 'לתקן', d: '2026-08-03', deficiencies: 'יש להחליף שרשרת' }, { id: 'b', n: 'במה', s: 'כשיר לעבודה' }, { id: 'c', code: 'XL-7', s: 'לא כשיר' }];
