@@ -21787,7 +21787,7 @@ function _truRender(){
   h+='<button class="btn btn-p" id="tru-tour-btn" style="width:100%;margin:4px 0 10px" onclick="_truReport()">\ud83e\udded \u05d3\u05d5\u05d5\u05d7 \u05e1\u05d9\u05d5\u05e8 - \u05db\u05de\u05d4 \u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05d1\u05d1\u05ea \u05d0\u05d7\u05ea</button>';
   h+=_truTasksActive().map(function(t){
     var done=!!sc.tasks[t.n];
-    return '<div class="tru-task'+(done?' done':'')+'" data-tru-task="'+t.n+'"><div class="ti">'+(done?'\u2705':t.icon)+'</div><div class="tt"><strong>'+t.n+'. '+esc(t.t)+'</strong><details><summary>\u05de\u05d4 \u05e2\u05d5\u05e9\u05d9\u05dd?</summary>'+esc(t.how)+'</details></div><button class="btn '+(done?'btn-s':'btn-p')+'" onclick="_truReport('+t.n+')">'+(done?'+ \u05e2\u05d5\u05d3':'\u05d3\u05d5\u05d5\u05d7')+'</button></div>';
+    return '<div class="tru-task'+(done?' done':'')+'" data-tru-task="'+t.n+'"><div class="ti">'+(done?'\u2705':esc(t.icon))+'</div><div class="tt"><strong>'+t.n+'. '+esc(t.t)+'</strong><details><summary>\u05de\u05d4 \u05e2\u05d5\u05e9\u05d9\u05dd?</summary>'+esc(t.how)+'</details></div><button class="btn '+(done?'btn-s':'btn-p')+'" onclick="_truReport('+t.n+')">'+(done?'+ \u05e2\u05d5\u05d3':'\u05d3\u05d5\u05d5\u05d7')+'</button></div>';
   }).join('');
   // Phase 2: the announced winner is celebrated on the trustee's own screen.
   var win=_truLatestWinner();
@@ -22062,7 +22062,7 @@ function _truFormStatusBind(){
 }
 function _truFormRender(){
   var chips=g('tru-chips'),box=g('tru-tasks');if(!chips||!box)return;
-  var chipHtml=_truTasksActive().map(function(t){return '<button type="button" class="tru-chip'+(_truForm.sel[t.n]?' on':'')+'"'+(_truForm.lock?' disabled':'')+' data-tru-chip="'+t.n+'" onclick="_truFormToggle('+t.n+')">'+t.icon+' '+t.n+'. '+esc(t.t)+'</button>';}).join('');
+  var chipHtml=_truTasksActive().map(function(t){return '<button type="button" class="tru-chip'+(_truForm.sel[t.n]?' on':'')+'"'+(_truForm.lock?' disabled':'')+' data-tru-chip="'+t.n+'" onclick="_truFormToggle('+t.n+')">'+esc(t.icon)+' '+t.n+'. '+esc(t.t)+'</button>';}).join('');
   var selN=Object.keys(_truForm.sel).length;
   // Opened from one task card: the other seven chips fold under one line so the
   // item block (\u05ea\u05e7\u05d9\u05df / \u05dc\u05d9\u05e7\u05d5\u05d9, photo) is on screen instead of below the fold.
@@ -22075,7 +22075,7 @@ function _truFormRender(){
     var t=_truTask(n),st=_truFormTask(n);
     var nBad=st.items.filter(function(it){return it.ok===false;}).length,nOk=st.items.filter(function(it){return it.ok===true;}).length;
     var cls=nBad?' bad':(nOk===st.items.length&&st.items.length?' good':'');
-    var h='<div class="tru-blk'+cls+'" data-tru-blk="'+n+'"><div style="font-weight:700;font-size:14px">'+t.icon+' '+n+'. '+esc(t.t)+(st.items.length>1?' <span style="font-weight:400;font-size:12px;color:var(--t2)">- '+st.items.length+' \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd'+(nBad?', '+nBad+' \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9\u05dd':'')+'</span>':'')+'</div><details style="font-size:12px;color:var(--t2);margin-top:2px"><summary style="cursor:pointer;color:var(--blue);font-weight:700;list-style:none">\u05de\u05d4 \u05e2\u05d5\u05e9\u05d9\u05dd?</summary>'+esc(t.how)+'</details>';
+    var h='<div class="tru-blk'+cls+'" data-tru-blk="'+n+'"><div style="font-weight:700;font-size:14px">'+esc(t.icon)+' '+n+'. '+esc(t.t)+(st.items.length>1?' <span style="font-weight:400;font-size:12px;color:var(--t2)">- '+st.items.length+' \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd'+(nBad?', '+nBad+' \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9\u05dd':'')+'</span>':'')+'</div><details style="font-size:12px;color:var(--t2);margin-top:2px"><summary style="cursor:pointer;color:var(--blue);font-weight:700;list-style:none">\u05de\u05d4 \u05e2\u05d5\u05e9\u05d9\u05dd?</summary>'+esc(t.how)+'</details>';
     if(_truForm.lock){
       var aId=_truPhId(n,'ok');areas.push(aId);
       h+='<div style="font-size:12px;color:var(--c-green-700,#15803d);margin:6px 0">\u2705 \u05ea\u05de\u05d5\u05e0\u05ea "\u05d0\u05d7\u05e8\u05d9" \u05e9\u05dc \u05d4\u05de\u05de\u05e6\u05d0 \u05e9\u05e0\u05e1\u05d2\u05e8 - \u05d7\u05d5\u05d1\u05d4</div><div id="'+aId+'"></div>';
@@ -24625,7 +24625,8 @@ window._vitreOpenPhoto=function(taskId,btn){
   var restore=function(){if(btn){btn.disabled=false;btn.textContent='\ud83d\udcf7 \u05e6\u05d9\u05dc\u05d5\u05dd \u05d4\u05d3\u05e3 \u05d4\u05d7\u05ea\u05d5\u05dd (\u05de-Vitre)';}};
   _vitreGet('op=training_photo&id='+encodeURIComponent(taskId)).then(function(v){
     restore();
-    if(!v.url){toast('\u05d0\u05d9\u05df \u05e7\u05d5\u05d1\u05e5 \u05de\u05e6\u05d5\u05e8\u05e3 \u05dc\u05de\u05e9\u05d9\u05de\u05d4 \u05d4\u05d6\u05d5 \u05d1-Vitre');return;}
+    // 25/12/2026: the link comes from Vitre; only an https address is opened (window.open also runs javascript:).
+    if(!v.url||!/^https:\/\//i.test(String(v.url))){toast('\u05d0\u05d9\u05df \u05e7\u05d5\u05d1\u05e5 \u05de\u05e6\u05d5\u05e8\u05e3 \u05dc\u05de\u05e9\u05d9\u05de\u05d4 \u05d4\u05d6\u05d5 \u05d1-Vitre');return;}
     var w=window.open(v.url,'_blank');
     if(!w)location.href=v.url;
   }).catch(function(err){restore();toast('\u274c '+(err&&err.message||err));});
@@ -24677,18 +24678,18 @@ window._vitreCall=function(op){
         lines.push('<strong>Secrets (Cloudflare Pages):</strong><br>');
         lines.push(dot(env.VITRE_API_KEY_ID)+' VITRE_API_KEY_ID: '+esc(String(env.VITRE_API_KEY_ID||'?'))+'<br>');
         lines.push(dot(env.VITRE_API_KEY_SECRET)+' VITRE_API_KEY_SECRET: '+esc(String(env.VITRE_API_KEY_SECRET||'?'))+'<br><br>');
-        lines.push((reach.ok?'\u2705':'\u274c')+' reachability (GET /System/ping): HTTP '+(reach.status||'?')+(reach.version?' v'+esc(String(reach.version)):'')+(reach.networkError?' - '+esc(String(reach.networkError)):'')+'<br>');
-        if(auth){lines.push((auth.ok?'\u2705':'\u274c')+' auth (GET /Employee?PageSize=1): HTTP '+(auth.status||'?')+(auth.error?' - '+esc(String(auth.error)):'')+'<br>');}
+        lines.push((reach.ok?'\u2705':'\u274c')+' reachability (GET /System/ping): HTTP '+esc(reach.status||'?')+(reach.version?' v'+esc(String(reach.version)):'')+(reach.networkError?' - '+esc(String(reach.networkError)):'')+'<br>');
+        if(auth){lines.push((auth.ok?'\u2705':'\u274c')+' auth (GET /Employee?PageSize=1): HTTP '+esc(auth.status||'?')+(auth.error?' - '+esc(String(auth.error)):'')+'<br>');}
         if(d.next_step){lines.push('<br>\u27a1\ufe0f '+esc(String(d.next_step)));}
       }else if(op==='employees'){
-        lines.push('<strong>'+d.count+' \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e4\u05e2\u05d9\u05dc\u05d9\u05dd</strong> (limit '+d.limit+')<br>');
+        lines.push('<strong>'+esc(d.count)+' \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e4\u05e2\u05d9\u05dc\u05d9\u05dd</strong> (limit '+esc(d.limit)+')<br>');
         (d.rows||[]).slice(0,10).forEach(function(e){
           lines.push('#'+esc(String(e.externalId||e.id))+' '+esc(String(e.displayName||''))+(e.jobTitle?', '+esc(String(e.jobTitle)):'')+(e.phone?', '+esc(String(e.phone)):'')+(e.email?', '+esc(String(e.email)):'')+'<br>');
         });
       }else{
-        lines.push('<strong>'+d.count+' \u05de\u05e9\u05d9\u05de\u05d5\u05ea</strong>, '+d.open+' \u05e4\u05ea\u05d5\u05d7\u05d5\u05ea (limit '+d.limit+')<br>');
+        lines.push('<strong>'+esc(d.count)+' \u05de\u05e9\u05d9\u05de\u05d5\u05ea</strong>, '+esc(d.open)+' \u05e4\u05ea\u05d5\u05d7\u05d5\u05ea (limit '+esc(d.limit)+')<br>');
         (d.rows||[]).slice(0,10).forEach(function(t){
-          lines.push((t.closeDate?'\u2611 ':'\u2610 ')+'#'+t.id+' '+esc(String(t.title||''))+', '+esc(String(t.priority||''))+(t.dueDate?', due '+esc(String(t.dueDate).slice(0,10)):'')+'<br>');
+          lines.push((t.closeDate?'\u2611 ':'\u2610 ')+'#'+esc(t.id)+' '+esc(String(t.title||''))+', '+esc(String(t.priority||''))+(t.dueDate?', due '+esc(String(t.dueDate).slice(0,10)):'')+'<br>');
         });
       }
       box.innerHTML=mono+lines.join('')+'</div>';

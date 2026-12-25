@@ -64,3 +64,5 @@
 - Creating a OneDrive folder from the cloud, 18/10/2026 (no PC, no Cowork): `{"op":"od_mkdir","agent":"...","why":"...","parent":"<path under the root, 1-5 levels>","name":"<new folder>"}` via `routine-db.sh`. The parent must exist; an existing name returns `created:false`; never moves, replaces or deletes; the mail inbox and request folders are refused (`odMkdirCheck`, `routine-db-test.mjs` 4e2).
 
 - **שדה של ספרות בלבד בטופס (08/11/2026, ח.פ של קבלן):** `wiring-test.js` ו-`edit-everywhere-test.js` ממלאים כל input בטקסט חופשי, ושמירה שדוחה טקסט נראית שם כ"שומר בשקט כלום". שדה כזה מקבל `data-digits="N"`, ושתי הבדיקות ממלאות בו N ספרות. נקודת שרת חדשה ש-pg_cron קורא לה נכנסת ל-`MACHINE_PATHS` ב-`_middleware.js`, אחרת חסימת המדינה מחזירה 403 (`od-scan-test` סעיף 7).
+
+- **XSS sweep (25/12/2026):** `xss-render-test.js` opens pages with `goPage`, but a screen drawn by its own function (the trustee form and board) is not reached that way: call its render function there too. An answer of an outside service (Vitre) is hostile input like a DB cell.
