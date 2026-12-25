@@ -20,8 +20,8 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     const rep = (dept, count, to, old) => ({ dept, title: 't', to, cc: ['sviva@tapugan.co.il'], count, old: old || 0, overdue: count ? 1 : 0, rows: Array.from({ length: count }, (_, i) => ({ n: i + 1, descr: 'מפגע ' + i, resp: 'אחזקה', status: i < (old || 0) ? 'פתוח - מסיור קודם!' : 'פתוח', due: '01/10/2026', old: i < (old || 0), overdue: i === 0 })) });
     window._truApi = function (p, b) {
       window._calls.push([p, b]);
-      if (b.op === 'preview') return Promise.resolve({ ok: true, canSend: true, reports: [rep('מעצבים', 2, ['Roman@tapugan.co.il'], 1), rep('תוצג', 0, ['Igal@tapugan.co.il']), rep('מעבדות', 1, [])] });
-      return Promise.resolve({ ok: true, sent: [{ dept: 'מעצבים', to: ['Roman@tapugan.co.il'], cc: [], count: 2 }], skipped: [], failed: [] });
+      if (b.op === 'preview') return Promise.resolve({ ok: true, canSend: true, reports: [rep('מעצבים', 2, ['Worker8@tapugan.co.il'], 1), rep('תוצג', 0, ['Worker10@tapugan.co.il']), rep('מעבדות', 1, [])] });
+      return Promise.resolve({ ok: true, sent: [{ dept: 'מעצבים', to: ['Worker8@tapugan.co.il'], cc: [], count: 2 }], skipped: [], failed: [] });
     };
     goPage('thz');
   });
@@ -60,7 +60,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       if (b.op === 'preview') return real(p, b);
       keys.push(b.key);
       if (mode === 'lost') return Promise.reject(new Error('timeout'));
-      return Promise.resolve({ ok: true, sent: [{ dept: 'מעצבים', to: ['Roman@tapugan.co.il'], cc: [], count: 2, again: mode === 'again' }], skipped: [], failed: [] });
+      return Promise.resolve({ ok: true, sent: [{ dept: 'מעצבים', to: ['Worker8@tapugan.co.il'], cc: [], count: 2, again: mode === 'again' }], skipped: [], failed: [] });
     };
     const press = async () => { hzrSend(); hzrAskYes(); await wait(); };
     await press(); await press();
@@ -81,7 +81,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     window._truApi = function (p, b) {
       window._calls.push([p, b]);
       if (p === '/api/hazard-file') { pulled = true; return Promise.resolve({ ok: true, pushed: true, pulled: { hazards: 1 } }); }
-      if (b.op === 'preview') return Promise.resolve({ ok: true, canSend: true, unsynced: !pulled, reports: [rep('מעצבים', 2, ['Roman@tapugan.co.il']), rep('תוצג', 1, ['Igal@tapugan.co.il'])] });
+      if (b.op === 'preview') return Promise.resolve({ ok: true, canSend: true, unsynced: !pulled, reports: [rep('מעצבים', 2, ['Worker8@tapugan.co.il']), rep('תוצג', 1, ['Worker10@tapugan.co.il'])] });
       return Promise.resolve({ ok: true, sent: [], skipped: [], failed: [] });
     };
     hzrOpen(); await new Promise((r) => setTimeout(r, 60));
@@ -150,7 +150,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       calls.push(b.op);
       if (b.op === 'setResp') { respNow = b.resp; return Promise.resolve({ ok: true, saved: true, resp: b.resp }); }
       if (b.op === 'preview') return Promise.resolve({ ok: true, canSend: true, reports: [
-        { dept: 'מעצבים', title: 't', to: ['Roman@tapugan.co.il'], cc: [], count: 1, old: 0, overdue: 0, rows: [{ id: 'h:th-1', n: 1, descr: 'מפגע א', resp: respNow, status: 'פתוח', due: '' }] },
+        { dept: 'מעצבים', title: 't', to: ['Worker8@tapugan.co.il'], cc: [], count: 1, old: 0, overdue: 0, rows: [{ id: 'h:th-1', n: 1, descr: 'מפגע א', resp: respNow, status: 'פתוח', due: '' }] },
         { dept: 'מעבדות', title: 't', to: ['lab@t'], cc: [], count: 1, old: 0, overdue: 0, rows: [{ id: 't:tr1', n: 'נ-1', descr: 'נאמן', resp: 'מנהל המחלקה + חשמל', status: 'פתוח', due: '' }] }] });
       return orig(p, b);
     };

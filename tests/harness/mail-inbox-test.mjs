@@ -47,21 +47,21 @@ const F1 = { id: 'mudmp1oysfpo', u: 'מוסא', t: 1, ok: false, s: 'פתוח', 
 const tag = (id) => '🦺 ליקוי מנאמן בטיחות - מוסא, סיור [TS-' + id + ']';
 
 console.log('\n1. classify');
-check('RE: reply from the domain saying טופל -> close', classify(msg('m1', 'RE: ' + tag('abc123'), 'avi@tapugan.co.il', 'טופל, הפנס הוחלף\nFrom: sviva')).id === 'abc123');
-check('Hebrew reply prefix השב: counts', !!classify(msg('m1', 'השב: ' + tag('abc123'), 'avi@tapugan.co.il', 'תוקן')).id);
+check('RE: reply from the domain saying טופל -> close', classify(msg('m1', 'RE: ' + tag('abc123'), 'worker13@tapugan.co.il', 'טופל, הפנס הוחלף\nFrom: sviva')).id === 'abc123');
+check('Hebrew reply prefix השב: counts', !!classify(msg('m1', 'השב: ' + tag('abc123'), 'worker13@tapugan.co.il', 'תוקן')).id);
 check('the alert itself (no reply prefix) is not a reply', classify(msg('m1', tag('abc123'), 'sviva@tapugan.co.il', 'נסגר')).skip === 'not a reply');
 check('outside the domain is ignored', classify(msg('m1', 'RE: ' + tag('abc123'), 'x@gmail.com', 'טופל')).skip === 'outside domain');
 check('lookalike domain is ignored', classify(msg('m1', 'RE: ' + tag('abc123'), 'x@tapugan.co.il.evil.com', 'טופל')).skip === 'outside domain');
-check('no done word -> not closed', classify(msg('m1', 'RE: ' + tag('abc123'), 'avi@tapugan.co.il', 'מתי מטפלים בזה?')).skip === 'no done word');
-check('"לא טופל עדיין" is negated', classify(msg('m1', 'RE: ' + tag('abc123'), 'avi@tapugan.co.il', 'לא טופל עדיין')).skip === 'negated');
-check('done word only in the quoted alert does not count', classify(msg('m1', 'RE: ' + tag('abc123'), 'avi@tapugan.co.il', 'אני בודק\nFrom: sviva\nדלת סגורה')).skip === 'no done word');
-check('no tag -> ignored', classify(msg('m1', 'RE: something', 'avi@tapugan.co.il', 'טופל')).skip === 'no tag');
+check('no done word -> not closed', classify(msg('m1', 'RE: ' + tag('abc123'), 'worker13@tapugan.co.il', 'מתי מטפלים בזה?')).skip === 'no done word');
+check('"לא טופל עדיין" is negated', classify(msg('m1', 'RE: ' + tag('abc123'), 'worker13@tapugan.co.il', 'לא טופל עדיין')).skip === 'negated');
+check('done word only in the quoted alert does not count', classify(msg('m1', 'RE: ' + tag('abc123'), 'worker13@tapugan.co.il', 'אני בודק\nFrom: sviva\nדלת סגורה')).skip === 'no done word');
+check('no tag -> ignored', classify(msg('m1', 'RE: something', 'worker13@tapugan.co.il', 'טופל')).skip === 'no tag');
 check('replyText cuts at the quoted part', replyText('תוקן\n\nמאת: sviva\nשלום') === 'תוקן');
 check('SCOPES does NOT ask for Mail.Read (tenant needs admin consent; would block every sign-in)', !/Mail\.Read/.test(SCOPES));
 
 console.log('\n2. a reply with a phone photo closes the finding');
 {
-  const w = world({ reports: [F1], messages: [msg('m1', 'RE: ' + tag(F1.id), 'avi@tapugan.co.il', 'טופל, הוחלף פנס', { hasAttachments: true })],
+  const w = world({ reports: [F1], messages: [msg('m1', 'RE: ' + tag(F1.id), 'worker13@tapugan.co.il', 'טופל, הוחלף פנס', { hasAttachments: true })],
     attachments: { m1: [
       { '@odata.type': '#microsoft.graph.fileAttachment', name: 'logo.png', contentType: 'image/png', size: 3000, contentBytes: b64(small) },
       { '@odata.type': '#microsoft.graph.fileAttachment', name: 'IMG_1.jpg', contentType: 'image/jpeg', size: JPG.length, contentBytes: b64(JPG) }] } });
@@ -75,34 +75,34 @@ console.log('\n2. a reply with a phone photo closes the finding');
   check('the phone photo uploaded, not the logo', w.uploads.length === 1 && w.uploads[0].n === JPG.length && w.uploads[0].type === 'image/jpeg', w.uploads);
   check('photo_url in the bucket pattern', /\/storage\/v1\/object\/public\/incidents-photos\/tru-mail-mudmp1oysfpo-m[0-9a-f]{12}\.jpg$/.test(ins.photo_url || ''), ins.photo_url);
   check('finding marked closed', w.patches.length === 1 && w.patches[0].body.s === 'נסגר' && w.reports[0].s === 'נסגר', w.patches);
-  check('confirmation mailed to the sender, without the tag', w.mails.length === 1 && w.mails[0].message.toRecipients[0].emailAddress.address === 'avi@tapugan.co.il' && !/\[TS-/.test(w.mails[0].message.subject), w.mails[0] && w.mails[0].message.subject);
+  check('confirmation mailed to the sender, without the tag', w.mails.length === 1 && w.mails[0].message.toRecipients[0].emailAddress.address === 'worker13@tapugan.co.il' && !/\[TS-/.test(w.mails[0].message.subject), w.mails[0] && w.mails[0].message.subject);
   check('inbox read since a time, oldest first', /receivedDateTime ge /.test(w.inboxQ) && /orderby=receivedDateTime asc/.test(w.inboxQ), w.inboxQ);
   check('message remembered', JSON.parse(w.state.mail_inbox_done).indexOf('m1') >= 0 && w.state.mail_inbox_since === '2026-09-27T15:01:00Z', w.state);
 
   console.log('\n3. the same message next run: nothing happens twice');
-  const w2 = world({ reports: w.reports, state: w.state, messages: [msg('m1', 'RE: ' + tag(F1.id), 'avi@tapugan.co.il', 'טופל', { hasAttachments: true })] });
+  const w2 = world({ reports: w.reports, state: w.state, messages: [msg('m1', 'RE: ' + tag(F1.id), 'worker13@tapugan.co.il', 'טופל', { hasAttachments: true })] });
   const r2 = await runInbox(ENV);
   check('no insert, no mail', w2.inserts.length === 0 && w2.mails.length === 0 && r2.closed === 0, r2);
 }
 
 console.log('\n4. edge cases');
 {
-  const w = world({ reports: [{ ...F1, s: 'נסגר' }], messages: [msg('m2', 'RE: ' + tag(F1.id), 'avi@tapugan.co.il', 'טופל')] });
+  const w = world({ reports: [{ ...F1, s: 'נסגר' }], messages: [msg('m2', 'RE: ' + tag(F1.id), 'worker13@tapugan.co.il', 'טופל')] });
   const r = await runInbox(ENV);
   check('already closed: no second closure', w.inserts.length === 0 && r.results[0].result === 'already closed', r);
 }
 {
-  const w = world({ reports: [{ ...F1, ok: true, s: 'תקין' }], messages: [msg('m3', 'RE: ' + tag(F1.id), 'avi@tapugan.co.il', 'טופל')] });
+  const w = world({ reports: [{ ...F1, ok: true, s: 'תקין' }], messages: [msg('m3', 'RE: ' + tag(F1.id), 'worker13@tapugan.co.il', 'טופל')] });
   const r = await runInbox(ENV);
   check('a clean report cannot be "closed"', w.inserts.length === 0 && r.results[0].result === 'not a finding', r);
 }
 {
-  const w = world({ reports: [F1], messages: [msg('m4', 'RE: ' + tag(F1.id), 'avi@tapugan.co.il', 'תוקן')] });
+  const w = world({ reports: [F1], messages: [msg('m4', 'RE: ' + tag(F1.id), 'worker13@tapugan.co.il', 'תוקן')] });
   const r = await runInbox(ENV);
   check('no photo: closed anyway, photo_url null', r.closed === 1 && w.inserts[0].photo_url === null && w.uploads.length === 0, r);
 }
 {
-  const w = world({ reports: [F1], insertFail: true, messages: [msg('m5', 'RE: ' + tag(F1.id), 'avi@tapugan.co.il', 'טופל')] });
+  const w = world({ reports: [F1], insertFail: true, messages: [msg('m5', 'RE: ' + tag(F1.id), 'worker13@tapugan.co.il', 'טופל')] });
   const r = await runInbox(ENV);
   check('insert fails: not remembered, retried next run', r.closed === 0 && JSON.parse(w.state.mail_inbox_done).indexOf('m5') < 0 && !w.state.mail_inbox_since.startsWith('2026-09-27T15:05'), w.state);
 }
@@ -114,7 +114,7 @@ console.log('\n4. edge cases');
 
 console.log('\n4b. the insert went through but its answer was lost (BACKLOG 14.9)');
 {
-  const w = world({ reports: [F1], messages: [msg('m6', 'RE: ' + tag(F1.id), 'avi@tapugan.co.il', 'טופל', { hasAttachments: true })],
+  const w = world({ reports: [F1], messages: [msg('m6', 'RE: ' + tag(F1.id), 'worker13@tapugan.co.il', 'טופל', { hasAttachments: true })],
     attachments: { m6: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: 'IMG_6.jpg', contentType: 'image/jpeg', size: JPG.length, contentBytes: b64(JPG) }] } });
   w.loseNext = true;
   const r1 = await runInbox(ENV);
@@ -126,9 +126,9 @@ console.log('\n4b. the insert went through but its answer was lost (BACKLOG 14.9
   check('the photo goes to the same name, written over', w.uploads.length === 2 && w.uploads[0].u === w.uploads[1].u && w.uploads.every((x) => x.upsert === 'true'), w.uploads);
 }
 {
-  const a = world({ reports: [F1], messages: [msg('m7', 'RE: ' + tag(F1.id), 'avi@tapugan.co.il', 'טופל')] });
+  const a = world({ reports: [F1], messages: [msg('m7', 'RE: ' + tag(F1.id), 'worker13@tapugan.co.il', 'טופל')] });
   await runInbox(ENV);
-  const b = world({ reports: [F1], messages: [msg('m8', 'RE: ' + tag(F1.id), 'avi@tapugan.co.il', 'טופל')] });
+  const b = world({ reports: [F1], messages: [msg('m8', 'RE: ' + tag(F1.id), 'worker13@tapugan.co.il', 'טופל')] });
   await runInbox(ENV);
   check('another mail: another closure id', a.inserts[0].id !== b.inserts[0].id, [a.inserts[0].id, b.inserts[0].id]);
 }

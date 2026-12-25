@@ -23,7 +23,7 @@ except ImportError:
 pr = load("pii-redact")
 tmp = tempfile.mkdtemp()
 COHEN, LEVI = "דני כהן", "שרה לוי"   # "Dani Cohen", "Sara Levi"
-people = [{"n": COHEN, "eid": "039337423", "ph": "052-1234567", "em": "dani@tapugan.co.il"},
+people = [{"n": COHEN, "eid": "011111119", "ph": "052-1234567", "em": "dani@tapugan.co.il"},
           {"n": LEVI, "eid": "12345674", "ph": "0547654321", "em": "sara@x.co.il"},
           {"n": "אבי", "eid": "", "ph": "", "em": ""}]   # a 3-letter single name
 pj = os.path.join(tmp, "people.json"); json.dump(people, open(pj, "w", encoding="utf-8"), ensure_ascii=False)
@@ -32,7 +32,7 @@ print("\n1. Excel")
 src = os.path.join(tmp, "hearing.xlsx")
 wb = openpyxl.Workbook(); ws = wb.active; ws.title = "שמיעה"
 ws.append(["שם", "ת\"ז", "טלפון", "הערות"])
-ws.append([COHEN, 39337423, "052-1234567", "לבדוק שוב עם " + LEVI])
+ws.append([COHEN, 11111119, "052-1234567", "לבדוק שוב עם " + LEVI])
 ws.append(["לוי שרה", "012345674", "054-765-4321", "sara@x.co.il, קבלן 058-9998877 ext@out.com"])
 ws.append(["אחר עם ת\"ז זרה", "123456782", 2026, "תקין, 12345 ק״ג"])
 ws["D2"].comment = openpyxl.comments.Comment("x", COHEN)
@@ -43,7 +43,7 @@ check("the run ends clean (exit 0) and writes the copy and the key", rc == 0 and
 txt = pr.all_text(out)
 check("no worker name is left, in either order, in a cell or inside free text", COHEN not in txt and LEVI not in txt and "לוי שרה" not in txt, txt)
 check("the same worker is the same number everywhere (Levi in a note and in her own row)", txt.count("עובד 2") >= 2 and "עובד 1" in txt, txt)
-check("an ID stored as a number, a phone and a mail of a worker are hidden", "39337423" not in txt and "1234567" not in txt and "sara@x.co.il" not in txt, txt)
+check("an ID stored as a number, a phone and a mail of a worker are hidden", "11111119" not in txt and "1234567" not in txt and "sara@x.co.il" not in txt, txt)
 check("a stranger's valid ID, phone and mail become [hidden]; a year and a short number stay", "123456782" not in txt and "058-9998877" not in txt and "ext@out.com" not in txt and "2026" in txt and "12345" in txt, txt)
 w2 = openpyxl.load_workbook(out)
 check("the cell comment (it carries a name) is removed", w2.active["D2"].comment is None)
@@ -80,7 +80,7 @@ print("\n4. formats (failure reason 3)")
 for bad in ["scan.pdf", "old.xls", "old.doc", "photo.jpg"]:
     open(os.path.join(tmp, bad), "wb").write(b"x")
 check("a PDF, an old .xls/.doc and a photo are refused (exit 4)", all(pr.main([os.path.join(tmp, b), os.path.join(tmp, "o." + b.split(".")[-1]), key, "--people", pj]) == 4 for b in ["scan.pdf", "old.xls", "old.doc", "photo.jpg"]))
-check("pairs: valid IDs pass the check digit, near misses do not", all(pr.id_ok(x) for x in ["039337423", "12345674", "123456782"]) and not any(pr.id_ok(x) for x in ["039337424", "000000000", "123456789"]))
+check("pairs: valid IDs pass the check digit, near misses do not", all(pr.id_ok(x) for x in ["011111119", "12345674", "123456782"]) and not any(pr.id_ok(x) for x in ["011111120", "000000000", "123456789"]))
 
 print("\n4b. the security review's cases (07/11/2026)")
 import zipfile
@@ -95,15 +95,15 @@ def rezip(src, dst, extra):
             zo.writestr(n, f(b""))
 src = os.path.join(tmp, "rev.xlsx")
 wb = openpyxl.Workbook(); ws = wb.active
-ws.append(["\u05dc" + COHEN, "\u05d5" + LEVI, 501234567, "039-337-423"])
-ws.append(["\u05d5\u05dc" + COHEN + " \u05d4\u05d2\u05d9\u05e2", 39337423.0, "\u05de\u05d9\u05d9\u05dc"])
+ws.append(["\u05dc" + COHEN, "\u05d5" + LEVI, 501234567, "011-111-119"])
+ws.append(["\u05d5\u05dc" + COHEN + " \u05d4\u05d2\u05d9\u05e2", 11111119.0, "\u05de\u05d9\u05d9\u05dc"])
 ws["C2"].hyperlink = "mailto:dani@tapugan.co.il"
 wb.save(src)
 out = os.path.join(tmp, "rev-h.xlsx")
 rc = pr.main([src, out, os.path.join(tmp, "rev-k.xlsx"), "--people", pj])
 txt = pr.all_text(out) + pr.zip_text(out)
 check("a name with one or two prefix letters is hidden and keeps its prefix", rc == 0 and COHEN not in txt and LEVI not in txt and "\u05dc\u05e2\u05d5\u05d1\u05d3 1" in txt and "\u05d5\u05e2\u05d5\u05d1\u05d3 2" in txt, (rc, txt[:300]))
-check("a phone and an ID stored as numbers (Excel drops the 0), a dashed ID and a mailto link are hidden", "501234567" not in txt and "39337423" not in txt and "039-337-423" not in txt and "mailto" not in txt, txt[:400])
+check("a phone and an ID stored as numbers (Excel drops the 0), a dashed ID and a mailto link are hidden", "501234567" not in txt and "11111119" not in txt and "011-111-119" not in txt and "mailto" not in txt, txt[:400])
 check("pairs: the checker sees a name, a prefixed name and a double prefix; a longer word, another letter before it and a name inside a word stay clean",
       bool(pr.name_re(COHEN).search("\u05dc" + COHEN)) and bool(pr.name_re(COHEN).search("\u05d5\u05dc" + COHEN)) and bool(pr.name_re(COHEN).search(COHEN))
       and not pr.name_re(COHEN).search("\u05d3\u05e0\u05d9 \u05db\u05d4\u05e0\u05d9\u05dd") and not pr.name_re(COHEN).search("\u05d0\u05d1" + COHEN) and not pr.name_re(COHEN).search("\u05d9\u05d5\u05d3\u05e0\u05d9 \u05db\u05d4\u05df"))

@@ -86,6 +86,9 @@ FAMILY = {
     "rotation": "תקשורת ומשרד", "wa-assistant": "תקשורת ומשרד", "worker-now": "תקשורת ומשרד",
     "quality": "בקרה ופיתוח", "staging-e2e": "בקרה ופיתוח", "dev-runner": "בקרה ופיתוח", "dev-fire": "בקרה ופיתוח", "map-lights": "בקרה ופיתוח",
 }
+# 25/12/2026 (integration matrix, gap 14): tables that are not in TABLES of routine-db.js on purpose and still belong on the
+# map. emp: the agents get names and department only (emp_names); IDs, phones and mails never leave the server.
+DB_EXTRA = [("emp", "עובדים (רשומות)", "טבלה emp: רשומות העובדים. לסוכנים רק שם ומחלקה (emp_names); ת\"ז, טלפון ומייל לא יוצאים מהשרת")]
 M365_TOOLS = ["outlook_email_search", "read_resource", "sharepoint_search", "sharepoint_folder_search", "outlook_calendar_search"]
 
 
@@ -202,6 +205,7 @@ def build():
     nodes.append({"zone": "server", "name": "routine-db", "what": str(len(ops)) + " פעולות שהסוכנים מותרים בהן: " + ", ".join(ops)})
     for t in tables():
         nodes.append({"zone": "db", "name": DB_LABELS.get(t, t), "what": "טבלה " + t})
+    nodes += [{"zone": "db", "name": n, "what": w} for t, n, w in DB_EXTRA if t not in tables()]
     nodes += routines(ops) + flows()
     return {"zones": [{"id": i, "name": n, "kind": k, "what": w} for i, n, k, w in ZONES],
             "edges": [{"from": a, "to": b, "label": l, "what": w} for a, b, l, w in EDGES], "nodes": nodes,
