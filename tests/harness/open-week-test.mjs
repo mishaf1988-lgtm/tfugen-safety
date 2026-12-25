@@ -24,6 +24,10 @@ check('a closed item with no "seen" is not shown as closed', openWeek(JSON.strin
 check('a closing dated in the future or with a broken date is not counted', openWeek(JSON.stringify([closed('f', 0, { done_at: ago(-2) }), closed('b', 0, { done_at: 'soon' })]), '[]', NOWMS, TODAY).closed.n === 0);
 check('a suggestion Michael did not pick, and one still waiting, are never "closed"', openWeek(JSON.stringify([it('s1', 'no', 1, { done_at: ago(1), seen: 'aaaaaa' }), it('s2', 'sug', 1, { done_at: ago(1), seen: 'aaaaaa' })]), '[]', NOWMS, TODAY).closed.n === 0);
 check('no internal id in what the assistant gets', !/"id"/.test(JSON.stringify(w)));
+// an item with no valid 'at' threw "Invalid time value" and took the whole summary down (security review 25/12/2026)
+const noAt = (id, at) => { const x = it(id, 'me', 20); if (at === undefined) delete x.at; else x.at = at; return x; };
+let wb; try { wb = openWeek(JSON.stringify([noAt('b1'), noAt('b2', 'soon'), noAt('b3', null), it('g1', 'me', 20), closed('g2', 1)]), '[]', NOWMS, TODAY); } catch (e) { wb = { thrown: String(e && e.message) }; }
+check('an item with no valid "at" does not fail the summary: it is left out, the others stay', !wb.thrown && wb.me.n === 1 && wb.old.n === 1 && wb.me.list[0].what === 'פריט g1' && wb.closed.n === 1, wb);
 
 console.log('\n2. open over ' + OPEN_OLD_DAYS + ' days, and what waits for Michael alone');
 L = JSON.stringify([it('o1', 'other', 20, { who: 'הרכש' }), it('o2', 'me', 15), it('o3', 'me', 13.9), it('o4', 'me', 40, { snooze: '2027-01-10' }), it('o5', 'work', 16), it('o6', 'me', 30, { hist: [{ at: ago(2), from: 'other', to: 'me', by: A }] }),

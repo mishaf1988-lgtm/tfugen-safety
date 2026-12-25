@@ -33,7 +33,7 @@ const r1 = W([H('עבודת קבלן נגב אקולוגיה - פינוי')]);
 check('an expired contractor in tomorrow\'s event = one line, the name from the register and the day it ended', r1.lines.length === 1 && r1.lines[0] === H('מחר נגב אקולוגיה: אין אישור קבלן בתוקף (פג ב-20/12/2026)'), r1);
 check('a valid contractor = no line at all (not a briefing: DECISIONS 27/10/2026)', W([H('לאור הנדסה עבודה בגובה בגג')]).lines.length === 0);
 check('a contractor with no end date in the register = not a sure lack = no line', W([H('סטרפרו מגיעים לקו 3')]).lines.length === 0);
-check('an inactive contractor = a line', /\u05d0\u05dc\u05e7\u05e1\u05d0\u05e1\u05d9: \u05d0\u05d9\u05df \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df \u05d1\u05ea\u05d5\u05e7\u05e3/.test(W([H('ריתוך - אלקסאסי')]).lines[0] || ''));
+check('an inactive contractor = a line', /\u05d0\u05dc\u05e7\u05e1\u05d0\u05e1\u05d9: \u05d0\u05d9\u05df \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df \u05d1\u05ea\u05d5\u05e7\u05e3/.test(W([H('ריתוך - הקבלן אלקסאסי')]).lines[0] || ''));
 const r2 = W([H('ט.ס. מתכת וניהול - עבודות חמות')]);
 check('the approval ends the day before the event = a line (valid means valid on that day)', r2.lines.length === 1 && /27\/12\/2026/.test(r2.lines[0]), r2);
 check('the same approval, event on its last day = no line', W([E(H('ט.ס. מתכת וניהול'), '2026-12-27T09:00', '2026-12-27T10:00')], null, null, '2026-12-27', '2026-12-26').lines.length === 0);
@@ -44,7 +44,11 @@ check('an event with no known name = no line', W([H('ישיבת הנהלה שב�
 check('a part of a name is not the name ("negev" alone)', W([H('סיור בנגב')]).lines.length === 0);
 check('a name inside a longer word is not a match', W([H('אלקסאסים בע"מ')]).lines.length === 0 && W([H('האלקסאסיה')]).lines.length === 0);
 check('a short one-word name takes no prefix ("to Elad" is not the contractor Elad)', W([H('להעביר לאלעד את הדוח')]).lines.length === 0);
-check('a short one-word name as its own word is a match', W([H('אלעד מגיע לנתק אנרגיה')]).lines.length === 1);
+// a one-word name is also a person's first name (security review 25/12/2026: "a meeting with Alon of HR" gave a line)
+check('a one-word name with no "contractor" or "company" next to it = no line (a person of that name)', W([H('אלעד מגיע לנתק אנרגיה')]).lines.length === 0 && W([H('פגישה עם אלעד ממשאבי אנוש')]).lines.length === 0 && W([H('פגישה עם אלעד ממשאבי אנוש')]).named === 0);
+check('a one-word name right after "contractor" (with a prefix too) or "the company of" is a match', ['הקבלן אלעד מגיע לנתק אנרגיה', 'תיאום עם קבלן אלעד', 'היתר לקבלן אלעד', 'חברת אלעד בגג', 'אלעד הקבלן מגיע'].every((x) => W([H(x)]).lines.length === 1));
+check('"contractor" elsewhere in the subject, not next to the name, is not enough', W([H('קבלן חדש: פגישה עם אלעד')]).lines.length === 0 && W([H('אלעד ביקש רשימת קבלן')]).lines.length === 0);
+check('a name of two words needs no such word', W([H('נגב אקולוגיה מגיעים')]).lines.length === 1);
 const r3 = W([H('פגישה עם אלעד הנדסה')]);
 check('the longer name wins: "Elad engineering" (valid) is not also "Elad" (expired)', r3.lines.length === 0 && r3.named === 1, r3);
 check('a one-letter prefix is allowed for a long name ("from Negev ecology")', W([H('איסוף פסולת מנגב אקולוגיה')]).lines.length === 1);

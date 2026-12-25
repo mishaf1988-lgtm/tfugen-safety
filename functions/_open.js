@@ -258,7 +258,8 @@ export function openWeek(openRaw, promiseRaw, nowMs, todayIso) {
   const week = (at) => { const t = Date.parse(at); return !isNaN(t) && nowMs - t >= -60000 && nowMs - t < OPEN_WEEK_DAYS * 86400000; }; // a stamp a few ms ahead of this clock is still this week (lesson 210)
   const closed = all.filter((x) => x.state === 'closed' && week(x.done_at) && String(x.seen || '').length >= 5)
     .sort((a, b) => Date.parse(b.done_at) - Date.parse(a.done_at));
-  const liveAll = all.filter((x) => OPEN_LIVE.indexOf(x.state) >= 0);
+  // an item with no valid 'at' has no age: it is left out, it does not fail the whole summary (security review 25/12/2026)
+  const liveAll = all.filter((x) => OPEN_LIVE.indexOf(x.state) >= 0 && !isNaN(sinceOf(x)));
   const awake = liveAll.filter((x) => !(x.snooze && todayIso && x.snooze > todayIso));
   const old = awake.filter((x) => nowMs - sinceOf(x) >= OPEN_OLD_DAYS * 86400000).sort((a, b) => sinceOf(a) - sinceOf(b));
   const over = (x) => !!(x.due && todayIso && x.due < todayIso);

@@ -28,6 +28,13 @@ export function warnHas(subj, key) {
   const pre = key.indexOf(' ') > 0 || letters(key) >= 5 ? '[\u05d5\u05dc\u05de\u05d1\u05e9\u05d4\u05db]?' : '';
   return new RegExp('(^| )' + pre + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( |$)').test(subj);
 }
+// A contractor's name of ONE word is also a person's first name ("a meeting with Alon of HR" gave a line about the
+// contractor Alon; the security review of 25/12/2026). It is a match only when the word "contractor" stands right
+// before or after it, or "the company of" right before it. Otherwise: no sure match = no line.
+export function warnCtrNear(subj, key) {
+  const k = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), c = '[\u05d5\u05dc\u05de\u05d1\u05e9\u05db]?\u05d4?\u05e7\u05d1\u05dc\u05df';
+  return new RegExp('(^| )(' + c + '|[\u05d5\u05dc\u05de\u05d1\u05e9\u05db]?\u05d7\u05d1\u05e8\u05ea) ' + k + '( |$)').test(subj) || new RegExp('(^| )' + k + ' ' + c + '( |$)').test(subj);
+}
 const eventDays = (e) => {
   const d = (x) => { const m = prim(x && typeof x === 'object' ? x.dateTime : x).match(/^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}))?/); return m ? { day: m[1], zero: !m[2] || (m[2] === '00' && m[3] === '00') } : null; };
   const s = d(e.start), t = d(e.end);
@@ -85,7 +92,7 @@ export function calWarn(events, ctr, equip, day, today) {
   const out = [], seen = new Set();
   let named = 0;
   subjects.forEach((s) => {
-    let hits = Array.from(groups.values()).filter((g) => warnHas(s, g.key));
+    let hits = Array.from(groups.values()).filter((g) => warnHas(s, g.key) && (g.kind !== 'ctr' || g.key.indexOf(' ') > 0 || warnCtrNear(s, g.key)));
     // "X engineering" in the subject is not also the contractor "X": the longer name is the one written there
     hits = hits.filter((g) => !hits.some((o) => o !== g && o.kind === g.kind && o.key.length > g.key.length && warnHas(o.key, g.key)));
     hits.forEach((g) => {
