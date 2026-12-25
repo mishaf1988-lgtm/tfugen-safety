@@ -3689,6 +3689,10 @@ const callIn = async (body) => {
         await tryFail('dupReadNotAList', (u, o) => (new RegExp('/rest/v1/' + T + '\\?select=id').test(u) && (o.method || 'GET') === 'GET' ? res(200, '{}') : null));
         y = await tryFail('write500', (u, o) => (u.endsWith('/rest/v1/' + T) && o.method === 'POST' ? res(500, 'boom') : null));
         closed.write500says = /write 500/.test(y.json.error || '');
+        // a call that throws (a timeout) is caught at the end of onRequest: ok:false with the error, never a row
+        const thrown = async (name, hook) => { fresh(); let y2 = null; try { y2 = await withFetch(hook, () => call(S.body)); } catch (e) { y2 = { status: 500, json: { ok: false } }; } closed[name] = !y2.json.ok && count() === 0; };
+        await thrown('dupReadThrows', (u, o) => { if (new RegExp('/rest/v1/' + T + '\\?select=id').test(u)) throw new Error('timeout'); return null; });
+        await thrown('writeThrows', (u, o) => { if (u.endsWith('/rest/v1/' + T) && o.method === 'POST') throw new Error('timeout'); return null; });
         await tryFail('writeNoRow', (u, o) => (u.endsWith('/rest/v1/' + T) && o.method === 'POST' ? res(201, '[]') : null));
         check(op + ': fails closed: owner_in not readable, server_state not readable or not writable, the duplicate read failing, the insert failing = no ok and no row', Object.values(closed).every(Boolean), closed);
 
