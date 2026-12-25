@@ -9,9 +9,8 @@ What it cannot see: a read made inside a function imported from another file (de
 in the file), and the mail and OneDrive columns of the table, which stay hand-written."""
 import json, os, re, sys
 sys.stdout.reconfigure(encoding="utf-8")
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-DOC = os.path.join(ROOT, "project-files", "integration-matrix-2026-12.md")
-rd = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import doc_path  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
+rd = lambda *p: open(doc_path(*p), encoding="utf-8").read()
 passed = failed = 0
 def check(label, cond, detail=None):
     global passed, failed
@@ -51,7 +50,7 @@ def list_of(src, rx):
 def query_consts(tables):
     """Exported query strings anywhere in functions/: NAME -> table (export const INC_OPEN_Q = 'inc?select=...')."""
     out = {}
-    for d, _, fs in os.walk(os.path.join(ROOT, "functions")):
+    for d, _, fs in os.walk(doc_path("functions")):
         for f in fs:
             if f.endswith(".js"):
                 for n, t in re.findall(r"export const ([A-Z][A-Z0-9_]*) = '([a-z_]+)\?", open(os.path.join(d, f), encoding="utf-8").read()):

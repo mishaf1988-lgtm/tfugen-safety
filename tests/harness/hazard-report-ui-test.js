@@ -36,7 +36,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('asks the server for the preview', v.calls[0][0] === '/api/hazard-report' && v.calls[0][1].op === 'preview', v.calls);
   check('a department with open hazards and a recipient: ticked', v.picks[0].d === 'מעצבים' && v.picks[0].on && !v.picks[0].dis, v.picks);
   check('nothing open, or no recipient: cannot be ticked', v.picks[1].dis && v.picks[2].dis && !v.picks[1].on, v.picks);
-  check('shows אל / עותק, the count and "מסיור קודם"', /אל: Roman@tapugan\.co\.il/.test(v.text) && /עותק: sviva@tapugan\.co\.il/.test(v.text) && /2 פתוחים \(1 מסיור קודם\), 1 עברו את היעד/.test(v.text) && /עבר היעד/.test(v.text) && /אין נמען בגיליון נמענים/.test(v.text), v.text.slice(0, 300));
+  check('shows אל / עותק, the count and "מסיור קודם"', /אל: Worker8@tapugan\.co\.il/.test(v.text) && /עותק: sviva@tapugan\.co\.il/.test(v.text) && /2 פתוחים \(1 מסיור קודם\), 1 עברו את היעד/.test(v.text) && /עבר היעד/.test(v.text) && /אין נמען בגיליון נמענים/.test(v.text), v.text.slice(0, 300));
   check('fits a phone', v.wide <= 375, v.wide);
   const ask = await page.evaluate(() => { hzrSend(); const a = document.getElementById('hzr-ask'); return { text: a ? a.textContent : '', calls: window._calls.length }; });
   check('asks inside the page (no browser dialog), nothing sent yet', /לשלוח את הדוח ל-1 מחלקות: מעצבים/.test(ask.text) && ask.calls === 1 && !page._dlg, ask);

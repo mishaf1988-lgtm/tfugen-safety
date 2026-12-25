@@ -528,7 +528,7 @@ console.log('\n11b. reminder and approval (05/11/2026, Michael: "a reminder that
   const a = await worksTick(ENV, WED18, mailDeps);
   check('no works_mail_mode (the default): Wednesday 18:00 sends no mail to maintenance, one WhatsApp to Michael', a && a.ask === true && a.wa === true && !db.mails.length && db.wa.length === 1 && db.state.works_mail_last === undefined, [a, db.mails.length, db.wa.length]);
   const wt = waText(db.wa[0]);
-  check('...the WhatsApp names the Friday, the recipients, and a send link', /06\/11\/2026/.test(wt) && /alina, nahum, owner/.test(wt) && /\/go\/send\//.test(wt), wt);
+  check('...the WhatsApp names the Friday, the recipients, and a send link', /06\/11\/2026/.test(wt) && /worker14, worker15, owner/.test(wt) && /\/go\/send\//.test(wt), wt);
   await worksTick(ENV, new Date(WED18.getTime() + 5 * 60000), mailDeps);
   check('...once per Friday', db.wa.length === 1 && db.state.works_ask_last === FRI);
   const stok = decodeURIComponent(/\/go\/send\/([A-Za-z0-9._%-]+)/.exec(wt)[1]);

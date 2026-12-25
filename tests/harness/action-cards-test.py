@@ -18,7 +18,7 @@ check("an escaped | inside a regex stays a regex alternative", any("od_put_pdf|o
 def got(tool, inp):
     return sorted(c["id"] for c in ac.for_action(cards, tool, inp))
 
-ox = "bash project-files/routine-db.sh '{\"op\":\"mail_draft\",\"to\":\"worker7@tapugan.co.il\",\"subject\":\"x\"}'"
+ox = "bash project-files/routine-db.sh '{\"op\":\"mail_draft\",\"to\":\"oxana@tapugan.co.il\",\"subject\":\"x\"}'"
 check("a draft to Oxana: the Oxana card and the draft card", got("Bash", {"command": ox}) == ["draft-check", "oxana-review"], got("Bash", {"command": ox}))
 tz = ox.replace("oxana@", "tzachi@")
 check("a draft to someone else: only the draft card", got("Bash", {"command": tz}) == ["draft-check"])

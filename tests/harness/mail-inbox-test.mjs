@@ -12,7 +12,7 @@ const small = new Uint8Array(Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1
 // A "phone photo": a real JPEG header padded past the 15KB logo threshold.
 const JPG = new Uint8Array(40000); JPG.set(small, 0);
 const b64 = (u8) => Buffer.from(u8).toString('base64');
-const msg = (id, subject, from, preview, extra) => Object.assign({ id, subject, from: { emailAddress: { address: from, name: from.split('@')[0] === 'avi' ? 'אבי כהן' : '' } }, receivedDateTime: '2026-09-27T15:0' + id.slice(-1) + ':00Z', bodyPreview: preview, hasAttachments: false }, extra || {});
+const msg = (id, subject, from, preview, extra) => Object.assign({ id, subject, from: { emailAddress: { address: from, name: from.split('@')[0] === 'worker13' ? 'אבי כהן' : '' } }, receivedDateTime: '2026-09-27T15:0' + id.slice(-1) + ':00Z', bodyPreview: preview, hasAttachments: false }, extra || {});
 
 function world(o) {
   o = o || {};
@@ -70,7 +70,7 @@ console.log('\n2. a reply with a phone photo closes the finding');
   const ins = w.inserts[0] || {};
   check('closure report: task 8, ref = finding, ok', ins.t === 8 && ins.ref === F1.id && ins.ok === true, ins);
   check('under the name of whoever replied', ins.u === 'אבי כהן', ins.u);
-  check('reply text kept, note says by mail from whom', ins.f === 'טופל, הוחלף פנס' && /avi@tapugan\.co\.il/.test(ins.mgr_note), ins);
+  check('reply text kept, note says by mail from whom', ins.f === 'טופל, הוחלף פנס' && /worker13@tapugan\.co\.il/.test(ins.mgr_note), ins);
   check('date is YYYY-MM-DD', /^\d{4}-\d{2}-\d{2}$/.test(ins.d), ins.d);
   check('the phone photo uploaded, not the logo', w.uploads.length === 1 && w.uploads[0].n === JPG.length && w.uploads[0].type === 'image/jpeg', w.uploads);
   check('photo_url in the bucket pattern', /\/storage\/v1\/object\/public\/incidents-photos\/tru-mail-mudmp1oysfpo-m[0-9a-f]{12}\.jpg$/.test(ins.photo_url || ''), ins.photo_url);

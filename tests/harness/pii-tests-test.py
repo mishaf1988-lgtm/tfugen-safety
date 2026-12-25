@@ -7,8 +7,8 @@ pii-md-test.py guards the .md files; this one guards tests/.
 The values themselves are not written here, only the first 16 hex digits of their sha256: an address in lower case, a
 number as its digits (separators dropped; a longer run is also checked by its last 9 digits, so 972... and 0... are one).
 A hit: use a made-up value (example.com / example.co.il, 050-0000000, an ID that keeps only the check digit you need).
-KEPT: the one number production code itself holds (the owner's signature in the site settings), in the two tests that
-pin that signature. Git history is not rewritten (Michael: "leave it as decided")."""
+KEPT: what production itself holds, in the tests that pin it: the owner's signature in the site settings (one number, two
+tests), and the address an action card fires on (two addresses in the two action-card tests). Git history is not rewritten (Michael: "leave it as decided")."""
 import hashlib, os, re, subprocess, sys
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -25,7 +25,10 @@ GONE_MAIL = {"0afa5680613e8b97", "0b3caf1685470090", "0c50e96d495740fc", "178463
              "da0f2d96b96aec5d", "de82155cd4ab44e9", "f18983ce2c4cac15", "f7e6dbe0abd39cc2"}
 # three mobile numbers and one more (each by its last 9 digits), the ID-like number with and without its leading 0, the company number
 GONE_NUM = {"368d4e105760f269", "ce65c2af66de05a1", "e5a95736d98b2bd1", "df246518306c5f7f", "b1c3ff454d34dab8", "99a0aa8a605a8d2f", "adf8a06408eb3459"}
-KEPT = {"368d4e105760f269": ("tests/harness/routine-db-test.mjs", "tests/harness/hazard-report-test.mjs")}
+KEPT = {"368d4e105760f269": ("tests/harness/routine-db-test.mjs", "tests/harness/hazard-report-test.mjs"),
+        # the action cards: a card of project-files/action-cards.md fires on the address itself, and the two tests send it one
+        "58f9764f33a98b9a": ("tests/harness/action-cards-server-test.mjs", "tests/harness/action-cards-test.py"),
+        "a828cc2778d2715f": ("tests/harness/action-cards-server-test.mjs",)}
 h16 = lambda x: hashlib.sha256(x.encode()).hexdigest()[:16]
 
 
