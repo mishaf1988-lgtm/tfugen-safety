@@ -3,10 +3,13 @@
 // still what was read. 0 rows changed = someone saved in between: read again and mutate again (mutate must be pure).
 // A key that does not exist yet is created with POST that ignores a duplicate, so two first writes cannot both win.
 // mutate returns { value } to write, or { write: false } to stop. Returns { written, conflict?, status? }.
-export async function stateCas(url, h, key, mutate, signal, tries = 5) {
-  const base = url + '/rest/v1/server_state';
+// 25/12/2026 (run against a database that never answers): a caller that passed no signal waited for good (the induction
+// queue, the held weekend line, a contractor's link), so each call now gets CAS_MS by itself when the caller sets no limit.
+export const CAS_MS = 10000;
+export async function stateCas(url, h, key, mutate, signalIn, tries = 5) {
+  const base = url + '/rest/v1/server_state', signal = signalIn || (() => AbortSignal.timeout(CAS_MS));
   for (let i = 0; i < tries; i++) {
-    const rd = await fetch(base + '?select=value,updated_at&key=eq.' + encodeURIComponent(key), { headers: h, signal: signal ? signal() : undefined });
+    const rd = await fetch(base + '?select=value,updated_at&key=eq.' + encodeURIComponent(key), { headers: h, signal: signal() });
     if (!rd.ok) throw new Error('read ' + rd.status);
     const row = (await rd.json())[0];
     const m = mutate(row ? row.value : undefined);
@@ -15,8 +18,8 @@ export async function stateCas(url, h, key, mutate, signal, tries = 5) {
     // the same millisecond as the version read would look unchanged: always move forward
     if (row && Date.parse(at) <= Date.parse(row.updated_at)) at = new Date(Date.parse(row.updated_at) + 1).toISOString();
     const w = row
-      ? await fetch(base + '?key=eq.' + encodeURIComponent(key) + '&updated_at=eq.' + encodeURIComponent(row.updated_at), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ value: m.value, updated_at: at }), signal: signal ? signal() : undefined })
-      : await fetch(base + '?on_conflict=key', { method: 'POST', headers: { ...h, Prefer: 'resolution=ignore-duplicates,return=representation' }, body: JSON.stringify([{ key, value: m.value, updated_at: at }]), signal: signal ? signal() : undefined });
+      ? await fetch(base + '?key=eq.' + encodeURIComponent(key) + '&updated_at=eq.' + encodeURIComponent(row.updated_at), { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ value: m.value, updated_at: at }), signal: signal() })
+      : await fetch(base + '?on_conflict=key', { method: 'POST', headers: { ...h, Prefer: 'resolution=ignore-duplicates,return=representation' }, body: JSON.stringify([{ key, value: m.value, updated_at: at }]), signal: signal() });
     if (!w.ok) return { written: false, status: w.status };
     const got = await w.json();
     if (Array.isArray(got) && got.length) return { written: true };

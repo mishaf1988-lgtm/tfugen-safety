@@ -28,5 +28,20 @@ const out = await stateCas(SB, H, 'list', (v) => ({ value: JSON.stringify(JSON.p
 check('stateCas on the mock: another writer between the read and the write is kept, the write is retried', out.written === true && db.state.list === '["one","other","mine"]', db.state.list);
 const first = await stateCas(SB, H, 'fresh', () => ({ value: 'v' }));
 check('stateCas on a key with no row: inserted', first.written === true && db.state.fresh === 'v');
+// 25/12/2026 (run against a database that never answers): a caller with no signal of its own still gets a time limit on every call
+{ const real = globalThis.fetch, seen = [];
+  globalThis.fetch = async (u, i) => { seen.push(!!(i && i.signal instanceof AbortSignal)); return real(u, i); };
+  db.set('lim', '1');
+  await stateCas(SB, H, 'lim', () => ({ value: '2' }));
+  await stateCas(SB, H, 'lim-new', () => ({ value: '1' }));
+  let mine = 0; await stateCas(SB, H, 'lim', () => ({ value: '3' }), () => { mine++; return AbortSignal.timeout(5000); });
+  globalThis.fetch = real;
+  check('stateCas with no signal: the read, the PATCH and the first POST each carry a time limit', seen.length === 6 && seen.every(Boolean), seen);
+  check('stateCas with a signal of the caller: that one is used, once a call', mine === 2, mine);
+  let hung = 'no';
+  globalThis.fetch = (u, i) => new Promise((res, rej) => { if (i && i.signal) { hung = 'limited'; rej(new Error('cut')); } });
+  const out2 = await Promise.race([stateCas(SB, H, 'lim', () => ({ value: '4' })).then(() => 'returned', () => 'threw'), new Promise((r) => setTimeout(() => r('hangs'), 300))]);
+  globalThis.fetch = real;
+  check('a database that never answers: the call ends (throws) instead of waiting for good', out2 === 'threw' && hung === 'limited', out2); }
 console.log('\nstate-mock-test: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
