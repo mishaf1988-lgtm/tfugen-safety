@@ -57,7 +57,7 @@ cp "$FAKE_FILE" "$o"; printf 200
 
     def run(args, fixture="text.pdf", key=True, **extra):
         env = dict(os.environ, PATH=bin_ + ":" + os.environ["PATH"], OD_FETCH_DIR=out, FAKE_FILE=os.path.join(fx, fixture))
-        env.pop("ROUTINE_KEY", None)
+        env.pop("ROUTINE_KEY", None); env.pop("INTERNAL_DIR", None)  # the fake tree holds its own routine-db.sh
         if key: env["ROUTINE_KEY"] = "test-key"
         env.update(extra)
         open(log, "w").close()

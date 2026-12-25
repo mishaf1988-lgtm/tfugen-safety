@@ -1,5 +1,6 @@
 # .github/scripts/skill-version-gate.py and short-wait-warn.py (04/10/2026).
 import importlib.util, os, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.github', 'scripts')
 def load(n):
     spec = importlib.util.spec_from_file_location(n.replace('-', '_'), os.path.join(D, n + '.py')); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
@@ -35,7 +36,7 @@ check('another skill changed, this one not: ok', g.problem(['.claude/skills/tfug
 d = '+++ b/tests/harness/a-test.js\n+  await p.waitForTimeout(400);\n+  await p.waitForTimeout(1200);\n-  await p.waitForTimeout(100);\n+++ b/tests/harness/b-test.js\n   await p.waitForTimeout(200);'
 check('short wait: only added lines up to 500 ms, with the file', w.short_waits(d) == [('tests/harness/a-test.js', 400)], w.short_waits(d))
 # Stage B (07/10/2026): the assistant left this repo; only a pointer is here.
-P = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'project-files', 'claude-ai-skill')
+P = internal_path('project-files/claude-ai-skill')
 check('no copy of the assistant left here, the pointer names michael-skills', not os.path.exists(os.path.join(P, 'michael-assistant')) and 'michael-skills' in open(os.path.join(P, 'README.md'), encoding='utf-8').read())
 print('%d passed, %d failed' % (passed, failed))
 sys.exit(1 if failed else 0)

@@ -3,6 +3,7 @@
 fields, the actlog comparison, the read-only rule of a writing question, and the Recall / Noise report with a held-out third.
 Runs no question and reads no database: answers and actlog lines are written here."""
 import importlib.util, json, os, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 passed = failed = 0
@@ -12,9 +13,9 @@ def check(label, cond, detail=None):
     else: failed += 1; print("  \u2717 " + label + ("  -> " + str(detail) if detail is not None else ""))
 spec = importlib.util.spec_from_file_location("gc", os.path.join(ROOT, "tools", "golden-check.py"))
 gc = importlib.util.module_from_spec(spec); spec.loader.exec_module(gc)
-gold = json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"]
+gold = json.load(open(internal_path("project-files/assistant-golden.json"), encoding="utf-8"))["questions"]
 by = {q["id"]: q for q in gold}
-lab = json.load(open(os.path.join(ROOT, "project-files/assistant-golden-labeled.json"), encoding="utf-8"))["cases"]
+lab = json.load(open(internal_path("project-files/assistant-golden-labeled.json"), encoding="utf-8"))["cases"]
 ops = gc.load_ops()
 
 check("LOG_OPS read from the server file: mail_draft and od_move are there", "mail_draft" in ops and "od_move" in ops and len(ops) >= 30, len(ops))

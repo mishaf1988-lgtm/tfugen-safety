@@ -5,6 +5,7 @@
 # procedure names a routine-db op or a server gate that neither the core nor any topic file mentions, unless it is listed
 # in FULL_ONLY with the reason the assistant does not need it on an ordinary WhatsApp message.
 import glob, os, re, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 passed = failed = 0
@@ -12,7 +13,7 @@ def check(label, cond, detail=None):
     global passed, failed
     if cond: passed += 1; print("  ✓ " + label)
     else: failed += 1; print("  ✗ " + label + ("  -> " + str(detail)[:300] if detail is not None else ""))
-def read(rel): return open(os.path.join(ROOT, rel), encoding="utf-8").read()
+def read(rel): return open(doc_path(rel), encoding="utf-8").read()
 
 FULL_SECTION = "## רק בנוהל המלא"
 # Names the full procedure mentions that the assistant does not use on a WhatsApp message. Each needs a reason.
@@ -22,7 +23,7 @@ FULL_ONLY = {
 
 full = read("project-files/routine-wa-assistant.md")
 core = read("project-files/routine-wa-core.md")
-topics = {os.path.relpath(p, ROOT): open(p, encoding="utf-8").read() for p in sorted(glob.glob(os.path.join(ROOT, "project-files/wa-topics/*.md")))}
+topics = {doc_rel(p): open(p, encoding="utf-8").read() for p in sorted(glob.glob(internal_path("project-files/wa-topics/*.md")))}
 covered = core + "\n" + "\n".join(topics.values())
 
 # The routine-db ops, from the server itself.
@@ -77,7 +78,7 @@ for rel, t in [("project-files/routine-wa-core.md", core)] + list(topics.items()
 
 # 19/11/2026 (Michael: "development happens immediately and not by waiting, so you do not get this wrong again"): the
 # runner is off since 01/11/2026; no instruction may promise its "next wake" again
-_full = open(os.path.join(ROOT, "project-files", "routine-wa-assistant.md"), encoding="utf-8").read()
+_full = open(internal_path("project-files/routine-wa-assistant.md"), encoding="utf-8").read()
 for rel, t in [("project-files/routine-wa-core.md", core), ("project-files/routine-wa-assistant.md", _full)] + list(topics.items()):
     check(rel + ": no 'next wake of the runner' promise", "\u05d1\u05d4\u05e9\u05db\u05de\u05d4 \u05d4\u05d1\u05d0\u05d4" not in t and "\u05d1\u05d4\u05e9\u05db\u05de\u05d4 \u05e9\u05dc \u05d4\u05de\u05e4\u05ea\u05d7" not in t)
 

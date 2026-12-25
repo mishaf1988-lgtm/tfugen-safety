@@ -3,8 +3,9 @@
 # "נבחר: מומלץ" or "נבחר אחר: <מה>", so routine-preferences.md can measure its model (it could not on
 # 18/10/2026: 64 records, no option kept). Entries dated before FROM are exempt (history is not rewritten).
 import os, re, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 FROM = (2026, 10, 19)
-P = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'DECISIONS.md')
+P = internal_path('DECISIONS.md')
 QUESTIONNAIRE = re.compile('מיכאל בשאלון|בצע:')
 CHOSEN = re.compile('נבחר: מומלץ|נבחר אחר: ?\\S')
 HEAD = re.compile(r'^## (\d{2})/(\d{2})/(\d{4})')

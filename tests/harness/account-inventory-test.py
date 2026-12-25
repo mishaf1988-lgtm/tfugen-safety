@@ -8,6 +8,7 @@ no secret value is written in it (only names), and each
 instructions file carries the active trigger id from the table (20/10/2026).
 """
 import glob, os, re, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 ok = bad = 0
@@ -20,10 +21,10 @@ def check(label, cond, detail=None):
     else: bad += 1; print('  ✗ ' + label + ('  -> ' + str(detail) if detail is not None else ''))
 
 
-inv_p = os.path.join(ROOT, 'project-files/ACCOUNT-INVENTORY.md')
+inv_p = internal_path('project-files/ACCOUNT-INVENTORY.md')
 check('ACCOUNT-INVENTORY.md exists', os.path.exists(inv_p))
 inv = open(inv_p, encoding='utf-8').read() if os.path.exists(inv_p) else ''
-for f in sorted(glob.glob(os.path.join(ROOT, 'project-files/routine-*.md')) + [os.path.join(ROOT, 'project-files/retro-prompt.md')]):
+for f in sorted(glob.glob(internal_path('project-files/routine-*.md')) + [internal_path('project-files/retro-prompt.md')]):
     n = os.path.basename(f)
     if n in NOT_LISTED: continue
     check(n + ' is in the inventory', '`' + n + '`' in inv)
@@ -36,7 +37,7 @@ rows = re.findall(r'^\| `(trig_[A-Za-z0-9]+)` \| ([^|]*)\|[^|]*\| `((?:routine-[
 check('the table rows with an instructions file are read', len(rows) >= 15, len(rows))
 for t, name, f in rows:
     if '\u05db\u05d1\u05d5\u05d9' in name: continue
-    fp = os.path.join(ROOT, 'project-files', f)
+    fp = os.path.join(internal_path('project-files'), f)
     body = open(fp, encoding='utf-8').read() if os.path.exists(fp) else ''
     check(f + ' names its active trigger ' + t, t in body)
 check('no secret values (keys, tokens, passwords)', not re.search(r'(sk-ant-|eyJ[A-Za-z0-9_-]{20,}|sb_secret_|ghp_|github_pat_|MANUAL_KEY\s*\|\s*`[a-z0-9]{20,})', inv))

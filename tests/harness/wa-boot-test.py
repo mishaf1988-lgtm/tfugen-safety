@@ -3,6 +3,7 @@
 # assistant's start-up in one round. The core must always come out whole; only the matching topic sections come with it,
 # capped; every page fits under the Bash tool's spill limit; a missing topic file fails loudly.
 import importlib.util, os, re, shutil, subprocess, sys, tempfile
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TOOL = os.path.join(ROOT, "tools", "wa-boot.py")
@@ -101,13 +102,13 @@ finally:
     shutil.rmtree(tmp)
 # 23/12/2026: in a practice run the answer files leave the clone before anything is read (g3, g16 found them)
 import json
-qs = json.load(open(os.path.join(ROOT, wb.GOLDEN), encoding="utf-8"))["questions"]
+qs = json.load(open(doc_path(wb.GOLDEN), encoding="utf-8"))["questions"]
 G3 = [q for q in qs if q["id"] == "g3"][0]["q"]
 copy = tempfile.mkdtemp()
 try:
     shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(copy, "tools"))
     for d in ("project-files/wa-topics", "project-files/research/promptfoo-golden", "project-files/handoffs"):
-        shutil.copytree(os.path.join(ROOT, d), os.path.join(copy, d))
+        shutil.copytree(doc_path(d), os.path.join(copy, d))
     shutil.copy(wb.CORE, os.path.join(copy, "project-files"))
     keep = os.path.join(copy, "project-files", "agent-common.md")
     open(keep, "w").write("x")
@@ -120,10 +121,11 @@ try:
             else:
                 shutil.copy(src, dst)
         r = subprocess.run([sys.executable, os.path.join(copy, "tools", "wa-boot.py"), "--page", "1"],
-                           input=msg, capture_output=True, text=True, encoding="utf-8")
+                           input=msg, capture_output=True, text=True, encoding="utf-8",
+                           env={k: v for k, v in os.environ.items() if k != "INTERNAL_DIR"})  # the copy reads its own documents
         return r.returncode, [rel for rel in wb.ANSWER_FILES if os.path.exists(os.path.join(copy, rel))]
 
-    check("there are 5 answer paths and all exist in the repo", len(wb.ANSWER_FILES) == 5 and all(os.path.exists(os.path.join(ROOT, p)) for p in wb.ANSWER_FILES), wb.ANSWER_FILES)
+    check("there are 5 answer paths and all exist in the repo", len(wb.ANSWER_FILES) == 5 and all(os.path.exists(doc_path(p)) for p in wb.ANSWER_FILES), wb.ANSWER_FILES)
     for label, msg in (("the drill row header", "[מהמשרד של מיכאל, דרך הדוור: שורה drill-gold-261223-g3]\ntext: x"),
                        ("the row in JSON", '{"row": "drill-gold-261223-g3"}'),
                        ("only the question text", G3)):
@@ -141,10 +143,10 @@ check("the script exits 2 with a message on a missing topic file", r.returncode 
 # writing rules (23/12/2026): tagged in the notebook, printed from the core always, never retrieved; a rule that names a golden
 # question is printed for that question; a cut is said
 import json
-core = open(os.path.join(ROOT, "project-files", "routine-wa-core.md"), encoding="utf-8").read()
-nbl = [ln for ln in open(os.path.join(ROOT, "project-files", "wa-topics", "notebook.md"), encoding="utf-8").read().split("\n") if ln.startswith("- [")]
+core = open(internal_path("project-files/routine-wa-core.md"), encoding="utf-8").read()
+nbl = [ln for ln in open(internal_path("project-files/wa-topics/notebook.md"), encoding="utf-8").read().split("\n") if ln.startswith("- [")]
 check("the core holds the writing rules block, and the notebook has tagged rules", "0\u05d22. " in core and sum(wb.STYLE_TAG in ln for ln in nbl) >= 20)
-qs = {q["id"]: q["q"] for q in json.load(open(os.path.join(ROOT, "project-files", "assistant-golden.json"), encoding="utf-8"))["questions"]}
+qs = {q["id"]: q["q"] for q in json.load(open(internal_path("project-files/assistant-golden.json"), encoding="utf-8"))["questions"]}
 missed, tagged = [], []
 for q in qs.values():
     tagged += [ln for ln in wb.pick(q)[1] if wb.STYLE_TAG in ln]

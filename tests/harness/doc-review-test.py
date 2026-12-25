@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """doc-review tools (24/10/2026): a Word edit shows as tracked revisions and an Excel edit as marked cells."""
 import os, subprocess, sys, tempfile, zipfile, re
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 import docx, openpyxl
-H = os.path.dirname(os.path.abspath(__file__)); T = os.path.join(H, '..', '..', 'project-files', 'doc-review')
+H = os.path.dirname(os.path.abspath(__file__)); T = internal_path('project-files/doc-review')
 passed = failed = 0
 def check(name, ok, info=''):
     global passed, failed

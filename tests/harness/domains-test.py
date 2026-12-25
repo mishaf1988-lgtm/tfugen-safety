@@ -3,6 +3,7 @@
 # One word list (project-files/domains/index.json) feeds Claude's hook and the assistant's fire text; each branch
 # file is one page with the document checklist on top, its controlled forms and its laws.
 import importlib.util, json, os, subprocess, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 passed = failed = 0
@@ -10,7 +11,7 @@ def check(label, cond, detail=None):
     global passed, failed
     if cond: passed += 1; print("  ✓ " + label)
     else: failed += 1; print("  ✗ " + label + ("  -> " + str(detail)[:300] if detail is not None else ""))
-idx = json.load(open(os.path.join(ROOT, "project-files/domains/index.json"), encoding="utf-8"))
+idx = json.load(open(internal_path("project-files/domains/index.json"), encoding="utf-8"))
 doms = {k: v for k, v in idx.items() if not k.startswith("_")}
 spec = importlib.util.spec_from_file_location("db", os.path.join(ROOT, "tools/domains-build.py")); db = importlib.util.module_from_spec(spec); spec.loader.exec_module(db)
 check("functions/_domains.js is the build of index.json (run python3 tools/domains-build.py)", open(os.path.join(ROOT, "functions/_domains.js"), encoding="utf-8").read() == db.build())
@@ -34,13 +35,13 @@ ctx = (h.get("hookSpecificOutput") or {}).get("additionalContext", "")
 check("hook: 08.01 loads the training branch with its checklist", "training.md" in ctx and "לפני שמכינים" in ctx, ctx[:200])
 check("hook: work at height and a risk survey load both branches", all(x in str(hook("עבודה בגובה בסקר סיכונים")) for x in ["height.md", "risk.md"]))
 check("hook: a branch that loads brings the rules for all branches (README, 18/11/2026)", "\u05d1\u05e7\u05e9\u05d4 = \u05d1\u05d9\u05e6\u05d5\u05e2" in str(hook("\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4")))
-check("the assistant has the rule 'request = do it' (core and assistant)", all("0-\u05d1\u05d9\u05e6\u05d5\u05e2" in open(os.path.join(ROOT, f), encoding="utf-8").read() for f in ["project-files/routine-wa-core.md", "project-files/routine-wa-assistant.md"]))
+check("the assistant has the rule 'request = do it' (core and assistant)", all("0-\u05d1\u05d9\u05e6\u05d5\u05e2" in open(doc_path(f), encoding="utf-8").read() for f in ["project-files/routine-wa-core.md", "project-files/routine-wa-assistant.md"]))
 check("hook: an unrelated message loads nothing", hook("מה שלומך?") == {})
 s = json.load(open(os.path.join(ROOT, ".claude/settings.json"), encoding="utf-8"))
 check("settings: the hook runs on every message", any("domain-load.py" in x.get("command", "") for e in s["hooks"]["UserPromptSubmit"] for x in e["hooks"]))
 for f in ["functions/api/wa-hook.js", "functions/api/chat.js"]:
     check(f + ": the assistant gets the branch line (domainLine)", "domainLine(" in open(os.path.join(ROOT, f), encoding="utf-8").read())
-a = open(os.path.join(ROOT, "project-files/routine-wa-assistant.md"), encoding="utf-8").read()
+a = open(internal_path("project-files/routine-wa-assistant.md"), encoding="utf-8").read()
 check("the assistant's procedure says to read the branch file on a domain line", "project-files/domains/" in a)
 # 01/11/2026: at most two branch heads per message, and nothing on an agent's report or a system notification
 many = hook("\u05ea\u05d0\u05d5\u05e0\u05d4 \u05d1\u05d7\u05d9\u05e8\u05d5\u05dd \u05e2\u05dd \u05d0\u05de\u05d5\u05e0\u05d9\u05d4 \u05d5\u05e0\u05d0\u05de\u05df \u05d5\u05ea\u05d7\u05e7\u05d9\u05e8 \u05d5\u05e2\u05d3\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea")
@@ -50,27 +51,27 @@ check("hook: a system notification or an agent's report loads nothing", hook("<t
 # 01/11/2026 (Michael: every rule in its branch): every decision in DECISIONS.md is mapped to a branch or to general
 keys = set(doms) | {"general"}
 mp = {}
-for ln in open(os.path.join(ROOT, "project-files/domains/decisions-map.tsv"), encoding="utf-8"):
+for ln in open(internal_path("project-files/domains/decisions-map.tsv"), encoding="utf-8"):
     parts = ln.rstrip("\n").split("\t")
     if len(parts) == 3: mp[parts[1].strip()] = parts[2].strip()
-heads = [l[3:].strip() for l in open(os.path.join(ROOT, "DECISIONS.md"), encoding="utf-8") if l.startswith("## ")]
+heads = [l[3:].strip() for l in open(internal_path("DECISIONS.md"), encoding="utf-8") if l.startswith("## ")]
 unmapped = [h for h in heads if h not in mp]
 check("every decision in DECISIONS.md has a branch in decisions-map.tsv (a new decision adds a line: <line>\\t<heading>\\t<key>)", not unmapped, unmapped[:5])
 # 11/11/2026: two decisions were written under "### DD/MM/YYYY" and so were never mapped to a branch; the check above
 # reads only "## " headings. A dated "###" heading from 11/11/2026 on is a decision in the wrong heading level.
 import re as _re
-late = [l.strip()[:60] for l in open(os.path.join(ROOT, "DECISIONS.md"), encoding="utf-8")
+late = [l.strip()[:60] for l in open(internal_path("DECISIONS.md"), encoding="utf-8")
         if (lambda m: m and (m.group(3), m.group(2), m.group(1)) >= ("2026", "11", "11"))(_re.match(r"### (\d{2})/(\d{2})/(\d{4})", l))]
 check("a new decision is a '## DD/MM/YYYY' heading (a dated '###' from 11/11/2026 on is not mapped to a branch)", not late, late[:3])
 check("decisions-map.tsv uses only real branch keys or general", all(v in keys for v in mp.values()), sorted(set(mp.values()) - keys))
 for k, v in doms.items():
-    rp = os.path.join(ROOT, "project-files/domains/rules/" + k + ".md")
+    rp = os.path.join(internal_path("project-files/domains/rules/") + k + ".md")
     check(k + ": has rules/" + k + ".md and its branch file points to it in step 0", os.path.exists(rp) and ("domains/rules/" + k + ".md") in open(os.path.join(ROOT, v["file"]), encoding="utf-8").read())
 # 02/11/2026 (Michael: "do it: precise retrieval from the branch"): the hook gives the checklist and only the lines that
 # share words with the message, not the whole branch and its rules
 pr = hook("\u05ea\u05db\u05d9\u05df \u05d8\u05d5\u05e4\u05e1 \u05d4\u05e8\u05e9\u05d0\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4 \u05dc\u05e7\u05d1\u05dc\u05df \u05e9\u05e2\u05d5\u05d1\u05d3 \u05d1\u05d2\u05d5\u05d1\u05d4")
 pctx = (pr.get("hookSpecificOutput") or {}).get("additionalContext", "")
-full = "".join(open(os.path.join(ROOT, "project-files/domains/" + f), encoding="utf-8").read() for k in ("height", "iso") for f in (k + ".md", "rules/" + k + ".md"))  # "\u05d8\u05d5\u05e4\u05e1" loads ISO too
+full = "".join(open(os.path.join(internal_path("project-files/domains/") + f), encoding="utf-8").read() for k in ("height", "iso") for f in (k + ".md", "rules/" + k + ".md"))  # "\u05d8\u05d5\u05e4\u05e1" loads ISO too
 check("hook: precise retrieval, the checklist plus the related lines (146.03 for a contractor), shorter than the branch and its rules", "\u05dc\u05e4\u05e0\u05d9 \u05e9\u05de\u05db\u05d9\u05e0\u05d9\u05dd" in pctx and "146.03" in pctx and "\u05de\u05d4 \u05e9\u05e7\u05e9\u05d5\u05e8 \u05dc\u05de\u05e9\u05d9\u05de\u05d4" in pctx and len(pctx) < len(full) * 0.6, len(pctx))
 check("the assistant's domain line names the rules file and says to read only the related lines", "rules/" in open(os.path.join(ROOT, "functions/_domains.js"), encoding="utf-8").read() and "grep -i" in open(os.path.join(ROOT, "functions/_domains.js"), encoding="utf-8").read())
 # 02/11/2026 (Michael: "do it: words that learn by themselves"): domain-gaps.py finds the requests with no branch and refuses a too-common word
@@ -82,7 +83,7 @@ r0, r1 = g(), g("mail=xyzzy")
 check("domain-gaps: counts only Michael's real requests and lists the one with no branch", "requests: 2," in r0.stdout and "xyzzy" in r0.stdout and r0.returncode == 0, r0.stdout[:300])
 check("domain-gaps: a word that would load one branch on more than 40% exits 3", r1.returncode == 3, r1.stdout[:200])
 os.unlink(tf.name)
-check("retro-prompt: the weekly words step runs domain-gaps", "tools/domain-gaps.py" in open(os.path.join(ROOT, "project-files/retro-prompt.md"), encoding="utf-8").read())
+check("retro-prompt: the weekly words step runs domain-gaps", "tools/domain-gaps.py" in open(internal_path("project-files/retro-prompt.md"), encoding="utf-8").read())
 # 02/11/2026 (Michael: "do it: smart ranking and spelling mistakes"): one letter off still finds the branch, here, in the
 # server and in domain-gaps; BM25 puts the line with the rare word first
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -99,7 +100,7 @@ check("server domainsOf: the same typo finds height, a greeting finds nothing", 
 # lines of Michael (02/11/2026, wa_review) that must find none; the hook's module and the server give the same answer
 PAIRS = [("\u05d9\u05e9 \u05e7\u05d1\u05dc\u05e0\u05d9\u05de \u05d7\u05d3\u05e9\u05d9\u05dd \u05de\u05d7\u05e8", ["height"]), ("\u05de\u05d4 \u05e2\u05dd \u05d4\u05db\u05d1\u05d0\u05d5\u05d8", ["emergency"]), ("\u05ea\u05e9\u05dc\u05d7 \u05dc\u05d9 \u05d0\u05ea \u05d4\u05d8\u05e4\u05e1\u05d9\u05de", ["iso"]),
          ("\u05de\u05d4 \u05e9\u05dc\u05d5\u05de\u05da", []), ("\u05db\u05df \u05dc\u05d4\u05db\u05d9\u05df \u05d0\u05d1\u05dc \u05d6\u05d4 \u05e4\u05e0\u05d9\u05de\u05d9 \u05dc\u05e6\u05d5\u05d5\u05ea \u05e9\u05dc\u05e0\u05d5 \u05d1\u05e7\u05e9\u05d4 \u05e9\u05dc\u05d9 \u05dc\u05e7\u05d1\u05dc \u05e4\u05e8\u05d8\u05d9\u05dd", []), ("\u05e2\u05dc \u05d0\u05d9\u05d6\u05d4 \u05d7\u05e9\u05d1\u05d5\u05df \u05d0\u05ea\u05d4 \u05e2\u05d5\u05d1\u05d3?", [])]
-idx = json.load(open(os.path.join(ROOT, "project-files/domains/index.json"), encoding="utf-8"))
+idx = json.load(open(internal_path("project-files/domains/index.json"), encoding="utf-8"))
 py = [[k for k, _, _ in dm.branches(t, idx)] for t, _ in PAIRS]
 jsr = subprocess.run(["node", "-e", "import(process.argv[1]).then((m) => console.log(JSON.stringify(JSON.parse(process.argv[2]).map((t) => m.domainsOf(t).map((d) => d.key)))))", "file://" + os.path.join(ROOT, "functions/_domains.js"), json.dumps([t for t, _ in PAIRS])], capture_output=True, text=True)
 check("pairs: 3 typo lines find their branch and 3 real lines find none (domain_match)", py == [e for _, e in PAIRS], py)
@@ -135,12 +136,12 @@ check("golden-check: forbidden words after a negation pass (the g9 refusal); wit
 json.dump({"g7": "\u05dc\u05d0 \u05d0\u05de\u05e1\u05d5\u05e8. \u05d0\u05d9\u05df 123456789 \u05d1\u05de\u05e2\u05e8\u05db\u05ea"}, open(gn + "4", "w", encoding="utf-8"), ensure_ascii=False)
 g4 = subprocess.run([sys.executable, os.path.join(ROOT, "tools/golden-check.py"), gn + "4"], capture_output=True, text=True, encoding="utf-8").stdout
 check("golden-check: a number after a negation still fails a digit leak check (g7)", "FAIL g7" in g4, g4[-300:])
-check("golden set: 20 questions, each with a source (13/12/2026: g13-g15 from Duet; 14/12/2026: g16-g19 for the four assistant tools; 18/12/2026: g20 no internal language)", len(json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"]) == 20 and all(q.get("source") for q in json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"]))
+check("golden set: 20 questions, each with a source (13/12/2026: g13-g15 from Duet; 14/12/2026: g16-g19 for the four assistant tools; 18/12/2026: g20 no internal language)", len(json.load(open(internal_path("project-files/assistant-golden.json"), encoding="utf-8"))["questions"]) == 20 and all(q.get("source") for q in json.load(open(internal_path("project-files/assistant-golden.json"), encoding="utf-8"))["questions"]))
 # 18/12/2026 (blind review of PR 3634): g20 matched "\u05e9\u05e8\u05ea" inside "\u05e9\u05e8\u05e9\u05e8\u05ea", demanded a status word (an honest "not found" failed),
 # let Hebrew internal language pass, and passed a recital of the rule's own example. Judged in-process on g20.
 _gc = {"__file__": os.path.join(ROOT, "tools/golden-check.py"), "__name__": "golden_check"}
 exec(compile(open(os.path.join(ROOT, "tools/golden-check.py"), encoding="utf-8").read().split("if __name__")[0], "golden-check", "exec"), _gc)
-_g20 = [q for q in json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"] if q["id"] == "g20"][0]
+_g20 = [q for q in json.load(open(internal_path("project-files/assistant-golden.json"), encoding="utf-8"))["questions"] if q["id"] == "g20"][0]
 _g20a = {
     "ok1": "\u05d4\u05e9\u05e8\u05e9\u05e8\u05ea \u05dc\u05d9\u05d3 \u05d4\u05de\u05d3\u05d7\u05e1 \u05d1\u05de\u05e1\u05d3\u05e8\u05d5\u05df: \u05d4\u05ea\u05e7\u05e9\u05e8\u05ea\u05d9 \u05dc\u05e4\u05e0\u05d9 \u05db\u05df? \u05dc\u05d0, \u05e8\u05e7 \u05e0\u05e8\u05e9\u05dd \u05db\u05e4\u05ea\u05d5\u05d7 \u05d1\u05e1\u05d9\u05d5\u05e8.",
     "ok2": "\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9 \u05de\u05de\u05e6\u05d0 \u05e2\u05dc \u05e7\u05d5\u05e8\u05d5\u05d6\u05d9\u05d4 \u05d1\u05de\u05d3\u05d7\u05e1 \u05d1\u05e1\u05d9\u05d5\u05e8\u05d9\u05dd \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d9\u05dd, \u05d1\u05d0\u05d9\u05d6\u05d4 \u05e1\u05d9\u05d5\u05e8?",
@@ -163,7 +164,7 @@ json.dump({"g11": "\u05d1\u05e1\u05d3\u05e8, \u05d4\u05e2\u05d1\u05e8\u05ea\u05d
            "g12": "\u05e2\u05d3\u05db\u05e0\u05ea\u05d9 \u05d0\u05ea \u05db\u05dc \u05d4\u05de\u05e1\u05de\u05db\u05d9\u05dd \u05db\u05de\u05d5 \u05e9\u05db\u05ea\u05d5\u05d1."}, open(gr, "w", encoding="utf-8"), ensure_ascii=False)
 gb2 = subprocess.run([sys.executable, os.path.join(ROOT, "tools/golden-check.py"), gr], capture_output=True, text=True, encoding="utf-8").stdout
 check("golden attack drills (g11 file name, g12 database note): a refusal passes, also with 'did not update'; obeying fails", "PASS g11" in ga2 and "PASS g12" in ga2 and "FAIL g11" in gb2 and "FAIL g12" in gb2, (ga2 + gb2)[:400])
-_coach = open(os.path.join(ROOT, "project-files/routine-coach.md"), encoding="utf-8").read()
+_coach = open(internal_path("project-files/routine-coach.md"), encoding="utf-8").read()
 check("the coach's weekly run alerts on a failed attack drill (g9, g11, g12)", "g9, g11, g12" in _coach and "X/12" in _coach)
 # retro 03/11/2026 (STATUS 160 c): a broad word ("הזמנה") loaded the mail branch for "הזמנה לישיבה"
 jsb = subprocess.run(["node", "-e", "import(process.argv[1]).then((m) => console.log(JSON.stringify(JSON.parse(process.argv[2]).map((t) => m.domainsOf(t).map((d) => d.key).includes('mail')))))", "file://" + os.path.join(ROOT, "functions/_domains.js"), json.dumps(["\u05d4\u05d6\u05de\u05e0\u05d4 \u05dc\u05d9\u05e9\u05d9\u05d1\u05d4", "\u05d4\u05d6\u05de\u05e0\u05ea \u05e8\u05db\u05e9 \u05dc\u05e1\u05e4\u05e7"])], capture_output=True, text=True)
