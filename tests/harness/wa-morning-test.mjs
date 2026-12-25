@@ -12,6 +12,7 @@ const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co', OWNER = '972501234567';
 const ENV = { TRUSTEE_NOTIFY_SECRET: 'sec', SUPABASE_SERVICE_ROLE_KEY: 'srv', META_PHONE_NUMBER_ID: 'P1', META_ACCESS_TOKEN: 'mt' };
 let state = {}, metas = [], logs = [], docs = [], equip = [], puts = [], putFail = 0, readDown = '';
 let trRows = [], hearRows = [], ctrRows = []; const moreUrls = [], stateUrls = [];
+let hzRows = [], taskRows = [], trusteeRows = []; const lateUrls = [];
 const db = stateMock(() => state), sver = db.ver, casRead = db.casRead;
 globalThis.fetch = async (url, opt = {}) => {
   const m = opt.method || 'GET';
@@ -33,6 +34,7 @@ globalThis.fetch = async (url, opt = {}) => {
   const lim = (rows) => rows.slice(0, Number((/[?&]limit=(\d+)/.exec(url) || [])[1]) || 1000);
   if (readDown && url.startsWith(SB + '/rest/v1/' + readDown)) return new Response('{}', { status: 503 });
   for (const [t, rows] of [['tr', trRows], ['hearing_tests', hearRows], ['ctr', ctrRows]]) if (url.startsWith(SB + '/rest/v1/' + t + '?')) { moreUrls.push(url); return new Response(JSON.stringify(lim(rows)), { status: 200 }); }
+  for (const [t, rows] of [['tour_hazards', () => hzRows], ['tasks', () => taskRows], ['trustee_reports', () => trusteeRows]]) if (url.startsWith(SB + '/rest/v1/' + t + '?')) { lateUrls.push(url); return new Response(JSON.stringify(lim(rows())), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/docs')) return new Response(JSON.stringify(lim(docs)), { status: 200 });
   if (url.startsWith(SB + '/rest/v1/equip_inspections')) { equipUrls.push(url); return new Response(JSON.stringify(lim(equip)), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/notifications_log')) { logs.push(...JSON.parse(opt.body)); return new Response('', { status: 201 }); }
@@ -856,6 +858,50 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('gap 1: the training read fails: the update says the expiries were not read', /\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea/.test(metas[metas.length - 1].text ? metas[metas.length - 1].text.body : JSON.stringify(metas[metas.length - 1])), metas[metas.length - 1]);
     check('gap 1: ...and the calendar does not forget the keys it wrote (no second event tomorrow)', before.every((k) => after.includes(k)), { before, after });
     readDown = ''; trRows = []; hearRows = []; ctrRows = []; state = {}; puts = []; metas = []; logs = [];
+  }
+
+  console.log('\n12. open trustee findings past their day are in the "overdue" line (25/12/2026, integration matrix gap 5)');
+  { const T = '2026-12-25', OPEN = '\u05e4\u05ea\u05d5\u05d7', DONE = '\u05e0\u05e1\u05d2\u05e8';
+    const reps = [
+      { id: 'a', num: 1, t: 1, d: '2026-12-01', ok: false, s: OPEN, f: 'FREE-TEXT', u: 'TRUSTEE-NAME' },           // due 04/12: late 21 days
+      { id: 'b', num: 2, t: 3, d: '2026-12-24', ok: false, s: OPEN },                                              // due 27/12: not yet
+      { id: 'c', num: 3, t: 1, d: '2026-11-01', ok: false, s: DONE },                                              // closed
+      { id: 'd', num: null, t: 1, d: '2026-11-01', ok: true, s: '\u05ea\u05e7\u05d9\u05df' },                                          // not a finding
+      { id: 'e', num: 4, t: 8, d: '2026-11-01', ok: false, s: OPEN },                                              // task 8 is the closing one
+      { id: 'g', num: 5, t: 2, d: '2026-11-01', ok: false, s: OPEN, mgr_note: '\u05dc\u05d0 \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9: \u05e6\u05d1\u05e2 \u05d0\u05d3\u05d5\u05dd' },             // marked not relevant
+      { id: 'h', num: 6, t: 2, d: '2026-11-01', ok: false, s: OPEN, mgr_note: '\u05e0\u05d5\u05ea\u05d1 \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e2\u05d3 30/12/2026 (\u05de\u05d9\u05d9\u05dc)' }, // routed, the day is ahead
+      { id: 'i', num: 7, t: 2, d: '2026-11-01', ok: false, s: OPEN, mgr_note: '\u05e0\u05d5\u05ea\u05d1 \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e2\u05d3 20/12/2026 (\u05de\u05d9\u05d9\u05dc)' }, // routed, the day passed: late 5 days
+      { id: 'j', num: 8, t: 2, d: '2026-11-01', ok: false, s: OPEN }];                                             // routed by a task to 28/12: not yet
+    const tks = [{ due: '2026-12-28', status: '\u05d4\u05d5\u05e9\u05dc\u05dd', source_table: 'trustee_reports', source_id: 'j', ts: '2026-11-02T00:00:00Z' },
+      { due: '2026-12-10', status: OPEN, source_table: 'trustee_reports', source_id: 'a', ts: '2026-12-02T00:00:00Z' },   // the task of finding a: the same matter, counted once
+      { due: '2026-12-20', status: OPEN, source_table: null, source_id: null },
+      { due: '2026-12-01', status: '\u05d4\u05d5\u05e9\u05dc\u05dd', source_table: null, source_id: null },                                        // a finished task is not late
+      { due: '2026-12-30', status: OPEN, source_table: null, source_id: null }];
+    const has = typeof WM.trusteeLate === 'function';
+    check('gap 5: trusteeLate is there', has);
+    const late = has ? WM.trusteeLate(reps, tks, T) : null;
+    check('gap 5: late = an open finding whose day passed (report + 3 days, or the day it was routed to)', late && late.length === 2 && late.map((x) => x.id).sort().join() === 'a,i', late);
+    check('gap 5: the day of finding a is the task it was routed to (10/12), of finding i the note (20/12)', late && late.find((x) => x.id === 'a').due === '2026-12-10' && late.find((x) => x.id === 'i').due === '2026-12-20', late);
+    check('gap 5: a read that failed (null) is "unknown", not zero', has && WM.trusteeLate(null, tks, T) === null);
+    const o = overdueSummary([{ due: '2026-12-22' }], [{ due: '2026-12-20' }], T, late || []);
+    check('gap 5: the summary counts the trustee findings and the oldest looks at them too (10/12 = 15 days)', o && o.h === 1 && o.t === 1 && o.r === 2 && o.oldest === 15, o);
+    check('gap 5: the line', overdueLine(o) === '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: 1 \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, 2 \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd, 1 \u05de\u05e9\u05d9\u05de\u05d5\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 15 \u05d9\u05de\u05d9\u05dd.', overdueLine(o));
+    check('gap 5: only trustee findings late = a line all the same', overdueLine(overdueSummary([], [], T, [{ id: 'a', due: '2026-12-10' }])) === '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: 0 \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, 1 \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd, 0 \u05de\u05e9\u05d9\u05de\u05d5\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 15 \u05d9\u05de\u05d9\u05dd.');
+    check('gap 5: no late trustee finding = the line as it was', overdueLine(overdueSummary([{ due: '2026-12-22' }], [{ due: '2026-12-20' }], T, [])) === '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: 1 \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, 1 \u05de\u05e9\u05d9\u05de\u05d5\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 5 \u05d9\u05de\u05d9\u05dd.' && overdueSummary([], [], T, []) === null);
+    // the run: Friday 25/12/2026 is not a workday, so the same data on Sunday 27/12/2026 (finding b is late by then: 3)
+    state = { agent_log: '[]' }; docs = []; equip = []; lateUrls.length = 0;
+    hzRows = [{ due: '2026-12-22' }]; taskRows = tks; trusteeRows = reps;
+    const sun = new Date('2026-12-27T05:47:00Z');
+    let d = await run(ENV, sun, { dry: true });
+    check('gap 5: the update: 1 tour hazard, 2 trustee findings (a, i; b is due today), 1 task (the task of finding a is not counted again)', /\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: 1 \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, 2 \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd, 1 \u05de\u05e9\u05d9\u05de\u05d5\u05ea\. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: 17 \u05d9\u05de\u05d9\u05dd\./.test(d.text), d.text);
+    check('gap 5: nothing of the report itself in the update (free text, the trustee)', !/FREE-TEXT|TRUSTEE-NAME|\u05e6\u05d1\u05e2 \u05d0\u05d3\u05d5\u05dd|\u05e0\u05d5\u05ea\u05d1/.test(d.text), d.text);
+    const uT = lateUrls.find((u) => u.includes('/trustee_reports?')) || '', uK = lateUrls.filter((u) => u.includes('/tasks?'));
+    check('gap 5: the read of the reports does not ask for the free text or the trustee name', /select=id,num,t,d,ts,ok,s,mgr_note,loc,resp&/.test(uT) && !/[=,](f|u|action)[,&]/.test(uT), uT);
+    check('gap 5: one read of tasks for both (late tasks, and the tasks findings were routed to)', uK.length === 1 && /source_table\.eq\.trustee_reports/.test(uK[0]), uK);
+    readDown = 'trustee_reports';
+    d = await run(ENV, sun, { dry: true });
+    check('gap 5: the reports are not read: the line stays with hazards and tasks (the task of finding a counts as a task then)', /\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: 1 \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, 2 \u05de\u05e9\u05d9\u05de\u05d5\u05ea\./.test(d.text) && !/\u05e0\u05d0\u05de\u05e0\u05d9\u05dd/.test(d.text), d.text);
+    readDown = ''; hzRows = []; taskRows = []; trusteeRows = []; state = {};
   }
   console.log('\nwa-morning-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

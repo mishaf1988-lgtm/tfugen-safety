@@ -37,6 +37,7 @@ import { mailWakeStep } from '../_mailwake.js';
 import { draftLateStep, draftTrashCheckStep } from '../_draftlate.js';
 import { liveScrub } from '../_liveview.js';
 import { meetingDate, checkAndFixDeck, deckGapText } from './hazard-deck.js';
+import { buildRegister } from './hazard-file.js';
 import { OCR_ROOT, OCR_INBOX, OCR_AUTO_KEY, OCR_AUTO_GAP_MS, OCR_DONE_MAX, OCR_MAX_PAGES, OCR_MODELS, ocrAutoPick, ocrOne } from '../_ocr.js';
 
 export const LAST_KEY = 'wa_morning_last';
@@ -217,14 +218,27 @@ export function notesOpen(notes) {
 export const itemName = (n) => String(n == null ? '' : n).replace(/[,\s]*\u05db\u05e0["\u05f4\u201d]\u05dc\s*$/, '');
 // 27/11/2026 (idea 49, Michael in the questionnaire: "do it: one line in the morning update, to me only"): open tour hazards and
 // open tasks whose due date has passed, counted, with the oldest in days. No message to anyone else. Pure.
-export function overdueSummary(hazards, tasks, today) {
+// 25/12/2026 (integration matrix, gap 5): trustee = trusteeLate below; r counts them, and the line names them only when there are any.
+export function overdueSummary(hazards, tasks, today, trustee) {
   const od = (x) => x && /^\d{4}-\d{2}-\d{2}/.test(String(x.due || '')) && String(x.due).slice(0, 10) < today;
-  const h = (hazards || []).filter(od), t = (tasks || []).filter(od);
-  if (!h.length && !t.length) return null;
-  const oldest = h.concat(t).map((x) => Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(String(x.due).slice(0, 10) + 'T00:00:00Z')) / 86400000)).reduce((a, b) => Math.max(a, b), 0);
-  return { h: h.length, t: t.length, oldest };
+  const h = (hazards || []).filter(od), t = (tasks || []).filter(od), r = (trustee || []).filter(od);
+  if (!h.length && !t.length && !r.length) return null;
+  const oldest = h.concat(t, r).map((x) => Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(String(x.due).slice(0, 10) + 'T00:00:00Z')) / 86400000)).reduce((a, b) => Math.max(a, b), 0);
+  return r.length ? { h: h.length, t: t.length, r: r.length, oldest } : { h: h.length, t: t.length, oldest };
 }
-export const overdueLine = (o) => o && (o.h || o.t) ? '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: ' + o.h + ' \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, ' + o.t + ' \u05de\u05e9\u05d9\u05de\u05d5\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.' : '';
+// 25/12/2026 (integration matrix, gap 5; Michael in the questionnaire: "do it: close the 15 gaps between the modules"): the
+// "overdue" line counted tour hazards and tasks only, so its number was smaller than the deck's and the hazard file's. An open
+// trustee finding has no due column: its day is the one the hazard file gives it (buildRegister: the task it was routed to,
+// the day in the routing note, or the report + 3 days), so the three places agree. Only the count reaches the update, never
+// the text of the report or the trustee's name (the read does not ask for them). Pure: reports = open findings (null = the
+// read failed, and the answer is null: unknown, not zero), tasks = rows with source_table and source_id.
+export function trusteeLate(reports, tasks, today) {
+  if (!Array.isArray(reports)) return null;
+  const reg = buildRegister([], reports, tasks || []);
+  return reg.rows.map((r, i) => ({ id: String(reg.ids[i] || '').replace(/^t:/, ''), due: r[9] && r[9].date ? String(r[9].date).slice(0, 10) : '', open: r[10] !== '\u05e1\u05d2\u05d5\u05e8' }))
+    .filter((x) => x.open && x.due && x.due < today).map((x) => ({ id: x.id, due: x.due }));
+}
+export const overdueLine = (o) => o && (o.h || o.t || o.r) ? '\u05e2\u05d1\u05e8 \u05de\u05d5\u05e2\u05d3: ' + o.h + ' \u05de\u05e4\u05d2\u05e2\u05d9 \u05e1\u05d9\u05d5\u05e8, ' + (o.r ? o.r + ' \u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd, ' : '') + o.t + ' \u05de\u05e9\u05d9\u05de\u05d5\u05ea. \u05d4\u05d9\u05e9\u05df \u05d1\u05d9\u05d5\u05ea\u05e8: ' + o.oldest + ' \u05d9\u05de\u05d9\u05dd.' : '';
 // 14/12/2026 (Fable report, the main chat: a completion of what Michael approved; method.md 9 "an item that went quiet and
 // matters now: raise it with a draft to push"): "waiting for another" items (_open.js) that did not move for 7 days, up to 3,
 // numbered, in one line; "<n> \u05d1\u05e6\u05e2" makes the assistant prepare a DRAFT to push (never a send, CLAUDE.md rule 9). Pure.
@@ -454,10 +468,17 @@ export async function gather(env, now, moreIn) {
   try { learnOpen = st ? JSON.parse(sv('assistant_learned') || '[]').filter((x) => x && x.status === 'new').length : null; } catch (e) { learnOpen = null; }
   let overdue = null;
   try {
-    const [hz, tk] = await Promise.all([
+    // 25/12/2026 (gap 5): the open trustee findings too. One read of tasks serves both (the late ones, and the tasks findings
+    // were routed to, whatever their state), so the status is checked here; a task of a finding that is counted is not
+    // counted again. The reports not read = the line as before, without them.
+    const TASK_OPEN = ['\u05e4\u05ea\u05d5\u05d7', '\u05d1\u05d4\u05ea\u05e7\u05d3\u05de\u05d5\u05ea'];
+    const [hz, tk, tr] = await Promise.all([
       sb(env, 'tour_hazards?select=due&s=eq.' + encodeURIComponent('\u05e4\u05ea\u05d5\u05d7') + '&due=lt.' + today + '&limit=500'),
-      sb(env, 'tasks?select=due&status=in.(' + ['\u05e4\u05ea\u05d5\u05d7', '\u05d1\u05d4\u05ea\u05e7\u05d3\u05de\u05d5\u05ea'].map(encodeURIComponent).join(',') + ')&due=lt.' + today + '&limit=500')]);
-    overdue = overdueSummary(hz, tk, today);
+      sb(env, 'tasks?select=due,status,source_table,source_id,ts&or=(and(status.in.(' + TASK_OPEN.map(encodeURIComponent).join(',') + '),due.lt.' + today + '),source_table.eq.trustee_reports)&limit=1000'),
+      sb(env, 'trustee_reports?select=id,num,t,d,ts,ok,s,mgr_note,loc,resp&ok=is.false&s=neq.' + encodeURIComponent('\u05e0\u05e1\u05d2\u05e8') + '&limit=500').catch(() => null)]);
+    const late = trusteeLate(tr, tk, today) || [];
+    const counted = new Set(late.map((x) => x.id));
+    overdue = overdueSummary(hz, (tk || []).filter((x) => x && TASK_OPEN.indexOf(x.status) >= 0 && !(x.source_table === 'trustee_reports' && counted.has(String(x.source_id)))), today, late);
   } catch (e) { overdue = null; }
   let silent = [];
   try { silent = silentAgents(log, now); } catch (e) { silent = []; }
