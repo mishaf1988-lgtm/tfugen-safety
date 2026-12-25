@@ -14373,7 +14373,14 @@ function _collectVirtualTasks(){
     return n||code||'';
   },function(r){return r.vendor||null;});
   var manual={};
-  (DB.tasks||[]).forEach(function(t){if(t.source_table&&t.source_id)manual[t.source_table+':'+t.source_id]=true;});
+  // 25/12/2026 (security review of gap 6): the assistant's task_add now writes tasks on tr, ctr and near_miss. There a task
+  // that is done or cancelled no longer hides the row (an expired training came back to nobody); an open one still does.
+  var openOnly={tr:1,ctr:1,near_miss:1};
+  (DB.tasks||[]).forEach(function(t){
+    if(!t.source_table||!t.source_id)return;
+    if(openOnly[t.source_table]&&(t.status===_TSK_DONE||t.status===_TSK_CANC))return;
+    manual[t.source_table+':'+t.source_id]=true;
+  });
   return virt.filter(function(v){return !manual[v.source_table+':'+v.source_id];});
 }
 

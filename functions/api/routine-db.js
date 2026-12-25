@@ -1584,6 +1584,13 @@ export const EXPIRY_TABLES = {
   // "do it" quoted in `approved` and used once, the gate of tr_add (smallOwnerOk, smallOwnerUse).
   tr: { note: null, extra: null, approved: true },
 };
+// security review 25/12/2026: the name must be a string that is a key of the list itself. A list (["tr"]) read as the key "tr"
+// and then missed every `=== 'tr'` check (the read took a worker's name, no audit line); "constructor" read as a table.
+export const expiryTable = (x) => (typeof x === 'string' && Object.prototype.hasOwnProperty.call(EXPIRY_TABLES, x) ? EXPIRY_TABLES[x] : null);
+// tr: the whole line goes to audit_log.title, so the reason and the document are short enough to fit it whole (refused, not cut)
+export const TR_WHY_MAX = 120, TR_DOC_MAX = 200, TR_LINE_MAX = 500;
+// a name from the database on its way to a mail or to an agent: no control or direction characters, and a cut never leaves half a character
+const plainName = (x, n) => short(String(x === undefined || x === null ? '' : x).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' '), n).replace(/[\ud800-\udbff]$/, '');
 // 03/11/2026 (Michael in the questionnaire: "do it: a task for the manager, not a hazard"): a procedure from an investigation that
 // the department manager writes and trains the workers on is a task on the accident (inc), not a tour_hazards row. One accident
 // can open several, so for inc an open task with the same title is the duplicate, not any open task on the row.
@@ -1617,7 +1624,7 @@ export function dataGaps(eq, inc, today, hzm) {
   }).map((r) => ({ id: r.id, dt: day(r.dt) || day(r.created_at) }));
   const dup = equipDups(eq);
   const noSds = (Array.isArray(hzm) ? hzm : []).filter((r) => r && r.id != null && !String(r.file_url || '').trim())
-    .map((r) => ({ id: r.id, n: short(r.n, 80) })).sort((a, b) => a.n.localeCompare(b.n));
+    .map((r) => ({ id: r.id, n: plainName(r.n, 80) })).sort((a, b) => a.n.localeCompare(b.n));
   return { equip: equip.slice(0, GAP_MAX), equip_n: equip.length, inc: incs.slice(0, GAP_MAX), inc_n: incs.length, dup: dup.slice(0, GAP_MAX), dup_n: dup.length, hzm: noSds.slice(0, GAP_MAX), hzm_n: noSds.length };
 }
 // equipDups (27/11/2026, Michael in the questionnaire: "do it: a check that there is no duplicate equipment in the DB", after
@@ -2214,7 +2221,7 @@ export function thzAddRow(b, today, rand, maxN, depts) {
 }
 // The PATCH for one row, or { error }. row = the row as it is now; today = YYYY-MM-DD.
 export function expiryPatch(b, row, today) {
-  const t = EXPIRY_TABLES[b.table];
+  const t = expiryTable(b.table);
   if (!t) return { error: 'table not allowed' };
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   const why = short(b.why, 300), doc = short(b.doc, 300);
@@ -2224,6 +2231,7 @@ export function expiryPatch(b, row, today) {
     if (er) return { error: er };
     if (SMALL_BAD.test(String(b.why || '')) || SMALL_BAD.test(String(b.doc || ''))) return { error: 'why, doc: control or direction characters' };
     if (b.file_url !== undefined) return { error: 'field not allowed: file_url' };
+    if (String(b.why || '').trim().length > TR_WHY_MAX || String(b.doc || '').trim().length > TR_DOC_MAX) return { error: 'why: up to ' + TR_WHY_MAX + ' characters, doc: up to ' + TR_DOC_MAX + ' (the whole line goes to the audit trail)' };
   }
   const patch = {}, said = [];
   const outOfTracking = b.table === 'equip_inspections' && b.s !== undefined;
@@ -2316,8 +2324,10 @@ export function expiryPatch(b, row, today) {
     if (['op', 'table', 'id', 'agent', 'why', 'doc', 'e', 'file_url', 'report_number', 'inspector'].concat(t.extra ? [t.extra] : [], t.approved ? ['approved'] : [], outOfTracking ? ['s'] : []).indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   }
   if (!said.length) return { patch: null };
-  const line = ddmm(today) + ' Claude (' + b.agent + '): ' + said.join(', ') + '. ' + why + (doc ? '. \u05de\u05e1\u05de\u05da: ' + doc : '');
-  if (!t.note) return { patch, line }; // tr: no note column, the handler writes the line to audit_log
+  const head = ddmm(today) + ' Claude (' + b.agent + '): ' + said.join(', ');
+  // tr: no note column, the handler writes the line to audit_log; the document comes before the reason (security review 25/12/2026)
+  if (!t.note) return { patch, line: head + (doc ? '. \u05de\u05e1\u05de\u05da: ' + doc : '') + '. ' + why };
+  const line = head + '. ' + why + (doc ? '. \u05de\u05e1\u05de\u05da: ' + doc : '');
   const prev = String(row[t.note] || '').trim();
   patch[t.note] = prev ? prev + ' | ' + line : line;
   return { patch };
@@ -6685,7 +6695,7 @@ async function routineDbHandle(context) {
       return jsonResp({ ok: true, changed: true, id: c.id, title: t0.title, status: TASK_DONE }, 200, {});
     }
     if (body.op === 'expiry_set') {
-      const t = EXPIRY_TABLES[body.table];
+      const t = expiryTable(body.table);
       if (!t) return jsonResp({ ok: false, error: 'table not allowed' }, 400, {});
       const id = String(body.id === undefined || body.id === null ? '' : body.id);
       if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
@@ -6721,7 +6731,7 @@ async function routineDbHandle(context) {
         // the trail: the database trigger already wrote "tr, upd, e" by itself; this line adds who, why and old -> new.
         // The change is in, so a failed line does not undo it: the answer says logged false and the assistant tells Michael.
         const lg = await fetch(url + '/rest/v1/audit_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
-          body: JSON.stringify({ user_email: null, table_name: 'tr', record_id: id, op: 'upd', source: 'expiry_set', title: p.line.slice(0, 200) }) }).catch(() => null);
+          body: JSON.stringify({ user_email: null, table_name: 'tr', record_id: id, op: 'upd', source: 'expiry_set', title: p.line.slice(0, TR_LINE_MAX) }) }).catch(() => null);
         return jsonResp({ ok: true, changed: true, before: { id, e: rows[0].e }, after: { id, e: after[0].e }, logged: !!(lg && lg.ok) }, 200, {});
       }
       const linked = await linkAuto(autoLinkRow('expiry_set', body), true);
