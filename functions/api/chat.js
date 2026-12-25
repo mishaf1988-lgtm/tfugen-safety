@@ -7,7 +7,7 @@
 //   GET  ?m=1      the manifest of the home-screen icon (no login: a manifest holds no data).
 //   GET  ?f=<id>&e=<exp>&s=<sig>  a file the server sent him (25/10/2026): the link comes signed in GET's rows (24
 //                  hours), so the phone opens it in its own viewer without a login header; only files in the safety folder.
-import { jsonResp, requireRole, ADMIN_EMAIL, defaultAllowedOrigins, originPasses, corsHeaders, SB_LIVE, SB_TIMEOUT_MS, tmo, secretOk, sbKey, sbKeyH } from '../_shared.js';
+import { jsonResp, requireRole, ADMIN_EMAIL, defaultAllowedOrigins, originPasses, corsHeaders, SB_LIVE, SB_TIMEOUT_MS, tmo, secretOk, sbKey, sbKeyH, sbHdr } from '../_shared.js';
 import { TOPICS_KEY, topicsLine, assistantFire, assistantFireNow, recentLine, lastOut, hmacHex, ownerWa, LEARN_KEY, learnedLine, learnedLabel, LEARNED_MAX, hideActLinks } from '../_wa.js';
 import { fastRoute, runFast, rateOf, rateNote, RATE_CHOICES, mediaName } from './wa-hook.js';
 import { accessToken, putFile } from '../_onedrive.js';
@@ -149,9 +149,9 @@ export async function onRequest(context) {
   // the admin account has a second factor (index.html, 25/09): a password-only session is not enough here either.
   // requireRole already checked the token with Supabase, so reading its aal claim is safe. 401 sends the page to login.
   if (tokenAal(request) !== 'aal2') return jsonResp({ error: 'mfa required' }, 401, cors);
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = sbKey(env);
   if (!key) return jsonResp({ error: 'server misconfigured' }, 500, cors);
-  const url = env.SUPABASE_URL || SB_LIVE, h = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
+  const url = env.SUPABASE_URL || SB_LIVE, h = { ...sbHdr(key), 'Content-Type': 'application/json' };
   // ?push=1 (24/10/2026): pop-ups on his phone. GET: the public key and whether the server can send.
   // POST {endpoint, keys}: keep this phone, and send it one test pop-up so he sees it works at once.
   if (u.searchParams.get('push') === '1') {

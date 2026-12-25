@@ -37,7 +37,7 @@
 // so the two UTC slots of the cron and a manual send never double the mail.
 // The result lands in server_state (key weekly_digest). No Mail.Send, no
 // OneDrive connection = the mail cannot go; the result says so.
-import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, SITE, SB_LIVE, secretOk } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, SITE, SB_LIVE, secretOk, sbHdr, sbKey } from '../_shared.js';
 import { odConfigured, accessToken, tokenRow, hasMail, sendMail, stateGet, stateSet } from '../_onedrive.js';
 import { buildRegister, readAll, TASKS_Q, isFinding } from './hazard-file.js';
 import { meetingDate } from './hazard-deck.js';
@@ -618,11 +618,11 @@ export function digestSubject(d, today) {
 // One row is enough to know a register is not empty. A read that fails says
 // nothing (null), so a passing network error is not reported as an empty register.
 export async function emptyRegs(env) {
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = sbKey(env);
   const base = (env.SUPABASE_URL || SB_LIVE) + '/rest/v1/';
   const res = await Promise.all(REQ_REGS.map(async ([t, label]) => {
     try {
-      const r = await fetch(base + t + '?select=*&limit=1', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+      const r = await fetch(base + t + '?select=*&limit=1', { headers: sbHdr(key), signal: tmo(SB_MS) });
       if (!r.ok) return null;
       const j = await r.json();
       return Array.isArray(j) && !j.length ? label : null;
@@ -634,14 +634,14 @@ export async function emptyRegs(env) {
 // Rows with an expiry up to EXP_DAYS from today, per table. A read that fails
 // is named in the mail ("not read"), so a network error never reads as "none".
 export async function expiries(env, today) {
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = sbKey(env);
   const base = (env.SUPABASE_URL || SB_LIVE) + '/rest/v1/';
   const lim = new Date(Date.parse(today + 'T12:00:00Z') + EXP_DAYS * DAY).toISOString().substring(0, 10);
   const failed = [];
   const lists = await Promise.all(EXP_SRC.map(async ([t, label, nc, oc]) => {
     try {
       const sel = Array.from(new Set(['id', 'e'].concat(nc, oc, QUOTE_SRC[t] ? QUOTE_SRC[t][1] : [], t === 'equip_inspections' ? ['resp_area'] : [], EXP_S_TABLES.indexOf(t) >= 0 ? ['s'] : [], t === 'tr' ? ['c'] : []))).join(',');
-      const r = await fetch(base + t + '?select=' + sel + '&e=lte.' + lim + '&order=e.asc&limit=500', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+      const r = await fetch(base + t + '?select=' + sel + '&e=lte.' + lim + '&order=e.asc&limit=500', { headers: sbHdr(key), signal: tmo(SB_MS) });
       if (!r.ok) { failed.push(label); return [label, nc, oc, []]; }
       const j = await r.json();
       return [label, nc, oc, Array.isArray(j) ? j : [], QUOTE_SRC[t] ? t : undefined, t];
@@ -650,19 +650,19 @@ export async function expiries(env, today) {
   const sets = {};
   await Promise.all(REC_SRC.map(async ([label, t, sel]) => {
     try {
-      const r = await fetch(base + t + '?select=' + sel + '&limit=1000', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+      const r = await fetch(base + t + '?select=' + sel + '&limit=1000', { headers: sbHdr(key), signal: tmo(SB_MS) });
       if (!r.ok) throw new Error(r.status);
       sets[t] = await r.json();
     } catch (e) { failed.push(label); }
   }));
   let eqf = null;
   try {
-    const r = await fetch(base + 'equip_inspections?select=id,n,code,s,d,deficiencies&limit=1000', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+    const r = await fetch(base + 'equip_inspections?select=id,n,code,s,d,deficiencies&limit=1000', { headers: sbHdr(key), signal: tmo(SB_MS) });
     if (r.ok) eqf = eqiFailLine(await r.json());
   } catch (e) { eqf = null; }
   let links = null;
   try {
-    const r = await fetch(base + 'tasks?select=source_table,source_id,status&source_id=not.is.null&limit=5000', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+    const r = await fetch(base + 'tasks?select=source_table,source_id,status&source_id=not.is.null&limit=5000', { headers: sbHdr(key), signal: tmo(SB_MS) });
     if (r.ok) links = await r.json();
   } catch (e) { links = null; }
   const qs = await stateGet(env, [QUOTE_KEY, VENDOR_KEY]).catch(() => ({}));
@@ -673,7 +673,7 @@ export async function expiries(env, today) {
   let empNames = null;
   for (let i = 0; i < 2 && !empNames; i++) {
     try {
-      const r = await fetch(base + 'emp?select=n&limit=1000', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+      const r = await fetch(base + 'emp?select=n&limit=1000', { headers: sbHdr(key), signal: tmo(SB_MS) });
       if (r.ok) { const j = await r.json(); empNames = Array.isArray(j) && j.length ? j.map((x) => x.n) : null; }
     } catch (e) { empNames = null; }
   }
@@ -1023,8 +1023,8 @@ export function hzmSdsLine(rows) {
 }
 export async function hzmNoSds(env) {
   try {
-    const key = env.SUPABASE_SERVICE_ROLE_KEY;
-    const r = await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/hzm?select=id,n,file_url&limit=1000', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+    const key = sbKey(env);
+    const r = await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/hzm?select=id,n,file_url&limit=1000', { headers: sbHdr(key), signal: tmo(SB_MS) });
     return r.ok ? hzmSdsLine(await r.json()) : null;
   } catch (e) { return null; }
 }
@@ -1041,9 +1041,9 @@ export function nmOpenMail(rows, today) {
 }
 // A read for a line of the mail: a failure is null (no line), never a failed mail.
 async function softRead(env, path) {
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = sbKey(env);
   try {
-    const r = await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/' + path, { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: tmo(SB_MS) });
+    const r = await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/' + path, { headers: sbHdr(key), signal: tmo(SB_MS) });
     if (!r.ok) return null;
     const j = await r.json();
     return Array.isArray(j) ? j : null;
@@ -1096,7 +1096,7 @@ export async function onRequest(context) {
     const who = await requireRole(request, env, ['admin', 'manager']);
     if (!who.ok) return jsonResp({ error: who.error }, who.status, cors);
   }
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return jsonResp({ error: 'server misconfigured' }, 500, cors);
+  if (!sbKey(env)) return jsonResp({ error: 'server misconfigured' }, 500, cors);
   let body = {}; try { body = await request.json(); } catch (e) {}
   const op = bySecret ? 'send' : body.op === 'send' ? 'send' : 'preview';
   try {

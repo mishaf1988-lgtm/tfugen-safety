@@ -14,7 +14,7 @@
 //
 //   POST {op:'list'}                       -> {codes:[{key,set,value,source,updated_at}]}
 //   POST {op:'set', key, value?}           -> {key,value,updated_at}; no value = 6 random digits
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, SB_TIMEOUT_MS as SB_MS, tmo, sbFrom, SITE, SB_LIVE } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, SB_TIMEOUT_MS as SB_MS, tmo, sbFrom, SITE, SB_LIVE, sbKey, sbKeyH } from '../_shared.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { sendFailLine } from '../_sendfail.js';
 
@@ -30,7 +30,7 @@ export const CODE_RE = /^[a-z0-9]{8,32}$/;
 export const pwOk = (v) => CODE_RE.test(v) && /[a-z]/.test(v) && /[0-9]/.test(v);
 // No 0/o, 1/l/i: a password read out over the phone.
 const PW_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
-const h = (env, extra) => Object.assign({ apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY }, extra || {});
+const h = (env, extra) => Object.assign(sbKeyH(env), extra || {});
 
 export function randomCode(n) {
   for (;;) {
@@ -93,7 +93,7 @@ export async function onRequest(context) {
   if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
   if (!isAllowedCaller(request, allowed)) return jsonResp({ error: 'origin not allowed' }, 403, cors);
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return jsonResp({ error: 'not configured' }, 503, cors);
+  if (!sbKey(env)) return jsonResp({ error: 'not configured' }, 503, cors);
   const who = await requireRole(request, env, ['admin']);
   if (!who.ok) return jsonResp({ error: who.error }, who.status || 401, cors);
   let b = {};

@@ -10,7 +10,7 @@
 // (423) = written by the next 15-minute run.
 // Callers: the hazard-file chain (x-notify-secret) and the app: {op:'status'},
 // {op:'setDate', date}, {force:true} (admin/manager session).
-import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, secretOk } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, secretOk, sbKey } from '../_shared.js';
 import { odConfigured, accessToken, stateGet, stateSet, runLeased } from '../_onedrive.js';
 import { G, seg, graphPut, stampName, buildRegister, readAll, TASKS_Q, ilYear, folderFor, yearItem, odContent, FILE_MS, deptOf, DEPTS, MAINT } from './hazard-file.js';
 import { meetingHazards, meetingAccidents, meetingMinor } from '../_meeting.js';
@@ -203,7 +203,7 @@ export async function onRequest(context) {
   const cors = corsHeaders(request.headers.get('Origin') || '', defaultAllowedOrigins(env), 'POST,OPTIONS');
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return jsonResp({ error: 'server misconfigured' }, 500, cors);
+  if (!sbKey(env)) return jsonResp({ error: 'server misconfigured' }, 500, cors);
   let body = {}; try { body = await request.json(); } catch (e) {}
   const secret = env.TRUSTEE_NOTIFY_SECRET;
   if (!(secret && (await secretOk(request.headers.get('x-notify-secret'), secret)))) {

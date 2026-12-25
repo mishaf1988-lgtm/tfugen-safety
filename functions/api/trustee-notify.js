@@ -30,7 +30,7 @@
 // Env: SUPABASE_SERVICE_ROLE_KEY (required), META_PHONE_NUMBER_ID +
 // META_ACCESS_TOKEN (WhatsApp), RESEND_KEY (+ optional RESEND_FROM) for email.
 
-import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, sbFrom, SITE, SB_LIVE, secretOk } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, sbFrom, SITE, SB_LIVE, secretOk, sbKey, sbHdr } from '../_shared.js';
 import { odConfigured, tokenRow, hasMail, accessToken, sendMail, stateGet, stateSet, runLeased, stateLock, stateUnlock } from '../_onedrive.js';
 import { sendToOwner, ownerWindowOpen, hazardAsk, noteLastOut, HAZARD_OPTIONS } from '../_wa.js';
 
@@ -160,7 +160,7 @@ export async function onRequest(context) {
   }
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
 
-  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceKey = sbKey(env);
   if (!serviceKey) return jsonResp({ error: 'server misconfigured: missing SUPABASE_SERVICE_ROLE_KEY' }, 500, cors);
 
   let body;
@@ -264,7 +264,7 @@ export async function onRequest(context) {
 function mkSb(serviceKey, B) {
   return (path, init) => { spend(B, 1); return tfetch(SUPABASE_URL + '/rest/v1/' + path, {
     ...(init || {}),
-    headers: { apikey: serviceKey, Authorization: 'Bearer ' + serviceKey, 'Content-Type': 'application/json', ...((init && init.headers) || {}) }
+    headers: { ...sbHdr(serviceKey), 'Content-Type': 'application/json', ...((init && init.headers) || {}) }
   }, DB_MS); };
 }
 // server_state through _onedrive.js, with a deadline and counted.
@@ -581,7 +581,7 @@ async function signPhoto(serviceKey, publicUrl, B, prefix) {
     spend(B, 1);
     const r = await tfetch(SUPABASE_URL + '/storage/v1/object/sign/' + m[1] + '/' + m[2], {
       method: 'POST',
-      headers: { apikey: serviceKey, Authorization: 'Bearer ' + serviceKey, 'Content-Type': 'application/json' },
+      headers: { ...sbHdr(serviceKey), 'Content-Type': 'application/json' },
       body: JSON.stringify({ expiresIn: PHOTO_LINK_TTL }),
     }, DB_MS);
     if (!r.ok) return null;
@@ -595,8 +595,8 @@ async function sendEmail(env, to, row, task, src, B) {
   const date = esc(dmy(row.d));
   // A photo that cannot be opened is worse than no photo: it reads as a broken
   // system. Link it only when the signature actually came back.
-  const signed = row.photo_url && /^https?:\/\//.test(row.photo_url) && env.SUPABASE_SERVICE_ROLE_KEY
-    ? await signPhoto(env.SUPABASE_SERVICE_ROLE_KEY, row.photo_url, B, PHOTO_PREFIX[src && src.event] || null)
+  const signed = row.photo_url && /^https?:\/\//.test(row.photo_url) && sbKey(env)
+    ? await signPhoto(sbKey(env), row.photo_url, B, PHOTO_PREFIX[src && src.event] || null)
     : null;
   const photo = signed ? '<p><a href="' + esc(signed) + '">📷 \u05ea\u05de\u05d5\u05e0\u05ea \u05d4\u05de\u05de\u05e6\u05d0</a></p>' : '';
   // A [TS-<id>] reply tag belongs here if mail-inbox.js is ever switched on

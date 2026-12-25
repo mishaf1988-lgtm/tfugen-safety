@@ -21,7 +21,7 @@
 // close_note and after_photo_url, and the file in folder 13 follows through
 // the tour_hazards trigger. The photo is optional (Michael, same day).
 // Not in MACHINE_PATHS: a person opens it, so the Israel-only rule applies.
-import { SB_TIMEOUT_MS as SB_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, sbFrom, SITE, SB_LIVE } from '../_shared.js';
+import { SB_TIMEOUT_MS as SB_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, sbFrom, SITE, SB_LIVE, sbKey, sbHdr } from '../_shared.js';
 import { odConfigured, tokenRow, hasMail, accessToken, sendMail } from '../_onedrive.js';
 import { imageInfo } from '../_xlsx.js';
 import { readCloseToken } from '../_closelink.js';
@@ -43,8 +43,8 @@ function esc(s) {
 }
 function clean(s, max) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().substring(0, max); }
 function sbH(env, extra) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
-  return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) };
+  const k = sbKey(env);
+  return { ...sbHdr(k), ...(extra || {}) };
 }
 // The closure report of a finding: 'cl-' + the finding id + the Israel date.
 // Still a valid link id ([A-Za-z0-9_-]) and never "th-" (not a tour hazard).
@@ -216,7 +216,7 @@ async function closeHazardPost(env, tok, id, form, ctx) {
 
 async function handle(context) {
   const { request, env } = context;
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return page('\u05ea\u05e7\u05dc\u05d4 \u05d1\u05e9\u05e8\u05ea', '<p>\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8. \u05e4\u05e0\u05d4 \u05dc\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea.</p>', 'err', 500);
+  if (!sbKey(env)) return page('\u05ea\u05e7\u05dc\u05d4 \u05d1\u05e9\u05e8\u05ea', '<p>\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8. \u05e4\u05e0\u05d4 \u05dc\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea.</p>', 'err', 500);
   const url = new URL(request.url);
 
   if (request.method === 'GET') {

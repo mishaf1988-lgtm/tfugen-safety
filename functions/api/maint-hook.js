@@ -17,7 +17,7 @@
 // 24/12/2026: maint_err also keeps when each refused hazard was last tried ({n, at, msg, told, tried: {id: at}, ref}), so ten
 // refused ones do not hold up the rest. maint_tell = {"<hazard id>": {text, at, n}}: closings Michael was not told about
 // yet. It is written under the lease of the way back, together with maint_closed, and the push tries it again.
-import { jsonResp, secretOk, sbFrom, tmo, SB_TIMEOUT_MS as SB_MS } from '../_shared.js';
+import { jsonResp, secretOk, sbFrom, tmo, SB_TIMEOUT_MS as SB_MS, sbKey, sbKeyH } from '../_shared.js';
 import { stateGet, stateSet, runLeased } from '../_onedrive.js';
 import { respKey } from './hazard-report.js';
 import { ownerWa, sendToOwner, hmacHex, ownerWindowOpen } from '../_wa.js';
@@ -86,7 +86,7 @@ function trimMap(m) {
   ks.slice(0, ks.length - MAX_SENT).forEach((k) => { delete m[k]; });
   return m;
 }
-const sbH = (env) => ({ apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' });
+const sbH = (env) => ({ ...sbKeyH(env), 'Content-Type': 'application/json' });
 // true only when the message went out (or is kept for the morning update, or was just sent). Never throws.
 async function tellOwner(env, sb, text) {
   try {
@@ -214,7 +214,7 @@ export async function closedThere(env, b, now) {
 export async function onRequest(context) {
   const { request, env } = context;
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, {});
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return jsonResp({ error: 'server misconfigured' }, 500, {});
+  if (!sbKey(env)) return jsonResp({ error: 'server misconfigured' }, 500, {});
   if (+(request.headers.get('content-length') || 0) > MAX_BODY) return jsonResp({ error: 'too large' }, 413, {});
   const raw = (await request.text()).slice(0, MAX_BODY + 1);
   if (raw.length > MAX_BODY) return jsonResp({ error: 'too large' }, 413, {});

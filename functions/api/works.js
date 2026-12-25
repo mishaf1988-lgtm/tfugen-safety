@@ -30,7 +30,7 @@
 // works_mail_on; else to his own mailbox, marked as a trial). When maintenance closes the permit in the link, the closed
 // version is filed beside it and mailed to him. Both run after the decision is saved (waitUntil) and never undo it: a
 // failure goes to server_state works_permit_err; the filed path is a line "[\u05d4\u05e8\u05e9\u05d0\u05d4] " / "[\u05d4\u05e8\u05e9\u05d0\u05d4 \u05e1\u05d2\u05d5\u05e8\u05d4] " in ptw.safety.
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, sbFrom, SITE, SB_LIVE, tmo } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireRole, sbFrom, SITE, SB_LIVE, tmo, sbKey, sbHdr } from '../_shared.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
 import { ownerWa, sendToOwner, ownerWindowOpen, noteLastOut } from '../_wa.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
@@ -132,7 +132,7 @@ export const DEPTS = Array.from(new Set([].concat(SITE.depts || [], Object.value
 
 // ---- small helpers ----
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-function sbH(env, extra) { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; }
+function sbH(env, extra) { const k = sbKey(env); return { ...sbHdr(k), ...(extra || {}) }; }
 export const dmy = (ymd) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
 export const ilDay = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const addDays = (ymd, n) => new Date(Date.parse(ymd + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
@@ -1060,7 +1060,7 @@ export async function onRequest(context) {
   const bg = typeof context.waitUntil === 'function' ? (p) => context.waitUntil(p) : null;
   try {
     if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders(request.headers.get('origin') || '', defaultAllowedOrigins(env), 'POST,OPTIONS') });
-    if (!env.SUPABASE_SERVICE_ROLE_KEY) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
+    if (!sbKey(env)) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
     if (request.method === 'GET' && new URL(request.url).searchParams.get('a')) return await showDecide(env, new URL(request.url).searchParams.get('a'), nowMs);
     if (request.method === 'GET' && new URL(request.url).searchParams.get('s')) return await showSend(env, new URL(request.url).searchParams.get('s'), nowMs);
     if (request.method === 'GET') return await showPage(env, new URL(request.url).searchParams.get('k') || '', nowMs);

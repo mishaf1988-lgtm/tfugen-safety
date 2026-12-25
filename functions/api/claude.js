@@ -10,7 +10,7 @@
 // sites keep working unchanged.
 
 import { aiUrl, aiHeaders } from '../_aigw.js';
-import { defaultAllowedOrigins, originPasses, corsHeaders, jsonResp, isAllowedCaller, requireRole, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SB_LIVE } from '../_shared.js';
+import { defaultAllowedOrigins, originPasses, corsHeaders, jsonResp, isAllowedCaller, requireRole, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SB_LIVE, sbKey, sbHdr } from '../_shared.js';
 
 // Allowed models. Cloudflare Workers AI models start with "@cf/". Anthropic
 // models are kept for backward-compat — switch the client back any time by
@@ -136,10 +136,10 @@ export async function aiRateKey(userId) {
   return 'guess:ai:' + Array.from(d.slice(0, 8)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 async function aiRateHit(env, user) {
-  if (!env.SUPABASE_SERVICE_ROLE_KEY || !user || !user.id) return 0;
+  if (!sbKey(env) || !user || !user.id) return 0;
   try {
-    const k = env.SUPABASE_SERVICE_ROLE_KEY;
-    const r = await fetch(RATE_SB + '/rest/v1/rpc/guess_hit', { method: 'POST', headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_key: await aiRateKey(user.id) }), signal: tmo(SB_MS) });
+    const k = sbKey(env);
+    const r = await fetch(RATE_SB + '/rest/v1/rpc/guess_hit', { method: 'POST', headers: { ...sbHdr(k), 'Content-Type': 'application/json' }, body: JSON.stringify({ p_key: await aiRateKey(user.id) }), signal: tmo(SB_MS) });
     if (!r.ok) return 0;
     const n = await r.json();
     return typeof n === 'number' ? n : 0;

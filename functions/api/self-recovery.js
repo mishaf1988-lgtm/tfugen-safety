@@ -17,11 +17,7 @@
 // - Always returns success to prevent username enumeration.
 // - Rate-limited: at most one request per username per 5 min.
 
-import {
-  defaultAllowedOrigins,
-  corsHeaders,
-  jsonResp,
-  isAllowedCaller, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SB_LIVE } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, sbFrom, SB_TIMEOUT_MS as SB_MS, tmo, SB_LIVE, sbHdr, sbKey } from '../_shared.js';
 
 let SUPABASE_URL = SB_LIVE; // set from env in onRequest (sbFrom)
 const RATE_LIMIT_SECONDS = 300;
@@ -36,7 +32,7 @@ export async function onRequest({ request, env }) {
   if (request.method !== 'POST') return jsonResp({ error: 'method not allowed' }, 405, cors);
   if (!isAllowedCaller(request, allowed)) return jsonResp({ error: 'origin not allowed' }, 403, cors);
 
-  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceKey = sbKey(env);
   if (!serviceKey) return jsonResp({ error: 'server misconfigured' }, 500, cors);
 
   let body;
@@ -53,7 +49,7 @@ export async function onRequest({ request, env }) {
   // (still return generic 200 so the requester can't tell).
   const lookupResp = await fetch(
     `${SUPABASE_URL}/rest/v1/app_users?username=eq.${encodeURIComponent(username)}&select=username,active&limit=1`,
-    { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }, signal: tmo(SB_MS) }
+    { headers: sbHdr(serviceKey), signal: tmo(SB_MS) }
   );
   if (!lookupResp.ok) {
     return jsonResp({ ok: true }, 200, cors);
@@ -68,7 +64,7 @@ export async function onRequest({ request, env }) {
   const sinceIso = new Date(Date.now() - RATE_LIMIT_SECONDS * 1000).toISOString();
   const recentResp = await fetch(
     `${SUPABASE_URL}/rest/v1/password_reset_requests?username=eq.${encodeURIComponent(username)}&ts=gte.${encodeURIComponent(sinceIso)}&select=id&limit=1`,
-    { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }, signal: tmo(SB_MS) }
+    { headers: sbHdr(serviceKey), signal: tmo(SB_MS) }
   );
   if (recentResp.ok) {
     const recent = await recentResp.json();
@@ -85,7 +81,7 @@ export async function onRequest({ request, env }) {
   const claimKey = 'guess:selfu:' + Array.from(d.slice(0, 8)).map((b) => b.toString(16).padStart(2, '0')).join('');
   const rpc = (fn, body) => fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: 'POST',
-    headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' },
+    headers: { ...sbHdr(serviceKey), 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: tmo(SB_MS)
   });
   let hits = 0;
@@ -95,8 +91,7 @@ export async function onRequest({ request, env }) {
   const saved = await fetch(`${SUPABASE_URL}/rest/v1/password_reset_requests`, {
     method: 'POST',
     headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
+      ...sbHdr(serviceKey),
       'Content-Type': 'application/json',
       Prefer: 'return=minimal'
     },

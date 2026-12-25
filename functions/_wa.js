@@ -6,7 +6,7 @@
 // saved for the trustee alerts, notification_prefs[admin].prefs.trustee_hazard.whatsapp_to, the
 // same row trustee-notify.js sends to. No row, no number: nothing is sent and nothing is accepted.
 import { prefAllows, msgPrefCheckNote } from './_msgpref.js';
-import { SITE, SB_TIMEOUT_MS, SB_LIVE, tmo } from './_shared.js';
+import { SITE, SB_TIMEOUT_MS, SB_LIVE, tmo, sbHdr, sbKey } from './_shared.js';
 import { pushOwner } from './_push.js';
 import { stateCas } from './_cas.js';
 
@@ -370,11 +370,11 @@ let acctCache = { at: 0, v: 'main' };
 export function forgetAccount() { acctCache = { at: 0, v: acctCache.v }; }
 export function accountNow() { return acctCache.v; }
 export async function assistantFireNow(env) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   if (k && Date.now() - acctCache.at > 15000) {
     try {
       const r = await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/server_state?select=value&key=eq.' + ACCOUNT_KEY,
-        { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_TIMEOUT_MS) });
+        { headers: sbHdr(k), signal: tmo(SB_TIMEOUT_MS) });
       if (r.ok) { const rows = await r.json(); acctCache = { at: Date.now(), v: accountOf(rows && rows[0] && rows[0].value) }; }
     } catch (e) { /* keep the last known flag */ }
   }
@@ -428,11 +428,11 @@ export function waOneLine(s, max) {
 }
 
 export async function ownerWa(env, sbUrl) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   if (!k) return '';
   try {
     const r = await fetch(sbUrl + '/rest/v1/notification_prefs?id=eq.' + encodeURIComponent(SITE.adminEmail) + '&select=prefs',
-      { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_TIMEOUT_MS) });
+      { headers: sbHdr(k), signal: tmo(SB_TIMEOUT_MS) });
     if (!r.ok) return '';
     const rows = await r.json();
     const p = rows && rows[0] && rows[0].prefs && rows[0].prefs.trustee_hazard;
@@ -445,11 +445,11 @@ export async function ownerWa(env, sbUrl) {
 // only after such a send. wa_last_out also gets the messages that went to /chat only, which Meta never sees.
 export const META_OUT_KEY = 'wa_meta_out';
 async function noteMetaOut(env) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   if (!k) return;
   try {
     await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/server_state?on_conflict=key', { method: 'POST', signal: tmo(SB_TIMEOUT_MS), // cas-ok: the time of the last send, nothing read first, the newest wins by design
-      headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+      headers: { ...sbHdr(k), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify([{ key: META_OUT_KEY, value: { at: new Date().toISOString() }, updated_at: new Date().toISOString() }]) });
   } catch (e) { /* a missing note only silences one check */ }
 }
@@ -536,26 +536,26 @@ async function sendDocRaw(env, to, bytes, filename, caption, windowOpen) {
 export const OWNER_IN_KEY = 'wa_owner_in_at';
 export const WINDOW_MS = 23 * 3600000; // an hour short of Meta's 24, for clocks and delays
 async function stateRow(env, sbUrl, key) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   const r = await fetch(sbUrl + '/rest/v1/server_state?key=eq.' + key + '&select=value',
-    { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_TIMEOUT_MS) });
+    { headers: sbHdr(k), signal: tmo(SB_TIMEOUT_MS) });
   if (!r.ok) return null;
   const rows = await r.json();
   return rows && rows[0] ? rows[0].value : null;
 }
 export async function ownerWindowOpen(env, sbUrl, nowMs) {
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return false;
+  if (!sbKey(env)) return false;
   try {
     const at = Date.parse(await stateRow(env, sbUrl, OWNER_IN_KEY)) || 0;
     return (nowMs || Date.now()) - at < WINDOW_MS;
   } catch (e) { return false; }
 }
 export async function noteOwnerIn(env, sbUrl, iso) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   if (!k) return;
   try {
     await fetch(sbUrl + '/rest/v1/server_state?on_conflict=key', { method: 'POST', signal: tmo(SB_TIMEOUT_MS), // cas-ok: the time of Michael's last message, nothing read first, the newest wins by design
-      headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+      headers: { ...sbHdr(k), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify([{ key: OWNER_IN_KEY, value: iso, updated_at: new Date().toISOString() }]) });
   } catch (e) { /* the next message notes it again */ }
 }
@@ -577,16 +577,16 @@ const GO_ACT_QUICK = /go(?:\\?\/|%2F|\\u002f)(?:send|ok)|works\?/i;
 export const GO_ACT_HIDDEN = '[\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e4\u05e2\u05d5\u05dc\u05d4 \u05e9\u05e8\u05e7 \u05de\u05d9\u05db\u05d0\u05dc \u05dc\u05d5\u05d7\u05e5 \u05e2\u05dc\u05d9\u05d5]';
 export const hideActLinks = (t) => { const x = String(t); return GO_ACT_QUICK.test(x) ? x.replace(GO_ACT_RE, GO_ACT_HIDDEN) : x; };
 export async function noteLastOut(env, sbUrl, text, ref) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   if (!k) return;
   try {
     await fetch(sbUrl + '/rest/v1/server_state?on_conflict=key', { method: 'POST', signal: tmo(SB_TIMEOUT_MS), // cas-ok: the last message sent, whole value, nothing read first, the newest wins by design
-      headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+      headers: { ...sbHdr(k), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify([{ key: LAST_OUT_KEY, value: { at: new Date().toISOString(), text: String(text || '').slice(0, 4000), ref: ref ? String(ref).slice(0, 120) : null }, updated_at: new Date().toISOString() }]) });
   } catch (e) { /* a missing note only costs the context of one answer */ }
 }
 export async function lastOut(env, sbUrl, nowMs) {
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  if (!sbKey(env)) return null;
   try {
     let v = await stateRow(env, sbUrl, LAST_OUT_KEY);
     if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { return null; } }
@@ -661,7 +661,7 @@ export const WA_OUT = 'wa_out';
 // Anything else in the key, or a read that fails, = WhatsApp as before.
 export const OWNER_MODE_KEY = 'wa_owner_mode', WA_TALK_MS = 15 * 60000;
 export async function chatOnly(env, nowMs) {
-  if (!env || !env.SUPABASE_SERVICE_ROLE_KEY) return false;
+  if (!env || !sbKey(env)) return false;
   const sbUrl = env.SUPABASE_URL || SB_LIVE;
   try {
     if (String(await stateRow(env, sbUrl, OWNER_MODE_KEY) || '') !== 'chat') return false;
@@ -686,12 +686,12 @@ async function noteOutRow(env, text, r, kind, extra) {
   const t = String(text || '').trim();
   if (!t) return { push: 0, logged: false };
   let push = 0, logged = false;
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   if (k) {
     const sbUrl = env.SUPABASE_URL || SB_LIVE;
     try {
       const lr = await fetch(sbUrl + '/rest/v1/notifications_log', { method: 'POST', signal: tmo(SB_TIMEOUT_MS),
-        headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        headers: { ...sbHdr(k), 'Content-Type': 'application/json', Prefer: 'return=minimal' },
         body: JSON.stringify([{ id: 'wo' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(),
           event_type: WA_OUT, channel: r && r.via === 'chat' ? 'chat' : r && r.ok ? 'whatsapp' : 'whatsapp_error',
           payload: Object.assign({ title: t.replace(/\s+/g, ' ').slice(0, 120), text: t.slice(0, 1500), kind: kind || 'text', via: (r && r.via) || null, detail: (r && r.error) || null,
@@ -712,12 +712,12 @@ async function noteOutRow(env, text, r, kind, extra) {
 // again. A read that fails sends as before. A send that failed (channel whatsapp_error) is not a send: its retry goes out (27/10/2026 retro).
 export const DUP_MS = 10 * 60000;
 export async function sentLately(env, t, nowMs) {
-  if (!env || !env.SUPABASE_SERVICE_ROLE_KEY || t.length < 30) return false;
-  const sbUrl = env.SUPABASE_URL || SB_LIVE, k = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!env || !sbKey(env) || t.length < 30) return false;
+  const sbUrl = env.SUPABASE_URL || SB_LIVE, k = sbKey(env);
   try {
     const since = new Date((nowMs || Date.now()) - DUP_MS).toISOString();
     const r = await fetch(sbUrl + '/rest/v1/notifications_log?select=payload->>text,payload->>h&event_type=eq.' + WA_OUT + '&channel=neq.whatsapp_error&ts=gte.' + encodeURIComponent(since) + '&order=ts.desc&limit=30',
-      { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_TIMEOUT_MS) });
+      { headers: sbHdr(k), signal: tmo(SB_TIMEOUT_MS) });
     if (!r || !r.ok) return false;
     const rows = await r.json();
     // the same first 1500 characters, and (a row that has the mark) the same whole text: a long message that differs only
@@ -784,9 +784,9 @@ export function weekendList(raw, promisesRaw, devRaw) {
   return { lines, whole, more: Math.max(0, live.length - WEEKEND_SHOW), total: live.length, dropped: plist(raw).length - live.length, night: live.length > 0 && live.every((x) => x.q === 'n') };
 }
 async function lastOwnerIn(env, sbUrl) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   const r = await fetch(sbUrl + '/rest/v1/notifications_log?select=ts&event_type=eq.owner_in&order=ts.desc&limit=1',
-    { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_TIMEOUT_MS) });
+    { headers: sbHdr(k), signal: tmo(SB_TIMEOUT_MS) });
   if (!r.ok) throw new Error('owner_in ' + r.status);
   const rows = await r.json();
   return Array.isArray(rows) && rows[0] ? (Date.parse(rows[0].ts) || 0) : 0;
@@ -796,13 +796,13 @@ export async function weekendHold(env, kind, text, ref, nowMs) {
   const now = nowMs || Date.now();
   // WEEKEND_QUIET=off (Cloudflare env) turns it off: everything goes as before
   const wkd = weekendIL(now);
-  if (OWNER_HELD_KINDS.indexOf(kind) < 0 || !(wkd || (nightIL(now) && env && env.NIGHT_QUIET !== 'off')) || !env || !env.SUPABASE_SERVICE_ROLE_KEY || env.WEEKEND_QUIET === 'off') return null;
-  const sbUrl = env.SUPABASE_URL || SB_LIVE, k = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (OWNER_HELD_KINDS.indexOf(kind) < 0 || !(wkd || (nightIL(now) && env && env.NIGHT_QUIET !== 'off')) || !env || !sbKey(env) || env.WEEKEND_QUIET === 'off') return null;
+  const sbUrl = env.SUPABASE_URL || SB_LIVE, k = sbKey(env);
   try {
     if (!holdForWeekend(kind, now, await lastOwnerIn(env, sbUrl))) return null;
     // compare-and-swap (review 06/11/2026): two sends held at the same moment must not overwrite each other
     const e = { at: new Date(now).toISOString(), q: wkd ? 'w' : 'n', kind, text: String(text).trim().slice(0, 600), ref: ref ? String(ref).slice(0, 200) : null };
-    const w = await stateCas(sbUrl, { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, WEEKEND_KEY,
+    const w = await stateCas(sbUrl, { ...sbHdr(k), 'Content-Type': 'application/json' }, WEEKEND_KEY,
       (raw) => ({ value: JSON.stringify(weekendAdd(raw, e)) }), () => tmo(SB_TIMEOUT_MS));
     return w.written ? { ok: true, via: 'held', held: true, push: 0 } : null;
   } catch (e) { return null; }
@@ -1022,9 +1022,9 @@ export function failMailHtml(list) {
     + '<p style="color:#555;font-size:13px">\u05d0\u05dd \u05d7\u05dc\u05d5\u05df 24 \u05d4\u05e9\u05e2\u05d5\u05ea \u05e0\u05e1\u05d2\u05e8: \u05de\u05e1\u05e4\u05d9\u05e7 \u05dc\u05db\u05ea\u05d5\u05d1 \u05dc\u05e2\u05d5\u05d6\u05e8 \u05d4\u05d5\u05d3\u05e2\u05d4 \u05e7\u05e6\u05e8\u05d4 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4, \u05d5\u05d4\u05d4\u05d5\u05d3\u05e2\u05d5\u05ea \u05d4\u05d1\u05d0\u05d5\u05ea \u05d9\u05d2\u05d9\u05e2\u05d5 \u05e9\u05d5\u05d1 \u05db\u05e8\u05d2\u05d9\u05dc. \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7\u05ea \u05e9\u05d5\u05d1 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05dc\u05d1\u05d3, \u05db\u05d3\u05d9 \u05e9\u05dc\u05d0 \u05ea\u05d2\u05d9\u05e2 \u05e4\u05e2\u05de\u05d9\u05d9\u05dd.</p></div>';
 }
 async function failSb(env, path, init) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY, url = env.SUPABASE_URL || SB_LIVE;
+  const k = sbKey(env), url = env.SUPABASE_URL || SB_LIVE;
   const r = await fetch(url + '/rest/v1/' + path, Object.assign({ signal: tmo(SB_TIMEOUT_MS) }, init || {},
-    { headers: Object.assign({ apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, (init && init.headers) || {}) }));
+    { headers: Object.assign({ ...sbHdr(k), 'Content-Type': 'application/json' }, (init && init.headers) || {}) }));
   if (!r.ok) throw new Error(path.split('?')[0] + ' ' + r.status);
   const t = await r.text();
   try { return t ? JSON.parse(t) : null; } catch (e) { return null; }
@@ -1039,7 +1039,7 @@ async function failSource(env, wamid) {
 // Called by wa-hook for a webhook body with statuses. deps = { accessToken, sendMailTo } (_onedrive.js; a test passes its own).
 // Never throws to the caller's flow (wa-hook wraps it); returns what it did.
 export async function waDeliveryHandle(env, body, owner, deps, nowMs) {
-  if (!env || !env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  if (!env || !sbKey(env)) return null;
   const list = deliveryStatuses(body, owner);
   if (!list.length) return null;
   const now = nowMs || Date.now(), adds = [];
@@ -1056,9 +1056,9 @@ export async function waDeliveryHandle(env, body, owner, deps, nowMs) {
     if (s.status === 'failed') adds.push({ wamid: s.wamid, at: s.at || new Date(now).toISOString(), code: s.code, title: s.title, text: src.text, kind: src.kind });
   }
   if (adds.length) {
-    const k = env.SUPABASE_SERVICE_ROLE_KEY;
+    const k = sbKey(env);
     let w = null;
-    try { w = await stateCas(env.SUPABASE_URL || SB_LIVE, { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, FAIL_KEY,
+    try { w = await stateCas(env.SUPABASE_URL || SB_LIVE, { ...sbHdr(k), 'Content-Type': 'application/json' }, FAIL_KEY,
       (raw) => ({ value: JSON.stringify(failAdd(raw, adds)) }), () => tmo(SB_TIMEOUT_MS)); } catch (e) { w = null; }
     // security review 07/11/2026: a list write that failed takes its log rows back, so Meta's retry of the same status is not
     // ignored as a duplicate and the failure is not lost
@@ -1074,9 +1074,9 @@ export async function waDeliveryHandle(env, body, owner, deps, nowMs) {
 // Mails what failPlan says, once: the claim on FAIL_MAIL_KEY (compare-and-swap) stops two callers mailing the same list.
 // A mail that fails gives the claim back and keeps the list, so the next tick tries again.
 export async function waFailFlush(env, deps, nowMs) {
-  if (!env || !env.SUPABASE_SERVICE_ROLE_KEY || !deps) return null;
-  const now = nowMs || Date.now(), url = env.SUPABASE_URL || SB_LIVE, k = env.SUPABASE_SERVICE_ROLE_KEY;
-  const h = { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' };
+  if (!env || !sbKey(env) || !deps) return null;
+  const now = nowMs || Date.now(), url = env.SUPABASE_URL || SB_LIVE, k = sbKey(env);
+  const h = { ...sbHdr(k), 'Content-Type': 'application/json' };
   const rawList = await stateRow(env, url, FAIL_KEY);
   if (!plist(rawList).length) return { pending: 0 };
   let prev = null;

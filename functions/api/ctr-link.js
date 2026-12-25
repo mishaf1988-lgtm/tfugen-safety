@@ -23,7 +23,7 @@
 // asks for a new link. Posts are counted per address (guess_hit, CTR_POSTS_HOUR an hour).
 // Not in MACHINE_PATHS: a person opens it, so the Israel-only rule applies.
 import { docCheck, docBad, docEOk } from '../_ctrdoc.js';
-import { sbFrom, SITE, SB_LIVE, ipBucket } from '../_shared.js';
+import { sbFrom, SITE, SB_LIVE, ipBucket, sbKey, sbHdr } from '../_shared.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
 import { accessToken, putFile, sendMailTo } from '../_onedrive.js';
 import { stateCas } from '../_cas.js';
@@ -103,7 +103,7 @@ export const ilDay = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone
 export const workLabel = (k) => (k === 'frk' ? FRK_L : ((CATS.find((c) => c.k === k) || {}).t || k));
 
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-function sbH(env, extra) { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; }
+function sbH(env, extra) { const k = sbKey(env); return { ...sbHdr(k), ...(extra || {}) }; }
 const newNonce = () => Array.from(crypto.getRandomValues(new Uint8Array(12))).map((b) => b.toString(16).padStart(2, '0')).join('');
 function b64(u8) { let out = ''; for (let i = 0; i < u8.length; i += 0x8000) out += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(out); }
 
@@ -733,7 +733,7 @@ export async function onRequest(context, deps) {
   const { request, env } = context;
   const nowMs = Date.now();
   try {
-    if (!env.SUPABASE_SERVICE_ROLE_KEY) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
+    if (!sbKey(env)) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
     if (request.method === 'GET') return await showForm(env, new URL(request.url).searchParams.get('k') || '', nowMs);
     if (request.method !== 'POST') return errPage('\u05e4\u05e2\u05d5\u05dc\u05d4 \u05dc\u05d0 \u05e0\u05ea\u05de\u05db\u05ea.', 405);
     return await submit(env, request, nowMs, deps || ctrDeps);

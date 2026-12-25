@@ -7,7 +7,7 @@
 //
 //   GET  ?op=status          -> { set, at }   (no image)
 //   POST ?op=set {png}       -> { ok, at }    png = "data:image/png;base64,..." from the signature canvas
-import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireUser, sbFrom, tmo, SITE } from '../_shared.js';
+import { defaultAllowedOrigins, corsHeaders, jsonResp, isAllowedCaller, requireUser, sbFrom, tmo, SITE, sbHdr, sbKey } from '../_shared.js';
 
 export const SIG_PATH = 'backups/owner-signature/sig.png', SIG_MAX = 300 * 1024, SIG_MIN = 500;
 // A drawn signature: a real PNG, not empty, not huge. Pure.
@@ -31,8 +31,8 @@ export async function onRequest({ request, env }) {
   const who = await requireUser(request, env);
   if (!who.ok) return jsonResp({ error: who.error }, who.status, cors);
   if (!isOwner(who.user)) return jsonResp({ error: 'only the owner account sets the owner signature' }, 403, cors);
-  const key = env.SUPABASE_SERVICE_ROLE_KEY, url = sbFrom(env);
-  const h = { apikey: key, Authorization: 'Bearer ' + key };
+  const key = sbKey(env), url = sbFrom(env);
+  const h = sbHdr(key);
   const op = (new URL(request.url).searchParams.get('op') || '').toLowerCase();
   if (request.method === 'GET' && op === 'status') {
     const r = await fetch(url + '/storage/v1/object/info/' + SIG_PATH, { headers: h, signal: tmo(10000) }).catch(() => null);

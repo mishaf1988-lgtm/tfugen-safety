@@ -13,7 +13,7 @@
 // /api/routine-db op wa_me. A reply to a trustee alert carries what that alert was, from
 // notifications_log (payload.wamid), so the assistant knows what Michael is answering.
 // Machine path in _middleware: Meta calls from outside Israel.
-import { jsonResp, sbFrom, SB_TIMEOUT_MS, SB_LIVE, tmo, SITE, secretOk } from '../_shared.js';
+import { jsonResp, sbFrom, SB_TIMEOUT_MS, SB_LIVE, tmo, SITE, secretOk, sbHdr, sbKey } from '../_shared.js';
 import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY, hideActLinks } from '../_wa.js';
 import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../_voice.js';
 import { ctrWaStatus } from './ctr-req.js';
@@ -82,7 +82,7 @@ export const BAD_SIG_NOTE_MS = 10 * 60 * 1000;
 let badSigNoteAt = 0;
 export function badSigNoteDue(lastMs, nowMs) { return !lastMs || nowMs - lastMs >= BAD_SIG_NOTE_MS; }
 async function note(env, value) {
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return;
+  if (!sbKey(env)) return;
   try {
     await sbJson(env, 'server_state?on_conflict=key', { /* cas-ok: whole value, nothing read first, the newest wins */ method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify([{ key: LAST_KEY, value: Object.assign({ at: new Date().toISOString() }, value), updated_at: new Date().toISOString() }]) });
@@ -180,7 +180,7 @@ export function devAnswerLine(r) {
 // Reads the request, opens the answer request and fires development (devRequestOpen: the same as dev_request does).
 async function devAnswerForward(env, m, about, prev) {
   const of = devAnswerRef(m, about, prev, Date.now());
-  if (!of || !env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  if (!of || !sbKey(env)) return null;
   let out;
   try {
     const rows = await sbJson(env, 'server_state?key=eq.' + DEV_INBOX_KEY + '&select=value');
@@ -190,8 +190,8 @@ async function devAnswerForward(env, m, about, prev) {
     else {
       const how = /\| ref dev /.test(String(about || '')) ? (m.choice ? 'tap' : 'reply') : (m.choice ? 'tap' : 'typed');
       const question = about ? String(about).split(' | ')[1] : prev && prev.text;
-      const k = env.SUPABASE_SERVICE_ROLE_KEY;
-      const r = await devRequestOpen(env, sbFrom(env), { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, DEV_ANSWER_AGENT, devAnswerText(of, orig, m, question, how, Date.now()), new Date().toISOString());
+      const k = sbKey(env);
+      const r = await devRequestOpen(env, sbFrom(env), { ...sbHdr(k), 'Content-Type': 'application/json' }, DEV_ANSWER_AGENT, devAnswerText(of, orig, m, question, how, Date.now()), new Date().toISOString());
       out = r ? Object.assign({ of }, r) : { of, error: 'write' };
     }
   } catch (e) { out = { of, error: 'read' }; }
@@ -200,17 +200,17 @@ async function devAnswerForward(env, m, about, prev) {
 }
 
 async function sbJson(env, path, init) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   const r = await fetch(sbFrom(env) + '/rest/v1/' + path, Object.assign({ signal: tmo(SB_TIMEOUT_MS) }, init || {},
-    { headers: Object.assign({ apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, (init && init.headers) || {}) }));
+    { headers: Object.assign({ ...sbHdr(k), 'Content-Type': 'application/json' }, (init && init.headers) || {}) }));
   if (!r.ok) throw new Error('sb ' + r.status);
   return r.status === 204 ? null : r.json().catch(() => null);
 }
 // 15/11/2026 (ideas-lab 12): a read-modify-write of one server_state key through stateCas (functions/_cas.js), so what
 // another run saved between our read and our write is kept. mutate(raw) is pure: raw is undefined when there is no row.
 function stateCasEnv(env, key, mutate) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
-  return stateCas(sbFrom(env), { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, key, mutate, () => tmo(SB_TIMEOUT_MS));
+  const k = sbKey(env);
+  return stateCas(sbFrom(env), { ...sbHdr(k), 'Content-Type': 'application/json' }, key, mutate, () => tmo(SB_TIMEOUT_MS));
 }
 
 // Meta retries a webhook it thinks failed: the same message id is handled once.
@@ -226,7 +226,7 @@ export function seenDrop(raw, id) {
   const seen = Array.isArray(raw) ? raw : [];
   return seen.indexOf(id) >= 0 ? { value: seen.filter((x) => x !== id) } : { write: false };
 }
-const sbH = (env) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }; };
+const sbH = (env) => { const k = sbKey(env); return { ...sbHdr(k), 'Content-Type': 'application/json' }; };
 async function firstTime(env, id) {
   let dup = false;
   const r = await stateCas(sbFrom(env), sbH(env), SEEN_KEY, (raw) => { const a = seenAdd(raw, id); dup = !!a.seen; return a.seen ? { write: false } : a; }, () => tmo(SB_TIMEOUT_MS));
@@ -1167,10 +1167,10 @@ async function ownerUidRead(env, owner) {
   } catch (e) { return ''; }
 }
 async function ownerUidSave(env, uid, owner) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   if (!k || !waUid(uid) || !owner) return;
   try {
-    await stateCas(env.SUPABASE_URL || SB_LIVE, { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, OWNER_UID_KEY,
+    await stateCas(env.SUPABASE_URL || SB_LIVE, { ...sbHdr(k), 'Content-Type': 'application/json' }, OWNER_UID_KEY,
       (cur) => (ownerUidOf(cur, owner) === uid ? { write: false } : { value: JSON.stringify({ uid, phone: owner, at: new Date().toISOString() }) }), () => tmo(SB_TIMEOUT_MS));
   } catch (e) { /* learned again from his next message */ }
 }
@@ -1178,10 +1178,10 @@ async function ownerUidSave(env, uid, owner) {
 // open text is not added twice, devInboxAdd), no text from the message in it.
 export const NO_PHONE_TEXT = 'wa-hook: \u05d4\u05d2\u05d9\u05e2\u05d4 \u05d4\u05d5\u05d3\u05e2\u05ea \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d1\u05dc\u05d9 \u05de\u05e1\u05e4\u05e8 \u05d8\u05dc\u05e4\u05d5\u05df (\u05e9\u05dd \u05de\u05e9\u05ea\u05de\u05e9, BSUID) \u05d5\u05d0\u05d9\u05df BSUID \u05e9\u05de\u05d5\u05e8 \u05e9\u05dc \u05de\u05d9\u05db\u05d0\u05dc. \u05d0\u05dd \u05d6\u05d4 \u05d4\u05d5\u05d0, \u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05d0 \u05e2\u05e0\u05d4. \u05dc\u05d1\u05d3\u05d5\u05e7 wa_hook_last (no_phone) \u05d5\u05d0\u05ea owner_wa_uid; \u05dc\u05d0 \u05dc\u05e9\u05de\u05d5\u05e8 BSUID \u05d1\u05d9\u05d3 \u05d1\u05dc\u05d9 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05de\u05d9\u05db\u05d0\u05dc.';
 async function noPhoneAlert(env) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   if (!k) return;
   try {
-    await stateCas(env.SUPABASE_URL || SB_LIVE, { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, DEV_INBOX_KEY,
+    await stateCas(env.SUPABASE_URL || SB_LIVE, { ...sbHdr(k), 'Content-Type': 'application/json' }, DEV_INBOX_KEY,
       (cur) => { const r = devInboxAdd(cur, { agent: 'wa-hook', text: NO_PHONE_TEXT }, new Date().toISOString()); return r.error || !r.created ? { write: false } : { value: JSON.stringify(r.list) }; }, () => tmo(SB_TIMEOUT_MS));
   } catch (e) { /* the count in wa_hook_last stands */ }
 }
@@ -1189,7 +1189,7 @@ async function handle(env, raw) {
   let body; try { body = JSON.parse(raw); } catch (e) { return; }
   const msgs = inboundMessages(body);
   if (!msgs.length) {
-    if (hasStatuses(body) && env.SUPABASE_SERVICE_ROLE_KEY) {
+    if (hasStatuses(body) && sbKey(env)) {
       try {
         await sbJson(env, 'server_state?on_conflict=key', { /* cas-ok: a time stamp, whole, nothing read first */ method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
           body: JSON.stringify([{ key: STATUS_KEY, value: { at: new Date().toISOString() }, updated_at: new Date().toISOString() }]) });
@@ -1487,8 +1487,8 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
 
 const ACCT_NAME = { gmail: '\u05d7\u05e9\u05d1\u05d5\u05df \u05d4-Gmail', main: '\u05d4\u05d7\u05e9\u05d1\u05d5\u05df \u05d4\u05e8\u05d0\u05e9\u05d9' };
 async function fastAccount(env, fr) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY, base = (env.SUPABASE_URL || SB_LIVE) + '/rest/v1/server_state';
-  const h = { apikey: k, Authorization: 'Bearer ' + k };
+  const k = sbKey(env), base = (env.SUPABASE_URL || SB_LIVE) + '/rest/v1/server_state';
+  const h = sbHdr(k);
   const cur = async () => { const r = await fetch(base + '?select=value&key=eq.' + ACCOUNT_KEY, { headers: h, signal: tmo(SB_TIMEOUT_MS) }); const rows = r.ok ? await r.json() : []; return accountOf(rows && rows[0] && rows[0].value); };
   if (!fr.to) return '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e2\u05d5\u05d1\u05d3 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d1\u05d7\u05e9\u05d1\u05d5\u05df ' + ACCT_NAME[await cur()] + '. \u05dc\u05d4\u05d7\u05dc\u05e4\u05d4: "\u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05d2\u05d9\u05de\u05d9\u05d9\u05dc" \u05d0\u05d5 "\u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05e8\u05d0\u05e9\u05d9".';
   const to = pickFire(env, fr.to);
@@ -1515,7 +1515,7 @@ export async function onRequest(context) {
     if (sigHeader && badSigNoteDue(badSigNoteAt, Date.now())) { badSigNoteAt = Date.now(); const n = note(env, { sig: false, secret_set: !!env.META_APP_SECRET }); if (context.waitUntil) context.waitUntil(n); else await n; }
     return new Response('forbidden', { status: 403 });
   }
-  if (!assistantFire(env) || !env.SUPABASE_SERVICE_ROLE_KEY) { await note(env, { sig: true, fire_configured: false }); return new Response('ok', { status: 200 }); }
+  if (!assistantFire(env) || !sbKey(env)) { await note(env, { sig: true, fire_configured: false }); return new Response('ok', { status: 200 }); }
   const job = handle(env, raw).catch(() => null);
   if (context.waitUntil) context.waitUntil(job); else await job;
   return new Response('ok', { status: 200 });
