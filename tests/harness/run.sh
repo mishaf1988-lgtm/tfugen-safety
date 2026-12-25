@@ -81,6 +81,7 @@ done
 cp ../../functions/_aigw.js _build/_aigw.mjs; sed -i -e "s#'\.\./_aigw\.js'#'./_aigw.mjs'#" -e "s#'\./_aigw\.js'#'./_aigw.mjs'#" _build/*.mjs  # AI Gateway helper (27/11/2026): every copy imports it
 cp ../../functions/_today.js _build/_today.mjs; sed -i -e "s#'\.\./_today\.js'#'./_today.mjs'#" -e "s#'\./_today\.js'#'./_today.mjs'#" _build/*.mjs; sed -i "s#'./_wa.js'#'./_wa.mjs'#" _build/_today.mjs  # the today tab's lines (06/12/2026)
 cp ../../functions/_calclash.js _build/_calclash.mjs; sed -i -e "s#'\.\./_calclash\.js'#'./_calclash.mjs'#" _build/*.mjs  # calendar clashes (14/12/2026)
+cp ../../functions/_calwarn.js _build/_calwarn.mjs; sed -i -e "s#'\.\./_calwarn\.js'#'./_calwarn.mjs'#" _build/*.mjs  # the warning line in the list for tomorrow (25/12/2026)
 cp ../../functions/_open.js _build/_open.mjs; sed -i -e "s#'\.\./_open\.js'#'./_open.mjs'#" -e "s#'\./_open\.js'#'./_open.mjs'#" _build/*.mjs; sed -i "s#'./_wa.js'#'./_wa.mjs'#" _build/_open.mjs  # Michael's two open lists (14/12/2026)
 cp ../../functions/_msgpref.js _build/_msgpref.mjs; sed -i -e "s#'\.\./_msgpref\.js'#'./_msgpref.mjs'#" -e "s#'\./_msgpref\.js'#'./_msgpref.mjs'#" _build/*.mjs  # Michael's own settings for the proactive messages (21/12/2026)
 cp ../../functions/_learncheck.js _build/_learncheck.mjs; sed -i -e "s#'\.\./_learncheck\.js'#'./_learncheck.mjs'#" -e "s#'\./_open\.js'#'./_open.mjs'#" _build/*.mjs  # "did I understand right?" once a week (14/12/2026)
