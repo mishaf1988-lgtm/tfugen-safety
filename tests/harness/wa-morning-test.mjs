@@ -2,6 +2,7 @@
 // only the call on 07:xx in Israel on Sunday-Thursday sends, once a day, to Michael's number only.
 import { silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, watchPart, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY, cutText, hasWord } from './_build/wa-morning.mjs';
 import { OD_ROOT } from './_build/routine-db.mjs';
+import * as WM from './_build/wa-morning.mjs';
 import fs from 'fs';
 import { stateMock } from './lib/state-mock.mjs';
 
@@ -10,6 +11,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co', OWNER = '972501234567';
 const ENV = { TRUSTEE_NOTIFY_SECRET: 'sec', SUPABASE_SERVICE_ROLE_KEY: 'srv', META_PHONE_NUMBER_ID: 'P1', META_ACCESS_TOKEN: 'mt' };
 let state = {}, metas = [], logs = [], docs = [], equip = [], puts = [], putFail = 0, readDown = '';
+let trRows = [], hearRows = [], ctrRows = []; const moreUrls = [], stateUrls = [];
 const db = stateMock(() => state), sver = db.ver, casRead = db.casRead;
 globalThis.fetch = async (url, opt = {}) => {
   const m = opt.method || 'GET';
@@ -20,6 +22,7 @@ globalThis.fetch = async (url, opt = {}) => {
   }
   if (url.startsWith(SB + '/rest/v1/notification_prefs')) return new Response(JSON.stringify([{ prefs: { trustee_hazard: { whatsapp_to: '+' + OWNER } } }]), { status: 200 });
   if (url.startsWith(SB + '/rest/v1/server_state')) {
+    if (m === 'GET') stateUrls.push(url);
     return db.handle(url, opt); // the shared server_state mock (lib/state-mock.mjs, 21/11/2026)
   }
   if (url.startsWith(SB + '/rest/v1/audit_log')) { useUrls.push(url); return new Response(JSON.stringify(useApp), { status: 200 }); }
@@ -29,6 +32,7 @@ globalThis.fetch = async (url, opt = {}) => {
   // the limit of the query is kept, as the database does; readDown = the read of this table fails
   const lim = (rows) => rows.slice(0, Number((/[?&]limit=(\d+)/.exec(url) || [])[1]) || 1000);
   if (readDown && url.startsWith(SB + '/rest/v1/' + readDown)) return new Response('{}', { status: 503 });
+  for (const [t, rows] of [['tr', trRows], ['hearing_tests', hearRows], ['ctr', ctrRows]]) if (url.startsWith(SB + '/rest/v1/' + t + '?')) { moreUrls.push(url); return new Response(JSON.stringify(lim(rows)), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/docs')) return new Response(JSON.stringify(lim(docs)), { status: 200 });
   if (url.startsWith(SB + '/rest/v1/equip_inspections')) { equipUrls.push(url); return new Response(JSON.stringify(lim(equip)), { status: 200 }); }
   if (url.startsWith(SB + '/rest/v1/notifications_log')) { logs.push(...JSON.parse(opt.body)); return new Response('', { status: 201 }); }
@@ -803,6 +807,55 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('silent: every reporting agent in the system map is in SILENT_DAYS or SILENT_ON_DEMAND', missing.length === 0, missing);
     const extra = Object.keys(SILENT_DAYS).filter((k) => !nodes.some((n) => n.key === k));
     check('silent: nothing in SILENT_DAYS is missing from the system map', extra.length === 0, extra);
+  }
+
+  console.log('\n11. trainings, hearing tests and contractors in the update and in the calendar (25/12/2026, integration matrix gap 1)');
+  { const HEIGHT = '\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4', OFF = '\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc';
+    const src = { tr: [{ n: '\u05de\u05dc\u05d2\u05d6\u05d4', e: '2026-10-21', w: '\u05d3\u05e0\u05d9 \u05db\u05d4\u05df' }, { n: '\u05de\u05dc\u05d2\u05d6\u05d4', e: '2026-10-21', w: '\u05d9\u05d5\u05e1\u05d9 \u05dc\u05d5\u05d9' }, { n: HEIGHT, e: '2026-10-01', w: '\u05de\u05e9\u05d4' }, { n: '\u05e8\u05d9\u05ea\u05d5\u05da', e: '2026-11-10' }, { n: '\u05d1\u05dc\u05d9 \u05ea\u05d0\u05e8\u05d9\u05da', e: null }],
+      hear: [{ e: '2026-10-22', emp_name: '\u05e8\u05d5\u05ea' }, { e: '2026-10-23' }, { e: '2026-10-24' }, { e: '2026-11-15' }],
+      ctr: [{ id: 'c1', n: '\u05d0\u05dc\u05e2\u05d3', e: '2026-10-20', s: '\u05e4\u05e2\u05d9\u05dc' }, { id: 'c2', n: '\u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05dc\u05d1 2', e: '2026-09-01', s: OFF }, { id: 'c3', n: '\u05d2\u05e4\u05d9\u05e8', e: null, s: '\u05e4\u05e2\u05d9\u05dc' }] };
+    const has = typeof WM.moreExpiryRows === 'function';
+    check('gap 1: moreExpiryRows is there', has);
+    const wk = has ? WM.moreExpiryRows(src, '2026-10-26') : [], far = has ? WM.moreExpiryRows(src, '2026-12-03') : [];
+    const names = wk.map((x) => x.n).join(' | ');
+    check('gap 1: within 7 days: the contractor, the training once with its 2 workers, the hearing tests as a number', wk.length === 3 && /\u05e7\u05d1\u05dc\u05df: \u05d0\u05dc\u05e2\u05d3/.test(names) && /\u05d4\u05d3\u05e8\u05db\u05d4: \u05de\u05dc\u05d2\u05d6\u05d4, 2 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd/.test(names) && /\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: 3 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd/.test(names), wk);
+    check('gap 1: work at height is never there (22/11/2026: managed apart)', !/\u05d2\u05d5\u05d1\u05d4/.test(JSON.stringify(far)), far);
+    check('gap 1: a contractor marked not active is never there', !/\u05e9\u05dc\u05d1 2/.test(JSON.stringify(far)), far);
+    check('gap 1: no worker name anywhere (training or hearing)', !/\u05d3\u05e0\u05d9|\u05d9\u05d5\u05e1\u05d9|\u05e8\u05d5\u05ea|\u05de\u05e9\u05d4/.test(JSON.stringify(far)), far);
+    check('gap 1: the hearing group carries its earliest day; a later month is a group of its own', wk.some((x) => /\u05e9\u05de\u05d9\u05e2\u05d4/.test(x.n) && x.e === '2026-10-22') && far.filter((x) => /\u05e9\u05de\u05d9\u05e2\u05d4/.test(x.n)).length === 2 && far.some((x) => x.n === '\u05d1\u05d3\u05d9\u05e7\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: \u05e2\u05d5\u05d1\u05d3 \u05d0\u05d7\u05d3' && x.e === '2026-11-15'), far);
+    check('gap 1: one worker = "\u05e2\u05d5\u05d1\u05d3 \u05d0\u05d7\u05d3", and a row with no date is left out', far.some((x) => x.n === '\u05d4\u05d3\u05e8\u05db\u05d4: \u05e8\u05d9\u05ea\u05d5\u05da, \u05e2\u05d5\u05d1\u05d3 \u05d0\u05d7\u05d3') && !/\u05d1\u05dc\u05d9 \u05ea\u05d0\u05e8\u05d9\u05da|\u05d2\u05e4\u05d9\u05e8/.test(JSON.stringify(far)), far);
+    check('gap 1: every row has a stable calendar key that does not hold a worker count', far.every((x) => x.key && x.t && !/\u05e2\u05d5\u05d1\u05d3/.test(x.key)) && new Set(far.map((x) => x.key)).size === far.length, far.map((x) => x.key));
+    // the run: one read of each table serves the update and the calendar
+    const OD1 = Object.assign({}, ENV, { ONEDRIVE_CLIENT_ID: 'c', ONEDRIVE_CLIENT_SECRET: 's' });
+    state = { agent_log: '[]' }; docs = []; equip = []; puts = []; moreUrls.length = 0; stateUrls.length = 0;
+    trRows = src.tr; hearRows = src.hear; ctrRows = src.ctr;
+    const mon1 = new Date('2026-10-19T04:47:00Z');
+    let d1 = await run(OD1, mon1, { dry: true });
+    check('gap 1: the update names the three, earliest first, with DD/MM/YYYY', /\u05e7\u05d1\u05dc\u05df: \u05d0\u05dc\u05e2\u05d3 \(\u05e2\u05d3 20\/10\/2026\); \u05d4\u05d3\u05e8\u05db\u05d4: \u05de\u05dc\u05d2\u05d6\u05d4, 2 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \(\u05e2\u05d3 21\/10\/2026\); \u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: 3 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \(\u05e2\u05d3 22\/10\/2026\)/.test(d1.text), d1.text);
+    check('gap 1: the update has no height, no inactive contractor, no worker name, and nothing from next month', !/\u05d2\u05d5\u05d1\u05d4|\u05e9\u05dc\u05d1 2|\u05d3\u05e0\u05d9|\u05d9\u05d5\u05e1\u05d9|\u05e8\u05d5\u05ea|\u05e8\u05d9\u05ea\u05d5\u05da/.test(d1.text), d1.text);
+    check('gap 1: the calendar would get the far ones too (45 days), 5 a day at most', d1.cal && d1.cal.would.length === 5 && d1.cal.would.some((x) => /\u05e8\u05d9\u05ea\u05d5\u05da/.test(x.subject)) && !d1.cal.would.some((x) => /\u05d2\u05d5\u05d1\u05d4|\u05e9\u05dc\u05d1 2|\u05d3\u05e0\u05d9|\u05e8\u05d5\u05ea/.test(x.subject)), d1.cal);
+    check('gap 1: one read per table in a run, shared by the update and the calendar', moreUrls.length === 3, moreUrls);
+    const uTr = moreUrls.find((u) => u.includes('/tr?')) || '', uHe = moreUrls.find((u) => u.includes('/hearing_tests?')) || '';
+    check('gap 1: the training read asks for name and day only, and leaves height out in the query too', /select=n,e&/.test(uTr) && /n=not\.ilike\./.test(uTr), uTr);
+    check('gap 1: the hearing read asks for the day only (medical privacy)', /select=e&/.test(uHe) && !/emp_name|dept|role/.test(uHe), uHe);
+    check('gap 1: the state keys of the update come in one read (also the settings and the last day)', stateUrls.filter((u) => /key=in\.\(/.test(u) && /agent_log/.test(u) && /weather_tomorrow/.test(u)).length === 1 && !stateUrls.some((u) => /key=eq\.(agent_log|weather_tomorrow|dev_inbox|assistant_learned|msg_prefs|wa_morning_last)\b/.test(u)), stateUrls.map((u) => u.split('?')[1]));
+    d1 = await run(OD1, mon1, {});
+    const k1 = JSON.parse(state[CAL_KEY] || '{}');
+    check('gap 1: the 07:47 run writes the calendar files and keeps their keys', d1.cal.written === 5 && Object.keys(k1).some((k) => /^ctr:/.test(k)) && Object.keys(k1).some((k) => /^tr:/.test(k)) && Object.keys(k1).some((k) => /^hear:2026-10$/.test(k)), [d1.cal, k1]);
+    const body1 = puts.map((x) => String(x.body)).join('\n');
+    check('gap 1: the calendar files hold no worker name and no height', !/\u05d3\u05e0\u05d9|\u05d9\u05d5\u05e1\u05d9|\u05e8\u05d5\u05ea|\u05de\u05e9\u05d4|\u05d2\u05d5\u05d1\u05d4/.test(body1) && /\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: 3 \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd/.test(body1), body1.slice(0, 400));
+    // a worker renewed the next day: the group is smaller, and no second event for it
+    hearRows = src.hear.slice(1); puts = []; state[LAST_KEY] = '';
+    const d2 = await run(OD1, new Date('2026-10-20T04:47:00Z'), {});
+    check('gap 1: a hearing group that shrank is not written again (the key is the month)', !puts.some((x) => /\u05e9\u05de\u05d9\u05e2\u05d4: 2/.test(String(x.body))) && JSON.parse(state[CAL_KEY])['hear:2026-10'] === 1, [d2.cal, puts.map((x) => String(x.body).slice(0, 120))]);
+    // a failed read is said, and the calendar keeps what it wrote for that table
+    const before = Object.keys(JSON.parse(state[CAL_KEY])).filter((k) => /^(tr|hear|ctr):/.test(k)).sort();
+    readDown = 'tr'; puts = []; state[LAST_KEY] = '';
+    const d3 = await run(OD1, new Date('2026-10-21T04:47:00Z'), {});
+    const after = Object.keys(JSON.parse(state[CAL_KEY])).filter((k) => /^(tr|hear|ctr):/.test(k)).sort();
+    check('gap 1: the training read fails: the update says the expiries were not read', /\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea/.test(metas[metas.length - 1].text ? metas[metas.length - 1].text.body : JSON.stringify(metas[metas.length - 1])), metas[metas.length - 1]);
+    check('gap 1: ...and the calendar does not forget the keys it wrote (no second event tomorrow)', before.every((k) => after.includes(k)), { before, after });
+    readDown = ''; trRows = []; hearRows = []; ctrRows = []; state = {}; puts = []; metas = []; logs = [];
   }
   console.log('\nwa-morning-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

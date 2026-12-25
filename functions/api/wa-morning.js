@@ -10,6 +10,7 @@
 // (agent_report for_michael, since the last update), agents that failed in the last
 // 24 hours (agent_log) and up to 3 urgent expiries (docs, equip_inspections: expired or within 7
 // days). No employee names: docs.n and equip_inspections.n are document and equipment names.
+// 25/12/2026: trainings, hearing tests and contractors are among the expiries too, grouped and with no worker name (moreExpiryRows).
 // What waits for Michael in the office (ArtifactData) is not on the server; the line points to the
 // assistant ("what's up?") for it.
 //   body {}             the scheduled call
@@ -372,7 +373,44 @@ export function silentLine(list) {
   const part = list.slice(0, 3).map((x) => agentName(x.agent) + ' (\u05de\u05d0\u05d6 ' + dmy(ilDay(new Date(x.since))) + ')').join(', ');
   return (list.length > 1 ? '\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05e9\u05e9\u05d5\u05ea\u05e7\u05d9\u05dd: ' : '\u05e1\u05d5\u05db\u05df \u05e9\u05e9\u05d5\u05ea\u05e7: ') + part + (list.length > 3 ? ' \u05d5\u05e2\u05d5\u05d3 ' + (list.length - 3) : '') + '.';
 }
-export async function gather(env, now) {
+// 25/12/2026 (integration matrix, gap 1; Michael in the questionnaire: "do it: close the 15 gaps between the modules"):
+// trainings (tr), hearing tests and contractors (ctr) were said in the Sunday mail only, so one that lapsed on Tuesday waited
+// for the next Sunday. They join the urgent expiries of 07:00 and the calendar requests, under these rules:
+//  - no worker name (as the header says): a training comes once per name and day, with how many workers hold it;
+//  - hearing tests are a number, never a name (medical privacy; the read asks for the day only), one group a month;
+//  - work at height stays out (Michael, 22/11/2026: managed apart, in a mail of its own), and so does a contractor marked
+//    "not active" (21/11/2026, the trial row).
+// One read of the three tables serves the update and the calendar (CAL_DAYS ahead): a run has only 50 requests.
+export const TR_HEIGHT = /\u05d2\u05d5\u05d1\u05d4/, CTR_OFF = /^\s*\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc/;
+const nameKey = (s) => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
+// Pure. src = {tr: [{n, e}], hear: [{e}], ctr: [{n, e, s}]}, until = 'YYYY-MM-DD'. Returns [{t, id, key, n, e}] by e: n is the
+// line of the update and of the calendar event, key is the calendar's (it never holds the count, so a group that shrinks
+// or grows is not a new event).
+export function moreExpiryRows(src, until) {
+  const day = (r) => String((r && r.e) || '').slice(0, 10);
+  const ok = (r) => r && /^\d{4}-\d{2}-\d{2}$/.test(day(r)) && day(r) <= until;
+  const out = [], s = src || {};
+  const group = (rows, keyOf) => { const m = new Map(); rows.forEach((r) => { const k = keyOf(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return Array.from(m.values()); };
+  const many = (k) => (k > 1 ? k + ' \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd' : '\u05e2\u05d5\u05d1\u05d3 \u05d0\u05d7\u05d3');
+  group((s.tr || []).filter((r) => ok(r) && String(r.n || '').trim() && !TR_HEIGHT.test(String(r.n))), (r) => String(r.n).trim() + '|' + day(r))
+    .forEach((g) => { const n = String(g[0].n).trim(), e = day(g[0]); out.push({ t: 'tr', id: nameKey(n), key: 'tr:' + nameKey(n) + ':' + e, n: '\u05d4\u05d3\u05e8\u05db\u05d4: ' + n + ', ' + many(g.length), e }); });
+  group((s.hear || []).filter(ok), (r) => day(r).slice(0, 7))
+    .forEach((g) => { const e = g.map(day).sort()[0]; out.push({ t: 'hear', id: e.slice(0, 7), key: 'hear:' + e.slice(0, 7), n: (g.length > 1 ? '\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: ' : '\u05d1\u05d3\u05d9\u05e7\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: ') + many(g.length), e }); });
+  group((s.ctr || []).filter((r) => ok(r) && String(r.n || '').trim() && !CTR_OFF.test(String(r.s || ''))), day)
+    .forEach((g) => { const e = day(g[0]), names = g.map((r) => String(r.n).trim());
+      out.push({ t: 'ctr', id: 'day', key: 'ctr:day:' + e, n: g.length > 1 ? g.length + ' \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd: ' + names.slice(0, 2).join(', ') + (g.length > 2 ? ' \u05d5\u05e2\u05d5\u05d3 ' + (g.length - 2) : '') : '\u05e7\u05d1\u05dc\u05df: ' + names[0], e }); });
+  return out.sort((a, b) => a.e.localeCompare(b.e));
+}
+// The read. A table that could not be read is named in fail, so the update says so and the calendar keeps that table's keys.
+export async function moreExpiryRead(env, now) {
+  const until = ilDay(new Date(now.getTime() + CAL_DAYS * 86400000)), fail = [];
+  const q = (t, key, cols, more) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + until + (more || '') + '&order=e.asc&limit=1000').catch(() => { fail.push(key); return []; });
+  const [tr, hear, ctr] = await Promise.all([
+    q('tr', 'tr', 'n,e', '&n=not.ilike.*' + encodeURIComponent('\u05d2\u05d5\u05d1\u05d4') + '*'), q('hearing_tests', 'hear', 'e'), q('ctr', 'ctr', 'n,e,s')]);
+  return { tr: tr || [], hear: hear || [], ctr: ctr || [], fail };
+}
+export const GATHER_KEYS = ['agent_log', 'weather_tomorrow', 'dev_inbox', 'assistant_learned', OPEN_KEY, CLAUDE_LOG_Q, MSG_PREF_KEY, LAST_KEY];
+export async function gather(env, now, moreIn) {
   const today = ilDay(now);
   const week = ilDay(new Date(now.getTime() + 7 * 86400000));
   // 24/12/2026 (deep-review): a failed read gave an empty list, and the update said nothing is waiting; and limit=20 ran before
@@ -381,13 +419,22 @@ export async function gather(env, now) {
   const lost = () => { readFail = true; return []; };
   const q = (t, cols) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + week + '&order=e.asc&limit=500').catch(lost);
   const [docs, equip] = await Promise.all([q('docs', 'n,e,s'), q('equip_inspections', 'n,loc,e,resp_area,d,s')]);
+  const more = moreIn || await moreExpiryRead(env, now);
+  if (more.fail && more.fail.length) readFail = true;
   const all = [].concat((docs || []).map((x) => ({ n: x.n, e: x.e, s: x.s || '' })),
-    (equip || []).map((x) => ({ n: x.loc ? x.n + ', ' + x.loc : x.n, e: x.e, area: x.resp_area || '', d: x.d || null, s: x.s || '' })))
+    (equip || []).map((x) => ({ n: x.loc ? x.n + ', ' + x.loc : x.n, e: x.e, area: x.resp_area || '', d: x.d || null, s: x.s || '' })),
+    moreExpiryRows(more, week).map((x) => ({ n: x.n, e: x.e })))
     .filter((x) => x.n && /^\d{4}-\d{2}-\d{2}/.test(String(x.e))).sort((a, b) => String(a.e).localeCompare(String(b.e)));
   const { items, waiting, disq } = splitUrgent(all, today);
   const contra = rowContradictions(await sb(env, 'equip_inspections?select=n,s,notes,deficiencies&limit=500').catch(lost));
+  // 25/12/2026: the state keys of the update in one read instead of eight (three tables joined the run, and it has only 50
+  // requests); run takes Michael's settings and the day of the last update from the same read (st).
+  // A read that fails is as before: no workers' notes, no weather, and no line for what could not be counted.
+  let st = null;
+  try { st = {}; ((await sb(env, 'server_state?key=in.(' + GATHER_KEYS.join(',') + ')&select=key,value')) || []).forEach((r) => { st[r.key] = r.value; }); } catch (e) { st = null; }
+  const sv = (k) => (st && st[k] != null ? st[k] : null);
   let log = [];
-  try { log = JSON.parse((await stateGet(env, 'agent_log')) || '[]'); } catch (e) { log = []; }
+  try { log = JSON.parse(sv('agent_log') || '[]'); } catch (e) { log = []; }
   const since = now.getTime() - 86400000;
   // 20/10/2026 (Michael: "do it: the assistant does not report itself as failed"): an agent counts as
   // failed only when its latest report in the 24 hours failed. A failure followed by a good run is over.
@@ -400,11 +447,11 @@ export async function gather(env, now) {
   const notes = (Array.isArray(log) ? log : []).filter((x) => x && x.agent && x.for_michael && Date.parse(x.at) >= nsince)
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map((x) => ({ agent: x.agent, text: x.for_michael, at: x.at }));
   let weather = null;
-  try { weather = JSON.parse((await stateGet(env, 'weather_tomorrow')) || 'null'); } catch (e) { weather = null; }
+  try { weather = JSON.parse(sv('weather_tomorrow') || 'null'); } catch (e) { weather = null; }
   let devDone = null;
-  try { devDone = devClosedYesterday(JSON.parse((await stateGet(env, 'dev_inbox')) || '[]'), today); } catch (e) { devDone = null; }
+  try { devDone = st ? devClosedYesterday(JSON.parse(sv('dev_inbox') || '[]'), today) : null; } catch (e) { devDone = null; }
   let learnOpen = null;
-  try { learnOpen = JSON.parse((await stateGet(env, 'assistant_learned')) || '[]').filter((x) => x && x.status === 'new').length; } catch (e) { learnOpen = null; }
+  try { learnOpen = st ? JSON.parse(sv('assistant_learned') || '[]').filter((x) => x && x.status === 'new').length : null; } catch (e) { learnOpen = null; }
   let overdue = null;
   try {
     const [hz, tk] = await Promise.all([
@@ -415,10 +462,10 @@ export async function gather(env, now) {
   let silent = [];
   try { silent = silentAgents(log, now); } catch (e) { silent = []; }
   let stale = [];
-  try { stale = openLists((await stateGet(env, OPEN_KEY)) || '[]', now.getTime(), today).other.filter((x) => x.stale); } catch (e) { stale = []; }
+  try { stale = openLists(sv(OPEN_KEY) || '[]', now.getTime(), today).other.filter((x) => x.stale); } catch (e) { stale = []; }
   let actlog = null;
-  try { actlog = logDay((await stateGet(env, CLAUDE_LOG_Q)) || '[]', ilDay(new Date(now.getTime() - 86400000))); } catch (e) { actlog = null; }
-  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog, readFail };
+  try { actlog = st ? logDay(sv(CLAUDE_LOG_Q) || '[]', ilDay(new Date(now.getTime() - 86400000))) : null; } catch (e) { actlog = null; }
+  return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog, readFail, st };
 }
 // Pure: requests in dev_inbox closed (done_at) on the Israel day before today. A Sunday counts Saturday only.
 export function devClosedYesterday(list, today) {
@@ -459,7 +506,7 @@ export function eventDay(e, today) {
 // and the sent map pruned to what is still in the window (a renewed or deleted item leaves it).
 export function calendarPlan(rows, sent, today) {
   const ok = rows.filter((r) => r && !r.resp_area && !expOff(r) && r.id != null && r.n && /^\d{4}-\d{2}-\d{2}$/.test(String(r.e || '').slice(0, 10)))
-    .map((r) => Object.assign({}, r, { e: String(r.e).slice(0, 10), key: r.t + ':' + r.id + ':' + String(r.e).slice(0, 10) }))
+    .map((r) => Object.assign({}, r, { e: String(r.e).slice(0, 10), key: r.key || r.t + ':' + r.id + ':' + String(r.e).slice(0, 10) }))
     .sort((a, b) => a.e.localeCompare(b.e));
   const keep = {};
   ok.forEach((r) => { if (sent && sent[r.key]) keep[r.key] = 1; });
@@ -477,15 +524,19 @@ export function calendarPlan(rows, sent, today) {
   });
   return { todo, keep };
 }
-export async function calendarStep(env, now, dry) {
+export async function calendarStep(env, now, dry, moreIn) {
   if (!odConfigured(env)) return { skipped: 'onedrive not configured' };
   const today = ilDay(now), until = addDays(today, CAL_DAYS);
   const q = (t, cols) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + until + (t === 'equip_inspections' ? '&resp_area=is.null' : '') + '&order=e.asc&limit=100');
   const [docs, equip] = await Promise.all([q('docs', 'id,n,e,s'), q('equip_inspections', 'id,n,loc,vendor,resp_area,e,s')]);
-  const rows = [].concat((docs || []).map((x) => Object.assign({ t: 'docs' }, x)), (equip || []).map((x) => Object.assign({ t: 'equip' }, x)));
+  // 25/12/2026 (gap 1): trainings, hearing tests and contractors too (moreExpiryRows: grouped, no worker name)
+  const more = moreIn || await moreExpiryRead(env, now);
+  const rows = [].concat((docs || []).map((x) => Object.assign({ t: 'docs' }, x)), (equip || []).map((x) => Object.assign({ t: 'equip' }, x)), moreExpiryRows(more, until));
   let sent = {};
   try { sent = JSON.parse((await stateGet(env, CAL_KEY)) || '{}') || {}; } catch (e) { sent = {}; }
   const p = calendarPlan(rows, sent, today);
+  // a table that was not read keeps its keys: left out, every event of it would be written again tomorrow
+  (more.fail || []).forEach((t) => Object.keys(sent).forEach((k) => { if (k.indexOf(t + ':') === 0) p.keep[k] = 1; }));
   if (dry) return { would: p.todo.map((x) => ({ day: x.day, subject: JSON.parse(x.file).subject })) };
   const keep = p.keep;
   let written = 0, error = null;
@@ -1012,8 +1063,9 @@ export async function run(env, now, body) {
   if (body.calendar) return { ok: true, sent: false, cal: await calendarStep(env, now, false).catch((e) => ({ error: String(e.message || e).slice(0, 200) })) };
   if (!body.force && !body.dry && !dueNow(now)) return { ok: true, sent: false, reason: 'not 07:xx on a workday in Israel' };
   // Calendar first and on its own: a WhatsApp failure or "already sent today" does not stop it.
-  const cal = await calendarStep(env, now, !!body.dry).catch((e) => ({ error: String(e.message || e).slice(0, 200) }));
-  const g = await gather(env, now);
+  const more = await moreExpiryRead(env, now);
+  const cal = await calendarStep(env, now, !!body.dry, more).catch((e) => ({ error: String(e.message || e).slice(0, 200) }));
+  const g = await gather(env, now, more);
   // 11/12/2026 (the agents' meeting in /chat, _meet.js): today's openings are built and kept once, so the meeting opens at once.
   // After gather and before the send (review 11/12/2026: not ahead of the update's own reads); a failure only skips it.
   const meet = body.dry ? null : await meetPrepare(env, now).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
@@ -1024,7 +1076,7 @@ export async function run(env, now, body) {
   // the morning update off = the urgent form only (expired items, disqualified equipment, a note that contradicts the
   // database, a failed agent) and the list kept from the night and the weekend, so a held fault or work permit is never
   // stuck (security review 21/12/2026). Nothing of these = nothing at all.
-  const prefs = prefsOf(await stateGet(env, MSG_PREF_KEY).catch(() => null));
+  const prefs = prefsOf(g.st && g.st[MSG_PREF_KEY] != null ? g.st[MSG_PREF_KEY] : null); // a failed read = none, as before
   const expired = (x) => x && x.e && String(x.e) <= g.today;
   if (!prefAllows(prefs, 'expiry', g.today, ilDow(now))) g.items = (g.items || []).filter(expired);
   const morningOff = !body.force && !prefAllows(prefs, 'morning', g.today, ilDow(now));
@@ -1041,7 +1093,7 @@ export async function run(env, now, body) {
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };
-  if (!body.force && (await stateGet(env, LAST_KEY).catch(() => null)) === g.today) return { ok: true, sent: false, reason: 'already sent today', cal, meet };
+  if (!body.force && g.st && g.st[LAST_KEY] === g.today) return { ok: true, sent: false, reason: 'already sent today', cal, meet };
   if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return { ok: false, error: 'whatsapp not configured' };
   const to = await ownerWa(env, sbFrom(env));
   if (!to) return { ok: false, error: 'no owner number in notification_prefs' };
