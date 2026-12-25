@@ -8,7 +8,7 @@ const build = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'mfa-
 fs.cpSync(path.join(ROOT, 'functions'), path.join(build, 'functions'), { recursive: true });
 fs.writeFileSync(path.join(build, 'package.json'), '{"type":"module"}');
 const load = (p) => import(pathToFileURL(path.join(build, 'functions', p)).href);
-const { requireRole } = await load('_shared.js');
+const { requireRole, mfaMissing } = await load('_shared.js');
 const users = {};
 for (const n of ['create-user', 'delete-user', 'rename-user', 'reset-password']) users[n] = (await load('api/' + n + '.js')).onRequest;
 
@@ -46,6 +46,14 @@ factors = undefined;
 check('no factor: password session still works', (await requireRole(req(tok('aal1')), ENV, ['admin'])).ok);
 factors = [{ id: 'f', status: 'unverified' }];
 check('unverified factor (set-up not finished) still works', (await requireRole(req(tok('aal1')), ENV, ['admin'])).ok);
+// base64url pairs: a real payload may hold '-' or '_', which atob refuses until mfaMissing turns them back.
+const seg = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), U = { factors: FACTOR };
+for (const [p, mark] of [[{ aal: 'aal2', q: '>>>' }, /-/], [{ aal: 'aal2', q: '???' }, /_/], [{ aal: 'aal2', q: '>>>???' }, /-.*_|_.*-/]]) {
+  check('payload with ' + mark.source + ': aal2 is read and passes', mark.test(seg(p)) && mfaMissing?.(U, 'h.' + seg(p) + '.s') === false, seg(p));
+}
+for (const p of [{ aal: 'aal2' }, { aal: 'aal2', role: 'authenticated' }, { aal: 'aal2', email: 'admin@tfugen.local' }]) {
+  check('payload with no - or _: aal2 passes', !/[-_]/.test(seg(p)) && mfaMissing?.(U, 'h.' + seg(p) + '.s') === false, seg(p));
+}
 fs.rmSync(build, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
