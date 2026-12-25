@@ -95,7 +95,7 @@ ed = diffEdits([row('חצר', 'בור')], last, [], [], '2026-09-30');
 check('חצר typed in column D: opened under אחזקה', ed.fresh.length === 1 && ed.fresh[0].dept === 'אחזקה', ed.fresh);
 ed = diffEdits([row('אריזה', 'משטח')], last, [], [], '2026-09-30');
 check('an area of a department (אריזה): opened under ייצור טוגנים', ed.fresh.length === 1 && ed.fresh[0].dept === 'ייצור טוגנים', ed.fresh);
-const lab = [{ id: 'h1', n: 1, d: '2026-09-30', dept: 'מעבדות', descr: 'שולחן', s: 'פתוח' }];
+const lab = [{ id: 'h1', n: 1, d: '2026-09-30', dept: 'מעבדות', loc: 'מחסן', descr: 'שולחן', s: 'פתוח' }];
 ed = diffEdits([row('מעבדה', 'שולחן')], last, lab, [], '2026-09-30');
 check('"מעבדה" typed for a hazard already opened under מעבדות: not opened twice (the bug)', !ed.fresh.length && !ed.dropped.length, [ed.fresh, ed.dropped]);
 
