@@ -566,7 +566,7 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('a send that failed gives the day back', bad.sent === false && state[LAST_KEY] === D + ' failed' && metas.length === m0, [bad.error, state[LAST_KEY]]);
     block = null; const good = await run(ENV, T(5), {});
     check('... and the next tick sends it', good.sent === true && state[LAST_KEY] === D && metas.length === m0 + 1, [good, state[LAST_KEY]]);
-    // the take cannot be made (25/12/2026, security review): cron sends one tick a day ('47 4,5 * * 0-4'), so "the next tick
+    // the take cannot be made (25/12/2026, security review): cron sent one tick a day then ('47 4,5 * * 0-4'; three since 25/12/2026), so "the next tick
     // tries again" meant no update that day. The update goes anyway, with the daily steps, once
     const isKey = (url, opt) => String(url).startsWith(SB + '/rest/v1/server_state') && (String(url).includes('key=eq.' + LAST_KEY) || /"wa_morning_last"/.test(String(opt.body || '')));
     const steps = (x) => !!(x.ctr && !x.ctr.error && x.board && !x.board.error && x.remind && !x.remind.error);
@@ -690,7 +690,14 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
   const mw = fs.readFileSync(new URL('../../functions/_middleware.js', import.meta.url), 'utf8');
   check('a machine path (pg_cron from the database)', /'\/api\/wa-morning'/.test(mw));
   const sql = fs.readFileSync(new URL('../../migrations/2026-10-20_wa_morning_cron.sql', import.meta.url), 'utf8');
-  check('pg_cron at 04:47 and 05:47 UTC, Sunday-Thursday, with the Vault secret', /cron\.schedule\('wa-morning', '47 4,5 \* \* 0-4'/.test(sql) && /x-notify-secret/.test(sql) && /revoke all on function private\.wa_morning_tick/.test(sql));
+  check('the first migration: pg_cron at 04:47 and 05:47 UTC, Sunday-Thursday, with the Vault secret', /cron\.schedule\('wa-morning', '47 4,5 \* \* 0-4'/.test(sql) && /x-notify-secret/.test(sql) && /revoke all on function private\.wa_morning_tick/.test(sql));
+  // 25/12/2026: three ticks. The schedule was changed on the live project by the second migration (cron.alter_job, read back
+  // from cron.job: jobid 13, active), and the repo's copy of the live schema carries the same schedule.
+  const sql3 = fs.readFileSync(new URL('../../migrations/2026-12-25_wa_morning_three_ticks.sql', import.meta.url), 'utf8');
+  const live = fs.readFileSync(new URL('../../tools/platform/schema-live.sql', import.meta.url), 'utf8');
+  check('three ticks (25/12/2026): the migration alters the same job to minutes 47, 52 and 57, and schema-live.sql holds that schedule and not the old one',
+    /cron\.alter_job\(\(select jobid from cron\.job where jobname = 'wa-morning'\), schedule := '47,52,57 4,5 \* \* 0-4'\)/.test(sql3)
+    && /cron\.schedule\('wa-morning', '47,52,57 4,5 \* \* 0-4', 'select private\.wa_morning_tick\(\)'\)/.test(live) && !/cron\.schedule\('wa-morning', '47 4,5 /.test(live));
   const rt = fs.readFileSync(internalPath('project-files/routine-wa-assistant.md'), 'utf8');
   check('the assistant answers in a fixed format, numbered sections (20/10/2026: "not by sections")', /\u05e4\u05d5\u05e8\u05de\u05d8 \u05e7\u05d1\u05d5\u05e2/.test(rt) && /\u05de\u05d7\u05db\u05d4 \u05dc\u05da:\n   1\. /.test(rt));
   check('the assistant no longer sends the morning update itself', /מ-20\/10\/2026 השרת שולח אותו/.test(rt));
