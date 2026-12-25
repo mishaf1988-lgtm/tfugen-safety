@@ -1049,3 +1049,9 @@
 הכלל: אחרי `putFile` ב-`rename`, כל קריאה או המרה של הקובץ משתמשת ב-`name` שחזר. מזוייף בבדיקות של OneDrive שומר קבצים ומשנה שם כמו האמיתי, אחרת התקלה לא נראית.
 נאכף: `ctr-link-test.mjs` סעיף 11 ("a second send the same day"), נכשל על הקוד הישן ובשבירה של כל אחד משלושת המקומות.
 חזר: 0
+
+**401. שער שנשען על `LIST[body.table]` נעקף במערך, ו-mock שמתעלם ממסנני הקריאה לא מוכיח "הודעה ישנה" (25/12/2026, סקירת אבטחה של פערים 2, 6, 8).**
+מה קרה: `expiry_set` קרא את `EXPIRY_TABLES[body.table]` בלי לבדוק שהערך מחרוזת. `["tr"]` מצא את ההגדרה של `tr`, אבל ההשוואה `table === 'tr'` נכשלה והשער של ה"בצע" דולג; `"constructor"` נקרא כטבלה. בנפרד, ה-mock של `owner_in` החזיר כל שורה בלי קשר ל-`ts=gte` ול-`channel=in`, כך שבדיקת "בצע ישן" או "ערוץ אחר" עברה גם בלי הסינון בקוד.
+הכלל: שם טבלה או פעולה מהבקשה עובר פונקציה אחת שבודקת `typeof === 'string'` ו-`hasOwnProperty` על הרשימה עצמה (`expiryTable`), וכל שער משתמש בתוצאה שלה ולא ב-`body.table`. mock של PostgREST מכבד את המסננים שהקוד שולח (זמן, ערוץ), אחרת הבדיקה מוכיחה את ה-mock.
+נאכף: `routine-db-test.mjs` ("table that is a list, a number, or a name every object has", "a \"בצע\" of three hours ago", "a \"בצע\" that came on another channel (mail)").
+חזר: 0
