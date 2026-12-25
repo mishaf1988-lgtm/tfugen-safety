@@ -98,6 +98,9 @@ console.log('\n6. a file Michael sends keeps its media id (26/10/2026, the PDF q
   check('a document with no caption: "\ud83d\udcce name" as text, with media_id, mime and name', p.text === '\ud83d\udcce Q3594.pdf' && p.media_id === '1234567890' && p.mime === 'application/pdf' && p.name === 'Q3594.pdf', p);
   const q = ownerInPayload({ id: 'w2', type: 'text', text: 'hi' });
   check('a text message: no media fields', q.text === 'hi' && !('media_id' in q), q);
+  // security review 25/12/2026 (standing_add): the message a tap or a reply is on is kept as ctx, an id only, never its text
+  const t = ownerInPayload({ id: 'w4', type: 'interactive', text: '\u05d1\u05e6\u05e2', choice: 1, context: 'wamid.ABC' + 'x'.repeat(200) });
+  check('a tap or a reply keeps the id of the message it is on (ctx, 120 at most); none when there is none', t.ctx === ('wamid.ABC' + 'x'.repeat(200)).slice(0, 120) && t.choice === 1 && !('ctx' in q) && !('ctx' in p), t);
   // 27/11/2026 (security review of sign_now): WhatsApp's own send time, so a voice note logged late keeps its place
   check('WhatsApp send time kept as wa_ts (ISO); none when the message has no ts',
     ownerInPayload({ id: 'w3', type: 'text', text: 'hi', ts: 1795770000 }).wa_ts === new Date(1795770000 * 1000).toISOString() && !('wa_ts' in q));

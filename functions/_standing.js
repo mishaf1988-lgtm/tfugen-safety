@@ -6,7 +6,9 @@
 //   server_state standing_ask. The assistant never words what Michael approves.
 // - Only Michael's own "do it" saves it: standing_add goes through the gate of the small writes (smallApprovedErr,
 //   smallOwnerOk, smallOwnerUse in routine-db.js: his own typed or tapped message of the last 2 hours, used once), the
-//   message must come after the question, and the last message he got before it must be that very question. What is saved
+//   message must come after the question, and it must answer that very question: a tap or a reply is checked by the message
+//   it is on (owner_in ctx = the wamid of the question with this order's ref), a typed one that is not a reply and the chat by
+//   the last message he got before it (security review 25/12/2026: a tap on another question's button saved the order). What is saved
 //   is what the server showed, never values from the call.
 // - At most STANDING_MAX active orders (each run is a run of the assistant; DECISIONS 31/10/2026 "fewer empty runs").
 // - The five-minute clock (wa-morning watch, part 2) wakes the assistant when an order is due: Sunday to Thursday, from the
@@ -30,7 +32,10 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const BAD = /[\u0000-\u001f\u007f\u0085\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}<>|]/u;
 const DO_WORD = /(^|[^\u05d0-\u05ea])\u05d1\u05e6\u05e2([^\u05d0-\u05ea]|$)/;
 // a destination inside the text (a mail address, a link, a phone number): an order reports to Michael only
-const DEST = /@|https?:|www\.|\b[a-z0-9-]+\.(com|net|org|il|io)\b|(?:\+?\d[\s-]?){9,}/i;
+const DEST = /@|https?:|www\.|\b[a-z0-9-]+\.(com|net|org|il|io)\b|(?:\+?\d[\s.-]?){9,}/i;
+// Security review 25/12/2026: the filters read the text as it looks, not as it is typed: NFKC (a full-width @ or digit), and no
+// marks (vowel points, U+034F) or format characters, so "050.123.4567" or a pointed approval word does not pass them.
+const flat = (t) => String(t).normalize('NFKC').replace(/[\p{M}\p{Cf}]/gu, '');
 const dmy = (d) => String(d).slice(8, 10) + '/' + String(d).slice(5, 7) + '/' + String(d).slice(0, 4);
 const two = (n) => String(n).padStart(2, '0');
 const plus = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -46,6 +51,15 @@ export function standingList(raw) {
   if (typeof raw === 'string') { try { v = JSON.parse(raw); } catch (e) { v = null; } }
   return Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && typeof x.id === 'string') : [];
 }
+// Security review 25/12/2026: a saved value that is there and is not a list (broken JSON, another shape) is NOT an empty list:
+// the next write would replace Michael's orders. Every op stops on it; nothing saved yet (no row, null, '') is readable.
+export function standingUnread(raw) {
+  if (raw === undefined || raw === null || raw === '') return false;
+  let v = raw;
+  if (typeof raw === 'string') { try { v = JSON.parse(raw); } catch (e) { return true; } }
+  return v !== null && !Array.isArray(v);
+}
+export const STANDING_UNREAD = '\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05e7\u05d1\u05e2 \u05e2\u05db\u05e9\u05d9\u05d5: \u05d4\u05e8\u05e9\u05d5\u05de\u05d4 \u05d4\u05e9\u05de\u05d5\u05e8\u05d4 \u05e4\u05d2\u05d5\u05de\u05d4. \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05e0\u05de\u05d7\u05e7 \u05d5\u05dc\u05d0 \u05e0\u05db\u05ea\u05d1, \u05d5\u05e6\u05e8\u05d9\u05da \u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05dc \u05d4\u05e4\u05d9\u05ea\u05d5\u05d7 \u05dc\u05e4\u05e0\u05d9 \u05e9\u05de\u05d5\u05e1\u05d9\u05e4\u05d9\u05dd \u05d0\u05d5 \u05de\u05d1\u05d8\u05dc\u05d9\u05dd \u05d4\u05d5\u05e8\u05d0\u05d4.';
 const active = (list) => list.filter((x) => x.status === 'on');
 const sched = (o) => {
   const dow = Array.isArray(o.dow) ? o.dow.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x <= 4 && a.indexOf(x) === i).sort() : [];
@@ -62,8 +76,8 @@ export function standingCheck(b) {
   if (BAD.test(b.text.replace(/[\n\t ]+/g, ' ')) || BAD.test(b.words.replace(/[\n\t ]+/g, ' '))) return { error: 'text / words: plain text only (no control or hidden characters, no < > |)' };
   if (text.length < 5 || text.length > 300) return { error: 'text: what to check and report, 5-300 characters' };
   if (words.length < 3 || words.length > 300) return { error: 'words: Michael\'s own sentence, 3-300 characters' };
-  if (DO_WORD.test(text) || DO_WORD.test(words)) return { error: 'the word "\u05d1\u05e6\u05e2" cannot be in an order: an order only checks and reports, it never approves anything' };
-  if (DEST.test(text)) return { error: 'no address, link or phone number in an order: it reports to Michael only, never to another person' };
+  if (DO_WORD.test(flat(text)) || DO_WORD.test(flat(words))) return { error: 'the word "\u05d1\u05e6\u05e2" cannot be in an order: an order only checks and reports, it never approves anything' };
+  if (DEST.test(flat(text))) return { error: 'no address, link or phone number in an order: it reports to Michael only, never to another person' };
   if (/\bref\b/i.test(text) || /\bref\b/i.test(words)) return { error: 'no ref in the text' };
   const hasDow = b.dow !== undefined && b.dow !== null, hasDom = b.dom !== undefined && b.dom !== null;
   if (hasDow === hasDom) return { error: 'when: dow (a list of 0-4, Sunday to Thursday) OR dom (1-28), not both' };
@@ -121,8 +135,9 @@ export function standingPending(raw, okTs, nowMs) {
   const c = standingCheck(p);
   return c.error ? null : Object.assign({ k: p.k, at: p.at }, c);
 }
-// Pure: the list with the order added. p = standingPending(...). { list, order } or { error: 'full' | 'dup' }.
+// Pure: the list with the order added. p = standingPending(...). { list, order } or { error: 'full' | 'dup' | 'unread' }.
 export function standingAdd(raw, p, nowMs) {
+  if (standingUnread(raw)) return { error: 'unread' };
   const list = standingList(raw), now = standingNow(nowMs);
   if (list.some((x) => x.k === p.k)) return { error: 'dup' };
   if (active(list).length >= STANDING_MAX) return { error: 'full' };
@@ -137,8 +152,9 @@ export function standingSavedText(o, nowMs) {
   return '\u05e0\u05e9\u05de\u05e8. \u05d4\u05d5\u05e8\u05d0\u05ea \u05e7\u05d1\u05e2 ' + o.n + ': ' + standingWhen(o) + ':\n' + quote(o.text) + (next ? '\n\u05d4\u05e4\u05e2\u05dc\u05d4 \u05e8\u05d0\u05e9\u05d5\u05e0\u05d4: ' + dmy(next) + '.' : '')
     + '\n\u05dc\u05d1\u05d9\u05d8\u05d5\u05dc: "\u05d1\u05d8\u05dc \u05d4\u05d5\u05e8\u05d0\u05d4 ' + o.n + '".';
 }
-// Pure: cancel by number. { list, order } or { error: 'none' | 'off' }.
+// Pure: cancel by number. { list, order } or { error: 'none' | 'off' | 'unread' }.
 export function standingCancel(raw, n, words, nowIso) {
+  if (standingUnread(raw)) return { error: 'unread' };
   const list = standingList(raw), o = list.find((x) => Number(x.n) === Number(n));
   if (!o) return { error: 'none' };
   if (o.status !== 'on') return { error: 'off', order: o };

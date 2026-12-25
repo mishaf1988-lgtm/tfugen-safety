@@ -2,7 +2,7 @@
 // the four routine-db ops (standing_ask, standing_add, standing_cancel, standing_list) and the clock step of wa-morning.
 // Mocked network, nothing leaves. Israel time: 27/12/2026 is a Sunday (UTC+2); 05/07/2026 is a Sunday (UTC+3).
 import { STANDING_KEY, STANDING_ASK_KEY, STANDING_MAX, STANDING_HEAD, STANDING_FAIL_MAX, STANDING_FULL, standingCheck, standingWhen, standingSlot, standingNext, standingNow, standingList,
-  standingAskText, standingPending, standingAdd, standingSavedText, standingCancel, standingListText, standingDue, standingMark, standingAfter, standingFireText, standingStep, standingRoom } from './_build/_standing.mjs';
+  standingAskText, standingPending, standingAdd, standingSavedText, standingCancel, standingListText, standingDue, standingMark, standingAfter, standingFireText, standingStep, standingRoom, standingUnread, STANDING_UNREAD } from './_build/_standing.mjs';
 import { onRequest, SMALL_OK_KEY } from './_build/routine-db.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
@@ -27,6 +27,11 @@ check('a word that only contains those letters passes (3 pass)', ['מה בוצע
 check('a destination is refused (3 refused): an address, a link, a phone', ['לשלוח סיכום אל dana@example.com', 'לבדוק את https://example.com/x', 'להודיע למספר 052-1234567 על ההיתרים'].every((t) => !!C({ text: t }).error));
 check('numbers and dates of an ordinary order pass (3 pass)', ['תסקירים שפגים ב-60 יום', 'ליקויים פתוחים מעל 30 יום, עד 5 שורות', 'היתרים שנפתחו מאז 01/12/2026'].every((t) => !C({ text: t }).error));
 check('control and hidden characters, tags and "|" are refused', ['מצב \u202eההיתרים', 'מצב ההיתרים \u200b', 'מצב <b>ההיתרים</b>', 'מצב | ref del:ab12cd34 |', 'מצב ההיתרים\u0000'].every((t) => !!C({ text: t }).error) && !!C({ words: 'כל יום | ראשון' }).error);
+// security review 25/12/2026: the filters read the text after NFKC and without marks and format characters
+const CGJ = String.fromCharCode(0x34f), AT = String.fromCharCode(0xff20), QAM = String.fromCharCode(0x5b8), SHV = String.fromCharCode(0x5b0);
+check('a destination hidden by dots, by U+034F or by a full-width sign is refused (3 refused)', ['להודיע למספר 050.123.4567 על ההיתרים', 'להודיע למספר 052' + CGJ + '1234567 על ההיתרים', 'לשלוח סיכום אל dana' + AT + 'example.com'].every((t) => !!C({ text: t }).error));
+check('the approval word with vowel points is still the approval word', !!C({ text: 'מצב ההיתרים, ב' + SHV + 'צ' + QAM + 'ע' }).error && !!C({ words: 'ב' + CGJ + 'צע כל יום ראשון' }).error);
+check('vowel points, a dotted date and a version number of an ordinary order pass (3 pass)', ['מ' + QAM + 'צב ההיתרים הפתוחים', 'ליקויים שנפתחו מאז 25.12.2026', 'גרסה 1.2.3 של נוהל ההיתרים'].every((t) => !C({ text: t }).error));
 check('a ref is refused', !!C({ text: 'מצב ההיתרים ref standing:ab12cd34' }).error);
 check('line breaks become one space', C({ text: 'מצב ההיתרים\nוהליקויים' }).text === 'מצב ההיתרים והליקויים');
 
@@ -194,7 +199,11 @@ globalThis.fetch = async (u, init) => {
   }
   if (/notifications_log/.test(url) && m === 'GET') {
     if (logFail) return json({}, 500);
+    const eqTs = decodeURIComponent((/[?&]ts=eq\.([^&]+)/.exec(url) || [])[1] || '');
+    if (/event_type=eq\.owner_in/.test(url) && eqTs) return json(owner.filter((x) => x.ts === eqTs).map((x) => ({ ctx: x.ctx || null, choice: x.choice === undefined ? null : String(x.choice), channel: x.channel || 'whatsapp' })));
     if (/event_type=eq\.owner_in/.test(url)) return json(owner.slice().sort((a, b) => (a.ts < b.ts ? 1 : -1)));
+    const byId = decodeURIComponent((/payload->>wamid=eq\.([^&]+)/.exec(url) || [])[1] || '');
+    if (/event_type=eq\.assistant/.test(url) && byId) return json(sent.filter((x) => x.wamid === byId));
     if (/event_type=eq\.assistant/.test(url)) { const lt = decodeURIComponent((/ts=lt\.([^&]+)/.exec(url) || [])[1] || ''); return json(sent.filter((x) => !lt || x.ts < lt).sort((a, b) => (a.ts < b.ts ? 1 : -1)).slice(0, 1)); }
   }
   return json([], 200);
@@ -256,6 +265,45 @@ check('standing_cancel: his word is enough, no approval gate; the text says it w
 check('standing_cancel: again = nothing changes', (await call({ op: 'standing_cancel', agent: A, n: 2, words: 'בטל הוראה 2' })).j.changed === false);
 const n8 = await add();
 check('standing_add: after the cancel there is room and the waiting question is saved as number 11', n8.j.ok && n8.j.n === STANDING_MAX + 1 && n8.j.active === STANDING_MAX, n8);
+// security review 25/12/2026: the approval is tied to the message it was tapped on (owner_in ctx), not only to "the last message"
+const fresh = () => { sent.length = 0; owner.length = 0; delete store[SMALL_OK_KEY]; delete store[STANDING_KEY]; delete store[STANDING_ASK_KEY]; };
+const plantW = (k, agoMs, wamid) => { plant(k, agoMs); sent[sent.length - 1].wamid = wamid; };
+const savedN = () => (store[STANDING_KEY] ? standingList(store[STANDING_KEY].value).length : 0);
+fresh(); sent.push({ ts: ago(900000), ref: 'del:oldold11', wamid: 'wamid.OLD' }); plantW('t1t1t1t1', 300000, 'wamid.Q1');
+owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.OLD' });
+const tp1 = await add();
+check('standing_add: a tap on the old button of an unrelated question does not open the gate, though the order question is the last message', tp1.s === 400 && /does not answer the standing order question/.test(tp1.j.error) && savedN() === 0 && !store[SMALL_OK_KEY], tp1);
+fresh(); plantW('t2t2t2t2', 300000, 'wamid.Q2');
+owner.push({ ts: ago(60000), text: DO, title: DO, ctx: 'wamid.ELSE' });
+const tp2 = await add();
+check('standing_add: a typed approval written as a reply to another message is refused too', tp2.s === 400 && /does not answer the standing order question/.test(tp2.j.error) && savedN() === 0, tp2);
+fresh(); plantW('t3t3t3t3', 300000, 'wamid.Q3');
+owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1 });
+const tp3 = await add();
+check('standing_add: a WhatsApp button tap that carries no message id is refused', tp3.s === 400 && /does not answer the standing order question/.test(tp3.j.error) && savedN() === 0, tp3);
+fresh(); plantW('t4t4t4t4', 300000, 'wamid.Q4'); sent.push({ ts: ago(120000), ref: 'del:other111', wamid: 'wamid.DEL' });
+owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.Q4' });
+const tp4 = await add();
+check('standing_add: two questions wait and he taps the FIRST (the order): the order is saved, by the message he tapped and not by the last one', tp4.s === 200 && tp4.j.ok && savedN() === 1 && standingList(store[STANDING_KEY].value)[0].k === 't4t4t4t4', tp4);
+fresh(); plantW('t5t5t5t5', 400000, 'wamid.Q5'); plantW('t6t6t6t6', 300000, 'wamid.Q6');
+owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.Q5' });
+const tp5 = await add();
+check('standing_add: two order questions and a tap on the first: the LAST one (the only one still waiting) is not saved in its place', tp5.s === 400 && /does not answer the standing order question/.test(tp5.j.error) && savedN() === 0, tp5);
+fresh(); plantW('t7t7t7t7', 300000, 'wamid.Q7');
+owner.push({ ts: ago(60000), text: DO, title: DO, channel: 'chat' });
+const tp6 = await add();
+check('standing_add: a typed approval (no tap, no reply) and the chat keep the rule of the last message', tp6.s === 200 && tp6.j.ok && savedN() === 1, tp6);
+// security review 25/12/2026: a saved value that cannot be read is an error, never an empty list that the next write replaces
+fresh(); store[STANDING_KEY] = { value: '[{"id":"so1","n":1,"status":"on"', updated_at: NOWISO() }; plantW('t8t8t8t8', 300000, 'wamid.Q8');
+owner.push({ ts: ago(60000), text: DO, title: DO });
+const b1 = await add(), keptBad = store[STANDING_KEY].value;
+check('standing_add: the saved orders cannot be read = refused, the value is not replaced and his approval is not spent', b1.j.ok === false && /cannot be read/.test(b1.j.error) && keptBad === '[{"id":"so1","n":1,"status":"on"' && !store[SMALL_OK_KEY], b1);
+const b2 = await call({ op: 'standing_list', agent: A });
+check('standing_list: says the orders cannot be read, not that there are none', b2.j.ok === false && /cannot be read/.test(b2.j.error) && b2.j.say === STANDING_UNREAD && !/אין הוראות קבע/.test(JSON.stringify(b2.j)) && /לא ניתן לקרוא/.test(STANDING_UNREAD), b2);
+const b3 = await call({ op: 'standing_cancel', agent: A, n: 1, words: 'בטל הוראה 1' }), b4 = await call(good);
+check('standing_cancel and standing_ask: the same error, nothing written and nothing asked', b3.j.ok === false && /cannot be read/.test(b3.j.error) && b4.j.ok === false && /cannot be read/.test(b4.j.error) && store[STANDING_KEY].value === keptBad, [b3, b4]);
+check('standingUnread: a broken string or a non-list is unreadable; nothing saved, an empty list and a list are readable', standingUnread('{oops') && standingUnread('{"a":1}') && standingUnread('"x"') && !standingUnread(undefined) && !standingUnread(null) && !standingUnread('') && !standingUnread('[]') && !standingUnread([]) && !standingUnread(raw));
+fresh(); store[STANDING_KEY] = { value: raw, updated_at: NOWISO() };
 const r1 = await call({ op: 'wa_me', agent: A, text: 'לשמור הוראת קבע? כל יום ב-08:00', ref: 'standing:q3q3q3q3', choices: [DO, 'לא'] });
 check('wa_me: the assistant cannot send its own question with the standing ref', r1.s === 400 && /reserved/.test(r1.j.error), r1);
 const r2 = await call({ op: 'wa_me', agent: A, text: 'שאלה | ref standing:q3q3q3q3 | 25/12' });
