@@ -345,7 +345,9 @@ export const STATE_READ = ['msg_prefs', 'topic_facts', 'wa_watch_ran', 'doc_spec
   // 21/11/2026 (Michael in the questionnaire: "do it: open the four"): results of the server's own nightly jobs, system data with
   // no personal details, so the assistant can answer "what is the weather tomorrow", "did the backup run", "is there an open fault",
   // "what does the control board say". Read only: none of them is in STATE_WRITE.
-  'weather_tomorrow', 'backup_od', 'fault_alert', 'xlsx_gaps'];
+  'weather_tomorrow', 'backup_od', 'fault_alert', 'xlsx_gaps',
+  // 25/12/2026: the day count of drl_add, wst_add, env_add ("YYYY-MM-DD:n"), a number only
+  'reg_add_day'];
 // wa_last_out (20/10/2026, Michael in the questionnaire: "בצע: לפתוח"): the assistant's last WhatsApp answer in full, so "try
 // again" picks up the same wording; the fire text carries only its first 1,500 characters on one line.
 export const AGENT_LOG_MAX = 200;
@@ -1872,6 +1874,33 @@ export function trAddRow(b, today, rand) {
   if (e.error) return { error: e.error };
   if (e.v !== undefined) { if (e.v <= row.d) return { error: 'e: after d' }; row.e = e.v; }
   if (b.sc !== undefined && b.sc !== null) { if (!/^\d{1,3}$/.test(b.sc) || Number(b.sc) > 100) return { error: 'sc: a whole number 0-100' }; row.sc = Number(b.sc); }
+  return { row };
+}
+// drl_add, wst_add, env_add (25/12/2026, Michael in the questionnaire: "\u05d1\u05e6\u05e2: \u05ea\u05e8\u05d2\u05d9\u05dc\u05d9 \u05d7\u05d9\u05e8\u05d5\u05dd, \u05d1\u05e6\u05e2: \u05d9\u05d5\u05de\u05df \u05e4\u05e1\u05d5\u05dc\u05ea, \u05d1\u05e6\u05e2: \u05e0\u05d9\u05d8\u05d5\u05e8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9";
+// the three screens stay hidden, so a drill that was held, a waste pickup and a lab result reach the registers through the
+// assistant). The same handler and the same gate as tr_add: Michael's own "\u05d1\u05e6\u05e2" quoted in `approved` and used once. Only a new
+// row, only the columns listed in each check (the columns the app's own form saves), every field text. A number comes as
+// text ("42") and is stored as a number, as the form does. No notes column = no note (wst, env): the Claude Log is the trail.
+// At most REG_ADD_MAX rows a day for the three together (stateCas, as task_add).
+export const REG_ADD_OPS = ['drl_add', 'wst_add', 'env_add'], REG_ADD_MAX = 30, REG_ADD_KEY = 'reg_add_day';
+// one optional number written as text: digits (and up to `dec` decimals), lo..hi. Returns an error text or ''.
+function smallNum(b, row, k, lo, hi, dec) {
+  if (b[k] === undefined || b[k] === null) return '';
+  const ok = (dec ? new RegExp('^[0-9]{1,7}([.][0-9]{1,' + dec + '})?$') : /^[0-9]{1,5}$/).test(b[k]) && Number(b[k]) >= lo && Number(b[k]) <= hi;
+  if (!ok) return k + ': a number ' + lo + '-' + hi + (dec ? ', up to ' + dec + ' decimals' : ', whole') + ', as text';
+  row[k] = Number(b[k]);
+  return '';
+}
+// drl_add: one emergency drill that was held (table drl). The type is one of the app's form, word for word: the weekly mail
+// and the expiry page count the next drill 12 months after the last one of each type (REC_SRC in weekly-digest.js).
+export const DRL_TYPES = ['\u05e4\u05d9\u05e0\u05d5\u05d9 \u05e9\u05e8\u05d9\u05e4\u05d4', '\u05e4\u05d9\u05e0\u05d5\u05d9 \u05d3\u05dc\u05d9\u05e4\u05ea \u05db\u05d9\u05de\u05d9\u05e7\u05dc\u05d9\u05dd', '\u05e4\u05d9\u05e0\u05d5\u05d9 \u05d4\u05d6\u05d3\u05d4\u05d5\u05ea \u05e2\u05d5\u05d1\u05d3', '\u05ea\u05e8\u05d2\u05d9\u05dc \u05e4\u05d9\u05e0\u05d5\u05d9 \u05db\u05d5\u05dc\u05dc', '\u05d4\u05ea\u05e8\u05e2\u05d5\u05ea \u05d7\u05d9\u05e8\u05d5\u05dd'];
+export function drlAddRow(b, today, rand) {
+  const base = smallBase(b, ['ty', 'd', 'p', 'dur', 'sc', 'n']); if (base.error) return base;
+  const row = { id: rand };
+  const er = smallFields(b, row, [['ty', 'p', DRL_TYPES, 0, 1], ['d', 'd', '2000-01-01', today, 1], ['n', 's', 2, 600]])
+    || smallNum(b, row, 'p', 0, 2000) || smallNum(b, row, 'dur', 1, 1440) || smallNum(b, row, 'sc', 0, 100);
+  if (er) return { error: er };
+  row.n = smallNote(b, today, row.n);
   return { row };
 }
 // task_edit: the owner, the target day or the text of ONE task that is not closed. Never the status, never a delete.
@@ -6785,14 +6814,17 @@ async function routineDbHandle(context) {
     }
     // ctr_add, nm_add, ppe_add, tr_add, task_edit (11/12/2026): see smallBase. The order is fixed: the pure check (400),
     // then Michael's real "בצע" in owner_in (400), then the reads, then ONE write. A refusal writes nothing.
-    if (body.op === 'ctr_add' || body.op === 'nm_add' || body.op === 'ppe_add' || body.op === 'tr_add') {
+    if (body.op === 'ctr_add' || body.op === 'nm_add' || body.op === 'ppe_add' || body.op === 'tr_add' || REG_ADD_OPS.indexOf(body.op) >= 0) {
       const enc = encodeURIComponent;
       const SA = {
         ctr_add: { table: 'ctr', check: ctrAddRow, dup: (r) => 'select=id,n,e&n=eq.' + enc(r.n) },
         nm_add: { table: 'near_miss', check: nmAddRow, dup: (r) => 'select=id&d=eq.' + r.d + '&descr=eq.' + enc(r.descr) },
         ppe_add: { table: 'ppe', check: ppeAddRow, emp: true, dup: (r) => 'select=id&w=eq.' + enc(r.w) + '&ty=eq.' + enc(r.ty) + '&d=eq.' + r.d },
         tr_add: { table: 'tr', check: trAddRow, emp: true, dup: (r) => 'select=id&w=eq.' + enc(r.w) + '&n=eq.' + enc(r.n) + '&d=eq.' + r.d },
+        // 25/12/2026: the registers of the hidden screens. cap = counted in the day limit REG_ADD_MAX
+        drl_add: { table: 'drl', check: drlAddRow, cap: true, dup: (r) => 'select=id&ty=eq.' + enc(r.ty) + '&d=eq.' + r.d },
       }[body.op];
+      if (!SA) return jsonResp({ ok: false, error: 'unknown op' }, 400, {});
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const rand = Array.from(crypto.getRandomValues(new Uint8Array(6))).map((x) => x.toString(16).padStart(2, '0')).join('');
       const c = SA.check(body, today, rand);
@@ -6810,6 +6842,12 @@ async function routineDbHandle(context) {
       if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
       const there = await g.json();
       if (!Array.isArray(there) || there.length) return jsonResp({ ok: false, error: 'already there: ' + (Array.isArray(there) ? there.map((r) => r.id).join(',') : '?') }, 200, {});
+      if (SA.cap) { // the day limit, through stateCas so two calls at once each count; a refusal here does not use the approval
+        let capped = false;
+        const tw = await stateCas(url, h, REG_ADD_KEY, (cur) => { const n = hazProbeCount(cur, today); capped = n >= REG_ADD_MAX; return capped ? { write: false } : { value: today + ':' + (n + 1) }; }, () => tmo(SB_MS)).catch(() => null);
+        if (capped) return jsonResp({ ok: false, error: 'max ' + REG_ADD_MAX + ' register rows a day (drills, waste, monitoring together)' }, 200, {});
+        if (!tw || !tw.written) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
+      }
       if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       const w = await fetch(url + '/rest/v1/' + SA.table, { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(c.row), signal: tmo(SB_MS) });
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
