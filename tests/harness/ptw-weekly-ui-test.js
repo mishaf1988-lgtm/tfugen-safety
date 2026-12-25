@@ -72,6 +72,31 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     document.getElementById('ptw-wk-last').click();
     await new Promise((res) => setTimeout(res, 300));
     out.lastCopied = window.__copied; out.lastReq = window.__linkReq;
+    // 25/12/2026: the weekly mail to maintenance from the app (works.js mail_state / mail_send)
+    const AT = String.fromCharCode(64);
+    const mailRun = async (state, sendAns, okConfirm) => {
+      const reqs = []; let asked = null; window.__toasts = [];
+      window.confirm = (t) => { asked = t; return okConfirm; };
+      window.fetch = (u, init) => { const b = JSON.parse(init.body); reqs.push({ u: String(u), b, auth: init.headers.Authorization || '' });
+        const a = b.op === 'mail_state' ? state : sendAns; return Promise.resolve(new Response(JSON.stringify(a[1]), { status: a[0], headers: { 'Content-Type': 'application/json' } })); };
+      document.getElementById('ptw-wk-mail').click();
+      await new Promise((res) => setTimeout(res, 250));
+      return { reqs, asked, toast: window.__toasts.slice(-1)[0] || '' };
+    };
+    const ST = { friday: '2026-11-06', on: true, open: true, sent: false, maybe: false, to: ['dana' + AT + 'x.example', 'yossi' + AT + 'x.example'], cc: ['boss' + AT + 'x.example'] };
+    window._currentUser = { username: 'michael', role: 'אדמין' }; _applyRoleGates();
+    out.mailBtnAdmin = document.getElementById('ptw-wk-mail').style.display !== 'none';
+    out.mailOk = await mailRun([200, ST], [200, { ok: true, friday: '2026-11-06', to: ST.to, cc: ST.cc }], true);
+    out.mailNo = await mailRun([200, ST], [200, { ok: true }], false);
+    out.mailSent = await mailRun([200, Object.assign({}, ST, { sent: true })], [200, { ok: true }], true);
+    out.mailMaybe0 = await mailRun([200, Object.assign({}, ST, { sent: true, maybe: true })], [200, { ok: true }], true);
+    out.mailOff = await mailRun([200, Object.assign({}, ST, { on: false, to: [], cc: [] })], [200, { ok: true }], true);
+    out.mailClosed = await mailRun([200, Object.assign({}, ST, { open: false })], [200, { ok: true }], true);
+    out.mailMgr = await mailRun([403, { error: 'only the safety officer sends' }], [200, { ok: true }], true);
+    out.mailMaybe = await mailRun([200, ST], [502, { error: 'maybe sent', maybe_sent: true }], true);
+    out.mailFail = await mailRun([200, ST], [502, { error: 'not sent' }], true);
+    window._currentUser = { username: 'dana', role: 'מנהל' }; _applyRoleGates();
+    out.mailBtnOther = document.getElementById('ptw-wk-mail').style.display;
     return out;
   });
   check('a work from the link is listed first, before older permits', /WK-0611-1/.test(r.first), r.first);
@@ -90,6 +115,18 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('the signed permit: its file name on the list (the closed version when there is one), not the folders', r.permitShown);
   check('"link to maintenance" asks /api/works for op link with the session, and copies the link with the Friday', r.linkReq && r.linkReq.u === '/api/works' && JSON.parse(r.linkReq.body).op === 'link' && /^Bearer /.test(r.linkReq.auth) && /06\/11\/2026/.test(r.copied || '') && /api\/works\?k=abc/.test(r.copied || ''), [r.linkReq, r.copied]);
   check('"link for last Friday" (06/12/2026) asks op link with week last and copies a closing text', r.lastReq && JSON.parse(r.lastReq.body).week === 'last' && /^סגירת היתרים של יום שישי 06\/11\/2026/.test(r.lastCopied || '') && /api\/works\?k=abc/.test(r.lastCopied || ''), [r.lastReq, r.lastCopied]);
+  const ops = (m) => m.reqs.map((q) => q.b.op).join();
+  check('the weekly mail button shows for the admin and is hidden for anyone else', r.mailBtnAdmin === true && r.mailBtnOther === 'none', [r.mailBtnAdmin, r.mailBtnOther]);
+  check('the button asks the server first, shows the Friday and the names (not the addresses), and sends only after OK, with the Friday and the session',
+    ops(r.mailOk) === 'mail_state,mail_send' && r.mailOk.reqs[1].b.friday === '2026-11-06' && /^Bearer /.test(r.mailOk.reqs[1].auth) && r.mailOk.reqs[1].u === '/api/works'
+    && /06\/11\/2026/.test(r.mailOk.asked) && /אל: dana, yossi/.test(r.mailOk.asked) && /עותק: boss/.test(r.mailOk.asked) && !/x\.example/.test(r.mailOk.asked) && /נשלח אל: dana, yossi, boss/.test(r.mailOk.toast), r.mailOk);
+  check('"cancel" in the question: nothing is sent', ops(r.mailNo) === 'mail_state' && !!r.mailNo.asked, r.mailNo);
+  check('already sent this week: no question, no send, the toast says so', ops(r.mailSent) === 'mail_state' && r.mailSent.asked === null && /כבר נשלח/.test(r.mailSent.toast), r.mailSent);
+  check('marked "may have gone": no question, no send, "look in Sent Items"', ops(r.mailMaybe0) === 'mail_state' && r.mailMaybe0.asked === null && /ייתכן/.test(r.mailMaybe0.toast) && /שנשלחו/.test(r.mailMaybe0.toast), r.mailMaybe0);
+  check('the mail is off, or the list closed: no question, no send', ops(r.mailOff) === 'mail_state' && r.mailOff.asked === null && /כבוי/.test(r.mailOff.toast) && ops(r.mailClosed) === 'mail_state' && r.mailClosed.asked === null && /נסגרה/.test(r.mailClosed.toast), [r.mailOff, r.mailClosed]);
+  check('the server refuses (not the admin): no question, no send, a clear toast', ops(r.mailMgr) === 'mail_state' && r.mailMgr.asked === null && /רק ממונה הבטיחות/.test(r.mailMgr.toast), r.mailMgr);
+  check('an unclear answer on the send: the toast says the mail may have gone, not "sent"', /ייתכן שהמייל יצא/.test(r.mailMaybe.toast) && !/נשלח אל/.test(r.mailMaybe.toast), r.mailMaybe.toast);
+  check('a failed send: the toast says not sent', /לא נשלח/.test(r.mailFail.toast) && !/נשלח אל/.test(r.mailFail.toast), r.mailFail.toast);
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

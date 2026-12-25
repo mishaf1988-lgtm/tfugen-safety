@@ -2079,6 +2079,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div class="row"><div class="page-title">&#1492;&#1512;&#1513;&#1488;&#1514; &#1506;&#1489;&#1493;&#1491;&#1492; <span>&#1493;&#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</span></div>
   <button class="btn btn-s" id="ptw-wk-link" onclick="_ptwWkLink()" title="&#1511;&#1497;&#1513;&#1493;&#1512; &#1513;&#1489;&#1493;&#1506;&#1497; &#1500;&#1512;&#1513;&#1497;&#1502;&#1514; &#1492;&#1506;&#1489;&#1493;&#1491;&#1493;&#1514; &#1500;&#1497;&#1493;&#1501; &#1513;&#1497;&#1513;&#1497;">&#128203; &#1511;&#1497;&#1513;&#1493;&#1512; &#1500;&#1488;&#1495;&#1494;&#1511;&#1492;</button>
   <button class="btn btn-s" id="ptw-wk-last" onclick="_ptwWkLink('last')" title="&#1511;&#1497;&#1513;&#1493;&#1512; &#1500;&#1505;&#1490;&#1497;&#1512;&#1514; &#1492;&#1497;&#1514;&#1512;&#1497; &#1513;&#1497;&#1513;&#1497; &#1513;&#1506;&#1489;&#1512;">&#128274; &#1511;&#1497;&#1513;&#1493;&#1512; &#1500;&#1513;&#1497;&#1513;&#1497; &#1513;&#1506;&#1489;&#1512;</button>
+  <button class="btn btn-s" id="ptw-wk-mail" style="display:none" onclick="_ptwWkMail()"
+    title="&#1513;&#1500;&#1497;&#1495;&#1514; &#1492;&#1502;&#1497;&#1497;&#1500; &#1492;&#1513;&#1489;&#1493;&#1506;&#1497; &#1500;&#1488;&#1495;&#1494;&#1511;&#1492;: &#1489;&#1511;&#1513;&#1492; &#1500;&#1512;&#1513;&#1497;&#1502;&#1514; &#1492;&#1506;&#1489;&#1493;&#1491;&#1493;&#1514; &#1500;&#1497;&#1493;&#1501; &#1513;&#1497;&#1513;&#1497;">&#128231; &#1502;&#1497;&#1497;&#1500; &#1513;&#1489;&#1493;&#1506;&#1497; &#1500;&#1488;&#1495;&#1494;&#1511;&#1492;</button>
   <button class="btn btn-p" onclick="openModal('m-ptw')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="row" style="margin:0 0 8px;flex-wrap:wrap;gap:6px"><select id="ptw-loc-filter" onchange="ptwLocFilter(this.value)" style="padding:8px;max-width:220px"></select><select id="ptw-sv-select" onchange="svPtwApply(this.value)" style="padding:8px;max-width:180px"></select><button class="btn btn-s" onclick="svPtwSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px">&#128190;</button><button class="btn btn-s" onclick="svPtwDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;background:var(--c-red-700,#7f1d1d)">&#128465;&#65039;</button></div>
   <div id="ptw-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
@@ -20491,6 +20493,35 @@ function _ptwWkLink(wk){
     manual();
   }).catch(function(){toast('\u26a0\ufe0f \u05d0\u05d9\u05df \u05d7\u05d9\u05d1\u05d5\u05e8 \u05dc\u05e9\u05e8\u05ea');});
 }
+// The weekly mail to maintenance from the app (25/12/2026, Michael: "do it: a send button in the app"; works.js appOp mail_state / mail_send).
+// Admin only (the server refuses anyone else); the screen first shows what will go and to whom, and sends only after his OK.
+function _ptwWkMail(){
+  if(_viewOnly()){_viewBlock();return;}
+  var names=function(a){return (a||[]).map(function(x){return String(x).split(String.fromCharCode(64))[0];}).join(', ');};
+  var down=function(){toast('\u26a0\ufe0f \u05d0\u05d9\u05df \u05d7\u05d9\u05d1\u05d5\u05e8 \u05dc\u05e9\u05e8\u05ea');};
+  toast('\u05d1\u05d5\u05d3\u05e7...');
+  _ptwApi({op:'mail_state'}).then(function(x){
+    var j=x.j||{};
+    if(!x.ok&&j.error==='mfa required'){toast('\u26a0\ufe0f \u05d4\u05e9\u05dc\u05d9\u05d7\u05d4 \u05d3\u05d5\u05e8\u05e9\u05ea \u05db\u05e0\u05d9\u05e1\u05d4 \u05e2\u05dd \u05e7\u05d5\u05d3 \u05d4\u05d0\u05d9\u05de\u05d5\u05ea (\u05d4\u05d2\u05d5\u05e8\u05dd \u05d4\u05e9\u05e0\u05d9). \u05dc\u05e6\u05d0\u05ea \u05d5\u05dc\u05d4\u05d9\u05db\u05e0\u05e1 \u05e9\u05d5\u05d1 \u05e2\u05dd \u05d4\u05e7\u05d5\u05d3.');return;}
+    if(!x.ok){toast('\u26a0\ufe0f '+(j.error==='only the safety officer sends'?'\u05e8\u05e7 \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05e9\u05d5\u05dc\u05d7 \u05d0\u05ea \u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9':'\u05d4\u05d1\u05d3\u05d9\u05e7\u05d4 \u05e0\u05db\u05e9\u05dc\u05d4. \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.'));return;}
+    if(j.maybe){toast('\u26a0\ufe0f \u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05d4\u05de\u05d9\u05d9\u05dc \u05e9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2 \u05db\u05d1\u05e8 \u05d9\u05e6\u05d0. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05d1-Outlook. \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05e9\u05d5\u05d1.');return;}
+    if(j.sent){toast('\u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05dc\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 '+fd(j.friday)+' \u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7. \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05e9\u05d5\u05d1.');return;}
+    if(!j.on){toast('\u26a0\ufe0f \u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05db\u05d1\u05d5\u05d9, \u05d0\u05d5 \u05e9\u05d0\u05d9\u05df \u05e8\u05e9\u05d9\u05de\u05ea \u05e0\u05de\u05e2\u05e0\u05d9\u05dd. \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05db\u05dc\u05d5\u05dd.');return;}
+    if(!j.open){toast('\u26a0\ufe0f \u05d4\u05e8\u05e9\u05d9\u05de\u05d4 \u05e9\u05dc \u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 '+fd(j.friday)+' \u05db\u05d1\u05e8 \u05e0\u05e1\u05d2\u05e8\u05d4. \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05db\u05dc\u05d5\u05dd.');return;}
+    if(!confirm('\u05dc\u05e9\u05dc\u05d5\u05d7 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4?\n\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05dc\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 '
+      +fd(j.friday)+'\n\u05d0\u05dc: '+names(j.to)+(j.cc&&j.cc.length?'\n\u05e2\u05d5\u05ea\u05e7: '+names(j.cc):'')+'\n\u05d4\u05de\u05d9\u05d9\u05dc \u05d9\u05d5\u05e6\u05d0 \u05de\u05d4\u05ea\u05d9\u05d1\u05d4 \u05e9\u05dc\u05da.'))return;
+    toast('\u05e9\u05d5\u05dc\u05d7...');
+    return _ptwApi({op:'mail_send',friday:j.friday}).then(function(y){
+      var k=y.j||{};
+      if(y.ok&&k.ok){toast('\u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc: '+names((k.to||[]).concat(k.cc||[]))+' \u2713',{ok:true});return;}
+      if(k.maybe_sent){toast('\u26a0\ufe0f \u05dc\u05d0 \u05d4\u05ea\u05e7\u05d1\u05dc\u05d4 \u05ea\u05e9\u05d5\u05d1\u05d4 \u05d1\u05e8\u05d5\u05e8\u05d4 \u05de-Outlook, \u05d5\u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05d4\u05de\u05d9\u05d9\u05dc \u05d9\u05e6\u05d0. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05dc\u05e4\u05e0\u05d9 \u05e0\u05d9\u05e1\u05d9\u05d5\u05df \u05e0\u05d5\u05e1\u05e3.');return;}
+      if(k.error==='already sent'){toast('\u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05e9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2 \u05d4\u05d6\u05d4 \u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7. \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05e9\u05d5\u05d1.');return;}
+      if(k.error==='another week'){toast('\u26a0\ufe0f \u05d4\u05e9\u05d1\u05d5\u05e2 \u05d4\u05ea\u05d7\u05dc\u05e3 \u05d1\u05d9\u05e0\u05ea\u05d9\u05d9\u05dd. \u05dc\u05dc\u05d7\u05d5\u05e5 \u05e9\u05d5\u05d1.');return;}
+      if(k.error==='off'){toast('\u26a0\ufe0f \u05d4\u05de\u05d9\u05d9\u05dc \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05db\u05d1\u05d5\u05d9 \u05d0\u05d5 \u05e9\u05d4\u05e8\u05e9\u05d9\u05de\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4. \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05db\u05dc\u05d5\u05dd.');return;}
+      toast('\u26a0\ufe0f \u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7. \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.');
+    });
+  }).catch(down);
+}
 // The app's decision on a weekly work goes through the server (06/11/2026): the same path as the mail link, so maintenance gets its mail and the signed permit is filed.
 function _ptwWkDecided(r,x,okTxt){
   if(!x.ok||!x.j||!x.j.ok){var er=x.j&&x.j.error||'';
@@ -20957,6 +20988,7 @@ function _applyRoleGates(){
     document.body.classList.toggle('role-admin',role==='admin');
   }catch(e){}
   // Admin-only modules sheet buttons
+  var wkMail=g('ptw-wk-mail');if(wkMail)wkMail.style.display=isAdmin?'':'none';
   var usersBtn=g('sheet-btn-users');
   // One entry for users and passwords, for everyone (10/10/2026): an admin lands on the users page,
   // anyone else on their own password and two-step sign-in (_pwHubOpen).
