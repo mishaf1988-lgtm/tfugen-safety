@@ -12,6 +12,7 @@ adds requests to a branch that then loads on more than MAX_SHARE of them (a word
 """
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 import domain_match as dm  # the same match as the hook and the server, with one-letter typos (02/11/2026)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -40,7 +41,7 @@ def report(texts, idx, extra):
 def main(argv):
     if len(argv) < 2:
         print(__doc__); return 2
-    idx = json.load(open(os.path.join(ROOT, "project-files/domains/index.json"), encoding="utf-8"))
+    idx = json.load(open(internal_path("project-files/domains/index.json", ROOT), encoding="utf-8"))
     data = json.load(open(argv[1], encoding="utf-8"))
     texts = requests(data.get("rows") or [])
     extra = []

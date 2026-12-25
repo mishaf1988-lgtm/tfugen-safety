@@ -4,9 +4,10 @@ Without installing promptfoo: the suite's own provider (replay.py) and judge (ju
 answers of the real run of 02/11/2026, and must give exactly what tools/golden-check.py gives (8/10 on the first answers,
 10/10 after the two fixes). tests.json must be what build-tests.py makes from assistant-golden.json now."""
 import importlib.util, json, os, re, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-D = os.path.join(ROOT, "project-files", "research", "promptfoo-golden")
+D = internal_path("project-files/research/promptfoo-golden")
 passed = failed = 0
 def check(label, cond, detail=None):
     global passed, failed
@@ -26,7 +27,7 @@ for c in ("promptfooconfig.yaml", "compare.yaml"):
     refs = re.findall(r"file://([\w.\-]+)", cfg) + re.findall(r"answers: (\S+)", cfg)
     check("%s: every file it names exists (%s)" % (c, ", ".join(refs)), refs and all(os.path.exists(os.path.join(D, r)) or os.path.exists(os.path.join(ROOT, r)) for r in refs))
     check("%s pins a promptfoo version" % c, re.search(r"promptfoo@\d+\.\d+\.\d+", cfg))
-gold = {q["id"]: q for q in json.load(open(os.path.join(ROOT, "project-files/assistant-golden.json"), encoding="utf-8"))["questions"]}
+gold = {q["id"]: q for q in json.load(open(internal_path("project-files/assistant-golden.json"), encoding="utf-8"))["questions"]}
 
 for name, want in (("answers-261102-first.json", 8), ("answers-261102-final.json", 10)):
     path = os.path.join(D, name)

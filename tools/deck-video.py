@@ -24,6 +24,7 @@ import base64, html, json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import deck_anim  # noqa: E402
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BY = 'הוכן על ידי: מיכאל פרייליך, ממונה בטיחות ואיכות הסביבה'
@@ -96,7 +97,7 @@ def tts(scenes, work):
         body = json.dumps({'op': 'tts_probe', 'agent': 'deck-video', 'text': x[5], 'model': 'gemini', 'send': False, 'b64': True},
                           ensure_ascii=False)
         for attempt in range(4):
-            r = subprocess.run(['bash', os.path.join(ROOT, 'project-files', 'routine-db.sh'), body], capture_output=True, text=True)
+            r = subprocess.run(['bash', internal_path('project-files/routine-db.sh', ROOT), body], capture_output=True, text=True)
             try:
                 m = json.loads(r.stdout)['models'][0]
             except Exception:

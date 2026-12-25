@@ -2,8 +2,9 @@
 """page_fields.py (lesson 287, 31/10/2026): a Word file whose saved "page 2 of 2" sits on a one-page document is
 caught, fixed to "1 of 1", and a correct file passes. A multi-page document keeps PAGE and fixes only NUMPAGES."""
 import os, subprocess, sys, tempfile, zipfile
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 from _common import check, done, repo_root
-TOOL = os.path.join(repo_root(), 'project-files', 'doc-review', 'page_fields.py')
+TOOL = internal_path('project-files/doc-review/page_fields.py')
 
 
 def doc(page, total):

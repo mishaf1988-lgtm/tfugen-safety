@@ -29,6 +29,7 @@ import argparse, copy, json, os, re, shutil, subprocess, sys, tempfile, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pydeps  # noqa: E402
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 pydeps.ensure((('lxml', 'lxml'),))
 from lxml import etree  # noqa: E402
 
@@ -36,7 +37,7 @@ W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 NS = {'w': W}
 q = lambda t: '{%s}%s' % (W, t)
 HERE = os.path.dirname(os.path.abspath(__file__))
-ACCEPT = os.path.join(HERE, '..', 'project-files', 'doc-review', 'accept_docx.py')
+ACCEPT = internal_path('project-files/doc-review/accept_docx.py')
 FORM_NO = re.compile(r'(?<![\d.])\d{2}\.\d{2}(?![\d.])')
 PAGE_WORD = '\u05e2\u05de\u05d5\u05d3'  # "page"
 MIN_H = 220

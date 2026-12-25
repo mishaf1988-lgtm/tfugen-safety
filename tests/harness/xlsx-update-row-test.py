@@ -4,9 +4,10 @@
 # and checks: only the requested cells change, styles stay, the chart and the table are byte-identical,
 # a Log row is added, U follows Q, and a wrong date, a formula column or a bad R write nothing.
 import json, os, subprocess, sys, tempfile, zipfile
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-TOOL = os.path.join(ROOT, 'project-files', 'assistant', 'xlsx_update_row.py')
+TOOL = internal_path('project-files/assistant/xlsx_update_row.py')
 passed = failed = 0
 
 

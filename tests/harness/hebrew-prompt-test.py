@@ -1,6 +1,7 @@
 # .claude/hooks/hebrew-prompt.py (lesson 13): a Hebrew reminder at the start of every turn,
 # and ci-watch.py's message in Hebrew (10/10/2026: the English wait lines came right after it).
 import json, os, subprocess, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 HOOK = os.path.join(ROOT, '.claude', 'hooks', 'hebrew-prompt.py')
@@ -26,7 +27,7 @@ check('no account-move line without the words', 'ACCOUNT-MOVE' not in ctx, ctx)
 rc, out = run(HOOK, {'prompt': 'אני עובר חשבון עכשיו'})
 c = json.loads(out)['hookSpecificOutput']['additionalContext']
 check('"עובר חשבון": the move procedure is added to the card', rc == 0 and 'ACCOUNT-MOVE.md' in c and 'כרטיס חוקים' in c, c)
-check('the move file exists', os.path.exists(os.path.join(ROOT, 'project-files', 'ACCOUNT-MOVE.md')))
+check('the move file exists', os.path.exists(internal_path('project-files/ACCOUNT-MOVE.md')))
 import tempfile
 for size, want in ((7_000_000, True), (5_000_000, False)):
     with tempfile.NamedTemporaryFile(delete=False) as tf:

@@ -5,9 +5,10 @@ index was compared, so a PR that changed only functions/ passed at once on the o
 (#1294). Runs the real script in a throwaway clone, with a fake routine-db.sh that answers
 op live from FAKE_LIVE."""
 import hashlib, json, os, shutil, subprocess, tempfile
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 from _common import check, done, repo_root
 
-SRC = os.path.join(repo_root(), "project-files", "live-check.sh")
+SRC = internal_path("project-files/live-check.sh")
 T = tempfile.mkdtemp()
 
 

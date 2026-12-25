@@ -4,6 +4,7 @@
 # on 29/10 while routine-wa-assistant.md still listed 250 among "the three documents", and the assistant
 # asked for it again. This test fails when any assistant instruction file lists them as required.
 import glob, os, re, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 NEG = ['אופציונלי', 'לא נרשם', 'לא נרשמים', 'לא נדרש', 'לא חובה', 'אין חובה', 'רק אם', 'לא תמיד', 'לא רושמים', 'לא מחכים', 'לפעמים', 'אם הוא מגיע', 'כשמגיע', 'רק כשנדרש']
@@ -36,7 +37,7 @@ check('fixture: three documents fails', problems('מעקב על שלושת המ�
 check('fixture: 250 missing fails', problems('חסר: טופס 250 ממשאבי אנוש') != [])
 check('fixture: signature fails', problems('נשאר לחתום על התחקיר') != [])
 check('fixture: optional passes', problems('טופס 250 אופציונלי, לא נרשם כחסר. אין חובה לחתום על התחקיר') == [])
-files = [os.path.join(ROOT, 'project-files', 'routine-wa-assistant.md')] + sorted(glob.glob(os.path.join(ROOT, 'project-files', 'assistant', '*.md')))
+files = [internal_path('project-files/routine-wa-assistant.md')] + sorted(glob.glob(internal_path('project-files/assistant/*.md')))
 for f in files:
     p = problems(open(f, encoding='utf-8').read())
     check(os.path.relpath(f, ROOT) + ': no required 250 or signature', p == [], p)

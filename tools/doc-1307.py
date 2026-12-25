@@ -25,10 +25,11 @@ import argparse, json, os, re, shutil, subprocess, sys, tempfile, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import pydeps  # noqa: E402
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 pydeps.ensure((('lxml', 'lxml'), ('docx', 'python-docx')))
 from rtl_ooxml import p_xml, tbl_xml  # noqa: E402
 
-ACCEPT = os.path.join(HERE, '..', 'project-files', 'doc-review', 'accept_docx.py')
+ACCEPT = internal_path('project-files/doc-review/accept_docx.py')
 OLD = {  # the texts of the 13.07 header table (28/04/2026) -> spec.header keys
     'proc': 'מכשור לניטור מדידה ובקרה',
     'title': 'פריסת אמצעי גילוי',

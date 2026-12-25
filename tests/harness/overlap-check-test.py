@@ -2,7 +2,8 @@
 # each other"): every PR fails while two agents run the same file, share a busy conversation, two flows share a folder,
 # or two agents write the same state key, unless overlap-ok.md says why that is on purpose.
 import importlib.util, os, sys
-D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "project-files", "system-map")
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
+D = internal_path("project-files/system-map")
 s = importlib.util.spec_from_file_location("oc", os.path.join(D, "overlap-check.py")); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
 p_ok = f_ok = 0
 def check(l, c, d=None):

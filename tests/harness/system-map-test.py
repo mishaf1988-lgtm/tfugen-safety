@@ -3,9 +3,10 @@
 of the interview: the map goes stale as agents are added. Every active Routine in ACCOUNT-INVENTORY.md is on the map,
 and the committed data.json / system-map.html are what build-map.py makes from the repo now."""
 import importlib.util, json, os, re, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-D = os.path.join(ROOT, "project-files", "system-map")
+D = internal_path("project-files/system-map")
 spec = importlib.util.spec_from_file_location("bm", os.path.join(D, "build-map.py")); bm = importlib.util.module_from_spec(spec); spec.loader.exec_module(bm)
 passed = failed = 0
 def check(label, cond, detail=None):
@@ -14,7 +15,7 @@ def check(label, cond, detail=None):
     else: failed += 1; print("  ✗ " + label + ("  -> " + str(detail) if detail is not None else ""))
 
 data = bm.build()
-inv = open(os.path.join(ROOT, "project-files", "ACCOUNT-INVENTORY.md"), encoding="utf-8").read()
+inv = open(internal_path("project-files/ACCOUNT-INVENTORY.md"), encoding="utf-8").read()
 active = [m.group(1) for m in re.finditer(r"^\| `(trig_[A-Za-z0-9]+)` \| (?!כבוי)([^|]*)\|", inv, re.M) if "חד-פעמי" not in m.group(2)]
 on_map = {n.get("id") for n in data["nodes"]}
 missing = [t for t in active if t not in on_map]
@@ -40,7 +41,7 @@ TOUCH = {"m365": r"outlook_|sharepoint_|Microsoft 365|read_resource", "server": 
 gaps = []
 for n in data["nodes"]:
     for f in re.findall(r"[\w./-]+\.md", n.get("doc", "")) if n.get("id") else []:
-        p = next((x for x in (os.path.join(ROOT, f), os.path.join(ROOT, "project-files", os.path.basename(f))) if os.path.exists(x)), None)
+        p = next((x for x in (os.path.join(ROOT, f), os.path.join(internal_path("project-files"), os.path.basename(f))) if os.path.exists(x)), None)
         text = open(p, encoding="utf-8").read() if p else ""
         gaps += ["%s: %s -> %s" % (n["name"], n["zone"], z) for z, rx in TOUCH.items() if re.search(rx, text) and (n["zone"], z) not in lines]
 check("every agent that reads Microsoft 365 or uses the server has a line there from its zone (add it to EDGES)", not gaps, gaps)

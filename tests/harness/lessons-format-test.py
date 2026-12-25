@@ -9,8 +9,9 @@
 # Since 11/10/2026 (Michael: "a few lesson files, each in its own field") a lesson of one
 # field lives in that field's skill, under DOMAIN_MARK, same format and shared numbering.
 import glob, os, re, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 P = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.claude', 'skills', 'tfugen-lessons', 'SKILL.md')
-A = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'project-files', 'lessons-archive.md')
+A = internal_path('project-files/lessons-archive.md')
 DOMAIN_MARK = '## לקחים בתחום'
 SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.claude', 'skills')
 MAX = 16 * 1024  # 14 until 05/10/2026 (Michael: "approve all"; the file sat 7 bytes under it)

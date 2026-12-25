@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Bulk raw download (read-only) of document files listed in tree JSON files into cache/, one rotating one-off token.
 import json, subprocess, sys, secrets, datetime as d, time, os, re
-REPO='/home/user/tfugen-safety'; CACHE=os.path.join(os.getcwd(),'cache')
-def db(o): subprocess.run(['bash',REPO+'/project-files/routine-db.sh',json.dumps(o,ensure_ascii=False)],capture_output=True,check=True)
+REPO='/home/user/tfugen-safety'; sys.path.insert(0, REPO+'/tools'); from _internal import internal_path  # INTERNAL_DIR, 25/12/2026; CACHE=os.path.join(os.getcwd(),'cache')
+def db(o): subprocess.run(['bash',internal_path('project-files/routine-db.sh', REPO),json.dumps(o,ensure_ascii=False)],capture_output=True,check=True)
 now=lambda m=0:(d.datetime.now(d.timezone.utc)+d.timedelta(minutes=m)).strftime('%Y-%m-%dT%H:%M:%SZ')
 T={'t':0,'tok':''}
 def fresh():

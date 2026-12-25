@@ -4,6 +4,7 @@
 # Fails when the tool stops walking the notebook in batches that wrap, stops pointing a rule at a later DECISIONS entry,
 # or when one of the instruction files loses the rule.
 import importlib.util, os, subprocess, sys, tempfile
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 passed = failed = 0
@@ -11,7 +12,7 @@ def check(label, cond, detail=None):
     global passed, failed
     if cond: passed += 1; print("  ✓ " + label)
     else: failed += 1; print("  ✗ " + label + ("  -> " + str(detail)[:300] if detail is not None else ""))
-def read(rel): return open(os.path.join(ROOT, rel), encoding="utf-8").read()
+def read(rel): return open(doc_path(rel), encoding="utf-8").read()
 
 spec = importlib.util.spec_from_file_location("dream", os.path.join(ROOT, "tools", "notebook-dream.py"))
 dream = importlib.util.module_from_spec(spec); spec.loader.exec_module(dream)
@@ -45,7 +46,7 @@ out = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "notebook-drea
 check("prints the next rule number for the closing line", out.strip().endswith("next: 1"), out[-200:])
 
 # The real notebook parses (the coach runs on it every week).
-real = dream.rules(os.path.join(ROOT, "project-files", "wa-topics", "notebook.md"))
+real = dream.rules(internal_path("project-files/wa-topics/notebook.md"))
 check("the real notebook has rules to walk", len(real) >= 20, len(real))
 
 # The rules are in every file that carries them.

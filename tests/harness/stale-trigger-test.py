@@ -5,6 +5,7 @@
 # Deleted = "`trig_X` נמחק" right after the id, or "הישן" just before it and
 # "נמחק" later in the same clause with no other trig_ id in between.
 import glob, os, re, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 ID = re.compile(r'trig_[0-9A-Za-z]{20,}')
 passed = failed = 0
@@ -31,9 +32,9 @@ def stale(files):
     return sorted({(i, n) for n, ms in found.items() for i, d in ms if not d and i in deleted})
 
 # The root handoff too (09/10/2026): every new session reads it first (session-start.py).
-paths = ([os.path.join(ROOT, 'STATUS.md')] + sorted(glob.glob(os.path.join(ROOT, 'project-files', 'routine-*.md')))
+paths = ([internal_path('STATUS.md')] + sorted(glob.glob(internal_path('project-files/routine-*.md')))
          + sorted(glob.glob(os.path.join(ROOT, 'handoff-*.md'))))
-real = stale({os.path.relpath(p, ROOT): open(p, encoding='utf-8').read() for p in paths})
+real = stale({doc_rel(p): open(p, encoding='utf-8').read() for p in paths})
 check('no deleted Routine id is named as live in STATUS.md, routine-*.md or the handoff', real == [], real)
 
 A, B = 'trig_01SGfUDNANbo4ecjCdCGTZV2', 'trig_01SogHpEgS3nkMoworDxmfTh'

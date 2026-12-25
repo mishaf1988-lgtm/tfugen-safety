@@ -10,6 +10,7 @@ schedule, with the reason. The product template (tools/platform/_site.js) is che
 way against tools/platform/agents/*.md (17/10/2026).
 """
 import glob, os, re, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 ok = bad = 0
@@ -54,7 +55,7 @@ def match(site, files, least):
         check(n + ' on agentPeriods of ' + site + ' has a Routine file', n in names)
 
 
-match('functions/_site.js', glob.glob(os.path.join(ROOT, 'project-files/routine-*.md')) + [os.path.join(ROOT, 'project-files/retro-prompt.md')], 8)
+match('functions/_site.js', glob.glob(internal_path('project-files/routine-*.md')) + [internal_path('project-files/retro-prompt.md')], 8)
 match('tools/platform/_site.js', glob.glob(os.path.join(ROOT, 'tools/platform/agents/*.md')), 4)
 print('\n%d passed, %d failed' % (ok, bad))
 sys.exit(1 if bad else 0)

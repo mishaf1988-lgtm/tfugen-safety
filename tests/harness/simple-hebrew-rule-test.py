@@ -3,6 +3,7 @@
 # contractors is written in simple technical Hebrew. The rule must exist in every file that the assistant, the
 # training agents and Claude read, or it is forgotten. This test fails when one of them loses it.
 import os, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 passed = failed = 0
@@ -10,7 +11,7 @@ def check(label, cond):
     global passed, failed
     if cond: passed += 1; print("  ✓ " + label)
     else: failed += 1; print("  ✗ " + label)
-def read(rel): return open(os.path.join(ROOT, rel), encoding="utf-8").read()
+def read(rel): return open(doc_path(rel), encoding="utf-8").read()
 
 FILES = [".claude/rules/people-text.md", "project-files/wa-topics/docs.md",
          "project-files/routine-wa-assistant.md", "project-files/agent-common.md"]
