@@ -45,7 +45,12 @@ globalThis.fetch = async (url, opt = {}) => {
     return new Response(JSON.stringify(keys.filter((k) => k in state).map((k) => ({ key: k, value: state[k], updated_at: stateVer[k] || 'v0' }))), { status: 200 });
   }
   // ownerIn: the owner_in rows a test sets (wa_me stale, 26/10/2026 retro); null = the default row below
-  if (ownerIn && url.startsWith(SB + '/rest/v1/notifications_log') && /event_type=eq\.owner_in/.test(url)) return new Response(JSON.stringify(ownerIn), { status: 200 });
+  if (ownerIn && url.startsWith(SB + '/rest/v1/notifications_log') && /event_type=eq\.owner_in/.test(url)) {
+    // security review 25/12/2026: the mock obeys the time (ts=gte) and channel filters of the read, as the database does, so a
+    // test of an old message or of another channel is real. A row with no channel is a WhatsApp one.
+    const since = decodeURIComponent((/[?&]ts=gte\.([^&]*)/.exec(url) || [])[1] || ''), chan = (/[?&]channel=in\.\(([^)]*)\)/.exec(url) || [])[1];
+    return new Response(JSON.stringify(ownerIn.filter((r) => !r || ((!since || !r.ts || r.ts >= since) && (!chan || chan.split(',').indexOf(r.channel || 'whatsapp') >= 0)))), { status: 200 });
+  }
   if (url.startsWith(SB + '/rest/v1/notifications_log') && /id=eq\.ch/.test(url)) return new Response(JSON.stringify(chatLine(url)), { status: 200 });
   if (url.startsWith(SB + '/rest/v1/oauth_tokens')) return new Response(JSON.stringify([{ user_email: 'm', refresh_token: 'r', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite' }]), { status: 200 });
   if (/\/rest\/v1\/emp\?select=n$/.test(String(url)) && empMock !== null) return empMock === 'fail' ? new Response('{}', { status: 500 }) : new Response(JSON.stringify(empMock), { status: 200 });
@@ -1058,10 +1063,11 @@ const callIn = async (body) => {
           check('entryText with a cap stops a bomb that claims a small size, and still reads a small entry', capped && small === 'abc');
         }
         const partsOf = async (f) => { const o = {}; for (const e of readZip(new Uint8Array(readFileSync(new URL('../fixtures/procedures/' + f, import.meta.url))))) if (/^word\/(document|header\d*|footer\d*)\.xml$/.test(e.name)) o[e.name] = await entryText(e); return o; };
-        const real = ['\u05e0\u05d5\u05d4\u05dc 08 - \u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05e1\u05de\u05db\u05d4 \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea - 19.04.2026.docx', '\u05e0\u05d5\u05d4\u05dc 35 - \u05e9\u05d9\u05e0\u05d5\u05d9\u05d9\u05dd - 12.03.2025.docx'];
+        // 25/12/2026: the two files are dummies built in the factory procedures' shape (logo in the header, "\u05e0\u05d5\u05d4\u05dc \u05de\u05e1'" and no NN.NN); the public repo holds no real procedure
+        const real = ['\u05e0\u05d5\u05d4\u05dc 08 - \u05d3\u05de\u05d4 \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4 - 01.01.2026.docx', '\u05e0\u05d5\u05d4\u05dc 35 - \u05d3\u05de\u05d4 \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4 - 01.01.2025.docx'];
         let realOk = true;
         for (const f of real) if (docMarksError(docMarks(await partsOf(f), f))) realOk = false;
-        check('docMarks: the factory\'s own procedures (tests/fixtures/procedures) pass: logo, and no form number asked of a procedure', realOk);
+        check('docMarks: files in the shape of the factory\'s procedures (tests/fixtures/procedures, dummies) pass: logo, and no form number asked of a procedure', realOk);
         const p8 = await partsOf(real[0]);
         const noLogo = Object.fromEntries(Object.entries(p8).map(([k, v]) => [k, v.replace(/<a:blip\b/g, '<a:x').replace(/<v:imagedata\b/g, '<v:x')]));
         check('docMarks: the same file with the logo removed is refused, and the message names the logo', /logo/.test(docMarksError(docMarks(noLogo, real[0])) || ''));
@@ -1449,6 +1455,10 @@ const callIn = async (body) => {
       const HZ = [{ id: 'h1', n: 'Nalco 73540', file_url: null }, { id: 'h2', n: 'אמוניה', file_url: 'https://x/sds.pdf' }, { id: 'h3', n: 'חומצה גופרתית', file_url: '  ' }, { id: 'h4', n: 'b'.repeat(200), file_url: '' }, null, { n: 'no id', file_url: null }];
       const g8 = dataGaps([], [], '2026-12-25', HZ);
       check('data_gaps: a material with an empty file_url (null, blank, spaces) is a gap; one with a sheet, a row with no id and a null row are not', g8.hzm_n === 3 && g8.hzm.map((r) => r.id).sort().join() === 'h1,h3,h4' && Object.keys(g8.hzm[0]).join() === 'id,n' && g8.hzm.every((r) => r.n.length <= 80), g8.hzm);
+      { const C = (...n) => String.fromCharCode(...n), bad = [0x202e, 0x200f, 0x2066, 0x7, 0x7f, 0x200b].map((n) => C(n));
+        const gx = dataGaps([], [], '2026-12-25', [{ id: 'x1', n: 'a' + bad.join('gnp') + 'b', file_url: null }, { id: 'x2', n: 'y'.repeat(79) + C(0xd83d, 0xde00), file_url: null }]).hzm;
+        const n1 = gx.find((r) => r.id === 'x1').n, n2 = gx.find((r) => r.id === 'x2').n, last = n2.charCodeAt(n2.length - 1);
+        check('data_gaps (security review 25/12/2026): direction and control characters in a material name are left out, and a cut does not split a character', bad.every((c) => n1.indexOf(c) < 0) && /^a gnp.*b$/.test(n1) && !(last >= 0xd800 && last <= 0xdbff) && /^y{79}$/.test(n2), [JSON.stringify(n1), JSON.stringify(n2)]); }
       const g9 = dataGaps([], [], '2026-12-25');
       check('data_gaps: no materials given (equip_folders calls it so): an empty list, not an error', Array.isArray(g9.hzm) && g9.hzm_n === 0 && dataGaps([], [], '2026-12-25', 'x').hzm_n === 0);
       rows = { equip_inspections: [], inc: [], hzm: HZ.slice(0, 2) };
@@ -1731,7 +1741,7 @@ const callIn = async (body) => {
         check('tr: a later e without a document refused', /doc required/.test(expiryPatch({ ...tb, doc: undefined, e: '2028-09-07' }, trow, T).error || ''));
         check('tr: e null, empty, not a day, DD/MM/YYYY, 7 years ahead: refused', ['bad e', 'bad e', 'bad e', 'bad e', 'bad e'].join() === [null, '', '2028-02-30', '07/09/2028', '2033-01-01'].map((e) => expiryPatch({ ...tb, e }, trow, T).error).join());
         check('tr: e not after the training day (d) refused', /after d/.test(expiryPatch({ ...tb, e: '2024-09-08' }, trow, T).error || '') && /after d/.test(expiryPatch({ ...tb, e: '2023-01-01' }, trow, T).error || ''));
-        check('tr: any other field refused (file_url, s, d, w, n, sc, sig, tr_name, report_number, inspector)', ['file_url', 's', 'd', 'w', 'n', 'sc', 'sig', 'tr_name', 'report_number', 'inspector'].every((k) => !!expiryPatch({ ...tb, e: '2028-09-07', [k]: k === 'file_url' ? FILE_URL_PREFIX + 'Documents/x.pdf' : '2026-01-01' }, trow, T).error));
+        check('tr: any other field refused (file_url, s, w, n, c, sc, sig, tr_name, report_number, inspector)', ['file_url', 's', 'c', 'w', 'n', 'sc', 'sig', 'tr_name', 'report_number', 'inspector'].every((k) => !!expiryPatch({ ...tb, e: '2028-09-07', [k]: k === 'file_url' ? FILE_URL_PREFIX + 'Documents/x.pdf' : '2026-01-01' }, trow, T).error));
         check('tr: hidden direction marks in why or doc refused', !!expiryPatch({ ...tb, e: '2028-09-07', why: 'refresher\u202e done' }, trow, T).error && !!expiryPatch({ ...tb, e: '2028-09-07', doc: 'a\u200fb.pdf' }, trow, T).error);
         check('tr: the same e again = no change', expiryPatch({ ...tb, e: '2026-09-07' }, trow, T).patch === null);
         check('approved stays refused on the other tables', /field not allowed: approved/.test(expiryPatch({ ...base, e: '2026-04-01', approved: 'בצע' }, rows.docs[0], '2026-10-11').error || ''));
@@ -1766,6 +1776,111 @@ const callIn = async (body) => {
         check('tr handler: a day saved in between stays: changed meanwhile', !y.json.ok && /changed meanwhile/.test(y.json.error) && rows.tr[0].e === far(3), y.json);
         y = await goG({ ...tb, e: far(3) });
         check('tr handler: the same day: no change and no approval used', y.json.ok && y.json.changed === false, y.json);
+        { // security review 25/12/2026 of gap 2
+          const fresh = (extra, ago) => [{ ts: new Date(Date.now() + (ago === undefined ? (1000 + (++goSeq)) * 1000 : -ago)).toISOString(), text: 'בצע', title: null, voice: null, forwarded: null, media_id: null, ...(extra || {}) }];
+          const trW = () => calls.filter((c) => c.method === 'PATCH' && /\/rest\/v1\/tr\?/.test(c.url)).length;
+          const reset = () => { rows.tr[0].e = '2026-09-07'; delete state.small_ok_used; delete stateVer.small_ok_used; calls = []; };
+          // (2) the table name is a string of the list itself
+          reset();
+          const odd = [];
+          for (const tname of [['tr'], ['docs'], 'constructor', '__proto__', 'toString', 'hasOwnProperty', { toString: 'tr' }, 5, null, 'TR', 'tr ']) {
+            ownerIn = fresh();
+            const z = await call({ ...tb, table: tname, e: '2020-01-01' });
+            odd.push(z.status === 400 && /table not allowed/.test(z.json.error || '') && expiryPatch({ ...tb, table: tname, e: '2028-09-07' }, trow, T).error === 'table not allowed');
+          }
+          check('table that is a list, a number, or a name every object has (constructor, __proto__): 400 before any read, nothing written, no line', odd.every(Boolean) && rows.tr[0].e === '2026-09-07' && trW() === 0 && !calls.some((c) => /\/rest\/v1\/(tr|audit_log|constructor|docs)/.test(c.url)), [odd, calls.map((c) => c.url)]);
+          check('pairs: the four tables of the list pass the name check', ['docs', 'equip_inspections', 'ctr'].every((n) => expiryPatch({ op: 'expiry_set', table: n, id: 'x', agent: 'a-b', why: '' }, {}, T).error === 'why required') && expiryPatch({ ...tb, e: '2028-09-07' }, trow, T).patch.e === '2028-09-07');
+          // (3) the whole line fits the audit trail: the document is never cut off by a long reason
+          const longDoc = '23_x/' + 'd'.repeat(180) + '/cert-END.pdf';
+          const pl = expiryPatch({ ...tb, e: '2028-09-07', why: 'w'.repeat(119) + 'Z', doc: longDoc, agent: 'a'.repeat(40) }, trow, T);
+          check('tr: the line holds the whole document and the whole reason, the document first, within 500', !!pl.line && pl.line.indexOf(longDoc) > 0 && pl.line.indexOf(longDoc) < pl.line.indexOf('w'.repeat(119) + 'Z') && pl.line.length <= 500, pl);
+          check('tr: a reason over 120 or a document over 200 is refused, not cut', /why/.test(expiryPatch({ ...tb, e: '2028-09-07', why: 'w'.repeat(121) }, trow, T).error || '') && /doc/.test(expiryPatch({ ...tb, e: '2028-09-07', doc: 'd'.repeat(201) }, trow, T).error || ''));
+          check('the other tables keep their line as it was (reason, then document)', /\. tasqir 2026\. מסמך: t\.pdf$/.test(expiryPatch({ op: 'expiry_set', table: 'docs', id: 'd1', agent: 'a-b', why: 'tasqir 2026', doc: 't.pdf', e: '2031-01-01' }, { e: '2026-01-01' }, T).patch.nt));
+          reset();
+          y = await goG({ ...tb, e: far(1), why: 'w'.repeat(300) });
+          check('tr handler: a long reason: 400, nothing written, no approval used', y.status === 400 && trW() === 0 && !('small_ok_used' in state), y.json);
+          y = await goG({ ...tb, e: far(1), why: 'w'.repeat(120), doc: longDoc });
+          const au2 = calls.filter((c) => c.method === 'POST' && /\/rest\/v1\/audit_log/.test(c.url)).map((c) => JSON.parse(c.body));
+          check('tr handler: the audit line carries the whole document name, and logged is true', y.json.ok && y.json.logged === true && au2.length === 1 && au2[0].title.indexOf(longDoc) > 0 && au2[0].title.indexOf('w'.repeat(120)) > 0, [y.json, au2]);
+          // (6) the approval message itself
+          const refused = async (name, own, body) => { reset(); ownerIn = own; const z = await call({ ...tb, e: far(1), ...(body || {}) }); check('tr handler: ' + name + ': 400, nothing written, no line', z.status === 400 && !z.json.ok && rows.tr[0].e === '2026-09-07' && trW() === 0 && !calls.some((c) => /audit_log/.test(c.url)), z.json); };
+          await refused('a forwarded "בצע"', fresh({ forwarded: 'true' }));
+          await refused('a forwarded "בצע" (boolean)', fresh({ forwarded: true }));
+          await refused('a "בצע" that came with a file', fresh({ media_id: '9001' }));
+          await refused('a negated one ("לא, בצע")', fresh({ text: 'לא, בצע' }), { approved: 'לא, בצע' });
+          await refused('his words are other than the quoted ones', fresh({ text: 'בצע את השני' }));
+          await refused('a "בצע" of three hours ago (the read asks for the last two hours)', fresh(null, 3 * 3600 * 1000));
+          await refused('a "בצע" that came on another channel (mail)', fresh({ channel: 'mail' }));
+          reset(); ownerIn = fresh({ channel: 'chat' }, 60 * 1000);
+          y = await call({ ...tb, e: far(1) });
+          check('tr handler: a "בצע" of a minute ago in /chat counts (the mock filters, it does not refuse all)', y.json.ok && y.json.changed && rows.tr[0].e === far(1), y.json);
+          // two calls at once on one "בצע": one write
+          reset(); ownerIn = fresh();
+          const two = await Promise.all([call({ ...tb, e: far(1) }), call({ ...tb, e: far(2) })]);
+          const won = two.filter((z) => z.json.ok && z.json.changed), lost = two.filter((z) => !z.json.ok);
+          check('tr handler: two calls at once on one "בצע": one write, one line, the other refused', won.length === 1 && lost.length === 1 && trW() === 1 && rows.tr[0].e === won[0].json.after.e && calls.filter((c) => c.method === 'POST' && /audit_log/.test(c.url)).length === 1, two.map((z) => z.json));
+          // a read or a write of the gate that fails: closed
+          const realF = globalThis.fetch; let failOn = null, thrown = false;
+          globalThis.fetch = async (u, o) => { if (failOn && failOn(String(u), (o && o.method) || 'GET')) { if (thrown) throw new Error('network'); return new Response('{}', { status: 500 }); } return realF(u, o); };
+          try {
+            const closed = async (name, f, th) => { reset(); failOn = f; thrown = !!th; const z = await goG({ ...tb, e: far(1) }); failOn = null;
+              check('tr handler: ' + name + ': refused, nothing written', !z.json.ok && rows.tr[0].e === '2026-09-07' && trW() === 0 && !calls.some((c) => /audit_log/.test(c.url)), z.json); };
+            const isOwner = (u) => /notifications_log/.test(u) && /owner_in/.test(u), isState = (u) => /\/rest\/v1\/server_state/.test(u);
+            await closed('the owner_in read answers 500', isOwner);
+            await closed('the owner_in read throws', isOwner, true);
+            await closed('every server_state call answers 500', isState);
+            await closed('every server_state call throws', isState, true);
+            await closed('the server_state write answers 500', (u, m) => isState(u) && m !== 'GET');
+            await closed('the server_state write throws', (u, m) => isState(u) && m !== 'GET', true);
+            // the line that fails after the change is in: said, never hidden
+            for (const th of [false, true]) {
+              reset(); failOn = (u) => /\/rest\/v1\/audit_log/.test(u); thrown = th;
+              const z = await goG({ ...tb, e: far(1) }); failOn = null;
+              check('tr handler: the audit line ' + (th ? 'throws' : 'answers 500') + ': the change is in and the answer says logged false', z.json.ok && z.json.changed && z.json.logged === false && rows.tr[0].e === far(1), z.json);
+            }
+          } finally { globalThis.fetch = realF; }
+        }
+        { // 25/12/2026 (Michael in the questionnaire: "בצע: לעדכן גם את תאריך ההדרכה (מומלץ)"): the day of the refresher (d) goes in with e,
+          // in the same PATCH and on the same "בצע". Without d nothing changes from before.
+          const E = '2028-12-01', pd = (x, row) => expiryPatch({ ...tb, e: E, ...x }, row || trow, T);
+          const ok = pd({ d: '2026-12-01' });
+          check('tr d: the patch holds e and d alone, and the line says both old -> new', ok.patch && Object.keys(ok.patch).sort().join() === 'd,e' && ok.patch.d === '2026-12-01' && ok.patch.e === E && /07\/09\/2026 -> 01\/12\/2028/.test(ok.line) && /08\/09\/2024 -> 01\/12\/2026/.test(ok.line) && ok.line.length <= 500, ok);
+          check('tr d: today is allowed, tomorrow and any future day are not', !!pd({ d: T }).patch && pd({ d: '2026-12-26' }).error === 'bad d' && pd({ d: '2027-06-01' }).error === 'bad d');
+          check('tr d: not a day, DD/MM/YYYY, a number, a list, null, empty: refused', ['2026-02-30', '01/12/2026', 20261201, ['2026-12-01'], null, ''].every((d) => pd({ d }).error === 'bad d'));
+          check('tr d: before the day on the row refused; the same day is no change of d', /not before/.test(pd({ d: '2024-09-07' }).error || '') && /not before/.test(pd({ d: '2020-01-01' }).error || '') && Object.keys(pd({ d: '2024-09-08' }).patch).join() === 'e');
+          check('tr d: e must be after the new d (equal or earlier refused), also when e is after the old d', /after d/.test(expiryPatch({ ...tb, e: '2026-12-01', d: '2026-12-01' }, trow, T).error || '') && /after d/.test(expiryPatch({ ...tb, e: '2026-11-30', d: '2026-12-01' }, trow, T).error || '') && !!expiryPatch({ ...tb, e: '2026-11-30' }, trow, T).patch);
+          check('tr d: only together with e', /together with e/.test(expiryPatch({ ...tb, d: '2026-12-01' }, trow, T).error || ''));
+          check('tr d: a row with no training day takes one', pd({ d: '2026-12-01' }, { id: 'tr1', d: null, e: '2026-09-07' }).patch.d === '2026-12-01');
+          check('tr d: a long reason and document with d still fit the line whole', (() => { const l = expiryPatch({ ...tb, e: E, d: '2026-12-01', why: 'w'.repeat(120), doc: 'd'.repeat(199) + 'Z', agent: 'a'.repeat(40) }, trow, T).line; return l.length <= 500 && /w{120}$/.test(l) && l.indexOf('d'.repeat(199) + 'Z') > 0; })());
+          check('d on another table: docs and ctr refuse it, equipment keeps its own d as before (no "not before" rule there)', /field not allowed: d/.test(expiryPatch({ op: 'expiry_set', table: 'docs', id: 'd1', agent: 'a-b', why: 'xxxxx', doc: 't.pdf', e: '2031-01-01', d: '2026-12-01' }, { e: '2026-01-01' }, T).error || '')
+            && /field not allowed: d/.test(expiryPatch({ op: 'expiry_set', table: 'ctr', id: 'c1', agent: 'a-b', why: 'xxxxx', doc: 't.pdf', ins: '2027-01-01', d: '2026-12-01' }, {}, T).error || '')
+            && expiryPatch({ op: 'expiry_set', table: 'equip_inspections', id: 'q1', agent: 'a-b', why: 'xxxxx', d: '2020-01-01' }, { d: '2025-01-01' }, T).patch.d === '2020-01-01');
+          // the handler
+          const day = (n) => new Date(Date.now() - n * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+          const reset = () => { rows.tr[0].e = '2026-09-07'; rows.tr[0].d = '2024-09-08'; delete state.small_ok_used; delete stateVer.small_ok_used; calls = []; };
+          const trP = () => calls.filter((c) => c.method === 'PATCH' && /\/rest\/v1\/tr\?/.test(c.url));
+          reset();
+          const before = JSON.stringify({ ...rows.tr[0], e: 0, d: 0 });
+          y = await goG({ ...tb, e: far(1), d: day(3) });
+          const au3 = calls.filter((c) => c.method === 'POST' && /\/rest\/v1\/audit_log/.test(c.url)).map((c) => JSON.parse(c.body));
+          check('tr handler d: e and d written in ONE PATCH that holds only while both are as read, nothing else on the row changes', y.json.ok && y.json.changed && rows.tr[0].e === far(1) && rows.tr[0].d === day(3) && JSON.stringify({ ...rows.tr[0], e: 0, d: 0 }) === before
+            && trP().length === 1 && JSON.stringify(Object.keys(JSON.parse(trP()[0].body)).sort()) === '["d","e"]' && /&e=eq\.2026-09-07/.test(trP()[0].url) && /&d=eq\.2024-09-08/.test(trP()[0].url), [y.json, trP()]);
+          check('tr handler d: one "בצע" used, one audit line with both days old -> new, the answer shows d before and after and no name', au3.length === 1 && /08\/09\/2024 -> /.test(au3[0].title) && /07\/09\/2026 -> /.test(au3[0].title) && y.json.before.d === '2024-09-08' && y.json.after.d === day(3) && y.json.logged === true && JSON.stringify(y.json).indexOf('דוד') < 0 && Object.keys(y.json.after).sort().join() === 'd,e,id', [au3, y.json]);
+          for (const [name, x, re] of [['d in the future', { d: far(0) > day(0) ? far(0) : far(1) }, /bad d/], ['d before the one on the row', { d: '2024-01-01' }, /not before/], ['e before the new d', { e: day(10), d: day(3) }, /after d/], ['d without e', { e: undefined, d: day(3) }, /together with e/]]) {
+            reset();
+            const z = await goG({ ...tb, e: far(1), ...x });
+            check('tr handler d: ' + name + ': 400, nothing written, no approval used', z.status === 400 && re.test(z.json.error || '') && trP().length === 0 && rows.tr[0].d === '2024-09-08' && rows.tr[0].e === '2026-09-07' && !('small_ok_used' in state), z.json);
+          }
+          reset(); raceRow = (row) => { row.d = day(1); };
+          y = await goG({ ...tb, e: far(1), d: day(3) });
+          check('tr handler d: a training day saved in between stays: changed meanwhile', !y.json.ok && /changed meanwhile/.test(y.json.error) && rows.tr[0].d === day(1) && rows.tr[0].e === '2026-09-07', y.json);
+          reset();
+          y = await goG({ ...tb, e: far(1) });
+          check('tr handler: without d the PATCH holds e alone and d stays (as before)', y.json.ok && rows.tr[0].d === '2024-09-08' && trP().length === 1 && trP()[0].body === JSON.stringify({ e: far(1) }), [y.json, trP()]);
+          rows.docs = [{ id: 'd1', e: '2026-01-01', nt: null, s: null, file_url: null }]; calls = [];
+          y = await call({ op: 'expiry_set', table: 'docs', id: 'd1', agent: 'a-b', why: 'xxxxx', doc: 't.pdf', e: far(1), d: day(3) });
+          check('handler: d on docs: 400, nothing written', y.status === 400 && /field not allowed: d/.test(y.json.error) && rows.docs[0].e === '2026-01-01', y.json);
+        }
         rows = keepRows; ownerIn = keepOwner;
       }
       check('inspector with a hidden direction mark: refused', !!expiryPatch({ op: 'expiry_set', table: 'equip_inspections', id: 'q1', agent: 'a-b', why: 'xxxxx', doc: 'r', inspector: 'a\u202eb' }, {}, '2026-10-27').error);

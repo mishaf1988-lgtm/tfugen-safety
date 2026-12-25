@@ -13,7 +13,7 @@ const toMjs = (src) => src.replace(/(from\s+['"])(\.{1,2}\/[^'"]+?)\.js(['"])/g,
 for (const d of ['', 'api']) for (const f of fs.readdirSync(path.join(ROOT, 'functions', d))) {
   if (f.endsWith('.js')) fs.writeFileSync(path.join(build, d, f.replace(/\.js$/, '.mjs')), toMjs(fs.readFileSync(path.join(ROOT, 'functions', d, f), 'utf8')));
 }
-const { onRequest, isMaint, ticketOf, photoOf, sigOk, isClosing, pushOrder, MAINT_URL } = await import(path.join(build, 'api', 'maint-hook.mjs'));
+const { onRequest, isMaint, ticketOf, photoOf, sigOk, isClosing, pushOrder, refusedText, MAINT_URL } = await import(path.join(build, 'api', 'maint-hook.mjs'));
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -145,11 +145,33 @@ out = []; await push();
 check('the refused ones take turns: the longest waiting first', out.length === 10 && out.slice(0, 5).map((x) => x.body.ext_id).join() === 'th-q6,th-q7,th-q8,th-q9,th-q10', out.map((x) => x.body.ext_id));
 reject = null; await push(); await push();
 check('no longer refused: all open, and nothing is left in the tries', Object.keys(JSON.parse(state.maint_sent)).length === 25 && !JSON.parse(state.maint_err).tried && JSON.parse(state.maint_err).n === 0, state.maint_err);
-rows = [row({ id: 'th-al1', d: today })]; state = { maint_from: today }; metas = []; reject = () => true; metaStatus = 500;
+rows = [row({ id: 'th-al1', d: today })]; state = { maint_from: today }; metas = []; reject = null; maintStatus = 500; metaStatus = 500;
 for (let i = 0; i < 3; i++) await push();
 check('the alarm of the third failure did not go out: not marked as told', metas.length === 0 && JSON.parse(state.maint_err).told === false, state.maint_err);
 metaStatus = 200; await push(); await push();
 check('the next failed run sends it, once', metas.length === 1 && JSON.parse(state.maint_err).told === true, { m: metas.length, e: state.maint_err });
+maintStatus = 200;
+// 25/12/2026 (run): one hazard refused for good while the others open is not "the link is not working"
+console.log('a refused hazard is not a broken link');
+rows = [1, 2, 3].map((i) => row({ id: 'th-rf' + i, n: 40 + i, d: today })); state = { maint_from: today }; metas = []; out = []; reject = (b) => b.ext_id === 'th-rf2';
+r = await push(); await push();
+check('the good ones open, the refused one is counted on itself, the link count stays 0', r.j.opened === 2 && r.j.refused === 1 && JSON.parse(state.maint_err).n === 0 && JSON.parse(state.maint_err).ref['th-rf2'].n === 2 && metas.length === 0, state.maint_err);
+r = await push();
+const said = () => metas.map((j) => { return (j.text && j.text.body) || (j.template && j.template.components[0].parameters[0].text) || ''; });
+check('the third refusal: Michael hears once which hazard has no ticket, and not that the link is down', metas.length === 1 && /42/.test(said()[0]) && /HTTP 422/.test(said()[0]) && refusedText([{ no: 42, st: 422 }]) === said()[0] && JSON.parse(state.maint_err).ref['th-rf2'].told === true && !JSON.parse(state.maint_err).told, { said: said(), e: state.maint_err });
+await push(); await push();
+check('more refusals: no second message, and still tried', metas.length === 1 && out.filter((x) => x.body.ext_id === 'th-rf2').length === 5, metas.length);
+reject = null; maintStatus = 500; metas = [];
+for (let i = 0; i < 3; i++) r = await push();
+check('a real outage after that is still told (the alarm was not used up by the refusals)', metas.length === 1 && JSON.parse(state.maint_err).told === true && r.j.refused === 0, { said: said(), e: state.maint_err });
+maintStatus = 200; await push();
+check('back: the hazard opens and its refusal count is gone', !!JSON.parse(state.maint_sent)['th-rf2'] && !JSON.parse(state.maint_err).ref, state.maint_err);
+rows = [1, 2, 3, 4, 5].map((i) => row({ id: 'th-rg' + i, n: 50 + i, d: today })); state = { maint_from: today }; metas = []; reject = () => true; metaStatus = 500;
+for (let i = 0; i < 3; i++) await push();
+check('the message about refused hazards did not go out: not marked as told', metas.length === 0 && Object.values(JSON.parse(state.maint_err).ref).every((x) => x.told === false && x.n === 3), state.maint_err);
+metaStatus = 200; await push(); await push();
+check('the next run sends it, once, with three numbers and "2 more"', metas.length === 1 && /51, 52, 53/.test(said()[0]) && / 2 /.test(said()[0]) && Object.values(JSON.parse(state.maint_err).ref).every((x) => x.told === true), said());
+check('the refusal text: keyboard characters only', !/[^\u0020-\u007e\u05d0-\u05ea\n]/.test(refusedText([{ no: 1, st: 400 }, { no: 2, st: 400 }])), refusedText([{ no: 1, st: 400 }]));
 reject = null;
 
 r = await post(E2, { 'x-signature': mac('HS', '[1]') }, '[1]');

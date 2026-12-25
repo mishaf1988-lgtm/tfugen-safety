@@ -460,6 +460,16 @@ const ROWS = [
       check('many: cut at ' + HZM_SDS_MAX + ' names with the rest counted, the count is of all', many.n === HZM_SDS_MAX + 4 && /ועוד 4$/.test(many.text) && many.text.indexOf('(' + (HZM_SDS_MAX + 4) + ')') > 0, many.text);
       check('a long name is cut, and a name with markup is escaped in the mail', hzmSdsLine([{ id: 'a', n: 'x'.repeat(300), file_url: null }]).text.length < 140
         && !/<img/.test(digestHtml(digestOf([], '2026-10-04'), '2026-10-04', { meeting: '2026-10-06', deckAt: '', watchOpen: [], hzmSds: hzmSdsLine([{ id: 'a', n: '<img src=x>', file_url: null }]) })));
+      { // security review 25/12/2026: direction and control characters in a material's name stay out of the mail, and a cut never splits a character
+        const C = (...n) => String.fromCharCode(...n), bad = [0x202e, 0x200f, 0x2066, 0x7, 0x7f, 0x200b].map((n) => C(n));
+        const t1 = hzmSdsLine([{ id: 'a', n: 'a' + bad.join('gnp') + 'b', file_url: null }]).text;
+        check('a name with direction or control characters: none of them in the line, the letters stay', bad.every((c) => t1.indexOf(c) < 0) && /a gnp/.test(t1) && /b$/.test(t1), JSON.stringify(t1));
+        const t2 = hzmSdsLine([{ id: 'a', n: 'x'.repeat(59) + C(0xd83d, 0xde00) + 'z', file_url: null }]).text;
+        const last = t2.charCodeAt(t2.length - 1);
+        check('a name cut in the middle of an emoji: no half character at the end', !(last >= 0xd800 && last <= 0xdbff) && /x{59}$/.test(t2), JSON.stringify(t2));
+        check('pairs: plain names stay as they are (Hebrew, digits, a dash), marked ones are cleaned', ['חומצה גופרתית 98%', 'Nalco 73540', 'NaOH - 50%'].every((n) => hzmSdsLine([{ id: 'a', n, file_url: null }]).text.endsWith(': ' + n))
+          && ['a' + C(0x202e) + 'b', 'a' + C(0x1) + 'b', 'a' + C(0x2069) + 'b'].every((n) => hzmSdsLine([{ id: 'a', n, file_url: null }]).text.endsWith(': a b')));
+      }
       const h = digestHtml(digestOf([], '2026-10-04'), '2026-10-04', { meeting: '2026-10-06', deckAt: '', watchOpen: [], hzmSds: l });
       check('in the mail: one red line', (h.match(/חומרים מסוכנים בלי גיליון בטיחות/g) || []).length === 1 && /color:#b91c1c;font-weight:bold">חומרים מסוכנים בלי גיליון בטיחות/.test(h));
       check('no meta: no line', !/בלי גיליון בטיחות/.test(digestHtml(digestOf([], '2026-10-04'), '2026-10-04', { meeting: '2026-10-06', deckAt: '', watchOpen: [] })));

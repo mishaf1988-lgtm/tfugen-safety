@@ -997,7 +997,8 @@ export const HZM_SDS_MAX = 8, HZM_SDS = '\u05d7\u05d5\u05de\u05e8\u05d9\u05dd \u
 export function hzmSdsLine(rows) {
   const f = (Array.isArray(rows) ? rows : []).filter((r) => r && r.id != null && !String(r.file_url || '').trim());
   if (!f.length) return null;
-  const one = (r) => String(r.n || '').replace(/\s+/g, ' ').trim().substring(0, 60) || String(r.id);
+  // security review 25/12/2026: no control or direction characters from a name in the mail, and a cut never leaves half a character
+  const one = (r) => String(r.n || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 60).replace(/[\ud800-\udbff]$/, '') || String(r.id);
   return { text: HZM_SDS + ' (' + f.length + '): ' + f.slice(0, HZM_SDS_MAX).map(one).join(', ') + (f.length > HZM_SDS_MAX ? ', ' + HZM_SDS_MORE + (f.length - HZM_SDS_MAX) : ''), red: true, n: f.length };
 }
 export async function hzmNoSds(env) {
