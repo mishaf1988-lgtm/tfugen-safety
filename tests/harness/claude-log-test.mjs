@@ -130,6 +130,9 @@ const NOW = '2026-11-01T23:10:00.000Z';
     check('drl_add, wst_add, env_add: the line names the new id and the table, and says done', Object.keys(REG).every((op) => { const r = done(op, { ty: 'x', d: '2026-12-24' }, { ok: true, id: 'abc123abc123', table: REG[op] }); return r && new RegExp('id: abc123abc123; table: ' + REG[op] + '$').test(r[3]) && r[4] === '\u05d1\u05d5\u05e6\u05e2'; }), Object.keys(REG).map((op) => done(op, {}, { ok: true, id: 'abc123abc123', table: REG[op] })));
     check('drl_add, wst_add, env_add: each has a "fix by hand" line of the database kind', Object.keys(REG).every((op) => LOG_FIX_OP[op] === 'db' && LOG_FIX[LOG_FIX_OP[op]]));
     const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
+    // lesson 402: every op of the small-insert handler (the SA list) is logged, so a new one cannot be added without its line
+    const sa0 = src.indexOf('      const SA = {'), saOps = sa0 > 0 ? (src.slice(sa0, src.indexOf('}[body.op];', sa0)).match(/^ {8}([a-z_]+): \{ table:/gm) || []).map((x) => x.trim().split(':')[0]) : [];
+    check('every op of the small-insert handler (the SA list in routine-db) is in LOG_OPS, in SMALL_DB_OPS (id and table on the line) and has a fix line', saOps.length >= 7 && saOps.every((op) => LOG_OPS[op] && LOG_FIX_OP[op] === 'db' && done(op, {}, { ok: true, id: 'i1', table: 't1' })[3] === 'id: i1; table: t1'), saOps.filter((op) => !LOG_OPS[op] || LOG_FIX_OP[op] !== 'db'));
     check('routine-db: the comment of the three ops names the Claude Log as the trail, and the Claude Log really lists them', /the trail is the line in\n\/\/ the Claude Log \(LOG_OPS/.test(src) && Object.keys(REG).every((op) => LOG_OPS[op]));
   }
   check('task_edit with nothing changed (changed:false) writes nothing, so it leaves no line', done('task_edit', { id: 't1' }, { ok: true, changed: false, id: 't1', table: 'tasks' }) === null);

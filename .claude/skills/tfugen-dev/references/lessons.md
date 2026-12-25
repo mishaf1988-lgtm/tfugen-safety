@@ -1055,3 +1055,9 @@
 הכלל: שם טבלה או פעולה מהבקשה עובר פונקציה אחת שבודקת `typeof === 'string'` ו-`hasOwnProperty` על הרשימה עצמה (`expiryTable`), וכל שער משתמש בתוצאה שלה ולא ב-`body.table`. mock של PostgREST מכבד את המסננים שהקוד שולח (זמן, ערוץ), אחרת הבדיקה מוכיחה את ה-mock.
 נאכף: `routine-db-test.mjs` ("table that is a list, a number, or a name every object has", "a \"בצע\" of three hours ago", "a \"בצע\" that came on another channel (mail)").
 חזר: 0
+
+**402. הערה בקוד אמרה "ה-Claude Log הוא התיעוד", והפעולות לא היו ברשימת היומן (25/12/2026, סקירת אבטחה של פערים 10-12).**
+מה קרה: `drl_add`, `wst_add`, `env_add` נוספו למטפל של הכתיבות הקטנות, וההערה מעליהן נשענה על ה-Claude Log כתיעוד היחיד (ל-`wst` ול-`env` אין שדה הערות). אבל היומן רושם רק פעולה שמופיעה ב-`LOG_OPS`, והשלוש לא נוספו שם: שורה במסד בלי שום עקבה. הגלאי ב-`claude-log-test.mjs` מחפש כתיבות Graph ומייל, ולכן לא ראה כתיבת מסד בלבד. בנוסף המונה היומי עלה לפני שה"בצע" נוצל, כך ש-8 קריאות במקביל על "בצע" אחד ספרו 8 על שורה אחת.
+הכלל: פעולת כתיבה חדשה למסד נכנסת באותו קומיט ל-`LOG_OPS`, `SMALL_DB_OPS`, `ANSWER_OPS` ו-`LOG_FIX_OP` ב-`functions/_claudelog.js`, והתנאי ב-`routine-db.js` כותב את שם הפעולה מילולית (`body.op === '<op>'`). הערה שאומרת "נרשם ב-X" נכתבת רק אחרי שבדיקה מוכיחה את זה. מונה של תקרה עולה אחרי צריכת האישור, עם בדיקת התקרה שוב בתוך ה-`stateCas`, וכשהמונה לא נשמר לא כותבים.
+נאכף: `claude-log-test.mjs` ("every op of the small-insert handler (the SA list in routine-db) is in LOG_OPS", נכשל כשמסירים פעולה מאחת הרשימות), `routine-db-test.mjs` ("8 calls at once on one", "only the day count cannot be saved").
+חזר: 0
