@@ -64,7 +64,10 @@ const reset = () => { w.st.clear(); w.mailStatus = 403; w.mailHits = []; w.dirSt
   const d1 = indArriveDue(JSON.stringify([ent('young', T0 + 9 * 60000), ent('due', T0), ent('stale', T0 - 86400000)]), T0 + 10 * 60000);
   check('9 minutes old: not yet; 10: due; a day: stale', d1.due.map((x) => x.id).join() === 'due' && d1.stale.join() === 'stale');
   const many = []; for (let i = 0; i < 6; i++) many.push(ent('m' + i, T0 - i * 60000));
-  check('at most ' + IND_ARRIVE_PER_TICK + ' a tick, the oldest first', indArriveDue(JSON.stringify(many), T0 + 3600000).due.map((x) => x.id).join() === 'm5,m4,m3');
+  // 25/12/2026: more waiting than a tick checks = the ticks take them in turn (before: the same three oldest on every tick)
+  const turns = [0, 1].map((k) => indArriveDue(JSON.stringify(many), T0 + 3600000 + k * 300000).due.map((x) => x.id));
+  check('at most ' + IND_ARRIVE_PER_TICK + ' a tick, and two ticks in a row cover all six', turns.every((t) => t.length === IND_ARRIVE_PER_TICK) && turns[0].concat(turns[1]).sort().join() === 'm0,m1,m2,m3,m4,m5', turns);
+  check('three or fewer waiting: the oldest first, the same on every tick', [0, 1, 2].every((k) => indArriveDue(JSON.stringify(many.slice(0, 3)), T0 + 3600000 + k * 300000).due.map((x) => x.id).join() === 'm2,m1,m0'));
   const tx = indArriveText([ent('a', T0, { name: 'דני—חדש', id_no: '123456789', phone: '0501234567' })]);
   check('the text: the name and the link', tx.includes('https://od/a') && tx.includes('דני'));
   check('the text: no ID number and no phone, even when the entry holds them', !/123456789|0501234567/.test(tx));
@@ -163,6 +166,16 @@ const reset = () => { w.st.clear(); w.mailStatus = 403; w.mailHits = []; w.dirSt
   reset(); put([ent('a', T0)]);
   const wr = await watch(ENV, new Date(T0 + 11 * 60000), 2).catch((e) => ({ err: String(e) }));
   check('the watch part 2 runs without throwing', wr && !wr.err, wr);
+
+  console.log('\n9. three forms with no answer do not hold up a fourth (25/12/2026, run)');
+  { reset(); w.dirStatus = 200;
+    // forms 1-3 left five hours ago; a marker written after them cannot be read, so they stay unknown. Form 4 left an hour ago and its mail never came.
+    const now = T0 + 5 * 3600000;
+    put([ent('f1', T0), ent('f2', T0 + 60000), ent('f3', T0 + 120000), ent('f4', T0 + 4 * 3600000)]);
+    w.markers = [{ name: 'locked.txt', at: new Date(T0 + 3600000).toISOString(), text: null }];
+    let last = null; for (let k = 0; k < 4; k++) last = await indArrivalStep(ENV, now + k * 300000, deps);
+    check('within four ticks the fourth form is checked and Michael is told its mail is missing', w.alerts.length === 1 && /f4/.test(w.alerts[0].ref) && !/f1|f2|f3/.test(w.alerts[0].ref), w.alerts.map((a) => a.ref));
+    check('the three with no answer stay in the list, the fourth left it', list().map((x) => x.id).join() === 'f1,f2,f3', list().map((x) => x.id)); }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
