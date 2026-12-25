@@ -34,6 +34,7 @@ import { formProbe } from '../_formprobe.js';
 import { digital0801MailStep, inductionArrivalStep, equipAlert } from './talk.js';
 import { incArrivalStep } from '../_incarrive.js';
 import { mailWakeStep } from '../_mailwake.js';
+import { standingStep } from '../_standing.js';
 import { draftLateStep, draftTrashCheckStep } from '../_draftlate.js';
 import { draftUnsentRead, draftUnsentMark } from '../_draftunsent.js';
 import { proMonthLines, proOfferStep } from '../_proactive.js';
@@ -877,6 +878,8 @@ export async function watch(env, now, partIn) {
   // 25/12/2026 ("tell me when..."): a watch Michael asked for (a hazard closed, a contractor's documents in, a valid-until date
   // changed) = one WhatsApp when it happened, no model; waits while his "reminders" setting is off (functions/_notifywhen.js)
   const nw = await (inPart(part, 2) ? notifyWhenStep(env, now.getTime(), { allow: remindOn }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 25/12/2026 (Michael: "do it: up to 10"): a standing order that is due wakes the assistant, one per tick (functions/_standing.js)
+  const so = await (inPart(part, 2) ? standingStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: build it with tests"): a draft request flow 3 did not report
   // in 15 minutes = one WhatsApp, and one more when the report arrives; quiet at night and on the weekend (functions/_draftlate.js)
   const dl = await (inPart(part, 3) ? draftLateStep(env, now.getTime(), { alert: equipAlert }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
@@ -893,7 +896,7 @@ export async function watch(env, now, partIn) {
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: an outside guard as a backup"): part 1 stamps that the
   // watch ran, so /api/watch-health (and the tapugan-clock Worker outside the server) can tell when pg_cron stopped calling it.
   if (inPart(part, 1)) await stateSet(env, WATCH_RAN_KEY, now.toISOString()).catch(() => null);
-  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, mw ? { mailWake: mw } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {}, nw ? { notifyWhen: nw } : {});
+  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, mw ? { mailWake: mw } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {}, nw ? { notifyWhen: nw } : {}, so ? { standing: so } : {});
 }
 async function watchReply(env, now) {
   const rows = await sb(env, 'notifications_log?select=ts,payload&event_type=eq.owner_in&order=ts.desc&limit=1').catch(() => []);

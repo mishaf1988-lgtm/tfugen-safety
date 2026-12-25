@@ -1106,6 +1106,9 @@ export function ownerInPayload(m) {
   const t = String((m && m.text) || '') || (md ? '\ud83d\udcce ' + (mediaName(md.name) || m.type || 'file') : '');
   const p = { title: t.replace(/\s+/g, ' ').slice(0, 120), text: t.slice(0, 1500), wamid: m && m.id, choice: (m && m.choice) || null };
   if (md) { p.media_id = md.id; p.mime = md.mime || null; p.name = mediaName(md.name) || null; }
+  // Security review 25/12/2026 (standing_add): the message a tap or a reply is ON (Meta's context.id), so an approval is tied to
+  // the question it answers and not to whatever went out last. An id only, never the text of that message.
+  if (m && m.context) p.ctx = String(m.context).slice(0, 120);
   if (m && m.forwarded) p.forwarded = true; // sign_now never takes a forwarded message as his ask (24/11/2026)
   // 25/12/2026 (_proactive.js): the message this one answers (a tap on its button, or a reply to it): its id only, no text
   if (m && typeof m.context === 'string' && m.context) p.ctx = m.context.slice(0, 120);
