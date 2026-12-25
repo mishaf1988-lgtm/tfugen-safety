@@ -131,7 +131,8 @@ export function invoiceSheets(rows, stamp) {
 // invoices (the invoice date's year, else the received day's): how many, the ILS sum of the rows that are not "to
 // check", how many have no amount, how many are "to check" and their ILS sum, another currency as written, and the
 // column Michael fills: the category. The book is replaced every night, so what he typed in that column is read from
-// the book in place first and written back (keptCats); with nothing typed, the category of server_state safety_budget.
+// the book in place first and written back (keptCats); with nothing typed there, what he typed for that supplier in the
+// other year's sheet, and then the category of server_state safety_budget.
 export const SUP_SHEET = (year) => '\u05dc\u05e4\u05d9 \u05e1\u05e4\u05e7 ' + year, SUP_CAT_COL = 7, SUP_MAX_ROWS = 3000, SUP_BOOK_MAX = 8000000;
 // The years that get a sheet: this year, and last year while it has invoices (the 2026 report is what the 2027 budget is set from).
 export function supplierYears(rows, year) { return (rows || []).some((r) => budgetRowYear(r) === year - 1) ? [year - 1, year] : [year]; }
@@ -179,7 +180,9 @@ export async function writeInvoices(env, token, stamp, now) {
     const years = supplierYears(list, Number((now || new Date()).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 4)));
     const [kept, st] = await Promise.all([readKept(token, years), stateGet(env, [BUDGET_KEY]).catch(() => ({}))]);
     const cfg = st && st[BUDGET_KEY] ? st[BUDGET_KEY].value : null;
-    const sheets = invoiceSheets(list, stamp).concat(years.slice().reverse().map((y) => supplierSheet(list, y, stamp, cfg, kept.get(y))));
+    // a supplier's category typed in one year's sheet also fills the other year's sheet where nothing was typed there
+    const keptFor = (y) => new Map([...years.filter((x) => x !== y).flatMap((x) => [...(kept.get(x) || [])]), ...(kept.get(y) || [])]);
+    const sheets = invoiceSheets(list, stamp).concat(years.slice().reverse().map((y) => supplierSheet(list, y, stamp, cfg, keptFor(y))));
     await putFile(token, INV_DIR, INV_NAME, buildXlsxBook(sheets), XLSX_TYPE);
     return { rows, ok: true, err: '', old: await retireOldLedger(token, now), cats: Array.from(kept.values()).reduce((n, m) => n + m.size, 0) };
   } catch (e) {

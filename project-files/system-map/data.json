@@ -1524,7 +1524,6 @@
    "family": "תקשורת ומשרד",
    "ops": [
     "agent_report",
-    "budget_get",
     "claim",
     "ctr_add",
     "ctr_cond_ask",

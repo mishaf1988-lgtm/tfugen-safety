@@ -188,7 +188,8 @@ const INV = [
   console.log('\n3b. the sheet by supplier, and the typed categories kept from night to night');
   { const Y = Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 4));
     const inv = [{ supplier: 'Dummy A Ltd', supplier_key: 'dummya', num: '1', amount: 100, currency: null, inv_date: Y + '-02-01', chk: false }, { supplier: 'Dummy A', supplier_key: 'dummya', num: '2', amount: 50.5, currency: null, inv_date: Y + '-03-01', chk: false },
-      { supplier: 'Dummy B', supplier_key: 'dummyb', num: '3', amount: null, currency: null, inv_date: Y + '-03-02', chk: true }, { supplier: 'Dummy C', supplier_key: 'dummyc', num: '4', amount: 7, currency: null, inv_date: (Y - 1) + '-06-01', chk: false }];
+      { supplier: 'Dummy B', supplier_key: 'dummyb', num: '3', amount: null, currency: null, inv_date: Y + '-03-02', chk: true }, { supplier: 'Dummy C', supplier_key: 'dummyc', num: '4', amount: 7, currency: null, inv_date: (Y - 1) + '-06-01', chk: false },
+      { supplier: 'Dummy A', supplier_key: 'dummya', num: '5', amount: 3, currency: null, inv_date: (Y - 1) + '-07-01', chk: false }];
     const bookOf = async (wd) => wd.raw[Object.keys(wd.raw).find((k) => k.includes(INV_NAME))];
     const cats = async (bytes, y) => Object.fromEntries((await readSheetRows(bytes, { sheet: SUP_SHEET(y), minRow: 3, maxRow: 100, lastCol: SUP_CAT_COL, dateCols: [] })).map((x) => [x.v[0], x.v[SUP_CAT_COL] || '']));
     let wb = world({ inv });
@@ -207,6 +208,7 @@ const INV = [
     const c1 = await cats(bytes, Y), c0 = await cats(bytes, Y - 1);
     check('the next night: what he typed is written back per supplier and per year, the new supplier is empty', sb.invoices.ok === true && sb.invoices.cats === 3 && c1['Dummy A Ltd'] === '\u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df' && c1['Dummy D'] === '' && c0['Dummy C'] === '\u05d9\u05d9\u05e2\u05d5\u05e5', { c1, c0, inv: sb.invoices });
     check('a typed formula comes back as plain text with no leading sign', c1['Dummy B'] === '1+1', c1);
+    check('a category typed in one year\'s sheet fills the same supplier in the other year\'s sheet where nothing was typed', c0['Dummy A'] === '\u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df' && c1['Dummy D'] === '', { c0, c1 });
     check('the config category shows only where nothing was typed', await (async () => { const w5 = world({ inv: inv2, book: typed, state: { safety_budget: JSON.stringify({ map: { dummya: 'X', dummyd: '\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea' } }) } }); await onRequest({ request: req(S), env: ENV }); const c = await cats(await bookOf(w5), Y); return c['Dummy A Ltd'] === '\u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df' && c['Dummy D'] === '\u05d1\u05d3\u05d9\u05e7\u05d5\u05ea'; })());
     wb = world({ inv: inv2, bookFail: true });
     await onRequest({ request: req(S), env: ENV });
