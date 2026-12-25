@@ -1,6 +1,6 @@
 // The morning update on WhatsApp from the server (20/10/2026): pg_cron calls /api/wa-morning twice,
 // only the call on 07:xx in Israel on Sunday-Thursday sends, once a day, to Michael's number only.
-import { silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, watchPart, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY, cutText, hasWord } from './_build/wa-morning.mjs';
+import { morningTake, MORNING_TRY_MS, MORNING_TRIES, silentAgents, silentLine, SILENT_DAYS, SILENT_ON_DEMAND, listEnd, unDot, weekendText, deckCheckDue, DECK_CHECK_KEY, stagingDue, watch, watchPart, clip, areaRole, watchVerdict, WATCH_MIN, onRequest, run, buildBrief, overdueSummary, overdueLine, agentName, dueNow, ilDay, MAX_CHARS, LAST_KEY, calendarPlan, eventDay, OD_CAL, CAL_KEY, CAL_MAX, LEARN_ALERT, splitUrgent, WAIT_DAYS, rowContradictions, expOff, devRemind, DEV_WARN_KEY, cutText, hasWord } from './_build/wa-morning.mjs';
 import { OD_ROOT } from './_build/routine-db.mjs';
 import fs from 'fs';
 import { stateMock } from './lib/state-mock.mjs';
@@ -532,6 +532,33 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
   check('Monday 04:47 UTC: sent, and the day is 19/10', j.sent && metas.length === n + 1 && state[LAST_KEY] === '2026-10-19', [j, state]);
   j = await run(ENV, new Date('2026-10-19T04:48:00Z'), {});
   check('a second call the same morning: not sent again', !j.sent && j.reason === 'already sent today' && metas.length === n + 1, j);
+  { // 25/12/2026 (run): the day is taken before the send, so the update goes once
+    const D = '2026-10-19', T = (min) => new Date(Date.parse('2026-10-19T04:00:00Z') + min * 60000), t0 = T(0).getTime(), keep = state, keepM = metas.length;
+    check('morningTake: free, another day, or a failed send = taken as try 1', [null, '', '2026-10-18', D + ' failed'].every((c) => morningTake(c, D, t0).value === D + ' try ' + T(0).toISOString() + ' 1'));
+    check('morningTake: sent today = no; taken a minute ago = busy; taken ' + (MORNING_TRY_MS / 60000) + ' minutes ago = try 2; after try ' + MORNING_TRIES + ' = no more', morningTake(D, D, t0).why === 'sent' && morningTake(D + ' try ' + T(-1).toISOString() + ' 1', D, t0).why === 'busy'
+      && / 2$/.test(morningTake(D + ' try ' + T(-3).toISOString() + ' 1', D, t0).value) && morningTake(D + ' try ' + T(-9).toISOString() + ' ' + MORNING_TRIES, D, t0).why === 'tries' && morningTake('2026-10-18 try ' + T(-1).toISOString() + ' 2', D, t0).value !== undefined);
+    state = { agent_log: '[]' }; let m0 = metas.length;
+    const two = await Promise.all([run(ENV, T(47), {}), run(ENV, T(47), {})]);
+    check('two runs at the same moment: one update, the other says a run is sending it (before: two updates)', metas.length === m0 + 1 && two.filter((x) => x.sent).length === 1 && two.some((x) => /another run/.test(x.reason || '')) && state[LAST_KEY] === D, two.map((x) => x.reason || x.sent));
+    // the mark of "sent" cannot be saved: the plain write of the day fails, the take (through stateCas) works
+    const f0 = globalThis.fetch; let block = (b) => b === JSON.stringify(D) || b === D;
+    globalThis.fetch = async (url, opt = {}) => { if (String(url).startsWith(SB + '/rest/v1/server_state') && opt.method === 'POST' && /merge-duplicates/.test((opt.headers || {}).Prefer || '')) { const r = JSON.parse(opt.body)[0]; if (r.key === LAST_KEY && block(r.value)) return new Response('{}', { status: 503 }); } return f0(url, opt); };
+    state = { agent_log: '[]' }; m0 = metas.length;
+    for (let k = 0; k < 12; k++) await run(ENV, T(k * 5), {});
+    check('the "sent" mark cannot be saved for the whole hour: ' + MORNING_TRIES + ' updates at most (before: 12, one on every tick)', metas.length - m0 === MORNING_TRIES, metas.length - m0);
+    // WhatsApp refuses: the day is given back and the next tick sends
+    globalThis.fetch = async (url, opt = {}) => (String(url).startsWith('https://graph.facebook.com/') && block ? new Response('{"error":{"code":131000}}', { status: 500 }) : f0(url, opt));
+    state = { agent_log: '[]' }; m0 = metas.length;
+    const bad = await run(ENV, T(0), {});
+    check('a send that failed gives the day back', bad.sent === false && state[LAST_KEY] === D + ' failed' && metas.length === m0, [bad.error, state[LAST_KEY]]);
+    block = null; const good = await run(ENV, T(5), {});
+    check('... and the next tick sends it', good.sent === true && state[LAST_KEY] === D && metas.length === m0 + 1, [good, state[LAST_KEY]]);
+    // the take itself cannot be written
+    globalThis.fetch = async (url, opt = {}) => (String(url).startsWith(SB + '/rest/v1/server_state') && opt.method && opt.method !== 'GET' && (String(url).includes('key=eq.' + LAST_KEY) || /"wa_morning_last"/.test(String(opt.body))) ? new Response('{}', { status: 503 }) : f0(url, opt));
+    state = { agent_log: '[]' }; m0 = metas.length;
+    const early = await run(ENV, T(10), {}), late = await run(ENV, T(50), {});
+    check('the day cannot be taken: not sent early in the hour (the next tick tries), sent at the end of it, so the update is not lost', early.sent === false && /could not take/.test(early.error || '') && late.sent === true && metas.length === m0 + 1, [early, late.sent]);
+    globalThis.fetch = f0; state = keep; metas.length = keepM; }
   // 03/11/2026 (Supabase: tfugen-staging to be paused after 7 idle days; docs: a few requests each day): the morning brief does not read it
   check('the morning brief itself does not read the test database (the 5-minute tick does)', stagingCalls.length === 0, stagingCalls);
   j = await run(ENV, new Date('2026-10-19T05:47:00Z'), {});
