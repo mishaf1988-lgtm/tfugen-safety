@@ -7478,7 +7478,7 @@ window._renderDashKpis=function(c){
     {v:c.ncrOpen,   cls:'kpi-b',label:'NCR \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd',go:"goPage('ncr')"},
     {v:c.tasksOver, cls:'kpi-r',label:'\u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05d1\u05e4\u05d9\u05d2\u05d5\u05e8',go:"goPage('tasks');if(typeof tskFilter==='function')tskFilter('over')"},
     {v:c.expired,   cls:'kpi-r',label:'\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e3',sub:'\u05e6\u05d9\u05d5\u05d3/\u05d4\u05d3\u05e8\u05db\u05d5\u05ea/\u05de\u05e1\u05de\u05db\u05d9\u05dd',go:"goPage('exp')"},
-    {v:c.critRisks, cls:'kpi-r',label:'\u05e1\u05d9\u05db\u05d5\u05e0\u05d9\u05dd \u05e7\u05e8\u05d9\u05d8\u05d9\u05d9\u05dd',sub:'RPN≥15',go:"goPage('rsk')"},
+    {v:c.critRisks, cls:'kpi-r',label:'\u05e1\u05d9\u05db\u05d5\u05e0\u05d9\u05dd \u05d2\u05d1\u05d5\u05d4\u05d9\u05dd',sub:'RPN 12-16',go:"goPage('rsk')"},
     {v:c.incYear,   cls:'kpi-o',label:'\u05ea\u05e7\u05e8\u05d9\u05d5\u05ea \u05d4\u05e9\u05e0\u05d4',go:"goPage('inc')"},
     {v:c.nmMonth,   cls:'kpi-o',label:'\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05d4\u05d7\u05d5\u05d3\u05e9',go:"goPage('nm')"},
     {v:c.ptwOpen,   cls:'kpi-g',label:'\u05d4\u05e8\u05e9\u05d0\u05d5\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e4\u05e2\u05d9\u05dc\u05d5\u05ea',sub:'PTW',go:"goPage('ptw')"},
@@ -7645,7 +7645,7 @@ function rDash(){
   var trS=tr.filter(function(t){return !_trNoScore(t);});var tt=trS.length,tv=trS.filter(function(t){return t.s==='\u05d4\u05d5\u05e9\u05dc\u05dd'&&du(t.e)>=0;}).length;
   var kn=ncr.filter(function(n){return n.s!=='\u05e1\u05d2\u05d5\u05e8';}).length;
   var ke=DB.emp.filter(function(e){return !_empLeft(e);}).length;
-  var kc=rsk.filter(function(r){return r.p*r.sv>=15;}).length;
+  var kc=rsk.filter(function(r){return _rskLevel(r.p,r.sv).k==='high';}).length;
   // Was the sum over the WHOLE history, captioned LTIF. LTIF is
   // lost-time injuries \u00d7 1,000,000 \u00f7 hours worked, and the app stores no
   // man-hours anywhere \u2014 so the tile was a cumulative day count wearing the
@@ -7976,14 +7976,13 @@ function rDash(){
     var rtb=g('dash-risk-top');
     if(rtb){
       var risks=(DB.rsk||[]).filter(function(r){return r.p&&r.sv;})
-        .map(function(r){return {r:r,rpn:r.p*r.sv};})
+        .map(function(r){return {r:r,rpn:_rskLevel(r.p,r.sv).n};})
         .sort(function(a,b){return b.rpn-a.rpn;});
       if(risks.length){
         if(rtc)rtc.style.display='';
         rtb.innerHTML=risks.slice(0,5).map(function(o){
           var r=o.r,rpn=o.rpn;
-          var col=rpn>=15?'#cc1f1f':(rpn>=9?'#b45309':'#237f52');
-          var ic=rpn>=15?'🔴':(rpn>=9?'🟠':'🟢');
+          var lv=_rskLevel(r.p,r.sv),col=lv.ink,ic=lv.ic;
           return '<div data-vid="'+esc(r.id)+'" onclick="showView(\'rsk\',this.dataset.vid)" style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--c-gray-50-4,#f0f0f0);font-size:12px;cursor:pointer;gap:8px" onmouseover="this.style.background=\'#fff5f5\'" onmouseout="this.style.background=\'\'"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>'+esc(String(r.d||'').substring(0,60))+'</b>'+(r.a?' <span style="color:var(--t3)">('+esc(String(r.a).substring(0,30))+')</span>':'')+'</span><span style="font-weight:700;color:'+col+';white-space:nowrap;font-size:11px;background:var(--c-white,#fff);border:1px solid '+col+';border-radius:10px;padding:2px 8px">'+ic+' RPN '+rpn+' (P'+esc(r.p)+'×S'+esc(r.sv)+')</span></div>';
         }).join('');
       }else{if(rtc)rtc.style.display='none';}
@@ -15577,16 +15576,25 @@ function rTr(){
   if(!DB.tr.length){tb.innerHTML='<tr><td colspan="6" class="et" data-label="">\ud83c\udf93<br>\u05d0\u05d9\u05df \u05d4\u05d3\u05e8\u05db\u05d5\u05ea<br><button class="et-cta" onclick="openModal(\'m-tr\')">+ \u05d4\u05d3\u05e8\u05db\u05d4 \u05e8\u05d0\u05e9\u05d5\u05e0\u05d4</button></td></tr>';return;}
   tb.innerHTML=DB.tr.map(function(t){return '<tr><td><strong>'+esc(t.w)+'</strong></td><td>'+esc(t.n)+'</td><td>'+fd(t.d)+'</td><td>'+eb(t.e)+'</td><td>'+sb(t.s)+'</td><td><button class="btn btn-d btn-sm" data-vtbl="tr" data-vid="'+esc(t.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button> <button class="btn btn-d btn-sm" data-ptbl="tr" data-pid="'+esc(t.id)+'" onclick="printReport(this.dataset.ptbl,this.dataset.pid)" title="PDF">&#128424;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="tr" data-did="'+esc(t.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';}).join('');
 }
+// 24/12/2026 (Michael in the questionnaire: "by the matrix"): one scale for the matrix, the list, the home page and the
+// numbers, probability x severity on 4x4: 12-16 high, 4-9 medium, 1-3 acceptable (the text under the matrix).
+function _rskLevel(p,sv){
+  var n=(parseInt(p,10)||0)*(parseInt(sv,10)||0);
+  if(n>=12)return {n:n,k:'high',lbl:'\u05d2\u05d1\u05d5\u05d4',cls:'bR',col:'var(--bad)',fill:'#cc1f1f',ink:'#cc1f1f',ic:'\ud83d\udd34'};
+  if(n>=4)return {n:n,k:'medium',lbl:'\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9',cls:'bY',col:'var(--warn)',fill:'#f9a800',ink:'#b45309',ic:'\ud83d\udfe0'};
+  if(n>=1)return {n:n,k:'ok',lbl:'\u05e7\u05d1\u05d9\u05dc',cls:'bG',col:'var(--ok)',fill:'#16a34a',ink:'#237f52',ic:'\ud83d\udfe2'};
+  return {n:0,k:'none',lbl:'-',cls:'bX',col:'var(--t3)',fill:'#8a8f98',ink:'#5f6673',ic:'\u26aa'};
+}
 function rRsk(){
   var tb=g('tb-rsk');if(!tb)return;
   if(!DB.rsk.length){tb.innerHTML='<tr><td colspan="7" class="et" data-label="">\u26a1<br>\u05d0\u05d9\u05df \u05e1\u05d9\u05db\u05d5\u05e0\u05d9\u05dd<br><button class="et-cta" onclick="openModal(\'m-rsk\')">+ \u05e1\u05d9\u05db\u05d5\u05df \u05e8\u05d0\u05e9\u05d5\u05df</button></td></tr>';return;}
   tb.innerHTML=DB.rsk.map(function(r){
-    var rpn=r.p*r.sv;
+    var lv=_rskLevel(r.p,r.sv);
     var rev=(typeof _rskReviewMeta==='function')?_rskReviewMeta(r):{state:'never',label:'-'};
     var revBadge=rev.state==='overdue'?'<span style="display:inline-block;background:var(--c-red-50-5,#fee2e2);color:var(--c-red-650-2,#991b1b);border:1px solid var(--c-red-550,#cc1f1f);font-size:9px;padding:1px 5px;border-radius:6px;margin-right:4px" title="\u05d4\u05e1\u05d9\u05db\u05d5\u05df \u05dc\u05d0 \u05e0\u05e1\u05e7\u05e8 '+(rev.days||'?')+' \u05d9\u05de\u05d9\u05dd">\u26a0 \u05e1\u05e7\u05d9\u05e8\u05d4 \u05e4\u05d2\u05d4</span>':
       rev.state==='soon'?'<span style="display:inline-block;background:var(--c-amber-100-2,#fef3c7);color:var(--c-orange-700,#92400e);border:1px solid var(--c-orange-550,#d97706);font-size:9px;padding:1px 5px;border-radius:6px;margin-right:4px" title="\u05e1\u05e7\u05d9\u05e8\u05d4 \u05d1\u05e2\u05d5\u05d3 \u05d9\u05de\u05d9\u05dd \u05de\u05e2\u05d8\u05d9\u05dd">\u23f3 \u05e1\u05e7\u05d9\u05e8\u05d4 \u05d1-30 \u05d9\u05d5\u05dd</span>':
       rev.state==='never'?'<span style="display:inline-block;background:var(--c-red-50-5,#fee2e2);color:var(--c-red-650-2,#991b1b);border:1px solid var(--c-red-550,#cc1f1f);font-size:9px;padding:1px 5px;border-radius:6px;margin-right:4px" title="\u05d4\u05e1\u05d9\u05db\u05d5\u05df \u05de\u05e2\u05d5\u05dc\u05dd \u05dc\u05d0 \u05e0\u05e1\u05e7\u05e8">\u26a0 \u05dc\u05dc\u05d0 \u05e1\u05e7\u05d9\u05e8\u05d4</span>':'';
-    return '<tr><td>'+_cut(r.d,25)+revBadge+'</td><td>'+esc(r.a||'-')+'</td><td>'+esc(r.p)+'</td><td>'+esc(r.sv)+'</td><td><strong style="color:'+(rpn>=15?'var(--bad)':rpn>=9?'var(--warn)':'var(--ok)')+'">'+rpn+'</strong></td><td><span class="b '+(rpn>=15?'bR':rpn>=9?'bY':'bG')+'">'+(rpn>=15?'\u05e7\u05e8\u05d9\u05d8\u05d9':rpn>=9?'\u05d2\u05d1\u05d5\u05d4':'\u05e0\u05de\u05d5\u05da')+'</span></td><td><button class="btn btn-d btn-sm" data-vtbl="rsk" data-vid="'+esc(r.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="rsk" data-did="'+esc(r.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';
+    return '<tr><td>'+_cut(r.d,25)+revBadge+'</td><td>'+esc(r.a||'-')+'</td><td>'+esc(r.p)+'</td><td>'+esc(r.sv)+'</td><td><strong style="color:'+lv.col+'">'+(lv.n||'-')+'</strong></td><td><span class="b '+lv.cls+'">'+lv.lbl+'</span></td><td><button class="btn btn-d btn-sm" data-vtbl="rsk" data-vid="'+esc(r.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="rsk" data-did="'+esc(r.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';
   }).join('');
   _rskMatrix();
 }
@@ -15607,8 +15615,6 @@ function _rskMatrix(){
     if(!pp||!ss)return;
     grid[pp+':'+ss].push(r);
   });
-  function color(rpn){if(rpn>=12)return '#cc1f1f';if(rpn>=4)return '#f9a800';return '#16a34a';}
-  function txtCol(rpn){return rpn>=12?'#fff':'#1a1d23';}
   var SEV_LBL={4:'\u05d7\u05de\u05d5\u05e8\u05d4 - \u05de\u05d5\u05d5\u05ea/\u05e0\u05db\u05d5\u05ea \u05ea\u05de\u05d9\u05d3\u05d9\u05ea',3:'\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea - \u05e4\u05d2\u05d9\u05e2\u05d4 \u05e8\u05e6\u05d9\u05e0\u05d9\u05ea \u05d0\u05d5 30+ \u05d9\u05de\u05d9 \u05de\u05d7\u05dc\u05d4',2:'\u05e7\u05dc\u05d4 - \u05d8\u05d9\u05e4\u05d5\u05dc \u05e8\u05e4\u05d5\u05d0\u05d9 + \u05d9\u05de\u05d9 \u05db\u05d5\u05e9\u05e8',1:'\u05e9\u05d5\u05dc\u05d9\u05ea - \u05e2\u05d6\u05e8\u05d4 \u05e8\u05d0\u05e9\u05d5\u05e0\u05d4'};
   var PRB_LBL={1:'\u05e0\u05de\u05d5\u05db\u05d4 \u05de\u05d0\u05d5\u05d3',2:'\u05e0\u05de\u05d5\u05db\u05d4',3:'\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea',4:'\u05d2\u05d1\u05d5\u05d4\u05d4'};
   var html='<table style="width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed"><thead><tr>';
@@ -15621,7 +15627,7 @@ function _rskMatrix(){
     html+='<tr>';
     html+='<td style="padding:6px 8px;background:var(--c-blue-50-2,#f5f7fa);font-weight:700;text-align:right;font-size:11px"><div>'+S+'</div><div style="font-size:10px;font-weight:400;color:var(--t3);line-height:1.3">'+esc(SEV_LBL[S])+'</div></td>';
     for(var PP=1;PP<=4;PP++){
-      var rpn=PP*S;var col=color(rpn);var tc=txtCol(rpn);
+      var rpn=PP*S,lv=_rskLevel(PP,S),col=lv.fill,tc=lv.k==='high'?'#fff':'#1a1d23';
       var items=grid[PP+':'+S];var cnt=items.length;
       html+='<td style="padding:0;background:'+col+';color:'+tc+';height:78px;vertical-align:top;border:2px solid var(--c-white,#fff);position:relative">';
       html+='<div style="font-size:14px;padding:4px;font-weight:800;text-align:center;opacity:'+(cnt?1:0.5)+'">'+rpn+'</div>';
@@ -18379,7 +18385,7 @@ window._annualISOReport=function(){
       ppe_pct:pctValid('ppe'),
       med_pct:pctValid('med')
     },
-    risk_register:{total:(DB.rsk||[]).length,critical:(DB.rsk||[]).filter(function(r){return (r.p*r.sv)>=15;}).length},
+    risk_register:{total:(DB.rsk||[]).length,high_12_to_16:(DB.rsk||[]).filter(function(r){return _rskLevel(r.p,r.sv).k==='high';}).length},
     legal_register:{total:(DB.leg||[]).length,compliant:(DB.leg||[]).filter(function(l){return l.c==='\u05de\u05e6\u05d9\u05d9\u05ea';}).length},
     env_aspects:{total:(DB.env_aspects||[]).length,high_rpn:(DB.env_aspects||[]).filter(function(r){return ((r.p_curr||0)*(r.sv_curr||0))>=15;}).length}
   };
