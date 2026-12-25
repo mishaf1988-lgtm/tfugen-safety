@@ -78,6 +78,30 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     return { doc: [hrefs(_tbtDocTag({ doc_url: bad })), hrefs(_tbtDocTag({ doc_url: ok }))], plan: [plan(bad), plan(ok)], ok };
   });
   check('a stored link that is not a web address does not become a link', ['doc', 'plan'].every((k) => links[k][0].length === 0 && links[k][1][0] === links.ok), links);
+  // 25/12/2026: screens the run above does not reach (the trustee form and board are drawn by their own functions), and
+  // the answer of Vitre, an outside service: its values stay text and only an https link of its opens.
+  const more = await page.evaluate(async () => {
+    const evil = (k) => '<b data-zz="' + k + '">x</b>', born = () => [...new Set([...document.querySelectorAll('[data-zz]')].map((e) => e.getAttribute('data-zz')))];
+    document.querySelectorAll('[data-zz]').forEach((e) => e.remove());
+    DB.trustee_tasks = [{ id: 'tk5', n: 5, icon: evil('icon'), t: 'x', how: 'x', active: true }];
+    DB.trustee_reports = []; DB.trustee_winners = [];
+    window._truSenderSeen(); window._truFormRender(); window._truFormToggle(5);
+    const tru = born(), drawn = document.querySelectorAll('[data-tru-chip]').length + document.querySelectorAll('.tru-task').length;
+    document.querySelectorAll('[data-zz]').forEach((e) => e.remove());
+    let box = document.getElementById('dash-vitre-result'); if (!box) { box = document.createElement('div'); box.id = 'dash-vitre-result'; document.body.appendChild(box); }
+    const f0 = window.fetch, say = (j) => { window.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(j) }); }, wait = () => new Promise((r) => setTimeout(r, 60));
+    const row = { id: evil('id'), title: 'x', externalId: '1', displayName: 'x' };
+    const j = { count: evil('count'), limit: evil('limit'), open: evil('open'), rows: [row], env: {}, reachability: { status: evil('reach') }, auth: { status: evil('auth') } };
+    const vit = [];
+    for (const op of ['ping', 'employees', 'tasks']) { say(j); window._vitreCall(op); await wait(); vit.push(...born()); box.innerHTML = ''; }
+    const opened = [], get0 = window._vitreGet, open0 = window.open; window.open = (u) => { opened.push(u); return {}; };
+    for (const u of ['javascript:window.__od=2', ' JavaScript:window.__od=3', 'data:text/html,x', 'https://files.example.com/p.jpg', 'HTTPS://files.example.com/q.jpg', 'https://a.example.net/r?sig=1&x=2']) { window._vitreGet = () => Promise.resolve({ url: u }); window._vitreOpenPhoto('1'); await wait(); }
+    window._vitreGet = get0; window.open = open0; window.fetch = f0;
+    return { tru, drawn, vit, opened };
+  });
+  check('a trustee task icon stays text on the form and the list', more.drawn > 0 && more.tru.length === 0, more);
+  check('the Vitre answer stays text', more.vit.length === 0, more.vit);
+  check('only an https link from Vitre is opened', JSON.stringify(more.opened) === JSON.stringify(['https://files.example.com/p.jpg', 'HTTPS://files.example.com/q.jpg', 'https://a.example.net/r?sig=1&x=2']), more.opened);
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
