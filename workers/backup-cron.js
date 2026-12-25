@@ -71,13 +71,31 @@ function bfetch(budget, url, init) {
   return fetch(url, init);
 }
 
+// Supabase server key. The new secret key (sb_secret_...) goes in `apikey` only and is
+// rejected as a Bearer; the old JWT goes in both. SUPABASE_SECRET_KEY counts only when it
+// is a whole secret key, so a wrong paste falls back to the old one (same rule as
+// sbKey/sbHdr in functions/_shared.js; this worker is deployed alone and cannot import).
+const NEW_KEY_RE = /^sb_secret_[A-Za-z0-9_-]+$/;
+function serverKey(env) {
+  const s = typeof env.SUPABASE_SECRET_KEY === 'string' ? env.SUPABASE_SECRET_KEY.trim() : '';
+  const old = String(env.SUPABASE_SERVICE_KEY || '').trim();
+  // A value with a space or line break inside is not a key: fetch would refuse the header
+  // with an error that quotes the whole value into /run and the log.
+  return (NEW_KEY_RE.test(s) ? s : '') || (/\s/.test(old) ? '' : old);
+}
+function sbHeaders(env, extra) {
+  const key = serverKey(env);
+  const h = key.startsWith('sb_secret_') ? { apikey: key } : { apikey: key, Authorization: `Bearer ${key}` };
+  return { ...h, ...extra };
+}
+
 export default {
   // Cron entrypoint — Cloudflare calls this on the schedule.
   async scheduled(event, env, ctx) {
     // One summary line in Logs: the dashboard shows it after a test run, and
     // it is the only place a skipped table is visible without opening the file.
     ctx.waitUntil(runBackup(env).then((r) => console.log(JSON.stringify({
-      ok: r.ok, filename: r.filename, table_count: r.table_count, total_rows: r.total_rows,
+      ok: r.ok, error: r.error, filename: r.filename, table_count: r.table_count, total_rows: r.total_rows,
       subrequests: r.subrequests, errors: r.errors, upload_status: r.upload_status
     }))));
   },
@@ -101,7 +119,7 @@ export default {
         try {
           const lr = await fetch(`${env.SUPABASE_URL}/storage/v1/object/list/backups`, {
             method: 'POST',
-            headers: { apikey: env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`, 'Content-Type': 'application/json' },
+            headers: sbHeaders(env, { 'Content-Type': 'application/json' }),
             body: JSON.stringify({ prefix: '', limit: 1, sortBy: { column: 'name', order: 'desc' } })
           });
           const top = lr.ok ? (await lr.json())[0] : null;
@@ -139,8 +157,12 @@ export default {
 
 async function runBackup(env) {
   const start = Date.now();
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
-    return { ok: false, error: 'missing SUPABASE_URL or SUPABASE_SERVICE_KEY env vars' };
+  if (!env.SUPABASE_URL || !serverKey(env)) {
+    const error = 'missing SUPABASE_URL or a server key (SUPABASE_SECRET_KEY / SUPABASE_SERVICE_KEY)';
+    // Recorded like any failed run: otherwise /health keeps showing the last good one.
+    LAST_RUN = { at: new Date().toISOString(), ok: false, errors: 1 };
+    try { if (env.BACKUP_STATE) await env.BACKUP_STATE.put('last_run', JSON.stringify(LAST_RUN)); } catch (e) { /* as below */ }
+    return { ok: false, error };
   }
 
   const snapshot = {
@@ -188,12 +210,7 @@ async function runBackup(env) {
 
   const uploadResp = await bfetch(budget, `${env.SUPABASE_URL}/storage/v1/object/backups/${filename}`, {
     method: 'POST',
-    headers: {
-      apikey: env.SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
-      'Content-Type': 'application/json',
-      'x-upsert': 'true'
-    },
+    headers: sbHeaders(env, { 'Content-Type': 'application/json', 'x-upsert': 'true' }),
     body
   });
 
@@ -252,11 +269,7 @@ const STALE_MS = 36 * 3600 * 1000;
 async function pruneOldBackups(env, keep, budget) {
   const listResp = await bfetch(budget, `${env.SUPABASE_URL}/storage/v1/object/list/backups`, {
     method: 'POST',
-    headers: {
-      apikey: env.SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
-      'Content-Type': 'application/json'
-    },
+    headers: sbHeaders(env, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ prefix: '', limit: 200, sortBy: { column: 'name', order: 'desc' } })
   });
   if (!listResp.ok) {
@@ -272,11 +285,7 @@ async function pruneOldBackups(env, keep, budget) {
   // with body {prefixes: ["file1", "file2"]}
   const delResp = await bfetch(budget, `${env.SUPABASE_URL}/storage/v1/object/backups`, {
     method: 'DELETE',
-    headers: {
-      apikey: env.SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
-      'Content-Type': 'application/json'
-    },
+    headers: sbHeaders(env, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ prefixes: toDelete })
   });
   return {
@@ -296,11 +305,7 @@ async function pruneOldBackups(env, keep, budget) {
 async function fetchAllRows(env, table, budget) {
   const all = [];
   const pageSize = 1000;
-  const h = (from, to) => ({
-    apikey: env.SUPABASE_SERVICE_KEY,
-    Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
-    Range: `${from}-${to}`
-  });
+  const h = (from, to) => sbHeaders(env, { Range: `${from}-${to}` });
   let ordered = !NO_TS.has(table);
   let from = 0;
   while (true) {

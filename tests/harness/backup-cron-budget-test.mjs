@@ -105,6 +105,36 @@ console.log('\n3. /health without KV reads the bucket');
   const line = logs.map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).find(Boolean);
   check('the cron run logs one summary line (ok, tables, errors)', line && line.ok === true && line.table_count === 45 && Array.isArray(line.errors), line);
 }
+console.log('\n4. the server key: new secret key in apikey only, old key in both');
+for (const [label, extra, key, bearer] of [
+  ['old key only', {}, 'k', 'Bearer k'],
+  ['new key next to the old one', { SUPABASE_SECRET_KEY: ' sb_secret_abc-1_2 ' }, 'sb_secret_abc-1_2', undefined],
+  ['a publishable key pasted by mistake falls back', { SUPABASE_SECRET_KEY: 'sb_publishable_x' }, 'k', 'Bearer k'],
+  ['new key alone', { SUPABASE_SERVICE_KEY: undefined, SUPABASE_SECRET_KEY: 'sb_secret_z' }, 'sb_secret_z', undefined]
+]) {
+  world();
+  const inner = globalThis.fetch, seen = [];
+  globalThis.fetch = (u, init) => { seen.push((init && init.headers) || {}); return inner(u, init); };
+  const r = await run({ ...ENV, ...extra });
+  // reads, upload, list and delete: every request the worker sends
+  const bad = seen.filter((h) => h.apikey !== key || h.Authorization !== bearer);
+  check(label + ': all ' + seen.length + ' requests', r.ok && seen.length >= 48 && bad.length === 0, bad.slice(0, 2));
+}
+
+console.log('\n5. a broken or missing key');
+{
+  const w = world();
+  const kv = { v: JSON.stringify({ at: new Date().toISOString(), ok: true, errors: 0 }), async get() { return this.v; }, async put(k, v) { this.v = v; } };
+  const env = { ...ENV, SUPABASE_SERVICE_KEY: 'eyJab\ncd', BACKUP_STATE: kv };
+  const r = await run(env);
+  check('a key with a line break inside: nothing sent, value not quoted back', !r.ok && w.calls.length === 0 && !JSON.stringify(r).includes('eyJab'), r);
+  const h = await W.fetch(new Request('https://w/health'), env);
+  check('/health is not green after a run with no key', h.status === 503, h.status);
+  const logs = [], log = console.log, waits = [];
+  console.log = (x) => logs.push(x);
+  try { await W.scheduled({}, env, { waitUntil: (p) => waits.push(p) }); await Promise.all(waits); } finally { console.log = log; }
+  check('the cron log says why', /missing SUPABASE_URL or a server key/.test(logs.join(' ')), logs);
+}
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
