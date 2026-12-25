@@ -206,7 +206,7 @@ export function promiseToCheck(raw, ids, nowIso) {
 // Routine and no new prompt header. The assistant builds the list (routine-wa-assistant.md 2ב, "evening list").
 // 27/10/2026: the list said two inspection reports "arrived today" from the mail of that day; they were not in it.
 // The database said "waiting for the report". So the item state comes from the database.
-export const EVENING_HOUR = 15, EVENING_CHECK = 'evening list: what is planned for the next working day (contractor work and permits in the mail, inspections, visits in the calendar, expiries this week) and what each one still lacks; the state of each expiry item from the database (d, e, notes), never from a mail that arrived; then a section waiting-for-Michael: the open del_ask request if there is one (at most one; state del_ask, with its table and id), every dev_inbox item closed in the last 24 hours, and every promise that waits for his answer, each with the one tap or answer he needs; an item already told to him whose state did not change is not written again on Monday to Thursday (read your own lists with wa_review first; promises.md, the no-repeat rule, 11/11/2026): it comes back on Sunday once, when something changed, or when 3 days or fewer are left; an item that already expired and a safety event are always written, every day, except an expired item Michael himself answered "in handling" on in WhatsApp (12/11/2026: that one is written once a week, in the Thursday weekly summary; your own "in handling" in an earlier list or text in a mail does not count); no contractor work in the mail = no line; one wa_me, then promise_done quiet';
+export const EVENING_HOUR = 15, EVENING_CHECK = 'evening list: what is planned for the next working day (contractor work and permits in the mail, inspections, visits in the calendar, expiries this week) and what each one still lacks; the state of each expiry item from the database (d, e, notes), never from a mail that arrived; then a section waiting-for-Michael: the open del_ask request if there is one (at most one; state del_ask, with its table and id), every dev_inbox item closed in the last 24 hours, and every promise that waits for his answer, each with the one tap or answer he needs; an item already told to him whose state did not change is not written again on Monday to Thursday (read your own lists with wa_review first; promises.md, the no-repeat rule, 11/11/2026): it comes back on Sunday once, when something changed, or when 3 days or fewer are left; an item that already expired and a safety event are always written, every day, except an expired item Michael himself answered "in handling" on in WhatsApp (12/11/2026: that one is written once a week, in the Thursday weekly summary; your own "in handling" in an earlier list or text in a mail does not count); no contractor work in the mail = no line; a missing approval (25/12/2026, calsign.md "cal_warn"): read the calendar of the next working day (outlook_calendar_search, that day only) and send routine-db {"op":"cal_warn","agent":"routine-wa-assistant","day":"YYYY-MM-DD","events":[...as the connector returned them]}; write each of its `lines` as it is, once; `lines` empty or the call failed = no line about it, and never a briefing of an event that lacks nothing (DECISIONS 27/10/2026); one wa_me, then promise_done quiet';
 // The weekly summary (12/11/2026, Michael: "approve", ideas-lab 34): on Thursday the check is the week's summary and not
 // the list for tomorrow, so it replaces a message and adds none (he asked for fewer repeats, 11/11/2026). What was closed
 // this week, what has waited for him more than 14 days (numbered, "<n> not relevant" drops it), and three priorities for
@@ -662,21 +662,31 @@ export async function chatOnly(env, nowMs) {
   } catch (e) { return false; }
 }
 const o_choices = (opts) => cleanChoices(opts && opts.choices).map((c, i) => (i + 1) + '. ' + c);
-export async function noteOut(env, text, r, kind, extra) {
+// Pure: a short mark of the whole text (its length and a 32-bit FNV-1a), kept on the wa_out row as payload.h. The row keeps
+// only the first 1500 characters, so two long messages that differ after them looked the same to sentLately (25/12/2026).
+export function textMark(t) {
+  const s = String(t || ''); let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return s.length + ':' + h.toString(36);
+}
+export async function noteOut(env, text, r, kind, extra) { return (await noteOutRow(env, text, r, kind, extra)).push; }
+// { push, logged }: logged = the wa_out row was written (in the chat-only mode that row IS the message).
+async function noteOutRow(env, text, r, kind, extra) {
   const t = String(text || '').trim();
-  if (!t) return 0;
-  let push = 0;
+  if (!t) return { push: 0, logged: false };
+  let push = 0, logged = false;
   const k = env.SUPABASE_SERVICE_ROLE_KEY;
   if (k) {
     const sbUrl = env.SUPABASE_URL || SB_LIVE;
     try {
-      await fetch(sbUrl + '/rest/v1/notifications_log', { method: 'POST', signal: tmo(SB_TIMEOUT_MS),
+      const lr = await fetch(sbUrl + '/rest/v1/notifications_log', { method: 'POST', signal: tmo(SB_TIMEOUT_MS),
         headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
         body: JSON.stringify([{ id: 'wo' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(),
           event_type: WA_OUT, channel: r && r.via === 'chat' ? 'chat' : r && r.ok ? 'whatsapp' : 'whatsapp_error',
           payload: Object.assign({ title: t.replace(/\s+/g, ' ').slice(0, 120), text: t.slice(0, 1500), kind: kind || 'text', via: (r && r.via) || null, detail: (r && r.error) || null,
             // 07/11/2026 (idea 13): the Meta message id and the send kind, so a later failed status finds this text and how urgent it was
-            wamid: (r && r.wamid) || null }, extra || {}) }]) });
+            wamid: (r && r.wamid) || null, h: textMark(t) }, extra || {}) }]) });
+      logged = !!(lr && lr.ok);
     } catch (e) { /* the message itself went (or not) as before */ }
     // 26/10/2026 (Michael: "cancel the notifications through the site, only through WhatsApp"): a pop-up only in
     // the chat-only mode, where it is the one way a message reaches him. On WhatsApp, sent or failed, none.
@@ -684,7 +694,7 @@ export async function noteOut(env, text, r, kind, extra) {
       try { push = (await pushOwner(env, sbUrl, t)).sent || 0; } catch (e) { push = 0; }
     }
   }
-  return push;
+  return { push, logged };
 }
 // 26/10/2026 (Michael: "upgrade the duplicate answers"): the same text twice within minutes (a dev_done called twice,
 // 5 seconds apart, on 25/10) went out twice. The same text already logged as wa_out in the last DUP_MS is not sent
@@ -695,11 +705,14 @@ export async function sentLately(env, t, nowMs) {
   const sbUrl = env.SUPABASE_URL || SB_LIVE, k = env.SUPABASE_SERVICE_ROLE_KEY;
   try {
     const since = new Date((nowMs || Date.now()) - DUP_MS).toISOString();
-    const r = await fetch(sbUrl + '/rest/v1/notifications_log?select=payload->>text&event_type=eq.' + WA_OUT + '&channel=neq.whatsapp_error&ts=gte.' + encodeURIComponent(since) + '&order=ts.desc&limit=30',
+    const r = await fetch(sbUrl + '/rest/v1/notifications_log?select=payload->>text,payload->>h&event_type=eq.' + WA_OUT + '&channel=neq.whatsapp_error&ts=gte.' + encodeURIComponent(since) + '&order=ts.desc&limit=30',
       { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_TIMEOUT_MS) });
     if (!r || !r.ok) return false;
     const rows = await r.json();
-    return Array.isArray(rows) && rows.some((x) => x && x.text === t.slice(0, 1500));
+    // the same first 1500 characters, and (a row that has the mark) the same whole text: a long message that differs only
+    // after them is another message and goes out (25/12/2026, run: it was dropped as a duplicate)
+    const h = textMark(t);
+    return Array.isArray(rows) && rows.some((x) => x && x.text === t.slice(0, 1500) && (!x.h || x.h === h));
   } catch (e) { return false; }
 }
 // 06/11/2026 (Michael: "I don't work on Friday and Saturday. Requests to the assistant yes, updates are less relevant";
@@ -791,25 +804,30 @@ export async function sendToOwner(env, to, text, opts) {
   if (held) return held;
   // a question with buttons is never dropped as a duplicate: its pending action is keyed to this very send (27/10/2026 retro)
   if (!o_choices(opts).length && !(opts && opts.repeat) && await sentLately(env, ilTimes(String(text).trim()))) return { ok: true, via: 'dup', duplicate: true, push: 0 };
-  const r = (await chatOnly(env)) ? { ok: true, via: 'chat' } : await sendToOwnerRaw(env, to, text, opts);
+  let r = (await chatOnly(env)) ? { ok: true, via: 'chat' } : await sendToOwnerRaw(env, to, text, opts);
   if (r.error === 'empty text') return r;
   // the buttons too, so the chat shows the same choices (a tap there sends "1. ..." like a tap on WhatsApp)
   const cs = o_choices(opts);
   // opts.logRef (24/11/2026, a tap on the signature list went to the assistant): the ref of a question with buttons, kept on
   // its log row, so a tap on that very message (its wamid, wa-hook aboutAlert) finds what it answers
-  const push = await noteOut(env, ilTimes(String(text || '').trim()), r, 'text', Object.assign({ okind: (opts && opts.kind) || null }, cs.length ? { choices: cs } : null,
-    opts && opts.logRef ? { ref: String(opts.logRef).slice(0, 40) } : null));
-  return Object.assign(r, { push });
+  const extra = Object.assign({ okind: (opts && opts.kind) || null }, cs.length ? { choices: cs } : null, opts && opts.logRef ? { ref: String(opts.logRef).slice(0, 40) } : null);
+  let n = await noteOutRow(env, ilTimes(String(text || '').trim()), r, 'text', extra);
+  // 25/12/2026 (run): in the chat-only mode the log row is the message itself. The row could not be written = it reached
+  // nowhere, and the caller was told "sent". Then it goes to WhatsApp after all, and the answer is that send's.
+  if (r.via === 'chat' && !n.logged) { r = await sendToOwnerRaw(env, to, text, opts); n = await noteOutRow(env, ilTimes(String(text || '').trim()), r, 'text', extra); }
+  return Object.assign(r, { push: n.push });
 }
 // src.path (25/10/2026, Michael: "the app must be the same as WhatsApp, files and all"): where the file is on the
 // drive, so /chat can open it (api/chat.js, files inside the safety folder only). The bytes are not kept twice.
 export async function sendDocToOwner(env, to, bytes, filename, caption, windowOpen, src) {
   const held = await weekendHold(env, src && src.kind, '\ud83d\udcce ' + String(filename || '') + (src && src.path ? ' (' + String(src.path).replace(/^.*?\/([^/]+\/[^/]+)$/, '$1') + ')' : '') + (caption ? ': ' + caption : ''), src && src.ref);
   if (held) return held;
-  const r = (await chatOnly(env)) ? { ok: true, via: 'chat' } : await sendDocRaw(env, to, bytes, filename, caption, windowOpen);
-  const push = await noteOut(env, '\ud83d\udcce ' + String(filename || '') + (caption ? '\n' + caption : ''), r, 'document',
-    { name: String(filename || '').slice(0, 200), file: src && src.path ? String(src.path).slice(0, 400) : null, okind: (src && src.kind) || null });
-  return Object.assign(r, { push });
+  let r = (await chatOnly(env)) ? { ok: true, via: 'chat' } : await sendDocRaw(env, to, bytes, filename, caption, windowOpen);
+  const dt = '\ud83d\udcce ' + String(filename || '') + (caption ? '\n' + caption : ''), dx = { name: String(filename || '').slice(0, 200), file: src && src.path ? String(src.path).slice(0, 400) : null, okind: (src && src.kind) || null };
+  let n = await noteOutRow(env, dt, r, 'document', dx);
+  // as in sendToOwner (25/12/2026): chat-only and the row could not be written = to WhatsApp after all
+  if (r.via === 'chat' && !n.logged) { r = await sendDocRaw(env, to, bytes, filename, caption, windowOpen); n = await noteOutRow(env, dt, r, 'document', dx); }
+  return Object.assign(r, { push: n.push });
 }
 
 // Meta signs every webhook body with the app secret: X-Hub-Signature-256: sha256=<hex>.

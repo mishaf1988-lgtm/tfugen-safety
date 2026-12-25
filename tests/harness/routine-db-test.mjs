@@ -59,7 +59,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url === 'https://api.anthropic.com/v1/messages') { const b = JSON.parse(opt.body); claudeReads.push({ key: opt.headers['x-api-key'], b }); if (b.messages[0].content[1].text === 'make it fail') return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low' } }), { status: 400 }); return new Response(JSON.stringify({ content: [{ type: 'text', text: 'not written: only work at height. TEXT: ...' }] }), { status: 200 }); }
   if (url.startsWith('https://api.anthropic.com/')) { fires.push({ url, auth: opt.headers.Authorization, body: JSON.parse(opt.body) }); return new Response(JSON.stringify({ claude_code_session_id: fireSession }), { status: 200 }); }
   // expiry_set: a small docs / equip_inspections table (rows[table] = [...])
-  const m = /\/rest\/v1\/(docs|equip_inspections|tour_hazards|trustee_reports|inc|tasks|ctr|near_miss|ppe|tr|auds|leg|hzm)(?:\?(.*))?$/.exec(url);
+  const m = /\/rest\/v1\/(docs|equip_inspections|tour_hazards|trustee_reports|inc|tasks|ctr|near_miss|ppe|tr|auds|leg|hzm|drl|wst|env)(?:\?(.*))?$/.exec(url);
   if (m && rows[m[1]]) {
     if (opt.method === 'POST' && slowPost) await new Promise((r) => setTimeout(r, slowPost)); // a slow insert: two calls overlap for real
     if ((opt.method || 'GET') === 'POST') { const r = JSON.parse(opt.body); const rs = m[1] === 'tasks' && Array.isArray(r) ? r : [r]; rs.forEach((x) => rows[m[1]].push(x)); return new Response(JSON.stringify(rs), { status: 201 }); }
@@ -2540,8 +2540,9 @@ const callIn = async (body) => {
       const blockOf = (op) => { const i = src.indexOf("if (body.op === '" + op + "') {"); const j = src.indexOf("\n    if (body.op === '", i + 10); return src.slice(i, j > 0 ? j : i + 6000); };
       // the order too (security review 11/12/2026): the message is looked up before any other call, used right before the first write, and the block
       // sends nothing to a person and files nothing in OneDrive
+      // 25/12/2026: standing_add (functions/_standing.js) writes one server_state key with compare and set (stateCas), so that write counts as the write too
       const gated = (op) => {
-        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), write = b.search(/method: '(POST|PATCH|PUT|DELETE)'|tourPatch\(/), firstCall = b.search(/\bfetch\(|accessToken\(/);
+        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), write = b.search(/method: '(POST|PATCH|PUT|DELETE)'|tourPatch\(|stateCas\(url, h, STANDING_KEY, /), firstCall = b.search(/\bfetch\(|accessToken\(/);
         return ok >= 0 && use > ok && write > use && ok <= firstCall && !/sendMail|sendToOwner|sendDocToOwner|metaPost|putFile|\/me\/events|\/messages\/|method: 'DELETE'/.test(b);
       };
       check('every op whose allowed fields include "approved" is server-only (CAL_SERVER_ONLY), or a database-only write whose approval the server finds in owner_in and uses once; a new one needs an _ask op and wa-hook (lesson 169)', takes.length >= 2 && takes.every((op) => CAL_SERVER_ONLY.indexOf(op) >= 0 || gated(op)), { takes, CAL_SERVER_ONLY, ungated: takes.filter((op) => CAL_SERVER_ONLY.indexOf(op) < 0 && !gated(op)) });
@@ -3700,6 +3701,196 @@ const callIn = async (body) => {
       const seg = src.slice(a0, a1);
       check('the five handlers: no DELETE, no DROP, no ncr, no schema call, and the owner check comes before every read or write', a0 > 0 && a1 > a0 && !/DELETE|DROP|TRUNCATE|\/rest\/v1\/ncr|\/rpc\/|ALTER/i.test(seg) && seg.indexOf('smallOwnerOk') < seg.indexOf("fetch(url + '/rest/v1/' + SA.table") && seg.indexOf('smallOwnerOk', seg.indexOf("body.op === 'task_edit'")) < seg.indexOf("/rest/v1/tasks?select=id,title"), seg.length);
     } finally { rows = {}; empMock = null; ownerIn = null; }
+  }
+
+  console.log('\n4f3d3. drl_add, wst_add, env_add: a drill, a waste row, a monitoring result from WhatsApp (25/12/2026, Michael: "בצע: תרגילי חירום, בצע: יומן פסולת, בצע: ניטור סביבתי")');
+  {
+    const M = await import('./_build/routine-db.mjs');
+    const { REG_ADD_MAX, REG_ADD_KEY } = M;
+    const TODAY = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+    const inDays = (n) => new Date(Date.parse(TODAY + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+    let seq = 9000; // every approval is a new message with a later ts: one בצע = one write
+    const OK = (extra) => [{ ts: new Date(Date.now() + (++seq) * 1000).toISOString(), text: 'בצע', title: null, voice: null, forwarded: null, media_id: null, ...(extra || {}) }];
+    const go = (b, extra) => { ownerIn = OK(extra); return call(b); };
+    const AG = { agent: 'routine-wa-assistant', approved: 'בצע' };
+    const ch = (c) => 'אב' + String.fromCharCode(c) + 'גד הה';
+    // a fetch that fails where `hook` says so; everything else goes to the mock above
+    const withFetch = async (hook, f) => { const real = globalThis.fetch; globalThis.fetch = async (u, o) => { const r = await hook(String(u), o || {}); return r || real(u, o); }; try { return await f(); } finally { globalThis.fetch = real; } };
+    const REG = {
+      drl_add: { table: 'drl', list: 'DRL_TYPES',
+        body: { op: 'drl_add', ...AG, why: 'Michael ran a fire drill', ty: 'פינוי שריפה', d: inDays(-2), p: '42', dur: '25', sc: '85', n: 'הפינוי הושלם בזמן, נקודת הכינוס תקינה' },
+        other: { ty: 'התרעות חירום' },
+        expect: (r) => r.ty === 'פינוי שריפה' && r.d === inDays(-2) && r.p === 42 && r.dur === 25 && r.sc === 85 && /^הפינוי הושלם בזמן, נקודת הכינוס תקינה \| \d\d\/\d\d\/\d{4} Claude \(routine-wa-assistant\): שורה חדשה\. Michael ran a fire drill$/.test(r.n) && Object.keys(r).sort().join() === 'd,dur,id,n,p,sc,ty',
+        min: { op: 'drl_add', ...AG, why: 'Michael ran a drill', ty: 'תרגיל פינוי כולל', d: TODAY },
+        minExpect: (r) => Object.keys(r).sort().join() === 'd,id,n,ty' && /שורה חדשה/.test(r.n),
+        bad: [{ p: '-1' }, { p: '2001' }, { p: '4.5' }, { p: 'x' }, { p: 42 }, { dur: '0' }, { dur: '1441' }, { sc: '101' }, { sc: 'x' }, { n: ch(0x202e) }, { n: ch(7) }, { n: 'x'.repeat(601) }, { s: 'x' }, { e: inDays(300) }, { file_url: 'x' }] },
+      wst_add: { table: 'wst', list: 'WST_TYPES',
+        body: { op: 'wst_add', ...AG, why: 'Michael sent a disposal certificate', d: inDays(-1), ty: 'פסולת מסוכנת', q: '1250.5', c: '13 02 05', h: 'מוביל לדוגמה', site: 'אתר קליטה לדוגמה', cert: 'T-48213', t: 'מיחזור שמן משומש' },
+        other: { cert: 'T-48214' },
+        expect: (r) => r.d === inDays(-1) && r.ty === 'פסולת מסוכנת' && r.q === 1250.5 && r.c === '13 02 05' && r.h === 'מוביל לדוגמה' && r.site === 'אתר קליטה לדוגמה' && r.cert === 'T-48213' && r.t === 'מיחזור שמן משומש' && Object.keys(r).sort().join() === 'c,cert,d,h,id,q,site,t,ty',
+        min: { op: 'wst_add', ...AG, why: 'Michael sent a pickup', d: TODAY, ty: 'שמן' },
+        minExpect: (r) => Object.keys(r).sort().join() === 'd,id,ty',
+        bad: [{ q: '0' }, { q: '-5' }, { q: '1.234' }, { q: '12345678' }, { q: 'x' }, { q: 5 }, { c: 'x'.repeat(41) }, { h: ch(0x200f) }, { site: ch(0x2066) }, { cert: ch(0) }, { cert: 'x'.repeat(41) }, { t: 'x'.repeat(301) }, { file_url: 'https://evil.example/x.pdf' }, { s: 'x' }, { n: 'x' }] },
+      env_add: { table: 'env', list: 'ENV_TYPES',
+        body: { op: 'env_add', ...AG, why: 'Michael sent the lab report', d: inDays(-3), ty: 'דיגום שפכים חודשי', me: 'COD', r: '640', u: 'mg/l', lim: '2000', s: 'תקין' },
+        other: { me: 'TSS' },
+        expect: (r) => r.d === inDays(-3) && r.ty === 'דיגום שפכים חודשי' && r.me === 'COD' && r.r === '640' && r.u === 'mg/l' && r.lim === '2000' && r.s === 'תקין' && Object.keys(r).sort().join() === 'd,id,lim,me,r,s,ty,u',
+        min: { op: 'env_add', ...AG, why: 'Michael sent the stack report', d: TODAY, ty: 'בדיקת פליטות בארובות', s: 'דורש בדיקה' },
+        minExpect: (r) => Object.keys(r).sort().join() === 'd,id,s,ty',
+        bad: [{ s: undefined }, { s: 'מצוין' }, { me: ch(0x202a) }, { me: 'x'.repeat(101) }, { r: ch(0x1b) }, { r: 'x'.repeat(41) }, { u: 'x'.repeat(21) }, { lim: 'x'.repeat(41) }, { lim: 12 }, { n: 'x' }, { notes: 'x' }, { file_url: 'x' }] },
+    };
+    const ONLY = process.env.REG_ONLY ? process.env.REG_ONLY.split(',') : Object.keys(REG);
+    const count = () => (rows.drl || []).length + (rows.wst || []).length + (rows.env || []).length;
+    const fresh = () => { rows = { drl: [], wst: [], env: [] }; ownerIn = OK(); delete state.small_ok_used; delete state[REG_ADD_KEY]; };
+    try {
+      for (const op of Object.keys(REG).filter((o) => ONLY.indexOf(o) >= 0)) {
+        const S = REG[op], T = S.table;
+        // the row
+        fresh();
+        let x = await go(S.body);
+        let r = rows[T][0] || {};
+        check(op + ': one new row with the fields as given and nothing else, a 12 hex id, the answer names the table', x.json.ok && rows[T].length === 1 && count() === 1 && /^[0-9a-f]{12}$/.test(r.id) && x.json.table === T && x.json.id === r.id && S.expect(r), { x: x.json, r });
+        check(op + ': the day count went up by one', state[REG_ADD_KEY] === TODAY + ':1', state[REG_ADD_KEY]);
+        x = await go(S.body);
+        check(op + ': the same row again = refused, nothing written', !x.json.ok && /already there/.test(x.json.error) && rows[T].length === 1, x.json);
+        ownerIn = OK();
+        const dup = await call(S.body), ok2 = await call({ ...S.body, ...S.other });
+        check(op + ': a refused duplicate does not burn the "בצע": the same message still serves the next row', !dup.json.ok && ok2.json.ok && rows[T].length === 2, { dup: dup.json, ok2: ok2.json });
+        fresh();
+        x = await go(S.min);
+        check(op + ': only the required fields = a row with only them (an empty field is left out, never "")', x.json.ok && rows[T].length === 1 && S.minExpect(rows[T][0]) && !Object.values(rows[T][0]).some((v) => v === ''), { x: x.json, r: rows[T][0] });
+        check(op + ': every type of the app\'s form is accepted, by its exact text', Array.isArray(M[S.list]) && M[S.list].length >= 5 && M[S.list].indexOf(S.body.ty) >= 0);
+
+        // a missing or wrong field, an extra one: 400 and no row
+        fresh();
+        const common = [{ d: undefined }, { d: '' }, { d: null }, { d: '2026-02-30' }, { d: '25/12/2026' }, { d: inDays(1) }, { d: '1999-12-31' }, { ty: undefined }, { ty: 'סוג שאינו בטופס' }, { ty: S.body.ty + String.fromCharCode(0x200f) },
+          { id: 'mine' }, { created_at: '2020-01-01' }, { table: 'ncr' }, { why: undefined }, { why: 'אב' + String.fromCharCode(0x202e) + 'גד הה וו' }, { agent: 'x y' }];
+        const all = common.concat(S.bad).map((p) => { const b = { ...S.body, ...p }; Object.keys(b).forEach((k) => b[k] === undefined && delete b[k]); return b; });
+        const fails = [];
+        for (const b of all) { ownerIn = OK(); const y = await call(b); if (y.status !== 400 || y.json.ok) fails.push({ b, y: y.json }); }
+        check(op + ': a missing or wrong field, a day that does not exist or is ahead, direction or control characters, an extra field (' + all.length + ' cases) = 400, nothing written', !fails.length && count() === 0, fails);
+
+        // Michael's "בצע": that message, his, typed, not forwarded, not negated, once
+        fresh();
+        const st400 = async (rowsIn, approved) => { ownerIn = rowsIn; const b = { ...S.body, approved }; if (approved === undefined) delete b.approved; const y = await call(b); return y.status === 400 && !y.json.ok; };
+        const G = {
+          noWords: await st400(OK(), undefined), otherWords: await st400(OK(), 'כן, תעשה'), notAWord: await st400(OK({ text: 'בצעתי' }), 'בצעתי'),
+          noMessage: await st400([], 'בצע'), otherMessage: await st400(OK({ text: 'אולי מחר' }), 'בצע'), voice: await st400(OK({ voice: 'true' }), 'בצע'),
+          forwarded: await st400(OK({ forwarded: 'true' }), 'בצע'), file: await st400(OK({ media_id: '123' }), 'בצע'), negated: await st400(OK({ text: 'לא, בצע' }), 'לא, בצע'),
+          longer: await st400(OK({ text: 'בצע בדיקה של החשמל' }), 'בצע'), notExact: await st400(OK(), 'בצע, תודה'),
+          old: await st400([{ ...OK()[0], ts: 'not a time' }], 'בצע'),
+        };
+        check(op + ': without his words, other words, no message of his, another message, voice, forwarded, a file, negated, not exactly `approved` = 400, nothing written', Object.values(G).every(Boolean) && count() === 0, G);
+        fresh();
+        ownerIn = OK();
+        const first = await call(S.body), second = await call({ ...S.body, ...S.other });
+        check(op + ': one "בצע" = one row: a second row on the same message is refused', first.json.ok && second.status === 400 && /no unused/.test(second.json.error) && rows[T].length === 1, { first: first.json, second: second.json });
+        fresh();
+        ownerIn = OK();
+        const par = await Promise.all([call(S.body), call({ ...S.body, ...S.other })]);
+        check(op + ': two calls at the same moment on one "בצע": exactly one row', par.filter((y) => y.json.ok).length === 1 && rows[T].length === 1, par.map((y) => y.json));
+
+        // fails closed: when the approval cannot be read or used, or the write fails, there is no row and no ok
+        const closed = {};
+        const tryFail = async (name, hook) => { fresh(); const y = await withFetch(hook, () => call(S.body)); closed[name] = !y.json.ok && count() === 0; return y; };
+        const res = (status, body) => new Response(body === undefined ? '{}' : body, { status });
+        let y = await tryFail('ownerIn500', (u) => (/notifications_log/.test(u) ? res(500) : null));
+        closed.ownerIn500is400 = y.status === 400;
+        await tryFail('ownerInThrows', (u) => { if (/notifications_log/.test(u)) throw new Error('down'); return null; });
+        await tryFail('ownerInNotAList', (u) => (/notifications_log/.test(u) ? res(200, '{"message":"x"}') : null));
+        await tryFail('stateRead500', (u, o) => (/server_state/.test(u) && (o.method || 'GET') === 'GET' ? res(500) : null));
+        await tryFail('stateWrite500', (u, o) => (/server_state/.test(u) && (o.method || 'GET') !== 'GET' ? res(500) : null));
+        await tryFail('stateThrows', (u) => { if (/server_state/.test(u)) throw new Error('down'); return null; });
+        await tryFail('usedKeyUnreadable', (u, o) => (/server_state/.test(u) && /small_ok_used/.test(u) && (o.method || 'GET') === 'GET' ? res(200, JSON.stringify([{ key: 'small_ok_used', value: '{broken', updated_at: 'v0' }])) : null));
+        await tryFail('dupRead500', (u, o) => (new RegExp('/rest/v1/' + T + '\\?select=id').test(u) && (o.method || 'GET') === 'GET' ? res(500) : null));
+        await tryFail('dupReadNotAList', (u, o) => (new RegExp('/rest/v1/' + T + '\\?select=id').test(u) && (o.method || 'GET') === 'GET' ? res(200, '{}') : null));
+        y = await tryFail('write500', (u, o) => (u.endsWith('/rest/v1/' + T) && o.method === 'POST' ? res(500, 'boom') : null));
+        closed.write500says = /write 500/.test(y.json.error || '');
+        // a call that throws (a timeout) is caught at the end of onRequest: ok:false with the error, never a row
+        const thrown = async (name, hook) => { fresh(); let y2 = null; try { y2 = await withFetch(hook, () => call(S.body)); } catch (e) { y2 = { status: 500, json: { ok: false } }; } closed[name] = !y2.json.ok && count() === 0; };
+        await thrown('dupReadThrows', (u, o) => { if (new RegExp('/rest/v1/' + T + '\\?select=id').test(u)) throw new Error('timeout'); return null; });
+        await thrown('writeThrows', (u, o) => { if (u.endsWith('/rest/v1/' + T) && o.method === 'POST') throw new Error('timeout'); return null; });
+        await tryFail('writeNoRow', (u, o) => (u.endsWith('/rest/v1/' + T) && o.method === 'POST' ? res(201, '[]') : null));
+        check(op + ': fails closed: owner_in not readable, server_state not readable or not writable, the duplicate read failing, the insert failing = no ok and no row', Object.values(closed).every(Boolean), closed);
+
+        // the day limit, counted for the three ops together
+        fresh();
+        state[REG_ADD_KEY] = TODAY + ':' + REG_ADD_MAX;
+        ownerIn = OK();
+        const cap = await call(S.body);
+        state[REG_ADD_KEY] = TODAY + ':' + (REG_ADD_MAX - 1);
+        const last = await call(S.body);
+        state[REG_ADD_KEY] = inDays(-1) + ':' + REG_ADD_MAX;
+        const next = await go({ ...S.body, ...S.other });
+        check(op + ': at most ' + REG_ADD_MAX + ' rows a day: the one over is refused and does not burn the "בצע", the last one under passes, a new day starts from one', REG_ADD_MAX >= 5 && REG_ADD_MAX <= 50 && !cap.json.ok && /a day/.test(cap.json.error) && last.json.ok && next.json.ok && rows[T].length === 2 && state[REG_ADD_KEY] === TODAY + ':1', { cap: cap.json, last: last.json, next: next.json, n: state[REG_ADD_KEY] });
+
+        // security review 25/12/2026
+        { // only the day count cannot be saved (its read works, the approval is read and used): no row, no ok
+          const isCount = (u, o) => /server_state/.test(u) && (o.method || 'GET') !== 'GET' && (u.indexOf(REG_ADD_KEY) >= 0 || String(o.body || '').indexOf(REG_ADD_KEY) >= 0);
+          const one = async (hook, pre) => { fresh(); if (pre) state[REG_ADD_KEY] = pre; let y3; try { y3 = await withFetch(hook, () => call(S.body)); } catch (e) { y3 = { json: { ok: false, error: 'thrown' } }; } return { ok: !y3.json.ok && count() === 0, used: !!state.small_ok_used, err: y3.json.error }; };
+          const c1 = await one((u, o) => (isCount(u, o) ? res(500) : null));
+          const c2 = await one((u, o) => (isCount(u, o) ? res(500) : null), TODAY + ':3');
+          const c3 = await one((u, o) => { if (isCount(u, o)) throw new Error('down'); return null; }, TODAY + ':3');
+          const c4 = await one((u, o) => (isCount(u, o) ? res(200, '[]') : null), TODAY + ':3'); // every save loses the race
+          check(op + ': only the day count cannot be saved (500 on a first save, 500, a throw, a lost race on a later one): no row and no ok, and the answer says the approval was used', [c1, c2, c3, c4].every((c) => c.ok && c.used) && /day count was not saved/.test(c1.err || '') && /day count was not saved/.test(c4.err || ''), [c1, c2, c3, c4]);
+        }
+        { // the count goes up only for a row that used the "בצע": 8 calls at once on one message = one row and a count of one
+          fresh();
+          ownerIn = OK();
+          const many = await Promise.all(Array.from({ length: 8 }, (_, i) => call(i % 2 ? { ...S.body, ...S.other } : S.body)));
+          check(op + ': 8 calls at once on one "בצע": one row, and the day count is one (not 8)', many.filter((y3) => y3.json.ok).length === 1 && rows[T].length === 1 && state[REG_ADD_KEY] === TODAY + ':1', { ok: many.filter((y3) => y3.json.ok).length, n: state[REG_ADD_KEY] });
+          fresh();
+          state[REG_ADD_KEY] = TODAY + ':' + (REG_ADD_MAX - 1);
+          const a1 = OK()[0], a2 = OK()[0];
+          ownerIn = [a2, a1]; // two unused approvals, two calls at once, one place left
+          const two = await Promise.all([call(S.body), call({ ...S.body, ...S.other })]);
+          check(op + ': one place left in the day and two approvals at once: one row, the count stops at the limit', two.filter((y3) => y3.json.ok).length === 1 && rows[T].length === 1 && state[REG_ADD_KEY] === TODAY + ':' + REG_ADD_MAX, { two: two.map((y3) => y3.json), n: state[REG_ADD_KEY] });
+          fresh();
+          const refused = await go({ ...S.body, why: undefined });
+          const dupFirst = await go(S.body), dupAgain = await go(S.body);
+          check(op + ': a refused call (a missing field, a duplicate) is not counted', refused.status === 400 && dupFirst.json.ok && !dupAgain.json.ok && state[REG_ADD_KEY] === TODAY + ':1', state[REG_ADD_KEY]);
+        }
+        { // hidden characters added on 25/12/2026: refused in a text field of the row and in why; ordinary text with the same neighbours passes
+          const HID = [0x80, 0x85, 0x9f, 0x34f, 0x600, 0x605, 0x206a, 0x206f, 0x3164, 0xfe00, 0xfe0f];
+          const fld = { drl_add: 'n', wst_add: 't', env_add: 'me' }[op];
+          const badH = [];
+          for (const c of HID) for (const k of [fld, 'why']) { fresh(); const y3 = await call({ ...S.body, [k]: ch(c) + ' וו זז' }); if (y3.status !== 400 || y3.json.ok || count() !== 0) badH.push(c.toString(16) + ':' + k); }
+          const okH = [];
+          for (const c of [0xa0, 0xb0, 0xb5, 0x5b0, 0x2013, 0x20aa, 0x2103]) { fresh(); const y3 = await call({ ...S.body, [fld]: ch(c) + ' וו זז' }); if (!y3.json.ok) okH.push(c.toString(16)); }
+          check(op + ': pairs: C1 controls, the grapheme joiner, Arabic number signs, deprecated format characters, the Hangul filler and variation selectors are refused (400, no row); a degree sign, micro, a point of nikud, a dash, the shekel sign pass', !badH.length && !okH.length, { badH, okH });
+        }
+        if (op === 'wst_add') { // one certificate with two kinds of waste = two rows; the same certificate and type again = refused
+          fresh();
+          const w1 = await go(S.body), w2 = await go({ ...S.body, ty: 'שמן' }), w3 = await go({ ...S.body, d: inDays(-5) }), w4 = await go({ ...S.body, ty: 'שמן', q: '3' });
+          check('wst_add: the same certificate with another type of waste is a new row; the same certificate and type is refused, on any day', w1.json.ok && w2.json.ok && !w3.json.ok && /already there/.test(w3.json.error) && !w4.json.ok && rows.wst.length === 2 && state[REG_ADD_KEY] === TODAY + ':2', [w1.json, w2.json, w3.json, w4.json]);
+        }
+      }
+      // the shape of the code: an insert only, into the table of the op
+      const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
+      const a0 = src.indexOf("    // ctr_add, nm_add, ppe_add, tr_add, task_edit (11/12/2026)"), a1 = src.indexOf("    if (body.op === 'task_edit') {");
+      const seg = src.slice(a0, a1);
+      const tab = (op) => (new RegExp(op + ": \\{ table: '([a-z_]+)'").exec(seg) || [])[1];
+      check('the handler of the new ops: one POST, no PATCH, no DELETE, no ncr, no schema call; the approval is looked up before any read and used right before the insert',
+        a0 > 0 && a1 > a0 && !/PATCH|DELETE|DROP|TRUNCATE|\/rest\/v1\/ncr|\/rpc\/|ALTER/i.test(seg) && seg.split("method: 'POST'").length === 2
+        && seg.indexOf('smallOwnerOk') < seg.indexOf("fetch(url + '/rest/v1/'") && seg.indexOf('smallOwnerUse') > seg.indexOf('SA.dup(c.row)') && seg.indexOf('smallOwnerUse') < seg.indexOf("method: 'POST'")
+        && ONLY.every((op) => tab(op) === REG[op].table), { len: seg.length, tabs: ONLY.map(tab) });
+      check('the day count is a key the state-keys test knows (STATE_READ)', typeof REG_ADD_KEY === 'string' && STATE_READ.indexOf(REG_ADD_KEY) >= 0, REG_ADD_KEY);
+      if (ONLY.indexOf('env_add') >= 0) { // gap 12: what the ops write is what the weekly mail computes the next due day from (REC_SRC, ENV_DUTIES in weekly-digest.js)
+        const WD = await import('./_build/weekly-digest.mjs');
+        fresh();
+        for (const [ty] of WD.ENV_DUTIES) await go({ op: 'env_add', ...AG, why: 'Michael sent the lab report', d: '2026-03-15', ty, s: 'תקין' });
+        await go({ op: 'env_add', ...AG, why: 'Michael sent an older report', d: '2026-01-10', ty: 'דיגום שפכים חודשי', s: 'תקין' });
+        await go({ op: 'drl_add', ...AG, why: 'Michael ran a fire drill', ty: 'פינוי שריפה', d: '2026-03-15' });
+        const rec = WD.recurringOf({ env: rows.env, drl: rows.drl });
+        const of = (label) => ((rec.find((x) => x[0] === label) || [])[3] || []).map((x) => x.name + '=' + x.e).join(';');
+        check('env_add: every duty the weekly mail follows is a type the op accepts, and the rows it writes give the mail the next day (stacks: end of next year; wastewater: 12 months and 1 month after the last)',
+          WD.ENV_DUTIES.length === 3 && WD.ENV_DUTIES.every(([ty]) => M.ENV_TYPES.indexOf(ty) >= 0) && rows.env.length === 4
+          && of('ניטור סביבתי') === 'בדיקת פליטות בארובות=2027-12-31;דיגום שפכים שנתי=2027-03-15;דיגום שפכים חודשי=2026-04-15', of('ניטור סביבתי'));
+        check('drl_add: the row gives the weekly mail the next drill of that type, 12 months later', of('תרגיל חירום') === 'פינוי שריפה=2027-03-15', of('תרגיל חירום'));
+        const src2 = WD.REC_SRC.filter((x) => x[1] === 'env' || x[1] === 'drl').map((x) => x[1] + ':' + x[2]).join(' ');
+        check('the weekly mail reads only columns the ops write (id, ty, d)', src2 === 'drl:id,ty,d env:id,ty,d', src2);
+      }
+    } finally { rows = {}; ownerIn = null; delete state.small_ok_used; delete state[REG_ADD_KEY]; }
   }
 
   console.log('\n4f3e. task_done: the assistant closes a task Michael said is done (01/12/2026, "סגור את שתיהן")');

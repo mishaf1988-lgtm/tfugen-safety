@@ -34,11 +34,11 @@ Stored as `DB.{name}[]` in localStorage key `tfgn2`. `var DB=` is at line 3318 o
 | `ppe` | PPE | `n`,`type`,`d`,`e`,`qty` |
 | `med` | Medical | `n`,`emp`,`d`,`e`,`type`,`s` |
 | `ins` | Insurance | `n`,`d`,`e`,`co`,`s` |
-| `drl` | Drills | `d`,`type`,`s`,`notes` |
+| `drl` | Drills | `ty`,`d`,`p` (משתתפים),`dur` (דקות),`sc` (ציון),`n` (מסקנות) (25/12/2026, מול `tools/platform/schema-live.sql`; העוזר רושם ב-`drl_add`) |
 | `ctr` | Contractors | `n`,`ty`,`c`,`ph`,`e` agreement,`ins` insurance end (date, 15/11/2026),`ins_src` where it came from,`tr`,`s`,`cid`,`file_url` |
 | `wst` | Waste | `d`,`ty`,`q`,`c` (קוד),`h` (מוביל),`site` (אתר קליטה),`cert` (מספר תעודה),`t` (טיפול),`file_url` (13/10/2026, נמדד במסד) |
 | `hzm` | Hazmat (32 from permit 70011, 04/10/2026) | `n`,`un`,`hs` risk select (empty on import),`q` stock qty (null on import: the permit gives a max, kept in `em`),`loc`,`location_id`,`ms` SDS revision date (show with `fd`, not `eb`),`em` control measures,`file_url` SDS (04/10/2026), `h` H statements from the supplier SDS, "H314, H290" (08/11/2026; `_hzmRisk` suggests `hs`, saved only by Michael) |
-| `env` | Environmental | `d`,`type`,`val`,`lim`,`s` |
+| `env` | Environmental | `d`,`ty`,`me` (מדד),`r` (תוצאה),`u` (יחידה),`lim`,`s` (25/12/2026, מול `tools/platform/schema-live.sql`; העוזר רושם ב-`env_add`) |
 | `leg` | Legal register | `n`,`ref`,`d`,`e`,`s`,`notes` |
 | `equip_inspections` | Equipment inspections | `code`,`n`,`vendor`,`loc`,`d`,`e`,`s`,`notes`,`photo_url`,`resp_area` (area responsible, key of `SITE.equipAreas`; null = the safety manager's, 20/10/2026; `_eqiAreaLabel`/`_eqiSetArea`) |
 | `near_miss` | Near-miss reports | `d`,`t`,`descr`,`area`,`rep`,`sev`,`typ`,`s`,`notes`,`photo_url`,`ts` |

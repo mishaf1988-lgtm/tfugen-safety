@@ -308,13 +308,23 @@
   },
   {
    "zone": "assistant",
+   "name": "מה חסר לקבלן",
+   "what": "ctr_docs_check (25/12/2026), קריאה בלבד: בקשת הקבלן מול טבלת המסמכים של מיכאל, המרשם, העובדים בגובה ותיקיית הקבלן; תקין, חסר, פג או לא תואם, ועד 5 שאלות לקבלן; השאלות למיכאל, לקבלן רק טיוטה שהוא שולח"
+  },
+  {
+   "zone": "assistant",
    "name": "רשימת מחר",
-   "what": "א'-ד' ב-15:00; ביום חמישי סיכום שבוע במקומה"
+   "what": "א'-ד' ב-15:00; ביום חמישי סיכום שבוע במקומה; שורת אזהרה רק כשלקבלן או לציוד שביומן של מחר אין אישור בתוקף (cal_warn)"
   },
   {
    "zone": "assistant",
    "name": "הגדרות ההודעות היזומות",
    "what": "מיכאל כותב לעוזר \"בלי רשימת מחר השבוע\" או \"תפוגות רק פעם בשבוע\", ולוחץ \"בצע\" על ההגדרה המדויקת; השרת מכבד אותה בעדכון הבוקר, ברשימת מחר, בסיכום השבוע, בתפוגות ובתזכורות. דחוף ובטיחות יוצאים תמיד. \"הגדרות הודעות\" מציג את המצב"
+  },
+  {
+   "zone": "assistant",
+   "name": "הוראות קבע",
+   "what": "מיכאל קובע בוואטסאפ בדיקה שחוזרת (\"כל יום ראשון ב-08:00 מצב ההיתרים\"); השרת מנסח את השאלה ורק \"בצע\" שלו שומר; עד 10 פעילות, שקט כשאין מה לדווח, ביטול במילה; ההוראה רק קוראת ומדווחת למיכאל (standing_ask, standing_add, standing_list, standing_cancel)"
   },
   {
    "zone": "assistant",
@@ -354,7 +364,7 @@
   {
    "zone": "server",
    "name": "wa-morning",
-   "what": "שעון כל 5 דקות: עדכון בוקר, הבטחות, סריקות, בדיקת המצגת בבוקר הישיבה, סיכום חשבוניות ודוח מה באמת בשימוש ביום העבודה הראשון בחודש. אירוע חדש ב-inc = וואטסאפ אחד מיד (גם בשישי-שבת, בלי תיאור ובלי שמות). בקשת טיוטה שזרימה 3 לא דיווחה עליה 15 דקות = וואטסאפ אחד, ועוד אחד כשחזרה (לא בלילה ובשישי-שבת). שישי-שבת: הודעות יזומות נשמרות לראשון"
+   "what": "שעון כל 5 דקות: עדכון בוקר, הבטחות, הוראות קבע, סריקות, בדיקת המצגת בבוקר הישיבה, סיכום חשבוניות ודוח מה באמת בשימוש ביום העבודה הראשון בחודש. אירוע חדש ב-inc = וואטסאפ אחד מיד (גם בשישי-שבת, בלי תיאור ובלי שמות). בקשת טיוטה שזרימה 3 לא דיווחה עליה 15 דקות = וואטסאפ אחד, ועוד אחד כשחזרה (לא בלילה ובשישי-שבת). שישי-שבת: הודעות יזומות נשמרות לראשון"
   },
   {
    "zone": "server",
@@ -489,7 +499,7 @@
   {
    "zone": "server",
    "name": "routine-db",
-   "what": "161 פעולות שהסוכנים מותרים בהן: actlog, agent_log_since, agent_report, agents_pause, agents_resume, allowed_card, assistant_account, budget_get, cal_clash, cal_invite, cal_invite_ask, cal_move, cal_move_ask, claim, claims, client_errors, coach_prep, ctr_add, ctr_batch, ctr_close, ctr_cond_ask, ctr_doc_bad, ctr_doc_ok, ctr_extend, ctr_link, ctr_probe, ctr_refile, ctr_rem_from, ctr_remind, ctr_req_cc, ctr_req_link, ctr_req_off, ctr_req_report, ctr_revoke, ctr_tpl, ctr_wa_link, ctr_works_drop, data_gaps, deck_run, del_ask, dev_done, dev_request, doc_read, docs_add, draft_status, draft_trash, draft_trash_ask, drill_ask, emp_names, equip_add, equip_folders, expiry_set, fact_get, fact_set, filing_prep, form_probe, forms_check, gemini_ask, hazard_choice, hazard_photo_probe, hazard_rcpt, inc_action_done, inc_add, inc_reported, inc_similar, ind_refile, invoice_find, invoice_set, iso_up, item_card, learn, learn_check_ask, learn_confirm, learn_done, learn_topic, link_add, mail_bundle, mail_draft, mail_forward, mail_got, mail_probe, mail_request, msg_pref_ask, msg_pref_get, nm_add, notify_list, notify_off, notify_when, ocr_cross, ocr_probe, ocr_txt, od_archive, od_dedupe, od_expire, od_mkdir, od_move, od_pdf, od_pull, od_put_pdf, od_put_video, od_swap, od_trash, office_ask, open_add, open_list, open_load, open_set, open_sug_ask, open_suggest, out_log, partial_check, pdf_read, ppe_add, promise, promise_done, quota_set, resp_check, select, sign_now, sign_offer, sign_request, skill_read, source_read, staging_pw, state_get, state_set, stt, talk_close, talk_field, talk_publish, talk_publish_ask, talk_sign_link, talk_video_draft, talk_video_wide, task_add, task_done, task_edit, thz_add, tour_close_ask, tour_sev_set, tour_text_set, tr_add, tts_probe, undo_ask, wa_chat, wa_check, wa_file, wa_me, wa_media, wa_phone, wa_review, wa_tpl, waiting_add, waiting_done, worker_done, worker_now, works_approve_mail, works_cond_ask, works_mail_now, works_permit, works_try_mail"
+   "what": "170 פעולות שהסוכנים מותרים בהן: actlog, agent_log_since, agent_report, agents_pause, agents_resume, allowed_card, assistant_account, budget_get, cal_clash, cal_invite, cal_invite_ask, cal_move, cal_move_ask, cal_warn, claim, claims, client_errors, coach_prep, ctr_add, ctr_batch, ctr_close, ctr_cond_ask, ctr_doc_bad, ctr_doc_ok, ctr_docs_check, ctr_extend, ctr_link, ctr_probe, ctr_refile, ctr_rem_from, ctr_remind, ctr_req_cc, ctr_req_link, ctr_req_off, ctr_req_report, ctr_revoke, ctr_tpl, ctr_wa_link, ctr_works_drop, data_gaps, deck_run, del_ask, dev_done, dev_request, doc_read, docs_add, draft_status, draft_trash, draft_trash_ask, drill_ask, drl_add, emp_names, env_add, equip_add, equip_folders, expiry_set, fact_get, fact_set, filing_prep, form_probe, forms_check, gemini_ask, hazard_choice, hazard_photo_probe, hazard_rcpt, inc_action_done, inc_add, inc_reported, inc_similar, ind_refile, invoice_find, invoice_set, iso_up, item_card, learn, learn_check_ask, learn_confirm, learn_done, learn_topic, link_add, mail_bundle, mail_draft, mail_forward, mail_got, mail_probe, mail_request, msg_pref_ask, msg_pref_get, nm_add, notify_list, notify_off, notify_when, ocr_cross, ocr_probe, ocr_txt, od_archive, od_dedupe, od_expire, od_mkdir, od_move, od_pdf, od_pull, od_put_pdf, od_put_video, od_swap, od_trash, office_ask, open_add, open_list, open_load, open_set, open_sug_ask, open_suggest, out_log, partial_check, pdf_read, ppe_add, promise, promise_done, quota_set, resp_check, select, sign_now, sign_offer, sign_request, skill_read, source_read, staging_pw, standing_add, standing_ask, standing_cancel, standing_list, state_get, state_set, stt, talk_close, talk_field, talk_publish, talk_publish_ask, talk_sign_link, talk_video_draft, talk_video_wide, task_add, task_done, task_edit, thz_add, tour_close_ask, tour_sev_set, tour_text_set, tr_add, tts_probe, undo_ask, wa_chat, wa_check, wa_file, wa_me, wa_media, wa_phone, wa_review, wa_tpl, waiting_add, waiting_done, worker_done, worker_now, works_approve_mail, works_cond_ask, works_mail_now, works_permit, works_try_mail, wst_add"
   },
   {
    "zone": "db",
@@ -1418,6 +1428,7 @@
     "cal_invite_ask",
     "cal_move",
     "cal_move_ask",
+    "cal_warn",
     "claim",
     "client_errors",
     "ctr_add",
@@ -1432,7 +1443,9 @@
     "draft_status",
     "draft_trash",
     "draft_trash_ask",
+    "drl_add",
     "emp_names",
+    "env_add",
     "equip_add",
     "expiry_set",
     "fact_get",
@@ -1489,6 +1502,10 @@
     "sign_request",
     "skill_read",
     "source_read",
+    "standing_add",
+    "standing_ask",
+    "standing_cancel",
+    "standing_list",
     "state_get",
     "state_set",
     "stt",
@@ -1510,7 +1527,8 @@
     "waiting_add",
     "worker_done",
     "worker_now",
-    "works_cond_ask"
+    "works_cond_ask",
+    "wst_add"
    ],
    "m365": true,
    "reports": true
@@ -1536,6 +1554,8 @@
     "docs_add",
     "draft_status",
     "draft_trash",
+    "drl_add",
+    "env_add",
     "equip_add",
     "expiry_set",
     "fact_set",
@@ -1581,7 +1601,8 @@
     "wa_review",
     "waiting_add",
     "waiting_done",
-    "works_cond_ask"
+    "works_cond_ask",
+    "wst_add"
    ],
    "m365": true,
    "reports": true
@@ -1605,6 +1626,7 @@
     "cal_invite_ask",
     "cal_move",
     "cal_move_ask",
+    "cal_warn",
     "claim",
     "client_errors",
     "ctr_add",
@@ -1619,7 +1641,9 @@
     "draft_status",
     "draft_trash",
     "draft_trash_ask",
+    "drl_add",
     "emp_names",
+    "env_add",
     "equip_add",
     "expiry_set",
     "fact_get",
@@ -1676,6 +1700,10 @@
     "sign_request",
     "skill_read",
     "source_read",
+    "standing_add",
+    "standing_ask",
+    "standing_cancel",
+    "standing_list",
     "state_get",
     "state_set",
     "stt",
@@ -1697,7 +1725,8 @@
     "waiting_add",
     "worker_done",
     "worker_now",
-    "works_cond_ask"
+    "works_cond_ask",
+    "wst_add"
    ],
    "m365": true,
    "reports": true

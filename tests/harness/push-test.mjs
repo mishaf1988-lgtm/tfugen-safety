@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { pushSave, vapidKeys, VAPID_KEY, pushEncrypt, vapidAuth, pushOwner, pushSubOk, pushPayload, unb64u, b64u, PUSH_KEY, PUSH_LAST, PUSH_OK_AT, PUSH_GONE } from './_build/_push.mjs';
 import { chatOnly, OWNER_MODE_KEY } from './_build/_wa.mjs';
 import { onRequest } from './_build/chat.mjs';
-import { sendToOwner } from './_build/_wa.mjs';
+import { sendToOwner, textMark } from './_build/_wa.mjs';
 import { CHAT_SW } from '../../functions/chat-sw.js.js';
 
 let pass = 0, fail = 0;
@@ -94,6 +94,8 @@ globalThis.fetch = async (u, init) => {
     return new Response('', { status: 201 });
   }
   if (url.startsWith('https://push.test/')) return new Response('', { status: sends[url] || 201 });
+  // 25/12/2026: the log answers like the real one (in the chat-only mode sendToOwner now asks whether its row was written)
+  if (url.startsWith(SB + '/rest/v1/notifications_log')) return m === 'POST' ? new Response('', { status: 201 }) : json([]);
   return json({ error: 'unexpected ' + url }, 599);
 };
 // the real public key is in the code, so for sending in tests the signature is only checked for shape
@@ -244,7 +246,33 @@ console.log('\n4b. only to the chat (25/10/2026: "cancel the notifications I get
   const sr = await sendToOwner({ ...ENV }, '972500000000', 'עדכון הבוקר', { windowOpen: true });
   const lg = calls.find((c) => c.url.includes('/notifications_log') && c.m === 'POST');
   check('sendToOwner in chat mode: nothing to Meta, logged on channel chat (not "failed"), and the pop-up sent', sr.ok && sr.via === 'chat' && !calls.some((c) => c.url.includes('graph.facebook.com')) && lg && JSON.parse(lg.body)[0].channel === 'chat' && sr.push === 1, sr);
+  { // 25/12/2026 (run): chat-only and the log row cannot be written = the message was nowhere and the answer was "sent"
+    state.wa_owner_in_at = '2000-01-01T00:00:00Z'; calls = []; stored = [ph.sub];
+    const f4 = globalThis.fetch; let meta = 0;
+    globalThis.fetch = async (u, i) => String(u).includes('graph.facebook.com') ? (meta++, new Response(JSON.stringify({ messages: [{ id: 'wamid.c1' }] }), { status: 200 }))
+      : String(u).includes('/notifications_log') && i && i.method === 'POST' ? new Response('{}', { status: 500 }) : f4(u, i);
+    const lost = await sendToOwner({ ...ENV }, '972500000000', 'ליקוי חדש מנאמן: דליפת שמן ליד קו 3', { windowOpen: true, kind: 'hazard', repeat: true });
+    check('chat mode and the log row cannot be written: it goes to WhatsApp after all (before: "sent" and nowhere)', lost.ok && lost.via === 'text' && meta === 1, lost);
+    meta = 0;
+    globalThis.fetch = async (u, i) => String(u).includes('graph.facebook.com') ? (meta++, new Response(JSON.stringify({ error: { code: 131000 } }), { status: 400 }))
+      : String(u).includes('/notifications_log') && i && i.method === 'POST' ? new Response('{}', { status: 500 }) : f4(u, i);
+    const lost2 = await sendToOwner({ ...ENV }, '972500000000', 'ליקוי חדש מנאמן: דליפת שמן ליד קו 4', { windowOpen: true, kind: 'hazard', repeat: true });
+    check('... and when WhatsApp refuses too, the caller hears it failed (so it tries again)', lost2.ok === false && meta >= 1, lost2);
+    globalThis.fetch = f4;
+  }
   delete state[OWNER_MODE_KEY];
+}
+{ // 25/12/2026 (run): the log keeps 1500 characters, so a long message that differed only after them was dropped as a duplicate
+  const f5 = globalThis.fetch, head = 'שורה '.repeat(320), a = head + ' סוף ראשון: 3 ליקויים', b = head + ' סוף שני: 5 ליקויים חדשים';
+  const logged = []; let meta = 0;
+  globalThis.fetch = async (u, i) => String(u).includes('graph.facebook.com') ? (meta++, new Response(JSON.stringify({ messages: [{ id: 'wamid.L' + meta }] }), { status: 200 }))
+    : String(u).includes('/notifications_log?select=payload') ? new Response(JSON.stringify(logged.map((p) => ({ text: p.text, h: p.h || null }))), { status: 200 })
+    : String(u).includes('/notifications_log') && i && i.method === 'POST' ? (logged.push(JSON.parse(i.body)[0].payload), new Response(null, { status: 201 })) : f5(u, i);
+  const s1 = await sendToOwner(ENV, '972500000000', a, { windowOpen: true }), s2 = await sendToOwner(ENV, '972500000000', b, { windowOpen: true }), s3 = await sendToOwner(ENV, '972500000000', b, { windowOpen: true });
+  globalThis.fetch = f5;
+  check('two long messages with the same first 1500 characters and another end: both go out', s1.ok && s2.ok && !s2.duplicate && meta === 2 && a.slice(0, 1500) === b.slice(0, 1500), { s2, meta });
+  check('... and the very same long message again is still a duplicate', s3.duplicate === true && meta === 2, s3);
+  check('textMark: the length and a hash of the whole text; the same text = the same mark', textMark(a) !== textMark(b) && textMark(a) === textMark(head + ' סוף ראשון: 3 ליקויים') && /^\d+:[0-9a-z]+$/.test(textMark(a)), textMark(a));
 }
 
 console.log('\n5. the service worker and the wiring');
@@ -255,6 +283,6 @@ const rdb = readFileSync(new URL('../../functions/api/routine-db.js', import.met
 const wa = rdb.slice(rdb.indexOf("if (body.op === 'wa_me')"), rdb.indexOf("if (body.op === 'wa_review')"));
 const waSrc = readFileSync(new URL('../../functions/_wa.js', import.meta.url), 'utf8');
 // 06/11/2026: the weekend hold (weekendHold) sits before the send; a held message is logged at the Sunday list, not as wa_out
-check('every message to Michael (sendToOwner, sendDocToOwner) is logged as wa_out and pushed, sent or refused; wa_me reports the count', /export async function sendToOwner[\s\S]{0,1200}noteOut\(/.test(waSrc) && /export async function sendDocToOwner[\s\S]{0,1100}noteOut\(/.test(waSrc) && /pushOwner\(env, sbUrl, t\)/.test(waSrc) && /push: ps\.sent/.test(wa) && /ps = \{ sent: r\.push/.test(wa));
+check('every message to Michael (sendToOwner, sendDocToOwner) is logged as wa_out and pushed, sent or refused; wa_me reports the count', /export async function sendToOwner[\s\S]{0,1400}noteOutRow\(/.test(waSrc) && /export async function sendDocToOwner[\s\S]{0,1100}noteOutRow\(/.test(waSrc) && /pushOwner\(env, sbUrl, t\)/.test(waSrc) && /push: ps\.sent/.test(wa) && /ps = \{ sent: r\.push/.test(wa));
 console.log(`\npush-test: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
