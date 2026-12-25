@@ -1,4 +1,4 @@
--- dumped 2026-12-23 (toolbox_sigs added by hand from migrations/2026-12-23_toolbox_sigs.sql; toolbox_talks.body_th and th_ok added by hand from the live catalog, migrations/2026-12-23_talk_thai.sql; earlier: migrations/2026-12-13_protect_delete_always.sql changes only tgenabled of the protect_delete triggers and adds a backup_ops_ schema, neither of which this dump writes, so the text is unchanged and not re-dumped; earlier: 2026-12-11 (private.ptw_open_gate and its trigger added by hand from migrations/2026-12-11_ptw_open_gate.sql and _v2.sql and _v3.sql, text from pg_get_functiondef on the live project; earlier: 2026-12-07 (private.wa_watch_tick edited by hand from migrations/2026-12-07_wa_watch_parts.sql, no table changed, not re-dumped; before that: dumped 2026-12-01, item_links_item_table_check edited by hand from migrations/2026-12-01_item_links_inc.sql, 01/12/2026, not re-dumped; before that: dumped 2026-11-24, no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24))))
+-- dumped 2026-12-25 (private.is_known_user and the known_user_only policies added by hand from migrations/2026-12-25_known_user_only.sql, text from pg_get_functiondef on the live project; earlier: dumped 2026-12-23 (toolbox_sigs added by hand from migrations/2026-12-23_toolbox_sigs.sql; toolbox_talks.body_th and th_ok added by hand from the live catalog, migrations/2026-12-23_talk_thai.sql; earlier: migrations/2026-12-13_protect_delete_always.sql changes only tgenabled of the protect_delete triggers and adds a backup_ops_ schema, neither of which this dump writes, so the text is unchanged and not re-dumped; earlier: 2026-12-11 (private.ptw_open_gate and its trigger added by hand from migrations/2026-12-11_ptw_open_gate.sql and _v2.sql and _v3.sql, text from pg_get_functiondef on the live project; earlier: 2026-12-07 (private.wa_watch_tick edited by hand from migrations/2026-12-07_wa_watch_parts.sql, no table changed, not re-dumped; before that: dumped 2026-12-01, item_links_item_table_check edited by hand from migrations/2026-12-01_item_links_inc.sql, 01/12/2026, not re-dumped; before that: dumped 2026-11-24, no migration between 2026-11-15 and this date but toolbox_reads.edits, whose columns equip and edits were added from the live catalog) from the live project by tools/platform/schema-dump.sql (ctr.ins and ctr.ins_src added from the same catalog, 2026-11-15; invoices.currency 2026-11-14; full dump 2026-11-08; toolbox_reads.equip and .edits from the same catalog, 2026-11-24)))))
 create schema if not exists private;
 
 create extension if not exists "uuid-ossp" with schema extensions;
@@ -700,6 +700,13 @@ CREATE OR REPLACE FUNCTION private.is_admin_only()
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$ SELECT auth.jwt() ->> 'email' = 'admin@tfugen.local' OR EXISTS (SELECT 1 FROM public.app_users u WHERE auth.jwt() ->> 'email' = u.id || '@tfugen.local' AND u.role = 'אדמין' AND u.active IS NOT FALSE); $function$;
+
+CREATE OR REPLACE FUNCTION private.is_known_user()
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$ select coalesce(auth.jwt() ->> 'is_anonymous', 'false') = 'true' or coalesce(auth.jwt() ->> 'email', '') = 'admin@tfugen.local' or exists (select 1 from public.app_users u where auth.jwt() ->> 'email' = u.id || '@tfugen.local' and u.active is true) $function$;
 
 CREATE OR REPLACE FUNCTION private.is_viewer()
  RETURNS boolean
@@ -1428,6 +1435,8 @@ create policy app_users_admin_write on public.app_users as PERMISSIVE for ALL to
 
 create policy app_users_read on public.app_users as PERMISSIVE for SELECT to authenticated using ((( SELECT private.is_admin_manager() AS is_admin_manager) OR ((( SELECT auth.jwt() AS jwt) ->> 'email'::text) = (id || '@tfugen.local'::text))));
 
+create policy known_user_only on public.app_users as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.app_users as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.app_users as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1444,6 +1453,8 @@ create policy audit_log_authenticated_insert on public.audit_log as PERMISSIVE f
 
 create policy audit_log_no_anon_insert on public.audit_log as RESTRICTIVE for INSERT to authenticated with check ((COALESCE(((( SELECT auth.jwt() AS jwt) ->> 'is_anonymous'::text))::boolean, false) = false));
 
+create policy known_user_only on public.audit_log as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.audit_log as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.audit_log as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1455,6 +1466,8 @@ create policy viewer_no_insert on public.audit_log as RESTRICTIVE for INSERT to 
 create policy viewer_no_update on public.audit_log as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy auds_admin_manager_all on public.auds as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
+
+create policy known_user_only on public.auds as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.auds as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1470,6 +1483,8 @@ create policy viewer_read on public.auds as PERMISSIVE for SELECT to authenticat
 
 create policy ctr_admin_manager_all on public.ctr as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
+create policy known_user_only on public.ctr as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.ctr as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.ctr as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1483,6 +1498,8 @@ create policy viewer_no_update on public.ctr as RESTRICTIVE for UPDATE to authen
 create policy viewer_read on public.ctr as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
 create policy custom_props_admin_manager_all on public.custom_props as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
+
+create policy known_user_only on public.custom_props as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.custom_props as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1498,6 +1515,8 @@ create policy viewer_read on public.custom_props as PERMISSIVE for SELECT to aut
 
 create policy docs_admin_manager_all on public.docs as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
+create policy known_user_only on public.docs as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.docs as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.docs as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1511,6 +1530,8 @@ create policy viewer_no_update on public.docs as RESTRICTIVE for UPDATE to authe
 create policy viewer_read on public.docs as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
 create policy drl_admin_manager_all on public.drl as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
+
+create policy known_user_only on public.drl as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.drl as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1526,6 +1547,8 @@ create policy viewer_read on public.drl as PERMISSIVE for SELECT to authenticate
 
 create policy emp_admin_manager_all on public.emp as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
+create policy known_user_only on public.emp as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.emp as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.emp as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1539,6 +1562,8 @@ create policy viewer_no_update on public.emp as RESTRICTIVE for UPDATE to authen
 create policy viewer_read on public.emp as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
 create policy env_admin_manager_all on public.env as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
+
+create policy known_user_only on public.env as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.env as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1554,6 +1579,8 @@ create policy viewer_read on public.env as PERMISSIVE for SELECT to authenticate
 
 create policy env_aspects_admin_manager_all on public.env_aspects as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
+create policy known_user_only on public.env_aspects as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.env_aspects as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.env_aspects as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1567,6 +1594,8 @@ create policy viewer_no_update on public.env_aspects as RESTRICTIVE for UPDATE t
 create policy viewer_read on public.env_aspects as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
 create policy equip_inspection_history_admin_manager_all on public.equip_inspection_history as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
+
+create policy known_user_only on public.equip_inspection_history as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.equip_inspection_history as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1584,6 +1613,8 @@ create policy emp_insert on public.equip_inspections as PERMISSIVE for INSERT to
 
 create policy equip_inspections_admin_manager_all on public.equip_inspections as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
+create policy known_user_only on public.equip_inspections as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.equip_inspections as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.equip_inspections as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1597,6 +1628,8 @@ create policy viewer_no_update on public.equip_inspections as RESTRICTIVE for UP
 create policy viewer_read on public.equip_inspections as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
 create policy files_admin_manager_all on public.files as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
+
+create policy known_user_only on public.files as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.files as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1612,6 +1645,8 @@ create policy viewer_read on public.files as PERMISSIVE for SELECT to authentica
 
 create policy hearing_tests_admin_manager_all on public.hearing_tests as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
+create policy known_user_only on public.hearing_tests as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.hearing_tests as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.hearing_tests as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1623,6 +1658,8 @@ create policy viewer_no_insert on public.hearing_tests as RESTRICTIVE for INSERT
 create policy viewer_no_update on public.hearing_tests as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy hist_admin_manager_all on public.hist as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
+
+create policy known_user_only on public.hist as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.hist as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1638,6 +1675,8 @@ create policy viewer_read on public.hist as PERMISSIVE for SELECT to authenticat
 
 create policy hzm_admin_manager_all on public.hzm as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
+create policy known_user_only on public.hzm as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.hzm as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.hzm as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1651,6 +1690,8 @@ create policy viewer_no_update on public.hzm as RESTRICTIVE for UPDATE to authen
 create policy viewer_read on public.hzm as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
 create policy inc_admin_manager_all on public.inc as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
+
+create policy known_user_only on public.inc as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.inc as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1666,6 +1707,8 @@ create policy viewer_read on public.inc as PERMISSIVE for SELECT to authenticate
 
 create policy ins_admin_manager_all on public.ins as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
+create policy known_user_only on public.ins as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.ins as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.ins as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1679,6 +1722,8 @@ create policy viewer_no_update on public.ins as RESTRICTIVE for UPDATE to authen
 create policy viewer_read on public.ins as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
 create policy inspection_types_admin_manager_all on public.inspection_types as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
+
+create policy known_user_only on public.inspection_types as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.inspection_types as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1694,6 +1739,8 @@ create policy viewer_read on public.inspection_types as PERMISSIVE for SELECT to
 
 create policy issue_types_admin_manager_all on public.issue_types as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
+create policy known_user_only on public.issue_types as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.issue_types as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.issue_types as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1705,6 +1752,8 @@ create policy viewer_no_insert on public.issue_types as RESTRICTIVE for INSERT t
 create policy viewer_no_update on public.issue_types as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_read on public.issue_types as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
+
+create policy known_user_only on public.leg as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy leg_admin_manager_all on public.leg as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
@@ -1720,6 +1769,8 @@ create policy viewer_no_update on public.leg as RESTRICTIVE for UPDATE to authen
 
 create policy viewer_read on public.leg as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
+create policy known_user_only on public.locations as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy locations_admin_manager_all on public.locations as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
 create policy mfa_required on public.locations as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
@@ -1734,6 +1785,8 @@ create policy viewer_no_update on public.locations as RESTRICTIVE for UPDATE to 
 
 create policy viewer_read on public.locations as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
+create policy known_user_only on public.med as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy med_admin_manager_all on public.med as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
 create policy mfa_required on public.med as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
@@ -1745,6 +1798,8 @@ create policy viewer_no_delete on public.med as RESTRICTIVE for DELETE to authen
 create policy viewer_no_insert on public.med as RESTRICTIVE for INSERT to authenticated with check ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_no_update on public.med as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
+
+create policy known_user_only on public.mgmt_reviews as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.mgmt_reviews as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1759,6 +1814,8 @@ create policy viewer_no_insert on public.mgmt_reviews as RESTRICTIVE for INSERT 
 create policy viewer_no_update on public.mgmt_reviews as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_read on public.mgmt_reviews as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
+
+create policy known_user_only on public.ncr as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.ncr as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1776,6 +1833,8 @@ create policy viewer_no_update on public.ncr as RESTRICTIVE for UPDATE to authen
 
 create policy viewer_read on public.ncr as PERMISSIVE for SELECT to authenticated using ((( SELECT private.is_viewer() AS is_viewer) AND (sens IS NOT TRUE)));
 
+create policy known_user_only on public.ncr_ai as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.ncr_ai as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy ncr_ai_admin_manager_all on public.ncr_ai as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
@@ -1790,6 +1849,8 @@ create policy viewer_no_update on public.ncr_ai as RESTRICTIVE for UPDATE to aut
 
 create policy viewer_read on public.ncr_ai as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
+create policy known_user_only on public.ncr_comments as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.ncr_comments as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy ncr_comments_admin_manager_all on public.ncr_comments as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
@@ -1803,6 +1864,8 @@ create policy viewer_no_insert on public.ncr_comments as RESTRICTIVE for INSERT 
 create policy viewer_no_update on public.ncr_comments as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_read on public.ncr_comments as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
+
+create policy known_user_only on public.ncr_patterns as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.ncr_patterns as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1820,6 +1883,8 @@ create policy viewer_read on public.ncr_patterns as PERMISSIVE for SELECT to aut
 
 create policy emp_insert on public.near_miss as PERMISSIVE for INSERT to authenticated with check (true);
 
+create policy known_user_only on public.near_miss as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.near_miss as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy near_miss_admin_manager_all on public.near_miss as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
@@ -1834,6 +1899,8 @@ create policy viewer_no_update on public.near_miss as RESTRICTIVE for UPDATE to 
 
 create policy viewer_read on public.near_miss as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
+create policy known_user_only on public.notification_prefs as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.notification_prefs as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy notification_prefs_own on public.notification_prefs as PERMISSIVE for ALL to authenticated using ((id = (( SELECT auth.jwt() AS jwt) ->> 'email'::text))) with check ((id = (( SELECT auth.jwt() AS jwt) ->> 'email'::text)));
@@ -1845,6 +1912,8 @@ create policy viewer_no_delete on public.notification_prefs as RESTRICTIVE for D
 create policy viewer_no_insert on public.notification_prefs as RESTRICTIVE for INSERT to authenticated with check ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_no_update on public.notification_prefs as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
+
+create policy known_user_only on public.notifications_log as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.notifications_log as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1862,6 +1931,8 @@ create policy viewer_no_update on public.notifications_log as RESTRICTIVE for UP
 
 create policy viewer_read on public.notifications_log as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
+create policy known_user_only on public.oauth_tokens as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.oauth_tokens as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.oauth_tokens as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1871,6 +1942,8 @@ create policy viewer_no_delete on public.oauth_tokens as RESTRICTIVE for DELETE 
 create policy viewer_no_insert on public.oauth_tokens as RESTRICTIVE for INSERT to authenticated with check ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_no_update on public.oauth_tokens as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
+
+create policy known_user_only on public.page_files as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.page_files as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1890,6 +1963,8 @@ create policy auth_can_read_reset_request on public.password_reset_requests as P
 
 create policy auth_can_update_reset_request on public.password_reset_requests as PERMISSIVE for UPDATE to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
 
+create policy known_user_only on public.password_reset_requests as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.password_reset_requests as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.password_reset_requests as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1899,6 +1974,8 @@ create policy viewer_no_delete on public.password_reset_requests as RESTRICTIVE 
 create policy viewer_no_insert on public.password_reset_requests as RESTRICTIVE for INSERT to authenticated with check ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_no_update on public.password_reset_requests as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
+
+create policy known_user_only on public.ppe as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.ppe as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1914,6 +1991,8 @@ create policy viewer_no_update on public.ppe as RESTRICTIVE for UPDATE to authen
 
 create policy viewer_read on public.ppe as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
+create policy known_user_only on public.projects as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.projects as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy projects_admin_manager_all on public.projects as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
@@ -1928,6 +2007,8 @@ create policy viewer_no_update on public.projects as RESTRICTIVE for UPDATE to a
 
 create policy viewer_read on public.projects as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
+create policy known_user_only on public.ptw as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.ptw as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy ptw_admin_manager_all on public.ptw as PERMISSIVE for ALL to authenticated using (( SELECT private.is_admin_manager() AS is_admin_manager)) with check (( SELECT private.is_admin_manager() AS is_admin_manager));
@@ -1941,6 +2022,8 @@ create policy viewer_no_insert on public.ptw as RESTRICTIVE for INSERT to authen
 create policy viewer_no_update on public.ptw as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_read on public.ptw as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
+
+create policy known_user_only on public.record_history as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.record_history as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1960,6 +2043,8 @@ create policy viewer_read on public.record_history as PERMISSIVE for SELECT to a
 
 create policy emp_insert on public.rounds as PERMISSIVE for INSERT to authenticated with check (true);
 
+create policy known_user_only on public.rounds as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.rounds as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.rounds as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1973,6 +2058,8 @@ create policy viewer_no_insert on public.rounds as RESTRICTIVE for INSERT to aut
 create policy viewer_no_update on public.rounds as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_read on public.rounds as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
+
+create policy known_user_only on public.rsk as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.rsk as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -1988,6 +2075,8 @@ create policy viewer_no_update on public.rsk as RESTRICTIVE for UPDATE to authen
 
 create policy viewer_read on public.rsk as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
+create policy known_user_only on public.saved_views as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.saved_views as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.saved_views as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -1999,6 +2088,8 @@ create policy viewer_no_delete on public.saved_views as RESTRICTIVE for DELETE t
 create policy viewer_no_insert on public.saved_views as RESTRICTIVE for INSERT to authenticated with check ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_no_update on public.saved_views as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
+
+create policy known_user_only on public.tasks as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.tasks as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -2014,6 +2105,8 @@ create policy viewer_no_update on public.tasks as RESTRICTIVE for UPDATE to auth
 
 create policy viewer_read on public.tasks as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
+create policy known_user_only on public.toolbox as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.toolbox as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.toolbox as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -2027,6 +2120,8 @@ create policy viewer_no_insert on public.toolbox as RESTRICTIVE for INSERT to au
 create policy viewer_no_update on public.toolbox as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_read on public.toolbox as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
+
+create policy known_user_only on public.toolbox_reads as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.toolbox_reads as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -2042,6 +2137,8 @@ create policy viewer_no_update on public.toolbox_reads as RESTRICTIVE for UPDATE
 
 create policy viewer_read on public.toolbox_reads as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
 
+create policy known_user_only on public.toolbox_talks as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.toolbox_talks as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.toolbox_talks as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -2055,6 +2152,8 @@ create policy viewer_no_insert on public.toolbox_talks as RESTRICTIVE for INSERT
 create policy viewer_no_update on public.toolbox_talks as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_read on public.toolbox_talks as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
+
+create policy known_user_only on public.tour_hazards as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.tour_hazards as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -2072,6 +2171,8 @@ create policy viewer_read on public.tour_hazards as PERMISSIVE for SELECT to aut
 
 create policy emp_insert on public.tr as PERMISSIVE for INSERT to authenticated with check (true);
 
+create policy known_user_only on public.tr as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.tr as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.tr as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -2085,6 +2186,8 @@ create policy viewer_no_insert on public.tr as RESTRICTIVE for INSERT to authent
 create policy viewer_no_update on public.tr as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_read on public.tr as PERMISSIVE for SELECT to authenticated using (( SELECT private.is_viewer() AS is_viewer));
+
+create policy known_user_only on public.train_plan as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.train_plan as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -2106,6 +2209,8 @@ create policy emp_select on public.trustee_reports as PERMISSIVE for SELECT to a
 
 create policy kiosk_window on public.trustee_reports as RESTRICTIVE for SELECT to authenticated using (((COALESCE(((( SELECT auth.jwt() AS jwt) ->> 'is_anonymous'::text))::boolean, false) = false) OR (d >= (CURRENT_DATE - 90)) OR ((ok = false) AND (s IS DISTINCT FROM 'נסגר'::text))));
 
+create policy known_user_only on public.trustee_reports as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.trustee_reports as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.trustee_reports as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -2119,6 +2224,8 @@ create policy viewer_no_delete on public.trustee_reports as RESTRICTIVE for DELE
 create policy viewer_no_insert on public.trustee_reports as RESTRICTIVE for INSERT to authenticated with check ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_no_update on public.trustee_reports as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
+
+create policy known_user_only on public.trustee_tasks as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.trustee_tasks as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -2138,6 +2245,8 @@ create policy viewer_no_insert on public.trustee_tasks as RESTRICTIVE for INSERT
 
 create policy viewer_no_update on public.trustee_tasks as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
+create policy known_user_only on public.trustee_winners as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.trustee_winners as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.trustee_winners as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -2156,6 +2265,8 @@ create policy viewer_no_insert on public.trustee_winners as RESTRICTIVE for INSE
 
 create policy viewer_no_update on public.trustee_winners as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
+create policy known_user_only on public.trustees as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
+
 create policy mfa_required on public.trustees as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
 create policy pwchange_required on public.trustees as RESTRICTIVE for ALL to authenticated using ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false)) with check ((COALESCE((((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'must_change_password'::text))::boolean, false) = false));
@@ -2173,6 +2284,8 @@ create policy viewer_no_delete on public.trustees as RESTRICTIVE for DELETE to a
 create policy viewer_no_insert on public.trustees as RESTRICTIVE for INSERT to authenticated with check ((NOT ( SELECT private.is_viewer() AS is_viewer)));
 
 create policy viewer_no_update on public.trustees as RESTRICTIVE for UPDATE to authenticated using ((NOT ( SELECT private.is_viewer() AS is_viewer)));
+
+create policy known_user_only on public.wst as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on public.wst as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -2199,6 +2312,8 @@ create policy incidents_photos_select_named_user on storage.objects as PERMISSIV
 create policy incidents_photos_select_trustee_kiosk on storage.objects as PERMISSIVE for SELECT to authenticated using (((bucket_id = 'incidents-photos'::text) AND (name ~~ 'tru-ph-%'::text)));
 
 create policy incidents_photos_update_named_user on storage.objects as PERMISSIVE for UPDATE to authenticated using (((bucket_id = 'incidents-photos'::text) AND (COALESCE(((( SELECT auth.jwt() AS jwt) ->> 'is_anonymous'::text))::boolean, true) = false) AND (COALESCE((( SELECT auth.jwt() AS jwt) ->> 'email'::text), ''::text) <> ''::text) AND ( SELECT private.is_admin_manager() AS is_admin_manager))) with check (((bucket_id = 'incidents-photos'::text) AND (COALESCE(((( SELECT auth.jwt() AS jwt) ->> 'is_anonymous'::text))::boolean, true) = false) AND (COALESCE((( SELECT auth.jwt() AS jwt) ->> 'email'::text), ''::text) <> ''::text) AND ( SELECT private.is_admin_manager() AS is_admin_manager)));
+
+create policy known_user_only on storage.objects as RESTRICTIVE for ALL to authenticated using (( SELECT private.is_known_user() AS is_known_user)) with check (( SELECT private.is_known_user() AS is_known_user));
 
 create policy mfa_required on storage.objects as RESTRICTIVE for ALL to authenticated using (( SELECT private.mfa_ok() AS mfa_ok)) with check (( SELECT private.mfa_ok() AS mfa_ok));
 
@@ -2567,6 +2682,10 @@ grant execute on function private.is_admin_manager() to anon;
 grant execute on function private.is_admin_manager() to authenticated;
 
 revoke all on function private.is_viewer() from public, anon, authenticated;
+
+grant execute on function private.is_known_user() to public;
+
+grant execute on function private.is_known_user() to authenticated;
 
 grant execute on function private.is_viewer() to public;
 
