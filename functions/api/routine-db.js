@@ -1915,6 +1915,18 @@ export function wstAddRow(b, today, rand) {
     || smallNum(b, row, 'q', 0.01, 1000000, 2);
   return er ? { error: er } : { row };
 }
+// env_add: one environmental monitoring result (table env), e.g. a line of a lab report on the stacks or the wastewater.
+// The type is one of the app's form, word for word: the weekly mail computes the next due day from the last row of the three
+// duties (ENV_DUTIES in weekly-digest.js: stacks once a calendar year, wastewater yearly and monthly). The status is
+// required and never guessed: "in order" is a statement about the factory's permit, so Michael says it.
+export const ENV_TYPES = ['\u05e4\u05dc\u05d9\u05d8\u05ea \u05de\u05d6\u05d4\u05de\u05d9\u05dd', '\u05e6\u05dc\u05d9\u05dc \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9', '\u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5\u05d5\u05d9\u05e8', '\u05db\u05de\u05d5\u05ea \u05e4\u05e1\u05d5\u05dc\u05ea', '\u05e6\u05e8\u05d9\u05db\u05ea \u05de\u05d9\u05dd', '\u05d1\u05d3\u05d9\u05e7\u05ea \u05e4\u05dc\u05d9\u05d8\u05d5\u05ea \u05d1\u05d0\u05e8\u05d5\u05d1\u05d5\u05ea', '\u05d3\u05d9\u05d2\u05d5\u05dd \u05e9\u05e4\u05db\u05d9\u05dd \u05e9\u05e0\u05ea\u05d9', '\u05d3\u05d9\u05d2\u05d5\u05dd \u05e9\u05e4\u05db\u05d9\u05dd \u05d7\u05d5\u05d3\u05e9\u05d9', '\u05d0\u05d7\u05e8'];
+export const ENV_STATES = ['\u05ea\u05e7\u05d9\u05df', '\u05d7\u05e8\u05d9\u05d2\u05d4', '\u05d3\u05d5\u05e8\u05e9 \u05d1\u05d3\u05d9\u05e7\u05d4'];
+export function envAddRow(b, today, rand) {
+  const base = smallBase(b, ['d', 'ty', 'me', 'r', 'u', 'lim', 's']); if (base.error) return base;
+  const row = { id: rand };
+  const er = smallFields(b, row, [['d', 'd', '2000-01-01', today, 1], ['ty', 'p', ENV_TYPES, 0, 1], ['me', 's', 1, 100], ['r', 's', 1, 40], ['u', 's', 1, 20], ['lim', 's', 1, 40], ['s', 'p', ENV_STATES, 0, 1]]);
+  return er ? { error: er } : { row };
+}
 // task_edit: the owner, the target day or the text of ONE task that is not closed. Never the status, never a delete.
 // null clears the owner or the day. The old values go into notes, so the change can be undone by hand.
 export function taskEditCheck(b, today) {
@@ -6836,6 +6848,7 @@ async function routineDbHandle(context) {
         // 25/12/2026: the registers of the hidden screens. cap = counted in the day limit REG_ADD_MAX
         drl_add: { table: 'drl', check: drlAddRow, cap: true, dup: (r) => 'select=id&ty=eq.' + enc(r.ty) + '&d=eq.' + r.d },
         wst_add: { table: 'wst', check: wstAddRow, cap: true, dup: (r) => (r.cert ? 'select=id&cert=eq.' + enc(r.cert) : 'select=id&d=eq.' + r.d + '&ty=eq.' + enc(r.ty)) },
+        env_add: { table: 'env', check: envAddRow, cap: true, dup: (r) => 'select=id&d=eq.' + r.d + '&ty=eq.' + enc(r.ty) + (r.me ? '&me=eq.' + enc(r.me) : '') },
       }[body.op];
       if (!SA) return jsonResp({ ok: false, error: 'unknown op' }, 400, {});
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });

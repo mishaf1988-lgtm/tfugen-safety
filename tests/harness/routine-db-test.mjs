@@ -3713,7 +3713,21 @@ const callIn = async (body) => {
         && seg.indexOf('smallOwnerOk') < seg.indexOf("fetch(url + '/rest/v1/'") && seg.indexOf('smallOwnerUse') > seg.indexOf('SA.dup(c.row)') && seg.indexOf('smallOwnerUse') < seg.indexOf("method: 'POST'")
         && ONLY.every((op) => tab(op) === REG[op].table), { len: seg.length, tabs: ONLY.map(tab) });
       check('the day count is a key the state-keys test knows (STATE_READ)', typeof REG_ADD_KEY === 'string' && STATE_READ.indexOf(REG_ADD_KEY) >= 0, REG_ADD_KEY);
-//DIGEST//
+      if (ONLY.indexOf('env_add') >= 0) { // gap 12: what the ops write is what the weekly mail computes the next due day from (REC_SRC, ENV_DUTIES in weekly-digest.js)
+        const WD = await import('./_build/weekly-digest.mjs');
+        fresh();
+        for (const [ty] of WD.ENV_DUTIES) await go({ op: 'env_add', ...AG, why: 'Michael sent the lab report', d: '2026-03-15', ty, s: 'תקין' });
+        await go({ op: 'env_add', ...AG, why: 'Michael sent an older report', d: '2026-01-10', ty: 'דיגום שפכים חודשי', s: 'תקין' });
+        await go({ op: 'drl_add', ...AG, why: 'Michael ran a fire drill', ty: 'פינוי שריפה', d: '2026-03-15' });
+        const rec = WD.recurringOf({ env: rows.env, drl: rows.drl });
+        const of = (label) => ((rec.find((x) => x[0] === label) || [])[3] || []).map((x) => x.name + '=' + x.e).join(';');
+        check('env_add: every duty the weekly mail follows is a type the op accepts, and the rows it writes give the mail the next day (stacks: end of next year; wastewater: 12 months and 1 month after the last)',
+          WD.ENV_DUTIES.length === 3 && WD.ENV_DUTIES.every(([ty]) => M.ENV_TYPES.indexOf(ty) >= 0) && rows.env.length === 4
+          && of('ניטור סביבתי') === 'בדיקת פליטות בארובות=2027-12-31;דיגום שפכים שנתי=2027-03-15;דיגום שפכים חודשי=2026-04-15', of('ניטור סביבתי'));
+        check('drl_add: the row gives the weekly mail the next drill of that type, 12 months later', of('תרגיל חירום') === 'פינוי שריפה=2027-03-15', of('תרגיל חירום'));
+        const src2 = WD.REC_SRC.filter((x) => x[1] === 'env' || x[1] === 'drl').map((x) => x[1] + ':' + x[2]).join(' ');
+        check('the weekly mail reads only columns the ops write (id, ty, d)', src2 === 'drl:id,ty,d env:id,ty,d', src2);
+      }
     } finally { rows = {}; ownerIn = null; delete state.small_ok_used; delete state[REG_ADD_KEY]; }
   }
 
