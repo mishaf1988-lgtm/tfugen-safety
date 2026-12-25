@@ -205,8 +205,14 @@ async function icon(Comp, color, size = 512) {
   plant(s, "בכל תחנה: בדיקה");
   // קטע וידאו מהקו של תפוגן (מיכאל 17/11/2026, צילום מסך הסרטון במפעל): נכנס בקליק 9 אחרי 8 התחנות ומתנגן לבד (fx.py, ani*_vid)
   s.addShape(pres.ShapeType.roundRect, { x: 2.47, y: 1.95, w: 8.4, h: 4.85, rectRadius: 0.15, fill: { color: COL.dark }, line: { color: COL.dark }, objectName: "ani9_vbg" });
-  s.addMedia({ type: "video", path: __dirname + "/clip-plant.mp4", cover: "image/png;base64," + require("fs").readFileSync(__dirname + "/clip-plant-poster.png").toString("base64"),
-    x: 2.67, y: 2.1, w: 8.0, h: 4.5, objectName: "ani9_vid" });
+  // 25/12/2026: הסרטון ותמונת הפתיחה שלו לא במאגר (המאגר ציבורי). כשהם מונחים ליד הקובץ הם נכנסים למצגת; בלעדיהם נבנה שקף עם מציין מקום.
+  const VID = __dirname + "/clip-plant.mp4", POSTER = __dirname + "/clip-plant-poster.png";
+  if (require("fs").existsSync(VID) && require("fs").existsSync(POSTER)) {
+    s.addMedia({ type: "video", path: VID, cover: "image/png;base64," + require("fs").readFileSync(POSTER).toString("base64"),
+      x: 2.67, y: 2.1, w: 8.0, h: 4.5, objectName: "ani9_vid" });
+  } else {
+    s.addText("כאן נכנס קטע הווידאו. הקובץ לא במאגר", { x: 2.67, y: 2.1, w: 8.0, h: 4.5, align: "center", valign: "middle", fontSize: 24, color: COL.white, fontFace: FONT, rtlMode: true, objectName: "ani9_vph" });
+  }
   s.addNotes("קליק תשיעי: קטע של 18 שניות מהקו אצלנו בתפוגן, בלי קול. לתת לו לרוץ ולומר רק: ככה זה נראה אצלנו. כל קליק: תפוח האדמה נוסע על הסרט לתחנה הבאה והיא נדלקת (בתחנה 3 הוא נהיה צ'יפס, בתחנה 7 צ'יפס קפוא). לומר רק את שם התחנה, לא להסביר (בערך 40 שניות לשמונה הקליקים). שיטה: מארגן מקדים (Advance Organizer). מבוגר רוצה לדעת לאן ההדרכה הולכת לפני הפרטים. בהדרכת בטיחות: קודם שלבי העבודה, אחר כך הסיכון בכל שלב. אפשר להוסיף: 'כל תחנה כזו קיימת אצלנו במפעל'. מסר שתול: התגית הירוקה. לא להסביר אותה, רק לומר חצי משפט כמו: וגם פה, בודקים.");
 
   // ===== 5. הדגמה: קילוף =====

@@ -14,7 +14,7 @@
 // so the open backlog is not poured into the ticket app), maint_sent = {"<hazard id>": {at, ticket}} (written by the
 // push only) and maint_closed = {"<hazard id>": at} (written by the way back only, under its own lease, so a long push
 // never turns a closing away; security review 19/11/2026).
-// 24/12/2026: maint_err also keeps when each refused hazard was last tried ({n, at, msg, told, tried: {id: at}}), so ten
+// 24/12/2026: maint_err also keeps when each refused hazard was last tried ({n, at, msg, told, tried: {id: at}, ref}), so ten
 // refused ones do not hold up the rest. maint_tell = {"<hazard id>": {text, at, n}}: closings Michael was not told about
 // yet. It is written under the lease of the way back, together with maint_closed, and the push tries it again.
 import { jsonResp, secretOk, sbFrom, tmo, SB_TIMEOUT_MS as SB_MS } from '../_shared.js';
@@ -28,6 +28,18 @@ const S_OPEN = '\u05e4\u05ea\u05d5\u05d7';
 const ID_RE = /^th-[0-9a-z]{1,24}$/;
 const MAX_PER_RUN = 10, MAX_SENT = 600, MAX_BODY = 20000, PUSH_MS = 10000;
 const MAX_TELL = 50, TELL_PER_RUN = 2, TELL_GAP_MS = 5 * 60000, TELL_GAP_MAX_MS = 6 * 3600000;
+// 25/12/2026 (run: one hazard the ticket app answered 400 to, while the others opened, raised "the link to the maintenance
+// app is not working" on the third run, and kept the alarm marked as told for a real outage later). An answer of REFUSED is
+// about that one hazard, not about the link: it is counted on the hazard (maint_err.ref = {id: {n, told, no, st}}), and from
+// the REFUSE_TELL-th time Michael hears once which hazards have no ticket. Only a failure of the link itself (no answer, 5xx,
+// 401, 403, 429) counts toward the link alarm, and a run without one clears it.
+const REFUSED = [400, 409, 413, 422], REFUSE_TELL = 3, REFUSE_NAMES = 3;
+// Pure: the message about hazards the ticket app refused. list = [{no, st}].
+export function refusedText(list) {
+  const nos = list.slice(0, REFUSE_NAMES).map((x) => (x.no != null ? x.no : '?')).join(', ');
+  return '\u05de\u05d5\u05e7\u05d3 \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 \u05d3\u05d7\u05d4 ' + REFUSE_TELL + ' \u05e4\u05e2\u05de\u05d9\u05dd \u05d0\u05ea \u05d4\u05e7\u05e8\u05d9\u05d0\u05d4 \u05dc' + (list.length > 1 ? '\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9\u05dd ' : '\u05dc\u05d9\u05e7\u05d5\u05d9 ') + nos
+    + (list.length > REFUSE_NAMES ? ' \u05d5\u05e2\u05d5\u05d3 ' + (list.length - REFUSE_NAMES) : '') + ' (HTTP ' + list[0].st + '). \u05d4\u05dc\u05d9\u05e7\u05d5\u05d9 \u05e0\u05e9\u05d0\u05e8 \u05e4\u05ea\u05d5\u05d7 \u05d0\u05e6\u05dc\u05e0\u05d5, \u05d1\u05dc\u05d9 \u05e7\u05e8\u05d9\u05d0\u05d4 \u05d1\u05de\u05d5\u05e7\u05d3. \u05d4\u05e9\u05e8\u05ea \u05de\u05de\u05e9\u05d9\u05da \u05dc\u05e0\u05e1\u05d5\u05ea.';
+}
 const DAY_RE = /^\d{4}-\d{2}-\d{2}/, FROM_RE = /^\d{4}-\d{2}-\d{2}$/;
 // The way back acts only on a closing; any other status of a ticket (assigned, in work) is acknowledged and left.
 const CLOSED_RE = /^(closed?|done|resolved|completed|\u05e1\u05d2\u05d5\u05e8\u05d4?|\u05e0\u05e1\u05d2\u05e8\u05d4?|\u05d8\u05d5\u05e4\u05dc\u05d4?|\u05d1\u05d5\u05e6\u05e2\u05d4?)$/i;
@@ -124,34 +136,43 @@ export async function pushNew(env, now) {
   const r = await fetch(sb + '/rest/v1/tour_hazards?select=id,n,d,dept,loc,descr,sev,resp,resp2,action,due,s,photo_url&s=eq.' + encodeURIComponent(S_OPEN) + '&d=gte.' + from + '&order=n.asc&limit=500', { headers: sbH(env), signal: tmo(SB_MS) });
   if (!r.ok) return { ok: false, error: 'read ' + r.status };
   const prev = parseMap(st.maint_err && st.maint_err.value), was = prev.tried && typeof prev.tried === 'object' ? prev.tried : {}, tried = {};
+  const wasRef = prev.ref && typeof prev.ref === 'object' && !Array.isArray(prev.ref) ? prev.ref : {}, ref = {};
   const queue = (await r.json()).filter((x) => !sent[x.id] && ticketOf(x, from));
-  queue.forEach((x) => { if (was[x.id]) tried[x.id] = was[x.id]; }); // one that was closed or sent is forgotten
+  queue.forEach((x) => { if (was[x.id]) tried[x.id] = was[x.id]; if (wasRef[x.id] && typeof wasRef[x.id] === 'object') ref[x.id] = wasRef[x.id]; }); // one that was closed or sent is forgotten
   const due = pushOrder(queue, tried).slice(0, MAX_PER_RUN), stamp = (now || new Date()).toISOString();
-  let opened = 0, failed = 0, last = '';
+  let opened = 0, failed = 0, down = 0, refused = 0, last = '';
   for (const row of due) {
     const t = ticketOf(row, from), ph = photoOf(row, sb);
     if (ph) t.photo_url = ph;
     tried[row.id] = stamp;
     try {
       const w = await fetch(MAINT_URL, { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json', 'X-Api-Key': env.MAINT_API_KEY }, body: JSON.stringify(t), signal: tmo(PUSH_MS) });
-      if (!w.ok) { failed++; last = 'HTTP ' + w.status; continue; }
+      if (!w.ok) {
+        failed++;
+        if (REFUSED.indexOf(w.status) >= 0) { refused++; ref[row.id] = { n: (+(ref[row.id] || {}).n || 0) + 1, told: !!(ref[row.id] || {}).told, no: row.n != null ? row.n : null, st: w.status }; }
+        else { down++; last = 'HTTP ' + w.status; }
+        continue;
+      }
       let j = null; try { j = JSON.parse((await w.text()).slice(0, 2000)); } catch (e) { j = null; }
       const ticket = j && typeof j === 'object' ? clean(j.id != null ? j.id : j.req_id != null ? j.req_id : j.number != null ? j.number : '', 40) : '';
       sent[row.id] = { at: stamp, ticket: ticket || null };
-      delete tried[row.id];
+      delete tried[row.id]; delete ref[row.id];
       opened++;
-    } catch (e) { failed++; last = clean((e && e.message) || e, 80); }
+    } catch (e) { failed++; down++; last = clean((e && e.message) || e, 80); }
   }
-  const set = {}, left = Object.keys(tried).length ? { tried } : {};
+  // the hazards refused REFUSE_TELL times: one message for all of them, once (not sent = the next run tries again)
+  const tellRef = Object.keys(ref).filter((id) => ref[id].n >= REFUSE_TELL && !ref[id].told);
+  if (tellRef.length && await tellOwner(env, sb, refusedText(tellRef.map((id) => ref[id])))) tellRef.forEach((id) => { ref[id].told = true; });
+  const set = {}, left = Object.assign({}, Object.keys(tried).length ? { tried } : {}, Object.keys(ref).length ? { ref } : {});
   if (opened) set.maint_sent = JSON.stringify(trimMap(sent));
-  if (failed) {
+  if (down) {
     const n = (+prev.n || 0) + 1;
     // from the third failed run in a row, once: Michael hears that tickets are not opening (not sent = the next run tries again)
     const told = !!prev.told || (n >= 3 && await tellOwner(env, sb, '\u05d4\u05d7\u05d9\u05d1\u05d5\u05e8 \u05dc\u05de\u05d5\u05e7\u05d3 \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 \u05dc\u05d0 \u05e2\u05d5\u05d1\u05d3: \u05e9\u05dc\u05d5\u05e9 \u05e4\u05e2\u05de\u05d9\u05dd \u05d1\u05e8\u05e6\u05e3 \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7\u05d4 \u05e7\u05e8\u05d9\u05d0\u05d4 \u05dc\u05dc\u05d9\u05e7\u05d5\u05d9 (' + last + '). \u05d4\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9\u05dd \u05e9\u05de\u05d5\u05e8\u05d9\u05dd \u05d0\u05e6\u05dc\u05e0\u05d5 \u05d5\u05d9\u05d9\u05e9\u05dc\u05d7\u05d5 \u05db\u05e9\u05d4\u05de\u05d5\u05e7\u05d3 \u05d9\u05d7\u05d6\u05d5\u05e8.'));
     set.maint_err = JSON.stringify({ n, at: stamp, msg: last, told, ...left });
-  } else if (prev.n || Object.keys(was).length) set.maint_err = JSON.stringify({ n: 0, ...left });
+  } else if (prev.n || Object.keys(was).length || Object.keys(wasRef).length || Object.keys(ref).length) set.maint_err = JSON.stringify({ n: 0, ...left });
   if (Object.keys(set).length) await stateSet(env, set);
-  return { ok: !failed, opened, failed, waiting: queue.length - opened - failed };
+  return { ok: !failed, opened, failed, refused, waiting: queue.length - opened - failed };
 }
 
 // A ticket was closed in the maintenance app. The hazard stays open: a note on the row and a message to Michael.

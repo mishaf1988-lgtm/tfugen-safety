@@ -16,6 +16,7 @@ const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { 
 // the entry waits, and after a day one WhatsApp says the check never ran (10/12/2026: flow 13 is built, so silence is a fault).
 export const IND_ARRIVE_KEY = 'induction_mail_arrival';
 export const IND_ARRIVE_WAIT_MS = 10 * 60000, IND_ARRIVE_DROP_MS = 86400000, IND_ARRIVE_MAX = 30, IND_ARRIVE_PER_TICK = 3;
+export const IND_ARRIVE_TICK_MS = 5 * 60000; // the watch's clock (wa-morning part 2)
 export const IND_ARRIVE_DIR = '\u05e9\u05d5\u05dc\u05d7\u05df \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4/\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea/_\u05d0\u05d5\u05d8\u05d5\u05de\u05e6\u05d9\u05d4/_\u05d4\u05d2\u05e2\u05ea \u05de\u05d9\u05d9\u05dc\u05d9\u05dd';
 // alerts share one window (a holder of the code filing many forms while the mail is down raises one message, not many)
 export const IND_ARRIVE_ALERT_KEY = 'induction_mail_arrival_alert', IND_ARRIVE_ALERT_MS = 30 * 60000;
@@ -28,12 +29,17 @@ export function indArriveAdd(raw, e, nowMs) {
   const ent = { id: String(e.id).substring(0, 80), subject: String(e.subject).substring(0, 250), at: e.at, name: String(e.name || '').substring(0, 80), url: e.url ? String(e.url).substring(0, 500) : null };
   return JSON.stringify(keep.concat([ent]).slice(-IND_ARRIVE_MAX));
 }
-// Pure: what to look for now (10 minutes old, the oldest first, IND_ARRIVE_PER_TICK) and what is a day old (dropped silently).
+// Pure: what to look for now (10 minutes old, IND_ARRIVE_PER_TICK a tick, the oldest first while they fit in one tick) and what is a day old.
 export function indArriveDue(raw, nowMs) {
   const all = parseList(raw);
   const stale = all.filter((x) => nowMs - Date.parse(x.at) >= IND_ARRIVE_DROP_MS).map((x) => x.id);
-  const due = all.filter((x) => { const a = nowMs - Date.parse(x.at); return a >= IND_ARRIVE_WAIT_MS && a < IND_ARRIVE_DROP_MS; })
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, IND_ARRIVE_PER_TICK);
+  const wait = all.filter((x) => { const a = nowMs - Date.parse(x.at); return a >= IND_ARRIVE_WAIT_MS && a < IND_ARRIVE_DROP_MS; })
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  // 25/12/2026 (run: three old forms with no answer, a marker file that could not be read, were checked on every tick for a
+  // day, and a fourth form whose mail was missing was never looked at): more waiting than one tick checks = each tick takes
+  // the next IND_ARRIVE_PER_TICK in turn, by the clock, so every form gets its check within a few ticks.
+  const n = wait.length, from = n > IND_ARRIVE_PER_TICK ? (Math.floor(nowMs / IND_ARRIVE_TICK_MS) * IND_ARRIVE_PER_TICK) % n : 0;
+  const due = wait.slice(from).concat(wait.slice(0, from)).slice(0, IND_ARRIVE_PER_TICK);
   return { due, stale };
 }
 // Pure: the WhatsApp text for the mails not found. The name through keyboardText and one line; the link as it was filed.
