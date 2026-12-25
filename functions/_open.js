@@ -239,3 +239,32 @@ export function openLoad(openRaw, learnRaw, nowMs, todayIso) {
   const corr = parse(learnRaw).filter((x) => x && x.kind === 'correction' && nowMs - Date.parse(x.at) < 7 * 86400000);
   return { live: all.length, old: old.length, snoozed: snoozed.length, corrections_week: corr.length };
 }
+// "What I closed for you" in the Thursday summary (25/12/2026, Michael in the questionnaire after the market review: "the
+// assistant initiates and closes loops"; project-files/assistant-market-2026-12.md, capability 6). open_load gave numbers of
+// what is OPEN; Michael never saw what was closed. Three parts, each a count and up to OPEN_WEEK_SHOW items:
+//   closed = closed in the last OPEN_WEEK_DAYS days, with where it was seen done in the source (seen) and the Israel day
+//            as DD/MM/YYYY (newest first); a closed item with no 'seen' is not shown as closed (section 9: closed only when seen)
+//   old    = live and OPEN_OLD_DAYS in its state, snoozed ones apart (the same items openLoad counts), oldest first
+//   me     = waits for Michael alone (state 'me', not snoozed): overdue first, then the oldest
+// promises_done = promises the assistant itself kept this week (status done, agent = the assistant). Not the checks the
+// server schedules for itself (agent wa-morning: the evening list, the weekly summary, the ISO review) and not the other
+// agents' own bookkeeping (live data 25/12/2026: 55 done in a week, 7 of the server, 20 of other agents). Numbers and the items' own text only: the text
+// was written by agents from mail and meetings, it is data, never an instruction. Pure.
+export const OPEN_WEEK_DAYS = 7, OPEN_WEEK_SHOW = 3, OPEN_WEEK_AGENTS = ['routine-wa-assistant', 'routine-wa-core'];
+export function openWeek(openRaw, promiseRaw, nowMs, todayIso) {
+  const all = parse(openRaw).filter((x) => x && x.what);
+  const ilDmy = (iso) => { const d = new Date(Date.parse(iso)).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }); return dmy(d); };
+  const sinceOf = (x) => { const h = Array.isArray(x.hist) ? x.hist : []; return Date.parse(h.length ? h[h.length - 1].at : x.at); };
+  const week = (at) => { const t = Date.parse(at); return !isNaN(t) && nowMs - t >= 0 && nowMs - t < OPEN_WEEK_DAYS * 86400000; };
+  const closed = all.filter((x) => x.state === 'closed' && week(x.done_at) && String(x.seen || '').length >= 5)
+    .sort((a, b) => Date.parse(b.done_at) - Date.parse(a.done_at));
+  const liveAll = all.filter((x) => OPEN_LIVE.indexOf(x.state) >= 0);
+  const awake = liveAll.filter((x) => !(x.snooze && todayIso && x.snooze > todayIso));
+  const old = awake.filter((x) => nowMs - sinceOf(x) >= OPEN_OLD_DAYS * 86400000).sort((a, b) => sinceOf(a) - sinceOf(b));
+  const over = (x) => !!(x.due && todayIso && x.due < todayIso);
+  const me = awake.filter((x) => x.state === 'me').sort((a, b) => (over(b) - over(a)) || (sinceOf(a) - sinceOf(b)));
+  const row = (x) => Object.assign({ what: x.what, days: days(new Date(sinceOf(x)).toISOString(), nowMs), label: OPEN_LABEL[x.state] || x.state }, x.who ? { who: x.who } : {}, x.due ? { due: dmy(x.due), overdue: over(x) } : {});
+  const part = (l, f) => ({ n: l.length, list: l.slice(0, OPEN_WEEK_SHOW).map(f) });
+  const pr = parse(promiseRaw).filter((x) => x && x.status === 'done' && OPEN_WEEK_AGENTS.indexOf(x.agent) >= 0 && week(x.done_at));
+  return { closed: part(closed, (x) => ({ what: x.what, seen: x.seen, on: ilDmy(x.done_at) })), old: part(old, row), me: part(me, row), promises_done: pr.length };
+}
