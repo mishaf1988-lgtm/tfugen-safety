@@ -126,12 +126,24 @@ const lastBy = (rows, key, ok) => { const m = {}; (rows || []).forEach((r) => { 
 // The factory's measurements, as _envNext in the app: months 0 = once a calendar year.
 export const ENV_DUTIES = [['\u05d1\u05d3\u05d9\u05e7\u05ea \u05e4\u05dc\u05d9\u05d8\u05d5\u05ea \u05d1\u05d0\u05e8\u05d5\u05d1\u05d5\u05ea', 0], ['\u05d3\u05d9\u05d2\u05d5\u05dd \u05e9\u05e4\u05db\u05d9\u05dd \u05e9\u05e0\u05ea\u05d9', 12], ['\u05d3\u05d9\u05d2\u05d5\u05dd \u05e9\u05e4\u05db\u05d9\u05dd \u05d7\u05d5\u05d3\u05e9\u05d9', 1]];
 const envOf = (rows) => ENV_DUTIES.map(([ty, n]) => { const d = (rows || []).filter((r) => r.ty === ty).map((r) => ymd(r.d)).filter(Boolean).sort().pop(); return d ? { name: ty, owner: '\u05d0\u05d7\u05e8\u05d5\u05df: ' + fd(d), e: n ? plusMonths(d, n) : (+d.substring(0, 4) + 1) + '-12-31' } : null; }).filter(Boolean);
+// The risk register (25/12/2026, gap 15 of the integration matrix; Michael: "do both now"): a risk is due for review 12 months
+// after its last review, as _rskReviewMeta in the app (ISO 45001 6.1.2); one that was never reviewed, 12 months after it was
+// written down. A row with no day at all is left out. The register is empty today (the survey is a file in the folder), so
+// nothing is listed until risks are entered.
+const RSK_NAME_MAX = 60;
+const rskOf = (rows) => (rows || []).map((r) => {
+  const rv = ymd(r && r.last_review), cr = rv ? '' : ymd(String((r && r.created_at) || '').substring(0, 10));
+  if (!rv && !cr) return null;
+  const d = String((r && r.d) || '').replace(/\s+/g, ' ').trim(), a = String((r && r.a) || '').trim();
+  return { name: (d.length > RSK_NAME_MAX ? d.substring(0, RSK_NAME_MAX) + '...' : d) + (a ? ' (' + a.substring(0, 14) + ')' : ''), owner: (rv ? '\u05e0\u05e1\u05e7\u05e8: ' : '\u05dc\u05d0 \u05e0\u05e1\u05e7\u05e8 \u05de\u05d0\u05d6 \u05e9\u05e0\u05e8\u05e9\u05dd: ') + fd(rv || cr), e: plusMonths(rv || cr, FREQ_M) };
+}).filter(Boolean);
 export const REC_SRC = [
   ['\u05ea\u05e8\u05d2\u05d9\u05dc \u05d7\u05d9\u05e8\u05d5\u05dd', 'drl', 'id,ty,d', (rows) => lastBy(rows, 'ty')],
   ['\u05d1\u05d9\u05e7\u05d5\u05e8\u05ea \u05e4\u05e0\u05d9\u05dd', 'auds', 'id,r,d,s', (rows) => lastBy(rows, 'r', (r) => r.s !== '\u05de\u05ea\u05d5\u05db\u05e0\u05df')],
   ['\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e0\u05d4\u05dc\u05d4', 'mgmt_reviews', 'id,ts', (rows) => { const d = (rows || []).map((r) => ymd(String(r.ts || '').substring(0, 10))).filter(Boolean).sort().pop(); return d ? [{ name: '\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e0\u05d4\u05dc\u05d4', owner: '\u05d0\u05d7\u05e8\u05d5\u05e0\u05d4: ' + fd(d), e: plusMonths(d, FREQ_M) }] : []; }, true],
   ['\u05e0\u05d9\u05d8\u05d5\u05e8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9', 'env', 'id,ty,d', envOf],
   ['\u05d4\u05e2\u05e8\u05db\u05ea \u05e6\u05d9\u05d5\u05ea', 'leg', 'id,s,law_num,c,c_date', (rows) => (rows || []).filter((r) => ymd(r.c_date)).map((r) => ({ name: r.s || r.law_num || '', owner: '\u05d4\u05d5\u05e2\u05e8\u05da: ' + fd(r.c_date) + (r.c ? ' (' + r.c + ')' : ''), e: plusMonths(r.c_date, FREQ_M) }))],
+  ['\u05e1\u05e7\u05d9\u05e8\u05ea \u05e1\u05d9\u05db\u05d5\u05df', 'rsk', 'id,d,a,last_review,created_at', rskOf],
 ];
 // The fifth field: never done is a red line of its own (the app shows 9.3 red
 // when mgmt_reviews is empty). Pure: only a table that was read and came back empty.

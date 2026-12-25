@@ -64,11 +64,12 @@ export const LOG_OPS = {
   // 25/12/2026 (security review of gaps 10-12): the registers of the hidden screens; wst and env have no notes column, so this line is their only trail
   drl_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05ea\u05e8\u05d2\u05d9\u05dc \u05d7\u05d9\u05e8\u05d5\u05dd \u05d1\u05de\u05e1\u05d3',
   wst_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05e9\u05d5\u05e8\u05d4 \u05d1\u05d9\u05d5\u05de\u05df \u05d4\u05e4\u05e1\u05d5\u05dc\u05ea \u05d1\u05de\u05e1\u05d3',
-  env_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05ea\u05d5\u05e6\u05d0\u05ea \u05e0\u05d9\u05d8\u05d5\u05e8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9 \u05d1\u05de\u05e1\u05d3',
+  env_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05ea\u05d5\u05e6\u05d0\u05ea \u05e0\u05d9\u05d8\u05d5\u05e8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9 \u05d1\u05de\u05e1\u05d3',  // 25/12/2026 (gap 9): a compliance evaluation of one law; leg has no notes column, so the line also keeps what was there before
+  leg_eval: '\u05d4\u05e2\u05e8\u05db\u05ea \u05e6\u05d9\u05d5\u05ea \u05dc\u05d7\u05d5\u05e7 \u05d1\u05de\u05e1\u05d3',
 };
 // The ops whose request says almost nothing ({} or {id}): the line takes its details from the answer (answerRow).
-export const SMALL_DB_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'equip_add', 'docs_add', 'drl_add', 'wst_add', 'env_add'];
-export const ANSWER_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'equip_add', 'docs_add', 'drl_add', 'wst_add', 'env_add', 'works_try_mail', 'works_mail_now', 'works_approve_mail', 'works_permit', 'sign_now', 'ind_refile', 'ctr_extend', 'form_probe'];
+export const SMALL_DB_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'equip_add', 'docs_add', 'drl_add', 'wst_add', 'env_add', 'leg_eval'];
+export const ANSWER_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'equip_add', 'docs_add', 'drl_add', 'wst_add', 'env_add', 'leg_eval', 'works_try_mail', 'works_mail_now', 'works_approve_mail', 'works_permit', 'sign_now', 'ind_refile', 'ctr_extend', 'form_probe'];
 
 const short = (t, n) => { t = String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.substring(0, n - 3) + '...' : t; };
 const ilWhen = (iso) => {
@@ -135,7 +136,7 @@ export function answerRow(row, body, out) {
   if (row && body && body.op === 'od_mkdir' && out && out.ok === true && out.created === false) return null;
   if (row && body && body.op === 'hazard_rcpt' && out && out.ok === true && Array.isArray(out.files) && !out.files.some((f) => f && f.changed > 0)) return null;
   // 11/12/2026: task_edit answers ok:true changed:false when nothing differed; nothing was written, so no line
-  if (row && body && (body.op === 'task_edit' || body.op === 'tour_sev_set' || body.op === 'tour_text_set') && out && out.ok === true && out.changed === false) return null;
+  if (row && body && (body.op === 'task_edit' || body.op === 'tour_sev_set' || body.op === 'tour_text_set' || body.op === 'leg_eval') && out && out.ok === true && out.changed === false) return null;
   if (!row || !body || ANSWER_OPS.indexOf(body.op) < 0 || !out || out.ok !== true) return row;
   if (body.op === 'works_approve_mail' && !out.n) return null;
   const list = (v) => (Array.isArray(v) ? v.join(', ') : typeof v === 'string' ? v : '');
@@ -144,6 +145,12 @@ export function answerRow(row, body, out) {
   const id = body.id || (body.op === 'sign_now' || SMALL_DB_OPS.indexOf(body.op) >= 0 ? out.id : '');
   if (id) d.push('id: ' + short(id, 40) + (body.closed === true ? ' (closed)' : ''));
   if (SMALL_DB_OPS.indexOf(body.op) >= 0 && out.table) d.push('table: ' + short(out.table, 20));
+  if (body.op === 'leg_eval') { // the new determination, and the one it replaced (nothing else keeps it)
+    if (out.c) d.push('c: ' + short(out.c, 20));
+    const was = out.was && typeof out.was === 'object' ? out.was : null;
+    if (was) d.push('was: ' + short(was.c == null ? '-' : was.c, 20) + (was.c_date ? ' ' + short(was.c_date, 10) : '') + (was.c_by ? ' ' + short(was.c_by, 40) : '') + (was.evidence ? ' +evidence' : ''));
+    if (typeof body.file_url === 'string' && body.file_url.indexOf('/Documents/') >= 0) { let rel = ''; try { rel = decodeURIComponent(body.file_url.split('/Documents/').slice(1).join('/Documents/')); } catch (e) { rel = ''; } if (rel) d.push('evidence: ' + short(rel, 160)); } // the path in the drive, never the link
+  }
   if (out.friday) d.push('friday: ' + short(out.friday, 12));
   if (out.n) d.push('works: ' + out.n);
   if (body.op === 'ctr_extend' && out.until) d.push('until: ' + short(out.until, 12) + (out.te ? ' ' + short(out.te, 5) : ''));
@@ -237,6 +244,7 @@ export const LOG_FIX_OP = {
   drl_add: 'db',
   wst_add: 'db',
   env_add: 'db',
+  leg_eval: 'db',
   sign_now: 'sign',
 };
 const FIX_BY_LABEL = {};

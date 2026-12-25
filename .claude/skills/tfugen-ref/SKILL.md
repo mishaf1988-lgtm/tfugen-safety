@@ -28,7 +28,7 @@ Stored as `DB.{name}[]` in localStorage key `tfgn2`. `var DB=` is at line 3318 o
 | `ncr` | Non-conformance (public 0 rows by design, 375 in `backup_ops_20260918`; measured 02/10/2026) | `num`,`d` description (not a date; the date is `sd`),`a`,`p`,`o`,`u`,`s`,`c`,`rc`,`rc_cat`,`sd`,`cd`,`notes`,`location_id`,`sens`,`verified_by` |
 | `inc` | Incidents | `d`,`dt`,`ty`,`sv`,`l`,`dy`,`s`,`r`,`file_url` (in `inc`, `d` is the DESCRIPTION text and `dt` the timestamp; `dy` integer days off; a new row gets 0 on insert, so 0 on an open accident is NOT an answer (audit_log, 16/11/2026)) |
 | `tr` | Training | `w`,`n`,`c`,`d`,`e`,`sc`,`s`,`file_url` |
-| `rsk` | Risks | `n`,`type`,`p`,`sv`,`ctl`,`s` |
+| `rsk` | Risks | `d` (הסיכון),`a` (אזור),`o`,`p`,`sv`,`ct`,`ac`,`last_review` (25/12/2026, מול `tools/platform/schema-live.sql`; השורה הקודמת כאן הייתה שגויה. המייל השבועי מזכיר סקירה 12 חודשים אחרי `last_review`) |
 | `emp` | Employees (51, none has `r`; measured 02/10/2026) | `n`,`r` role,`dep`,`s` (a date, not a status),`eid`,`ph`,`ext_id`,`em` |
 | `ptw` | Permit-to-work | `num`,`con`,`ds`,`de`,`ts`,`te`,`area`,`sup`,`wkr`,`desc`,`sg1n..sg4d` |
 | `ppe` | PPE | `n`,`type`,`d`,`e`,`qty` |
@@ -39,7 +39,7 @@ Stored as `DB.{name}[]` in localStorage key `tfgn2`. `var DB=` is at line 3318 o
 | `wst` | Waste | `d`,`ty`,`q`,`c` (קוד),`h` (מוביל),`site` (אתר קליטה),`cert` (מספר תעודה),`t` (טיפול),`file_url` (13/10/2026, נמדד במסד) |
 | `hzm` | Hazmat (32 from permit 70011, 04/10/2026) | `n`,`un`,`hs` risk select (empty on import),`q` stock qty (null on import: the permit gives a max, kept in `em`),`loc`,`location_id`,`ms` SDS revision date (show with `fd`, not `eb`),`em` control measures,`file_url` SDS (04/10/2026), `h` H statements from the supplier SDS, "H314, H290" (08/11/2026; `_hzmRisk` suggests `hs`, saved only by Michael) |
 | `env` | Environmental | `d`,`ty`,`me` (מדד),`r` (תוצאה),`u` (יחידה),`lim`,`s` (25/12/2026, מול `tools/platform/schema-live.sql`; העוזר רושם ב-`env_add`) |
-| `leg` | Legal register | `n`,`ref`,`d`,`e`,`s`,`notes` |
+| `leg` | Legal register | `s` (שם החוק),`a`,`c` (קביעת הציות),`c_date`,`c_by`,`c_evidence_url`,`law_type`,`law_num`,`topic`,`src_url`,`summary`,`full_text`,`last_review`; אין עמודת הערות (25/12/2026, מול `tools/platform/schema-live.sql`; השורה הקודמת כאן הייתה שגויה. העוזר רושם קביעה ב-`leg_eval`) |
 | `equip_inspections` | Equipment inspections | `code`,`n`,`vendor`,`loc`,`d`,`e`,`s`,`notes`,`photo_url`,`resp_area` (area responsible, key of `SITE.equipAreas`; null = the safety manager's, 20/10/2026; `_eqiAreaLabel`/`_eqiSetArea`) |
 | `near_miss` | Near-miss reports | `d`,`t`,`descr`,`area`,`rep`,`sev`,`typ`,`s`,`notes`,`photo_url`,`ts` |
 | `rounds` | Morning rounds | `d`,`inspector`,`fire`,`corridors`,`ppe`,`samples`,`chemicals`,`firstaid`,`notes` (booleans where applicable) |
