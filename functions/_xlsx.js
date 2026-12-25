@@ -51,7 +51,10 @@ export function imageInfo(b) {
 const EMU = 9525; // per pixel
 const IMG_H = 70, IMG_MAX_W = 120, IMG_ROW_PT = 72; // thumbnail px, row height pt
 
-function sheetXml(aoa, widths, links, tallRows, hasDrawing) {
+// head (default 1): the row of the column headings. The filter starts there and the rows down to it are frozen and bold,
+// so a sheet with a title row above its headings (head 2) keeps both in place when a person sorts through the filter.
+function sheetXml(aoa, widths, links, tallRows, hasDrawing, head) {
+  const hr = head > 1 ? Math.floor(head) : 1;
   const ncol = aoa.reduce((m, r) => Math.max(m, r.length), 0) || 1;
   const nrow = aoa.length || 1;
   let rows = '';
@@ -66,7 +69,7 @@ function sheetXml(aoa, widths, links, tallRows, hasDrawing) {
       if (v === null || v === undefined || v === '') return;
       const ref = colName(ci) + (ri + 1);
       // s=2: blue underlined, so a link looks like one (Michael saw black text, 27/09).
-      const style = ri === 0 ? ' s="1"' : isLink ? ' s="2"' : '';
+      const style = ri < hr ? ' s="1"' : isLink ? ' s="2"' : '';
       if (typeof v === 'number' && isFinite(v)) cells += '<c r="' + ref + '"' + style + '><v>' + v + '</v></c>';
       else cells += '<c r="' + ref + '"' + style + ' t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
     });
@@ -81,10 +84,10 @@ function sheetXml(aoa, widths, links, tallRows, hasDrawing) {
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
     + '<sheetViews><sheetView workbookViewId="0" rightToLeft="1">'
-    + '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+    + '<pane ySplit="' + hr + '" topLeftCell="A' + (hr + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
     + '<cols>' + cols + '</cols>'
     + '<sheetData>' + rows + '</sheetData>'
-    + (aoa.length > 1 ? '<autoFilter ref="A1:' + lastRef + '"/>' : '')
+    + (aoa.length > hr ? '<autoFilter ref="A' + hr + ':' + lastRef + '"/>' : '')
     + (hl ? '<hyperlinks>' + hl + '</hyperlinks>' : '')
     + (hasDrawing ? '<drawing r:id="rIdD1"/>' : '')
     + '</worksheet>';
@@ -221,11 +224,12 @@ export function buildXlsx(aoa, sheetName, widths, images) {
 export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 // Several sheets in one workbook (28/10/2026, the control board rebuilt from the app every night): sheets is
-// [{ name, aoa, widths }], each with the same header row, links and right-to-left view as buildXlsx. No pictures.
+// [{ name, aoa, widths, head }], each with the same header row, links and right-to-left view as buildXlsx. No pictures.
+// head (optional): the row of the column headings when a title row stands above them (see sheetXml).
 export function buildXlsxBook(sheets) {
   const list = (sheets || []).map((sh, i) => {
     const links = [], aoa = sh.aoa || [];
-    return { i: i + 1, aoa, links, name: xmlEsc(String(sh.name || 'Sheet' + (i + 1)).substring(0, 31)), xml: sheetXml(aoa, sh.widths, links, new Set(), false) };
+    return { i: i + 1, aoa, links, name: xmlEsc(String(sh.name || 'Sheet' + (i + 1)).substring(0, 31)), xml: sheetXml(aoa, sh.widths, links, new Set(), false, sh.head) };
   });
   const entries = [
     ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
