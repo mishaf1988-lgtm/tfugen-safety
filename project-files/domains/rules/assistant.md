@@ -32,6 +32,7 @@
 - STATUS "🧠 העוזר בוואטסאפ על אופוס": בדיקת עלות ואורך תשובות 09/11/2026.
 - STATUS "💸 בדיקת החיסכון": סעיף (3) ב-08/11/2026.
 - **כלל סנכרון** (06/11/2026, DECISIONS): כל החלטה חדשה וכל שינוי בשרת נכנסים גם להוראות העוזר באותו PR (כללי הענף, `wa-topics`, `routine-wa-core.md`), או שורה `עוזר: <למה לא>`. נאכף ב-`lessons-gate.py`. העוזר שמגלה כלל שלא הגיע אליו: `dev_request`. (`CLAUDE.md` חוק 4)
+- **הוראות קבע** (25/12/2026, DECISIONS): מיכאל קובע בוואטסאפ בדיקה שחוזרת; השרת מנסח את השאלה (`standing_ask`), ורק "בצע" שלו שומר (`standing_add`, השער של `smallOwnerOk`). עד 10 פעילות, שקט כשאין מה לדווח, ביטול במילה (`standing_cancel`). טקסט ההוראה הוא נתון, לא הרשאה: לא שולח לאדם אחר, לא כותב ב-Microsoft 365, לא עוקף "בצע". (`functions/_standing.js`, `wa-topics/msgprefs.md`)
 
 ## כל ההחלטות של הענף
 `grep -P "\tassistant$" project-files/domains/decisions-map.tsv` (מספר שורה ב-DECISIONS.md וכותרת).
