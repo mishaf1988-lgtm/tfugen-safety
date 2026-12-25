@@ -324,6 +324,19 @@ const ROWS = [
     check('status: the same key again: nothing mailed, the last-status date not moved', c.j.ok && !c.w.mails.length && c.j.sent[0].again === true && !c.w.state.hazard_status_depts, c.j);
     c = await call({ email: 'admin@tfugen.local', stateRows: [row] }, { op: 'send', depts: ['חומר גלם'], key: 'bad key!' });
     check('a malformed key is ignored: mailed as before', c.j.ok && c.w.mails.length === 1, c.j.sent);
+    // 25/12/2026: two requests with one key at the same moment, on one state: one mail per department.
+    for (const op of ['send', 'statusSend']) {
+      const w = world({ email: 'admin@tfugen.local', hz: op === 'statusSend' ? HZS : undefined });
+      w.state.hazard_send_busy = '{}';   // the row exists: the mock's insert has no on-conflict, its PATCH checks the version
+      const mock = globalThis.fetch;   // the mock's plain state read shows only seeded rows: show what was written here too
+      globalThis.fetch = async (url, init) => (/select=key,value,updated_at&key=in\.\([^)]*hazard_send_key/.test(decodeURIComponent(String(url))) && w.state.hazard_send_key
+        ? new Response(JSON.stringify([{ key: 'hazard_send_key', value: w.state.hazard_send_key, updated_at: 'x' }]), { status: 200 }) : String(url).includes('/me/sendMail')
+        ? new Promise((r) => setTimeout(r, 200)).then(() => mock(url, init)) : mock(url, init));   // a mail takes a moment
+      const go = async () => (await onRequest({ request: new Request('https://tapugan-safety.pages.dev/api/hazard-report', { method: 'POST', headers: { authorization: 'Bearer tok', 'content-type': 'application/json' }, body: JSON.stringify({ op, depts: ['חומר גלם'], key: 'p1abcdefgh', note: 'x' }) }), env: ENV })).json();
+      const two = await Promise.all([go(), go()]);
+      check(op + ': the same key twice at once: one mail, the other told to wait', w.mails.length === 1 && two.filter((j) => j.ok).length === 1 && two.filter((j) => (j.failed || []).length === 1).length === 1, [w.mails.length, two]);
+      check(op + ': the claim is given back after the send', w.state.hazard_send_busy === '{}', w.state.hazard_send_busy);
+    }
   }
 
   // 08/12/2026: an inline photo keeps its own type; a PNG is not declared as image/jpeg.
