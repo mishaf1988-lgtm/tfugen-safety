@@ -95,13 +95,13 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     const vit = [];
     for (const op of ['ping', 'employees', 'tasks']) { say(j); window._vitreCall(op); await wait(); vit.push(...born()); box.innerHTML = ''; }
     const opened = [], get0 = window._vitreGet, open0 = window.open; window.open = (u) => { opened.push(u); return {}; };
-    for (const u of ['javascript:window.__od=2', 'https://files.example.com/p.jpg']) { window._vitreGet = () => Promise.resolve({ url: u }); window._vitreOpenPhoto('1'); await wait(); }
+    for (const u of ['javascript:window.__od=2', ' JavaScript:window.__od=3', 'data:text/html,x', 'https://files.example.com/p.jpg', 'HTTPS://files.example.com/q.jpg', 'https://a.example.net/r?sig=1&x=2']) { window._vitreGet = () => Promise.resolve({ url: u }); window._vitreOpenPhoto('1'); await wait(); }
     window._vitreGet = get0; window.open = open0; window.fetch = f0;
     return { tru, drawn, vit, opened };
   });
   check('a trustee task icon stays text on the form and the list', more.drawn > 0 && more.tru.length === 0, more);
   check('the Vitre answer stays text', more.vit.length === 0, more.vit);
-  check('only an https link from Vitre is opened', JSON.stringify(more.opened) === '["https://files.example.com/p.jpg"]', more.opened);
+  check('only an https link from Vitre is opened', JSON.stringify(more.opened) === JSON.stringify(['https://files.example.com/p.jpg', 'HTTPS://files.example.com/q.jpg', 'https://a.example.net/r?sig=1&x=2']), more.opened);
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
