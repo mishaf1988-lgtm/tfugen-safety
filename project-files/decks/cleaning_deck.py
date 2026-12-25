@@ -38,7 +38,7 @@
 # soda procedure and the sign themselves (the investigation says they were done; the files were not found in OneDrive).
 # One sentence is general chemistry and not a factory document: soda heats the water it dissolves in (slide 5).
 # Pictures: project-files/decks/img/cleaning/ (credits.json). Openverse / Flickr, CC BY 2.0 and CC BY-SA 2.0, and one
-# factory photo from the investigation of 29/10/2026.
+# general picture made in code (img/placeholder.py; since 25/12/2026 no factory photo is kept in the public repo).
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deck_lib import *
@@ -266,7 +266,7 @@ ask(s, 0.6, 6.22, W - 1.2, 0.65, 'איזה ציוד חשמלי אצלך הכי �
 # 10 --------------------------------------------------------------------------------------------------------------
 s = D.slide('מכונה מנקים רק כשהיא עצורה ונעולה', kicker=K3,
             source=TANK + '; ' + FORM + ', 4.2, 4.3; ' + JSA)
-photo(s, 'factory-balance-tank.jpg', 0.6, 1.5, 2.9, 4.57, 'צילום מהתחקיר: המיכל והרשת')
+photo(s, 'tank-placeholder.jpg', 0.6, 1.5, 2.9, 4.57, 'איור כללי: מיכל פתוח')
 D.box(s, 3.7, 1.5, 4.4, 0.62, '29/10/2026, 08:30, טוגנים', size=16.5, bold=True, color='FFFFFF', fill=RED, align='c')
 D.steps(s, 3.7, 2.24, 4.4, [
     'עובד מנקה צ\'יפס ליד מיכל האיזון.',
