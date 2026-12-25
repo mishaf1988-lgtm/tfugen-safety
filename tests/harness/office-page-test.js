@@ -2,7 +2,8 @@
 // the next run comes from the desk's cron, not from next_run that the 07:38 update writes once a day,
 // and a reply updated in place ("קיבלתי" first, the full answer after) shows its bubble again.
 const fs = require('fs'), path = require('path');
-const src = fs.readFileSync(path.join(__dirname, '../../project-files/agent-office-page.txt'), 'utf8');
+const { internalPath } = require('./lib/internal.mjs'); // INTERNAL_DIR (25/12/2026)
+const src = fs.readFileSync(internalPath('project-files/agent-office-page.txt'), 'utf8');
 const js = src.split('<script>')[1].split('</script>')[0];
 let passed = 0, failed = 0;
 function check(label, cond, detail) {
@@ -34,7 +35,7 @@ check('cron wins over a stale next_run', lib.upcoming({ cron: '19 * * * *', next
 check('a reply updated in place is new again', lib.seenKey({ id: 'reply-x', text: 'קיבלתי' }) !== lib.seenKey({ id: 'reply-x', text: 'קיבלתי. התשובה המלאה' }));
 check('chat order by time, with or without milliseconds', lib.tms('2026-10-18T16:19:30Z') < lib.tms('2026-10-18T16:19:30.500Z'));
 // Run now (18/10/2026): the page writes a chat row with run = the trigger id, and the operations manager fires it
-const relay = fs.readFileSync(path.join(__dirname, '../../project-files/routine-chat-relay.md'), 'utf8');
+const relay = fs.readFileSync(internalPath('project-files/routine-chat-relay.md'), 'utf8');
 check('Run now writes a chat row with the trigger id', /run:a\.id/.test(js) && /status:'new'/.test(js));
 check('the relay fires only a trigger that has a desk', /2א\. \*\*"רוץ עכשיו"\*\*/.test(relay) && /agents\/<run>/.test(relay) && /fire_trigger/.test(relay));
 console.log('\noffice-page-test: ' + passed + ' passed, ' + failed + ' failed');

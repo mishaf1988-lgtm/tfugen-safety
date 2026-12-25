@@ -4,6 +4,7 @@
 import { openWeek, openLoad, openAdd, openSet, OPEN_WEEK_DAYS, OPEN_WEEK_SHOW, OPEN_OLD_DAYS } from './_build/_open.mjs';
 import { onRequest } from './_build/routine-db.mjs';
 import fs from 'fs';
+import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const A = 'routine-wa-assistant', DAY = 86400000;
@@ -91,8 +92,8 @@ const c2 = await call({ op: 'open_load', agent: A });
 check('a read that fails is an error, not "nothing was closed"', c2.j && c2.j.ok === false && !c2.j.week, c2);
 
 console.log('\n7. the assistant knows');
-const pm = fs.readFileSync(new URL('../../project-files/wa-topics/promises.md', import.meta.url), 'utf8');
-const full = fs.readFileSync(new URL('../../project-files/routine-wa-assistant.md', import.meta.url), 'utf8');
+const pm = fs.readFileSync(internalPath('project-files/wa-topics/promises.md'), 'utf8');
+const full = fs.readFileSync(internalPath('project-files/routine-wa-assistant.md'), 'utf8');
 for (const [n, t] of [['promises.md', pm], ['routine-wa-assistant.md', full]]) {
   check(n + ': the weekly summary names "what I closed for you" and the week of open_load', t.indexOf('מה סגרתי בשבילך') >= 0 && t.indexOf('`week`') >= 0 && t.indexOf('`seen`') >= 0);
 }

@@ -4,8 +4,9 @@
 routine-wa-assistant.md, step 2. A new routine-*.md that is not in the map leaves the assistant
 unable to find it. Every routine file is in the map, or in NOT_WORKER with the reason."""
 import os, re
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
-PF = os.path.join(ROOT, 'project-files')
+PF = internal_path('project-files')
 passed = failed = 0
 def check(label, cond, detail=None):
     global passed, failed

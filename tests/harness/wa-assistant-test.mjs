@@ -6,6 +6,7 @@ import { onRequest as hook, fireText, mediaName, ACK_TEXT, FAIL_TEXT } from './_
 import { onRequest as rdb, hazardChoiceNote, hasPassport, hasInternalId, hasIsraeliId, hasPersonalNo } from './_build/routine-db.mjs';
 import { metaSigOk, inboundMessages, waOneLine, ASSISTANT_TEMPLATE, sameSession, ilTimes, asksRepoSetup } from './_build/_wa.mjs';
 import fs from 'fs';
+import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -638,7 +639,7 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
     const many = Array.from({ length: 49 }, (_, i) => ({ id: 'l' + i, at: '2026-10-' + String(10 + (i % 12)).padStart(2, '0') + 'T08:00:00Z', kind: 'fact', status: 'new', text: 'עובדה ' + i + ' ' + 'x'.repeat(100) }));
     many.push({ id: 'old', at: '2026-10-01T08:00:00Z', kind: 'preference', status: 'new', text: 'אביזרי הרמה מתואמים 25/10' });
     check('the notebook as on 22/10 (50 open entries) reaches the assistant whole, the oldest included', learnedLine(JSON.stringify(many), LEARNED_MAX).includes('25/10') && LEARNED_MAX >= 6000);
-    const md = fs.readFileSync(new URL('../../project-files/routine-wa-assistant.md', import.meta.url), 'utf8');
+    const md = fs.readFileSync(internalPath('project-files/routine-wa-assistant.md'), 'utf8');
     check('the prompt: a "what waits for you" list is not answered from the snapshot alone (mail first, all folders)', md.includes('חוץ מרשימה של מה שמחכה לו') && md.includes('בכל התיקיות ולא רק Sent Items'));
   }
   console.log('\nwa-assistant-test: ' + pass + ' passed, ' + fail + ' failed');

@@ -7,10 +7,11 @@ import { LOG_OPS, SMALL_DB_OPS } from './_build/_claudelog.mjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { internalPath } from './lib/internal.mjs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  \u2713 ' + l); } else { fail++; console.log('  \u2717 ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const read = (rel) => fs.readFileSync(/^(project-files\/|STATUS\.md$|DECISIONS\.md$)/.test(rel) ? internalPath(rel) : path.join(ROOT, rel), 'utf8'); // INTERNAL_DIR (25/12/2026)
 const rdb = read('functions/api/routine-db.js');
 const serverOps = [...new Set([...rdb.matchAll(/body\.op === '([a-z0-9_]+)'/g)].map((m) => m[1]))].sort();
 const place = cardOps();

@@ -5,10 +5,11 @@
 # Over the cap: move dated parentheses without code to project-files/wa-core-history.md, or move a rare rule to a
 # wa-topics file. Never raise the cap without asking Michael, and never cut a safety rule (CLAUDE.md rule 9) to fit.
 import os, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 CAP = 50000
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-n = len(open(os.path.join(ROOT, "project-files/routine-wa-core.md"), encoding="utf-8").read())
+n = len(open(internal_path("project-files/routine-wa-core.md"), encoding="utf-8").read())
 ok = n <= CAP
 print(("  ✓ " if ok else "  ✗ ") + "routine-wa-core.md: %d characters, cap %d" % (n, CAP))
 print("%d passed, %d failed" % (1 if ok else 0, 0 if ok else 1))

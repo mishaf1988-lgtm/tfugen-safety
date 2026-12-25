@@ -23,7 +23,8 @@ const path = require('path');
 let pw; try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); }
 
 const ROOT = path.resolve(__dirname, '..');
-const OUT = path.join(ROOT, 'project-files', 'guide-trustees');
+const { internalPath } = require('../tests/harness/lib/internal.mjs'); // INTERNAL_DIR, 25/12/2026 (node 22 loads an ES module with require)
+const OUT = internalPath('project-files/guide-trustees', ROOT);
 const HTML = 'file://' + path.join(ROOT, 'index.html');
 
 // Plausible, and obviously not real: a guide screenshot is seen by everyone

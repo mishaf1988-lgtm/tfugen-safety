@@ -3,6 +3,7 @@
 # The render seeks one GSAP timeline, so a tween whose target id is missing breaks the scene, and a tween that starts
 # before the scene or after it shows on the wrong slide. deck-video.py must refuse an unknown drawing name.
 import json, os, re, subprocess, sys, tempfile
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -31,7 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "deck-video.py"), "html", bad, tmp], capture_output=True, text=True)
     check("deck-video.py refuses an unknown drawing name", r.returncode != 0 and "anim" in (r.stderr + r.stdout), r.stderr[-200:])
 
-sc = json.load(open(os.path.join(ROOT, "project-files", "decks", "video", "hotwork", "scenes.json"), encoding="utf-8"))
+sc = json.load(open(internal_path("project-files/decks/video/hotwork/scenes.json"), encoding="utf-8"))
 used = [x[6] for x in sc if x[0] == "anim"]
 check("hotwork: the trial uses the three drawings", sorted(used) == sorted(deck_anim.NAMES), used)
 print("%d passed, %d failed" % (passed, failed))

@@ -24,8 +24,11 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB = os.path.join(ROOT, 'project-files', 'routine-db.sh')
+DB = internal_path('project-files/routine-db.sh', ROOT)
 # standing sessions that must NOT be rotated: the video queue keeps its files in ~/.deck-video of its container
 EXEMPT = {'session_01HFfawAK6QrP2RJ61muspy1'}
 

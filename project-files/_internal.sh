@@ -9,3 +9,11 @@ internal_dir() {
   elif [ -d "$root/.internal" ]; then printf '%s\n' "$root/.internal"
   else printf '%s\n' "$root"; fi
 }
+# internal_path <rel> [root]: the path of one document. 25/12/2026: a relative name only; ".." or an absolute path is refused (exit 2).
+internal_path() {
+  local rel="${1:-}"
+  case "/${rel//\\//}/" in *"/../"*) echo "internal_path: a relative path inside the documents' folder is needed, got '$rel'" >&2; return 2;; esac
+  case "$rel" in ""|/*|\\*|[A-Za-z]:*) echo "internal_path: a relative path inside the documents' folder is needed, got '$rel'" >&2; return 2;; esac
+  local d; if [ $# -ge 2 ]; then d="$(internal_dir "$2")"; else d="$(internal_dir)"; fi
+  printf '%s/%s\n' "$d" "$rel"
+}

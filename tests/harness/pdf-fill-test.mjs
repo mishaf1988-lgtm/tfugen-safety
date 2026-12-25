@@ -1,7 +1,9 @@
 // project-files/pdf-fill/fill.mjs (20/10/2026): the overlay that writes a form onto the original PDF.
 // The full run (Chromium + pdf-lib) was checked by hand on a 3-page original + 2-page attachment;
 // here only the page HTML, which is where a wrong position or an unescaped name would hide.
-import { overlayHtml } from '../../project-files/pdf-fill/fill.mjs';
+import { pathToFileURL } from 'node:url';
+import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
+const { overlayHtml } = await import(pathToFileURL(internalPath('project-files/pdf-fill/fill.mjs')).href);
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };

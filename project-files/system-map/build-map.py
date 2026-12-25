@@ -8,6 +8,17 @@ import json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 
+def _code_root(root):
+    # 25/12/2026 (INTERNAL_DIR): when this file is read from the documents' folder outside the repo, the code is not beside it
+    if os.path.isdir(os.path.join(root, "functions")):
+        return root
+    import subprocess
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+    return top or os.getcwd()
+
+
+CODE = _code_root(ROOT)
+
 ZONES = [
     ("michael", "מיכאל", "person", "ממונה הבטיחות. נותן משימות בוואטסאפ, בצ'אט ובמשרד, מאשר ב\"בצע\", ושולח בעצמו כל מייל."),
     ("whatsapp", "וואטסאפ", "channel", "המספר של העוזר (08-6808365) ב-Meta. כל הודעה של מיכאל נכנסת דרכו, וכל תשובה יוצאת דרכו."),
@@ -189,12 +200,12 @@ def flows():
 
 
 def server_ops():
-    src = open(os.path.join(ROOT, "functions", "api", "routine-db.js"), encoding="utf-8").read()
+    src = open(os.path.join(CODE, "functions", "api", "routine-db.js"), encoding="utf-8").read()
     return sorted(set(re.findall(r"body\.op === '([a-z_]+)'", src)))
 
 
 def tables():
-    src = open(os.path.join(ROOT, "functions", "api", "routine-db.js"), encoding="utf-8").read()
+    src = open(os.path.join(CODE, "functions", "api", "routine-db.js"), encoding="utf-8").read()
     m = re.search(r"export const TABLES = \[([^\]]*)\]", src)
     return re.findall(r"'([a-z_]+)'", m.group(1)) if m else []
 

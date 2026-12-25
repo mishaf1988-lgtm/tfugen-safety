@@ -3,6 +3,7 @@
 // weekend; one wake per 20 minutes; the first run only marks; Michael's own sent files never wake.
 import { mwNew, mwMark, mwHold, mwWaiting, mwText, mwErrClear, mailWakeStep, MAIL_WAKE_HEAD, MAIL_WAKE_ERR_KEY, MAIL_WAKE_KEY, MW_KEEP, MW_DAY_MAX } from './_build/_mailwake.mjs';
 import fs from 'fs';
+import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
 // Monday 21/12/2026 12:00 Israel = 10:00 UTC
@@ -127,9 +128,9 @@ console.log('\n4c. time limits (24/12/2026)');
 console.log('\n5. wiring');
 const morning = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');
 check('wa-morning calls mailWakeStep in part 2', /inPart\(part, 2\)[^\n]*mailWakeStep/.test(morning));
-const core = fs.readFileSync(new URL('../../project-files/routine-wa-core.md', import.meta.url), 'utf8');
+const core = fs.readFileSync(internalPath('project-files/routine-wa-core.md'), 'utf8');
 check('the assistant knows the head (routine-wa-core.md step 1)', core.includes(MAIL_WAKE_HEAD));
-check('the assistant has the topic file', fs.existsSync(new URL('../../project-files/wa-topics/mailwake.md', import.meta.url)));
+check('the assistant has the topic file', fs.existsSync(internalPath('project-files/wa-topics/mailwake.md')));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

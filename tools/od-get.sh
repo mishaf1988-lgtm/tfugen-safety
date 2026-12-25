@@ -12,17 +12,18 @@ if [ $# -ne 2 ]; then echo "usage: bash tools/od-get.sh '<path under the safety 
 path=$1; out=$2
 if [ -z "${ROUTINE_KEY:-}" ]; then echo "ROUTINE_KEY missing" >&2; exit 3; fi
 here=$(cd "$(dirname "$0")/.." && pwd)
+rdb=$(python3 "$here/tools/_internal.py" project-files/routine-db.sh) || { echo "od-get: tools/_internal.py did not answer where routine-db.sh is" >&2; exit 4; }  # INTERNAL_DIR, 25/12/2026
 tok=$(python3 -c 'import secrets; print(secrets.token_hex(24))')
 exp=$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc)+d.timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
 now=$(python3 -c 'import datetime as d; print(d.datetime.now(d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))')
-bash "$here/project-files/routine-db.sh" "{\"op\":\"state_set\",\"key\":\"od_raw_token\",\"value\":\"$tok\"}" >/dev/null || { echo "token: state_set od_raw_token failed" >&2; exit 4; }
-bash "$here/project-files/routine-db.sh" "{\"op\":\"state_set\",\"key\":\"od_raw_exp\",\"value\":\"$exp\"}" >/dev/null || { echo "token: state_set od_raw_exp failed" >&2; exit 4; }
+bash "$rdb" "{\"op\":\"state_set\",\"key\":\"od_raw_token\",\"value\":\"$tok\"}" >/dev/null || { echo "token: state_set od_raw_token failed" >&2; exit 4; }
+bash "$rdb" "{\"op\":\"state_set\",\"key\":\"od_raw_exp\",\"value\":\"$exp\"}" >/dev/null || { echo "token: state_set od_raw_exp failed" >&2; exit 4; }
 body=$(python3 -c 'import json,sys; print(json.dumps({"path": sys.argv[1], "raw": True}, ensure_ascii=False))' "$path")
 mkdir -p "$(dirname "$out")"
 code=$(curl -sS --max-time 120 -o "$out" -w '%{http_code}' -X POST https://tapugan-safety.pages.dev/api/od-read \
   -H "x-raw-token: $tok" -H 'content-type: application/json' --data "$body") || code=000
 # the token ends now, whatever happened (it would end by itself within 10 minutes)
-bash "$here/project-files/routine-db.sh" "{\"op\":\"state_set\",\"key\":\"od_raw_exp\",\"value\":\"$now\"}" >/dev/null 2>&1 || echo "od-get: WARNING: revoking the one-off token failed; it stays valid until its expiry (10 minutes). Do not run two od-get.sh at once." >&2
+bash "$rdb" "{\"op\":\"state_set\",\"key\":\"od_raw_exp\",\"value\":\"$now\"}" >/dev/null 2>&1 || echo "od-get: WARNING: revoking the one-off token failed; it stays valid until its expiry (10 minutes). Do not run two od-get.sh at once." >&2
 size=$(stat -c %s "$out" 2>/dev/null || echo 0)
 echo "HTTP $code, $size bytes, $out"
 if [ "$code" != "200" ] || [ "$size" -eq 0 ]; then echo "download failed: $(head -c 300 "$out" 2>/dev/null)" >&2; exit 5; fi

@@ -15,5 +15,8 @@ export function internalDir(root = ROOT, env = process.env) {
 }
 
 export function internalPath(rel, root = ROOT, env = process.env) {
+  // 25/12/2026: the name of a document only, never a way out of the documents' folder
+  const r = String(rel), parts = r.replace(/\\/g, '/').split('/');
+  if (!r.trim() || path.isAbsolute(r) || /^[\/\\]/.test(r) || /^[A-Za-z]:/.test(r) || parts.includes('..')) throw new Error("internalPath: a relative path inside the documents' folder is needed, got " + JSON.stringify(r));
   return path.join(internalDir(root, env), ...String(rel).split('/'));
 }

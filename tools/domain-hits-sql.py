@@ -8,10 +8,12 @@ start) are left out. A branch with 0 hits has words that never come up; a branch
 that is too common. Usage: python3 tools/domain-hits-sql.py [days, default 30] [min length, default 0; 30 = real requests, not buttons]
 """
 import json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 
 def sql(days=30, min_len=0):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    idx = json.load(open(os.path.join(root, "project-files/domains/index.json"), encoding="utf-8"))
+    idx = json.load(open(internal_path("project-files/domains/index.json", root), encoding="utf-8"))
     import re
     rx = lambda ws: "'" + "|".join(re.escape(w.lower()).replace("'", "''") for w in ws) + "'"
     ks = [k for k in idx if not k.startswith("_")]
