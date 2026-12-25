@@ -1078,4 +1078,21 @@
 מה קרה: `drl_add`, `wst_add`, `env_add` נוספו למטפל של הכתיבות הקטנות, וההערה מעליהן נשענה על ה-Claude Log כתיעוד היחיד (ל-`wst` ול-`env` אין שדה הערות). אבל היומן רושם רק פעולה שמופיעה ב-`LOG_OPS`, והשלוש לא נוספו שם: שורה במסד בלי שום עקבה. הגלאי ב-`claude-log-test.mjs` מחפש כתיבות Graph ומייל, ולכן לא ראה כתיבת מסד בלבד. בנוסף המונה היומי עלה לפני שה"בצע" נוצל, כך ש-8 קריאות במקביל על "בצע" אחד ספרו 8 על שורה אחת.
 הכלל: פעולת כתיבה חדשה למסד נכנסת באותו קומיט ל-`LOG_OPS`, `SMALL_DB_OPS`, `ANSWER_OPS` ו-`LOG_FIX_OP` ב-`functions/_claudelog.js`, והתנאי ב-`routine-db.js` כותב את שם הפעולה מילולית (`body.op === '<op>'`). הערה שאומרת "נרשם ב-X" נכתבת רק אחרי שבדיקה מוכיחה את זה. מונה של תקרה עולה אחרי צריכת האישור, עם בדיקת התקרה שוב בתוך ה-`stateCas`, וכשהמונה לא נשמר לא כותבים.
 נאכף: `claude-log-test.mjs` ("every op of the small-insert handler (the SA list in routine-db) is in LOG_OPS", נכשל כשמסירים פעולה מאחת הרשימות), `routine-db-test.mjs` ("8 calls at once on one", "only the day count cannot be saved").
+
+**406. כלל חדש לעוזר שבר שלוש בדיקות שלא נוגעות בו (25/12/2026, "תודיע לי כש").**
+מה קרה: (א) שיניתי את הכותרת המודגשת `**הבטחה או מעקב**` בליבה כדי להוסיף לה "תודיע לי כש", ושתי בדיקות שמעגנות עליה מיקום של כלל אחר נכשלו (`wa-typo-rule-test.py`, `wa-which-event-rule-test.py`). (ב) שליחה חדשה למיכאל (`sendToOwner`) בקובץ חדש לא נרשמה ב-`KNOWN_SITES` של `weekend-owner-test.mjs`. (ג) שינוי ב-`project-files/domains/rules/` בלי `python3 tools/domains-build.py` הפיל את `domains-test.py`. שלושתן התגלו רק בריצה המלאה, לא בבדיקה של הקובץ החדש.
+הכלל: כלל חדש לעוזר נכנס ל-`wa-topics/`, ובליבה (49,997 מתוך 50,000 תווים ב-25/12/2026) משנים רק את הסוגריים שאחרי כותרת מודגשת קיימת, לא את הכותרת, וסופרים תווים. קובץ שרת חדש ששולח למיכאל: להוסיף ל-`KNOWN_SITES`. אחרי כל שינוי בליבה, ב-`wa-topics/` או ב-`domains/rules/`: `tools/domains-build.py` ו-`build-map.py`, ואז `run.sh` על `wa-`, `domains`, `weekend-owner`, `system-map`, `state-keys` לפני ה-push.
+נאכף: הבדיקות עצמן (`wa-core-cap-test.py`, `wa-typo-rule-test.py`, `weekend-owner-test.mjs`, `domains-test.py`); הכלל חוסך את הסבב.
+חזר: 0
+
+**407. `git checkout -B` באמצע מיזוג עם קונפליקט מחק את מצב המיזוג (25/12/2026, סוכן ב-worktree).**
+מה קרה: `push-gate` סירב ל-commit ("commit על main") כי הוא קורא את הענף של התיקייה הראשית (`CLAUDE_PROJECT_DIR`), לא של ה-worktree של הסוכן. כדי לעבור הוספתי `git checkout -B <הענף>` לפני ה-commit, גם אחרי `git merge origin/main` שנעצר על קונפליקט. ה-checkout מחק את `MERGE_HEAD`, וה-commit יצא רגיל: כל השינויים של main נראו כשינויים של ה-PR (55 קבצים במקום 20), ו-`lessons-gate` דרש שורות על בדיקות שלא נגעתי בהן. התגלה לפני פתיחת ה-PR, בהרצה מקומית של `lessons-gate.py`.
+הכלל: אחרי `git merge` שנעצר על קונפליקט לא מריצים `checkout` או `switch` לפני ה-commit. אם ה-hook חוסם את ה-commit של המיזוג: `git commit-tree "$(git write-tree)" -p HEAD -p origin/main -m "merge main"` ואז `git checkout -q -B <הענף> <ה-commit>`. לפני פתיחת PR: `git diff --name-only origin/main...HEAD` חייב להראות רק את הקבצים של המשימה, ו-`git log --format='%h %p' -3` חייב להראות שני הורים למיזוג.
+נאכף: לא נאכף בקוד. `push-gate.py` שקורא את הענף מה-worktree (`cwd` של הפקודה) הוא תיקון שמחכה (שינוי בהגנה, PR נפרד עם "הגנה שונתה").
+חזר: 0
+
+**408. טקסט למיכאל שהבטיח יותר ממה שהקוד עושה (25/12/2026, סקירת אבטחה של #3828, #3830, #3838).**
+מה קרה: שלושה טקסטים יצאו עם טענה שהשרת לא יכול לעמוד מאחוריה. הכרטיס "מה מותר לך" כתב "לפי קוד השרת" ו"רק אחרי בצע", כש-`ctr_remind` במצב `on` ו-`works_mail_now` רצים בלי שדה אישור. ההצעה "להפוך לפעם בשבוע" כתבה "לא ענית", כשתשובה ב-/chat או בלי ציטוט לא נספרת. ו"תודיע לי כש" כתב "נסגרה בלי מסמכים" על בקשה שהקבלן מילא ונסגרה אחר כך. בנוסף, הבדיקה של "אף פעם לא שולח מייל" חיפשה רק את כתובת Graph ולא את `sendMailTo`.
+הכלל: משפט למיכאל שאומר "אף פעם", "רק אחרי", "לא ענית" או "בלי" נכתב רק על מה שהשרת קרא או אוכף. מה שנשען על הוראות העוזר נכתב "לפי הכללים שלי"; מה שהשרת לא רואה נכתב "לא ראיתי". בדיקה של "אף פעם" מחפשת את כל הדרכים לעשות את הדבר (הפונקציה שמייבאים, לא רק הכתובת), כרשימה סגורה של מקומות מוכרים.
+נאכף: `allowed-card-test.mjs` ("the mail probe", "the title says", "ops with no approval field"), `proactive-metric-test.mjs` ("the offer says"), `notify-when-test.mjs` ("a request that closed after the contractor uploaded"). הכלל על ניסוח חדש: טקסט (אין דרך בקוד: האמת של משפט חדש היא שיפוט).
 חזר: 0

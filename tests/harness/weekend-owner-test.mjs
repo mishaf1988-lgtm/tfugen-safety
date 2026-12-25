@@ -23,7 +23,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
 // ---------- 1. inventory ----------
 console.log('\n1. every send to Michael names its kind');
 // file -> number of call sites (routine-db 11 since 17/12/2026: sign_request tells Michael a file was not sent). A new site = a failure until it is added here with a kind.
-const KNOWN_SITES = { 'api/works.js': 1, 'api/wa-hook.js': 5, 'api/trustee-notify.js': 1, 'api/wa-morning.js': 7, 'api/routine-db.js': 11, '_faults.js': 2, 'api/talk.js': 2, '_ctrok.js': 2, '_formprobe.js': 1, '_incarrive.js': 1, 'api/maint-hook.js': 1 };  // _ctrok.js 2 (11/12/2026): ctrSay as 'reply' only for a trial Michael asked for now (ctr_probe force)
+const KNOWN_SITES = { 'api/works.js': 1, 'api/wa-hook.js': 5, 'api/trustee-notify.js': 1, 'api/wa-morning.js': 7, 'api/routine-db.js': 11, '_faults.js': 2, 'api/talk.js': 2, '_ctrok.js': 2, '_formprobe.js': 1, '_incarrive.js': 1, '_notifywhen.js': 1, 'api/maint-hook.js': 1 };  // _ctrok.js 2 (11/12/2026): ctrSay as 'reply' only for a trial Michael asked for now (ctr_probe force)
 // kinds that are computed at the call: the expression must be exactly one of these
 const DYNAMIC = { 'kind: waMeKind(body)': 'routine-db wa_me (agent, body.urgent, or sign for the server\'s publish question)', "kind: owner.some((x) => /^agentq?:wa-assistant$/.test(x.key)) ? 'watchdog' : 'fault'": 'faults: the assistant itself failing = watchdog (12/11/2026: owner = what goes at once)' };
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith('.js') ? [path.join(dir, e.name)] : []));
