@@ -448,16 +448,35 @@ async function readMode(url, h) {
   return ['off', 'test', 'on'].indexOf(v) >= 0 ? v : 'off';
 }
 export const remindDeps = { accessToken, sendMailTo };
+// 24/12/2026: taken under compare-and-swap before the mail (mail_try, a lease like okClaim below), so two runs together send one
+// message. Only while the request is still as this run read it: another run that already sent changed inv_at / rem_at / rem_n.
+// The WhatsApp of the same message goes only after a mail of this run, so this one mark holds both.
+// {v} = ours | {busy} = another run is sending or has sent it | {err} = the state could not be written: nothing is sent.
+async function mailClaim(url, h, e, nowMs) {
+  const v = new Date(nowMs).toISOString() + '#' + newNonce();
+  let no = 'err';
+  const w = await stateCas(url, h, CTR_STATE, (cur) => {
+    no = 'err';
+    const c = stateList(cur).find((x) => x.id === e.id);
+    if (!c || WAITING.indexOf(c.status) < 0 || ['inv_at', 'rem_at', 'rem_n', 'mail_bad'].some((k) => (c[k] || null) !== (e[k] || null))
+      || nowMs - Date.parse(String(c.mail_try || '').split('#')[0]) < STOP_OK_TRY_MS) { no = 'busy'; return { write: false }; }
+    return { value: JSON.stringify(statePatch(cur, e.id, { mail_try: v }).list) };
+  }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+  return w && w.written ? { v } : { [w && !w.status && !w.conflict ? no : 'err']: true };
+}
 // One mail, and its mark on the request (inv_at / rem_at / rem_n, or mail_bad on a refused address).
 async function sendOne(env, url, h, od, x, nowMs, deps) {
   const link = await linkOf(env, x.e, nowMs);
   if (!link) return { skip: 'expired' };
   const lines = remindText(x.e, link, x.kind);
+  const c = await mailClaim(url, h, x.e, nowMs);
+  if (!c.v) return c.busy ? { busy: true } : { err: 'state not written' };
   let err = null;
   err = (await mailOut(deps, od, x.e.email, remindSubject(x.e, x.kind), remindHtml(lines, link))) || null;
   const at = new Date(nowMs).toISOString();
   const patch = err ? (/ErrorInvalidRecipients|invalid recipient/i.test(err) ? { mail_bad: err } : { mail_err: err }) : (x.kind === 'first' ? { inv_at: at, rem_n: 0 } : { rem_at: at, rem_n: (Number(x.e.rem_n) || 0) + 1 });
-  await stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, x.e.id, patch, (e) => WAITING.indexOf(e.status) >= 0); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+  // sent = marked, failed = the lease is given back (only our own) so the next run tries again
+  await stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, x.e.id, Object.assign({ mail_try: null }, patch), err ? (e) => e.mail_try === c.v : (e) => WAITING.indexOf(e.status) >= 0); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
   await globalThis.fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), signal: AbortSignal.timeout(FETCH_MS),
     body: JSON.stringify([{ id: 'cr' + nowMs.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: at, event_type: 'ctr_remind', channel: err ? 'email_error' : 'email',
       payload: { ref: x.e.id, kind: x.kind, company: String(x.e.company || '').slice(0, 80), to_domain: String(x.e.email).split('@')[1] || '', detail: err ? err.replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<mail>') : null } }]) }).catch(() => {});
@@ -987,6 +1006,18 @@ async function signedOf(url, h, talks) {
   }
   return out;
 }
+// 24/12/2026: the event's picture is taken under compare-and-swap before the send (BOARD_LAST 'try:<ev>', a lease), so two
+// runs together send one. {v} = ours | {} = another run is sending or sent it, or the state could not be written.
+const boardMap = (cur) => { try { return JSON.parse(cur || '{}') || {}; } catch (e) { return {}; } };
+async function boardClaim(url, h, ev, today, nowMs, force) {
+  const k = 'try:' + ev, v = new Date(nowMs).toISOString() + '#' + newNonce();
+  const w = await stateCas(url, h, BOARD_LAST, (cur) => {
+    const m = boardMap(cur);
+    if ((!force && m[ev] === today) || nowMs - Date.parse(String(m[k] || '').split('#')[0]) < STOP_OK_TRY_MS) return { write: false };
+    m[k] = v; return { value: JSON.stringify(m) };
+  }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+  return w && w.written ? { v } : {};
+}
 // Once a day, after the morning update: one message per active event. say(env, text, ref) = _ctrok.js ctrSay.
 export async function eventBoard(env, nowMs, say, opts) {
   // security review 11/12/2026: on Friday and Saturday a message to Michael is held for Sunday's list, where a line is cut
@@ -1007,10 +1038,14 @@ export async function eventBoard(env, nowMs, say, opts) {
     const evn = (links.find((e) => e.ev === ev && e.evn) || {}).evn || '';
     const tok = await makeBoardToken(env, ev, nowMs);
     if (!tok) return { error: 'links not configured' };
-    const s = await say(env, boardText(evn, list, today, boardUrl(tok)), 'ctr-board', null);
-    if (!s || !s.ok || s.held) continue;
-    out.sent++;
-    await stateCas(url, h, BOARD_LAST, (cur) => { let m = {}; try { m = JSON.parse(cur || '{}') || {}; } catch (e) { m = {}; } m[ev] = today; return { value: JSON.stringify(m) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
+    const c = await boardClaim(url, h, ev, today, nowMs, !!force);
+    if (!c.v) continue;
+    const s = await say(env, boardText(evn, list, today, boardUrl(tok)), 'ctr-board', null).catch(() => null);
+    const sent = !!(s && s.ok && !s.held);
+    // held = queued for Sunday's list: the lease stays, so a second run at the same moment does not queue it twice
+    if (s && s.ok && s.held) continue;
+    if (sent) out.sent++;
+    await stateCas(url, h, BOARD_LAST, (cur) => { const m = boardMap(cur); if (sent) m[ev] = today; else if (m['try:' + ev] !== c.v) return { write: false }; delete m['try:' + ev]; return { value: JSON.stringify(m) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
   }
   return out;
 }
