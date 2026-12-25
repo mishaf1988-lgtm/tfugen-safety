@@ -10,6 +10,7 @@
 # Required environment variables (set in dashboard, marked secret):
 #   SUPABASE_URL          — e.g. https://znhjtpcltrxxyfjczgvw.supabase.co
 #   SUPABASE_SERVICE_KEY  — the service-role key (NOT the anon key)
+#   SUPABASE_SECRET_KEY   — the new sb_secret_ key; used instead of the old one when set
 #   MANUAL_KEY            — a random shared secret for /run testing
 
 name = "tapugan-backup-cron"
