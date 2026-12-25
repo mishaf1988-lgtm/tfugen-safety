@@ -115,7 +115,7 @@ try:
 
     def left(msg):
         for rel in wb.ANSWER_FILES:  # put them back
-            src, dst = os.path.join(ROOT, rel), os.path.join(copy, rel)
+            src, dst = doc_path(rel), os.path.join(copy, rel)
             if os.path.isdir(src):
                 shutil.copytree(src, dst, dirs_exist_ok=True)
             else:

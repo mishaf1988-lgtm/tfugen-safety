@@ -19,7 +19,7 @@ for rel in FILES:
     found = ids(open(doc_path(rel), encoding='utf-8').read())
     check(rel + ': no session id (they come from meta/workers)', found == [], found)
 
-page = open(os.path.join(ROOT, FILES[0]), encoding='utf-8').read()
+page = open(doc_path(FILES[0]), encoding='utf-8').read()
 check('the office page reads meta/workers', "db.doc('meta/workers')" in page)
 relay = open(os.path.join(ROOT, FILES[1]), encoding='utf-8').read()
 # 18/10/2026, lesson 117 (lessons-archive.md): the watch was missing for an hour and two messages waited 3 hours.

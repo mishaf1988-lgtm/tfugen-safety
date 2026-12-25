@@ -40,6 +40,7 @@ const lessonText = ['.claude/skills/tfugen-lessons/SKILL.md', '.claude/skills/tf
 const enf = (lessonText.match(/\u05e0\u05d0\u05db\u05e3:.*/g) || []).join('\n');
 const tracked = execSync('git ls-files', { cwd: ROOT.pathname, encoding: 'utf8' }).split('\n');
 const base = new Set(tracked.map((f) => f.split('/').pop()));
+for (const f of readdirSync(internalPath('project-files'), { recursive: true })) base.add(String(f).split('/').pop()); // INTERNAL_DIR (25/12/2026): scripts that sit with the documents
 // outside the repository on purpose: the reason is the value
 const OUTSIDE = { 'stop-hook-git-check.sh': 'the cloud environment\'s own Stop hook (~/.claude), not in the repository' };
 const files = [...new Set((enf.match(/`[^`]+\.(py|mjs|js|sh)`/g) || []).map((x) => x.slice(1, -1)))];

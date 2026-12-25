@@ -6,6 +6,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 import _internal as I
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SH = I.internal_path("project-files/_internal.sh")  # 25/12/2026: the bash helper sits with the documents, so it is found the same way
 res = {"p": 0, "f": 0}
 
 
@@ -16,7 +17,7 @@ def check(label, ok, detail=None):
 
 def sh(root, env):
     e = {k: v for k, v in os.environ.items() if k != "INTERNAL_DIR"}; e.update(env)
-    return subprocess.run(["bash", "-c", 'source "%s/project-files/_internal.sh"; internal_dir "%s"' % (ROOT, root)],
+    return subprocess.run(["bash", "-c", 'source "%s"; internal_dir "%s"' % (SH, root)],
                           capture_output=True, text=True, env=e).stdout.strip()
 
 
@@ -43,7 +44,7 @@ with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as oth
         except ValueError: return True
     def sh_path(rel, env):
         e = {k: v for k, v in os.environ.items() if k != "INTERNAL_DIR"}; e.update(env)
-        r = subprocess.run(["bash", "-c", 'source "%s/project-files/_internal.sh"; internal_path "$1" "$2"' % ROOT, "x", rel, root], capture_output=True, text=True, env=e)
+        r = subprocess.run(["bash", "-c", 'source "%s"; internal_path "$1" "$2"' % SH, "x", rel, root], capture_output=True, text=True, env=e)
         return r.returncode, r.stdout.strip()
     def js_path(rel, env):
         e = {k: v for k, v in os.environ.items() if k != "INTERNAL_DIR"}; e.update(env)

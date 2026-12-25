@@ -66,7 +66,7 @@ check("a new decision is a '## DD/MM/YYYY' heading (a dated '###' from 11/11/202
 check("decisions-map.tsv uses only real branch keys or general", all(v in keys for v in mp.values()), sorted(set(mp.values()) - keys))
 for k, v in doms.items():
     rp = os.path.join(internal_path("project-files/domains/rules/") + k + ".md")
-    check(k + ": has rules/" + k + ".md and its branch file points to it in step 0", os.path.exists(rp) and ("domains/rules/" + k + ".md") in open(os.path.join(ROOT, v["file"]), encoding="utf-8").read())
+    check(k + ": has rules/" + k + ".md and its branch file points to it in step 0", os.path.exists(rp) and ("domains/rules/" + k + ".md") in open(doc_path(v["file"]), encoding="utf-8").read())
 # 02/11/2026 (Michael: "do it: precise retrieval from the branch"): the hook gives the checklist and only the lines that
 # share words with the message, not the whole branch and its rules
 pr = hook("\u05ea\u05db\u05d9\u05df \u05d8\u05d5\u05e4\u05e1 \u05d4\u05e8\u05e9\u05d0\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4 \u05dc\u05e7\u05d1\u05dc\u05df \u05e9\u05e2\u05d5\u05d1\u05d3 \u05d1\u05d2\u05d5\u05d1\u05d4")

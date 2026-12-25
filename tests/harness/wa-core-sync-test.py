@@ -68,7 +68,7 @@ check("the section lists at least one rule with where to read it", re.search(r"^
 check("the core points to the one-final-PDF rule (0ב1א1, 12/12/2026)", "0ב1א1" in core and "od_trash" in core)
 # Every topic file the core routes to exists.
 for rel in sorted(set(re.findall(r"project-files/wa-topics/[\w-]+\.md", core))):
-    check("the core points to an existing " + rel, os.path.exists(os.path.join(ROOT, rel)))
+    check("the core points to an existing " + rel, os.path.exists(doc_path(rel)))
 # The rule numbers the core points to in the topic files exist there.
 docs = topics.get(os.path.join("project-files", "wa-topics", "docs.md"), "")
 for num in ["0ב.", "0ב1.", "0ב1א1.", "0ב2.", "0ב3.", "0ב5."]:

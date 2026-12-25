@@ -26,6 +26,6 @@ for f in rules:
     check(os.path.basename(f) + ": paths frontmatter (a rule without paths loads at start and saves nothing)", bool(m), t[:120])
     if m:
         for g in re.findall(r"\"([^\"]+)\"", m.group(1)):
-            hit = glob.glob(os.path.join(ROOT, g), recursive=True)
+            hit = glob.glob(doc_path(g), recursive=True)
             check(os.path.basename(f) + ": " + g + " matches a file", bool(hit))
 print("\n%d passed, %d failed" % (passed, fails)); sys.exit(1 if fails else 0)
