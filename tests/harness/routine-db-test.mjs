@@ -226,7 +226,7 @@ const callIn = async (body) => {
     { // committee (07/11/2026, Michael: "do it: a meeting recording to a protocol + tasks")
       const { TASK_BY_TITLE, taskOpenDup, isPiiKey, PII_KEY_DIR, draftAttach, empNamesCheck, empNamesRows, TABLES } = await import('./_build/routine-db.mjs');
       check('emp_names: names and department only, never the ID, phone or mail; emp stays out of select; extra fields refused',
-        JSON.stringify(empNamesRows([{ n: ' \u05d3\u05e0\u05d9  \u05db\u05d4\u05df ', dep: '\u05d9\u05d9\u05e6\u05d5\u05e8', eid: '039337423', ph: '0521234567' }, { n: '' }])) === JSON.stringify([{ n: '\u05d3\u05e0\u05d9 \u05db\u05d4\u05df', dep: '\u05d9\u05d9\u05e6\u05d5\u05e8' }])
+        JSON.stringify(empNamesRows([{ n: ' \u05d3\u05e0\u05d9  \u05db\u05d4\u05df ', dep: '\u05d9\u05d9\u05e6\u05d5\u05e8', eid: '011111119', ph: '0521234567' }, { n: '' }])) === JSON.stringify([{ n: '\u05d3\u05e0\u05d9 \u05db\u05d4\u05df', dep: '\u05d9\u05d9\u05e6\u05d5\u05e8' }])
         && TABLES.indexOf('emp') < 0 && !!empNamesCheck({ op: 'emp_names', agent: 'x1', why: 'protocol owners', select: 'eid' }).error && !empNamesCheck({ op: 'emp_names', agent: 'routine-wa-assistant', why: 'protocol owners' }).error);
       const cm = { op: 'task_add', agent: 'routine-wa-assistant', why: '\u05e4\u05e8\u05d5\u05d8\u05d5\u05e7\u05d5\u05dc \u05d5\u05e2\u05d3\u05d4 \u05e9\u05d0\u05d5\u05e9\u05e8', source_table: 'committee', source_id: '2026-10-28', title: '\u05dc\u05d4\u05d7\u05dc\u05d9\u05e3 \u05de\u05d8\u05e4\u05d9\u05dd \u05d1\u05de\u05d7\u05e1\u05df 3' };
       const rc = taskAddCheck(cm, T0);
@@ -328,7 +328,7 @@ const callIn = async (body) => {
       const NOW = Date.UTC(2026, 10, 27);
       const pass = [
         ['תסקירים/תסקיר מלגזה 4417.pdf', '--- עמוד 1 ---\nבודק מוסמך\nמספר סידורי 4417\nכשיר', 'number'],
-        ['_נכנס מהמייל/2026-11-20 0901 - scan.pdf', 'לכבוד תפוגן תעשיות בע"מ\nטל\' 052-2029123\nהנדון: הזמנה', 'company'],
+        ['_נכנס מהמייל/2026-11-20 0901 - scan.pdf', 'לכבוד תפוגן תעשיות בע"מ\nטל\' 052-0000123\nהנדון: הזמנה', 'company'],
         ['היתרים/היתר עבודה בגובה.pdf', 'היתר לעבודה בגובה\nשם העובד: ____\nחתימה', 'word'],
         ['תסקירים/תסקיר מלגזה 4417.pdf', 'תסקיר מלגזה 4417\nבתוקף עד 15/06/2029', 'number'],
         ['תסקירים/תסקיר מלגזה 4417.pdf', 'תסקיר מלגזה 4417\nבתוקף עד:\n15/06/2029', 'number'],
@@ -379,7 +379,7 @@ const callIn = async (body) => {
         && ocrCrossLine(3).indexOf(OCR_CROSS_OK) === 0 && OCR_CROSS_OK === '[נבדק בשני מנועים', { x1, x2, x3, x5 });
       // 11/12/2026 (the 9 scans of 10/12/2026 were all "unverified", 5 falsely): 5 pairs that must verify and 4 that must not, built from the
       // real causes: a number split by a space, O for a zero, one digit more, a URL, handwriting read at 62%; and the invented ones at 0-12%
-      const okPairs = [['מספר 80 150 בתעודה', 'מספר 80150 בתעודה'], ['קוד 07866 ומספר 4417', 'קוד O7866 ומספר 4417'], ['ח.פ. 511969008 תאריך 12/03/2026', 'ח.פ. 5119690080 תאריך 12.03.26'],
+      const okPairs = [['מספר 80 150 בתעודה', 'מספר 80150 בתעודה'], ['קוד 07866 ומספר 4417', 'קוד O7866 ומספר 4417'], ['ח.פ. 519999999 תאריך 12/03/2026', 'ח.פ. 5199999990 תאריך 12.03.26'],
         ['ראו https://x.co/a?id=267&v=3 ומספר 4417 וגם 250', 'מספר 4417 וגם 250'], [nums(0, 8), nums(0, 5)]];
       const badPairs = [[nums(0, 11), nums(0, 1)], [nums(0, 26), nums(0, 3)], ['תעודת אנליזה בלי מספרים', 'משהו אחר'], ['מספר 4417', ' ']];
       const ok5 = okPairs.map((q) => ocrCross(q[0], q[1])), bad4 = badPairs.map((q) => ocrCross(q[0], q[1]));
@@ -1024,7 +1024,7 @@ const callIn = async (body) => {
       check('dev_done with no note does not quote an internal promise as done (15/12/2026)', devDoneWaText('', true, [{ text: 'לוודא שהטיוטה הופיעה' }]) === '' && devDoneWaText('', true, [{ text: 'ליקוי 75 נסגר' }]) === 'בוצע: ליקוי 75 נסגר.'); }
     { const { claimGate } = await import('./_build/routine-db.mjs');
       { const { draftThreadGate } = await import('./_build/routine-db.mjs');
-        const base = { agent: 'routine-wa-assistant', to: 'shlomi@tapugan.co.il' };
+        const base = { agent: 'routine-wa-assistant', to: 'worker1@tapugan.co.il' };
         check('thread gate (01/11/2026): a new mail Michael chose, with his בצע, passes; without בצע, or a bare reason, it is still refused',
           draftThreadGate({ ...base, thread_checked: 'michael chose a new mail: questionnaire 11:33 UTC, בצע: מייל חדש עם הקובץ' }) === null
           && !!draftThreadGate({ ...base, thread_checked: 'michael chose a new mail: because' }) && !!draftThreadGate({ ...base, thread_checked: 'flow is broken' }));
@@ -2169,11 +2169,11 @@ const callIn = async (body) => {
       if (opt.method === 'PUT') { puts.push({ url: decodeURIComponent(url), body: opt.body }); return new Response(JSON.stringify({ size: String(opt.body).length }), { status: 201 }); }
       return new Response('{}', { status: 400 });
     };
-    const D = { op: 'mail_draft', agent: 'dev', why: 'gas controller cert', to: 'tammybeg@gazit.co.il', subject: 'תעודת כיול', body: 'שלום,\nשורה <b>2</b>' };
+    const D = { op: 'mail_draft', agent: 'dev', why: 'gas controller cert', to: 'vendor@example.co.il', subject: 'תעודת כיול', body: 'שלום,\nשורה <b>2</b>' };
     let x = await call(D);
     const fj = puts[0] ? JSON.parse(puts[0].body) : {};
     check('one PUT into the draft folder, JSON with to, subject, body and an RTL html (dir and style, 20/10/2026: a thread reply keeps only the style; Arial, 26/10/2026) with <br> and escaped tags', x.json.ok && puts.length === 1 && puts[0].url.indexOf('/root:/' + OD_ROOT + OD_DRAFT + '/') > 0 && fj.to === D.to && fj.subject === D.subject && fj.body === D.body && /^<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px">.*<br>.*&lt;b&gt;2&lt;\/b&gt;<div style=/.test(fj.html), { x: x.json, puts });
-    { const made = JSON.parse(state.drafts_made || '[]'); check('the draft is recorded in drafts_made (recipients, subject), so draft_trash can later replace it (26/10/2026)', made[0] && made[0].to === 'tammybeg@gazit.co.il' && made[0].subject === 'תעודת כיול' && made[0].reply === false, made[0]); }
+    { const made = JSON.parse(state.drafts_made || '[]'); check('the draft is recorded in drafts_made (recipients, subject), so draft_trash can later replace it (26/10/2026)', made[0] && made[0].to === 'vendor@example.co.il' && made[0].subject === 'תעודת כיול' && made[0].reply === false, made[0]); }
     puts = []; await call(D); await call(D); await call({ ...D, subject: 'אחר' });
     check('the same draft twice (a retry after a timeout) goes to the same file name; another draft to another', puts.length === 3 && puts[0].url === puts[1].url && puts[0].url !== puts[2].url && /\/\d{8}-[0-9a-f]{16}\.txt:\/content$/.test(puts[0].url), puts.map((x) => x.url.slice(-40)));
     puts = [];
@@ -2185,9 +2185,9 @@ const callIn = async (body) => {
     check('devEta: fired = built now, within the hour, Israel time (19/11/2026: the runner is off since 01/11/2026)', devEta(Date.parse('2026-11-19T14:59:00Z'), true) === '19/11 17:59' && devEta(Date.parse('2026-11-20T09:00:00Z'), true) === '20/11 12:00');
     check('devEta: not fired = the daily safety net 19:23 Sun-Thu, 3 hours or more ahead', devEta(Date.parse('2026-11-19T10:00:00Z'), false) === '19/11 19:23' && devEta(Date.parse('2026-11-19T15:00:00Z'), false) === '22/11 19:23' && devEta(Date.parse('2026-11-22T06:00:00Z')) === '22/11 19:23');
     { const ours = (n) => Array.from({ length: n }, (_, i) => 'm' + i + '@tapugan.co.il').join(';');
-      puts = []; await call({ ...D, to: ours(24), cc: 'stav@tapugan.co.il' });
+      puts = []; await call({ ...D, to: ours(24), cc: 'worker3@tapugan.co.il' });
       const g24 = puts[0] ? JSON.parse(puts[0].body) : {};
-      check('24 managers, all @tapugan.co.il: one draft with all of them (26/10/2026, hearing tests notice)', puts.length === 1 && g24.to.split(';').length === 24 && g24.cc === 'stav@tapugan.co.il', g24.to);
+      check('24 managers, all @tapugan.co.il: one draft with all of them (26/10/2026, hearing tests notice)', puts.length === 1 && g24.to.split(';').length === 24 && g24.cc === 'worker3@tapugan.co.il', g24.to);
       puts = [];
       check('31 of ours, or six with one outside address: refused, nothing written', (await call({ ...D, to: ours(31) })).status === 400 && (await call({ ...D, to: ours(5) + ';out@gmail.com' })).status === 400 && (await call({ ...D, cc: ours(5) + ';out@gmail.com' })).status === 400 && !puts.length); }
     check('the logo under the signature, from the site', /<img src="https:\/\/tapugan-safety\.pages\.dev\/logo\.jpg" width="120" height="80"/.test(fj.html), fj.html.slice(-300));
@@ -2372,8 +2372,8 @@ const callIn = async (body) => {
         const st = JSON.parse(state[CAL_INVITE_ASK_KEY] || 'null');
         check('cal_invite_ask: no file written, the invite kept with an 8-char key, nothing approved', z.json && puts.length === 0 && st && /^[a-z0-9]{8}$/.test(st.k) && st.inv.subject === 'Annual training' && !('approved' in st.inv), { z: z.json, st });
         check('cal_invite_ask refuses approved (only his tap approves) and a bad invite', (await call(Object.assign({}, ask, { approved: '\u05d1\u05e6\u05e2' }))).status === 400 && (await call(Object.assign({}, ask, { to: '' }))).status === 400);
-        const tx = calInviteAskText({ subject: 'S', start: '2026-11-02T11:00', end: '2026-11-02T12:00', count: 6 }, { location: 'Tapugan', who: 'Shlomi, Slava', to: 'shlomi@tapugan.co.il;ext@evil.com', cc: 'slava@tapugan.co.il' });
-        check('the question: DD/MM/YYYY, hours, location, names, and that do-it sends', tx.indexOf('02/11/2026 11:00-12:00') > 0 && tx.indexOf('Tapugan') > 0 && tx.indexOf('shlomi@tapugan.co.il, ext@evil.com, slava@tapugan.co.il') > 0 && tx.indexOf('(6)') > 0, tx);
+        const tx = calInviteAskText({ subject: 'S', start: '2026-11-02T11:00', end: '2026-11-02T12:00', count: 6 }, { location: 'Tapugan', who: 'Shlomi, Slava', to: 'worker1@tapugan.co.il;ext@evil.com', cc: 'worker4@tapugan.co.il' });
+        check('the question: DD/MM/YYYY, hours, location, names, and that do-it sends', tx.indexOf('02/11/2026 11:00-12:00') > 0 && tx.indexOf('Tapugan') > 0 && tx.indexOf('worker1@tapugan.co.il, ext@evil.com, worker4@tapugan.co.il') > 0 && tx.indexOf('(6)') > 0, tx);
         check('the question shows the real to/cc addresses, never the free text who (27/10/2026 retro)', tx.indexOf('Shlomi, Slava') < 0 && tx.indexOf('ext@evil.com') > 0, tx);
         { const rr = async (o) => (await call(Object.assign({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'x' }, o))).status;
           check('wa_me from a caller cannot carry the refs that run a pending action on his tap (calmove:, calinvite:, tourclose:), nor askInternal', await rr({ ref: 'calinvite:ab12cd34' }) === 400 && await rr({ ref: 'calmove:ab12cd34' }) === 400 && await rr({ ref: 'tourclose:th-1' }) === 400 && await rr({ ref: 'calinvite:ab12cd34', askInternal: true }) === 400); }
@@ -2771,18 +2771,18 @@ const callIn = async (body) => {
       check('sameTopic: two shared words are not one topic (security review: "quote for gloves" and "quote for glasses")', !sameTopic('הצעת מחיר לכפפות', 'הצעת מחיר למשקפיים'));
       const nowA = Date.now(), ago = (h) => new Date(nowA - h * 3600e3).toISOString();
       const madeA = [
-        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S3 }, ago(0), 'self.txt'),
-        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S2 }, ago(1), 'a.txt'),
-        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S1, reply_to: 'X' }, ago(1), 'reply.txt'),
-        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: 'תעודת כיול' }, ago(1), 'other.txt'),
+        draftMadeLine({ to: 'worker1@tapugan.co.il', subject: S3 }, ago(0), 'self.txt'),
+        draftMadeLine({ to: 'worker1@tapugan.co.il', subject: S2 }, ago(1), 'a.txt'),
+        draftMadeLine({ to: 'worker1@tapugan.co.il', subject: S1, reply_to: 'X' }, ago(1), 'reply.txt'),
+        draftMadeLine({ to: 'worker1@tapugan.co.il', subject: 'תעודת כיול' }, ago(1), 'other.txt'),
         draftMadeLine({ to: 'tzahi@x.co.il', subject: S2 }, ago(1), 'tzahi.txt'),
-        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S1 }, ago(7), 'old.txt'),
-        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S1 }, ago(2), 'gone.txt'),
-        draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S1 }, ago(2)),
+        draftMadeLine({ to: 'worker1@tapugan.co.il', subject: S1 }, ago(7), 'old.txt'),
+        draftMadeLine({ to: 'worker1@tapugan.co.il', subject: S1 }, ago(2), 'gone.txt'),
+        draftMadeLine({ to: 'worker1@tapugan.co.il', subject: S1 }, ago(2)),
       ];
-      const hA = autoSupersedeHits({ to: 'shlomi@tapugan.co.il', subject: S3 }, madeA, nowA, new Set(['gone.txt']), 'self.txt').map((m) => m.file);
+      const hA = autoSupersedeHits({ to: 'worker1@tapugan.co.il', subject: S3 }, madeA, nowA, new Set(['gone.txt']), 'self.txt').map((m) => m.file);
       check('autoSupersedeHits: same recipients, same topic, within ' + (AUTO_SUP_MS / 3600e3) + ' hours, a new mail with a request file; not itself, not a reply, not another topic or person, not older, not already moved', hA.length === 1 && hA[0] === 'a.txt', hA);
-      check('autoSupersedeHits: a reply request supersedes nothing (flow 8 matches the subject as Outlook shows it)', autoSupersedeHits({ to: 'shlomi@tapugan.co.il', subject: S3, reply_to: 'Y' }, madeA, nowA, null, 'self.txt').length === 0);
+      check('autoSupersedeHits: a reply request supersedes nothing (flow 8 matches the subject as Outlook shows it)', autoSupersedeHits({ to: 'worker1@tapugan.co.il', subject: S3, reply_to: 'Y' }, madeA, nowA, null, 'self.txt').length === 0);
       const mA = madeA[1], idsA = { 'a.txt': ID };
       const cr = '2026-12-09T10:00:00Z';
       check('autoSupersedeStep: still a draft = move by the reported id, with the subject the server stored (flow 8 compares it, security review)', JSON.stringify(autoSupersedeStep(mA, idsA, 200, { isDraft: true, subject: 'X', createdDateTime: cr, lastModifiedDateTime: '2026-12-09T10:00:20Z' })) === JSON.stringify({ act: 'move', id: ID, subject: S2 }));
@@ -2804,7 +2804,7 @@ const callIn = async (body) => {
           return k ? new Response(rep[k], { status: 200 }) : new Response('{}', { status: 404 });
         };
         state[DRAFTS_MADE_KEY] = JSON.stringify([madeA[1]]); delete state[DRAFTS_TRASHED_KEY];
-        return call({ op: 'mail_draft', agent: 'dev', why: 'the total cost Michael asked for', to: 'shlomi@tapugan.co.il', subject: S3, body: 'היי שלומי,\nסך הכל' });
+        return call({ op: 'mail_draft', agent: 'dev', why: 'the total cost Michael asked for', to: 'worker1@tapugan.co.il', subject: S3, body: 'היי שלומי,\nסך הכל' });
       };
       let xa = await run(200);
       const tp = puts.filter((p) => p.url.indexOf(OD_DRAFT_TRASH) >= 0);
@@ -2814,7 +2814,7 @@ const callIn = async (body) => {
       xa = await run(500);
       check('...the mailbox answered something else: nothing moved, auto_left 1 (a line in the morning update)', xa.json.ok && xa.json.auto_left === 1 && !puts.some((p) => p.url.indexOf(OD_DRAFT_TRASH) >= 0), xa.json);
       state[DRAFTS_MADE_KEY] = JSON.stringify([madeA[1]]); delete state[DRAFTS_TRASHED_KEY]; puts = [];
-      xa = await call({ op: 'mail_draft', agent: 'dev', why: 'the total cost Michael asked for', to: 'shlomi@tapugan.co.il', subject: S3, body: 'x y', replaces: [] });
+      xa = await call({ op: 'mail_draft', agent: 'dev', why: 'the total cost Michael asked for', to: 'worker1@tapugan.co.il', subject: S3, body: 'x y', replaces: [] });
       check('...replaces: [] is the same as none (the automatic replace still runs)', xa.json.ok, xa.json);
       // draft_trash by the request file (09/12/2026: five drafts refused as "id does not match" even after mailIdSame)
       const FA = '20261209-0123456789abcdef.txt', why = 'Michael sent the final mail';
@@ -2830,7 +2830,7 @@ const callIn = async (body) => {
           const k = Object.keys(rep).find((x) => d.indexOf('/root:/' + x + ':/content') > 0);
           return k ? new Response(rep[k], { status: 200 }) : new Response('{}', { status: 404 });
         };
-        state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S2 }, ago(1), FA)]); delete state[DRAFTS_TRASHED_KEY];
+        state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'worker1@tapugan.co.il', subject: S2 }, ago(1), FA)]); delete state[DRAFTS_TRASHED_KEY];
         if (pre) pre();
         return call(Object.assign({ op: 'draft_trash', agent: 'dev', why, file: FA }, body));
       };
@@ -2846,13 +2846,13 @@ const callIn = async (body) => {
       xf = await runF({}, 200, '2026-12-09T10:30:00Z');
       check('...Michael edited it: not moved', !xf.json.ok && /edited/.test(xf.json.error) && !puts.length, xf.json);
       // 18/12/2026: two reply drafts of 16/12/2026 recorded as moved, flow 8 skipped them (the Outlook subject is the thread's), and a retry was refused
-      const mR = draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S2, reply_to: 'X' }, ago(1), 'a.txt');
+      const mR = draftMadeLine({ to: 'worker1@tapugan.co.il', subject: S2, reply_to: 'X' }, ago(1), 'a.txt');
       check('autoSupersedeStep: a reply draft = the subject the mailbox has for the reported id (Outlook keeps the thread subject; flow 8 compares it)', JSON.stringify(autoSupersedeStep(mR, idsA, 200, { isDraft: true, subject: 'RE: thread', createdDateTime: cr, lastModifiedDateTime: '2026-12-09T10:00:20Z' })) === JSON.stringify({ act: 'move', id: ID, subject: 'RE: thread' }));
       check('autoSupersedeStep: a reply draft with no readable subject, or a 403, = left (an alert), never the stored subject', autoSupersedeStep(mR, idsA, 200, { isDraft: true, createdDateTime: cr, lastModifiedDateTime: cr }).act === 'left' && autoSupersedeStep(mR, idsA, 403, null).act === 'left' && /draft_trash with id, subject exactly as outlook_email_search/.test(autoSupersedeStep(mR, idsA, 403, null).why));
       const tNow = Date.now(), tAgo = (m) => new Date(tNow - m * 60000).toISOString();
       check('draftTrashAgain: nothing before = go on; a line with no request file or checked gone = done (refused)', draftTrashAgain([], FA, tNow) === null && /already moved/.test(draftTrashAgain([{ made: FA, at: tAgo(60) }], FA, tNow)) && /already moved/.test(draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(60), checked: 'gone' }], FA, tNow)));
       check('draftTrashAgain: a request under 15 minutes waits; older, or checked left, may be asked again (requested is not done)', /requested at/.test(draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(5) }], FA, tNow)) && draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(20) }], FA, tNow) === null && draftTrashAgain([{ made: FA, file: 'r.txt', at: tAgo(20), checked: 'left' }], FA, tNow) === null && draftTrashAgain([{ made: 'other.txt', at: tAgo(1) }], FA, tNow) === null);
-      xf = await runF({}, 200, null, () => { state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'shlomi@tapugan.co.il', subject: S2, reply_to: 'X' }, ago(1), FA)]); state[DRAFTS_TRASHED_KEY] = JSON.stringify([{ at: tAgo(60), subject: S2, file: '20261216T122037-k7sbgo.txt', made: FA, agent: 'dev', why }]); });
+      xf = await runF({}, 200, null, () => { state[DRAFTS_MADE_KEY] = JSON.stringify([draftMadeLine({ to: 'worker1@tapugan.co.il', subject: S2, reply_to: 'X' }, ago(1), FA)]); state[DRAFTS_TRASHED_KEY] = JSON.stringify([{ at: tAgo(60), subject: S2, file: '20261216T122037-k7sbgo.txt', made: FA, agent: 'dev', why }]); });
       const tr = puts.filter((p) => p.url.indexOf(OD_DRAFT_TRASH) >= 0), trLines = draftsArr(state[DRAFTS_TRASHED_KEY]);
       check('draft_trash {file} again after a request an hour old that flow 8 skipped: a new request with the mailbox subject of the reply, marked retry, with the id for the watch', xf.json.ok && xf.json.requested && xf.json.retry === true && tr.length === 1 && JSON.parse(tr[0].body).subject === 'other' && JSON.parse(tr[0].body).id === ID && xf.json.subject === S2 && trLines[0].retry === true && trLines[0].id === ID, { j: xf.json, tr, trLines });
       xf = await runF({}, 200, null, () => { state[DRAFTS_TRASHED_KEY] = JSON.stringify([{ at: tAgo(3), subject: S2, file: 'r.txt', made: FA, agent: 'dev', why }]); });
@@ -3506,7 +3506,7 @@ const callIn = async (body) => {
       if (u.indexOf('/me/messages/') > 0) return new Response('{}', { status: 403 }); // the server has no Mail.Read (13/12/2026: Graph 400 = malformed id, refused)
       return new Response('{}', { status: 400 });
     };
-    const D = { op: 'mail_draft', agent: 'dev', why: 'certificates to HR', to: 'Geny@tapugan.co.il;tzachi@tapugan.co.il', subject: 'הסמכות', body: 'עדכון על ההסמכות' };
+    const D = { op: 'mail_draft', agent: 'dev', why: 'certificates to HR', to: 'Worker5@tapugan.co.il;worker2@tapugan.co.il', subject: 'הסמכות', body: 'עדכון על ההסמכות' };
     let x = await call({ ...D, attach: [DIR + '/a.pdf'] });
     const fj = puts[0] ? JSON.parse(puts[0].body) : {};
     check('an attachment that exists: in the request as its full path and name', x.json.ok && x.json.attachments === 1 && fj.attachments.length === 1 && fj.attachments[0].path === '/' + OD_ROOT + DIR + '/a.pdf' && fj.attachments[0].name === 'a.pdf', { x: x.json, fj });
@@ -3520,7 +3520,7 @@ const callIn = async (body) => {
     const RID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAACvmdaXkAHZSoM_lWbFdKqPBwDNY6eUSe9PQJ-U8t9dbCM3AAAAAAEJAA=';
     x = await call({ ...D, reply_to: RID });
     const rj = puts[0] ? JSON.parse(puts[0].body) : {}, rb = rj.reply_body ? JSON.parse(rj.reply_body) : {};
-    check('reply_to: the id and a createReply body with our recipients and our text above the thread', x.json.ok && rj.reply_to === RID && rb.message.toRecipients.length === 2 && rb.message.toRecipients[1].emailAddress.address === 'tzachi@tapugan.co.il' && rb.comment === rj.html && /font-family:Arial/.test(rb.comment.slice(0, 120)), rj);
+    check('reply_to: the id and a createReply body with our recipients and our text above the thread', x.json.ok && rj.reply_to === RID && rb.message.toRecipients.length === 2 && rb.message.toRecipients[1].emailAddress.address === 'worker2@tapugan.co.il' && rb.comment === rj.html && /font-family:Arial/.test(rb.comment.slice(0, 120)), rj);
     puts = [];
     check('a bad reply_to (short, a path, a quote): refused, nothing written', (await Promise.all(['abc', '../x/' + RID, RID + '"'].map((r) => call({ ...D, reply_to: r })))).every((r) => r.status === 400) && !puts.length);
     // 13/12/2026: three ids retyped with one extra "A" (153 chars) made the flow fail with no draft: refused before any file is written
@@ -4743,11 +4743,11 @@ const callIn = async (body) => {
     // 26/11/2026 (idea 50): a WhatsApp chat export he sent to the assistant: the last days, redacted, kept nowhere
     {
       const day = (n) => { const d = new Date(Date.now() - n * 86400e3); const p = (v) => String(v).padStart(2, '0'); return p(d.getUTCDate()) + '/' + p(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); };
-      mediaBody = day(1) + ', 14:03 - \u05d3\u05d5\u05d3: \u05ea\u05ea\u05e7\u05e9\u05e8 054-794-0073 \u05e2\u05dd a@b.co.il\n' + day(1) + ', 14:05 - \u05e8\u05d5\u05e0\u05d9\u05ea: \u05ea.\u05d6. 334455667 \u05d4\u05d5\u05d7\u05dc\u05d8 \u05dc\u05d4\u05d7\u05dc\u05d9\u05e3 \u05d0\u05ea \u05d4\u05de\u05e0\u05e2\u05d5\u05dc\n' + day(2) + ', 09:00 - \u05de\u05d5\u05d8\u05d9: \u05d9\u05d5\u05e1\u05d9 \u05d1\u05e0\u05d9\u05ea\u05d5\u05d7\n' + day(60) + ', 09:00 - \u05d9\u05e9\u05df: \u05d8\u05e7\u05e1\u05d8 \u05d9\u05e9\u05df';
+      mediaBody = day(1) + ', 14:03 - \u05d3\u05d5\u05d3: \u05ea\u05ea\u05e7\u05e9\u05e8 054-000-0073 \u05e2\u05dd a@b.co.il\n' + day(1) + ', 14:05 - \u05e8\u05d5\u05e0\u05d9\u05ea: \u05ea.\u05d6. 334455667 \u05d4\u05d5\u05d7\u05dc\u05d8 \u05dc\u05d4\u05d7\u05dc\u05d9\u05e3 \u05d0\u05ea \u05d4\u05de\u05e0\u05e2\u05d5\u05dc\n' + day(2) + ', 09:00 - \u05de\u05d5\u05d8\u05d9: \u05d9\u05d5\u05e1\u05d9 \u05d1\u05e0\u05d9\u05ea\u05d5\u05d7\n' + day(60) + ', 09:00 - \u05d9\u05e9\u05df: \u05d8\u05e7\u05e1\u05d8 \u05d9\u05e9\u05df';
       mediaMeta = { url: 'https://lookaside.fbsbx.com/x', mime_type: 'text/plain', file_size: mediaBody.length };
       x = await call({ op: 'wa_chat', id: '90000001' }, 'k-123', 'POST', E);
       check('wa_chat: the text comes back redacted (phone, ID, e-mail, health) and cut to the last 14 days', x.json.ok && x.json.stats.kept === 3 && x.json.stats.phones === 1 && x.json.stats.ids === 1 && x.json.stats.emails === 1 && x.json.stats.medical === 1
-        && !/0547940073|054-794-0073|334455667|a@b\.co\.il|\u05d1\u05e0\u05d9\u05ea\u05d5\u05d7|\u05d8\u05e7\u05e1\u05d8 \u05d9\u05e9\u05df/.test(x.json.text) && /\u05d4\u05d4\u05d7\u05dc\u05d9\u05e3 \u05d0\u05ea \u05d4\u05de\u05e0\u05e2\u05d5\u05dc|\u05d4\u05d7\u05dc\u05d9\u05e3 \u05d0\u05ea \u05d4\u05de\u05e0\u05e2\u05d5\u05dc/.test(x.json.text) && x.json.b64 === undefined, x.json);
+        && !/0540000073|054-000-0073|334455667|a@b\.co\.il|\u05d1\u05e0\u05d9\u05ea\u05d5\u05d7|\u05d8\u05e7\u05e1\u05d8 \u05d9\u05e9\u05df/.test(x.json.text) && /\u05d4\u05d4\u05d7\u05dc\u05d9\u05e3 \u05d0\u05ea \u05d4\u05de\u05e0\u05e2\u05d5\u05dc|\u05d4\u05d7\u05dc\u05d9\u05e3 \u05d0\u05ea \u05d4\u05de\u05e0\u05e2\u05d5\u05dc/.test(x.json.text) && x.json.b64 === undefined, x.json);
       x = await call({ op: 'wa_chat', id: '90000001', days: 90 }, 'k-123', 'POST', E);
       check('wa_chat: days widens the range (the 60 day line is back)', x.json.ok && x.json.stats.kept === 4 && /\u05d8\u05e7\u05e1\u05d8 \u05d9\u05e9\u05df/.test(x.json.text), x.json.stats);
       mediaMeta = { url: 'https://lookaside.fbsbx.com/x', mime_type: 'application/pdf', file_size: 4 };
@@ -5277,11 +5277,11 @@ const callIn = async (body) => {
       delete state.sign_pick;
       const MID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAA=';
       const n7 = metaSends.length;
-      const off = await call({ op: 'sign_offer', agent: 'routine-wa-assistant', why: 'sign and reply to the sender', paths: ['06_x/cert.pdf'], reply_to: MID, reply_mail_to: 'lab@rotem.co.il', reply_subject: 'cert' }, 'k-123', 'POST', E);
+      const off = await call({ op: 'sign_offer', agent: 'routine-wa-assistant', why: 'sign and reply to the sender', paths: ['06_x/cert.pdf'], reply_to: MID, reply_mail_to: 'lab@example.co.il', reply_subject: 'cert' }, 'k-123', 'POST', E);
       const st3 = JSON.parse(state.sign_requests || '[]');
       const qb = (metaSends[metaSends.length - 1] || {}).b || '';
       check('sign_offer on one file: straight to the question (direct), no list saved, the same request', off.json.ok === true && off.json.direct === true && off.json.id === a.json.id && !('sign_pick' in state) && metaSends.length > n7, { off: off.json, pick: state.sign_pick });
-      check('the request already waiting now carries the original mail, and the question names the recipient', st3.length === 1 && st3[0].reply && st3[0].reply.id === MID && st3[0].reply.to === 'lab@rotem.co.il' && qb.includes('lab@rotem.co.il'), { st3, qb: qb.slice(200, 700) });
+      check('the request already waiting now carries the original mail, and the question names the recipient', st3.length === 1 && st3[0].reply && st3[0].reply.id === MID && st3[0].reply.to === 'lab@example.co.il' && qb.includes('lab@example.co.il'), { st3, qb: qb.slice(200, 700) });
       delete state.sign_pick;
       const two = await call({ op: 'sign_offer', agent: 'routine-wa-assistant', why: 'two files', paths: ['06_x/a.pdf', '06_x/b.pdf'] }, 'k-123', 'POST', E);
       check('sign_offer on two files: the list with buttons, as before', two.json.ok === true && !two.json.direct && two.json.offered === 2 && 'sign_pick' in state, two.json);
@@ -5349,10 +5349,10 @@ const callIn = async (body) => {
     console.log('\nmail_forward: a forward draft with every attachment (flow 11)');
     const { forwardRequest, OD_FORWARD, OD_AUTO_DIRS: DIRS } = await import('./_build/routine-db.mjs');
     const ID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAAAa1234567890abcdef';
-    const r = forwardRequest({ message_id: ID, subject: 'RE: x', to: 'sharon.a@tapugan.co.il', comment: 'שרון, מצורף.\nמיכאל <x>' });
+    const r = forwardRequest({ message_id: ID, subject: 'RE: x', to: 'worker6@tapugan.co.il', comment: 'שרון, מצורף.\nמיכאל <x>' });
     const j = r.file && JSON.parse(r.file);
     check('forwardRequest: the file holds the mail id, the recipients for createForward and the comment as rtl html (escaped)',
-      j && j.id === ID && j.forward_body.toRecipients[0].emailAddress.address === 'sharon.a@tapugan.co.il' && /^<div dir="rtl"/.test(j.forward_body.comment) && /<br>/.test(j.forward_body.comment) && /&lt;x&gt;/.test(j.forward_body.comment), j);
+      j && j.id === ID && j.forward_body.toRecipients[0].emailAddress.address === 'worker6@tapugan.co.il' && /^<div dir="rtl"/.test(j.forward_body.comment) && /<br>/.test(j.forward_body.comment) && /&lt;x&gt;/.test(j.forward_body.comment), j);
     { // 15/11/2026 (Michael: "\u05d0\u05d9\u05df \u05d7\u05ea\u05d9\u05de\u05d4 \u05e0\u05d5\u05e8\u05de\u05dc\u05d9\u05ea \u05d1\u05de\u05d4 \u05e9\u05e9\u05dc\u05d7\u05ea\u05d9 \u05db\u05d1\u05e8"): the forward carries his signature, in Arial 14px, the typed name dropped
       const { SITE: S2 } = await import('./_build/_site.mjs').catch(() => ({ SITE: null }));
       const first = S2 ? S2.owner.split(' ')[0] : '\u05de\u05d9\u05db\u05d0\u05dc';
@@ -5388,7 +5388,7 @@ const callIn = async (body) => {
       return new Response('{}', { status: 404 });
     };
     try {
-      const A = { op: 'mail_forward', agent: 'routine-wa-assistant', why: 'Michael asked to forward the maps to Sharon', message_id: ID, subject: 'RE: x', to: 'sharon.a@tapugan.co.il' };
+      const A = { op: 'mail_forward', agent: 'routine-wa-assistant', why: 'Michael asked to forward the maps to Sharon', message_id: ID, subject: 'RE: x', to: 'worker6@tapugan.co.il' };
       const ok1 = await call(A);
       check('mail_forward: one request file in the forward folder, the subject and attachments in the answer', ok1.json.ok === true && puts.length === 1 && puts[0].includes(OD_FORWARD) && ok1.json.attachments === true && ok1.json.subject === 'RE: x', { j: ok1.json, puts });
       const noWhy = await call(Object.assign({}, A, { why: '' }));
@@ -5423,12 +5423,12 @@ const callIn = async (body) => {
         return new Response('{}', { status: 404 });
       };
       try {
-        const B = { op: 'mail_bundle', agent: 'routine-wa-assistant', why: 'Michael asked to send both maps to Sharon in one mail', ids: [ID, ID2], subjects: ['מפות 1', 're:  מפות 2'], to: 'sharon.a@tapugan.co.il', comment: 'שרון, מצורף.' };
+        const B = { op: 'mail_bundle', agent: 'routine-wa-assistant', why: 'Michael asked to send both maps to Sharon in one mail', ids: [ID, ID2], subjects: ['מפות 1', 're:  מפות 2'], to: 'worker6@tapugan.co.il', comment: 'שרון, מצורף.' };
         const ok = await call(B);
         const fileJ = bputs[0] && (() => { try { return JSON.parse(typeof bputs[0].body === 'string' ? bputs[0].body : new TextDecoder().decode(bputs[0].body)); } catch (e) { return null; } })();
         check('mail_bundle: both mails checked (case and spaces ignored), one request file in the bundle folder holding ids, subjects, recipient, subject and mode attach; the answer says 2 mails, checked by the server',
           ok.json.ok === true && seen.length === 2 && bputs.length === 1 && bputs[0].u.includes(OD_BUNDLE) && /\/\d{8}-[0-9a-f]{16}\.txt/.test(bputs[0].u)
-          && fileJ && fileJ.ids.join() === [ID, ID2].join() && fileJ.subjects.length === 2 && fileJ.to === 'sharon.a@tapugan.co.il' && fileJ.subject === 'מפות 1' && fileJ.mode === 'attach' && /^<div dir="rtl"/.test(fileJ.comment)
+          && fileJ && fileJ.ids.join() === [ID, ID2].join() && fileJ.subjects.length === 2 && fileJ.to === 'worker6@tapugan.co.il' && fileJ.subject === 'מפות 1' && fileJ.mode === 'attach' && /^<div dir="rtl"/.test(fileJ.comment)
           && ok.json.mails === 2 && ok.json.subject_checked === 'server' && ok.json.subject === 'מפות 1' && ok.json.file.startsWith(OD_BUNDLE + '/'), { j: ok.json, bputs: bputs.map((x) => x.u), fileJ });
         const wrong = await call(Object.assign({}, B, { subjects: ['מפות 1', 'something else'] }));
         check('mail_bundle: a subject that is not the mail\'s = refused naming mail 2, nothing written', wrong.json.ok === false && /subject does not match mail 2/.test(wrong.json.error) && bputs.length === 1, wrong.json);

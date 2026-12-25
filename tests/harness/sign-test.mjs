@@ -191,7 +191,7 @@ console.log('\n8. after the signature: a reply draft to the original sender (24/
 {
   const MID = 'AAMkADNmMjhjNWNiLTk4ZTItNDA4Ny1hYTM4LWM3MWJjMTc2MzUyMwBGAAAAAA=';
   check('no reply fields = no reply (an ordinary signature is unchanged)', signReplyCheck({ path: 'a/b.pdf' }).reply === null);
-  const r = signReplyCheck({ reply_to: MID, reply_mail_to: 'office@rotem-safety.co.il', reply_subject: 'תעודת משלוח 262201201' });
+  const r = signReplyCheck({ reply_to: MID, reply_mail_to: 'office@example.co.il', reply_subject: 'תעודת משלוח 262201201' });
   check('a reply: RE: on the subject, his sentence as the default text', r.reply && r.reply.subject === 'RE: תעודת משלוח 262201201' && r.reply.text === SIGN_REPLY_TEXT && /חתומה וממולאת/.test(r.reply.text), r);
   check('RE: is not doubled', signReplyCheck({ reply_to: MID, reply_mail_to: 'a@b.co.il', reply_subject: 'RE: x' }).reply.subject === 'RE: x');
   check('a mail id shorter than routine-db MAIL_REQ_ID (40) = refused here, not after the signature', /reply_to/.test(signReplyCheck({ reply_to: 'A'.repeat(30), reply_mail_to: 'a@b.co.il', reply_subject: 's' }).error || ''));

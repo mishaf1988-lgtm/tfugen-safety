@@ -47,9 +47,9 @@ def scan(text):
 
 
 print('the scanner itself')
-check('catches a mobile number in every way it was written', all(scan(x) for x in ['(054-7940073)', '‎972547940073', '+972547940073', '052-5750933', '054 794 0073', '0547940073']))
+check('catches a mobile number in every way it was written', all(scan(x) for x in ['(054-0000073)', '‎972540000073', '+972540000073', '052-0000033', '054 000 0073', '0540000073']))
 check('dates, ids, sizes and money are not phone numbers', not scan('260012-3, 05/10/2026, 1,710 מיילים, 177677, 2026-10-05, 0.5123456789, ext_id 599, 9725XXXXXXXX'))
-check('catches a personal address, not a role mailbox or a test one', scan('Hedva@tapugan.co.il') and scan('tamar@gafir-sys.com') and not scan('sviva@tapugan.co.il, user1@tfugen.local, rtmgr@evil.com, a@b.c'))
+check('catches a personal address, not a role mailbox or a test one', scan('Worker16@tapugan.co.il') and scan('dana@vendor.test') and not scan('sviva@tapugan.co.il, user1@tfugen.local, rtmgr@evil.com, a@b.c'))
 
 print('\nthe repo (every tracked .md file)')
 files = [f for f in subprocess.run(['git', 'ls-files', '*.md'], cwd=ROOT, capture_output=True, text=True).stdout.split('\n') if f]

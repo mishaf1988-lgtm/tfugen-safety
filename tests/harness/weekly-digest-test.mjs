@@ -111,17 +111,17 @@ const ROWS = [
       { id: 'xl1008-d54', n: 'רישיון ייצור מזון', o: 'מיכאל', nt: 'גורם מאשר: משרד הבריאות.', e: plus(-9) }], 'docs'],
     ['הדרכה', ['n'], ['w'], [{ id: 't1', n: 'גובה', w: 'דוד', e: plus(2) }], 'tr'],
   ], TODAY);
-  const CT = [['בן כליפא', 'bkeng.ltd@gmail.com'], ['אלפיין', 'tali@alpinesystem.com'], ['כליפא', 'short@x.com'], ['ריק', 'not-an-email']];
+  const CT = [['בן כליפא', 'vendor3@example.com'], ['אלפיין', 'vendor2@example.com'], ['כליפא', 'short@x.com'], ['ריק', 'not-an-email']];
   const Q = attachQuotes(QL(), CT, {}, TODAY);
   const qby = (n) => Q.find((x) => x.name === n);
   const qm3 = qby('מדחס 3'), qm4 = qby('מדחס 4'), qf9 = qby('טופס 9א'), qfl = qby('מלגזה');
   check('the key (for the Routine, not in the mail): table code, id, expiry; training and a document with no supplier get none', qm3.quote.key === 'Q-eq-abc123-' + plus(-5).substring(2).replace(/-/g, '') && qf9.quote.key.startsWith('Q-dc-xl1008-d10-') && !qby('גובה').quote && !qby('רישיון ייצור מזון').quote);
   check('an id with other characters gets no key', quoteKey('docs', 'a b', TODAY) === '' && quoteKey('tr', 't1', TODAY) === '' && quoteKey('docs', 'x1', '') === '');
   check('supplier: the vendor column for equipment, "ספק: X." in the note for a document', vendorOf('equip_inspections', { vendor: 'גיל לקס' }) === 'גיל לקס' && vendorOf('docs', { nt: 'תדירות: שנתי. ספק: יהודה נייקרוג. יובא' }) === 'יהודה נייקרוג' && vendorOf('docs', { nt: 'בלי' }) === '');
-  check('the address: the longest name inside the vendor, dashes and brackets ignored; a qbad or empty name never', qm3.quote.email === 'bkeng.ltd@gmail.com' && qf9.quote.email === 'tali@alpinesystem.com' && contactOf('ריק בע"מ', CT) === '' && contactOf('', CT) === '' && contactOf('גיל לקס', [['', 'any@x.com'], ['גל', 'g@x.com']]) === '');
+  check('the address: the longest name inside the vendor, dashes and brackets ignored; a qbad or empty name never', qm3.quote.email === 'vendor3@example.com' && qf9.quote.email === 'vendor2@example.com' && contactOf('ריק בע"מ', CT) === '' && contactOf('', CT) === '' && contactOf('גיל לקס', [['', 'any@x.com'], ['גל', 'g@x.com']]) === '');
   check('one mail per supplier (Michael, 08/10/2026): both compressors of Ben-Kalifa share one link, n = 2; other suppliers alone', qm3.quote.href === qm4.quote.href && qm3.quote.n === 2 && qf9.quote.n === 1 && qf9.quote.href !== qm3.quote.href, [qm3.quote.n, qf9.quote.n]);
   const qdec = decodeURIComponent(qm3.quote.href.replace(/^mailto:[^?]*\?/, '').replace(/&body=/, '\n'));
-  check('the mail: to the supplier, a plain subject, both items numbered with serial, last report, location and expiry DD/MM/YYYY', qm3.quote.href.startsWith('mailto:bkeng.ltd@gmail.com?subject=') && qdec.startsWith('subject=בקשת הצעת מחיר - תעשיות תפוגן\n') && qdec.includes('לפריטים הבאים:') && qdec.includes('1. מדחס 3 (מספר סידורי SN-9, דוח קודם 400/1, מיקום חדר מדחסים, תוקף נוכחי ' + plus(-5).split('-').reverse().join('/') + ')') && qdec.includes('2. מדחס 4 (מספר סידורי SN-10'), qdec);
+  check('the mail: to the supplier, a plain subject, both items numbered with serial, last report, location and expiry DD/MM/YYYY', qm3.quote.href.startsWith('mailto:vendor3@example.com?subject=') && qdec.startsWith('subject=בקשת הצעת מחיר - תעשיות תפוגן\n') && qdec.includes('לפריטים הבאים:') && qdec.includes('1. מדחס 3 (מספר סידורי SN-9, דוח קודם 400/1, מיקום חדר מדחסים, תוקף נוכחי ' + plus(-5).split('-').reverse().join('/') + ')') && qdec.includes('2. מדחס 4 (מספר סידורי SN-10'), qdec);
   const qall = Q.filter((x) => x.quote).map((x) => decodeURIComponent(x.quote.href)).join('\n');
   check('no tracking code anywhere in a mail to a supplier (Michael, 08/10/2026)', !/TS-|Q-eq|Q-dc|\[|\]/.test(qall), qall.match(/TS-|Q-eq|Q-dc/));
   check('a single item: its name in the subject, no numbering', decodeURIComponent(qf9.quote.href).includes('subject=בקשת הצעת מחיר - תעשיות תפוגן: טופס 9א') && !decodeURIComponent(qf9.quote.href).includes('1. '));
@@ -137,7 +137,7 @@ const ROWS = [
   const qhq = digestHtml(g, TODAY, { meeting: '2026-10-06', expiring: Q, expFail: [] });
   const sec = (h) => h.indexOf('בקשות הצעת מחיר לפי נותן שירות') >= 0 ? h.substring(h.indexOf('בקשות הצעת מחיר לפי נותן שירות')) : '';
   const qs = sec(qhq);
-  check('a table per service provider (Michael, 08/10/2026), after the expiries: 3 providers, Ben-Kalifa first (overdue), both compressors in its row, one link each', qs.startsWith('בקשות הצעת מחיר לפי נותן שירות (3)') && qhq.indexOf('בקשות הצעת מחיר לפי נותן שירות') > qhq.indexOf(T.exp) && (qs.match(/>בקש הצעת מחיר<\/a>/g) || []).length === 3 && qs.indexOf('דוד בן-כליפא') < qs.indexOf('אלפיין') && /מדחס 3[^<]*<span[^>]*>[^<]*<\/span><br>מדחס 4/.test(qs) && qs.includes('bkeng.ltd@gmail.com'), qs.substring(0, 1500));
+  check('a table per service provider (Michael, 08/10/2026), after the expiries: 3 providers, Ben-Kalifa first (overdue), both compressors in its row, one link each', qs.startsWith('בקשות הצעת מחיר לפי נותן שירות (3)') && qhq.indexOf('בקשות הצעת מחיר לפי נותן שירות') > qhq.indexOf(T.exp) && (qs.match(/>בקש הצעת מחיר<\/a>/g) || []).length === 3 && qs.indexOf('דוד בן-כליפא') < qs.indexOf('אלפיין') && /מדחס 3[^<]*<span[^>]*>[^<]*<\/span><br>מדחס 4/.test(qs) && qs.includes('vendor3@example.com'), qs.substring(0, 1500));
   check('the expiry table itself has no quote column any more, and the license and training are not in the provider table', !qhq.substring(0, qhq.indexOf('בקשות הצעת מחיר לפי נותן שירות')).includes('>הצעת מחיר</th>') && !qs.includes('רישיון ייצור מזון') && !qs.includes('גובה'));
   check('no address known: the provider row says so, and its link opens with an empty "to"', qfl.quote.href.startsWith('mailto:?subject=') && qs.includes('ספק לא ידוע') && qs.includes('אין מייל ספק'));
   const qk1 = qm3.quote.key, qk2 = qf9.quote.key;
