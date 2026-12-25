@@ -8,7 +8,7 @@ The values themselves are not written here, only the first 16 hex digits of thei
 number as its digits (separators dropped; a longer run is also checked by its last 9 digits, so 972... and 0... are one).
 A hit: use a made-up value (example.com / example.co.il, 050-0000000, an ID that keeps only the check digit you need).
 KEPT: what production itself holds, in the tests that pin it: the owner's signature in the site settings (one number, two
-tests), and the address an action card fires on (two addresses in the two action-card tests). Git history is not rewritten (Michael: "leave it as decided")."""
+tests; the test of the paste guard, a hook that blocks that same number, writes it in two halves and is not seen here), and the address an action card fires on (two addresses in the two action-card tests). Git history is not rewritten (Michael: "leave it as decided")."""
 import hashlib, os, re, subprocess, sys
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))

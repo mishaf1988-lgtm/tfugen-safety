@@ -47,7 +47,7 @@ check("generic words and the brand name in a business paste block pass",
 r = run([HEAD + "המסד: znhjtpcltrxxyfjczgvw"])
 check("the live database id in a business paste block is blocked", r and r.get("decision") == "block", r)
 # retro 18/10/2026 (STATUS 112 c): phone, mail box name and owner's first name; business named in another block
-r = run([HEAD + "לפרטים: 054" + "0000073"])
+r = run([HEAD + "לפרטים: 054" + "7940073"])
 check("the owner's phone in a business paste block is blocked", r and r.get("decision") == "block", r)
 r = run([HEAD + "כתובת: svi" + "va@example.com"])
 check("the mail box name in a business paste block is blocked", r and r.get("decision") == "block", r)
