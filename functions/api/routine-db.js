@@ -1529,7 +1529,7 @@ export function taskAddCheck(b, today) {
   for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'source_table', 'source_id', 'title', 'due', 'notes'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   if (!/^[a-z0-9-]{2,40}$/.test(String(b.agent || ''))) return { error: 'bad agent name' };
   if (String(b.why || '').trim().length < 5) return { error: 'why required' };
-  if (!Object.prototype.hasOwnProperty.call(TASK_SOURCES, String(b.source_table || ''))) return { error: 'source_table: an expiry table, inc (a procedure from an investigation) or committee (a decision in an approved protocol)' };
+  if (!Object.prototype.hasOwnProperty.call(TASK_SOURCES, String(b.source_table || ''))) return { error: 'source_table: one of ' + Object.keys(TASK_SOURCES).join(', ') + ' (committee = a decision in an approved protocol, source_id the meeting day)' };
   const sid = String(b.source_id === undefined || b.source_id === null ? '' : b.source_id);
   if (!/^[A-Za-z0-9_.-]{1,80}$/.test(sid)) return { error: 'bad source_id' };
   if (b.source_table === 'committee' && !(isDay(sid) && sid <= today)) return { error: 'source_id: the meeting day, YYYY-MM-DD, not in the future' };
@@ -1590,8 +1590,12 @@ export const EXPIRY_TABLES = {
 // committee (07/11/2026, Michael in the questionnaire: "do it: a meeting recording to a protocol + tasks"): a decision of
 // the safety committee, after Michael approved the protocol draft. source_id = the meeting day (YYYY-MM-DD); there is no
 // meeting row to check, and one meeting opens several tasks, so the duplicate is an open task with the same title (as inc).
-export const TASK_SOURCES = { docs: 1, equip_inspections: 1, inc: 1, committee: 1 };
-export const TASK_BY_TITLE = { inc: 1, committee: 1 };
+// 25/12/2026 (integration matrix, gap 6): a finding in any module can become a task with a target day: a training (tr), a
+// contractor (ctr), a near miss, an audit (auds), a law (leg) and a hazardous material (hzm). The row must exist (read by id
+// only); one row can open several tasks, so the duplicate is an open task with the same title. Still no assignee from an
+// agent, still TASK_ADD_MAX a day. Not here on purpose: ncr, trustee_reports, med, hearing_tests, emp (private or empty on purpose).
+export const TASK_SOURCES = { docs: 1, equip_inspections: 1, inc: 1, committee: 1, tr: 1, ctr: 1, near_miss: 1, auds: 1, leg: 1, hzm: 1 };
+export const TASK_BY_TITLE = { inc: 1, committee: 1, tr: 1, ctr: 1, near_miss: 1, auds: 1, leg: 1, hzm: 1 };
 // data_gaps (15/11/2026, Michael in the questionnaire in the assistant-work chat: "do it: a weekly check (recommended)"):
 // rows that are there but incomplete, for the weekly validity Routine (routine-validity.md 8). Pure and read only.
 // (1) equipment with a date (d or e) and no file_url, out of tracking excluded; (2) an open accident GAP_INC_DAYS

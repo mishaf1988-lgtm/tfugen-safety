@@ -53,7 +53,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url === 'https://api.anthropic.com/v1/messages') { const b = JSON.parse(opt.body); claudeReads.push({ key: opt.headers['x-api-key'], b }); if (b.messages[0].content[1].text === 'make it fail') return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low' } }), { status: 400 }); return new Response(JSON.stringify({ content: [{ type: 'text', text: 'not written: only work at height. TEXT: ...' }] }), { status: 200 }); }
   if (url.startsWith('https://api.anthropic.com/')) { fires.push({ url, auth: opt.headers.Authorization, body: JSON.parse(opt.body) }); return new Response(JSON.stringify({ claude_code_session_id: fireSession }), { status: 200 }); }
   // expiry_set: a small docs / equip_inspections table (rows[table] = [...])
-  const m = /\/rest\/v1\/(docs|equip_inspections|tour_hazards|trustee_reports|inc|tasks|ctr|near_miss|ppe|tr)(?:\?(.*))?$/.exec(url);
+  const m = /\/rest\/v1\/(docs|equip_inspections|tour_hazards|trustee_reports|inc|tasks|ctr|near_miss|ppe|tr|auds|leg|hzm)(?:\?(.*))?$/.exec(url);
   if (m && rows[m[1]]) {
     if (opt.method === 'POST' && slowPost) await new Promise((r) => setTimeout(r, slowPost)); // a slow insert: two calls overlap for real
     if ((opt.method || 'GET') === 'POST') { const r = JSON.parse(opt.body); const rs = m[1] === 'tasks' && Array.isArray(r) ? r : [r]; rs.forEach((x) => rows[m[1]].push(x)); return new Response(JSON.stringify(rs), { status: 201 }); }
@@ -72,7 +72,7 @@ globalThis.fetch = async (url, opt = {}) => {
     if (eqs) { const pairs = eqs[1].split('&').filter(Boolean).map((x) => { const i = x.indexOf('=eq.'); return [x.slice(0, i), decodeURIComponent(x.slice(i + 4))]; }); return new Response(JSON.stringify(rows[m[1]].filter((r) => pairs.every(([k, v]) => String(r[k]) === v)).map((r) => ({ id: r.id }))), { status: 200 }); }
     if (m[1] === 'tasks' && m[2] === 'select=assignee&assignee=not.is.null') return new Response(JSON.stringify(rows.tasks.filter((r) => r.assignee).map((r) => ({ assignee: r.assignee }))), { status: 200 });
     const tq = /source_table=eq\.([^&]*)&source_id=eq\.([^&]*)/.exec(m[2] || '');
-    if (tq) return new Response(JSON.stringify(rows[m[1]].filter((r) => r.source_table === decodeURIComponent(tq[1]) && r.source_id === decodeURIComponent(tq[2])).map((r) => ({ id: r.id, status: r.status }))), { status: 200 });
+    if (tq) return new Response(JSON.stringify(rows[m[1]].filter((r) => r.source_table === decodeURIComponent(tq[1]) && r.source_id === decodeURIComponent(tq[2])).map((r) => ({ id: r.id, status: r.status, title: r.title }))), { status: 200 });
     const lq = /select=id,n,s,src_ref&src=eq\.investigation&src_ref=like\.([^&]*)/.exec(m[2] || ''); // 20/12/2026: inc_action_done (action), the findings of one accident
     if (lq) { const pre = decodeURIComponent(lq[1]).replace(/\*$/, ''); return new Response(JSON.stringify(rows[m[1]].filter((r) => r.src === 'investigation' && String(r.src_ref || '').startsWith(pre)).map((r) => ({ id: r.id, n: r.n, s: r.s, src_ref: r.src_ref }))), { status: 200 }); }
     const sq = /src_ref=eq\.([^&]*)/.exec(m[2] || '');
@@ -1537,6 +1537,39 @@ const callIn = async (body) => {
       check('cas: task_add counts on top of a task counted in between (5, not 4)', x.json.ok && x.json.added && hit === 1 && state.task_add_day === today + ':5', { j: x.json, st: state.task_add_day, hit });
       delete stateVer.task_add_day; }
     delete state.task_add_day;
+    { // 25/12/2026 (integration matrix, gap 6; Michael in the questionnaire: "בצע: סגירת 15 הפערים בין המודולים"): a task on a training,
+      // a contractor, a near miss, an audit, a law or a hazardous material. The row must exist; several tasks on one row, the same title is the duplicate.
+      const { TASK_BY_TITLE } = await import('./_build/routine-db.mjs');
+      const NEW6 = ['tr', 'ctr', 'near_miss', 'auds', 'leg', 'hzm'];
+      const nb = { op: 'task_add', agent: 'routine-wa-assistant', why: 'ממצא מהמבדק הפנימי', title: 'לעדכן את נוהל הנעילה והתיוג', due: '2027-01-15' };
+      check('task_add: the six new sources pass the check, open and with no assignee', NEW6.every((t) => { const r = taskAddCheck({ ...nb, source_table: t, source_id: 'x-1' }, '2026-12-25'); return r.row && r.row.source_table === t && r.row.source_id === 'x-1' && r.row.assignee === null && r.row.status === 'פתוח'; }));
+      check('task_add: the list is these ten and no other', Object.keys(TASK_SOURCES).sort().join() === 'auds,committee,ctr,docs,equip_inspections,hzm,inc,leg,near_miss,tr' && NEW6.every((t) => TASK_BY_TITLE[t] === 1));
+      check('task_add: a table not in the list stays refused (private, empty on purpose, or not a table)', ['trustee_reports', 'ncr', 'ncr_ai', 'emp', 'med', 'hearing_tests', 'tour_hazards', 'tasks', 'ppe', 'server_state', 'audit_log', 'constructor', '__proto__', 'toString', '', 'TR', 'tr ', 'tr,ctr'].every((t) => /source_table/.test(taskAddCheck({ ...nb, source_table: t, source_id: 'x-1' }, '2026-12-25').error || '')));
+      check('task_add on a new source: a source_id with a filter in it, an empty one, null: refused', ['x-1&select=*', 'a,b', '', null, 'x 1', 'a(b)'].every((id) => /bad source_id/.test(taskAddCheck({ ...nb, source_table: 'tr', source_id: id }, '2026-12-25').error || '')));
+      check('task_add on a new source: a due that is not a day refused, a missing or null one is no due', !!taskAddCheck({ ...nb, source_table: 'leg', source_id: 'leg-1', due: '15/01/2027' }, '2026-12-25').error && !!taskAddCheck({ ...nb, source_table: 'leg', source_id: 'leg-1', due: '' }, '2026-12-25').error
+        && taskAddCheck({ ...nb, source_table: 'leg', source_id: 'leg-1', due: null }, '2026-12-25').row.due === null && taskAddCheck({ ...nb, source_table: 'leg', source_id: 'leg-1', due: undefined }, '2026-12-25').row.due === null);
+      rows = { near_miss: [{ id: 'nm-1' }], leg: [{ id: 'leg-1' }], auds: [{ id: 'au-1' }], hzm: [{ id: 'hz-1' }], tr: [{ id: 'tr-1', w: 'דוד כהן' }], ctr: [{ id: 'ctr-1' }], tasks: [] };
+      const due = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10);
+      const hb = { ...nb, due };
+      for (const t of NEW6) {
+        const before = rows.tasks.length;
+        const z = await call({ ...hb, source_table: t, source_id: 'nope' });
+        if (!(!z.json.ok && /source row not found/.test(z.json.error) && rows.tasks.length === before)) check('task_add on ' + t + ': a row that is not there: refused, nothing written', false, z.json);
+      }
+      check('task_add on each new source: a row that is not there writes nothing', rows.tasks.length === 0);
+      calls = [];
+      let z = await call({ ...hb, source_table: 'near_miss', source_id: 'nm-1' });
+      check('task_add on a near miss: written and linked to the row; the source is read by id only', z.json.ok && z.json.added && rows.tasks.length === 1 && rows.tasks[0].source_table === 'near_miss' && rows.tasks[0].source_id === 'nm-1' && rows.tasks[0].assignee === null && calls.some((c) => /\/rest\/v1\/near_miss\?select=id&id=eq\.nm-1$/.test(c.url)), z.json);
+      z = await call({ ...hb, source_table: 'near_miss', source_id: 'nm-1', title: 'להתקין מגן על הכבל החשוף' });
+      check('task_add on a near miss: a second action on the same row is a second task', z.json.ok && z.json.added && rows.tasks.length === 2, z.json);
+      z = await call({ ...hb, source_table: 'near_miss', source_id: 'nm-1' });
+      check('task_add on a near miss: the same title again is the duplicate, names the open one', z.json.ok && z.json.added === false && z.json.exists === rows.tasks[0].id && rows.tasks.length === 2, z.json);
+      let n = 2;
+      for (const t of ['leg', 'auds', 'hzm', 'tr', 'ctr']) { z = await call({ ...hb, source_table: t, source_id: rows[t][0].id }); n += z.json.ok && z.json.added ? 1 : 0; }
+      check('task_add on a law, an audit, a material, a training and a contractor: one task each', n === 7 && rows.tasks.length === 7 && rows.tasks.slice(2).map((r) => r.source_table).join() === 'leg,auds,hzm,tr,ctr', rows.tasks.map((r) => r.source_table));
+      check('task_add on a training: the task row carries no worker name of its own', JSON.stringify(rows.tasks).indexOf('דוד') < 0);
+      delete state.task_add_day;
+    }
   }
 
   console.log('\n4d. expiry_set: one row, after a document was read, with the reason in the note');
