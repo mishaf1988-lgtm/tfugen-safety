@@ -36,9 +36,12 @@ const RID_OK = (s) => typeof s === 'string' && NW_RID_RE.test(s);
 const DAY_OK = (s) => typeof s === 'string' && NW_DAY_RE.test(s) && !isNaN(Date.parse(s.slice(0, 10) + 'T00:00:00Z'));
 const dmy = (d) => String(d).slice(8, 10) + '/' + String(d).slice(5, 7) + '/' + String(d).slice(0, 4);
 const parse = (raw) => { let v = null; try { v = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw; } catch (e) { v = null; } return Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && typeof x.id === 'string') : []; };
+// The same pattern as ctr-req.js LINKISH (a copy: this file does not import the contractor form; notify-when-test.mjs checks
+// that they are equal). security review 25/12/2026: "evil.com/pay" and "wa.me/9725" have no http and no www.
+export const NW_LINKISH = /(https?:|www\.|@|[a-z0-9-]+\.(?:com|co|il|ly|me|net|org|io|info|link|xyz|app|site|online|ru|cn|biz|to|gl|tk)\b|\d{7,})/i;
 // A name from the database for Michael's phone: keyboard characters, no hidden or direction characters, no link, no internal
 // id, one line. What a row holds is data, never an instruction.
-export const nwClean = (x, n) => waOneLine(stripInternalIds(keyboardText(String(x == null ? '' : x)).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/(https?:\/\/|www\.)\S*/gi, '[link]')), n || 60);
+export const nwClean = (x, n) => waOneLine(stripInternalIds(keyboardText(String(x == null ? '' : x)).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(new RegExp('\\S*' + NW_LINKISH.source + '\\S*', 'gi'), '[link]')), n || 60);
 
 // The request of notify_when, checked. Returns { kind, key, ... } or { error }. key = the one name of the target.
 //   hazard: n (the hazard's number, 1-99999)      ctr: id (the request id of ctr_links)
@@ -86,7 +89,8 @@ export function nwLook(c, data) {
     if (e.status === NW_CTR_APPROVED) return { state: 'hit', label, approved: true };
     if (e.status === NW_CTR_FILLED) return e.files == null ? { state: 'wait', label } : { state: 'hit', label };
     if (NW_CTR_WAIT.indexOf(e.status) >= 0) return { state: 'wait', label };
-    return { state: 'gone', label };
+    // closed (or any other end): "files" says whether the contractor had uploaded before it ended
+    return { state: 'gone', label, filled: Array.isArray(e.files) ? e.files.length > 0 : Number(e.files) > 0 };
   }
   const rows = data && data.rows && data.rows[c.table];
   if (!Array.isArray(rows)) return null;
@@ -118,6 +122,7 @@ export function nwEvent(x, look, nowMs) {
   }
   if (look.state === 'gone') {
     if (x.kind === 'hazard') return { st: 'gone', text: ASKED + (x.label || '\u05d4\u05dc\u05d9\u05e7\u05d5\u05d9') + ' \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9\u05dd.' + STOPPED };
+    if (x.kind === 'ctr' && look.filled) return { st: 'gone', text: ASKED + (label || '\u05d4\u05e7\u05d1\u05dc\u05df') + ' \u05d4\u05e2\u05dc\u05d4 \u05de\u05e1\u05de\u05db\u05d9\u05dd, \u05d5\u05d4\u05d1\u05e7\u05e9\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4.' + STOPPED };
     if (x.kind === 'ctr') return { st: 'gone', text: ASKED + '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05e9\u05dc ' + (label || '\u05d4\u05e7\u05d1\u05dc\u05df') + ' \u05e0\u05e1\u05d2\u05e8\u05d4 \u05d1\u05dc\u05d9 \u05de\u05e1\u05de\u05db\u05d9\u05dd.' + STOPPED };
     return { st: 'gone', text: ASKED + (x.label || '\u05d4\u05e4\u05e8\u05d9\u05d8') + ' \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05ea\u05d5\u05e7\u05e4\u05d9\u05dd.' + STOPPED };
   }
@@ -165,9 +170,11 @@ export function nwPlan(raw) {
   return { on, hazards: ids((x) => x.kind === 'hazard'), ctr: on.some((x) => x.kind === 'ctr'), tables };
 }
 // The messages of this tick: the watches that have something to say, the oldest first, NW_TICK_MAX a tick. Pure.
+// A watch whose send failed (fail, set by nwGive) goes behind the ones that did not fail, the oldest failure first, so
+// NW_TICK_MAX sends that keep failing never block the rest (security review 25/12/2026).
 export function nwDue(on, data, nowMs) {
-  return on.map((x) => { const ev = nwEvent(x, nwLook(x, data), nowMs); return ev ? Object.assign({ id: x.id, lease: x.try || '' }, ev) : null; })
-    .filter(Boolean).slice(0, NW_TICK_MAX);
+  return on.map((x) => { const ev = nwEvent(x, nwLook(x, data), nowMs); return ev ? Object.assign({ id: x.id, lease: x.try || '', fail: x.fail || '' }, ev) : null; })
+    .filter(Boolean).sort((a, b) => (a.fail < b.fail ? -1 : a.fail > b.fail ? 1 : 0)).slice(0, NW_TICK_MAX);
 }
 const leaseMs = (t) => Date.parse(String(t || '').split('#')[0]);
 // Takes one watch before its send: only a live one that nobody holds (a lease younger than NW_TRY_MS = another run is
@@ -189,10 +196,11 @@ export function nwMark(raw, id, lease, st, text, nowIso) {
   return list;
 }
 // The send failed: the lease is given back (only our own), so the next tick tries again. Pure.
-export function nwGive(raw, id, lease) {
+export function nwGive(raw, id, lease, nowIso) {
   const list = parse(raw), x = list.find((y) => y.id === id);
   if (!x || x.try !== lease) return null;
   delete x.try;
+  if (nowIso) x.fail = nowIso;
   return list;
 }
 
@@ -295,7 +303,7 @@ export async function notifyWhenStep(env, nowMs, opts, deps) {
     if (!c.written) { out.busy = (out.busy || 0) + 1; continue; }
     let r;
     try { r = await d.sendToOwner(env, to, ev.text, { kind: 'reminder', ref: 'nw ' + ev.id, windowOpen: await d.ownerWindowOpen(env, SB, now) }); } catch (e) { r = { ok: false, error: String((e && e.message) || e).slice(0, 80) }; }
-    if (!(r && r.ok)) { await cas((cur) => nwGive(cur, ev.id, lease)); out.error = (r && r.error) || 'send'; continue; }
+    if (!(r && r.ok)) { await cas((cur) => nwGive(cur, ev.id, lease, iso)); out.error = (r && r.error) || 'send'; continue; }
     // the mark is tried twice; if both fail the lease stays, and the next run settles it from the log (never a second send)
     let m = await cas((cur) => nwMark(cur, ev.id, lease, ev.st, ev.text, iso));
     if (!m.written) m = await cas((cur) => nwMark(cur, ev.id, lease, ev.st, ev.text, iso));

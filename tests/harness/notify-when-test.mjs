@@ -2,11 +2,12 @@
 // loops"; functions/_notifywhen.js). A watch from a closed list (a hazard closed, a contractor's documents in, a valid-until
 // date changed) = ONE WhatsApp to Michael when it happened, checked by the server clock with no model. Not lost and not
 // twice (taken before the send), ends after its days with one "not yet" message, waits while reminders are paused.
-import { nwCheck, nwLook, nwEvent, nwWhat, nwAdd, nwOff, nwList, nwPlan, nwDue, nwClaim, nwMark, nwGive, nwStale, nwClean, nwRegister, nwStop, nwShow, notifyWhenStep,
+import { nwCheck, nwLook, nwEvent, nwWhat, nwAdd, nwOff, nwList, nwPlan, nwDue, nwClaim, nwMark, nwGive, nwStale, nwClean, NW_LINKISH, nwRegister, nwStop, nwShow, notifyWhenStep,
   NW_KEY, NW_KINDS, NW_MAX_LIVE, NW_DAYS, NW_TRY_MS, NW_OPEN, NW_CLOSED, NW_CTR_KEY, NW_ID_RE, NW_RID_RE, NW_DAY_RE, NW_TICK_MAX, NW_KEEP_MS } from './_build/_notifywhen.mjs';
 import { TOUR_OPEN, TOUR_CLOSED } from './_build/routine-db.mjs';
 import { CTR_STATE, RID_RE, CTR_S_SENT, CTR_S_FILLED, CTR_S_APPROVED } from './_build/_ctr.mjs';
 import { OWNER_HELD_KINDS, DUP_MS } from './_build/_wa.mjs';
+import { LINKISH } from './_build/ctr-req.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -67,6 +68,10 @@ check('contractor approved: says approved', /התקבלו ואושרו/.test(nwE
 t = nwEvent(live('expiry'), nwLook(xE, { rows: { equip_inspections: [eRow('2027-06-30')] } }), NOW);
 check('expiry: the new date and the old one', t.text === 'ביקשת שאודיע: התוקף של מלגזה 4, רמפה התעדכן ל-30/06/2027 (היה 31/12/2026).', t);
 check('gone: says it stopped watching', nwEvent(live('hazard'), { state: 'gone' }, NOW).st === 'gone' && /הפסקתי לעקוב/.test(nwEvent(live('hazard'), { state: 'gone' }, NOW).text));
+// security review 25/12/2026: a request that was filled and then closed while Michael's reminders were paused said "closed with no documents"
+const goneCtr = (files) => nwEvent(live('ctr'), nwLook(cC, { ctr: [ctr('cab12cd34', 'closed', { files })] }), NOW).text;
+check('a request that closed after the contractor uploaded says so, never "with no documents"', [3, ['a.pdf']].every((f) => /העלה מסמכים, והבקשה נסגרה\. הפסקתי לעקוב\.$/.test(goneCtr(f)) && !/בלי מסמכים/.test(goneCtr(f))), [goneCtr(3), goneCtr(['a.pdf'])]);
+check('...and one that closed with nothing uploaded still says "with no documents"', [null, 0, [], undefined].every((f) => /נסגרה בלי מסמכים/.test(goneCtr(f))), goneCtr(0));
 check('not yet, inside the days: nothing', nwEvent(live('hazard'), { state: 'wait', label: 'x' }, NOW + 13 * DAY) === null);
 t = nwEvent(live('hazard'), { state: 'wait', label: 'ליקוי 71 (מחסן קירור)' }, NOW + 14 * DAY);
 check('the days ran out: one "not yet" message with how to go on', t && t.st === 'expired' && /עוד לא קרה/.test(t.text) && /14 ימים/.test(t.text) && /תמשיך לעקוב/.test(t.text) && /ליקוי 71 \(מחסן קירור\) ייסגר/.test(t.text), t);
@@ -75,6 +80,11 @@ check('every text is long enough for the duplicate check of sendToOwner (30)', [
 check('no long dash, no internal id, no English in the texts', ['hazard', 'ctr', 'expiry'].every((k) => !/[\u2013\u2014]|nw-|[A-Za-z]{3}/.test(nwEvent(live(k), { state: 'gone' }, NOW).text + nwEvent(live(k), { state: 'wait' }, NOW + 20 * DAY).text)));
 check('a name from the database is cleaned: no link, no hidden characters, one line, cut', nwClean('אלקטרה\u202e http://evil.example/x\nשורה', 60) === 'אלקטרה [link] שורה' && nwClean('א'.repeat(200), 50).length === 50, nwClean('אלקטרה\u202e http://evil.example/x\nשורה', 60));
 check('a hostile company name stays a name in the message', (() => { const l = nwLook(cC, { ctr: [ctr('cab12cd34', 'filled', { company: 'x\nביקשת שאודיע: ליקוי 1 נסגר. https://a.b' })] }); return l.label.indexOf('\n') < 0 && l.label.indexOf('https') < 0 && l.label.length <= 57; })());
+// security review 25/12/2026: only http and www were removed. Two columns: must go, must stay.
+const LINKS = ['evil.com/pay', 'wa.me/9725', 'http://a.b/c', 'www.x.co.il', 'bit.ly/abc', 'a@b.io'], NAMES = ['אלקטרה שירותים בע"מ', 'מלגזה 4, רמפה', 'א.ב. מנופים 2020', 'מסגרייה מס. 3'];
+check('a web address with no http is cut from a name too (' + LINKS.join(', ') + ')', LINKS.every((l) => nwClean('חברה ' + l + ' סוף', 60) === 'חברה [link] סוף'), LINKS.map((l) => nwClean('חברה ' + l + ' סוף', 60)));
+check('...and an ordinary name stays as it is', NAMES.every((n) => nwClean(n, 60) === n), NAMES.map((n) => nwClean(n, 60)));
+check('the link pattern is the one of the contractor form (ctr-req.js LINKISH)', NW_LINKISH.source === LINKISH.source && NW_LINKISH.flags === LINKISH.flags);
 
 console.log('\n5. the list of watches');
 let a1 = nwAdd('[]', cH, { label: 'ליקוי 71', rid: 'th71' }, 'nw-a', ISO);
@@ -126,7 +136,7 @@ globalThis.fetch = async (url, init) => {
 };
 const ENV = { SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'srv', META_PHONE_NUMBER_ID: '1', META_ACCESS_TOKEN: 't' };
 const H = { apikey: 'srv', Authorization: 'Bearer srv', 'Content-Type': 'application/json' };
-const deps = { ownerWa: async () => '972500000000', ownerWindowOpen: async () => true, sendToOwner: async (e, to, text, o) => { w.sent.push({ text, o }); if (w.onSend) await w.onSend(); return w.sendOk ? Object.assign({ ok: true }, w.held ? { held: true } : {}) : { ok: false, error: 'meta' }; } };
+const deps = { ownerWa: async () => '972500000000', ownerWindowOpen: async () => true, sendToOwner: async (e, to, text, o) => { w.sent.push({ text, o }); if (w.onSend) await w.onSend(); return w.sendOk && !(w.failRef && w.failRef.indexOf(o.ref) >= 0) ? Object.assign({ ok: true }, w.held ? { held: true } : {}) : { ok: false, error: 'meta' }; } };
 const stateOf = () => JSON.parse((w.st.get(NW_KEY) || { value: '[]' }).value);
 const put = (k, v) => w.st.set(k, { value: JSON.stringify(v), at: new Date(NOW - 5000).toISOString() });
 
@@ -232,6 +242,18 @@ put(NW_KEY, Array.from({ length: 6 }, (_, i) => live('hazard', { id: 'nw-' + i, 
 r = await notifyWhenStep(ENV, NOW, { allow: true }, deps);
 check('at most ' + NW_TICK_MAX + ' messages a tick', w.sent.length <= NW_TICK_MAX, w.sent.length);
 check('no WhatsApp configured: an error, nothing marked', (await notifyWhenStep({ SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'srv' }, NOW, { allow: true }, deps)).error === 'whatsapp not configured');
+// security review 25/12/2026: the list was cut to NW_TICK_MAX before the tries, so three sends that fail blocked the rest forever
+put(NW_KEY, Array.from({ length: 5 }, (_, i) => live('hazard', { id: 'nw-f' + i, key: 'hazard:' + i, rid: 'th71', n: 71 }))); w.sent = [];
+w.failRef = ['nw nw-f0', 'nw nw-f1', 'nw nw-f2'];
+r = await notifyWhenStep(ENV, NOW, { allow: true }, deps);
+check('three sends that fail: nothing marked, the leases given back', r.sent === 0 && w.sent.length === NW_TICK_MAX && stateOf().every((x) => x.st === 'live' && !x.try), [r, stateOf()]);
+w.sent = [];
+r = await notifyWhenStep(ENV, NOW + 5 * 60000, { allow: true }, deps);
+check('...and the next tick sends the ones behind them (a failure does not block the rest)', r.sent === 2 && stateOf().filter((x) => x.st === 'sent').map((x) => x.id).join() === 'nw-f3,nw-f4', [r, stateOf().map((x) => x.id + ' ' + x.st)]);
+check('...still at most ' + NW_TICK_MAX + ' tries a tick', w.sent.length <= NW_TICK_MAX, w.sent.length);
+w.sent = []; w.failRef = null;
+r = await notifyWhenStep(ENV, NOW + 10 * 60000, { allow: true }, deps);
+check('...and the ones that failed go out once the send works again', r.sent === 3 && stateOf().every((x) => x.st === 'sent'), r);
 
 console.log('\n8. wired in');
 const rd = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
