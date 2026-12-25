@@ -14,7 +14,7 @@
 // typed without quoting). The last rule can count a message about something else: it only makes an offer rarer.
 import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, MSG_PREF_ASK_MS, MSG_DOW, MSG_PREF_URGENT, prefsOf, prefOf, msgPrefCheck } from './_msgpref.js';
 import { stateCas } from './_cas.js';
-import { sbFrom } from './_shared.js';
+import { sbFrom, sbHdr, sbKey } from './_shared.js';
 
 export const PRO_KEY = 'pro_offer', PRO_DAYS = 28, PRO_MIN_SENT = 8, PRO_REOFFER_DAYS = 90, PRO_GAP_DAYS = 7, PRO_QUICK_MIN = 10, PRO_HOUR = 10, PRO_PAGE = 1000;
 const DAY_MS = 864e5, TZ = 'Asia/Jerusalem';
@@ -107,7 +107,7 @@ export function proOffer(kind, stats, k, nowIso) {
     + MSG_PREF_URGENT + '\n"\u05d1\u05e6\u05e2" = \u05e4\u05e2\u05dd \u05d1\u05e9\u05d1\u05d5\u05e2, \u05e2\u05d3 \u05e9\u05ea\u05d2\u05d9\u05d3 \u05d0\u05d7\u05e8\u05ea. "\u05dc\u05d0" = \u05e0\u05e9\u05d0\u05e8 \u05db\u05dc \u05d9\u05d5\u05dd, \u05d5\u05dc\u05d0 \u05d0\u05e9\u05d0\u05dc \u05e9\u05d5\u05d1 ' + PRO_REOFFER_DAYS + ' \u05d9\u05d5\u05dd.';
   return { text, ref: 'msgpref:' + k, choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], pending: { k, at: nowIso, topics: [t.topic], mode: 'weekly', until: null, dow: 0, words: PRO_WORDS } };
 }
-const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; };
+const sbH = (env, extra) => { const k = sbKey(env); return sbHdr(k, extra); };
 // The three reads of the last `days` days. null = a read failed; partial = a full page (PostgREST caps a response in
 // silence), so the count is not the whole picture and nothing is offered from it.
 export async function proRead(env, nowMs, days, deps) {

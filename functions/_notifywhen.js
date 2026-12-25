@@ -17,7 +17,7 @@
 // log: the same text already in wa_out since the lease = marked with no second send; a log that cannot be read = wait.
 // A read that fails is "unknown": never "it happened", never "the row is gone", never "the time ran out".
 import { stateCas } from './_cas.js';
-import { SB_TIMEOUT_MS, sbFrom, tmo } from './_shared.js';
+import { SB_TIMEOUT_MS, sbFrom, tmo, sbHdr, sbKey } from './_shared.js';
 import { keyboardText, ownerWa, ownerWindowOpen, sendToOwner, waOneLine, stripInternalIds, WA_OUT } from './_wa.js';
 
 export const NW_KEY = 'notify_when';
@@ -204,7 +204,7 @@ export function nwGive(raw, id, lease, nowIso) {
   return list;
 }
 
-const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; };
+const sbH = (env, extra) => { const k = sbKey(env); return sbHdr(k, extra); };
 const inList = (ids) => 'in.(' + ids.map((v) => '"' + v + '"').join(',') + ')';
 // Reads what the plan names. A read that fails leaves its part undefined (unknown), it never becomes an empty list.
 export async function nwRead(SB, h, plan, f) {

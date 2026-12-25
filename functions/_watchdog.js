@@ -34,6 +34,7 @@
 // connection is what broke, the mail cannot go: the app shows the same list
 // on the home screen (op:'status' -> watch), and says so when this check
 // itself has not run for 45 minutes.
+import { sbHdr, sbKey, sbKeyH } from './_shared.js';
 import { stateGet, stateSet, stateLock, stateUnlock, tokenRow, accessToken, hasMail, sendMail, sendMailTo, odConfigured } from './_onedrive.js';
 import { SITE } from './_site.js';
 import { runFaultAlert, runGolden } from './_faults.js';
@@ -138,7 +139,7 @@ export function slowIssue(lat, nowMs, wasOpen) {
 // counted apart in `fail`, so the numbers kept for the Pro decision say which it was.
 export async function probe(env) {
   const url = (env.SUPABASE_URL || SITE.supabaseUrl) + '/rest/v1/locations?select=id&limit=1';
-  const h = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY };
+  const h = sbKeyH(env);
   let fail = 0;
   const one = async () => {
     const t = Date.now();
@@ -301,11 +302,11 @@ export function causeText(rows) {
     + ')' + (last ? ', \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d4 \u05d1-' + ilTime(last) : '') + '.';
 }
 async function recentErrors(env) {
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = sbKey(env);
   if (!key) return [];
   try {
     const r = await fetch((env.SUPABASE_URL || SITE.supabaseUrl) + '/rest/v1/rpc/net_recent_errors', { method: 'POST',
-      headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ minutes: 60 }), signal: AbortSignal.timeout(4000) });
+      headers: sbHdr(key, { 'Content-Type': 'application/json' }), body: JSON.stringify({ minutes: 60 }), signal: AbortSignal.timeout(4000) });
     const j = r.ok ? await r.json() : [];
     return Array.isArray(j) ? j : [];
   } catch (e) { return []; }

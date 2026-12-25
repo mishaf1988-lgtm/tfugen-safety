@@ -7,7 +7,7 @@
 // answers are short. The voice is the training voice (talk.js ttsUpstream through /api/chat?say=1). (3) security: only inside /chat,
 // the owner with his second factor (api/chat.js); the meeting READS ONLY: no write, no mail, no Microsoft 365. A request to act is
 // answered with "do it on WhatsApp with bitzua" and never reaches the model.
-import { SB_TIMEOUT_MS, tmo, sbFrom } from './_shared.js';
+import { SB_TIMEOUT_MS, tmo, sbFrom, sbHdr, sbKey } from './_shared.js';
 import { SITE } from './_site.js';
 import { CTR_GATE_EVENTS } from './api/works.js';
 import { CTR_STATE } from './_ctr.js';
@@ -114,8 +114,8 @@ export function meetFacts(raw, nowMs) {
 }
 
 async function sbGet(env, path) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
-  const r = await fetch(sbFrom(env) + '/rest/v1/' + path, { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_TIMEOUT_MS) });
+  const k = sbKey(env);
+  const r = await fetch(sbFrom(env) + '/rest/v1/' + path, { headers: sbHdr(k), signal: tmo(SB_TIMEOUT_MS) });
   if (!r.ok) throw new Error('read ' + r.status);
   return r.json();
 }
@@ -150,9 +150,9 @@ export async function meetPrepare(env, now) {
   const cur = parse((await stateVals(env, [MEET_KEY]))[MEET_KEY], null);
   if (cur && cur.day === today) return { kept: false, reason: 'already today' };
   const b = await meetBuild(env, now);
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
+  const k = sbKey(env);
   const r = await fetch(sbFrom(env) + '/rest/v1/server_state', { method: 'POST', signal: tmo(SB_TIMEOUT_MS),
-    headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, // cas-ok: one whole value a day, rebuilt from the same reads; a second writer writes the same brief
+    headers: sbHdr(k, { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }), // cas-ok: one whole value a day, rebuilt from the same reads; a second writer writes the same brief
     body: JSON.stringify([{ key: MEET_KEY, value: JSON.stringify(b), updated_at: now.toISOString() }]) });
   return { kept: r.ok, status: r.status };
 }

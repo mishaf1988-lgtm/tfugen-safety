@@ -22,7 +22,7 @@ import { readZip, writeZip, entryText } from './_xlsxpatch.js';
 import { PDFDocument } from './_pdflib.js';
 import { stampPdf, SIGN_BUCKET, SIGN_OBJ, ilDate } from './_sign.js';
 import { findTextSpot, countText } from './_pdftext.js';
-import { GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS as FILE_MS, SB_TIMEOUT_MS as SB_MS, tmo } from './_shared.js';
+import { GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS as FILE_MS, SB_TIMEOUT_MS as SB_MS, tmo, sbHdr, sbKey } from './_shared.js';
 import { SITE } from './_site.js';
 import { buildForm } from './_permitform.js';
 
@@ -437,8 +437,8 @@ async function toPdf(gh, id) {
   return b;
 }
 async function signature(env, sbUrl) {
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
-  const r = await fetch(sbUrl + '/storage/v1/object/' + SIGN_BUCKET + '/' + SIGN_OBJ, { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_MS) });
+  const k = sbKey(env);
+  const r = await fetch(sbUrl + '/storage/v1/object/' + SIGN_BUCKET + '/' + SIGN_OBJ, { headers: sbHdr(k), signal: tmo(SB_MS) });
   if (!r.ok) throw new Error(r.status === 400 || r.status === 404 ? 'no signature image' : 'signature ' + r.status);
   return new Uint8Array(await r.arrayBuffer());
 }

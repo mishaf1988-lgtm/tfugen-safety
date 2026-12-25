@@ -186,7 +186,7 @@ console.log('\n7. stage 3 baseline: lines that still send the server key as a Be
 // The files of stage 3 are converted area by area in later PRs. New code uses sbKeyH(env); a new line of the old
 // shape raises the count and fails here. Only "not above BASE" fails: two parallel PRs that each lower the count must
 // both merge green (security review 25/12/2026), so a count below BASE prints a note asking to lower BASE, no failure.
-const BASE = { functions: 110, files: 47, workers: 5 };
+const BASE = { functions: 87, files: 28, workers: 5 };
 // A line counts when it sends X as a Bearer AND the same X goes as apikey within NEAR lines (the same headers object):
 // by what is sent, not by the variable's name. A call to another service with a variable named key is not counted;
 // a server key under any other name (svcKey) is.

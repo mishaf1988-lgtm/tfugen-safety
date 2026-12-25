@@ -1,3 +1,4 @@
+import { sbHdr, sbKey } from './_shared.js';
 import { SITE } from './_site.js';
 // Server-side OneDrive access (Michael, 2026-09-27: "do it through the server").
 //
@@ -64,7 +65,7 @@ export const PUT_MS = 30000;     // a file upload (the hazard workbook, the trus
 const tmo = (ms) => AbortSignal.timeout(ms);
 
 export function odConfigured(env) {
-  return !!(env.ONEDRIVE_CLIENT_ID && env.ONEDRIVE_CLIENT_SECRET && env.SUPABASE_SERVICE_ROLE_KEY);
+  return !!(env.ONEDRIVE_CLIENT_ID && env.ONEDRIVE_CLIENT_SECRET && sbKey(env));
 }
 export function tokenUrl(env) {
   return 'https://login.microsoftonline.com/' + encodeURIComponent(env.ONEDRIVE_TENANT_ID || 'common') + '/oauth2/v2.0/token';
@@ -74,11 +75,11 @@ export function authorizeUrl(env) {
 }
 
 function sb(env) {
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = sbKey(env);
   const url = env.SUPABASE_URL || SB_DEFAULT;
   return {
     url,
-    h: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    h: sbHdr(key, { 'Content-Type': 'application/json' }),
   };
 }
 

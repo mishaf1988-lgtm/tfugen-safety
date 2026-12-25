@@ -12,7 +12,7 @@
 // pdf-lib 1.17.1 as it is (functions/_pdflib.js, sha256 checked in tests/harness/sign-test.mjs); in the
 // server only (DECISIONS: no PDF library in the app page).
 import { PDFDocument, StandardFonts, rgb } from './_pdflib.js';
-import { SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS as FILE_MS, tmo } from './_shared.js';
+import { SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, sbHdr, sbKey } from './_shared.js';
 import { CAPTION_PNG_B64 } from './_signcaption.js';
 import { SITE } from './_site.js';
 
@@ -213,8 +213,8 @@ export async function signRun(env, sbUrl, token, req, nowMs, opts) {
     const hx = await sha256Hex(pdf);
     if (hx !== opts.sha256) return { ok: false, error: 'file changed since it was checked' };
   }
-  const k = env.SUPABASE_SERVICE_ROLE_KEY;
-  const s = await fetch(sbUrl + '/storage/v1/object/' + SIGN_BUCKET + '/' + SIGN_OBJ, { headers: { apikey: k, Authorization: 'Bearer ' + k }, signal: tmo(SB_MS) });
+  const k = sbKey(env);
+  const s = await fetch(sbUrl + '/storage/v1/object/' + SIGN_BUCKET + '/' + SIGN_OBJ, { headers: sbHdr(k), signal: tmo(SB_MS) });
   if (!s.ok) return { ok: false, error: s.status === 400 || s.status === 404 ? 'no signature image' : 'signature ' + s.status };
   const sig = new Uint8Array(await s.arrayBuffer());
   let signed;

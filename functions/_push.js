@@ -6,7 +6,7 @@
 // the first time it is needed and keeps it in server_state (no grant to anon or authenticated, RLS with no policy:
 // only the service key reads it), so nobody pastes a secret and none passes through a chat. The public half goes to
 // the page to subscribe. env.VAPID_PRIVATE with env.VAPID_PUBLIC replace it (the tests use their own pair).
-import { tmo, SB_TIMEOUT_MS } from './_shared.js';
+import { tmo, SB_TIMEOUT_MS, sbKey, sbKeyH } from './_shared.js';
 import { SITE } from './_site.js';
 import { stateCas } from './_cas.js';
 
@@ -21,7 +21,7 @@ async function readKeys(env, sbUrl) {
 }
 export async function vapidKeys(env, sbUrl) {
   if (env && env.VAPID_PRIVATE && env.VAPID_PUBLIC) return { d: env.VAPID_PRIVATE, pub: env.VAPID_PUBLIC };
-  if (!env || !env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  if (!env || !sbKey(env)) return null;
   const have = await readKeys(env, sbUrl);
   if (have) return have;
   const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
@@ -95,7 +95,7 @@ export async function sendPush(env, sub, obj, keys) {
   } catch (e) { return 'network'; }
 }
 
-const sbH = (env) => ({ apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' });
+const sbH = (env) => (sbKeyH(env, { 'Content-Type': 'application/json' }));
 export async function pushSubs(env, sbUrl) {
   const r = await fetch(sbUrl + '/rest/v1/server_state?key=eq.' + PUSH_KEY + '&select=value', { headers: sbH(env), signal: tmo(SB_TIMEOUT_MS) }).catch(() => null);
   if (!r || !r.ok) return null;
@@ -130,7 +130,7 @@ async function noteHealth(env, sbUrl, h) {
 }
 // Every phone; one the push service says is gone (404, 410) is dropped. Never throws: a push is extra.
 export async function pushOwner(env, sbUrl, text) {
-  if (!env.SUPABASE_SERVICE_ROLE_KEY || !String(text || '').trim()) return { sent: 0, skipped: true };
+  if (!sbKey(env) || !String(text || '').trim()) return { sent: 0, skipped: true };
   try {
     const subs = await pushSubs(env, sbUrl);
     if (!subs || !subs.length) return { sent: 0 };

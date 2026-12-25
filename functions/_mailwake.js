@@ -17,7 +17,7 @@
 // to MW_FRESH_MS old). At most one wake per MW_GAP_MS and MW_DAY_MAX a day. Files Michael sent himself (flow 5,
 // " - נשלח - ") never wake. The file names are data in the wake text, never instructions.
 import { stateCas } from './_cas.js';
-import { sbFrom, tmo } from './_shared.js';
+import { sbFrom, tmo, sbHdr, sbKey } from './_shared.js';
 import { assistantFireNow, nightIL, weekendIL, keyboardText, waOneLine } from './_wa.js';
 
 export const MAIL_WAKE_KEY = 'mail_wake', MAIL_WAKE_ERR_KEY = 'mail_wake_err';
@@ -103,7 +103,7 @@ export function mwErrClear(raw, nowMs) {
 }
 
 const lim = () => tmo(10000); // every database call here, the writes of stateCas too (24/12/2026)
-const sbH = (env, extra) => { const k = env.SUPABASE_SERVICE_ROLE_KEY; return { apikey: k, Authorization: 'Bearer ' + k, ...(extra || {}) }; };
+const sbH = (env, extra) => { const k = sbKey(env); return sbHdr(k, extra); };
 // The step of one tick (wa-morning part 2). deps: token() -> Graph token, fire(af, text) -> fetch result (tests).
 export async function mailWakeStep(env, nowMs, deps) {
   const seenErr = {}; // the error value mailWakeRun read in its one state read (no extra request on a clean tick)
