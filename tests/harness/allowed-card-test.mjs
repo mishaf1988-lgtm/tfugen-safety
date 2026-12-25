@@ -56,9 +56,9 @@ const MAIL_KNOWN = [
   /^try \{ return jsonResp\(await (worksTryMail|worksMailNow|worksApproveMail)\(env, new Date\(\), \{ accessToken, sendMailTo \}\), 200, \{\}\); \}$/,
   /^try \{ return jsonResp\(await worksPermit\(env, String\(body\.id\), body\.closed === true, \{ accessToken, sendMailTo \}\), 200, \{\}\); \}$/,
   // 25/12/2026 (owner gate): works_mail_now hands the gate of Michael's "do it" too; still no text and no recipients from the request
-  /^const out = await worksMailNow\(env, new Date\(\), \{ accessToken, sendMailTo, gate \}\);$/,
+  /^const out = await worksMailNow\(env, new Date\(\), \{ accessToken, sendMailTo, gate, again: body\.again === true \}\);$/,
 ];
-const MAIL_OPS = { works_try_mail: "['op', 'agent']", works_mail_now: "['op', 'agent', 'approved']", works_approve_mail: "['op', 'agent']", works_permit: "['op', 'agent', 'id', 'closed']" };
+const MAIL_OPS = { works_try_mail: "['op', 'agent']", works_mail_now: "['op', 'agent', 'approved', 'again']", works_approve_mail: "['op', 'agent']", works_permit: "['op', 'agent', 'id', 'closed']" };
 function mailSends(src) {
   const bad = src.split('\n').map((l) => l.trim()).filter((l) => /sendMail(To)?\b/.test(l) && !/graph\.microsoft\.com\/v1\.0\/me\/sendMail/.test(l) && !MAIL_KNOWN.some((re) => re.test(l)));
   for (const op of Object.keys(MAIL_OPS)) {
@@ -84,7 +84,7 @@ const probes = {
 for (const line of CARD.never) check('never: ' + line.probe + ' holds in the code', typeof probes[line.probe] === 'function' && probes[line.probe]() === true);
 check('the mail probe: the server as it is has no unknown send', mailSends(rdb).length === 0, mailSends(rdb));
 check('the mail probe: 3 new sends are caught', ["      const r = await sendMailTo(tok, body.to, body.subject, body.text);", "      await sendMailTo(at.token, [m.email], 'x', String(body.html));", "      try { return jsonResp(await worksMailNow(env, new Date(), { accessToken, sendMailTo }, body.text), 200, {}); }"].every((l) => mailSends(rdb + '\n' + l).length === 1));
-check('the mail probe: a works op that starts to take a text field is caught', mailSends(rdb.replace("if (body.op === 'works_mail_now') {\n      for (const k of Object.keys(body)) if (['op', 'agent', 'approved']", "if (body.op === 'works_mail_now') {\n      for (const k of Object.keys(body)) if (['op', 'agent', 'approved', 'text']")).length === 1);
+check('the mail probe: a works op that starts to take a text field is caught', mailSends(rdb.replace("if (body.op === 'works_mail_now') {\n      for (const k of Object.keys(body)) if (['op', 'agent', 'approved', 'again']", "if (body.op === 'works_mail_now') {\n      for (const k of Object.keys(body)) if (['op', 'agent', 'approved', 'again', 'text']")).length === 1);
 check('the mail probe: 3 lines that send nothing are not caught', mailSends(rdb + "\n// the flow sends the mail, not this file\nconst mailSendTo = 1;\nconst note = 'send mail to nobody';").length === 0);
 check('every probe belongs to a line', Object.keys(probes).every((p) => CARD.never.some((x) => x.probe === p)));
 

@@ -298,7 +298,7 @@ import { accessToken, putFile, sendMailTo, runLeased } from '../_onedrive.js';
 import { runDeck } from './hazard-deck.js';
 import { sendFailLine } from '../_sendfail.js';
 import { DRAFT_TRASH_CONFIRM_MIN } from '../_draftlate.js';
-import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow, mailList as worksMailList, WEEK_COLS as WORKS_COLS, S_PEND as WORKS_S_PEND, rowToWork as worksRowToWork, condBuild as worksCondBuild, condSaid as worksCondSaid, itemSaid as worksItemSaid, fwSaid as worksFwSaid, fwMatch as worksFwMatch, condFp as worksCondFp, condAskText as worksCondAskText, BLK as WORKS_BLK } from './works.js';
+import { worksTryMail, worksApproveMail, worksPermit, WK_ID_RE as WORKS_ID_RE, worksMailNow, mailList as worksMailList, fridayOf as worksFridayOf, WEEK_COLS as WORKS_COLS, S_PEND as WORKS_S_PEND, rowToWork as worksRowToWork, condBuild as worksCondBuild, condSaid as worksCondSaid, itemSaid as worksItemSaid, fwSaid as worksFwSaid, fwMatch as worksFwMatch, condFp as worksCondFp, condAskText as worksCondAskText, BLK as WORKS_BLK } from './works.js';
 import { readZip, entryText, swapTextInSheet } from '../_xlsxpatch.js';
 import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
@@ -349,7 +349,7 @@ export function voiceAsked(rows, answers) {
   return hit ? String(hit.ts) : null;
 }
 import { PDFDocument } from '../_pdflib.js';
-import { TOPICS_KEY, topicsLine, DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, doneInternal, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY } from '../_wa.js';
+import { GO_ACT_RE, GO_ACT_HIDDEN, hideActLinks, TOPICS_KEY, topicsLine, DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, doneInternal, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY } from '../_wa.js';
 
 export const TABLES = ['docs', 'equip_inspections', 'tr', 'med', 'ppe', 'hearing_tests', 'ctr', 'tasks', 'leg',
   'tour_hazards', 'trustee_reports', 'inc', 'near_miss', 'ncr', 'toolbox_talks', 'toolbox_reads',
@@ -2039,7 +2039,7 @@ export function smallApprovedErr(b) {
   return ap.length <= 300 && SMALL_DO.test(ap) && !SMALL_BAD.test(ap) ? '' : 'approved: Michael\'s own words with "\u05d1\u05e6\u05e2" (his message exactly), after he saw every value (up to 300 characters)';
 }
 // The refusal of the two ops whose approval must answer the server's own question (works_mail_now, ctr_remind)
-export const OWN_ASK_NO_OK = (ask) => 'no unused "\u05d1\u05e6\u05e2" of Michael from the last 2 hours that answers the question of this very action: send `' + ask + '` first (the server words the question and sends it with "\u05d1\u05e6\u05e2" / "\u05dc\u05d0"), wait for his tap or his reply on THAT message, then call again with his message quoted in `approved`. A "\u05d1\u05e6\u05e2" on another question, by voice, forwarded or older than 2 hours does not count; one "\u05d1\u05e6\u05e2" = one action. Do not try another way';
+export const OWN_ASK_NO_OK = (ask) => 'no unused "\u05d1\u05e6\u05e2" of Michael that he TAPPED on the question of this very action (or sent as a reply to it) in the last 2 hours: send `' + ask + '` first (the server words the question and sends it with the buttons "\u05d1\u05e6\u05e2" / "\u05dc\u05d0"), then tell Michael to tap the button on THAT question. A typed "\u05d1\u05e6\u05e2" that is not a reply to it, a "\u05d1\u05e6\u05e2" on another or an older question, by voice or forwarded does not count; one "\u05d1\u05e6\u05e2" = one action. Do not try another way';
 export const SMALL_OK_KEY = 'small_ok_used';
 // 24/12/2026: a "\u05d1\u05e6\u05e2" that answered a question of the server itself (the fast lane of wa-hook, e.g. closing a tour finding) was not
 // marked, so the same message still opened one more small write. The key now holds { w, f }: w = the newest message a small
@@ -2091,19 +2091,21 @@ async function pdfAgainCheck(url, h, names) {
 // ref "standing:<k>") opened any other small write, because only standing_add looked at the message the tap was on. The message
 // found is now checked: when it is on a message (owner_in ctx) that carries such a ref, only the op that owns the ref (`own`)
 // may use it. The read of that message failing = refused.
-// Security review 25/12/2026 (works_mail_now, ctr_remind): a "do it" on ANY other question (a draft, a calendar move) opened these
-// two, and a mail went to people. An op that hands `need` takes only an approval tied to the question the server itself sent for
-// it (ref "works_mail:now", "ctr_remind:<mode>"): the message the tap or the reply is on (ctx) carries that ref, or, when the
-// message is on nothing (typed, or the chat page, which logs no ctx), the last message that went to Michael before it does. A
-// WhatsApp tap with no message id is tied to nothing. Every candidate of the 2 hours is looked at, newest first, so a later tap on
-// another question does not hide a valid one. An op with no `need` skips a message tied to a ref another op owns.
+// Security review 25/12/2026 (works_mail_now, ctr_remind), two rounds: a "do it" on ANY other question (a draft, a calendar move)
+// opened these two, and a mail went to people. An op that hands `need` takes only a tap or a reply ON the question the server
+// itself sent for it (ref "works_mail:now", "works_mail:again", "ctr_remind:<mode>"): the message it is on (ctx: a WhatsApp id, or
+// "log:<id>" from the chat page) carries that ref, was sent at most 2 hours before the approval, and is the NEWEST question of that
+// family (an old "turn on" does not count after "stop" was asked). A typed "do it" on no message is not taken here (round 2: it
+// was read as an answer to the last message, and he meant an earlier question). Every candidate of the 2 hours is looked at,
+// newest first, so a later tap on another question does not hide a valid one. An op with no `need` skips a message tied to a
+// ref another op owns. wa_me refuses these refs from a caller (smallRefOwned): only the *_ask ops send them.
 export const CTR_REMIND_ASK = {
   on: '\u05dc\u05d4\u05e4\u05e2\u05d9\u05dc \u05d0\u05ea \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea \u05d4\u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05d5\u05dc\u05de\u05d6\u05de\u05d9\u05e0\u05d9\u05dd \u05e9\u05dc \u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc? \u05de\u05d9\u05d9\u05dc\u05d9\u05dd \u05d5\u05d4\u05d5\u05d3\u05e2\u05d5\u05ea \u05d9\u05d9\u05e6\u05d0\u05d5 \u05d0\u05dc\u05d9\u05d4\u05dd \u05dc\u05e4\u05d9 \u05d4\u05dc\u05d5\u05d7 \u05e9\u05d0\u05d5\u05e9\u05e8.',
   test: '\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d0\u05ea \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05de\u05e6\u05d1 \u05e0\u05d9\u05e1\u05d9\u05d5\u05df? \u05db\u05dc \u05de\u05d9\u05d9\u05dc \u05d5\u05d4\u05d5\u05d3\u05e2\u05d4 \u05d9\u05d2\u05d9\u05e2\u05d5 \u05e8\u05e7 \u05d0\u05dc\u05d9\u05da.',
   off: '\u05dc\u05e2\u05e6\u05d5\u05e8 \u05d0\u05ea \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea \u05d4\u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05d5\u05dc\u05de\u05d6\u05de\u05d9\u05e0\u05d9\u05dd? \u05e9\u05d5\u05dd \u05de\u05d9\u05d9\u05dc \u05d0\u05d5 \u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05d0 \u05d9\u05d9\u05e6\u05d0\u05d5 \u05d0\u05dc\u05d9\u05d4\u05dd \u05e2\u05d3 \u05e9\u05ea\u05e4\u05e2\u05d9\u05dc \u05e9\u05d5\u05d1.',
 };
 export const SMALL_REF_OWNED = ['standing:', 'works_mail:', 'ctr_remind:'];
-export const WORKS_MAIL_REF = 'works_mail:now';
+export const WORKS_MAIL_REF = 'works_mail:now', WORKS_AGAIN_REF = 'works_mail:again';
 export const ctrRemindRef = (mode) => 'ctr_remind:' + mode;
 // Pure: every message of `rows` that is the approval quoted in `approved`, newest first (smallApproval keeps the newest).
 export function smallApprovals(rows, approved) {
@@ -2116,15 +2118,25 @@ export function smallApprovals(rows, approved) {
   }
   return out;
 }
+// Pure: is this ref (from a caller) one the server owns? Letter case, spaces and hidden marks do not get around it.
+export const smallRefOwned = (ref) => { const r = String(ref === undefined || ref === null ? '' : ref).replace(/[\s\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').toLowerCase(); return SMALL_REF_OWNED.some((p) => r.indexOf(p) === 0); };
+export const SMALL_REF_TEXT_RE = new RegExp('ref\\s*(' + SMALL_REF_OWNED.map((p) => p.replace(/:$/, '')).join('|') + ')\\s*:', 'i');
+const ctxQ = (on) => (on.indexOf('log:') === 0 ? '&id=eq.' + encodeURIComponent(on.slice(4)) : '&payload->>wamid=eq.' + encodeURIComponent(on)) + '&limit=5';
 // The refs of the question one message of Michael answers: [] = tied to nothing known, null = the read failed (refused).
 async function smallRefsOf(url, h, row) {
   const on = String((row && row.ctx) || '');
-  const q = on ? '&payload->>wamid=eq.' + encodeURIComponent(on) + '&limit=5'
-    : (row.channel || 'whatsapp') === 'whatsapp' && row.choice !== null && row.choice !== undefined && row.choice !== '' ? null
+  const q = on ? ctxQ(on)
+    : row.choice !== null && row.choice !== undefined && row.choice !== '' ? null
       : '&ts=lt.' + encodeURIComponent(row.ts) + '&order=ts.desc&limit=1';
   if (q === null) return [];
   const tr = await fetch(url + '/rest/v1/notifications_log?select=ts,ref:payload->>ref&event_type=eq.assistant&channel=eq.whatsapp' + q, { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-  return Array.isArray(tr) ? tr.filter(Boolean).map((x) => String(x.ref || '')) : null;
+  return Array.isArray(tr) ? tr.filter(Boolean) : null;
+}
+// Pure: the question `need` among the messages he answered (qs), still valid for an approval at okTs; latest = the newest question of the family.
+export function smallAskValid(qs, need, okTs, latest) {
+  const t = Date.parse(okTs);
+  const q = (qs || []).find((x) => x && x.ref === need && Date.parse(x.ts) <= t && t - Date.parse(x.ts) <= SMALL_OK_MS);
+  return !!q && !!latest && latest.ts === q.ts && latest.ref === need;
 }
 async function smallOwnerOk(url, h, approved, own, need) {
   const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,channel,ctx:payload->>ctx,choice:payload->>choice,text:payload->>text,title:payload->>title,voice:payload->>voice,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
@@ -2132,15 +2144,34 @@ async function smallOwnerOk(url, h, approved, own, need) {
   const st = await fetch(url + '/rest/v1/server_state?select=value&key=eq.' + SMALL_OK_KEY, { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
   let f = []; try { f = smallSpent(st && st[0] ? st[0].value : '').f.map((x) => Date.parse(x)); } catch (e) { f = []; }
   const free = (rows || []).filter((r) => !(r && f.indexOf(Date.parse(r.ts)) >= 0));
+  let latest; // the newest question of the family of `need`, read once
   for (const ts of smallApprovals(free, approved)) {
-    const refs = await smallRefsOf(url, h, free.find((r) => r && r.ts === ts));
+    const row = free.find((r) => r && r.ts === ts);
+    if (need && !String(row.ctx || '')) continue;
+    const refs = await smallRefsOf(url, h, row);
     if (refs === null) return '';
-    if (need) { if (refs.indexOf(need) >= 0) return ts; continue; }
-    if (refs.some((ref) => SMALL_REF_OWNED.some((p) => p !== own && ref.indexOf(p) === 0))) continue;
+    if (need) {
+      if (!refs.some((x) => x.ref === need)) continue;
+      if (latest === undefined) {
+        const lr = await fetch(url + '/rest/v1/notifications_log?select=ts,ref:payload->>ref&event_type=eq.assistant&channel=eq.whatsapp&payload->>ref=like.' + encodeURIComponent(need.split(':')[0] + ':*') + '&order=ts.desc&limit=1', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        if (!Array.isArray(lr)) return '';
+        latest = lr[0] || null;
+      }
+      if (smallAskValid(refs, need, ts, latest)) return ts;
+      continue;
+    }
+    if (refs.some((x) => SMALL_REF_OWNED.some((p) => p !== own && String(x.ref || '').indexOf(p) === 0))) continue;
     return ts;
   }
   return '';
 }
+// One question per ref in 10 minutes (round 2: 20 asks in a row went to his phone). true = one already went, null = the read failed.
+export const ASK_AGAIN_MS = 10 * 60000;
+async function askedLately(url, h, ref) {
+  const r = await fetch(url + '/rest/v1/notifications_log?select=ts&event_type=eq.assistant&channel=in.(whatsapp,held)&payload->>ref=eq.' + encodeURIComponent(ref) + '&ts=gte.' + encodeURIComponent(new Date(Date.now() - ASK_AGAIN_MS).toISOString()) + '&limit=1', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  return Array.isArray(r) ? r.length > 0 : null;
+}
+const ASKED_LATELY = { ok: true, duplicate: true, note: 'this very question went to Michael in the last 10 minutes: nothing was sent again. Wait for his tap on it' };
 // One "\u05d1\u05e6\u05e2" = one write: the ts of the message used is saved with compare and set (two calls at once cannot both use it), and a ts not
 // newer than the saved one is refused. Called right before the single write, after every check.
 async function smallOwnerUse(url, h, ts) {
@@ -5427,13 +5458,12 @@ export async function withCards(reqCopy, res) {
 // click (works.js sendUrl), and the approval mail carries signed approve links (okUrl). An agent read such a link back (state_get
 // wa_last_out, out_log, wa_review...) and could open it with no "do it". No answer of this endpoint carries one: the link is
 // replaced by a fixed text, whatever op returned it. The links people get by design (a contractor's form, a talk) are untouched.
-export const GO_ACT_RE = /(?:https?:\/\/[^\s"'<>\\]*)?\/go\/(?:send|ok)\/[^\s"'<>\\]+/g;
-export const GO_ACT_HIDDEN = '[\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e4\u05e2\u05d5\u05dc\u05d4 \u05e9\u05e8\u05e7 \u05de\u05d9\u05db\u05d0\u05dc \u05dc\u05d5\u05d7\u05e5 \u05e2\u05dc\u05d9\u05d5]';
-export const hideActLinks = (t) => String(t).replace(GO_ACT_RE, GO_ACT_HIDDEN);
+export { GO_ACT_RE, GO_ACT_HIDDEN, hideActLinks };
 async function hideLinks(res) {
   const t = await res.clone().text().catch(() => null);
-  if (t === null || t.indexOf('/go/') < 0 || !/\/go\/(?:send|ok)\//.test(t)) return res;
-  return new Response(hideActLinks(t), { status: res.status, headers: res.headers });
+  if (t === null) return res;
+  const out = hideActLinks(t);
+  return out === t ? res : new Response(out, { status: res.status, headers: res.headers });
 }
 export async function onRequest(context) {
   const copy = context.request.method === 'POST' ? context.request.clone() : null;
@@ -5737,18 +5767,19 @@ async function routineDbHandle(context) {
     // sent) does not spend his tap. Every caller of the op, whatever `agent` says (the name is the caller's own word). The send
     // page of works.js and the Wednesday clock call worksMailNow themselves, with no gate: they are not this op.
     if (body.op === 'works_mail_now') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'approved'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'approved', 'again'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (body.again !== undefined && body.again !== true) return jsonResp({ ok: false, error: 'again: true, or leave it out' }, 400, {});
       const apErr = smallApprovedErr(body);
       if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
-      const okTs = await smallOwnerOk(url, h, body.approved, '', WORKS_MAIL_REF);
+      const okTs = await smallOwnerOk(url, h, body.approved, '', body.again === true ? WORKS_AGAIN_REF : WORKS_MAIL_REF);
       if (!okTs) return jsonResp({ ok: false, error: OWN_ASK_NO_OK('works_mail_ask') }, 400, {});
       let used = false;
       const gate = async () => { used = await smallOwnerUse(url, h, okTs); return used; };
       try {
-        const out = await worksMailNow(env, new Date(), { accessToken, sendMailTo, gate });
+        const out = await worksMailNow(env, new Date(), { accessToken, sendMailTo, gate, again: body.again === true });
         if (out && out.gate === false) return jsonResp({ ok: false, error: OWN_ASK_NO_OK('works_mail_ask') }, 400, {});
         // security review 25/12/2026: Outlook's answer lost = the mail may have gone; the Friday stays taken, and the note says to look first
-        if (out && out.maybe_sent) return jsonResp(Object.assign({}, out, { note: 'no clear answer from Outlook: the mail MAY have gone out. The week stays marked as sent and his "do it" was used. Tell Michael to look in his Sent Items before anything else; never try again on your own' }), 200, {});
+        if (out && out.maybe_sent) return jsonResp(Object.assign({}, out, { note: 'no clear answer from Outlook: the mail MAY have gone out. The week stays marked as sent and his "do it" was used. Tell Michael to look in his Sent Items before anything else; never try again on your own. Only if he says the mail is not there: works_mail_ask with again: true, and after his tap works_mail_now with again: true' }), 200, {});
         return jsonResp(used && out && out.ok !== true ? Object.assign({}, out, { note: 'his "do it" was used and no mail went: send works_mail_ask again and wait for his tap before another try' }) : out, 200, {});
       }
       catch (e) { return jsonResp(Object.assign({ ok: false, error: String((e && e.message) || e).substring(0, 160) }, used ? { note: 'his "do it" was used: send works_mail_ask again and wait for his tap before another try' } : {}), 200, {}); }
@@ -9171,7 +9202,7 @@ async function routineDbHandle(context) {
       if (!Array.isArray(ar) || ar.length !== 1 || !ar[0]) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
       const onMsg = String(ar[0].ctx || '');
       if (onMsg) {
-        const tr = await fetch(url + '/rest/v1/notifications_log?select=ref:payload->>ref&event_type=eq.assistant&channel=eq.whatsapp&payload->>wamid=eq.' + encodeURIComponent(onMsg) + '&limit=5', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        const tr = await fetch(url + '/rest/v1/notifications_log?select=ref:payload->>ref&event_type=eq.assistant&channel=eq.whatsapp' + ctxQ(onMsg), { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
         if (!Array.isArray(tr)) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
         if (!tr.some((x) => x && x.ref === 'standing:' + pend.k)) return jsonResp({ ok: false, error: 'Michael\'s "\u05d1\u05e6\u05e2" does not answer the standing order question (it is on another message, or another message went to him after it): send standing_ask again and wait for his tap' }, 400, {});
       } else if (ar[0].channel === 'whatsapp' && ar[0].choice !== null && ar[0].choice !== undefined && ar[0].choice !== '') {
@@ -9196,20 +9227,32 @@ async function routineDbHandle(context) {
     // ref, so his "do it" is tied to this action and to this mode (a tap on "turn on" does not approve "turn off"). Nothing is
     // kept: the ref itself says what was asked.
     if (body.op === 'works_mail_ask') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
-      const rows = await stateRead(['works_mail_on', 'works_mail_to']).catch(() => null);
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers', 'again'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (body.again !== undefined && body.again !== true) return jsonResp({ ok: false, error: 'again: true, or leave it out' }, 400, {});
+      const rows = await stateRead(['works_mail_on', 'works_mail_to', 'works_mail_last', 'works_mail_maybe']).catch(() => null);
       if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
       const val = (key) => { const r = rows.find((x) => x.key === key); return r ? r.value : null; };
       if (String(val('works_mail_on') || '').trim() !== 'true') return jsonResp({ ok: false, error: 'weekly mail is off (works_mail_on): nothing was asked' }, 200, {});
       const list = worksMailList(val('works_mail_to'));
       if (!list) return jsonResp({ ok: false, error: 'no recipients (works_mail_to): nothing was asked' }, 200, {});
+      // round 2: a week already taken is not asked about (his tap would be spent on a refusal). Marked "may have gone" = the
+      // question "I looked in Sent Items, it is not there, send again" (again: true), with its own ref.
+      const fri = worksFridayOf(new Date()), taken = val('works_mail_last') === fri, maybe = taken && val('works_mail_maybe') === fri;
+      if (body.again === true && !maybe) return jsonResp({ ok: false, error: 'again: only for a week marked "may have gone" (no clear answer from Outlook). This week is not: nothing was asked' }, 200, {});
+      if (body.again !== true && taken) return jsonResp({ ok: false, error: maybe ? 'the weekly mail of this Friday MAY have gone (no clear answer from Outlook) and the week is marked as sent: nothing was asked. Tell Michael to look in his Sent Items; only if he says the mail is not there, send works_mail_ask with again: true' : 'the weekly mail of this Friday was already sent: nothing was asked' }, 200, {});
+      const wref = body.again === true ? WORKS_AGAIN_REF : WORKS_MAIL_REF, lately = await askedLately(url, h, wref);
+      if (lately === null) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
+      if (lately) return jsonResp(ASKED_LATELY, 200, {});
       serverText = true;
-      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: '\u05dc\u05e9\u05dc\u05d5\u05d7 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d9\u05d9\u05dc \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9? \u05d4\u05de\u05d9\u05d9\u05dc \u05d9\u05d5\u05e6\u05d0 \u05de\u05d4\u05ea\u05d9\u05d1\u05d4 \u05e9\u05dc\u05da \u05d0\u05dc: ' + list.to.concat(list.cc).join(', ') + '. \u05e4\u05e2\u05dd \u05d0\u05d7\u05ea \u05d1\u05e9\u05d1\u05d5\u05e2.', choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: WORKS_MAIL_REF };
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: (body.again === true ? '\u05d1\u05d3\u05e7\u05ea \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05d5\u05de\u05d9\u05d9\u05dc \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05dc\u05d0 \u05e9\u05dd? "\u05d1\u05e6\u05e2" = \u05dc\u05e9\u05dc\u05d5\u05d7 \u05d0\u05d5\u05ea\u05d5 \u05e9\u05d5\u05d1 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05dc: ' : '\u05dc\u05e9\u05dc\u05d5\u05d7 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d9\u05d9\u05dc \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9? \u05d4\u05de\u05d9\u05d9\u05dc \u05d9\u05d5\u05e6\u05d0 \u05de\u05d4\u05ea\u05d9\u05d1\u05d4 \u05e9\u05dc\u05da \u05d0\u05dc: ') + list.to.concat(list.cc).join(', ') + '. \u05e4\u05e2\u05dd \u05d0\u05d7\u05ea \u05d1\u05e9\u05d1\u05d5\u05e2.', choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: wref };
     }
     if (body.op === 'ctr_remind_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers', 'mode'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const mode = typeof body.mode === 'string' ? body.mode : '';
       if (!Object.prototype.hasOwnProperty.call(CTR_REMIND_ASK, mode)) return jsonResp({ ok: false, error: 'mode: off, test or on' }, 400, {});
+      const lately = await askedLately(url, h, ctrRemindRef(mode));
+      if (lately === null) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
+      if (lately) return jsonResp(ASKED_LATELY, 200, {});
       serverText = true;
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: CTR_REMIND_ASK[mode], choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: ctrRemindRef(mode) };
     }
@@ -9417,6 +9460,9 @@ async function routineDbHandle(context) {
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
       if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
+      // round 2 of the security review 25/12/2026 (the blocker): the assistant sent its own question ("save a draft?") with the ref
+      // of the server's question, and his tap on it sent the mail. One list (SMALL_REF_OWNED), whatever the case or the spaces.
+      if (body.askInternal !== true && (smallRefOwned(body.ref) || SMALL_REF_TEXT_RE.test(String(body.text || '')))) return jsonResp({ ok: false, error: 'ref ' + SMALL_REF_OWNED.join(' / ') + ': reserved for the questions the server itself sends (standing_ask, works_mail_ask, ctr_remind_ask); use that op, or another ref' }, 400, {});
       if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
       if (!serverText && mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again

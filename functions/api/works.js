@@ -1557,7 +1557,7 @@ export async function worksCondApprove(env, a, nowMs) {
 // Thursday from 12:00: nothing came for this Friday (works_sub) = one WhatsApp to Michael (works_remind_last); only
 // while the mail is on. Sunday from 08:00: approved permits of the Friday before that are not closed = one WhatsApp
 // (works_open_last), whether the mail is on or not (the permits exist). Outside these hours the tick costs nothing.
-export const MAIL_KEYS = ['works_mail_on', 'works_mail_to', 'works_mail_last', 'works_remind_last', 'works_open_last', 'works_mail_mode', 'works_ask_last', STATE_SUB];
+export const MAIL_KEYS = ['works_mail_on', 'works_mail_to', 'works_mail_last', 'works_mail_maybe', 'works_remind_last', 'works_open_last', 'works_mail_mode', 'works_ask_last', STATE_SUB];
 export const ilDow = (d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' }).format(d));
 export const ilHour = (d) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(d));
 export const mailDue = (now) => ilDow(now) === 3 && ilHour(now) >= 18 && ilHour(now) < 23;
@@ -1646,18 +1646,44 @@ export async function worksApproveMail(env, now, deps) {
 // (works_mail_last, like the clock: the Wednesday run will not send it again).
 // A failed send gives the Friday back: the value before, or 'none' when there was no row (never '', which a later
 // compare-and-swap would have to match as an empty filter; security review 05/11/2026).
+// Pure: was the mail maybe sent? Only when the request was handed to Outlook and its answer is lost or unclear (a timeout, an
+// abort, a broken connection, a 5xx that is not "busy"). Outlook's own refusal (4xx), "busy" (503) and a connection that never
+// opened (refused, no DNS) are "not sent": the week is given back and a new try may send (round 2 of the review: a 503 locked
+// the week). e = the error as thrown, or its message.
+export function unclearSend(e, tried) {
+  if (!e || !tried) return false;
+  const msg = String((e && e.message) || e), code = String((e && e.cause && e.cause.code) || '');
+  if (/^outlook (4\d\d|503)\b/.test(msg)) return false;
+  if (/^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT)$/.test(code)) return false;
+  if (!code && /^fetch failed$/i.test(msg) && !/abort|timeout/i.test(String((e && e.name) || ''))) return false;
+  return true;
+}
+export const REMIND_MAYBE = ' \u05e9\u05d9\u05dd \u05dc\u05d1: \u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0\u05d7\u05d6\u05e7\u05d4 \u05dc\u05d0 \u05d9\u05e6\u05d0 \u05d4\u05e9\u05d1\u05d5\u05e2 (\u05dc\u05d0 \u05d4\u05ea\u05e7\u05d1\u05dc\u05d4 \u05ea\u05e9\u05d5\u05d1\u05d4 \u05d1\u05e8\u05d5\u05e8\u05d4 \u05de-Outlook). \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5.';
+export const MAYBE_SENT_TEXT = (friday) => '\u05de\u05d9\u05d9\u05dc \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea \u05d4\u05e9\u05d1\u05d5\u05e2\u05d9 \u05dc\u05d9\u05d5\u05dd \u05e9\u05d9\u05e9\u05d9 ' + dmy(friday) + ': \u05dc\u05d0 \u05d4\u05ea\u05e7\u05d1\u05dc\u05d4 \u05ea\u05e9\u05d5\u05d1\u05d4 \u05d1\u05e8\u05d5\u05e8\u05d4 \u05de-Outlook, \u05d5\u05d9\u05d9\u05ea\u05db\u05df \u05e9\u05d4\u05de\u05d9\u05d9\u05dc \u05d9\u05e6\u05d0. \u05dc\u05d0 \u05d0\u05e9\u05dc\u05d7 \u05e9\u05d5\u05d1 \u05dc\u05d1\u05d3. \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05d1-Outlook, \u05d5\u05d0\u05dd \u05d4\u05de\u05d9\u05d9\u05dc \u05dc\u05d0 \u05e9\u05dd, \u05dc\u05e9\u05dc\u05d5\u05d7 \u05d0\u05d5\u05ea\u05d5 \u05d1\u05d9\u05d3.';
 const giveBack = (env, prev) => stateSet(env, 'works_mail_last', prev || 'none').catch(() => {});
 // works_mail_last from prev to friday, only if it still holds prev (no row yet: insert, ignored if one appeared).
-async function claimWeek(env, friday, prev) {
+async function claimWeek(env, friday, prev, key) {
+  key = key || 'works_mail_last';
   const at = new Date().toISOString();
   const r = prev == null
     ? await fetch(SB + '/rest/v1/server_state?on_conflict=key', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=representation' }),
-      body: JSON.stringify([{ key: 'works_mail_last', value: friday, updated_at: at }]) })
-    : await fetch(SB + '/rest/v1/server_state?key=eq.works_mail_last&value=eq.' + encodeURIComponent(prev), { method: 'PATCH',
+      body: JSON.stringify([{ key, value: friday, updated_at: at }]) })
+    : await fetch(SB + '/rest/v1/server_state?key=eq.' + key + '&value=eq.' + encodeURIComponent(prev), { method: 'PATCH',
       headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' }), body: JSON.stringify({ value: friday, updated_at: at }) });
   if (!r.ok) throw new Error('state ' + r.status);
   const got = await r.json().catch(() => null);
   return Array.isArray(got) && got.length > 0;
+}
+// The one send of the weekly mail, with the answer sorted (security review 25/12/2026): {} = sent, {error} = not sent,
+// {error, unclear: true} = handed to Outlook and no clear answer (the mail may have gone). On unclear the week is marked
+// (works_mail_maybe), so the question "send again" exists only then.
+async function sendWeek(env, friday, list, now, deps) {
+  let tried = false, sent;
+  const hand = deps.sendMailTo; // the same one sender, only marked as reached (not a new mail)
+  const d2 = Object.assign({}, deps, { sendMailTo: (...a) => { tried = true; return hand(...a); } });
+  try { sent = await mailWeek(env, friday, list, '', now.getTime(), d2); } catch (e) { sent = { error: String((e && e.message) || e).slice(0, 120), unclear: unclearSend(e, tried) }; }
+  if (sent.error && sent.unclear) await stateSet(env, 'works_mail_maybe', friday).catch(() => {});
+  return sent.error ? { error: sent.error, unclear: !!sent.unclear } : {};
 }
 export async function worksMailNow(env, now, deps) {
   SB = sbFrom(env);
@@ -1668,7 +1694,20 @@ export async function worksMailNow(env, now, deps) {
   const list = mailList(st.works_mail_to);
   if (!list) return { ok: false, error: 'no recipients (works_mail_to)' };
   if (!listOpen(friday, now.getTime())) return { ok: false, error: 'friday passed' };
-  if (st.works_mail_last === friday) return { ok: false, error: 'already sent for ' + friday };
+  const maybe = st.works_mail_last === friday && st.works_mail_maybe === friday;
+  // deps.again (round 2 of the review: an unclear answer locked the week with no way out): Michael looked in his Sent Items, the
+  // mail is not there, and he approved "send again" (its own question and ref). Only for a week marked "maybe sent"; the mark
+  // is taken with compare and set, so two calls send one mail.
+  if (deps.again) {
+    if (!maybe) return { ok: false, error: 'nothing to send again: this week is not marked "may have gone"' };
+    if (deps.gate && !(await deps.gate())) return { ok: false, gate: false, error: 'not approved' };
+    if (!(await claimWeek(env, 'none', friday, 'works_mail_maybe'))) return { ok: false, error: 'already sent again for ' + friday };
+    const again = await sendWeek(env, friday, list, now, deps);
+    if (again.error && again.unclear) return { ok: false, maybe_sent: true, friday, error: again.error };
+    if (again.error) { await stateSet(env, 'works_mail_maybe', friday).catch(() => {}); return { ok: false, error: again.error }; }
+    return { ok: true, friday, to: list.to, cc: list.cc, again: true };
+  }
+  if (st.works_mail_last === friday) return { ok: false, error: 'already sent for ' + friday + (maybe ? ' (marked "may have gone": no clear answer from Outlook)' : ''), ...(maybe ? { maybe_sent: true } : {}) };
   // The Friday is taken before the send (security review 05/11/2026: two clicks on the send page at once = one mail):
   // only the request whose swap changed the row sends; a failed send gives the Friday back.
   const prev = st.works_mail_last == null || st.works_mail_last === '' ? null : String(st.works_mail_last);
@@ -1676,13 +1715,10 @@ export async function worksMailNow(env, now, deps) {
   // spend it. The send page (a signed link he opened himself) hands none.
   if (deps.gate && !(await deps.gate())) return { ok: false, gate: false, error: 'not approved' };
   if (!(await claimWeek(env, friday, prev))) return { ok: false, error: 'already sent for ' + friday };
-  // security review 25/12/2026: once the send was handed to Outlook, only its own refusal (4xx) is "not sent". A timeout or a
-  // lost answer may be a mail that went: the Friday is NOT given back (a second try would send it twice), and the answer says so.
-  let sent, tried = false;
-  const hand = deps.sendMailTo; // the same one sender, only marked as reached (not a new mail)
-  const d2 = Object.assign({}, deps, { sendMailTo: (...a) => { tried = true; return hand(...a); } });
-  try { sent = await mailWeek(env, friday, list, '', now.getTime(), d2); } catch (e) { sent = { error: String((e && e.message) || e).slice(0, 120) }; }
-  if (sent.error && tried && !/^outlook 4\d\d/.test(sent.error)) return { ok: false, maybe_sent: true, friday, error: sent.error };
+  // security review 25/12/2026: a clear "not sent" gives the Friday back; an unclear answer may be a mail that went, so the
+  // Friday is NOT given back (a second try would send it twice), and the answer says so.
+  const sent = await sendWeek(env, friday, list, now, deps);
+  if (sent.error && sent.unclear) return { ok: false, maybe_sent: true, friday, error: sent.error };
   if (sent.error) { await giveBack(env, prev); return { ok: false, error: sent.error }; }
   return { ok: true, friday, to: list.to, cc: list.cc };
 }
@@ -1731,8 +1767,15 @@ export async function worksTick(env, now, deps) {
     // the same claim as the send page (security review 05/11/2026: a click on the send link while the mode turns to auto)
     const prev = st.works_mail_last == null || st.works_mail_last === '' ? null : String(st.works_mail_last);
     if (!(await claimWeek(env, friday, prev))) return null;
-    let sent;
-    try { sent = await mailWeek(env, friday, list, '', now.getTime(), deps); } catch (e) { sent = { error: String((e && e.message) || e).slice(0, 120) }; }
+    // Michael, 25/12/2026 (questionnaire: "do it: do not send again, tell me"): the same rule as worksMailNow. An unclear answer
+    // of Outlook after the send was handed over = the mail may have gone: the Friday stays taken (no second mail from the next
+    // tick), and Michael gets ONE WhatsApp, with no send link, to look in his Sent Items. A clear "not sent" (unclearSend)
+    // gives the Friday back and the next tick tries again, as before.
+    const sent = await sendWeek(env, friday, list, now, deps);
+    if (sent.error && sent.unclear) {
+      const wa = await waOwner(env, MAYBE_SENT_TEXT(friday), 'works maybe sent ' + friday, now.getTime()).catch((e) => ({ ok: false, error: String((e && e.message) || e).slice(0, 80) }));
+      return { mail: false, maybe_sent: true, friday, error: sent.error, wa: waTold(wa), held: !!wa.held };
+    }
     if (sent.error) { await giveBack(env, prev); return { mail: false, error: sent.error }; }
     return { mail: true, friday, to: list.to.length, cc: list.cc.length };
   }
@@ -1741,7 +1784,8 @@ export async function worksTick(env, now, deps) {
   if (st.works_mail_last !== friday) return null;
   const sub = parseJson(st[STATE_SUB]);
   if (sub && sub.friday === friday) return null;
-  const text = remindText(friday);
+  // round 2 of the review: with the week marked "may have gone" the reminder does not imply the mail reached maintenance
+  const text = remindText(friday) + (st.works_mail_maybe === friday ? REMIND_MAYBE : '');
   const wa = await waOwner(env, text, 'works remind ' + friday, now.getTime());
   if (wa.ok) await stateSet(env, 'works_remind_last', friday);
   return { remind: true, sent: waTold(wa), held: !!wa.held, error: wa.error || null };

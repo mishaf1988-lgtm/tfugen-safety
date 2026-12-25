@@ -565,6 +565,16 @@ export async function noteOwnerIn(env, sbUrl, iso) {
 // wa-hook adds it to the next message from Michael, with the hazard it was about (ref).
 export const LAST_OUT_KEY = 'wa_last_out';
 export const LAST_OUT_MS = 3 * 3600000;
+// Security review 25/12/2026 (two rounds): a signed link that ACTS on one click (the send link of the weekly works mail, the approve
+// links of the approval mail) is for Michael's finger only. It never reaches an agent: every answer of routine-db and every text
+// handed to the assistant (wa-hook fireText, chat chatFireText) passes here, and the link becomes a fixed text. The message Michael
+// himself gets keeps the full link. Also the escaped and encoded forms of "/" and the form "/api/works?...s=<token>". The domain
+// part stops at "/" (a long run with no spaces took 69 seconds before). Links for people (a contractor's form, a talk) stay.
+const GO_S = '(?:\\\\?\\/|%2F|\\\\u002f)';
+export const GO_ACT_RE = new RegExp('(?:https?:' + GO_S + '{2}[^\\s"\'<>\\\\\\/%]*)?(?:' + GO_S + 'go' + GO_S + '(?:send|ok)' + GO_S + '|' + GO_S + 'api' + GO_S + 'works\\?(?:[^\\s"\'<>\\\\&]*&)*s=)[^\\s"\'<>\\\\&]+', 'gi');
+const GO_ACT_QUICK = /go(?:\\?\/|%2F|\\u002f)(?:send|ok)|works\?/i;
+export const GO_ACT_HIDDEN = '[\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e4\u05e2\u05d5\u05dc\u05d4 \u05e9\u05e8\u05e7 \u05de\u05d9\u05db\u05d0\u05dc \u05dc\u05d5\u05d7\u05e5 \u05e2\u05dc\u05d9\u05d5]';
+export const hideActLinks = (t) => { const x = String(t); return GO_ACT_QUICK.test(x) ? x.replace(GO_ACT_RE, GO_ACT_HIDDEN) : x; };
 export async function noteLastOut(env, sbUrl, text, ref) {
   const k = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!k) return;

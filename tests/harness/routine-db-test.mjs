@@ -32,7 +32,10 @@ globalThis.fetch = async (url, opt = {}) => {
   if (url.startsWith(SB + '/rest/v1/server_state')) {
     // 30/10/2026 (ideas-lab 12): a version per key (updated_at), PATCH only when it is the one read, POST that ignores a duplicate
     if ((opt.method || 'GET') === 'PATCH') {
-      const kk = decodeURIComponent(/key=eq\.([^&]*)/.exec(url)[1]), vv = decodeURIComponent(/updated_at=eq\.([^&]*)/.exec(url)[1]);
+      const kk = decodeURIComponent(/key=eq\.([^&]*)/.exec(url)[1]), byVal = /[?&]value=eq\.([^&]*)/.exec(url);
+      // works.js claims a key by its value (25/12/2026: "send again" swaps works_mail_maybe from the Friday to none)
+      if (byVal) { if (!(kk in state) || String(state[kk]) !== decodeURIComponent(byVal[1])) return new Response('[]', { status: 200 }); const b0 = JSON.parse(opt.body); state[kk] = b0.value; stateVer[kk] = b0.updated_at; return new Response(JSON.stringify([{ key: kk, value: b0.value }]), { status: 200 }); }
+      const vv = decodeURIComponent(/updated_at=eq\.([^&]*)/.exec(url)[1]);
       if (raceOnce) { const f = raceOnce; raceOnce = null; f(kk); }
       if (!(kk in state) || (stateVer[kk] || 'v0') !== vv) return new Response('[]', { status: 200 });
       const b = JSON.parse(opt.body); state[kk] = b.value; stateVer[kk] = b.updated_at; return new Response(JSON.stringify([{ key: kk, value: b.value }]), { status: 200 });
@@ -47,9 +50,13 @@ globalThis.fetch = async (url, opt = {}) => {
     return new Response(JSON.stringify(keys.filter((k) => k in state).map((k) => ({ key: k, value: state[k], updated_at: stateVer[k] || 'v0' }))), { status: 200 });
   }
   if (asstOut && String(url).startsWith(SB + '/rest/v1/notifications_log') && /event_type=eq\.assistant/.test(url) && (opt.method || 'GET') === 'GET') {
-    const byId = decodeURIComponent((/payload->>wamid=eq\.([^&]+)/.exec(url) || [])[1] || ''), lt = decodeURIComponent((/[?&]ts=lt\.([^&]+)/.exec(url) || [])[1] || '');
-    const r = asstOut.filter((x) => (byId ? x.wamid === byId : !lt || x.ts < lt)).sort((a, b) => (a.ts < b.ts ? 1 : -1));
-    return new Response(JSON.stringify(byId ? r : r.slice(0, 1)), { status: 200 });
+    const q = new URL(String(url)).searchParams, g = (k) => q.get(k) || '';
+    const byW = g('payload->>wamid').replace(/^eq\./, ''), byId = g('id').replace(/^eq\./, ''), ref = g('payload->>ref'), lim = Number(g('limit')) || 100;
+    const ts = q.getAll('ts');
+    const r = asstOut.filter((x) => (!byW || x.wamid === byW) && (!byId || x.id === byId)
+      && (!ref || (ref.indexOf('eq.') === 0 ? x.ref === ref.slice(3) : ref.indexOf('like.') === 0 ? String(x.ref).indexOf(ref.slice(5).replace(/\*$/, '')) === 0 : true))
+      && ts.every((t) => (t.indexOf('lt.') === 0 ? x.ts < t.slice(3) : t.indexOf('gte.') === 0 ? x.ts >= t.slice(4) : true))).sort((a, b) => (a.ts < b.ts ? 1 : -1));
+    return new Response(JSON.stringify(r.slice(0, lim)), { status: 200 });
   }
   // ownerIn: the owner_in rows a test sets (wa_me stale, 26/10/2026 retro); null = the default row below
   if (ownerIn && url.startsWith(SB + '/rest/v1/notifications_log') && /event_type=eq\.owner_in/.test(url)) {
@@ -2556,8 +2563,8 @@ const callIn = async (body) => {
       // database, once per Friday, only while works_mail_on). The lookup is the first call, and the use is handed to worksMailNow.
       const FIXED_MAIL = ['works_mail_now'];
       const fixedMail = (op) => {
-        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved, '', WORKS_MAIL_REF\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), send = b.search(/worksMailNow\(env, new Date\(\), \{ accessToken, sendMailTo, gate \}\)/), firstCall = b.search(/\bfetch\(|accessToken\b/);
-        return /^if \(body\.op === 'works_mail_now'\) \{\s*for \(const k of Object\.keys\(body\)\) if \(\['op', 'agent', 'approved'\]\.indexOf\(k\) < 0\)/.test(b) && ok >= 0 && use > ok && send > use && ok < firstCall
+        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved, '', body\.again === true \? WORKS_AGAIN_REF : WORKS_MAIL_REF\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), send = b.search(/worksMailNow\(env, new Date\(\), \{ accessToken, sendMailTo, gate, again: body\.again === true \}\)/), firstCall = b.search(/\bfetch\(|accessToken\b/);
+        return /^if \(body\.op === 'works_mail_now'\) \{\s*for \(const k of Object\.keys\(body\)\) if \(\['op', 'agent', 'approved', 'again'\]\.indexOf\(k\) < 0\)/.test(b) && ok >= 0 && use > ok && send > use && ok < firstCall
           && b.split('sendMailTo').length === 2 && !/sendToOwner|sendDocToOwner|metaPost|putFile|\/me\/events|\/messages\/|method: '(POST|PATCH|PUT|DELETE)'|body\.(text|to|cc|subject|html)/.test(b);
       };
       check('every op whose allowed fields include "approved" is server-only (CAL_SERVER_ONLY), or a database-only write whose approval the server finds in owner_in and uses once, or the one fixed mail (works_mail_now: nothing of the mail comes from the caller); a new one needs an _ask op and wa-hook (lesson 169)', takes.length >= 2 && takes.every((op) => CAL_SERVER_ONLY.indexOf(op) >= 0 || gated(op) || (FIXED_MAIL.indexOf(op) >= 0 && fixedMail(op))), { takes, CAL_SERVER_ONLY, ungated: takes.filter((op) => CAL_SERVER_ONLY.indexOf(op) < 0 && !gated(op) && !(FIXED_MAIL.indexOf(op) >= 0 && fixedMail(op))) });
@@ -2946,20 +2953,22 @@ const callIn = async (body) => {
   {
     const { REMIND_MODE } = await import('./_build/ctr-req.mjs');
     const M0 = await import('./_build/routine-db.mjs');
+    const M0W = await import('./_build/works.mjs');
     let sq = 0;
     const OKG = (extra, text) => [{ ts: new Date(Date.now() - 60e3 + (++sq) * 10).toISOString(), text: text || 'בצע', title: null, voice: null, forwarded: null, media_id: null, ...(extra || {}) }];
     const OLD = () => [{ ...OKG()[0], ts: new Date(Date.now() - 3 * 3600e3).toISOString() }];
     const keepGraph = graph, keepOwner = ownerIn;
     const sent = [];
-    const WKEYS = ['works_mail_on', 'works_mail_to', 'works_mail_last', 'works_ask_last'];
+    const WKEYS = ['works_mail_on', 'works_mail_to', 'works_mail_last', 'works_ask_last', 'works_mail_maybe'];
     const LIST_TO = 'maint' + String.fromCharCode(64) + String(SITE.mailDomain).replace(/^@/, '');
     const fresh = (mode) => { delete state.small_ok_used; if (mode === undefined) delete state[REMIND_MODE]; else state[REMIND_MODE] = mode; WKEYS.forEach((k) => { delete state[k]; }); sent.length = 0; calls = []; };
     const mailOn = () => { state.works_mail_on = 'true'; state.works_mail_to = JSON.stringify({ to: [LIST_TO] }); };
     const R = { op: 'ctr_remind', agent: 'routine-wa-assistant', mode: 'on', why: 'Michael: turn the reminders on', approved: 'בצע' };
     const W = { op: 'works_mail_now', agent: 'routine-wa-assistant', approved: 'בצע' };
     let qForce = null; // the ref of the last question that went to Michael; null = the question of the very action called
-    const refOf = (b) => (b.op === 'ctr_remind' ? 'ctr_remind:' + b.mode : 'works_mail:now');
-    const callG = (b) => { asstOut = [{ ts: new Date(Date.now() - 600e3).toISOString(), ref: qForce === null ? refOf(b) : qForce, wamid: 'w.q' }]; return call(b, 'k-123', 'POST', { ...ENV, TRUSTEE_NOTIFY_SECRET: 'nsec' }); }; // the works mail builds a signed link: these calls carry the secret
+    const refOf = (b) => (b.op === 'ctr_remind' ? 'ctr_remind:' + b.mode : b.again ? 'works_mail:again' : 'works_mail:now');
+    // his message is a tap ON the question (ctx); the question is the one of the action called, unless a test forces another
+    const callG = (b) => { asstOut = [{ ts: new Date(Date.now() - 3 * 3600e3 - 1).toISOString(), ref: 'none', wamid: 'w.old' }, { ts: new Date(Date.now() - 600e3).toISOString(), ref: qForce === null ? refOf(b) : qForce, wamid: 'w.q' }]; if (Array.isArray(ownerIn)) ownerIn = ownerIn.map((r) => (r && r.ctx === undefined ? { ...r, ctx: 'w.q', choice: '1' } : r)); return call(b, 'k-123', 'POST', { ...ENV, TRUSTEE_NOTIFY_SECRET: 'nsec' }); }; // the works mail builds a signed link: these calls carry the secret
     const worksRead = () => calls.filter((c) => /server_state/.test(c.url) && /works_mail_on/.test(c.url)).length;
     const modeW = () => calls.filter((c) => /server_state/.test(c.url) && c.method !== 'GET' && (c.url.indexOf(REMIND_MODE) >= 0 || String(c.body || '').indexOf(REMIND_MODE) >= 0)).length;
     try {
@@ -3047,15 +3056,54 @@ const callIn = async (body) => {
         x = await callG(W);
         check('works_mail_now: a send Outlook refused (400) gives the Friday back, and says his "בצע" was used and no mail went', x.status === 200 && !x.json.ok && !x.json.maybe_sent && !!state.small_ok_used && /no mail went/.test(x.json.note || '') && !/^\d{4}-\d\d-\d\d$/.test(String(state.works_mail_last || '')), { x: x.json, last: state.works_mail_last });
         // security review 25/12/2026 (path 2c): Outlook took the mail and the answer was lost; a second "בצע" sent it again
-        for (const [name, g] of [['the answer of Outlook is lost (timeout)', async (u) => { if (/\/me\/sendMail$/.test(String(u))) { sent.push('gone'); throw new Error('The operation was aborted due to timeout'); } return new Response('{}', { status: 500 }); }], ['Outlook answers 503', async (u) => { if (/\/me\/sendMail$/.test(String(u))) { sent.push('gone'); return new Response('{}', { status: 503 }); } return new Response('{}', { status: 500 }); }]]) {
+        const okGraph = async (u, o) => { if (/\/me\/sendMail$/.test(String(u))) { sent.push(JSON.parse(o.body)); return new Response('', { status: 202 }); } return new Response('{}', { status: 500 }); };
+        const lostG = (f) => async (u) => { if (/\/me\/sendMail$/.test(String(u))) { sent.push('gone'); return f(); } return new Response('{}', { status: 500 }); };
+        for (const [name, g] of [['the answer of Outlook is lost (timeout)', lostG(() => { throw new Error('The operation was aborted due to timeout'); })], ['Outlook answers 504', lostG(() => new Response('{}', { status: 504 }))]]) {
           fresh(); ownerIn = OKG(); mailOn(); graph = g;
           x = await callG(W);
           const fri = state.works_mail_last;
-          check('works_mail_now: ' + name + ' = "may have gone", the week stays taken, the note says to look in Sent Items', x.status === 200 && !x.json.ok && x.json.maybe_sent === true && /^\d{4}-\d\d-\d\d$/.test(String(fri)) && /MAY have gone/.test(x.json.note) && /Sent Items/.test(x.json.note) && sent.length === 1, { x: x.json, fri });
+          check('works_mail_now: ' + name + ' = "may have gone", the week stays taken and marked, the note says to look in Sent Items', x.status === 200 && !x.json.ok && x.json.maybe_sent === true && /^\d{4}-\d\d-\d\d$/.test(String(fri)) && state.works_mail_maybe === fri && /MAY have gone/.test(x.json.note) && /Sent Items/.test(x.json.note) && /again: true/.test(x.json.note) && sent.length === 1, { x: x.json, fri });
           ownerIn = OKG();
           x = await callG(W);
           check('...and a second "בצע" does not send it again', !x.json.ok && /already sent/.test(x.json.error || '') && sent.length === 1 && state.works_mail_last === fri, x.json);
+          // round 2: the locked week has a way out, with Michael's own "do it" on its own question
+          asstOut = []; calls = [];
+          x = await callSent({ op: 'works_mail_ask', agent: 'routine-wa-assistant' });
+          check('...works_mail_ask on the locked week asks nothing and says why (may have gone, Sent Items, again: true)', !x.json.ok && /MAY have gone/.test(x.json.error) && /Sent Items/.test(x.json.error) && /again: true/.test(x.json.error) && !calls.some((c) => /graph\.facebook/.test(c.url)), x.json);
+          x = await callSent({ op: 'works_mail_ask', agent: 'routine-wa-assistant', again: true });
+          const arow = calls.filter((c) => /notifications_log/.test(c.url) && c.method === 'POST').map((c) => JSON.parse(c.body)[0]).filter((r) => r && r.event_type === 'assistant')[0];
+          check('...works_mail_ask again: the question "I looked, it is not there, send again" goes out with its own ref', x.json.ok === true && arow && arow.payload.ref === 'works_mail:again' && /בפריטים שנשלחו/.test(arow.payload.text) && arow.payload.text.indexOf(LIST_TO) > 0, { x: x.json, arow });
+          graph = okGraph; ownerIn = OKG();
+          x = await callG(W);
+          check('...his tap on the "send again" question does not open the plain send, and the plain question does not open "again"', x.status === 200 && /already sent/.test(x.json.error) && sent.length === 1, x.json);
+          qForce = 'works_mail:now'; ownerIn = OKG();
+          x = await callG({ ...W, again: true });
+          qForce = null;
+          check('...(a tap on the plain question = 400 for again)', x.status === 400 && sent.length === 1, x.json);
+          ownerIn = OKG();
+          x = await callG({ ...W, again: true });
+          check('...works_mail_now again, after his tap on that question: one mail, the mark is cleared', x.json.ok === true && x.json.again === true && sent.length === 2 && state.works_mail_maybe === 'none' && state.works_mail_last === fri, { x: x.json, m: state.works_mail_maybe });
+          ownerIn = OKG();
+          x = await callG({ ...W, again: true });
+          check('...and a second "again" sends nothing', !x.json.ok && sent.length === 2, x.json);
         }
+        for (const [name, g] of [['Outlook answers 503 (busy)', lostG(() => new Response('{}', { status: 503 }))], ['the connection never opened', lostG(() => { throw new TypeError('fetch failed'); })], ['Outlook answers 429', lostG(() => new Response('{}', { status: 429 }))]]) {
+          fresh(); ownerIn = OKG(); mailOn(); graph = g;
+          x = await callG(W);
+          check('works_mail_now: ' + name + ' = not sent: the week is given back and not marked (round 2: a 503 locked the week)', x.status === 200 && !x.json.ok && !x.json.maybe_sent && state.works_mail_last === 'none' && !state.works_mail_maybe && /no mail went/.test(x.json.note || ''), { x: x.json, last: state.works_mail_last });
+          graph = okGraph; ownerIn = OKG();
+          x = await callG(W);
+          check('...and a new "בצע" sends', x.json.ok === true && sent.filter((m) => m !== 'gone').length === 1, x.json);
+        }
+        fresh(); mailOn(); state.works_mail_last = M0W.fridayOf(new Date()); asstOut = []; calls = [];
+        x = await callSent({ op: 'works_mail_ask', agent: 'routine-wa-assistant' });
+        const xa = await callSent({ op: 'works_mail_ask', agent: 'routine-wa-assistant', again: true });
+        const xb = await callSent({ op: 'works_mail_ask', agent: 'routine-wa-assistant', again: 'yes' });
+        check('works_mail_ask: a week already sent is not asked about; again only for a week marked "may have gone"; again must be true', !x.json.ok && /already sent/.test(x.json.error) && !xa.json.ok && /not/.test(xa.json.error) && xb.status === 400 && !calls.some((c) => /graph\.facebook/.test(c.url)), [x.json, xa.json, xb.json]);
+        ownerIn = OKG();
+        x = await callG({ ...W, again: true });
+        check('works_mail_now again on a week that is not marked: nothing goes, his "בצע" is not used', !x.json.ok && /nothing to send again/.test(x.json.error) && sent.length === 0 && !state.small_ok_used, x.json);
+        fresh();
         graph = async (u, o) => { if (/\/me\/sendMail$/.test(String(u))) { sent.push(JSON.parse(o.body)); return new Response('', { status: 202 }); } return new Response('{}', { status: 500 }); };
       }
       // ---- security review 25/12/2026 (path 2a): the "בצע" must answer the question of this very action ----
@@ -3093,13 +3141,35 @@ const callIn = async (body) => {
         fresh('off'); asstOut = [Q(200e3, 'w.on', 'ctr_remind:on')]; ownerIn = [{ ...OKG()[0], ts: new Date(t0 - 60e3).toISOString(), choice: '1' }];
         x = await raw(R);
         check('a WhatsApp tap that names no message is tied to nothing = 400', x.status === 400 && state[REMIND_MODE] === 'off', x.json);
-        // path 4b: the chat page logs no ctx; the last message that went to him decides
-        fresh(); mailOn(); asstOut = [Q(300e3, 'w.mail', 'works_mail:now'), Q(200e3, 'w.st', 'standing:q1q1q1q1')]; ownerIn = [{ ...OKG()[0], ts: new Date(t0 - 60e3).toISOString(), channel: 'chat' }];
+        // round 2: a typed "do it" on no message is not taken (he may mean an earlier question), on WhatsApp and in the chat page
+        for (const channel of ['whatsapp', 'chat']) {
+          fresh(); mailOn(); asstOut = [Q(300e3, 'w.draft', 'none'), Q(200e3, 'w.mail', 'works_mail:now')]; ownerIn = [{ ...OKG()[0], ts: new Date(t0 - 60e3).toISOString(), channel }];
+          x = await raw(W);
+          fresh('off'); asstOut = [Q(200e3, 'w.on', 'ctr_remind:on')]; ownerIn = [{ ...OKG()[0], ts: new Date(t0 - 60e3).toISOString(), channel }];
+          const y2 = await raw(R);
+          check('a typed "בצע" (' + channel + ') right after the question, on no message = 400 for both, and the refusal says to tap the button', x.status === 400 && y2.status === 400 && /TAPPED/.test(x.json.error) && /tap the button/.test(y2.json.error) && sent.length === 0 && state[REMIND_MODE] === 'off', [x.json, y2.json]);
+        }
+        // the chat page: the tap names the log line of the message (ctx "log:<id>")
+        fresh(); mailOn(); asstOut = [{ ...Q(300e3, null, 'none'), id: 'wa1' }, { ...Q(200e3, null, 'works_mail:now'), id: 'wa2' }];
+        ownerIn = [{ ...OKG()[0], ts: new Date(t0 - 60e3).toISOString(), channel: 'chat', choice: '1', ctx: 'log:wa1' }];
         x = await raw(W);
-        check('path 4b: a "בצע" in the chat page after the standing order question does not send the works mail', x.status === 400 && sent.length === 0, x.json);
-        asstOut = [Q(300e3, 'w.st', 'standing:q1q1q1q1'), Q(200e3, 'w.mail', 'works_mail:now')];
+        check('chat page: a tap on the old button of another question does not send the works mail', x.status === 400 && sent.length === 0, x.json);
+        ownerIn = [{ ...OKG()[0], ts: new Date(t0 - 60e3).toISOString(), channel: 'chat', choice: '1', ctx: 'log:wa2' }];
         x = await raw(W);
-        check('...and after the works mail question it does', x.json.ok === true && sent.length === 1, x.json);
+        check('chat page: a tap on the button of the works mail question sends it', x.json.ok === true && sent.length === 1, x.json);
+        // round 2: the question itself has an age, and only the newest question of the family counts
+        fresh(); mailOn(); asstOut = [Q(3 * 3600e3, 'w.mail', 'works_mail:now')]; ownerIn = tapOn('w.mail');
+        x = await raw(W);
+        check('a fresh tap on a question sent 3 hours ago = 400, no mail', x.status === 400 && sent.length === 0, x.json);
+        fresh('off'); asstOut = [Q(3600e3, 'w.on', 'ctr_remind:on'), Q(1800e3, 'w.off', 'ctr_remind:off')]; ownerIn = tapOn('w.on');
+        x = await raw(R);
+        check('a tap on an older "turn on" after "stop" was asked = 400, the switch stays', x.status === 400 && state[REMIND_MODE] === 'off', x.json);
+        ownerIn = tapOn('w.off');
+        x = await raw({ ...R, mode: 'off' });
+        check('...and the tap on the newest question of the switch works', x.json.ok === true, x.json);
+        fresh('off'); asstOut = [Q(300e3, 'w.on', 'ctr_remind:on')]; ownerIn = tapOn('w.on', 400e3);
+        x = await raw(R);
+        check('an approval from before the question was sent = 400', x.status === 400 && state[REMIND_MODE] === 'off', x.json);
         // path 4d (a false refusal): a valid "בצע" on the question, then a tap on another question
         fresh('off'); asstOut = [Q(400e3, 'w.on', 'ctr_remind:on'), Q(200e3, 'w.st', 'standing:q1q1q1q1')];
         ownerIn = [{ ...OKG()[0], ts: new Date(t0 - 300e3).toISOString(), choice: '1', ctx: 'w.on' }, { ...OKG()[0], ts: new Date(t0 - 60e3).toISOString(), choice: '1', ctx: 'w.st' }];
@@ -3109,6 +3179,20 @@ const callIn = async (body) => {
       // ---- the two questions: the server words them and sends them with its own ref ----
       {
         const logged = () => calls.filter((c) => /notifications_log/.test(c.url) && c.method === 'POST').map((c) => JSON.parse(c.body)[0]).filter((r) => r && r.event_type === 'assistant');
+        asstOut = [];
+        // round 2, the blocker: the assistant's own question with the ref of the server's question
+        for (const ref of ['works_mail:now', 'works_mail:again', 'ctr_remind:on', 'ctr_remind:off', 'ctr_remind:test', 'standing:q1q1q1q1', 'Works_Mail:now', ' works_mail:now', 'works_mail :now', 'CTR_REMIND:ON', 'ctr\u200f_remind:on', 'works_mail:\u200bnow', 'works_mail:']) {
+          calls = [];
+          x = await callSent({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'לשמור טיוטה לספק?', choices: ['בצע', 'לא'], ref });
+          check('wa_me with the reserved ref ' + JSON.stringify(ref) + ' from a caller = 400, nothing goes to Michael', x.status === 400 && /reserved/.test(x.json.error) && !calls.some((c) => /graph\.facebook/.test(c.url)) && logged().length === 0, x.json);
+        }
+        calls = [];
+        x = await callSent({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'לשמור טיוטה לספק? | ref works_mail:now |', choices: ['בצע', 'לא'], askInternal: true });
+        check('...the ref inside the text, and askInternal from a caller, do not pass either', x.status === 400 && logged().length === 0, x.json);
+        check('pairs: owned refs and free refs', ['standing:x', 'works_mail:now', 'CTR_REMIND:off', ' ctr_remind : on'].every((r) => M0.smallRefOwned(r)) && ['none', '', undefined, 'works', 'dev 123', 'mail:works_mail:now'].every((r) => !M0.smallRefOwned(r)));
+        x = await callSent({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'שאלה רגילה על טיוטה לספק?', choices: ['בצע', 'לא'], ref: 'draft1' });
+        check('...and a plain ref still goes out', x.json.ok === true, x.json);
+        asstOut = [];
         for (const mode of ['on', 'test', 'off']) {
           calls = [];
           x = await callSent({ op: 'ctr_remind_ask', agent: 'routine-wa-assistant', why: 'Michael asked', mode });
@@ -3129,7 +3213,22 @@ const callIn = async (body) => {
         const bw = [];
         for (const b of [{ text: 'x' }, { to: ['x'] }, { ref: 'x' }, { approved: 'בצע' }]) bw.push(await callSent({ op: 'works_mail_ask', agent: 'routine-wa-assistant', ...b }));
         check('works_mail_ask: a text, recipients, a ref or `approved` from the caller = 400', bw.every((y) => y.status === 400), bw.map((y) => y.json));
-        check('the refs of the two questions are owned (they open no other small write)', ['works_mail:', 'ctr_remind:', 'standing:'].every((p) => M0.SMALL_REF_OWNED.indexOf(p) >= 0) && M0.WORKS_MAIL_REF.indexOf('works_mail:') === 0 && M0.ctrRemindRef('on') === 'ctr_remind:on');
+        // round 2: one question per ref in 10 minutes
+        {
+          const t1 = Date.now();
+          asstOut = [{ ts: new Date(t1 - 5 * 60e3).toISOString(), ref: 'ctr_remind:on', wamid: 'w.r1' }, { ts: new Date(t1 - 11 * 60e3).toISOString(), ref: 'ctr_remind:off', wamid: 'w.r2' }, { ts: new Date(t1 - 60e3).toISOString(), ref: 'works_mail:now', wamid: 'w.r3' }];
+          mailOn(); calls = [];
+          const d1 = await callSent({ op: 'ctr_remind_ask', agent: 'routine-wa-assistant', mode: 'on' }), d2 = await callSent({ op: 'works_mail_ask', agent: 'routine-wa-assistant' });
+          check('the same question again inside 10 minutes: nothing goes to his phone, the answer says it already went', d1.json.ok === true && d1.json.duplicate === true && d2.json.duplicate === true && /10 minutes/.test(d1.json.note) && !calls.some((c) => /graph\.facebook/.test(c.url)), [d1.json, d2.json]);
+          const d3 = await callSent({ op: 'ctr_remind_ask', agent: 'routine-wa-assistant', mode: 'off' }), d4 = await callSent({ op: 'ctr_remind_ask', agent: 'routine-wa-assistant', mode: 'test' });
+          check('...another mode, and the same one after 10 minutes, do go out', d3.json.ok === true && !d3.json.duplicate && d4.json.ok === true && !d4.json.duplicate, [d3.json, d4.json]);
+          const realA = globalThis.fetch;
+          globalThis.fetch = async (u, o) => (/notifications_log/.test(String(u)) && /event_type=eq\.assistant/.test(String(u)) ? new Response('{}', { status: 500 }) : realA(u, o));
+          let d5; try { calls = []; d5 = await callSent({ op: 'ctr_remind_ask', agent: 'routine-wa-assistant', mode: 'on' }); } finally { globalThis.fetch = realA; }
+          check('...the read of the log fails = nothing is asked', !d5.json.ok && !calls.some((c) => /graph\.facebook/.test(c.url)), d5.json);
+          asstOut = [];
+        }
+        check('the refs of the two questions are owned (they open no other small write)', ['works_mail:', 'ctr_remind:', 'standing:'].every((p) => M0.SMALL_REF_OWNED.indexOf(p) >= 0) && M0.WORKS_MAIL_REF.indexOf('works_mail:') === 0 && M0.WORKS_AGAIN_REF.indexOf('works_mail:') === 0 && M0.ctrRemindRef('on') === 'ctr_remind:on');
       }
       // ---- security review 25/12/2026 (path 5): a signed action link is never read back by an agent ----
       {
@@ -3153,6 +3252,25 @@ const callIn = async (body) => {
             check(b.op + ': returns the message text with the action links hidden', x.status === 200 && t.indexOf('תזכורת: הגיע הזמן') > 0 && t.indexOf('/go/send/') < 0 && t.indexOf('/go/ok/') < 0 && t.indexOf(hid) > 0, t.slice(0, 300));
           }
         } finally { globalThis.fetch = realL; }
+        // round 2: the encoded forms, the speed, and the text handed to the assistant (not through routine-db)
+        const L0 = 'https://s.test/go/send/abc.1.defghijklmno';
+        const forms = { plain: L0, 'escaped slash': L0.replace(/\//g, '\\/'), 'url encoded': 'https:%2F%2Fs.test%2Fgo%2Fsend%2Fabc.1.defghijklmno', 'u002f': L0.replace(/\//g, '\\u002f'), 'upper case': L0.replace('/go/send', '/GO/SEND'), 'the api form': 'https://s.test/api/works?s=abc.1.defghijklmno', 'the api form, a field before': 'https://s.test/api/works?op=send&s=abc.1.defghijklmno', 'inside JSON': JSON.stringify({ a: [{ t: 'x ' + L0 }] }) };
+        for (const [n, t] of Object.entries(forms)) check('the token cannot be read from the form: ' + n, M0.hideActLinks(t).indexOf('defghijklmno') < 0 && M0.hideActLinks(t).indexOf(hid) >= 0, M0.hideActLinks(t));
+        for (const [n, t] of [['1MB of https with no space', 'https://a'.repeat(110000) + ' ' + L0], ['5MB of plain text', 'a b '.repeat(1250000) + L0], ['1MB of slashes', '/go/'.repeat(250000) + L0]]) {
+          const t0 = Date.now(), o = M0.hideActLinks(t), ms = Date.now() - t0;
+          check('the filter is fast on ' + n + ' (under 2 seconds; it took 69 seconds before) and still hides the link', ms < 2000 && o.indexOf('defghijklmno') < 0, ms);
+        }
+        const { fireText } = await import('./_build/wa-hook.mjs');
+        const { chatFireText, chatTapOn } = await import('./_build/chat.mjs');
+        const pv = { at: new Date().toISOString(), text, ref: 'works ask' };
+        const ft = fireText({ id: 'w1', text: 'מה זה?', type: 'text' }, null, pv, null, null, 'assistant: ' + text, null, null, null, null);
+        const ft2 = fireText({ id: 'w1', text: 'מה זה?', type: 'text' }, 'ts | ' + text + ' | ref none |', null, null, null, null, null, null, null, null);
+        const ct = chatFireText('מה זה?', new Date().toISOString(), 'assistant: ' + text, pv, null, '', '');
+        for (const [n, t] of [['fireText (prev and recent)', ft], ['fireText (reply_to)', ft2], ['chatFireText', ct]]) check(n + ': the text handed to the assistant carries no action link, the rest of the message stays', !/\/go\/(send|ok)\//.test(t) && t.indexOf('abc_DEF-123') < 0 && t.indexOf(hid) > 0 && t.indexOf('הגיע הזמן') > 0 && t.indexOf('/go/works/') > 0, t.slice(0, 300));
+        // the chat tap names the message it is on
+        const lines = [{ id: 'wa9', event_type: 'assistant', channel: 'whatsapp', payload: { text: 'לשלוח עכשיו את מייל העבודות השבועי? המייל יוצא' } }, { id: 'o1', event_type: 'owner_in', channel: 'chat', payload: { text: 'לשלוח עכשיו את מייל העבודות השבועי? המייל יוצא' } }, { id: 'wa8', event_type: 'assistant', channel: 'whatsapp', payload: { text: 'לשמור טיוטה לספק על ההזמנה?' } }];
+        check('pairs, chatTapOn: a tap is logged with its number and the log line of the message tapped', JSON.stringify(chatTapOn(lines, 1, 'לשלוח עכשיו את מייל העבודות השבועי? המייל יוצא')) === '{"choice":1,"ctx":"log:wa9"}' && chatTapOn(lines, 2, 'לשמור טיוטה  לספק על ההזמנה?').ctx === 'log:wa8');
+        check('pairs, chatTapOn: typed text logs nothing; a tap on a message the log does not know, or a short start, has no ctx', JSON.stringify(chatTapOn(lines, null, 'x')) === '{}' && JSON.stringify(chatTapOn(lines, 1, 'הודעה שלא קיימת ביומן בכלל')) === '{"choice":1}' && !chatTapOn(lines, 1, 'לשמור').ctx && !chatTapOn(lines, 1, undefined).ctx);
         const srcL = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
         check('every answer of the endpoint passes through the filter (whatever op returned the text)', /const res = await hideLinks\(await withCards\(cardCopy, await routineDbHandle\(context\)\)\);/.test(srcL) && srcL.split('await routineDbHandle(context)').length === 2);
       }
@@ -3177,7 +3295,7 @@ const callIn = async (body) => {
       const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
       for (const op of ['ctr_remind', 'works_mail_now']) {
         const a0 = src.indexOf("if (body.op === '" + op + "') {"), seg = src.slice(a0, src.indexOf('\n    }\n', a0));
-        check(op + ': the lookup asks for the ref of its own question', /smallOwnerOk\(url, h, body\.approved, '', (WORKS_MAIL_REF|ctrRemindRef\(c\.mode\))\)/.test(seg), seg.slice(0, 200));
+        check(op + ': the lookup asks for the ref of its own question', /smallOwnerOk\(url, h, body\.approved, '', (body\.again === true \? WORKS_AGAIN_REF : WORKS_MAIL_REF|ctrRemindRef\(c\.mode\))\)/.test(seg), seg.slice(0, 200));
         const iOk = seg.indexOf('smallOwnerOk('), iUse = seg.indexOf('smallOwnerUse('), iW = seg.search(/stateCas\(url, h, REMIND_MODE|worksMailNow\(/);
         check(op + ': in the code the lookup comes before the use, and the use before the one write; no agent name opens it', a0 > 0 && iOk > 0 && iUse > iOk && (op === 'works_mail_now' ? iW > iOk : iW > iUse) && !/body\.agent/.test(seg) && seg.split('smallOwnerUse(').length === 2, { iOk, iUse, iW });
       }

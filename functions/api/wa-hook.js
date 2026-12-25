@@ -14,7 +14,7 @@
 // notifications_log (payload.wamid), so the assistant knows what Michael is answering.
 // Machine path in _middleware: Meta calls from outside Israel.
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, SB_LIVE, tmo, SITE, secretOk } from '../_shared.js';
-import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY } from '../_wa.js';
+import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY, hideActLinks } from '../_wa.js';
 import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../_voice.js';
 import { ctrWaStatus } from './ctr-req.js';
 import { TOPICS_KEY, topicsLine, ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
@@ -137,7 +137,7 @@ export function fireText(m, about, prev, snapshot, learned, recent, joined, atMs
   if (joined) lines.push('joined (Michael\'s own messages sent together with this one a moment before it, part of the same request; answer once for all of them): ' + joined);
   if (devAns) lines.push(devAns);
   lines.push('text: ' + m.text);
-  return lines.join('\n');
+  return hideActLinks(lines.join('\n')); // security review 25/12/2026: no action link reaches the assistant (prev, reply_to, recent)
 }
 
 // 03/12/2026 (Michael in the questionnaire: "do it: a backup in the server"): his answer to a question from development (a
