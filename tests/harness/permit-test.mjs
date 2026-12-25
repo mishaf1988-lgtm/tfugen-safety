@@ -1,6 +1,6 @@
 // The signed permit of an approved work (05/11/2026, stage B of the weekly works link; functions/_permit.js).
-// The factory's four real templates (tests/fixtures/permit: the maintenance workers' work / safety permit of
-// 24/06/2026, the contractors' .docx copies of 30/10/2025) are filled: every label gets its value, the filled blanks
+// Four templates with the labels and the layout of the factory's forms (tests/fixtures/permit: the maintenance workers'
+// work / safety permit, the contractors' copies; since 25/12/2026 with a placeholder logo and footer and no names) are filled: every label gets its value, the filled blanks
 // lose their underscores, the blanks with no value stay, the measures are ticked, the signature marker is where the
 // safety officer signs, and every part but word/document.xml (the header, the logo) is byte for byte the template's.
 // Then the PDF side: the marker is found on the rendered safety page, the merge keeps the page counts, file names.
