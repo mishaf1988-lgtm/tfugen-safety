@@ -107,7 +107,7 @@ const NOW = '2026-11-01T23:10:00.000Z';
   check('the check sees writes made inside a helper: sign_now, ind_refile, ctr_extend, form_probe', ['sign_now', 'ind_refile', 'ctr_extend', 'form_probe'].every((op) => flagged[op]), flagged);
   // 11/12/2026: the five small database writes of the assistant are logged although they write no Microsoft 365 file or mail
   // (ctr and ppe have no audit trigger), so the detector, which looks for Graph writes, does not see them
-  const DB_ONLY = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add', 'tour_sev_set', 'tour_text_set', 'drl_add', 'wst_add', 'env_add', 'leg_eval']; // leg_eval 25/12/2026 (gap 9: the line keeps the determination it replaced); drl_add, wst_add, env_add 25/12/2026 (security review of gaps 10-12: wst and env have no notes column, this line is their trail); equip_add and docs_add joined on 11/12/2026 (Michael: same gate and log); tour_sev_set 15/12/2026; tour_text_set 21/12/2026
+  const DB_ONLY = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'equip_add', 'docs_add', 'tour_sev_set', 'tour_text_set', 'drl_add', 'wst_add', 'env_add', 'leg_eval', 'ctr_remind']; // ctr_remind 25/12/2026 (owner gate: one server_state key); leg_eval 25/12/2026 (gap 9: the line keeps the determination it replaced); drl_add, wst_add, env_add 25/12/2026 (security review of gaps 10-12: wst and env have no notes column, this line is their trail); equip_add and docs_add joined on 11/12/2026 (Michael: same gate and log); tour_sev_set 15/12/2026; tour_text_set 21/12/2026
   check('every logged op is seen as a write by the check (the detector misses none of LOG_OPS), except the database-only ops', Object.keys(LOG_OPS).filter((op) => DB_ONLY.indexOf(op) < 0).every((op) => flagged[op]), Object.keys(LOG_OPS).filter((op) => !flagged[op] && DB_ONLY.indexOf(op) < 0));
   check('the database-only ops are in LOG_OPS and really are database-only (no Graph call, no mail in their handlers)', DB_ONLY.every((op) => LOG_OPS[op] && !flagged[op]), DB_ONLY.filter((op) => !LOG_OPS[op] || flagged[op]));
   if (process.env.SHOW_FLAGGED) console.log(JSON.stringify(flagged, null, 1));
@@ -145,6 +145,8 @@ const NOW = '2026-11-01T23:10:00.000Z';
       const rr = done('leg_eval', { id: 'leg-7', c: 'מציית' }, { ...out, reread: true });
       check('leg_eval (improvement 3): a write confirmed by reading the law again says so', rr && /confirmed by a second read/.test(rr[3]), rr && rr[3]);
     check('leg_eval: nothing changed (the same determination today) = no line', done('leg_eval', { id: 'leg-7', c: 'מציית' }, { ok: true, changed: false, id: 'leg-7', table: 'leg' }) === null);
+    { const sw = done('ctr_remind', { mode: 'on' }, { ok: true, mode: 'on', was: 'off' });
+      check('ctr_remind (25/12/2026): the line says the new mode and the one it replaced, with the agent and why', sw && /routine-wa-assistant: Michael asked/.test(sw[1]) && sw[2] === LOG_OPS.ctr_remind && sw[3] === 'mode: on; was: off', sw); }
     check('leg_eval: has a "fix by hand" line of the database kind', LOG_FIX_OP.leg_eval === 'db' && !!LOG_FIX[LOG_FIX_OP.leg_eval]);
     }
     const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');

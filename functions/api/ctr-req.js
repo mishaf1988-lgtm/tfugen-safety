@@ -914,7 +914,7 @@ export async function ctrProbe(env, id, nowMs, force, say) {
   return { ok: steps.every((s) => s.ok), company, steps, sent };
 }
 export function remindModeCheck(b) {
-  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'mode'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
+  for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'mode', 'approved'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   if (['off', 'test', 'on'].indexOf(String(b.mode)) < 0) return { error: 'mode: off, test or on' };
   if (String(b.why || '').trim().length < 3) return { error: 'why required' };
   return { mode: String(b.mode) };

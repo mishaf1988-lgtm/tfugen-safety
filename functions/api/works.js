@@ -1671,6 +1671,9 @@ export async function worksMailNow(env, now, deps) {
   // The Friday is taken before the send (security review 05/11/2026: two clicks on the send page at once = one mail):
   // only the request whose swap changed the row sends; a failed send gives the Friday back.
   const prev = st.works_mail_last == null || st.works_mail_last === '' ? null : String(st.works_mail_last);
+  // 25/12/2026: the routine-db op hands a gate (Michael's own "do it", used once); it is asked last, so a refusal above does not
+  // spend it. The send page (a signed link he opened himself) hands none.
+  if (deps.gate && !(await deps.gate())) return { ok: false, gate: false, error: 'not approved' };
   if (!(await claimWeek(env, friday, prev))) return { ok: false, error: 'already sent for ' + friday };
   let sent;
   try { sent = await mailWeek(env, friday, list, '', now.getTime(), deps); } catch (e) { sent = { error: String((e && e.message) || e).slice(0, 120) }; }

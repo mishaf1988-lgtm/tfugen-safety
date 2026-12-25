@@ -48,26 +48,32 @@ ROUTES = {
     "prof.md": ["חוק", "תקן", "תקנ", "דין", "מותר", "אסור", "תדירות", "סעיף", "רגולציה", "אמוניה", "חומ\"ס", "חומס",
                 "ממונה", "היתר"],
     "ops.md": ["עובד", "מפגע", "ציוד", "תאונ", "פציע", "נפגע", "פיתוח", "בצע", "מאשר", "ליקוי", "ליקויי", "אחזקה",
-               "מלגז", "מנוף", "סולם"],
+               "מלגז", "מנוף", "סולם",
+               # 25/12/2026 (integration review): the registers the assistant writes (drl_add, wst_add, env_add)
+               "תרגיל", "פינוי", "פסולת", "ניטור", "ארוב"],
     "maps.md": ["מפה", "מפת", "תוכנית", "שרטוט", "תכנית"],
     # 21/12/2026: Michael's own settings for the proactive messages (wa-topics/msgprefs.md)
     "msgprefs.md": ["הגדרות הודעות", "בלי עדכון", "בלי רשימת", "בלי סיכום", "בלי תזכורות", "רק פעם בשבוע", "השהה", "תפסיק לשלוח", "פחות הודעות", "תחזיר את",
                     # 25/12/2026: standing orders (the same file): a task that comes back, the list, the cancel, and the server's wake
-                    "הוראת קבע", "הוראות קבע", "הוראה קבועה", "הוראות קבועות", "בטל הוראה", "כל יום", "כל שבוע", "כל חודש", "כל ראשון", "לחודש", "פעם בשבוע", "פעם בחודש"],
+                    "הוראת קבע", "הוראות קבע", "הוראה קבועה", "הוראות קבועות", "בטל הוראה", "כל יום", "כל שבוע", "כל חודש", "כל ראשון", "לחודש", "פעם בשבוע", "פעם בחודש",
+                    "הוראות הקבועות", "הוראה הקבועה"],
     # 20/12/2026: live view of the assistant's browser (wa-topics/live-view.md)
     "live-view.md": ["צפייה חיה", "תן לי לראות", "לראות מה אתה עושה", "דפדפן"],
     "mailwake.md": ["מייל ממי שמחכים לו", "מחכים לו", "מסמכי קבלן", "מסמכים מקבלן"],
     "calsign.md": ["יומן", "זימון", "תזמן", "חתימ", "תחתום", "לחתום", "חתום", "הזז", "פגיש", "teams", "טימס", "התנגש",
                    # 24/12/2026: closing or publishing a training (talk_close, talk_publish) is written here
                    "תסגור", "תסגרי", "לסגור", "סגור", "סגרי", "סגירת", "תפרסם", "לפרסם", "פרסם"],
-    "commands.md": [],
+    # 25/12/2026 (integration review): the "what may you do" card (allowed_card) is a row of the commands table
+    "commands.md": ["מה מותר לך", "עושה לבד", "בלי לשאול"],
     # 13/12/2026: the working method (wa-topics/method.md); the core holds its short form, the file comes with a task
     "method.md": ["תכין", "הכן", "תבדוק", "בדוק", "תחפש", "חפש", "לא מצאת", "בנק", "חשבון בנק", "פרטי תשלום", "פתוחים", "מה מחכה", "שיטה"],
     "meeting.md": ["הקלט", "תמלל", "תמלול", "פרוטוקול", "ישיב", "ייצוא", "ייצא", "קבוצת", "קבוצה", "wa_chat",
                    # 25/12/2026: the detail of the agents' meeting in /chat moved here from the core (its 50,000 cap)
                    "מיקרופון", "שיחה חיה"],
     "privacy.md": ["תסתיר", "הסתר", "להסתיר", "פרטים אישיים", "השחר"],
-    "promises.md": ["תזכיר", "תזכורת", "מעקב", "תחזור", "תעדכן", "אחזור"],
+    "promises.md": ["תזכיר", "תזכורת", "מעקב", "תחזור", "תעדכן", "אחזור",
+                    # 25/12/2026 (integration review): "tell me when" (notify_when, notify_list, notify_off)
+                    "תודיע", "עוקב", "עקוב"],
     "learn.md": ["למדת", "תזכור", "זוכר", "טעית", "לא נכון", "מחברת", "מחק", "הוסק"],
     NOTEBOOK: [],  # always searched for lines (the core's step 0ג1), never as a whole topic
 }

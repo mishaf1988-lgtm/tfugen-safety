@@ -476,7 +476,7 @@ export function silentLine(list) {
 //  - hearing tests are a number, never a name (medical privacy; the read asks for the day only), one group a month;
 //  - work at height stays out (Michael, 22/11/2026: managed apart, in a mail of its own), and so does a contractor marked
 //    "not active" (21/11/2026, the trial row).
-// One read of the three tables serves the update and the calendar (CAL_DAYS ahead): a run has only 50 requests.
+// One read of the three tables serves the update and the calendar (CAL_DAYS ahead): one read instead of three (written when a run had 50 requests; Workers Paid since 07/12/2026, the cap is 10,000).
 export const TR_HEIGHT = /\u05d2\u05d5\u05d1\u05d4/, CTR_OFF = /^\s*\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc/;
 const nameKey = (s) => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
 // Pure. src = {tr: [{n, e}], hear: [{e}], ctr: [{n, e, s}]}, until = 'YYYY-MM-DD'. Returns [{t, id, key, n, e}] by e: n is the
@@ -1135,7 +1135,7 @@ export async function stagingPing() {
 // Any day the update goes out, not only Sunday: a list that missed Sunday comes on Monday. A read that fails = no list
 // this time; nothing is cleared, so it comes next time.
 // 25/12/2026 (review of the gaps PR, finding 9): also = one more key read in the same request (run asks for the day of
-// the last update when its joined read failed; a run has only 50 requests, so not a read of its own). x.also = its value
+// the last update when its joined read failed; written when a run had 50 requests, so not a read of its own; Workers Paid since 07/12/2026, the cap is 10,000). x.also = its value
 // and x.alsoRead = true when the read answered rows.
 export async function weekendStep(env, also) {
   const at = new Date().toISOString();

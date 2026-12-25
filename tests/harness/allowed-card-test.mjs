@@ -54,13 +54,15 @@ const MAIL_KNOWN = [
   /^import \{ accessToken, putFile, sendMailTo, runLeased \} from '\.\.\/_onedrive\.js';$/,
   /^try \{ return jsonResp\(await (worksTryMail|worksMailNow|worksApproveMail)\(env, new Date\(\), \{ accessToken, sendMailTo \}\), 200, \{\}\); \}$/,
   /^try \{ return jsonResp\(await worksPermit\(env, String\(body\.id\), body\.closed === true, \{ accessToken, sendMailTo \}\), 200, \{\}\); \}$/,
+  // 25/12/2026 (owner gate): works_mail_now hands the gate of Michael's "do it" too; still no text and no recipients from the request
+  /^const out = await worksMailNow\(env, new Date\(\), \{ accessToken, sendMailTo, gate \}\);$/,
 ];
-const MAIL_OPS = { works_try_mail: "['op', 'agent']", works_mail_now: "['op', 'agent']", works_approve_mail: "['op', 'agent']", works_permit: "['op', 'agent', 'id', 'closed']" };
+const MAIL_OPS = { works_try_mail: "['op', 'agent']", works_mail_now: "['op', 'agent', 'approved']", works_approve_mail: "['op', 'agent']", works_permit: "['op', 'agent', 'id', 'closed']" };
 function mailSends(src) {
   const bad = src.split('\n').map((l) => l.trim()).filter((l) => /sendMail(To)?\b/.test(l) && !/graph\.microsoft\.com\/v1\.0\/me\/sendMail/.test(l) && !MAIL_KNOWN.some((re) => re.test(l)));
   for (const op of Object.keys(MAIL_OPS)) {
     const i = src.indexOf("body.op === '" + op + "'");
-    if (i < 0 || src.slice(i, i + 260).indexOf("for (const k of Object.keys(body)) if (" + MAIL_OPS[op] + ".indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});") < 0) bad.push(op + ': the fields of the request changed');
+    if (i < 0 || src.slice(i, i + 300).indexOf("for (const k of Object.keys(body)) if (" + MAIL_OPS[op] + ".indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});") < 0) bad.push(op + ': the fields of the request changed');
   }
   return bad;
 }
@@ -81,7 +83,7 @@ const probes = {
 for (const line of CARD.never) check('never: ' + line.probe + ' holds in the code', typeof probes[line.probe] === 'function' && probes[line.probe]() === true);
 check('the mail probe: the server as it is has no unknown send', mailSends(rdb).length === 0, mailSends(rdb));
 check('the mail probe: 3 new sends are caught', ["      const r = await sendMailTo(tok, body.to, body.subject, body.text);", "      await sendMailTo(at.token, [m.email], 'x', String(body.html));", "      try { return jsonResp(await worksMailNow(env, new Date(), { accessToken, sendMailTo }, body.text), 200, {}); }"].every((l) => mailSends(rdb + '\n' + l).length === 1));
-check('the mail probe: a works op that starts to take a text field is caught', mailSends(rdb.replace("if (body.op === 'works_mail_now') {\n      for (const k of Object.keys(body)) if (['op', 'agent']", "if (body.op === 'works_mail_now') {\n      for (const k of Object.keys(body)) if (['op', 'agent', 'text']")).length === 1);
+check('the mail probe: a works op that starts to take a text field is caught', mailSends(rdb.replace("if (body.op === 'works_mail_now') {\n      for (const k of Object.keys(body)) if (['op', 'agent', 'approved']", "if (body.op === 'works_mail_now') {\n      for (const k of Object.keys(body)) if (['op', 'agent', 'approved', 'text']")).length === 1);
 check('the mail probe: 3 lines that send nothing are not caught', mailSends(rdb + "\n// the flow sends the mail, not this file\nconst mailSendTo = 1;\nconst note = 'send mail to nobody';").length === 0);
 check('every probe belongs to a line', Object.keys(probes).every((p) => CARD.never.some((x) => x.probe === p)));
 
@@ -98,7 +100,9 @@ check('no op name and no internal id reaches Michael', !/[a-z]+_[a-z]+/.test(c.t
 const lineOf = (op) => CARD.alone.concat(CARD.ask).find((x) => x.ops.indexOf(op) >= 0) || { t: '' };
 check('the title says "by my rules", and does not promise "by the server\'s code"', /\u05dc\u05e4\u05d9 \u05d4\u05db\u05dc\u05dc\u05d9\u05dd \u05e9\u05dc\u05d9/.test(CARD_TITLE) && !/\u05e7\u05d5\u05d3 \u05d4\u05e9\u05e8\u05ea/.test(c.text), CARD_TITLE);
 // ops the server runs on the request alone (no "approved" field, no tap): his own request is the approval
-const onRequest_ = ['ctr_remind', 'works_mail_now', 'sign_now', 'talk_video_draft'];
+// 25/12/2026 (owner gate): ctr_remind and works_mail_now left this list, the server now asks for his "do it" in `approved`
+const onRequest_ = ['sign_now', 'talk_video_draft'];
+check('ctr_remind and works_mail_now take his "do it" in `approved` (the gate of the small writes), and sit in the "ask" list', ['ctr_remind', 'works_mail_now'].every((op) => approved.indexOf(op) >= 0 && isAsk(op)), approved);
 check('ops with no approval field in the server sit under "only when you asked, or after your do it"', onRequest_.every((op) => isAsk(op) && approved.indexOf(op) < 0) && /\n\u05e8\u05e7 \u05db\u05e9\u05d1\u05d9\u05e7\u05e9\u05ea, \u05d0\u05d5 \u05d0\u05d7\u05e8\u05d9 "\u05d1\u05e6\u05e2" \u05e9\u05dc\u05da:\n/.test(c.text), c.text.split('\n').filter((l) => /:$/.test(l)));
 check('the OneDrive line names its exception: the regular filing of induction forms (docs.md 0b8 files them with no question)', /\u05d7\u05d5\u05e5 \u05de\u05ea\u05d9\u05d5\u05e7 \u05e7\u05d1\u05d5\u05e2 \u05e9\u05dc \u05d8\u05e4\u05e1\u05d9 \u05e7\u05dc\u05d9\u05d8\u05d4/.test(lineOf('od_move').t) && /^0\u05d18\. .*\u05d5\u05dc\u05d0 \u05e9\u05d5\u05d0\u05dc\u05d9\u05dd "\u05dc\u05ea\u05d9\u05d9\u05e7\?"/m.test(read('project-files/wa-topics/docs.md')), lineOf('od_move').t);
 check('the works line says a mail goes out (works_mail_now sends the fixed works mail to the list)', /\u05de\u05d9\u05d9\u05dc/.test(lineOf('works_mail_now').t), lineOf('works_mail_now').t);

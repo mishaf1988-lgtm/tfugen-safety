@@ -140,7 +140,7 @@ description: Use for every task in the tfugen-safety repo, alongside tfugen-lean
 מה קרה: נכתבו באנגלית.
 הכלל: עברית תמיד.
 נאכף: `hebrew-reply.py` (Stop) בודק כל קטע טקסט לחוד, `hebrew-reply-test.py`; תזכורת בתחילת כל תור `hebrew-prompt.py`, והודעת `ci-watch.py` בעברית (`hebrew-prompt-test.py`); שאלון ותיאור פעולה באנגלית נחסמים: `questionnaire-hebrew.py`, `desc-hebrew.py`.
-חזר: 79 (29/10: 10 בשיחה אחת, לקח 282; 27/10: 6; 26/10: 6; 25/10: 2; 20/10: שאלון, `questionnaire-hebrew.py`). בלי repo כתיקיית עבודה אין hooks.
+חזר: 80 (29/10: 10 בשיחה אחת, לקח 282; 27/10: 6; 26/10: 6; 25/10: 2; 20/10: שאלון, `questionnaire-hebrew.py`). בלי repo כתיקיית עבודה אין hooks.
 
 **14. שיחה ארוכה מדי (01/10/2026).**
 מה קרה: הודעות איטיות ויקרות; "שיחה חדשה" הוטל על מיכאל.

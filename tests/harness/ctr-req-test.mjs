@@ -339,7 +339,10 @@ console.log('the reminders to the contractor (stage 3)');
   const fri = Date.parse('2027-12-10T07:00:00Z');
   check('no mail on a weekend', (await remindTick({ ...ENV, WEEKEND_QUIET: 'on' }, fri, deps)).skipped === 'weekend');
   const sw = await rdb({ op: 'ctr_remind', mode: 'maybe', why: 'x' });
-  check('the switch: only off, test or on, with a reason', sw.ok === false && (await rdb({ op: 'ctr_remind', mode: 'off' })).ok === false && (await rdb({ op: 'ctr_remind', mode: 'off', why: 'עוד לא' })).ok === true && db.state[REMIND_MODE].value === 'off');
+  // 25/12/2026 (owner gate): the op changes the switch only with Michael's own "בצע" (routine-db-test.mjs, "owner gate"); the mails above
+  // read the switch from server_state and never call the op, so they go on as before
+  const swNo = await rdb({ op: 'ctr_remind', mode: 'off', why: 'עוד לא' }), swNo2 = await rdb({ op: 'ctr_remind', mode: 'off', why: 'עוד לא', approved: 'בצע' });
+  check('the switch: only off, test or on, with a reason; and no change without his "בצע" (the mode stays as it was)', sw.ok === false && (await rdb({ op: 'ctr_remind', mode: 'off' })).ok === false && swNo.ok === false && swNo2.ok === false && db.state[REMIND_MODE].value === 'on', { swNo, swNo2, mode: db.state[REMIND_MODE].value });
   // security review 11/12/2026: the mailbox is not a relay
   check('a web address or a long number in the names is refused', ['bit.ly/x', 'www.evil.test', 'https://x', 'pay@x.co', '0501234567890'].every((v) => (addCheck({ ...GOOD, company: 'א ' + v }, today, 'both').errors || []).some((e) => /כתובת אתר/.test(e))) && !addCheck({ ...GOOD, company: 'אלקטרו 2000 בע"מ' }, today, 'both').errors);
   check('and stripped from the mail text', plainName('יוסי דחוף bit.ly/x') === 'יוסי דחוף' && remindText(E({ company: 'חברה www.x.com' }), 'u', 'again')[0].indexOf('www') < 0);

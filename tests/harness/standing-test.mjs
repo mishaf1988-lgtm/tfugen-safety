@@ -327,5 +327,39 @@ check('the topic file says: data and not a permission, silence when nothing, the
 check('wa-boot routes the words to the topic file', /"msgprefs\.md": \[[^\]]*"הוראת קבע"/.test(src('tools/wa-boot.py')));
 check('no migration for it: the orders live in server_state', !fs.readdirSync(new URL('../../migrations/', import.meta.url)).some((x) => /standing/.test(x)));
 
+// integration review 25/12/2026: a "do it" tapped ON the standing order question opened another small write (drl_add, wst_add,
+// leg_eval, ctr_remind...), because only standing_add looked at the message it was on. Now smallOwnerOk refuses it for every other op.
+console.log('\nhis tap on the standing order question opens standing_add only');
+{
+  const sw = (o) => call(Object.assign({ op: 'ctr_remind', agent: A, mode: 'test', why: 'another small write', approved: DO }, o || {}));
+  const drl = () => call({ op: 'drl_add', agent: A, approved: DO, why: 'a drill row', ty: 'תרגיל פינוי כולל', d: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) });
+  fresh(); plantW('x1x1x1x1', 300000, 'wamid.SQ1');
+  owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.SQ1' });
+  const o1 = await sw(), o2 = await drl();
+  check('a tap on the standing question does not open another small write (the switch of the reminders, a drill row)', o1.s === 400 && /no unused/.test(o1.j.error) && o2.s === 400 && /no unused/.test(o2.j.error) && !store.ctr_remind_mode && !store[SMALL_OK_KEY], [o1, o2]);
+  const o3 = await add();
+  check('...and still opens the order it was asked about', o3.s === 200 && o3.j.ok === true && savedN() === 1, o3);
+  fresh(); plantW('x2x2x2x2', 300000, 'wamid.SQ2'); sent.push({ ts: ago(120000), wamid: 'wamid.PLAIN' });
+  owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.PLAIN' });
+  const o4 = await sw();
+  check('a tap on a plain question of the assistant (no kept ref) still opens the small write', o4.s === 200 && o4.j.ok === true && store.ctr_remind_mode.value === 'test', o4);
+  fresh(); sent.push({ ts: ago(120000), wamid: 'wamid.UNK' });
+  owner.push({ ts: ago(60000), text: DO, title: DO, ctx: 'wamid.GONE' });
+  const o5 = await sw();
+  check('a reply to a message the log does not know (not a kept question) still opens it', o5.s === 200 && o5.j.ok === true, o5);
+  fresh(); plantW('x3x3x3x3', 300000, 'wamid.SQ3');
+  owner.push({ ts: ago(60000), text: DO, title: DO });
+  const o6 = await sw();
+  check('a typed approval that is on no message is not tied to the order question', o6.s === 200 && o6.j.ok === true, o6);
+  // the read of the message he tapped on fails = refused (closed), for the plain tap too
+  fresh(); delete store.ctr_remind_mode; sent.push({ ts: ago(120000), wamid: 'wamid.PLAIN2' });
+  owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.PLAIN2' });
+  const realF = globalThis.fetch;
+  globalThis.fetch = async (u, i) => (/event_type=eq\.assistant/.test(String(u)) && /wamid=eq\./.test(String(u)) ? new Response('{}', { status: 500 }) : realF(u, i));
+  let o7; try { o7 = await sw(); } finally { globalThis.fetch = realF; }
+  check('the message he tapped on cannot be read = refused, nothing written, his approval not used', o7.s === 400 && !store.ctr_remind_mode && !store[SMALL_OK_KEY], o7);
+  delete store.ctr_remind_mode;
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -1912,7 +1912,7 @@ export function trAddRow(b, today, rand) {
 // the Claude Log (LOG_OPS in _claudelog.js: the agent, why, the new id and the table), written after every ok:true.
 // At most REG_ADD_MAX rows a day for the three together (stateCas, as task_add); a row is counted only after its "\u05d1\u05e6\u05e2" was used.
 export const REG_ADD_OPS = ['drl_add', 'wst_add', 'env_add'], REG_ADD_MAX = 30, REG_ADD_KEY = 'reg_add_day';
-const REG_ADD_FULL = 'max ' + REG_ADD_MAX + ' register rows a day (drills, waste, monitoring together)';
+const REG_ADD_FULL = 'max ' + REG_ADD_MAX + ' register rows a day (drills, waste, monitoring and compliance evaluations of a law together)';
 // one optional number written as text: digits (and up to `dec` decimals), lo..hi. Returns an error text or ''.
 function smallNum(b, row, k, lo, hi, dec) {
   if (b[k] === undefined || b[k] === null) return '';
@@ -2085,12 +2085,22 @@ async function pdfAgainCheck(url, h, names) {
   const own = await q('ts&event_type=eq.owner_in&order=ts.desc&limit=1');
   return pdfAgainGate(sent, own && own[0] ? own[0].ts : '', names);
 }
-async function smallOwnerOk(url, h, approved) {
-  const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,title:payload->>title,voice:payload->>voice,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+// Integration review 25/12/2026: a "do it" tapped ON a question whose answer belongs to one op (the standing order question,
+// ref "standing:<k>") opened any other small write, because only standing_add looked at the message the tap was on. The message
+// found is now checked: when it is on a message (owner_in ctx) that carries such a ref, only the op that owns the ref (`own`)
+// may use it. The read of that message failing = refused.
+export const SMALL_REF_OWNED = ['standing:'];
+async function smallOwnerOk(url, h, approved, own) {
+  const rows = await fetch(url + '/rest/v1/notifications_log?select=ts,ctx:payload->>ctx,text:payload->>text,title:payload->>title,voice:payload->>voice,forwarded:payload->>forwarded,media_id:payload->>media_id&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(Date.now() - SMALL_OK_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
   // a message the fast lane used is skipped, so an earlier unused one with the same words is still found; smallOwnerUse decides
   const st = await fetch(url + '/rest/v1/server_state?select=value&key=eq.' + SMALL_OK_KEY, { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
   let f = []; try { f = smallSpent(st && st[0] ? st[0].value : '').f.map((x) => Date.parse(x)); } catch (e) { f = []; }
-  return smallApproval((rows || []).filter((r) => !(r && f.indexOf(Date.parse(r.ts)) >= 0)), approved);
+  const ts = smallApproval((rows || []).filter((r) => !(r && f.indexOf(Date.parse(r.ts)) >= 0)), approved);
+  const on = ts ? String(((rows || []).find((r) => r && r.ts === ts) || {}).ctx || '') : '';
+  if (!on) return ts;
+  const tr = await fetch(url + '/rest/v1/notifications_log?select=ref:payload->>ref&event_type=eq.assistant&channel=eq.whatsapp&payload->>wamid=eq.' + encodeURIComponent(on) + '&limit=5', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  if (!Array.isArray(tr)) return '';
+  return tr.some((x) => x && SMALL_REF_OWNED.some((p) => p !== own && String(x.ref || '').indexOf(p) === 0)) ? '' : ts;
 }
 // One "\u05d1\u05e6\u05e2" = one write: the ts of the message used is saved with compare and set (two calls at once cannot both use it), and a ts not
 // newer than the saved one is refused. Called right before the single write, after every check.
@@ -5669,10 +5679,26 @@ async function routineDbHandle(context) {
       try { return jsonResp(await worksTryMail(env, new Date(), { accessToken, sendMailTo }), 200, {}); }
       catch (e) { return jsonResp({ ok: false, error: String((e && e.message) || e).substring(0, 160) }, 200, {}); }
     }
+    // 25/12/2026 (security review of the "what may you do" card; Michael in the questionnaire: "do it: add it to both"): this op
+    // sends real mail to the maintenance list, and ran on the assistant's instructions alone. Now the gate of the small writes:
+    // Michael's own "do it" of the last 2 hours quoted in `approved` (smallOwnerOk), used once. It is used inside worksMailNow
+    // (deps.gate), after its own checks and right before the Friday is taken, so a refusal of the works code (mail off, already
+    // sent) does not spend his tap. Every caller of the op, whatever `agent` says (the name is the caller's own word). The send
+    // page of works.js and the Wednesday clock call worksMailNow themselves, with no gate: they are not this op.
     if (body.op === 'works_mail_now') {
-      for (const k of Object.keys(body)) if (['op', 'agent'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
-      try { return jsonResp(await worksMailNow(env, new Date(), { accessToken, sendMailTo }), 200, {}); }
-      catch (e) { return jsonResp({ ok: false, error: String((e && e.message) || e).substring(0, 160) }, 200, {}); }
+      for (const k of Object.keys(body)) if (['op', 'agent', 'approved'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const apErr = smallApprovedErr(body);
+      if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      let used = false;
+      const gate = async () => { used = await smallOwnerUse(url, h, okTs); return used; };
+      try {
+        const out = await worksMailNow(env, new Date(), { accessToken, sendMailTo, gate });
+        if (out && out.gate === false) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+        return jsonResp(used && out && out.ok !== true ? Object.assign({}, out, { note: 'his "do it" was used and no mail went: ask him again before another try' }) : out, 200, {});
+      }
+      catch (e) { return jsonResp(Object.assign({ ok: false, error: String((e && e.message) || e).substring(0, 160) }, used ? { note: 'his "do it" was used: ask him again before another try' } : {}), 200, {}); }
     }
     if (body.op === 'works_approve_mail') {
       for (const k of Object.keys(body)) if (['op', 'agent'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
@@ -7237,11 +7263,20 @@ async function routineDbHandle(context) {
       return jsonResp(r, 200, {});
     }
     // 11/12/2026 (stage 3): the switch of the contractor reminders (off / test = only to Michael's own mailbox / on)
+    // 25/12/2026 (security review; Michael in the questionnaire: "do it: add it to both"): every change of the switch (on, test
+    // AND off) needs Michael's own "do it" of the last 2 hours quoted in `approved`, used once (the gate of the small writes).
+    // Every caller, whatever `agent` says. The mails themselves read the switch from server_state (ctr-req.js), not this op.
     if (body.op === 'ctr_remind') {
       const c = remindModeCheck(body);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
-      const w = await stateCas(url, h, REMIND_MODE, () => ({ value: c.mode }), () => tmo(SB_MS)).catch(() => null);
-      return jsonResp(w && w.written ? { ok: true, mode: c.mode } : { ok: false, error: 'write' }, 200, {});
+      const apErr = smallApprovedErr(body);
+      if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      let was = 'off';
+      const w = await stateCas(url, h, REMIND_MODE, (cur) => { was = ['test', 'on'].indexOf(String(cur)) >= 0 ? String(cur) : 'off'; return { value: c.mode }; }, () => tmo(SB_MS)).catch(() => null);
+      return jsonResp(w && w.written ? { ok: true, mode: c.mode, was } : { ok: false, error: 'write (his "do it" was used: ask him again before another try)' }, 200, {});
     }
     // 11/12/2026 (stage 3b): the two WhatsApp templates of the shutdown messages to Meta (create: true), or their status
     if (body.op === 'ctr_tpl') {
@@ -9067,7 +9102,7 @@ async function routineDbHandle(context) {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'approved'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k + ' (the order is the one the server asked Michael about with standing_ask; nothing is passed here)' }, 400, {});
       const apErr = smallApprovedErr(body);
       if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
-      const okTs = await smallOwnerOk(url, h, body.approved);
+      const okTs = await smallOwnerOk(url, h, body.approved, 'standing:');
       if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       const rows = await stateRead([STANDING_ASK_KEY, STANDING_KEY]).catch(() => null);
       if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read failed' }, 200, {});

@@ -2541,10 +2541,20 @@ const callIn = async (body) => {
       // sends nothing to a person and files nothing in OneDrive
       // 25/12/2026: standing_add (functions/_standing.js) writes one server_state key with compare and set (stateCas), so that write counts as the write too
       const gated = (op) => {
-        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), write = b.search(/method: '(POST|PATCH|PUT|DELETE)'|tourPatch\(|stateCas\(url, h, STANDING_KEY, /), firstCall = b.search(/\bfetch\(|accessToken\(/);
+        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved(, 'standing:')?\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), write = b.search(/method: '(POST|PATCH|PUT|DELETE)'|tourPatch\(|stateCas\(url, h, STANDING_KEY, /), firstCall = b.search(/\bfetch\(|accessToken\(/);
         return ok >= 0 && use > ok && write > use && ok <= firstCall && !/sendMail|sendToOwner|sendDocToOwner|metaPost|putFile|\/me\/events|\/messages\/|method: 'DELETE'/.test(b);
       };
-      check('every op whose allowed fields include "approved" is server-only (CAL_SERVER_ONLY), or a database-only write whose approval the server finds in owner_in and uses once; a new one needs an _ask op and wa-hook (lesson 169)', takes.length >= 2 && takes.every((op) => CAL_SERVER_ONLY.indexOf(op) >= 0 || gated(op)), { takes, CAL_SERVER_ONLY, ungated: takes.filter((op) => CAL_SERVER_ONLY.indexOf(op) < 0 && !gated(op)) });
+      // 25/12/2026 (owner gate; Michael: "בצע: להוסיף לשתיהן (מומלץ)"): works_mail_now is the one op here that sends to people. It may take
+      // `approved` because the caller gives nothing else: no text, no recipients (the mail and its list are built by works.js from the
+      // database, once per Friday, only while works_mail_on). The lookup is the first call, and the use is handed to worksMailNow.
+      const FIXED_MAIL = ['works_mail_now'];
+      const fixedMail = (op) => {
+        const b = blockOf(op), ok = b.search(/smallOwnerOk\(url, h, body\.approved\)/), use = b.search(/smallOwnerUse\(url, h, okTs\)/), send = b.search(/worksMailNow\(env, new Date\(\), \{ accessToken, sendMailTo, gate \}\)/), firstCall = b.search(/\bfetch\(|accessToken\b/);
+        return /^if \(body\.op === 'works_mail_now'\) \{\s*for \(const k of Object\.keys\(body\)\) if \(\['op', 'agent', 'approved'\]\.indexOf\(k\) < 0\)/.test(b) && ok >= 0 && use > ok && send > use && ok < firstCall
+          && b.split('sendMailTo').length === 2 && !/sendToOwner|sendDocToOwner|metaPost|putFile|\/me\/events|\/messages\/|method: '(POST|PATCH|PUT|DELETE)'|body\.(text|to|cc|subject|html)/.test(b);
+      };
+      check('every op whose allowed fields include "approved" is server-only (CAL_SERVER_ONLY), or a database-only write whose approval the server finds in owner_in and uses once, or the one fixed mail (works_mail_now: nothing of the mail comes from the caller); a new one needs an _ask op and wa-hook (lesson 169)', takes.length >= 2 && takes.every((op) => CAL_SERVER_ONLY.indexOf(op) >= 0 || gated(op) || (FIXED_MAIL.indexOf(op) >= 0 && fixedMail(op))), { takes, CAL_SERVER_ONLY, ungated: takes.filter((op) => CAL_SERVER_ONLY.indexOf(op) < 0 && !gated(op) && !(FIXED_MAIL.indexOf(op) >= 0 && fixedMail(op))) });
+      check('the fixed-mail exception is that one op, and it is really checked (a text field or a second send would fail it)', FIXED_MAIL.join() === 'works_mail_now' && takes.indexOf('works_mail_now') >= 0 && fixedMail('works_mail_now') && !gated('works_mail_now'));
       // docs_add keeps its field list in a constant, so the regex above does not see it: checked by name
       check('docs_add and equip_add: the owner lookup comes first, the use comes before the single write, and the block sends and files nothing', gated('docs_add') && gated('equip_add'), { docs: gated('docs_add'), equip: gated('equip_add') });
     }
@@ -2923,6 +2933,135 @@ const callIn = async (body) => {
       v1.mode === 'normal' && v1.was === 'save' && v1.reset === true && v1.util === 0.95 && v2.mode === 'save' && !v2.reset
       && quotaLive('x{', Date.now()) === 'x{' && quotaLive('{"mode":"normal","resets":"2020-01-01T00:00:00Z"}', Date.now()) === '{"mode":"normal","resets":"2020-01-01T00:00:00Z"}', { v1, v2 });
     delete state[QUOTA_KEY];
+  }
+
+  console.log('\nowner gate (25/12/2026, security review; Michael: "בצע: להוסיף לשתיהן (מומלץ)"): ctr_remind and works_mail_now need his own בצע, used once');
+  {
+    const { REMIND_MODE } = await import('./_build/ctr-req.mjs');
+    let sq = 0;
+    const OKG = (extra, text) => [{ ts: new Date(Date.now() - 60e3 + (++sq) * 10).toISOString(), text: text || 'בצע', title: null, voice: null, forwarded: null, media_id: null, ...(extra || {}) }];
+    const OLD = () => [{ ...OKG()[0], ts: new Date(Date.now() - 3 * 3600e3).toISOString() }];
+    const keepGraph = graph, keepOwner = ownerIn;
+    const sent = [];
+    const WKEYS = ['works_mail_on', 'works_mail_to', 'works_mail_last', 'works_ask_last'];
+    const LIST_TO = 'maint' + String.fromCharCode(64) + String(SITE.mailDomain).replace(/^@/, '');
+    const fresh = (mode) => { delete state.small_ok_used; if (mode === undefined) delete state[REMIND_MODE]; else state[REMIND_MODE] = mode; WKEYS.forEach((k) => { delete state[k]; }); sent.length = 0; calls = []; };
+    const mailOn = () => { state.works_mail_on = 'true'; state.works_mail_to = JSON.stringify({ to: [LIST_TO] }); };
+    const R = { op: 'ctr_remind', agent: 'routine-wa-assistant', mode: 'on', why: 'Michael: turn the reminders on', approved: 'בצע' };
+    const W = { op: 'works_mail_now', agent: 'routine-wa-assistant', approved: 'בצע' };
+    const callG = (b) => call(b, 'k-123', 'POST', { ...ENV, TRUSTEE_NOTIFY_SECRET: 'nsec' }); // the works mail builds a signed link: these calls carry the secret
+    const worksRead = () => calls.filter((c) => /server_state/.test(c.url) && /works_mail_on/.test(c.url)).length;
+    const modeW = () => calls.filter((c) => /server_state/.test(c.url) && c.method !== 'GET' && (c.url.indexOf(REMIND_MODE) >= 0 || String(c.body || '').indexOf(REMIND_MODE) >= 0)).length;
+    try {
+      graph = async (u, o) => { if (/\/me\/sendMail$/.test(String(u))) { sent.push(JSON.parse(o.body)); return new Response('', { status: 202 }); } return new Response('{}', { status: 500 }); };
+      // ---- ctr_remind ----
+      fresh('off'); ownerIn = OKG();
+      let x = await callG({ ...R, approved: undefined });
+      check('ctr_remind: no `approved` = 400, the switch is not written', x.status === 400 && !x.json.ok && state[REMIND_MODE] === 'off' && modeW() === 0, x.json);
+      for (const [name, own, ap] of [
+        ['no message of Michael at all', [], 'בצע'],
+        ['a voice message', OKG({ voice: 'true' }), 'בצע'],
+        ['a forwarded message', OKG({ forwarded: 'true' }), 'בצע'],
+        ['a file with a caption', OKG({ media_id: 'm1' }), 'בצע'],
+        ['a negated one ("לא, בצע")', OKG(null, 'לא, בצע'), 'לא, בצע'],
+        ['other words than he wrote', OKG(null, 'בצע את הראשון'), 'בצע'],
+        ['a request with no "בצע" quoted as the approval', OKG(null, 'תפעיל את התזכורות'), 'תפעיל את התזכורות'],
+        ['a "בצע" older than two hours', OLD(), 'בצע'],
+        ['a "בצע" of another channel (mail)', OKG({ channel: 'email' }), 'בצע'],
+      ]) {
+        fresh('off'); ownerIn = own;
+        x = await callG({ ...R, approved: ap });
+        check('ctr_remind: ' + name + ' = 400, the switch is not written', x.status === 400 && !x.json.ok && state[REMIND_MODE] === 'off' && modeW() === 0 && !state.small_ok_used, x.json);
+      }
+      for (const agent of ['dev-session', 'wa-hook', 'duet', 'routine-wa-core']) {
+        fresh('off'); ownerIn = [];
+        x = await callG({ ...R, agent });
+        const y = await callG({ ...R, agent, approved: undefined });
+        check('ctr_remind: another agent name (' + agent + ') does not pass the gate', x.status === 400 && y.status === 400 && state[REMIND_MODE] === 'off' && modeW() === 0, [x.json, y.json]);
+      }
+      fresh('off'); ownerIn = OKG();
+      x = await callG(R);
+      check('ctr_remind: with his "בצע" the switch moves, the answer says what it was, and the message is marked used', x.json.ok === true && x.json.mode === 'on' && x.json.was === 'off' && state[REMIND_MODE] === 'on' && !!state.small_ok_used, { x: x.json, used: state.small_ok_used });
+      x = await callG({ ...R, mode: 'off', why: 'the same message again' });
+      check('ctr_remind: the same "בצע" again = 400, one "בצע" = one change', x.status === 400 && !x.json.ok && state[REMIND_MODE] === 'on', x.json);
+      ownerIn = OKG();
+      x = await callG({ ...R, mode: 'off', why: 'Michael: stop them' });
+      check('ctr_remind: turning OFF is gated the same way, and passes with a new "בצע"', x.json.ok && x.json.mode === 'off' && x.json.was === 'on' && state[REMIND_MODE] === 'off', x.json);
+      ownerIn = OKG({ channel: 'chat' });
+      x = await callG({ ...R, mode: 'test', why: 'Michael in the chat page' });
+      check('ctr_remind: his "בצע" in the chat page counts too', x.json.ok && state[REMIND_MODE] === 'test', x.json);
+      fresh(); ownerIn = OKG();
+      x = await callG(R);
+      check('ctr_remind: no row yet (the default off) = written, was "off"', x.json.ok && state[REMIND_MODE] === 'on' && x.json.was === 'off', x.json);
+      fresh('off'); ownerIn = OKG();
+      const two = await Promise.all([callG(R), callG({ ...R, mode: 'test' })]);
+      check('ctr_remind: two calls at once with one "בצע" = one change', two.filter((y) => y.json.ok).length === 1 && two.filter((y) => y.status === 400).length === 1 && state[REMIND_MODE] === (two.find((y) => y.json.ok) || { json: {} }).json.mode, two.map((y) => y.json));
+      fresh('off'); ownerIn = OKG();
+      const bad = await Promise.all([{ ...R, mode: 'maybe' }, { ...R, why: '' }, { ...R, extra: 1 }, { ...R, approved: 'בצע' + String.fromCharCode(0x200f) }, { ...R, approved: ['בצע'] }].map((b) => callG(b)));
+      check('ctr_remind: a bad mode, no why, an extra field, a hidden mark or a list in `approved` = 400, nothing used', bad.every((y) => y.status === 400 && !y.json.ok) && state[REMIND_MODE] === 'off' && !state.small_ok_used, bad.map((y) => y.json));
+      // ---- works_mail_now ----
+      fresh(); ownerIn = OKG(); mailOn();
+      x = await callG({ op: 'works_mail_now', agent: 'routine-wa-assistant' });
+      check('works_mail_now: no `approved` = 400, the works switch is not even read, no mail', x.status === 400 && !x.json.ok && worksRead() === 0 && sent.length === 0 && !('works_mail_last' in state), x.json);
+      for (const [name, own] of [['no message of Michael', []], ['a voice message', OKG({ voice: 'true' })], ['a forwarded message', OKG({ forwarded: 'true' })], ['a "בצע" older than two hours', OLD()], ['a "בצע" of another channel', OKG({ channel: 'email' })]]) {
+        fresh(); ownerIn = own; mailOn();
+        x = await callG(W);
+        check('works_mail_now: ' + name + ' = 400, nothing read, no mail, the Friday is not taken', x.status === 400 && !x.json.ok && worksRead() === 0 && sent.length === 0 && !('works_mail_last' in state), x.json);
+      }
+      for (const agent of ['dev-session', 'wa-hook', 'duet']) {
+        fresh(); ownerIn = []; mailOn();
+        x = await callG({ ...W, agent });
+        const y = await callG({ op: 'works_mail_now', agent });
+        check('works_mail_now: another agent name (' + agent + ') does not pass the gate', x.status === 400 && y.status === 400 && sent.length === 0 && worksRead() === 0, [x.json, y.json]);
+      }
+      fresh(); ownerIn = OKG(); mailOn();
+      x = await callG({ ...W, text: 'my own words' });
+      const x2 = await callG({ ...W, to: ['someone'] });
+      check('works_mail_now: still no text and no recipients from the caller', x.status === 400 && x2.status === 400 && /field not allowed/.test(x.json.error) && sent.length === 0 && !state.small_ok_used, [x.json, x2.json]);
+      fresh(); ownerIn = OKG();
+      x = await callG(W);
+      check('works_mail_now: with his "בצע" the call reaches the works code (here: the weekly mail is off, so nothing goes and his "בצע" is kept)', x.status === 200 && /weekly mail is off/.test(x.json.error || '') && worksRead() >= 1 && sent.length === 0 && !state.small_ok_used, x.json);
+      mailOn();
+      x = await callG(W);
+      check('works_mail_now: the same "בצע" then sends the fixed mail once, to the list of the database only', x.status === 200 && x.json.ok === true && sent.length === 1 && sent[0].message.toRecipients.length === 1 && sent[0].message.toRecipients[0].emailAddress.address === LIST_TO && !!state.small_ok_used, { x: x.json, sent: sent.length });
+      {
+        const n1 = sent.length;
+        delete state.works_mail_last;
+        x = await callG(W);
+        check('works_mail_now: the same "בצע" again = 400, no second mail even when the Friday is free again', x.status === 400 && sent.length === n1 && !('works_mail_last' in state), x.json);
+        fresh(); ownerIn = OKG(); mailOn();
+        const twoW = await Promise.all([callG(W), callG(W)]);
+        check('works_mail_now: two calls at once with one "בצע" = one mail', sent.length === 1 && twoW.filter((y) => y.json.ok).length === 1, twoW.map((y) => y.json));
+        fresh(); ownerIn = OKG(); mailOn();
+        graph = async () => new Response('{}', { status: 500 });
+        x = await callG(W);
+        check('works_mail_now: a send that failed gives the Friday back, and says his "בצע" was used', x.status === 200 && !x.json.ok && !!state.small_ok_used && /used/.test(x.json.note || '') && !/^\d{4}-\d\d-\d\d$/.test(String(state.works_mail_last || '')), { x: x.json, last: state.works_mail_last });
+        graph = async (u, o) => { if (/\/me\/sendMail$/.test(String(u))) { sent.push(JSON.parse(o.body)); return new Response('', { status: 202 }); } return new Response('{}', { status: 500 }); };
+      }
+      // ---- a read or a write of the gate that fails: closed ----
+      const realF = globalThis.fetch; let failOn = null, thrown = false;
+      globalThis.fetch = async (u, o) => { if (failOn && failOn(String(u) + ' ' + String((o && o.body) || ''), (o && o.method) || 'GET')) { if (thrown) throw new Error('network'); return new Response('{}', { status: 500 }); } return realF(u, o); };
+      try {
+        const isOwner = (u) => /notifications_log/.test(u) && /owner_in/.test(u), isUsed = (u) => /server_state/.test(u) && /small_ok_used/.test(u);
+        for (const [name, f, th] of [['the owner_in read answers 500', isOwner, false], ['the owner_in read throws', isOwner, true], ['the used-key read and write answer 500', isUsed, false], ['the used-key read and write throw', isUsed, true],
+          ['the used-key write answers 500', (u, m) => isUsed(u) && m !== 'GET', false], ['the used-key write throws', (u, m) => isUsed(u) && m !== 'GET', true]]) {
+          fresh('off'); ownerIn = OKG(); failOn = f; thrown = th;
+          const a = await callG(R);
+          const modeAfter = state[REMIND_MODE];
+          fresh('off'); ownerIn = OKG(); mailOn();
+          const b = await callG(W);
+          failOn = null;
+          check('fails closed: ' + name + ' = both refused, the switch not written, no mail', !a.json.ok && modeAfter === 'off' && !b.json.ok && sent.length === 0 && !('works_mail_last' in state), { a: a.json, b: b.json });
+        }
+      } finally { globalThis.fetch = realF; }
+      // ---- the code itself: the order of the gate, and no agent name opens it ----
+      const src = fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8');
+      for (const op of ['ctr_remind', 'works_mail_now']) {
+        const a0 = src.indexOf("if (body.op === '" + op + "') {"), seg = src.slice(a0, src.indexOf('\n    }\n', a0));
+        const iOk = seg.indexOf('smallOwnerOk('), iUse = seg.indexOf('smallOwnerUse('), iW = seg.search(/stateCas\(url, h, REMIND_MODE|worksMailNow\(/);
+        check(op + ': in the code the lookup comes before the use, and the use before the one write; no agent name opens it', a0 > 0 && iOk > 0 && iUse > iOk && (op === 'works_mail_now' ? iW > iOk : iW > iUse) && !/body\.agent/.test(seg) && seg.split('smallOwnerUse(').length === 2, { iOk, iUse, iW });
+      }
+    } finally { graph = keepGraph; ownerIn = keepOwner; delete state.small_ok_used; delete state[REMIND_MODE]; WKEYS.forEach((k) => { delete state[k]; }); }
   }
 
   console.log('\nworks_permit (05/11/2026): the signed permit of one approved work again');

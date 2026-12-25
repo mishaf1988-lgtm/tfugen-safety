@@ -11,8 +11,8 @@
 // ask: writes that wait for Michael: some the server itself refuses without his words or his tap (the gates the test
 // names), the rest wait by the assistant's instructions (CLAUDE.md rule 9, routine-wa-core.md).
 // security review 25/12/2026: the card said "by the server's code" and "only after your do it", but part of the "ask" ops
-// run on the assistant's instructions alone (ctr_remind with mode "on" writes with no approval field, works_mail_now sends
-// the fixed works mail to its list, sign_now and talk_video_draft run on Michael's own request with no tap). So the title
+// ran on the assistant's instructions alone (sign_now and talk_video_draft run on Michael's own request with no tap; ctr_remind
+// and works_mail_now did too until the same day, when both got the gate of the small writes: his own "do it", used once). So the title
 // says "by my rules", the header says "only when you asked, or after your do it", the OneDrive line names its one
 // exception (the regular filing of induction forms, wa-topics/docs.md 0b8), and the works line says a mail goes out.
 export const CARD = {
