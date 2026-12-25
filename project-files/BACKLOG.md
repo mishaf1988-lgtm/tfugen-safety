@@ -1144,3 +1144,34 @@ One real defect the claim does NOT mention, and it is the one that bites on a ph
 **מיקום התיקון**: New `window.safetyTrendReport()` beside `window.isoAuditReport` (index.html:6289), reusing its print-window pattern verbatim (the `@page size:A4` stylesheet at 6311-6335, the `<button class="no-print" onclick="window.print()">` at 6336, the signature `.foot` at 6347 and the `window.open('','_blank')` at 6349); a `_trendSeries(tbl,fld,months)` helper next to `_isoRecent` (index.html:6190); an entry point in the reports sheet beside the ISO item at index.html:8766.
 
 **הערה**: Check DECISIONS.md before shaping this. The entry "2026-04-19 — Revert: הסרת Dashboard 2.0 Phase A" (DECISIONS.md:1274-1279) records that four Chart.js graphs were put on the dashboard in PR #16 and Michael asked for them removed — "הגרפים לא סיפקו ערך מספיק או לא התאימו לזרימת העבודה היומיומית" — and the Chart.js CDN went with them. So this must not return as charts on the home page or as a bundled library (CLAUDE.md rule 6 forbids the build step anyway). The shape the claim proposes is exactly the one that survived: a separate, printable, on-demand sheet built from hand-written SVG, which is also what backlog 6.6 assumes ("SVG ידני, בלי ספרייה") and what `_ncrTrendSvg` already proves works here. Sequencing matters more than the L: 6.6 (12-month opened/closed/backlog) and 6.7 (sparklines for near-miss, trustee reports, rounds, toolbox) are the components of this sheet — build those two first and 6.13 becomes assembly rather than L, which is why the backlog itself files 6.6/6.7 under "החודש" and 6.13 under "פרויקט". One trap for any YoY helper: the date column differs per table — `dt` on `inc`, `d` on `near_miss`/`rounds`/`toolbox`, `sd`/`cd` on `ncr` — so take the field name as an argument the way `_isoRecent(tbl,fld,months)` already does; a caller that guessed wrong is live right now at index.html:11888 (`r.lost_days` instead of `dy`), and it reports zero forever without ever erroring.
+
+## מה שנשאר מה-workflow של 24-25/12/2026 (כ-60 סוכנים, #3766 עד #3823)
+
+כל פריט: מאמץ (S/M/L), האם צריך את מיכאל, ומה לעשות.
+
+- `push-gate.py` בודק את ה-HEAD של העץ הראשי ולא את ה-worktree שממנו דוחפים; חסם 6 דחיפות תקינות ב-25/12/2026. S, בלי מיכאל, רק משיחה במחשב (hooks חסומים בענן).
+- מפתחות `sb_secret` של Supabase: עוזר `sbKeyH` ב-`_shared.js`, כ-110 שורות ב-47 קבצים, ו-`workers/backup-cron.js` שמודבק ביד; `chat.js:77` קישורים חתומים נשברים בהחלפה. M, צריך את מיכאל (יוצר מפתחות ב-Supabase וב-Cloudflare), לפני תחילת 2027.
+- להסיר את melotts (`TTS_MODELS` ב-`_ocr.js`, ענף ב-`tts_probe`). S, בלי מיכאל.
+- `pdf_read` על sonnet-4-6: לא לפני 17/02/2027; קודם ההחלטה על קרדיט API (DECISIONS 28/11/2026). S.
+- `hazard-file.js:681` קריאה לא קפדנית (חשד, לא הוכח). S. נבדק עכשיו בסוכן בדיקות העומק.
+- `hazard-report.js`: נשמר רק המפתח האחרון; שליחת בדיקה או מפתח אחר באמצע שליחה דורסת את הרישום. S.
+- `_cas.js`: קוראים ל-`stateCas` בלי signal; `asRead` משווה רק קצוות בטקסט מעל 500 אותיות. S. בסוכן בדיקות העומק.
+- `fastCalInvite`, `fastWorksCond`, `fastTourClose`, `ctr_cond`: מחיקה לפני הפעולה. M. בסוכן בדיקות העומק.
+- `maint-hook`: ליקוי שנדחה לצמיתות משאיר מונה כשלים; `_indarrive`: תור שעלול להיחסם; `vitre.js:841`: קישור פגום עוצר הודעה שלמה. S כל אחד. בסוכן בדיקות העומק.
+- `backups/owner-signature` ו-`DOCS_BUCKET` של `talk.js` לא בגיבוי OneDrive (לא נבדק אם מגובים אחרת). S, לבדוק.
+- צילומי תעודות הזהות בקליטה לא מגובים: הוחלט 15/10/2026 שנשארים רק במאגר הפרטי; #3814 נסגר בלי מיזוג.
+- `backup_od` אחרי #3784 (מעתיק מסמכי קבלנים ועובדים): לבדוק משך ריצה אחרי הלילה הראשון. S.
+- מספר ליקוי כפול אפשרי בלי אינדקס ייחודי. שינוי סכמה, צריך דיון עם מיכאל.
+- להיבטים סביבתיים אין סולם סיכון משלהם; במשימות מכמעט-ונפגע המדווח מוצג כאחראי. M, שאלון למיכאל.
+- שאלת זהב g17: השופט עדיין מקבל "לשאול קודם". S.
+- `_vitreOpenPhoto` (`index.html`): לנתק `opener` אחרי `window.open` (`if(w)w.opener=null`). S.
+- `_truRouteOpen` (`index.html`): קישור 30 יום נחתם על `photo_url` של הדיווח, אותו דפוס כמו #3821 (נראה בקוד, לא הורץ). S.
+- `source_read` ב-`routine-db`: בודק את הכתובת הסופית רק אחרי הפניה. S, שיפור.
+- `weather.js:127` בודק רק `requireUser` (חשבון כבוי עם session תקף רואה מזג אוויר). S.
+- `_securityselftest.js:92` (`?stranger=1`) בלי בדיקת הגורם השני; מחזיר ספירות בלבד. S.
+- `endpoint-inventory-test.mjs:34` בודק רק הרשאת POST; `wa-template-submit-test` בלי מקרה של משתמש מושבת. S.
+- `vitre-photo-test`: אין דוגמה שלילית עם `tru-` באמצע השם. S.
+- כניסה בלי חשבון (מסך העובד) יכולה להוסיף רשומות ל-`tr`, `equip_inspections`, `near_miss`, `rounds`, ולהעלות קובץ מכל סוג עד 50MB: מיכאל בחר 25/12/2026 להשאיר.
+- Leaked Password Protection כבוי ב-Supabase Auth (מתג בלוח הבקרה; זה לא "Password requirements" שאסור להפעיל). צריך את מיכאל.
+- קבצי Word, PDF ו-PowerPoint ב-`project-files/` וב-`tests/fixtures/` במאגר ציבורי: לשאול את מיכאל. הקבצים שנמחקו ב-#3816 נשארים בהיסטוריה.
+- תיקיית הסקראץ' משותפת לכל הסוכנים: לתת לכל סוכן תת-תיקייה בתדריך.
