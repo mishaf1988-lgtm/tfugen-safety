@@ -50,7 +50,13 @@ async function keyDone(env, kind, key) {
   const st = await stateGet(env, [SEND_KEY]).catch(() => ({}));
   try { const v = JSON.parse((st[SEND_KEY] && st[SEND_KEY].value) || 'null'); return v && v.kind === kind && v.key === key && Array.isArray(v.sent) ? v.sent : []; } catch (e) { return []; }
 }
-const keyMark = (env, kind, key, sent) => (key ? stateSet(env, { [SEND_KEY]: JSON.stringify({ kind, key, sent }) }).catch(() => {}) : null);
+// Merged by department into the row as it is now (25/12/2026): two requests with one key, each mailing another department,
+// overwrote each other's entry, and the department that dropped out was mailed again.
+const keyMark = (env, kind, key, sent) => (key ? casState(env, SEND_KEY, (raw) => {
+  let v = null; try { v = JSON.parse(raw || 'null'); } catch (e) { v = null; }
+  const was = v && v.kind === kind && v.key === key && Array.isArray(v.sent) ? v.sent : [];
+  return JSON.stringify({ kind, key, sent: was.filter((x) => !sent.some((y) => y.dept === x.dept)).concat(sent) });
+}).catch(() => {}) : null);
 // keyDone reads before the mail goes, so two requests with one key at the same moment both mailed (25/12/2026). Each
 // department is claimed atomically for the time of its send. A state that cannot be written leaves the send as before.
 const BUSY_KEY = 'hazard_send_busy', BUSY_MS = 120000;
