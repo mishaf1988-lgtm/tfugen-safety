@@ -15,8 +15,8 @@ const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', TRUSTEE_NOTIFY_SECRET: 'nsec', G
 const R = (r, ...v) => ({ r, v });
 const RCPT = [
   R(3, '1. מנהלי מחלקות (נמען ראשי - אל)'), R(4, 'מחלקת סיור', 'שם מנהל', 'כתובת מייל (אל)'),
-  R(5, 'מעצבים', 'רומן', 'Roman@tapugan.co.il'), R(6, 'ייצור טוגנים', 'נועם', 'prod@tapugan.co.il'),
-  R(9, 'מעבדות', 'מורן', 'Moran@tapugan.co.il'),
+  R(5, 'מעצבים', 'רומן', 'Worker8@tapugan.co.il'), R(6, 'ייצור טוגנים', 'נועם', 'prod@tapugan.co.il'),
+  R(9, 'מעבדות', 'מורן', 'Worker11@tapugan.co.il'),
   R(19, '3. נמענים קבועים (עותק - בכל מייל)'), R(21, 'ממונה בטיחות (אתה)', 'sviva@tapugan.co.il'),
 ];
 const xe = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -77,7 +77,7 @@ r = await post({ op: 'missMail', id: 'an1', preview: true }, 'good');
 const pl = (r.j && r.j.plan) || [];
 const byD = Object.fromEntries(pl.map((p) => [p.dept, p]));
 check('preview: one row per department with someone missing, nothing sent', r.st === 200 && r.j.preview && pl.map((p) => p.dept).join() === 'ייצור טוגנים,חומר גלם,מעבדות' && !w.mails.length, pl);
-check('...the department managers from the recipients sheet, the copy row too', byD['ייצור טוגנים'].to.join() === 'prod@tapugan.co.il' && byD['מעבדות'].to.join() === 'Moran@tapugan.co.il' && byD['מעבדות'].cc.join() === 'sviva@tapugan.co.il', byD);
+check('...the department managers from the recipients sheet, the copy row too', byD['ייצור טוגנים'].to.join() === 'prod@tapugan.co.il' && byD['מעבדות'].to.join() === 'Worker11@tapugan.co.il' && byD['מעבדות'].cc.join() === 'sviva@tapugan.co.il', byD);
 check('...a department with no manager in the sheet shows no recipient', byD['חומר גלם'] && byD['חומר גלם'].to.length === 0, byD['חומר גלם']);
 check('...the worker with no department listed', (r.j.noDept || []).join() === 'הדר (הנהלה)', r.j.noDept);
 check('...read from the hazard workbook', /13_סיורי מפגעים\/\d{4}\/ניהול סיורי מפגעים\.xlsm:\/content/.test(w.book || ''), w.book);
@@ -87,7 +87,7 @@ check('...the test mail says who would get it', w.mails[0].message.body.content.
 w.mails = [];
 r = await post({ op: 'missMail', id: 'an1' }, 'good');
 const to = w.mails.map((x) => x.message.toRecipients.map((y) => y.emailAddress.address).join());
-check('send: to each department\'s managers, with the copy row; a department with no manager is skipped', r.st === 200 && r.j.sent.map((x) => x.dept).join() === 'ייצור טוגנים,מעבדות' && r.j.skipped.map((x) => x.dept).join() === 'חומר גלם' && to.join('|') === 'prod@tapugan.co.il|Moran@tapugan.co.il' && w.mails.every((x) => x.message.ccRecipients.map((y) => y.emailAddress.address).join() === 'sviva@tapugan.co.il'), { j: r.j, to });
+check('send: to each department\'s managers, with the copy row; a department with no manager is skipped', r.st === 200 && r.j.sent.map((x) => x.dept).join() === 'ייצור טוגנים,מעבדות' && r.j.skipped.map((x) => x.dept).join() === 'חומר גלם' && to.join('|') === 'prod@tapugan.co.il|Worker11@tapugan.co.il' && w.mails.every((x) => x.message.ccRecipients.map((y) => y.emailAddress.address).join() === 'sviva@tapugan.co.il'), { j: r.j, to });
 check('...not kept in Sent Items, the names and a /go/talk link in the body (Microsoft drops /api?...)', w.mails.every((x) => x.saveToSentItems === false) && /אחמד[\s\S]*בוריס/.test(w.mails[0].message.body.content) && /\/go\/talk\/[^"?]+/.test(w.mails[0].message.body.content) && !/\/api\/talk\?k=/.test(w.mails[0].message.body.content));
 r = await post({ op: 'missMail', id: 'an1', depts: ['מעבדות'], preview: true }, 'good');
 check('depts: only the ones asked for', r.j.plan.map((p) => p.dept).join() === 'מעבדות', r.j.plan);

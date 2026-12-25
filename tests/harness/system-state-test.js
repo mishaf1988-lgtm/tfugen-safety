@@ -62,7 +62,7 @@ const ago = (d) => new Date(Date.now() - d * DAY).toISOString();
   }, w);
 
   const GOOD = {
-    prefs: { trustee_hazard: { whatsapp: true, whatsapp_to: '972547940073', email: true, email_to: 'a@b.c' } },
+    prefs: { trustee_hazard: { whatsapp: true, whatsapp_to: '972540000073', email: true, email_to: 'a@b.c' } },
     log: [{ channel: 'whatsapp', ts: ago(1) }],
     templates: [{ name: 'tfugen_safety_report', status: 'APPROVED' }],
     backups: [{ name: 'tapugan-backup-' + new Date().toISOString().substring(0, 10) + '_03-00-00.json' }],
@@ -72,7 +72,7 @@ const ago = (d) => new Date(Date.now() - d * DAY).toISOString();
   {
     const t = await run(GOOD);
     check('it says so, once, at the top', /הכל תקין/.test(t), t.slice(0, 120));
-    check('...the recipient is named', /972547940073/.test(t), t);
+    check('...the recipient is named', /972540000073/.test(t), t);
     check('...and nothing is presented as needing action', !/מה לעשות/.test(t), t);
   }
 

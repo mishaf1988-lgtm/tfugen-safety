@@ -12,13 +12,13 @@ const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', ONEDRIVE_CLIENT_ID: 'cid', ONEDR
 const R = (r, ...v) => ({ r, v });
 const RCPT_ROWS = [
   R(1, 'הגדרת נמענים למיילים'), R(3, '1. מנהלי מחלקות (נמען ראשי - אל)'), R(4, 'מחלקת סיור', 'שם מנהל', 'כתובת מייל (אל)'),
-  R(5, 'מעצבים', 'רומן', 'Roman@tapugan.co.il'), R(6, 'ייצור טוגנים', 'נועם', 'prod@tapugan.co.il'),
-  R(7, 'חומר גלם', 'שימי, יגאל', 'gelem@tapugan.co.il,Igal@tapugan.co.il'), R(8, 'תוצג', 'יגאל', 'Igal@tapugan.co.il'), R(9, 'מעבדות', 'מורן', 'Moran@tapugan.co.il'),
+  R(5, 'מעצבים', 'רומן', 'Worker8@tapugan.co.il'), R(6, 'ייצור טוגנים', 'נועם', 'prod@tapugan.co.il'),
+  R(7, 'חומר גלם', 'שימי, יגאל', 'worker9@tapugan.co.il,Worker10@tapugan.co.il'), R(8, 'תוצג', 'יגאל', 'Worker10@tapugan.co.il'), R(9, 'מעבדות', 'מורן', 'Worker11@tapugan.co.il'),
   R(14, '2. גורמי טיפול (אל - מתווסף רק אם יש משימה פתוחה שלהם)'), R(15, 'גורם אחראי', 'כתובת מייל (אל)'),
-  R(16, 'אחזקה', 'vitaly@tapugan.co.il'), R(17, 'חשמל', 'tech_manager@tapugan.co.il'),
-  R(18, 'הנדסה + מנהל אחזקה וחשמל (שלומי זבארי)', 'shlomi@tapugan.co.il', 'שלומי מקבל את המייל גם כשיש משימה פתוחה לאחזקה או לחשמל'),
+  R(16, 'אחזקה', 'worker12@tapugan.co.il'), R(17, 'חשמל', 'tech_manager@tapugan.co.il'),
+  R(18, 'הנדסה + מנהל אחזקה וחשמל (שלומי זבארי)', 'worker1@tapugan.co.il', 'שלומי מקבל את המייל גם כשיש משימה פתוחה לאחזקה או לחשמל'),
   R(19, '3. נמענים קבועים (עותק - בכל מייל)'), R(20, 'תפקיד', 'כתובת מייל (עותק)'),
-  R(21, 'ממונה בטיחות (אתה)', 'sviva@tapugan.co.il'), R(22, 'סמנכ"ל תפעול', 'tzachi@tapugan.co.il'), R(24, 'הצהוב = למילוי. אפשר כמה כתובות מופרדות בפסיק.'),
+  R(21, 'ממונה בטיחות (אתה)', 'sviva@tapugan.co.il'), R(22, 'סמנכ"ל תפעול', 'worker2@tapugan.co.il'), R(24, 'הצהוב = למילוי. אפשר כמה כתובות מופרדות בפסיק.'),
 ];
 const d = (x) => ({ date: x });
 const ROWS = [
@@ -32,8 +32,8 @@ const ROWS = [
 (async () => {
   console.log('\n1. who gets it');
   const rc = parseRecipients(RCPT_ROWS);
-  check('department managers, several addresses in one cell', rc.depts['חומר גלם'].join() === 'gelem@tapugan.co.il,Igal@tapugan.co.il' && Object.keys(rc.depts).length === 5, rc.depts);
-  check('responsible parties by the start of the label (הנדסה row = שלומי)', rc.resp['אחזקה'][0] === 'vitaly@tapugan.co.il' && rc.resp['חשמל'][0] === 'tech_manager@tapugan.co.il' && rc.resp['הנדסה'][0] === 'shlomi@tapugan.co.il', rc.resp);
+  check('department managers, several addresses in one cell', rc.depts['חומר גלם'].join() === 'worker9@tapugan.co.il,Worker10@tapugan.co.il' && Object.keys(rc.depts).length === 5, rc.depts);
+  check('responsible parties by the start of the label (הנדסה row = שלומי)', rc.resp['אחזקה'][0] === 'worker12@tapugan.co.il' && rc.resp['חשמל'][0] === 'tech_manager@tapugan.co.il' && rc.resp['הנדסה'][0] === 'worker1@tapugan.co.il', rc.resp);
   // 01/11/2026: an investigation's "מנהל אחזקה" counts as אחזקה (the production report missed the maintenance team).
   check('respKey: "מנהל אחזקה" = אחזקה, "חשמל" = חשמל, "מנהל הייצור" = none', respKey('מנהל אחזקה') === 'אחזקה' && respKey('חשמל') === 'חשמל' && respKey('מנהל הייצור') === null);
   // 01/11/2026 (lesson 189): the daily check (routine-db op:'resp_check') flags only a wording nothing recognises.
@@ -51,18 +51,18 @@ const ROWS = [
   check('sourceOf: tour number, trustee, investigation, committee', sourceOf([5, '', 3]) === 'סיור 3' && sourceOf(['נ-12', '', '']) === 'דיווח נאמן' && sourceOf([61, '', ''], 'investigation') === 'תחקיר תאונה' && sourceOf([7, '', ''], 'committee') === 'ועדת בטיחות' && sourceOf([8, '', '']) === '');
   const gs = buildReport('חומר גלם', ROWS, parseRecipients(RCPT_ROWS), {});
   check('the report has a מקור column after מס"ד', /<th[^>]*>מס&quot;ד<\/th><th[^>]*>מקור<\/th>/.test(gs.html), gs.html.slice(0, 600));
-  const X = { 'אחזקה': ['maint2@example.com', 'bad address', 'VITALY@tapugan.co.il'], 'לא קיים': ['x@example.com'], 'חשמל': 'not-a-list' };
+  const X = { 'אחזקה': ['maint2@example.com', 'bad address', 'Worker12@tapugan.co.il'], 'לא קיים': ['x@example.com'], 'חשמל': 'not-a-list' };
   const rx = parseRecipients(RCPT_ROWS, X);
-  check('rcpt_extra (server_state, 01/11/2026): added after the sheet\'s אחזקה address; a bad address, a sheet duplicate, an unknown key and a non-list are ignored', rx.resp['אחזקה'].join() === 'vitaly@tapugan.co.il,maint2@example.com' && rx.resp['חשמל'].join() === 'tech_manager@tapugan.co.il' && !('לא קיים' in rx.resp), rx.resp);
+  check('rcpt_extra (server_state, 01/11/2026): added after the sheet\'s אחזקה address; a bad address, a sheet duplicate, an unknown key and a non-list are ignored', rx.resp['אחזקה'].join() === 'worker12@tapugan.co.il,maint2@example.com' && rx.resp['חשמל'].join() === 'tech_manager@tapugan.co.il' && !('לא קיים' in rx.resp), rx.resp);
   check('...and it reaches the department mail: חומר גלם with a maintenance hazard', buildReport('חומר גלם', ROWS, rx, {}).to.includes('maint2@example.com'));
-  check('...no rcpt_extra = the sheet alone, as before', parseRecipients(RCPT_ROWS, null).resp['אחזקה'].join() === 'vitaly@tapugan.co.il');
-  check('copies: part 3; header and note rows ignored', rc.cc.join() === 'sviva@tapugan.co.il,tzachi@tapugan.co.il', rc.cc);
+  check('...no rcpt_extra = the sheet alone, as before', parseRecipients(RCPT_ROWS, null).resp['אחזקה'].join() === 'worker12@tapugan.co.il');
+  check('copies: part 3; header and note rows ignored', rc.cc.join() === 'sviva@tapugan.co.il,worker2@tapugan.co.il', rc.cc);
   const texts = { open: 'שלום, להלן המפגעים.', sign: 'בברכה, ממונה בטיחות' };
   const g = buildReport('חומר גלם', ROWS, rc, texts);
   // 30/09/2026 (Michael): a maintenance hazard goes to Vitaly, Slava and Shlomi, the
   // three maintenance rows of the sheet; the macro sent it to Vitaly and Shlomi only.
-  check('חומר גלם: אל = the managers, then the maintenance team (vitaly, shlomi, tech_manager = Slava)', g.to.join() === 'gelem@tapugan.co.il,Igal@tapugan.co.il,vitaly@tapugan.co.il,shlomi@tapugan.co.il,tech_manager@tapugan.co.il', g.to);
-  check('עותק sviva + tzachi', g.cc.join() === 'sviva@tapugan.co.il,tzachi@tapugan.co.il', g.cc);
+  check('חומר גלם: אל = the managers, then the maintenance team (vitaly, shlomi, tech_manager = Slava)', g.to.join() === 'worker9@tapugan.co.il,Worker10@tapugan.co.il,worker12@tapugan.co.il,worker1@tapugan.co.il,tech_manager@tapugan.co.il', g.to);
+  check('עותק sviva + tzachi', g.cc.join() === 'sviva@tapugan.co.il,worker2@tapugan.co.il', g.cc);
   check('a closed hazard is not in the report', g.count === 3 && !g.rows.some((r) => r.n === 34), g.rows.map((r) => r.n));
   const onlyClosedElec = buildReport('חומר גלם', ROWS.filter((r) => r[7] !== 'אחזקה'), rc, texts);
   check('...and its חשמל does not add a recipient (no open maintenance hazard there)', !onlyClosedElec.to.includes('tech_manager@tapugan.co.il'), onlyClosedElec.to);
@@ -73,9 +73,9 @@ const ROWS = [
   const go = buildReport('חומר גלם', ROWS, rc, texts, '2026-09-28');
   check('past its target: "עבר היעד" in red under the date, counted', go.overdue === 2 && go.rows[0].overdue && !go.rows[1].overdue && (go.html.match(/עבר היעד/g) || []).length === 2, go.rows.map((r) => [r.n, r.due, r.overdue]));
   const m = buildReport('מעצבים', ROWS, rc, texts);
-  check('shared "מנהל המחלקה + חשמל": חשמל and שלומי added once', m.to.join() === 'Roman@tapugan.co.il,tech_manager@tapugan.co.il,shlomi@tapugan.co.il', m.to);
+  check('shared "מנהל המחלקה + חשמל": חשמל and שלומי added once', m.to.join() === 'Worker8@tapugan.co.il,tech_manager@tapugan.co.il,worker1@tapugan.co.il', m.to);
   const t = buildReport('תוצג', ROWS, rc, texts);
-  check('nothing open: count 0', t.count === 0 && t.to.join() === 'Igal@tapugan.co.il', t);
+  check('nothing open: count 0', t.count === 0 && t.to.join() === 'Worker10@tapugan.co.il', t);
   check('the same address in אל is not repeated in עותק', buildReport('חומר גלם', ROWS, { depts: { 'חומר גלם': ['sviva@tapugan.co.il'] }, resp: {}, cc: ['SVIVA@tapugan.co.il', 'x@y.co'] }, texts).cc.join() === 'x@y.co');
 
   // 06/10/2026 (Michael): the open date, and the severity as a traffic light.
@@ -140,13 +140,13 @@ const ROWS = [
   check('viewer: refused, nothing sent', c.status === 403 && !c.w.mails.length, c);
   c = await call({ email: 'admin@tfugen.local' }, { op: 'preview' });
   const pg = c.j && c.j.reports && c.j.reports.find((x) => x.dept === 'חומר גלם');
-  check('preview: 6 departments (5 + אחזקה), recipients from the workbook, nothing sent', c.j.ok && c.j.reports.length === 6 && c.j.reports[5].dept === 'אחזקה' && pg.count === 2 && pg.to.join() === 'gelem@tapugan.co.il,Igal@tapugan.co.il,vitaly@tapugan.co.il,shlomi@tapugan.co.il,tech_manager@tapugan.co.il' && !c.w.mails.length && c.j.canSend, c.j);
-  check('the maintenance department with no row of its own in part 1: the maintenance team of part 2 (Vitaly, Slava, Shlomi)', c.j.reports[5].to.join() === 'vitaly@tapugan.co.il,tech_manager@tapugan.co.il,shlomi@tapugan.co.il', c.j.reports[5].to);
+  check('preview: 6 departments (5 + אחזקה), recipients from the workbook, nothing sent', c.j.ok && c.j.reports.length === 6 && c.j.reports[5].dept === 'אחזקה' && pg.count === 2 && pg.to.join() === 'worker9@tapugan.co.il,Worker10@tapugan.co.il,worker12@tapugan.co.il,worker1@tapugan.co.il,tech_manager@tapugan.co.il' && !c.w.mails.length && c.j.canSend, c.j);
+  check('the maintenance department with no row of its own in part 1: the maintenance team of part 2 (Vitaly, Slava, Shlomi)', c.j.reports[5].to.join() === 'worker12@tapugan.co.il,tech_manager@tapugan.co.il,worker1@tapugan.co.il', c.j.reports[5].to);
   check('reads the folder-13 xlsm', /13_סיורי מפגעים\/2026\/ניהול סיורי מפגעים\.xlsm:\/content/.test(c.w.read || ''), c.w.read);
   c = await call({ email: 'admin@tfugen.local' }, { op: 'send', depts: ['חומר גלם', 'תוצג'] });
   const mail = c.w.mails[0] && c.w.mails[0].message;
   check('send: one mail per department asked, empty department skipped', c.j.ok && c.w.mails.length === 1 && c.j.sent[0].dept === 'חומר גלם' && c.j.skipped[0].dept === 'תוצג', c.j);
-  check('the mail: אל + עותק, subject, the sheet\'s own opening and closing', mail && mail.toRecipients.length === 5 && mail.ccRecipients.map((x) => x.emailAddress.address).join() === 'sviva@tapugan.co.il,tzachi@tapugan.co.il' && mail.subject === 'דוח מפגעים פתוחים לטיפול - מחלקת חומר גלם' && mail.body.content.includes('פתיחה מהקובץ') && mail.body.content.includes('חתימה מהקובץ'), mail && mail.subject);
+  check('the mail: אל + עותק, subject, the sheet\'s own opening and closing', mail && mail.toRecipients.length === 5 && mail.ccRecipients.map((x) => x.emailAddress.address).join() === 'sviva@tapugan.co.il,worker2@tapugan.co.il' && mail.subject === 'דוח מפגעים פתוחים לטיפול - מחלקת חומר גלם' && mail.body.content.includes('פתיחה מהקובץ') && mail.body.content.includes('חתימה מהקובץ'), mail && mail.subject);
   check('not kept in Sent Items (Michael, 14/10/2026: no outgoing copy)', c.w.mails[0] && c.w.mails[0].saveToSentItems === false, c.w.mails[0] && c.w.mails[0].saveToSentItems);
   check('the send is logged', /חומר גלם/.test(c.w.state.hazard_report_last || ''), c.w.state);
   // Upgrade review 13 (30/09/2026): a "mark as handled" link on every row of a
@@ -164,7 +164,7 @@ const ROWS = [
   }
   c = await call({ email: 'admin@tfugen.local' }, { op: 'send', depts: ['חומר גלם'], test: true });
   const tm = c.w.mails[0] && c.w.mails[0].message;
-  check('test send: only to the connected account, no copies, subject "בדיקה - ", real recipients listed on top, not logged', c.j.ok && tm && tm.toRecipients.map((x) => x.emailAddress.address).join() === 'sviva@tapugan.co.il' && !tm.ccRecipients.length && tm.subject === 'בדיקה - דוח מפגעים פתוחים לטיפול - מחלקת חומר גלם' && tm.body.content.includes('gelem@tapugan.co.il, Igal@tapugan.co.il') && !c.w.state.hazard_report_last && c.j.sent[0].test === true, tm && tm.subject);
+  check('test send: only to the connected account, no copies, subject "בדיקה - ", real recipients listed on top, not logged', c.j.ok && tm && tm.toRecipients.map((x) => x.emailAddress.address).join() === 'sviva@tapugan.co.il' && !tm.ccRecipients.length && tm.subject === 'בדיקה - דוח מפגעים פתוחים לטיפול - מחלקת חומר גלם' && tm.body.content.includes('worker9@tapugan.co.il, Worker10@tapugan.co.il') && !c.w.state.hazard_report_last && c.j.sent[0].test === true, tm && tm.subject);
   check('no photos: no photo column, no attachments', !/<th[^>]*>תמונה<\/th>/.test(mail.body.content) && !mail.attachments, Object.keys(mail));
   // 29/09/2026: the hazards' photos go with the report, inline.
   const PHU = SB + '/storage/v1/object/public/incidents-photos/mf-attach-area-1.jpg';
@@ -260,7 +260,7 @@ const ROWS = [
   c = await call({ email: 'admin@tfugen.local', hz: HZS }, { op: 'statusSend', depts: ['חומר גלם', 'תוצג'], note: 'היום <b>נבדק</b>\nשורה שנייה' });
   const sm = c.w.mails[0], smm = sm && sm.message;
   check('status: one mail per department ticked, empty department skipped', c.j.ok && c.w.mails.length === 1 && c.j.sent[0].dept === 'חומר גלם' && c.j.skipped[0].dept === 'תוצג', c.j);
-  check('status: the same recipients as the department report', smm && smm.toRecipients.map((x) => x.emailAddress.address).join() === 'gelem@tapugan.co.il,Igal@tapugan.co.il,vitaly@tapugan.co.il,shlomi@tapugan.co.il,tech_manager@tapugan.co.il' && smm.ccRecipients.map((x) => x.emailAddress.address).join() === 'sviva@tapugan.co.il,tzachi@tapugan.co.il', smm && [smm.toRecipients, smm.ccRecipients]);
+  check('status: the same recipients as the department report', smm && smm.toRecipients.map((x) => x.emailAddress.address).join() === 'worker9@tapugan.co.il,Worker10@tapugan.co.il,worker12@tapugan.co.il,worker1@tapugan.co.il,tech_manager@tapugan.co.il' && smm.ccRecipients.map((x) => x.emailAddress.address).join() === 'sviva@tapugan.co.il,worker2@tapugan.co.il', smm && [smm.toRecipients, smm.ccRecipients]);
   check('status: subject, his text escaped with its line break', smm && /^סטטוס מפגעים - מחלקת חומר גלם - \d\d\/\d\d\/\d{4}$/.test(smm.subject) && smm.body.content.includes('היום &lt;b&gt;נבדק&lt;/b&gt;<br>שורה שנייה'), smm && smm.subject);
   check('status: closed since a week back listed, one closed long ago not', smm && smm.body.content.includes('מעקה רופף') && !smm.body.content.includes('מדף ישן'), c.j);
   check('status: still open listed, past target marked', smm && smm.body.content.includes('רצפות') && smm.body.content.includes('עבר היעד') && c.j.sent[0].count === 2 && c.j.sent[0].closed === 1, c.j.sent);
@@ -271,7 +271,7 @@ const ROWS = [
   }
   check('status: not kept in Sent Items, logged for the next "since"', sm && sm.saveToSentItems === false && /חומר גלם/.test(c.w.state.hazard_status_last || ''), c.w.state);
   c = await call({ email: 'admin@tfugen.local', hz: HZS }, { op: 'statusSend', depts: ['חומר גלם'], test: true, note: 'x' });
-  check('status test: only to the connected account, real recipients on top, not logged', c.j.ok && c.w.mails.length === 1 && c.w.mails[0].message.toRecipients.map((x) => x.emailAddress.address).join() === 'sviva@tapugan.co.il' && !c.w.mails[0].message.ccRecipients.length && /^בדיקה - /.test(c.w.mails[0].message.subject) && c.w.mails[0].message.body.content.includes('gelem@tapugan.co.il') && !c.w.state.hazard_status_last, c.j);
+  check('status test: only to the connected account, real recipients on top, not logged', c.j.ok && c.w.mails.length === 1 && c.w.mails[0].message.toRecipients.map((x) => x.emailAddress.address).join() === 'sviva@tapugan.co.il' && !c.w.mails[0].message.ccRecipients.length && /^בדיקה - /.test(c.w.mails[0].message.subject) && c.w.mails[0].message.body.content.includes('worker9@tapugan.co.il') && !c.w.state.hazard_status_last, c.j);
   // 14/10/2026 (Michael: "when I last sent them the status", before sending): per department.
   {
     const old = { key: 'hazard_status_last', value: JSON.stringify({ at: '2026-10-01T08:00:00Z', sent: ['מעבדות'] }), updated_at: 'x' };

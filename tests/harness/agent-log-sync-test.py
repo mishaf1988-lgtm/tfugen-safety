@@ -33,7 +33,7 @@ _S = _json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "p
 check("pii-samples.json: scrub gives the same result as the server's scrubPii (routine-db-test runs the same file)", all(als.scrub(x["in"]) == x["out"] for x in _S), [als.scrub(x["in"]) for x in _S if als.scrub(x["in"]) != x["out"]])
 check("a personal address and two mobile numbers are replaced in the line", "@" not in out.split("|")[2] and "052-1234567" not in out and "765 4321" not in out, out)
 check("an address in the learned part is replaced too", "@" not in out.split("|")[3], out)
-for label, raw in [("a dotted mobile 054.794.0073", "054.794.0073"), ("a mobile with brackets (054)7940073", "(054)7940073"), ("972(0)547940073", "972(0)547940073"),
+for label, raw in [("a dotted mobile 054.000.0073", "054.000.0073"), ("a mobile with brackets (054)0000073", "(054)0000073"), ("972(0)540000073", "972(0)540000073"),
                    ("a landline 03-1234567", "03-1234567"), ("a landline 09 7654321", "09 7654321"), ("a nine digit ID 032145678", "032145678"),
                    ("an address with a Hebrew local part", "\u05d3\u05df@acme.co.il")]:
     o = als.fmt({"at": "2026-11-11T10:00:00Z", "agent": "x", "ok": True, "line": "call " + raw + " now", "learned": "none"}).split("|")[2]

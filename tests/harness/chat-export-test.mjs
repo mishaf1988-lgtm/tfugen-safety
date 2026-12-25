@@ -20,13 +20,13 @@ console.log('\n1. the window');
 
 console.log('\n2. what is removed');
 {
-  const raw = '26/11/2026, 14:03 - ' + H + ': call +972 54-794-0073 or 054-794-0073 or 0547940073 or 08-6808331\n'
+  const raw = '26/11/2026, 14:03 - ' + H + ': call +972 54-000-0073 or 054-000-0073 or 0540000073 or 08-6808331\n'
     + '26/11/2026, 14:04 - ' + R + ': id 334455667 and mail a.b@c.co.il\n'
     + '26/11/2026, 14:05 - ' + H + ': יוסי בניתוח השבוע\nוגם בשורה נוספת\n'
     + '26/11/2026, 14:06 - ' + R + ': בדיקת שמיעה של עובד\n'
     + '26/11/2026, 14:07 - ' + H + ': order 106520 on 26/11/2026 is due and 1234567890123 stays';
   const r = chatExport(raw, 14, NOW);
-  check('phones (international, mobile, landline) are gone', r.stats.phones === 4 && !/0547940073|054-794-0073|972 54|08-6808331/.test(r.text), r.stats);
+  check('phones (international, mobile, landline) are gone', r.stats.phones === 4 && !/0540000073|054-000-0073|972 54|08-6808331/.test(r.text), r.stats);
   check('a 9 digit ID and an e-mail are gone', r.stats.ids === 1 && r.stats.emails === 1 && !/334455667|c\.co\.il/.test(r.text), r.stats);
   check('a health message (surgery, hearing) is replaced whole, with its continuation line, and the sender stays', r.stats.medical === 2 && !/בניתוח|שמיעה|נוספת/.test(r.text) && r.text.includes(H + ': ' + MEDICAL_MARK) && r.text.includes(R + ': ' + MEDICAL_MARK), r.text);
   check('a short number (an order) and a date stay; a 13 digit number is not an ID', /106520/.test(r.text) && /on 26\/11\/2026 is due/.test(r.text) && /1234567890123/.test(r.text), r.text);
@@ -46,7 +46,7 @@ console.log('\n4. the security review of 26/11/2026');
   const red = (x) => chatExport(L(x), 14, NOW).text;
   check('an ID with a dash or spaces, or in Arabic-Indic digits, is gone', !/334|445|667/.test(red('334-455-667 or 33445 5667 or \u0663\u0663\u0664\u0664\u0665\u0665\u0666\u0666\u0667')), red('334-455-667'));
   check('an 8 digit ID written after the ID word is gone, an 8 digit order number alone stays', !/33445566/.test(red('\u05ea.\u05d6. 33445566')) && /26001584/.test(red('order 26001584 approved')));
-  check('phones with odd spacing, or 972 without a plus, are gone', !/794|7940073|547940073/.test(red('054 794 00 73 and 972547940073 and 08 680 83 31')), red('054 794 00 73'));
+  check('phones with odd spacing, or 972 without a plus, are gone', !/000 00|0000073|540000073/.test(red('054 000 00 73 and 972540000073 and 08 680 83 31')), red('054 000 00 73'));
   check('health words from the review (illness of, hospitalized, spelling variants, cancer) are replaced; an injury at work stays', ['\u05de\u05d7\u05dc\u05ea \u05dc\u05d1', '\u05de\u05d0\u05d5\u05e9\u05e4\u05d6', '\u05d0\u05d9\u05e9\u05e4\u05d5\u05d6', '\u05d4\u05d9\u05e8\u05d9\u05d5\u05df', '\u05e1\u05e8\u05d8\u05df'].every((w) => red(w).includes(MEDICAL_MARK)) && /\u05e0\u05e4\u05e6\u05e2/.test(red('\u05e0\u05e4\u05e6\u05e2 \u05d1\u05e8\u05d2\u05dc')));
   check('US order date (month first) is read right; a month of 13 is not a date and the message is out', chatExport('11/26/26, 2:03 PM - ' + H + ': a\n13/13/2026, 1:00 - ' + R + ': b', 14, NOW).stats.kept === 1);
   let t = Date.now();
