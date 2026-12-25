@@ -39,3 +39,10 @@ tests/harness/.run.lock/
 /*.[xX][lL][sS][xX]
 /*.[pP][dD][fF]
 /*.[zZ][iI][pP]
+
+# Internal documents and media are not kept in the public repository (25/12/2026): built or placed locally only
+project-files/nh3-procedures/*.docx
+project-files/training-deck/clip-plant.mp4
+project-files/training-deck/clip-plant-poster.png
+project-files/training-deck/*.pptx
+project-files/training-deck/motion.json
