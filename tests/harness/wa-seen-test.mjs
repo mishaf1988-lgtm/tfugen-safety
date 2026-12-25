@@ -2,7 +2,7 @@
 // back whole. Two webhooks at once dropped each other's id, and Meta's retry of the dropped one ran the assistant twice.
 // firstTime and forget now write through stateCas; here the pure parts and two writers on one row at the same moment.
 import { seenAdd, seenDrop, badSigNoteDue, BAD_SIG_NOTE_MS, aboutLine, hazardRef, aboutPick } from './_build/wa-hook.mjs';
-import { typingPayload, waTyping } from './_build/_wa.mjs';
+import { typingDue, typingKeep, typingStart, typingPayload, waTyping } from './_build/_wa.mjs';
 import { stateCas } from './_build/_cas.mjs';
 import fs from 'fs';
 
@@ -83,7 +83,34 @@ check('firstTime and forget write through stateCas, never a whole-list POST', (f
   check('typing: a failure is false and never throws', await waTyping(env, ok) === false);
   globalThis.fetch = async () => new Response('{"error":{"code":131047}}', { status: 400 });
   check('typing: an error from Meta is false, and the message goes on as before', await waTyping(env, ok) === false);
+  {
+    const now = Date.parse('2026-12-25T10:00:00Z'), iso = (ms) => new Date(now + ms).toISOString();
+    const rows = (since, ping, out) => [{ key: 'wa_typing', value: { wamid: ok, since: iso(since), ping: iso(ping) } }].concat(out === undefined ? [] : [{ key: 'wa_meta_out', value: { at: iso(out) } }]);
+    check('keep: due 21s after the last renewal', !!typingDue(rows(-60000, -21000, -61000), now));
+    check('keep: not twice within 20s', typingDue(rows(-60000, -5000), now) === null);
+    check('keep: stops once something was sent to him', typingDue(rows(-60000, -21000, -1000), now) === null);
+    check('keep: stops after 5 minutes', typingDue(rows(-300001, -21000), now) === null);
+    check('keep: nothing stored or a bad id = nothing', typingDue([], now) === null && typingDue([{ key: 'wa_typing', value: { wamid: 'x', since: iso(-60000), ping: iso(-60000) } }], now) === null);
+    const env2 = { ...env, SUPABASE_SERVICE_ROLE_KEY: 'k', SUPABASE_URL: 'https://sb' };
+    let store = null; const meta = [];
+    globalThis.fetch = async (u, i) => {
+      u = String(u);
+      if (u.includes('graph.facebook')) { meta.push(JSON.parse(i.body)); return new Response('{}', { status: 200 }); }
+      if (i && i.method === 'POST') { store = JSON.parse(i.body)[0]; return new Response('', { status: 201 }); }
+      return new Response(JSON.stringify(store ? [{ key: store.key, value: store.value }] : []), { status: 200 });
+    };
+    await typingStart(env2, ok);
+    check('keep: right after the start nothing is sent', await typingKeep(env2) === false && meta.length === 0);
+    store.value.ping = new Date(Date.now() - 30000).toISOString();
+    const since = store.value.since;
+    check('keep: later it renews once, and keeps the start time', await typingKeep(env2) === true && await typingKeep(env2) === false && meta.length === 1 && meta[0].message_id === ok && store.value.since === since);
+    globalThis.fetch = async () => { throw new Error('network'); };
+    check('keep: a failure never throws', await typingKeep(env2) === false && await typingStart(env2, ok) === undefined);
+  }
   globalThis.fetch = f0;
+  const skip = new RegExp(fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8').match(/context\.waitUntil && !\/(.*?)\/\.test\(String\(body\.op\)\)/)[1]);
+  check('keep: no renewal beside an op that may send to him', ['wa_me', 'worker_done', 'open_suggest_ask'].every((o) => skip.test(o)));
+  check('keep: renewal beside an op that only reads or writes rows', ['select', 'state_get', 'ask_log'].every((o) => !skip.test(o)));
   const src = fs.readFileSync(new URL('../../functions/api/wa-hook.js', import.meta.url), 'utf8');
   check('typing: sent after the "got it", because a message to him removes the indicator', /seen\.ack_ms = Date\.now\(\) - t0; \}\s*\n[^\n]*\n\s*if \(wa && m\.id\) seen\.typing = await waTyping\(env, m\.id\);/.test(src));
   check('typing: does not go through metaPost, so it cannot move the delivery check or the last question', !/waTyping[\s\S]{0,400}metaPost/.test(fs.readFileSync(new URL('../../functions/_wa.js', import.meta.url), 'utf8').split('export async function waTyping')[1].slice(0, 500)));

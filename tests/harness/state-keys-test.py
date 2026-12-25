@@ -18,6 +18,7 @@ def check(label, cond, detail=None):
 # Keys the server writes for itself: agents get none of them through state_get. A pattern (*) only where the key is
 # built at run time. To let agents read one: move it to STATE_READ in routine-db.js (a security-review change).
 STATE_PRIVATE = [
+    'wa_typing',  # the typing indicator of the message being worked on (25/12/2026): an id and two times, nothing to read
     'ctr_wa_msgs',   # 24/12/2026: a contractor's mobile and a message with his fix link (a capability); only ctr-req reads it
     # secrets and identity: never to an agent
     'induction_code', 'trustee_code', 'vapid_keys', 'chat_push_subs', 'od_raw_token', 'od_raw_exp',
