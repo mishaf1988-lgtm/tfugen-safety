@@ -12,6 +12,7 @@ import { stateCas } from './_cas.js';
 import { sbFrom, tmo, sbKey, sbKeyH } from './_shared.js';
 import { metaPost, waOneLine, ownerWa, sendToOwner, ownerWindowOpen, ilTimes } from './_wa.js';
 import { SITE } from './_site.js';
+import { SG_KEY, sgLoad, sgList, sgText } from './_signers.js';
 
 export const PM_KEY = 'people_msg', PM_ASK_KEY = 'people_msg_ask';
 export const PM_ASK_MS = 2 * 3600e3, PM_CONTACT_MAX = 20, PM_ORDER_MAX = 10, PM_DATES_MAX = 12, PM_TO_MAX = 5, PM_DAY_MAX = 20;
@@ -70,6 +71,16 @@ export function pmLink(v) {
   return { link: u.href };
 }
 
+// What may stand inside a message: the same gate when it is asked and on the day a list of names is written again.
+export function pmTextError(raw) {
+  const text = one(raw).replace(/\.+$/, '');
+  if (BAD.test(String(raw).replace(/[\n\t ]+/g, ' ')) || text.length < 3 || text.length > 200) return 'text: 3-200 plain characters';
+  if (DEST.test(flat(text))) return 'no address, link or phone number inside the text: a link goes in `link`';
+  // the question to him converts UTC times to Israel time; what he reads must be what is sent
+  if (ilTimes(text) !== text) return 'text: write times in Israel time, without Z or UTC';
+  return '';
+}
+
 // The request of people_msg_ask. st = pmState(...). Returns { q } (what waits for his tap) or { error }.
 export function pmCheck(b, st, nowMs) {
   const kind = b && b.kind;
@@ -95,10 +106,8 @@ export function pmCheck(b, st, nowMs) {
   }
   if (typeof b.text !== 'string') return { error: 'text: what to remind, 3-200 characters' };
   const text = one(b.text).replace(/\.+$/, '');
-  if (BAD.test(b.text.replace(/[\n\t ]+/g, ' ')) || text.length < 3 || text.length > 200) return { error: 'text: 3-200 plain characters' };
-  if (DEST.test(flat(text))) return { error: 'no address, link or phone number inside the text: a link goes in `link`' };
-  // the question to him converts UTC times to Israel time; what he reads must be what is sent
-  if (ilTimes(text) !== text) return { error: 'text: write times in Israel time, without Z or UTC' };
+  const bad = pmTextError(b.text);
+  if (bad) return { error: bad };
   const l = pmLink(b.link);
   if (l.error) return { error: l.error };
   const q = { kind, to, text, link: l.link, mode: st.mode };
@@ -116,6 +125,8 @@ export function pmCheck(b, st, nowMs) {
     q.dates = b.dates.filter((x, i, a) => a.indexOf(x) === i).sort();
     q.hour = b.hour;
   }
+  // a list of who did not sign: the server's own text (routine-db.js), recomputed on each scheduled day
+  if (b.signers) q.signers = b.signers;
   // a question that does not fit in one message (outside the 24 hours it goes in a template, cut at 1000) is not asked
   if (pmAskText(q).length > PM_ASK_LEN) return { error: 'too long to show him whole: fewer recipients or dates, or a shorter text or link' };
   return { q };
@@ -133,7 +144,8 @@ export function pmAskText(q) {
   if (q.kind === 'on') return '\u05dc\u05d4\u05d3\u05dc\u05d9\u05e7 \u05e9\u05dc\u05d9\u05d7\u05ea \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05dc\u05d0\u05e0\u05e9\u05d9\u05dd \u05de\u05d4\u05de\u05e1\u05e4\u05e8 \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8?\n\u05d6\u05d5 \u05d7\u05e8\u05d9\u05d2\u05d4 \u05e7\u05d1\u05d5\u05e2\u05d4 \u05de\u05d4\u05db\u05dc\u05dc "\u05de\u05d7\u05db\u05d9\u05dd \u05dc\u05de\u05d9\u05db\u05d0\u05dc \u05dc\u05e4\u05e0\u05d9 \u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05d0\u05d3\u05dd": \u05e8\u05e7 \u05dc\u05e0\u05de\u05e2\u05e0\u05d9\u05dd \u05e9\u05d0\u05d9\u05e9\u05e8\u05ea, \u05e8\u05e7 \u05d1\u05e0\u05d5\u05e1\u05d7 \u05ea\u05d1\u05e0\u05d9\u05ea \u05e9\u05d0\u05d5\u05e9\u05e8\u05d4 \u05d1-Meta, \u05d5\u05db\u05dc \u05e9\u05dc\u05d9\u05d7\u05d4 \u05d5\u05ea\u05d6\u05de\u05d5\u05df \u05de\u05d0\u05d5\u05e9\u05e8\u05d9\u05dd \u05e2\u05dc \u05d9\u05d3\u05da \u05d1\u05e0\u05e4\u05e8\u05d3.';
   if (q.kind === 'templates') return '\u05dc\u05d4\u05d2\u05d9\u05e9 \u05dc-Meta \u05d0\u05ea \u05e0\u05d5\u05e1\u05d7 \u05d4\u05ea\u05d1\u05e0\u05d9\u05d5\u05ea (\u05e2\u05dd \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d5\u05d1\u05dc\u05d9)? \u05d6\u05d4 \u05dc\u05d0 \u05e9\u05d5\u05dc\u05d7 \u05db\u05dc\u05d5\u05dd \u05dc\u05d0\u05e3 \u05d0\u05d7\u05d3.\n\n' + pmRender('<\u05e9\u05dd>', '<\u05d4\u05e0\u05d5\u05e9\u05d0>', '<\u05e7\u05d9\u05e9\u05d5\u05e8>');
   const trial = q.mode === 'test' ? '\n\u05de\u05e6\u05d1 \u05e0\u05d9\u05e1\u05d5\u05d9: \u05d4\u05db\u05dc \u05d9\u05d9\u05e9\u05dc\u05d7 \u05d0\u05dc\u05d9\u05da \u05d1\u05dc\u05d1\u05d3, \u05d2\u05dd \u05d0\u05d7\u05e8\u05d9 \u05e9\u05d9\u05d9\u05d3\u05dc\u05e7.' : '';
-  return '\u05dc\u05e9\u05dc\u05d5\u05d7 \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05de\u05d4\u05de\u05e1\u05e4\u05e8 \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8?\n\u05d0\u05dc: ' + q.to.map((x) => x.name + ' (' + showMobile(x.mobile) + ')').join(', ') + '\n\u05de\u05ea\u05d9: ' + whenText(q) + '.' + trial
+  const fresh = q.signers && q.dates ? '\n\u05d4\u05e9\u05de\u05d5\u05ea \u05de\u05ea\u05e2\u05d3\u05db\u05e0\u05d9\u05dd \u05d1\u05d9\u05d5\u05dd \u05d4\u05e9\u05dc\u05d9\u05d7\u05d4: \u05de\u05d9 \u05e9\u05d7\u05ea\u05dd \u05d9\u05d5\u05e8\u05d3 \u05de\u05d4\u05e8\u05e9\u05d9\u05de\u05d4.' : '';
+  return '\u05dc\u05e9\u05dc\u05d5\u05d7 \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05de\u05d4\u05de\u05e1\u05e4\u05e8 \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8?\n\u05d0\u05dc: ' + q.to.map((x) => x.name + ' (' + showMobile(x.mobile) + ')').join(', ') + '\n\u05de\u05ea\u05d9: ' + whenText(q) + '.' + fresh + trial
     + '\n\n\u05db\u05da \u05d6\u05d4 \u05d9\u05d9\u05e8\u05d0\u05d4:\n' + pmRender(q.to[0].name, q.text, q.link);
 }
 export function pmPending(raw, okTs, nowMs) {
@@ -261,7 +273,7 @@ export async function pmDo(env, q, nowMs, deps) {
     const e = await write((s) => {
       if (s.orders.filter((o) => o.status === 'on').length >= PM_ORDER_MAX) return 'full';
       const n = s.orders.reduce((a, o) => Math.max(a, Number(o.n) || 0), 0) + 1;
-      order = { n, to: q.to, text: q.text, link: q.link, dates: q.dates, hour: q.hour, mode: q.mode, status: 'on', done: [], at: new Date(nowMs).toISOString() };
+      order = { n, to: q.to, text: q.text, link: q.link, dates: q.dates, hour: q.hour, mode: q.mode, signers: q.signers, status: 'on', done: [], at: new Date(nowMs).toISOString() };
       s.orders = s.orders.filter((o) => o.status === 'on').concat(s.orders.filter((o) => o.status !== 'on').slice(-20)).concat([order]);
       return '';
     });
@@ -299,6 +311,23 @@ export async function pmWaStatus(env, body, nowMs, deps) {
   }
   return { told };
 }
+// The names of a scheduled reminder are those of today. { q } = what to send, { none } = everyone signed, { error }.
+export async function pmFresh(env, o, today) {
+  if (!o.signers) return { q: o };
+  const url = sbFrom(env);
+  const get = (p) => fetch(url + '/rest/v1/' + p, { headers: sbH(env), signal: lim() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const x = await sgLoad(get, o.signers.talk).catch(() => ({ error: 'read failed' }));
+  if (x.error) return { error: x.error };
+  if (x.talk.closed_at) return { none: true };
+  const l = sgList(x.talk, x.emps, x.reads, x.rules, o.signers, today);
+  // nobody matches the filter is not "everyone signed"
+  if (!l.pool && !l.skipped.length) return { error: 'no worker matches' };
+  const text = sgText(x.talk, l);
+  if (!text) return { none: true, skipped: l.skipped.length };
+  // a title or a name changed after his approval passes the same gate as a new text
+  if (pmTextError(text)) return { error: 'the names or the title carry something a message may not hold' };
+  return { q: Object.assign({}, o, { text }) };
+}
 // ---- the clock step (wa-morning watch): one scheduled message per tick; Sunday to Thursday, from its hour until 19:59 ----
 export async function peopleMsgStep(env, nowMs, deps) {
   const now = nowMs || Date.now();
@@ -335,7 +364,12 @@ export async function peopleMsgStep(env, nowMs, deps) {
   const dd = Object.assign({ sendToOwner, ownerWa, ownerWindowOpen }, deps || {});
   let text;
   if (missed.length) text = '\u05d4\u05d5\u05d3\u05e2\u05d4 \u05de\u05ea\u05d5\u05d6\u05de\u05e0\u05ea ' + pick.o.n + ' \u05dc\u05ea\u05d0\u05e8\u05d9\u05da ' + pmDmy(pick.d) + ' \u05dc\u05d0 \u05d9\u05e6\u05d0\u05d4 \u05d1\u05d6\u05de\u05df \u05d5\u05dc\u05d0 \u05ea\u05d9\u05e9\u05dc\u05d7 \u05d1\u05d0\u05d9\u05d7\u05d5\u05e8: ' + pick.o.text;
-  else text = '\u05d4\u05d5\u05d3\u05e2\u05d4 \u05de\u05ea\u05d5\u05d6\u05de\u05e0\u05ea ' + pick.o.n + ' (' + pick.o.text + '):\n' + pmReport(await pmSend(env, pick.o, now, deps));
+  else {
+    const f = await pmFresh(env, pick.o, t.day);
+    if (f.error) text = '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea \u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05de\u05ea\u05d5\u05d6\u05de\u05e0\u05ea ' + pick.o.n + ' \u05dc\u05d0 \u05d9\u05e6\u05d0\u05d4 \u05d4\u05d9\u05d5\u05dd: \u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05db\u05d9\u05df \u05d0\u05ea \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e9\u05de\u05d5\u05ea \u05d1\u05d1\u05d8\u05d7\u05d4. \u05db\u05d3\u05d0\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05de\u05d9 \u05e6\u05e8\u05d9\u05da \u05dc\u05d7\u05ea\u05d5\u05dd.';
+    else if (f.none) text = '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea \u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05de\u05ea\u05d5\u05d6\u05de\u05e0\u05ea ' + pick.o.n + ' \u05dc\u05d0 \u05d9\u05e6\u05d0\u05d4: \u05d0\u05d9\u05df \u05de\u05d9 \u05dc\u05d4\u05d6\u05db\u05d9\u05e8 (\u05d7\u05ea\u05de\u05d5 \u05d0\u05d5 \u05e9\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4).' + (f.skipped ? ' \u05de\u05e1\u05d5\u05de\u05e0\u05d9\u05dd \u05dc\u05d0 \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9\u05d9\u05dd: ' + f.skipped : '');
+    else text = '\u05d4\u05d5\u05d3\u05e2\u05d4 \u05de\u05ea\u05d5\u05d6\u05de\u05e0\u05ea ' + pick.o.n + ' (' + f.q.text + '):\n' + pmReport(await pmSend(env, f.q, now, deps));
+  }
   const owner = await dd.ownerWa(env, url).catch(() => '');
   if (owner) await dd.sendToOwner(env, owner, text, { kind: 'done', repeat: true, windowOpen: await dd.ownerWindowOpen(env, url).catch(() => true) }).catch(() => null);
   return { n: pick.o.n, date: pick.d, missed: !!missed.length };
