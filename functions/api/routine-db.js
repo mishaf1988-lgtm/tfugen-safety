@@ -410,7 +410,7 @@ export function agentArchive(e) {
 }
 // One run report, cleaned: a short agent name and three short texts.
 // names only the server writes under (agent_report from a Routine is refused); sendfail-test.mjs checks SEND_FAIL_AGENT is in it
-export const RESERVED_AGENTS = ['server-mail'];
+export const RESERVED_AGENTS = ['server-mail', 'signers'];
 export function agentEntry(b, nowIso) {
   const name = String(b.agent || '');
   if (!/^[a-z0-9-]{2,40}$/.test(name)) return null;

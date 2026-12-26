@@ -610,7 +610,8 @@ export function missingByDept(talk, emps, reads, today) {
     if (typed && !eid && e.n && names.has(nameKey(e.n))) return;
     const td = TBT_DEPTS.find((x) => x[0] === e.dep || x[1].indexOf(String(e.dep || '')) >= 0);
     const rd = td && TBT_REPORT[td[0]];
-    const w = { n: e.n || '-', dep: e.dep || '' };
+    // the card id rides along unseen (not in any JSON): two workers may share a name (26/12/2026)
+    const w = Object.defineProperty({ n: e.n || '-', dep: e.dep || '' }, 'id', { value: String(e.id) });
     if (typed && !eid) { if (rd) (noId[rd] = noId[rd] || []).push(w); else noIdNoDept.push(w); return; }
     if (rd) (groups[rd] = groups[rd] || []).push(w); else noDept.push(w);
   });

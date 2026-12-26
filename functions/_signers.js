@@ -6,7 +6,7 @@ import { missingByDept, deptMatch } from './api/talk.js';
 
 export const SG_KEY = 'signer_rules', SG_TEXT_MAX = 200, SG_ROLE_MAX = 30;
 const one = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
-const clean = (s) => one(String(s == null ? '' : s).replace(/[\u0000-\u001f<>|{}\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' '));
+export const clean = (s) => one(String(s == null ? '' : s).replace(/[\u0000-\u001f<>|{}\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' '));
 const left = (e, today) => /^\d{4}-\d{2}-\d{2}/.test(String(e.left_d || '')) && String(e.left_d).slice(0, 10) <= today;
 
 // The topic a rule belongs to: the next year's training of the same subject keeps the rules.
@@ -36,21 +36,15 @@ export function sgList(talk, emps, reads, rules, q, today) {
     if (dept && !deptMatch(dept, e.dep)) return false;
     if (has(add, e.id)) { added.push(one(e.n)); return true; }
     if (role && String(e.r || '').indexOf(role) < 0) return false;
-    if (has(skip, e.id)) { skipped.push({ n: one(e.n), by: skip[String(e.id)].by || 'michael', id: String(e.id) }); return false; }
+    if (has(skip, e.id)) { skipped.push({ n: clean(e.n), by: (skip[String(e.id)] || {}).by || 'michael', id: String(e.id) }); return false; }
     return true;
   });
   // the pool is already the department: talk.dept must not filter an added worker out
   const m = missingByDept(Object.assign({}, talk, { dept: null }), pool, reads, today);
   const names = (l) => l.map((w) => clean(w.n)).sort((a, b) => a.localeCompare(b, 'he'));
   const open = Object.values(m.groups).flat().concat(m.noDept), blind = Object.values(m.noId).flat().concat(m.noIdNoDept);
-  // missingByDept hands back name and department only: one card per entry, so two workers with one name both show
-  const left2 = pool.slice(), rows = [];
-  for (const [list, noId] of [[open, false], [blind, true]]) for (const w of list) {
-    const i = left2.findIndex((e) => (e.n || '-') === w.n && (e.dep || '') === w.dep);
-    if (i < 0) continue;
-    const e = left2.splice(i, 1)[0];
-    rows.push({ id: String(e.id), n: clean(w.n), noId, added: has(add, e.id) });
-  }
+  const rows = [];
+  for (const [list, noId] of [[open, false], [blind, true]]) for (const w of list) rows.push({ id: w.id, n: clean(w.n), noId, added: has(add, w.id) });
   rows.sort((a, b) => a.n.localeCompare(b.n, 'he'));
   return { names: names(open), noId: names(blind), skipped, added, pool: pool.length, rows };
 }
@@ -95,7 +89,7 @@ export function sgFind(emps, name) {
 export async function sgLoad(get, talkId) {
   const id = encodeURIComponent(talkId);
   const [talks, emps, reads, st] = await Promise.all([
-    get('toolbox_talks?select=id,title,kind,dept,s,closed_at,topic_id&id=eq.' + id),
+    get('toolbox_talks?select=id,title,kind,dept,s,closed_at,topic_id,trainer_signed_at,subjects&id=eq.' + id),
     get('emp?select=id,n,dep,r,eid,left_d&order=n.asc&limit=2000'),
     get('toolbox_reads?select=emp_id,id_no,emp_name&talk_id=eq.' + id + '&limit=2000'),
     get('server_state?select=value&key=eq.' + SG_KEY),

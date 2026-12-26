@@ -329,6 +329,8 @@ export async function pmFresh(env, o, today) {
   if (pmTextError(text)) return { error: 'the names or the title carry something a message may not hold' };
   // the manager's link runs out after 14 days: a scheduled message carries a new one
   const link = o.signers.auto ? await sgLink(env, x.talk, o.signers.dept, o.signers.role) : '';
+  // no new link = the page takes no signatures now: never send the old one
+  if (o.signers.auto && !link) return { error: 'the training takes no signatures from the page now' };
   return { q: Object.assign({}, o, { text }, link ? { link } : {}) };
 }
 // ---- the clock step (wa-morning watch): one scheduled message per tick; Sunday to Thursday, from its hour until 19:59 ----
