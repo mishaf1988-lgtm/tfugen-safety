@@ -313,6 +313,7 @@ import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_
 import { STANDING_KEY, STANDING_ASK_KEY, STANDING_MAX, STANDING_FULL, standingCheck, standingList, standingRoom, standingAskText, standingPending, standingAdd, standingSavedText, standingCancel, standingUnread, STANDING_UNREAD, standingListText, standingWhen } from '../_standing.js';
 import { PM_KEY, PM_ASK_KEY, pmState, pmCheck, pmAskText, pmPending, pmListText, pmStop, pmDo, pmNow } from '../_peoplemsg.js';
 import { SG_KEY, SG_ROLE_MAX, sgLoad, sgList, sgText, sgTopic, sgRules, sgEdit, sgFind } from '../_signers.js';
+import { sgLink } from './signers.js';
 import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
 import { nwRegister, nwStop, nwShow } from '../_notifywhen.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, ctrRefilePartialRow, answerRow, logDay, logList } from '../_claudelog.js';
@@ -409,7 +410,7 @@ export function agentArchive(e) {
 }
 // One run report, cleaned: a short agent name and three short texts.
 // names only the server writes under (agent_report from a Routine is refused); sendfail-test.mjs checks SEND_FAIL_AGENT is in it
-export const RESERVED_AGENTS = ['server-mail'];
+export const RESERVED_AGENTS = ['server-mail', 'signers'];
 export function agentEntry(b, nowIso) {
   const name = String(b.agent || '');
   if (!/^[a-z0-9-]{2,40}$/.test(name)) return null;
@@ -9368,15 +9369,18 @@ async function routineDbHandle(context) {
             for (const n of body[f]) { const w = sgFind(x.emps, n); if (w.error) return jsonResp({ ok: false, error: w.error + ': nothing was written' }, 400, {}); change[f].push(w.id); }
           }
           if (!Object.keys(change).length) return jsonResp({ ok: false, error: 'give add, skip or reset' }, 400, {});
-          // an approved scheduled reminder is not changed from under him (security review 26/12/2026)
-          const live = st.orders.find((o) => o.status === 'on' && o.signers && o.signers.topic === sgTopic(x.talk));
+          // an approved scheduled reminder is not changed from under him (security review 26/12/2026); taking
+          // back a manager's "not relevant" only returns a worker to the list, so it passes
+          const marks = ((x.rules[sgTopic(x.talk)] || {}).skip) || {};
+          const undoOnly = !change.add && !change.skip && change.reset.every((id) => marks[id] && marks[id].by === 'manager');
+          const live = !undoOnly && st.orders.find((o) => o.status === 'on' && o.signers && o.signers.topic === sgTopic(x.talk));
           if (live) return jsonResp({ ok: false, error: 'scheduled reminder ' + live.n + ' runs on this topic: cancel it (people_msg_stop n), change the list, and ask him again' }, 400, {});
           const cas = await stateCas(url, h, SG_KEY, (raw) => { const cur = sgRules(raw); if (!cur) return { write: false }; rules = sgEdit(cur, sgTopic(x.talk), change, new Date().toISOString()); return { value: JSON.stringify(rules) }; }, () => tmo(SB_MS)).catch(() => null);
           if (!cas || !cas.written) return jsonResp({ ok: false, error: 'write failed, try again' }, 200, {});
         }
         const l = sgList(x.talk, x.emps, x.reads, rules, body, today);
         if (!l.pool && !l.skipped.length) return jsonResp({ ok: false, error: 'no worker matches this department and role' }, 400, {});
-        return jsonResp({ ok: true, talk: x.talk.title, not_signed: l.names, cannot_check_no_id: l.noId, not_relevant: l.skipped, added_by_michael: l.added, note: 'tell Michael the names; cannot_check = no ID on the card' }, 200, {});
+        return jsonResp({ ok: true, talk: x.talk.title, not_signed: l.names, cannot_check_no_id: l.noId, not_relevant: l.skipped.map((s) => ({ n: s.n, by: s.by })), added_by_michael: l.added, note: 'tell Michael the names; cannot_check = no ID on the card' }, 200, {});
       }
       let ask = body;
       if (body.talk !== undefined || body.dept !== undefined || body.role !== undefined) {
@@ -9388,7 +9392,9 @@ async function routineDbHandle(context) {
         if (!l.pool && !l.skipped.length) return jsonResp({ ok: false, error: 'no worker matches this department and role' }, 400, {});
         const text = sgText(x.talk, l);
         if (!text) return jsonResp({ ok: false, error: 'nobody to remind: all signed' + (l.skipped.length ? ', ' + l.skipped.length + ' marked not relevant' : '') }, 200, {});
-        ask = Object.assign({}, body, { text, signers: { talk: body.talk, dept: body.dept || '', role: body.role || '', topic: sgTopic(x.talk) } });
+        // the manager's page (signers.js): the server makes the link, only for a list narrowed by department or role
+        const auto = body.link === undefined ? await sgLink(env, x.talk, body.dept, body.role) : '';
+        ask = Object.assign({}, body, { text, signers: { talk: body.talk, dept: body.dept || '', role: body.role || '', topic: sgTopic(x.talk), auto: !!auto } }, auto ? { link: auto } : {});
       }
       const c = pmCheck(ask, st, Date.now());
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
