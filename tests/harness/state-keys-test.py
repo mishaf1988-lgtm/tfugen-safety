@@ -45,6 +45,9 @@ STATE_PRIVATE = [
     'sign_mail', 'claude_log_q',
     # standing orders (25/12/2026, _standing.js): Michael's own orders in his words, and the one waiting for his tap; agents read them through standing_list
     'standing_orders', 'standing_ask',
+    # WhatsApp to other people (26/12/2026, _peoplemsg.js): names and mobiles of people, the switch, the scheduled sends and the
+    # question waiting for his tap; agents read them through people_msg_list (numbers masked)
+    'people_msg', 'people_msg_ask',
     # the ts of the last owner_in message a small write (ctr_add, nm_add, ppe_add, tr_add, task_edit) used as Michael's approval: one message, one write (11/12/2026)
     'small_ok_used',
     # Michael's open items, two lists with a state: free text from mail and meetings; agents read them through open_list (14/12/2026)

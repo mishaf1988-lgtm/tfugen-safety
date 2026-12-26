@@ -143,6 +143,9 @@ const USERS = { dani: DANI, vered: VERED };
   s = await state(p);
   check('a short code is refused before asking the server', /6/.test(s.mfaErr) && s.verifies === 1, s);
   await code(p, GOOD);
+  // flaky 11/12 and 16/12/2026: the code window had closed but the app was not up yet after a fixed 500ms on a slow CI
+  // machine. Wait for the app itself (up to 10s); a code that never lets them in still fails below.
+  for (let i = 0; i < 100 && !(await state(p)).app; i++) await p.waitForTimeout(100);
   s = await state(p);
   check('the right code lets them in', s.app && !s.codeWin, s);
   check('with the aal2 session, not the password-only one', s.token === 'tok-aal2', s);
