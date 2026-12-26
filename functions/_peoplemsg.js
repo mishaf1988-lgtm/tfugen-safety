@@ -13,6 +13,7 @@ import { sbFrom, tmo, sbKey, sbKeyH } from './_shared.js';
 import { metaPost, waOneLine, ownerWa, sendToOwner, ownerWindowOpen, ilTimes } from './_wa.js';
 import { SITE } from './_site.js';
 import { SG_KEY, sgLoad, sgList, sgText } from './_signers.js';
+import { sgLink } from './api/signers.js';
 
 export const PM_KEY = 'people_msg', PM_ASK_KEY = 'people_msg_ask';
 export const PM_ASK_MS = 2 * 3600e3, PM_CONTACT_MAX = 20, PM_ORDER_MAX = 10, PM_DATES_MAX = 12, PM_TO_MAX = 5, PM_DAY_MAX = 20;
@@ -326,7 +327,9 @@ export async function pmFresh(env, o, today) {
   if (!text) return { none: true, skipped: l.skipped.length };
   // a title or a name changed after his approval passes the same gate as a new text
   if (pmTextError(text)) return { error: 'the names or the title carry something a message may not hold' };
-  return { q: Object.assign({}, o, { text }) };
+  // the manager's link runs out after 14 days: a scheduled message carries a new one
+  const link = o.signers.auto ? await sgLink(env, x.talk, o.signers.dept, o.signers.role) : '';
+  return { q: Object.assign({}, o, { text }, link ? { link } : {}) };
 }
 // ---- the clock step (wa-morning watch): one scheduled message per tick; Sunday to Thursday, from its hour until 19:59 ----
 export async function peopleMsgStep(env, nowMs, deps) {

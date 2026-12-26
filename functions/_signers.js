@@ -25,6 +25,7 @@ export function sgRules(raw) {
 const ruleOf = (rules, topic) => { const r = Object.prototype.hasOwnProperty.call(rules || {}, topic) ? rules[topic] : null; return { skip: (r && r.skip) || {}, add: (r && r.add) || {} }; };
 
 // q = { dept, role }. Returns { names, noId, skipped, added }: names = did not sign, noId = cannot be checked.
+// rows = the same two lists with the card id, for the manager's page (signers.js); never sent to the model.
 export function sgList(talk, emps, reads, rules, q, today) {
   const { skip, add } = ruleOf(rules, sgTopic(talk));
   const has = (o, id) => Object.prototype.hasOwnProperty.call(o, String(id));
@@ -35,13 +36,23 @@ export function sgList(talk, emps, reads, rules, q, today) {
     if (dept && !deptMatch(dept, e.dep)) return false;
     if (has(add, e.id)) { added.push(one(e.n)); return true; }
     if (role && String(e.r || '').indexOf(role) < 0) return false;
-    if (has(skip, e.id)) { skipped.push({ n: one(e.n), by: skip[String(e.id)].by || 'michael' }); return false; }
+    if (has(skip, e.id)) { skipped.push({ n: one(e.n), by: skip[String(e.id)].by || 'michael', id: String(e.id) }); return false; }
     return true;
   });
   // the pool is already the department: talk.dept must not filter an added worker out
   const m = missingByDept(Object.assign({}, talk, { dept: null }), pool, reads, today);
   const names = (l) => l.map((w) => clean(w.n)).sort((a, b) => a.localeCompare(b, 'he'));
-  return { names: names(Object.values(m.groups).flat().concat(m.noDept)), noId: names(Object.values(m.noId).flat().concat(m.noIdNoDept)), skipped, added, pool: pool.length };
+  const open = Object.values(m.groups).flat().concat(m.noDept), blind = Object.values(m.noId).flat().concat(m.noIdNoDept);
+  // missingByDept hands back name and department only: one card per entry, so two workers with one name both show
+  const left2 = pool.slice(), rows = [];
+  for (const [list, noId] of [[open, false], [blind, true]]) for (const w of list) {
+    const i = left2.findIndex((e) => (e.n || '-') === w.n && (e.dep || '') === w.dep);
+    if (i < 0) continue;
+    const e = left2.splice(i, 1)[0];
+    rows.push({ id: String(e.id), n: clean(w.n), noId, added: has(add, e.id) });
+  }
+  rows.sort((a, b) => a.n.localeCompare(b.n, 'he'));
+  return { names: names(open), noId: names(blind), skipped, added, pool: pool.length, rows };
 }
 // The text of the message: as many names as fit in SG_TEXT_MAX, then "and N more". Workers with no ID on
 // the card cannot be checked, so they are named apart, not as "did not sign". '' = nobody to remind.

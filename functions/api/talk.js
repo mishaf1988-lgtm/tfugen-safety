@@ -568,7 +568,7 @@ export async function textHash(talk, lang) {
 }
 export const langsOf = (talk) => ['he'].concat(['ar', 'ru', 'am', 'th'].filter((l) => String((talk && talk['body_' + l]) || '').trim()));
 
-function esc(s) {
+export function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 function sbH(env, extra) {
