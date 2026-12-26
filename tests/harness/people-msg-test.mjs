@@ -25,6 +25,9 @@ check('dates: future Sunday-Thursday with an hour 7-19', !pmCheck(send({ dates: 
 const q = pmCheck(send({ link: SITE.appUrl + '/go/talk/abc', dates: ['2026-12-28'], hour: 8 }), st('on'), T).q;
 const ask = pmAskText(q);
 check('the question shows both names, numbers, the date and the exact text the person reads', /יגאל \(050-1234567\)/.test(ask) && /28\/12\/2026/.test(ask) && ask.indexOf(pmRender('יגאל', q.text, q.link)) >= 0, ask);
+check('a text with "$" is shown exactly as it is sent', ['500$$', '$& x', "$' x"].every((t) => pmRender('דני', t, '').indexOf(': ' + t + '.') >= 0));
+const five = [1, 2, 3, 4, 5].map((i) => ({ name: 'נמען עם שם ארוך מאוד ' + 'אבגדה'[i - 1], mobile: '97250123456' + i }));
+check('a question too long to show whole is refused', /too long/.test(pmCheck(send({ to: five.map((c) => c.name), text: 'א'.repeat(200), link: SITE.appUrl + '/go/' + 'a'.repeat(260), dates: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-03', '2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-10', '2027-01-11', '2027-01-12'], hour: 8 }), st('on', { contacts: five }), T).error || ''));
 check('a trial question says it goes to Michael only', /אליך בלבד/.test(pmAskText(Object.assign({}, q, { mode: 'test' }))));
 check('the on question names the exception to the rule', /חריגה קבועה/.test(pmAskText({ kind: 'on' })));
 check('templates: UTILITY, the body does not start or end with a variable', PM_TEMPLATES.every((t) => t.category === 'UTILITY' && !/^\{\{|\}\}$/.test(t.components[0].text)));
@@ -202,6 +205,10 @@ x = await call({ op: 'people_msg_stop', agent: A, mode: 'test' });
 check('stop: test needs no approval', x.j.ok && state().mode === 'test', x);
 x = await call({ op: 'people_msg_stop', agent: A, name: 'דני' });
 check('stop: a contact is removed', x.j.ok && state().contacts.length === 0, x);
+
+fresh(); plant('a4a4a4a4', 300000, contact, 'wamid.Q4'); owner.push({ ts: ago(90000), text: DO, title: DO, choice: 1, ctx: 'wamid.Q4' }, { ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.Q4' });
+const both = await Promise.all([go(), go()]);
+check('two taps and two calls at once: one action', both.filter((r) => r.j && r.j.ok).length === 1 && state().contacts.length === 1, both.map((r) => r.j));
 
 console.log('\n' + 'people-msg-test: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

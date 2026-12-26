@@ -9340,7 +9340,9 @@ async function routineDbHandle(context) {
         if (!Array.isArray(ch) || ch.length !== 1 || ch[0].channel !== 'whatsapp' || !/^wamid\./.test(String(ch[0].ctx || ''))) return noOk();
         if (!(await smallOwnerUse(url, h, okTs))) return noOk();
         // the question is spent before anything goes out
-        await stateCas(url, h, PM_ASK_KEY, (raw) => (String(raw || '').indexOf('"k":"' + pend.k + '"') >= 0 ? { value: '' } : { write: false }), () => tmo(SB_MS)).catch(() => null);
+        // only the call that cleared it goes on: two taps on one question, or a failed write, never send twice
+        const spent = await stateCas(url, h, PM_ASK_KEY, (raw) => (String(raw || '').indexOf('"k":"' + pend.k + '"') >= 0 ? { value: '' } : { write: false }), () => tmo(SB_MS)).catch(() => null);
+        if (!spent || !spent.written) return jsonResp({ ok: false, error: 'this question was already used or could not be closed: nothing was sent. Send people_msg_ask again' }, 200, {});
         const r = await pmDo(env, pend, Date.now()).catch(() => ({ ok: false, error: 'failed' }));
         return jsonResp(Object.assign(r, r.ok ? { note: 'send `text` to Michael as it is' } : {}), 200, {});
       }

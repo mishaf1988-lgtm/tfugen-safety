@@ -15,7 +15,7 @@ import { SITE } from './_site.js';
 
 export const PM_KEY = 'people_msg', PM_ASK_KEY = 'people_msg_ask';
 export const PM_ASK_MS = 2 * 3600e3, PM_CONTACT_MAX = 20, PM_ORDER_MAX = 10, PM_DATES_MAX = 12, PM_TO_MAX = 5, PM_DAY_MAX = 20;
-export const PM_FROM = 7, PM_TO = 20;
+export const PM_FROM = 7, PM_TO = 20, PM_ASK_LEN = 900;
 export const PM_TPL_LINK = 'safety_people_reminder', PM_TPL_NOTE = 'safety_people_note';
 const HEAD = '\u05e9\u05dc\u05d5\u05dd {{1}}, \u05d6\u05d5 \u05ea\u05d6\u05db\u05d5\u05e8\u05ea \u05de\u05d8\u05e2\u05dd \u05de\u05e0\u05d4\u05dc \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1' + SITE.company + ': {{2}}.';
 const FOOT = '\u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05e0\u05e9\u05dc\u05d7\u05d4 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e9\u05dc \u05de\u05e0\u05d4\u05dc \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea.';
@@ -116,13 +116,16 @@ export function pmCheck(b, st, nowMs) {
     q.dates = b.dates.filter((x, i, a) => a.indexOf(x) === i).sort();
     q.hour = b.hour;
   }
+  // a question that does not fit in one message (outside the 24 hours it goes in a template, cut at 1000) is not asked
+  if (pmAskText(q).length > PM_ASK_LEN) return { error: 'too long to show him whole: fewer recipients or dates, or a shorter text or link' };
   return { q };
 }
 
 // What one person reads (exactly the template with its values).
 export function pmRender(name, text, link) {
   const t = PM_TEMPLATES[link ? 0 : 1].components[0].text;
-  return t.replace('{{1}}', name).replace('{{2}}', text).replace('{{3}}', link || '');
+  // functions, not strings: "$$" or "$&" in the text would be read as a pattern, and he would see another text than is sent
+  return t.replace('{{1}}', () => name).replace('{{2}}', () => text).replace('{{3}}', () => link || '');
 }
 const whenText = (q) => q.dates ? '\u05d1\u05ea\u05d0\u05e8\u05d9\u05db\u05d9\u05dd ' + q.dates.map(pmDmy).join(', ') + ' \u05d1-' + two(q.hour) + ':00, \u05d9\u05d5\u05e6\u05d0 \u05dc\u05d1\u05d3 \u05d1\u05dc\u05d9 \u05e9\u05d0\u05dc\u05d4 \u05e0\u05d5\u05e1\u05e4\u05ea' : '\u05e2\u05db\u05e9\u05d9\u05d5';
 export function pmAskText(q) {
