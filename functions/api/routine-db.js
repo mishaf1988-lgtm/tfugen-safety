@@ -311,6 +311,7 @@ import { BUDGET_KEY, budgetRead, budgetStatus, budgetText, budgetYear } from '..
 import { calWarn } from '../_calwarn.js';
 import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY, openLoad, openWeek } from '../_open.js';
 import { STANDING_KEY, STANDING_ASK_KEY, STANDING_MAX, STANDING_FULL, standingCheck, standingList, standingRoom, standingAskText, standingPending, standingAdd, standingSavedText, standingCancel, standingUnread, STANDING_UNREAD, standingListText, standingWhen } from '../_standing.js';
+import { PM_KEY, PM_ASK_KEY, pmState, pmCheck, pmAskText, pmPending, pmListText, pmStop, pmDo } from '../_peoplemsg.js';
 import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
 import { nwRegister, nwStop, nwShow } from '../_notifywhen.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, ctrRefilePartialRow, answerRow, logDay, logList } from '../_claudelog.js';
@@ -2104,7 +2105,10 @@ export const CTR_REMIND_ASK = {
   test: '\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d0\u05ea \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05de\u05e6\u05d1 \u05e0\u05d9\u05e1\u05d9\u05d5\u05df? \u05db\u05dc \u05de\u05d9\u05d9\u05dc \u05d5\u05d4\u05d5\u05d3\u05e2\u05d4 \u05d9\u05d2\u05d9\u05e2\u05d5 \u05e8\u05e7 \u05d0\u05dc\u05d9\u05da.',
   off: '\u05dc\u05e2\u05e6\u05d5\u05e8 \u05d0\u05ea \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea \u05d4\u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05d5\u05dc\u05de\u05d6\u05de\u05d9\u05e0\u05d9\u05dd? \u05e9\u05d5\u05dd \u05de\u05d9\u05d9\u05dc \u05d0\u05d5 \u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05d0 \u05d9\u05d9\u05e6\u05d0\u05d5 \u05d0\u05dc\u05d9\u05d4\u05dd \u05e2\u05d3 \u05e9\u05ea\u05e4\u05e2\u05d9\u05dc \u05e9\u05d5\u05d1.',
 };
-export const SMALL_REF_OWNED = ['standing:', 'works_mail:', 'ctr_remind:'];
+// The fields of each people_msg op (26/12/2026)
+const PM_APPROVED = /^(1\. *)?\u05d1\u05e6\u05e2[.!]?$/;
+const PM_FIELDS = { people_msg_list: [], people_msg_stop: ['n', 'name', 'mode'], people_msg_ask: ['answers', 'kind', 'to', 'text', 'link', 'dates', 'hour', 'name', 'mobile'], people_msg_do: ['approved'] };
+export const SMALL_REF_OWNED = ['standing:', 'works_mail:', 'ctr_remind:', 'pmsg:'];
 // round 3: the ref of the works mail question names its Friday, so a tap after the week turned does not send the next week's mail
 export const worksMailRef = (again, friday) => 'works_mail:' + (again ? 'again' : 'now') + ':' + friday;
 // The exact refs of one family (round 3: "_" is a wildcard in LIKE, so the newest question is read by a list, not by a pattern)
@@ -9301,6 +9305,54 @@ async function routineDbHandle(context) {
       serverText = true;
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: standingAskText(c, standingList(raw).filter((x) => x.status === 'on').length), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'standing:' + k };
     }
+    // WhatsApp to other people from the assistant's number (26/12/2026, functions/_peoplemsg.js). people_msg_ask: the server
+    // words the question (recipient, number, the exact text, the dates); people_msg_do: only after his tap or reply on that
+    // very question; people_msg_stop: cancel, remove or switch down, no approval needed; people_msg_list: read only.
+    if (body.op === 'people_msg_list' || body.op === 'people_msg_stop' || body.op === 'people_msg_ask' || body.op === 'people_msg_do') {
+      const op = body.op;
+      const allowed = PM_FIELDS[op].concat(['op', 'agent', 'why']);
+      for (const k of Object.keys(body)) if (allowed.indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const rows = await stateRead([PM_KEY, PM_ASK_KEY]).catch(() => null);
+      if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
+      const val = (key) => { const r = rows.find((x) => x.key === key); return r ? r.value : null; };
+      const st = pmState(val(PM_KEY));
+      if (!st) return jsonResp({ ok: false, error: 'the saved list cannot be read: nothing was written; tell Michael it needs a developer' }, 200, {});
+      if (op === 'people_msg_list') return jsonResp({ ok: true, mode: st.mode, text: pmListText(st), note: 'send `text` to Michael as it is' }, 200, {});
+      if (op === 'people_msg_stop') {
+        let c = null;
+        const cas = await stateCas(url, h, PM_KEY, (raw) => { const s = pmState(raw); c = s ? pmStop(s, body) : { error: 'unreadable' }; return c.error ? { write: false } : { value: JSON.stringify(c.st) }; }, () => tmo(SB_MS)).catch(() => null);
+        if (c && c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+        if (!cas || !cas.written) return jsonResp({ ok: false, error: 'write failed, try again' }, 200, {});
+        return jsonResp({ ok: true, changed: c.what, text: pmListText(c.st), note: 'send `text` to Michael as it is' }, 200, {});
+      }
+      if (op === 'people_msg_do') {
+        // a message to a person: only the button itself. "do it only to X" / "do it tomorrow" is not an approval of what was shown
+        const apErr = smallApprovedErr(body) || (PM_APPROVED.test(body.approved.trim()) ? '' : 'approved: exactly his tap on the question ("\u05d1\u05e6\u05e2"), with no other words; anything else = send a new people_msg_ask');
+        if (apErr) return jsonResp({ ok: false, error: apErr }, 400, {});
+        let p = null; try { p = JSON.parse(val(PM_ASK_KEY)); } catch (e) { p = null; }
+        const noOk = () => jsonResp({ ok: false, error: OWN_ASK_NO_OK('people_msg_ask') }, 400, {});
+        if (!p || !/^[a-z0-9]{8}$/.test(String(p.k || ''))) return noOk();
+        const okTs = await smallOwnerOk(url, h, body.approved, 'pmsg:', 'pmsg:' + p.k);
+        const pend = okTs ? pmPending(p, okTs, Date.now()) : null;
+        if (!pend) return noOk();
+        // WhatsApp only: there the tap names the very message by its Meta id; the chat page matches a message by its first characters
+        const ch = await fetch(url + '/rest/v1/notifications_log?select=ctx:payload->>ctx,channel&event_type=eq.owner_in&ts=eq.' + encodeURIComponent(okTs) + '&limit=2', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        if (!Array.isArray(ch) || ch.length !== 1 || ch[0].channel !== 'whatsapp' || !/^wamid\./.test(String(ch[0].ctx || ''))) return noOk();
+        if (!(await smallOwnerUse(url, h, okTs))) return noOk();
+        // the question is spent before anything goes out
+        await stateCas(url, h, PM_ASK_KEY, (raw) => (String(raw || '').indexOf('"k":"' + pend.k + '"') >= 0 ? { value: '' } : { write: false }), () => tmo(SB_MS)).catch(() => null);
+        const r = await pmDo(env, pend, Date.now()).catch(() => ({ ok: false, error: 'failed' }));
+        return jsonResp(Object.assign(r, r.ok ? { note: 'send `text` to Michael as it is' } : {}), 200, {});
+      }
+      const c = pmCheck(body, st, Date.now());
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const words = [c.q.text, c.q.name].filter(Boolean).join(' ');
+      if (words && (hasInternalId(words) || hasPersonalNo(words))) return jsonResp({ ok: false, error: 'no ids and no personal numbers' }, 400, {});
+      const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+      askPending = { key: PM_ASK_KEY, value: JSON.stringify(Object.assign({ k, at: new Date().toISOString() }, c.q)) }; // written after the question went out
+      serverText = true;
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: pmAskText(c.q), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'pmsg:' + k };
+    }
     if (body.op === 'msg_pref_get') {
       const rows = await stateRead([MSG_PREF_KEY]).catch(() => null);
       if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read failed' }, 200, {});
@@ -9489,11 +9541,11 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing|pmsg):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
       // round 2 of the security review 25/12/2026 (the blocker): the assistant sent its own question ("save a draft?") with the ref
       // of the server's question, and his tap on it sent the mail. One list (SMALL_REF_OWNED), whatever the case or the spaces.
-      if (body.askInternal !== true && (smallRefOwned(body.ref) || SMALL_REF_TEXT_RE.test(String(body.text || '')))) return jsonResp({ ok: false, error: 'ref ' + SMALL_REF_OWNED.join(' / ') + ': reserved for the questions the server itself sends (standing_ask, works_mail_ask, ctr_remind_ask); use that op, or another ref' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && (smallRefOwned(body.ref) || SMALL_REF_TEXT_RE.test(String(body.text || '')))) return jsonResp({ ok: false, error: 'ref ' + SMALL_REF_OWNED.join(' / ') + ': reserved for the questions the server itself sends (standing_ask, works_mail_ask, ctr_remind_ask, people_msg_ask); use that op, or another ref' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing|pmsg):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
       if (!serverText && mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {

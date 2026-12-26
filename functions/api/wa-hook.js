@@ -17,6 +17,7 @@ import { jsonResp, sbFrom, SB_TIMEOUT_MS, SB_LIVE, tmo, SITE, secretOk, sbHdr, s
 import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, typingStart, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY, hideActLinks } from '../_wa.js';
 import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../_voice.js';
 import { ctrWaStatus } from './ctr-req.js';
+import { pmWaStatus } from '../_peoplemsg.js';
 import { TOPICS_KEY, topicsLine, ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
 import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
@@ -1198,6 +1199,8 @@ async function handle(env, raw) {
       try { await waDeliveryHandle(env, body, await ownerWa(env, sbFrom(env)), { accessToken, sendMailTo }, Date.now()); } catch (e) { /* the status note above stands */ }
       // 20/12/2026 (Michael: "check delivery"): the same statuses for the contractors' messages, kept on the contractor's entry
       try { await ctrWaStatus(env, body, Date.now()); } catch (e) { /* the contractor stays "Meta accepted" */ }
+      // 26/12/2026: a message to a person that Meta could not deliver is told to Michael (functions/_peoplemsg.js)
+      try { await pmWaStatus(env, body, Date.now()); } catch (e) { /* the log line stays "accepted" */ }
     }
     return;
   }

@@ -263,7 +263,9 @@ export function rateAgain(m, prev) {
 export function chatTapOn(rows, choice, tapped) {
   if (!choice) return {};
   const head = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 150), a = head(tapped);
-  const on = a.length >= 10 ? (rows || []).find((r) => r && r.event_type === 'assistant' && (r.channel === 'whatsapp' || r.channel === 'whatsapp_error') && r.id && head(r.payload && r.payload.text) === a) : null;
+  const hits = a.length >= 10 ? (rows || []).filter((r) => r && r.event_type === 'assistant' && (r.channel === 'whatsapp' || r.channel === 'whatsapp_error') && r.id && head(r.payload && r.payload.text) === a) : [];
+  // 26/12/2026 (security review): two messages that start the same cannot be told apart, so the tap is tied to none
+  const on = hits.length && new Set(hits.map((r) => String(r.payload.text))).size === 1 ? hits[0] : null;
   return Object.assign({ choice }, on ? { ctx: 'log:' + String(on.id).slice(0, 80) } : {});
 }
 async function chatSend(env, url, h, cors, text, media, choice, tapped) {

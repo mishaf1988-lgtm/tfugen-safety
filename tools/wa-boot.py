@@ -59,6 +59,8 @@ ROUTES = {
                     # 25/12/2026: standing orders (the same file): a task that comes back, the list, the cancel, and the server's wake
                     "הוראת קבע", "הוראות קבע", "הוראה קבועה", "הוראות קבועות", "בטל הוראה", "כל יום", "כל שבוע", "כל חודש", "כל ראשון", "לחודש", "פעם בשבוע", "פעם בחודש",
                     "הוראות הקבועות", "הוראה הקבועה"],
+    # 26/12/2026: WhatsApp from the assistant's number to other people (wa-topics/people.md)
+    "people.md": ["שלח הודעה", "תשלח הודעה", "תשלח וואטסאפ", "שלח וואטסאפ", "הודעות לאנשים", "תזכורת למנהל", "תזמן הודעה", "תזמון", "נמען", "נמענים", "מה מתוזמן"],
     # 20/12/2026: live view of the assistant's browser (wa-topics/live-view.md)
     "live-view.md": ["צפייה חיה", "תן לי לראות", "לראות מה אתה עושה", "דפדפן"],
     "mailwake.md": ["מייל ממי שמחכים לו", "מחכים לו", "מסמכי קבלן", "מסמכים מקבלן"],
