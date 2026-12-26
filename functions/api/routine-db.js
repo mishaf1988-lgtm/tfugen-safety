@@ -311,7 +311,8 @@ import { BUDGET_KEY, budgetRead, budgetStatus, budgetText, budgetYear } from '..
 import { calWarn } from '../_calwarn.js';
 import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY, openLoad, openWeek } from '../_open.js';
 import { STANDING_KEY, STANDING_ASK_KEY, STANDING_MAX, STANDING_FULL, standingCheck, standingList, standingRoom, standingAskText, standingPending, standingAdd, standingSavedText, standingCancel, standingUnread, STANDING_UNREAD, standingListText, standingWhen } from '../_standing.js';
-import { PM_KEY, PM_ASK_KEY, pmState, pmCheck, pmAskText, pmPending, pmListText, pmStop, pmDo } from '../_peoplemsg.js';
+import { PM_KEY, PM_ASK_KEY, pmState, pmCheck, pmAskText, pmPending, pmListText, pmStop, pmDo, pmNow } from '../_peoplemsg.js';
+import { SG_KEY, SG_ROLE_MAX, sgLoad, sgList, sgText, sgTopic, sgRules, sgEdit, sgFind } from '../_signers.js';
 import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
 import { nwRegister, nwStop, nwShow } from '../_notifywhen.js';
 import { CLAUDE_LOG_Q, logLine, queueAdd, ocrPartialRow, hazardRcptPartialRow, ctrRefilePartialRow, answerRow, logDay, logList } from '../_claudelog.js';
@@ -2107,7 +2108,8 @@ export const CTR_REMIND_ASK = {
 };
 // The fields of each people_msg op (26/12/2026)
 const PM_APPROVED = /^(1\. *)?\u05d1\u05e6\u05e2[.!]?$/;
-const PM_FIELDS = { people_msg_list: [], people_msg_stop: ['n', 'name', 'mode'], people_msg_ask: ['answers', 'kind', 'to', 'text', 'link', 'dates', 'hour', 'name', 'mobile'], people_msg_do: ['approved'] };
+const PM_FIELDS = { people_msg_list: [], people_msg_stop: ['n', 'name', 'mode'], people_msg_ask: ['answers', 'kind', 'to', 'text', 'link', 'dates', 'hour', 'name', 'mobile', 'talk', 'dept', 'role'],
+  people_msg_signers: ['talk', 'dept', 'role'], people_msg_edit: ['talk', 'dept', 'role', 'add', 'skip', 'reset'], people_msg_do: ['approved'] };
 export const SMALL_REF_OWNED = ['standing:', 'works_mail:', 'ctr_remind:', 'pmsg:'];
 // round 3: the ref of the works mail question names its Friday, so a tap after the week turned does not send the next week's mail
 export const worksMailRef = (again, friday) => 'works_mail:' + (again ? 'again' : 'now') + ':' + friday;
@@ -9308,7 +9310,7 @@ async function routineDbHandle(context) {
     // WhatsApp to other people from the assistant's number (26/12/2026, functions/_peoplemsg.js). people_msg_ask: the server
     // words the question (recipient, number, the exact text, the dates); people_msg_do: only after his tap or reply on that
     // very question; people_msg_stop: cancel, remove or switch down, no approval needed; people_msg_list: read only.
-    if (body.op === 'people_msg_list' || body.op === 'people_msg_stop' || body.op === 'people_msg_ask' || body.op === 'people_msg_do') {
+    if (body.op === 'people_msg_list' || body.op === 'people_msg_stop' || body.op === 'people_msg_ask' || body.op === 'people_msg_do' || body.op === 'people_msg_signers' || body.op === 'people_msg_edit') {
       const op = body.op;
       const allowed = PM_FIELDS[op].concat(['op', 'agent', 'why']);
       for (const k of Object.keys(body)) if (allowed.indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
@@ -9346,7 +9348,49 @@ async function routineDbHandle(context) {
         const r = await pmDo(env, pend, Date.now()).catch(() => ({ ok: false, error: 'failed' }));
         return jsonResp(Object.assign(r, r.ok ? { note: 'send `text` to Michael as it is' } : {}), 200, {});
       }
-      const c = pmCheck(body, st, Date.now());
+      // Signature reminders (26/12/2026, functions/_signers.js): the server says who did not sign and words the text.
+      const today = pmNow(Date.now()).day;
+      const sgRead = async () => {
+        for (const f of ['talk', 'dept', 'role']) if (body[f] !== undefined && (typeof body[f] !== 'string' || body[f].length > (f === 'talk' ? 80 : SG_ROLE_MAX))) return { error: f + ': short text' };
+        if (!/^[A-Za-z0-9_-]{2,80}$/.test(String(body.talk || ''))) return { error: 'talk: the id of the training (select toolbox_talks)' };
+        return sgLoad((p) => fetch(url + '/rest/v1/' + p, { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null), body.talk);
+      };
+      if (op === 'people_msg_signers' || op === 'people_msg_edit') {
+        const x = await sgRead();
+        if (x.error) return jsonResp({ ok: false, error: x.error }, 400, {});
+        let rules = x.rules;
+        if (op === 'people_msg_edit') {
+          const change = {};
+          for (const f of ['add', 'skip', 'reset']) {
+            if (body[f] === undefined) continue;
+            if (!Array.isArray(body[f]) || !body[f].length || body[f].length > 30 || body[f].some((n) => typeof n !== 'string')) return jsonResp({ ok: false, error: f + ': a list of worker names' }, 400, {});
+            change[f] = [];
+            for (const n of body[f]) { const w = sgFind(x.emps, n); if (w.error) return jsonResp({ ok: false, error: w.error + ': nothing was written' }, 400, {}); change[f].push(w.id); }
+          }
+          if (!Object.keys(change).length) return jsonResp({ ok: false, error: 'give add, skip or reset' }, 400, {});
+          // an approved scheduled reminder is not changed from under him (security review 26/12/2026)
+          const live = st.orders.find((o) => o.status === 'on' && o.signers && o.signers.topic === sgTopic(x.talk));
+          if (live) return jsonResp({ ok: false, error: 'scheduled reminder ' + live.n + ' runs on this topic: cancel it (people_msg_stop n), change the list, and ask him again' }, 400, {});
+          const cas = await stateCas(url, h, SG_KEY, (raw) => { const cur = sgRules(raw); if (!cur) return { write: false }; rules = sgEdit(cur, sgTopic(x.talk), change, new Date().toISOString()); return { value: JSON.stringify(rules) }; }, () => tmo(SB_MS)).catch(() => null);
+          if (!cas || !cas.written) return jsonResp({ ok: false, error: 'write failed, try again' }, 200, {});
+        }
+        const l = sgList(x.talk, x.emps, x.reads, rules, body, today);
+        if (!l.pool && !l.skipped.length) return jsonResp({ ok: false, error: 'no worker matches this department and role' }, 400, {});
+        return jsonResp({ ok: true, talk: x.talk.title, not_signed: l.names, cannot_check_no_id: l.noId, not_relevant: l.skipped, added_by_michael: l.added, note: 'tell Michael the names; cannot_check = no ID on the card' }, 200, {});
+      }
+      let ask = body;
+      if (body.talk !== undefined || body.dept !== undefined || body.role !== undefined) {
+        if (body.kind !== 'send' || body.text !== undefined) return jsonResp({ ok: false, error: 'with talk: kind send, and no text (the server writes the names)' }, 400, {});
+        const x = await sgRead();
+        if (x.error) return jsonResp({ ok: false, error: x.error }, 400, {});
+        if (x.talk.closed_at) return jsonResp({ ok: false, error: 'the training is closed for signatures' }, 400, {});
+        const l = sgList(x.talk, x.emps, x.reads, x.rules, body, today);
+        if (!l.pool && !l.skipped.length) return jsonResp({ ok: false, error: 'no worker matches this department and role' }, 400, {});
+        const text = sgText(x.talk, l);
+        if (!text) return jsonResp({ ok: false, error: 'nobody to remind: all signed' + (l.skipped.length ? ', ' + l.skipped.length + ' marked not relevant' : '') }, 200, {});
+        ask = Object.assign({}, body, { text, signers: { talk: body.talk, dept: body.dept || '', role: body.role || '', topic: sgTopic(x.talk) } });
+      }
+      const c = pmCheck(ask, st, Date.now());
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
       const words = [c.q.text, c.q.name].filter(Boolean).join(' ');
       if (words && (hasInternalId(words) || hasPersonalNo(words))) return jsonResp({ ok: false, error: 'no ids and no personal numbers' }, 400, {});

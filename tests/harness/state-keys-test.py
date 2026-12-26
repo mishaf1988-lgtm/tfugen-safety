@@ -48,6 +48,8 @@ STATE_PRIVATE = [
     # WhatsApp to other people (26/12/2026, _peoplemsg.js): names and mobiles of people, the switch, the scheduled sends and the
     # question waiting for his tap; agents read them through people_msg_list (numbers masked)
     'people_msg', 'people_msg_ask',
+    # who is not relevant / added per training topic (functions/_signers.js); read through people_msg_signers
+    'signer_rules',
     # the ts of the last owner_in message a small write (ctr_add, nm_add, ppe_add, tr_add, task_edit) used as Michael's approval: one message, one write (11/12/2026)
     'small_ok_used',
     # Michael's open items, two lists with a state: free text from mail and meetings; agents read them through open_list (14/12/2026)

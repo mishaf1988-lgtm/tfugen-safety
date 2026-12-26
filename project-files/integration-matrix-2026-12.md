@@ -106,7 +106,7 @@
   "open_load", "open_set", "open_sug_ask", "open_suggest", "out_log", "partial_check",
   "pdf_read", "promise", "promise_done", "quota_set", "resp_check", "select",
   "sign_now", "sign_offer", "sign_request", "skill_read", "source_read", "staging_pw",
-  "people_msg_ask", "people_msg_do", "people_msg_list", "people_msg_stop",
+  "people_msg_ask", "people_msg_do", "people_msg_list", "people_msg_stop", "people_msg_signers", "people_msg_edit",
   "standing_add", "standing_ask", "standing_cancel", "standing_list", "state_get", "state_set",
   "stt", "tts_probe", "undo_ask", "wa_chat", "wa_check", "wa_file",
   "wa_me", "wa_media", "wa_phone", "wa_review", "wa_tpl", "waiting_add",
