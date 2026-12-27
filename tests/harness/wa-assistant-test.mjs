@@ -4,6 +4,7 @@
 // routine-db op wa_me answers only to that number, falling back to the template outside the window.
 import { onRequest as hook, fireText, mediaName, ACK_TEXT, FAIL_TEXT } from './_build/wa-hook.mjs';
 import { onRequest as rdb, hazardChoiceNote, hasPassport, hasInternalId, hasIsraeliId, hasPersonalNo } from './_build/routine-db.mjs';
+import { hasStatusCode } from './_build/_wa.mjs';
 import { metaSigOk, inboundMessages, waOneLine, ASSISTANT_TEMPLATE, sameSession, ilTimes, asksRepoSetup } from './_build/_wa.mjs';
 import fs from 'fs';
 import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
@@ -632,6 +633,16 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
   {
     const r = await rdb({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-1', 'content-type': 'application/json' }, body: JSON.stringify({ op: 'wa_me', text: 'AD3659758' }) }), env: ENV });
     check('wa_me with a passport number: 400, nothing sent', r.status === 400, r.status);
+  }
+  { // 26/12/2026 19:56: "... Meta ... PENDING, PENDING" reached Michael (quality check internal-id, second time)
+    for (const code of ['PENDING, PENDING', 'APPROVED', '(REJECTED)']) {
+      const r = await rdb({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-1', 'content-type': 'application/json' }, body: JSON.stringify({ op: 'wa_me', text: '\u05d4\u05ea\u05d1\u05e0\u05d9\u05d5\u05ea \u05d4\u05d5\u05d2\u05e9\u05d5 \u05dc-Meta. \u05de\u05e6\u05d1: ' + code }) }), env: ENV });
+      const j = await r.json();
+      check('wa_me with a status code in Hebrew: 400 (' + code + ')', r.status === 400 && /status code/.test(j.error), j);
+    }
+    check('status codes: PDF, Meta, NG-005, BBS, lower case and an English-only text pass', !hasStatusCode('\u05e6\u05d9\u05e8\u05e4\u05ea\u05d9 PDF \u05de-Meta, NG-005 \u05d5-BBS, ISO 45001') && !hasStatusCode('\u05e7\u05d5\u05d1\u05e5 pending_list.pdf') && !hasStatusCode('APPROVED') && hasStatusCode('\u05de\u05e6\u05d1: PENDING'));
+    const n = metas.length, ok = await call({ op: 'wa_me', text: '\u05e6\u05d9\u05e8\u05e4\u05ea\u05d9 PDF \u05de-Meta: NG-005 \u05d5-BBS' });
+    check('wa_me with PDF, Meta, NG-005, BBS goes out', ok.ok === true && metas.length === n + 1, ok);
   }
   { // 22/10/2026 (lesson 75 recurred): the open notebook reaches the assistant whole, and a "what waits for you" list is checked in mail
     const { LEARNED_MAX } = await import('./_build/wa-hook.mjs');
