@@ -49,7 +49,7 @@ const gt = await makeGroupToken(ENV, 'v1'), lt = await makeTalkToken(ENV, 'v1');
 console.log('\n2. the group page: the video once, the questions, the name typed');
 const gp = await (await get('k=' + encodeURIComponent(gt) + '&g=1')).text();
 check('the group banner (face to face, one phone)', gp.includes(LANGS.he.group), gp.slice(0, 200));
-check('the video is on the page', gp.includes('talkvid-1.mp4?token=t') && /<video/.test(gp), gp.replace(/<[^>]+>/g,' ').slice(0,400));
+check('the video is on the page', gp.includes('/api/talk-video?f=talkvid-1.mp4&amp;') && /<video/.test(gp), gp.replace(/<[^>]+>/g,' ').slice(0,400));
 check('the questions are on the page', (gp.match(/<fieldset data-q=/g) || []).length === 2);
 check('the worker types the name (no list of workers) and the department', gp.includes('name="oname"') && gp.includes('name="idep"') && !gp.includes('<select name="emp"'));
 check('the form carries g=1', gp.includes('name="g" value="1"'));
