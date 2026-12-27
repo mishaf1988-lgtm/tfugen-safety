@@ -6031,7 +6031,7 @@ async function routineDbHandle(context) {
       await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
         body: JSON.stringify([{ id: 'wd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(),
           event_type: 'assistant', channel: ok.length ? 'whatsapp' : 'whatsapp_error',
-          payload: { title: ('[' + ok.length + '/' + sent.length + ' files] ' + sent.map((x) => x.name).join(', ')).slice(0, 120), text: sent.map((x) => x.name + (x.ok ? '' : ' (' + x.error + ')')).join('\n').slice(0, 1500), via: 'document', agent: body.agent, answers: body.answers ? String(body.answers).slice(0, 40) : null } }]) }).catch(() => null);
+          payload: { title: ('[' + ok.length + '/' + sent.length + ' files] ' + sent.map((x) => x.name).join(', ')).slice(0, 120), text: sent.map((x) => x.name + (x.ok ? '' : ' (' + x.error + ')')).join('\n').slice(0, 1500), via: 'document', agent: body.agent, answers: !isNaN(Date.parse(body.answers || '')) ? String(body.answers).slice(0, 40) : null } }]) }).catch(() => null);
       // refute run 14/12/2026: a file is the newest message too, so a typed answer to its caption is not read against an
       // older question (a numbered list of suggestions, a tour close); the server's own last-out mark, best effort
       if (ok.length) await noteLastOut(env, url, String(body.caption || ok.map((x) => x.name).join(', ')).slice(0, 300), 'file').catch(() => null);
