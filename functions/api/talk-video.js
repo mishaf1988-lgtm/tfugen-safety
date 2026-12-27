@@ -34,15 +34,27 @@ export async function onRequest({ request, env }) {
   const hit = cache ? await cache.match(ask()).catch(() => null) : null;
   if (hit) return out(hit, 'HIT', head);
 
-  const r = await fetch(sbFrom(env) + '/storage/v1/object/' + BUCKET + '/' + name, { headers: sbKeyH(env), signal: tmo(FILE_TIMEOUT_MS) }).catch(() => null);
-  if (!r || !r.ok) return no(r && (r.status === 400 || r.status === 404) ? 404 : 502, 'video not available');
-  if (!cache) return out(r, 'NONE', head);
+  // The time limit is for Storage to ANSWER only: a slow phone may take longer than that to read the body.
+  const read = async (part) => {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), FILE_TIMEOUT_MS);
+    try {
+      return await fetch(sbFrom(env) + '/storage/v1/object/' + BUCKET + '/' + name, { headers: sbKeyH(env, part ? { Range: part } : {}), signal: c.signal });
+    } catch (e) { return null; } finally { clearTimeout(t); }
+  };
+  const bad = (r) => no(r && r.status === 416 ? 416 : (r && (r.status === 400 || r.status === 404) ? 404 : 502), 'video not available');
 
-  const h = new Headers({ 'Content-Type': 'video/mp4', 'Cache-Control': 'public, max-age=' + KEEP });
-  if (r.headers.get('Content-Length')) h.set('Content-Length', r.headers.get('Content-Length'));
-  const [a, b] = r.body.tee();
-  const stored = await cache.put(key, new Response(a, { status: 200, headers: h })).then(() => true, () => false);
-  const again = stored ? await cache.match(ask()).catch(() => null) : null;
-  if (again) { if (b.cancel) b.cancel().catch(() => {}); return out(again, 'MISS', head); }
-  return out(new Response(b, { status: 200, headers: h }), 'NONE', head);
+  if (cache) {
+    const r = await read();
+    if (!r || !r.ok) return bad(r);
+    const h = new Headers({ 'Content-Type': 'video/mp4', 'Cache-Control': 'public, max-age=' + KEEP });
+    if (r.headers.get('Content-Length')) h.set('Content-Length', r.headers.get('Content-Length'));
+    // no tee(): the whole file would pile up in memory while the cache reads it (Workers: 128 MB)
+    const stored = await cache.put(key, new Response(r.body, { status: 200, headers: h })).then(() => true, () => false);
+    const again = stored ? await cache.match(ask()).catch(() => null) : null;
+    if (again) return out(again, 'MISS', head);
+  }
+  // not kept: straight from Storage, with the part that was asked for (a phone expects 206)
+  const r = await read(range);
+  if (!r || !r.ok) return bad(r);
+  return out(r, 'NONE', head);
 }

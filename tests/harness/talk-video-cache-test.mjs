@@ -11,6 +11,8 @@ const BYTES = new TextEncoder().encode('0123456789');
 let reads = [], status = 200;
 globalThis.fetch = async (u, init) => {
   reads.push({ u: String(u), h: init.headers });
+  const m = /^bytes=(\d+)-(\d+)$/.exec(init.headers.Range || '');
+  if (status === 200 && m) return new Response(BYTES.slice(+m[1], +m[2] + 1), { status: 206, headers: { 'Content-Range': 'bytes ' + m[1] + '-' + m[2] + '/10' } });
   return status === 200 ? new Response(BYTES, { headers: { 'Content-Length': '10' } }) : new Response('{}', { status });
 };
 const store = new Map();
@@ -56,6 +58,16 @@ r = await get(live.replace(/s=./, 's=z'));
 check('a bad signature: 403', r.status === 403);
 r = await get(live, {}, 'POST');
 check('only GET and HEAD', r.status === 405);
+console.log('\n3. the cache does not keep the file');
+const put = caches.default.put;
+for (const [how, fn] of [['put fails', async () => { throw new Error('no'); }], ['put keeps nothing', async (k, x) => { await x.arrayBuffer(); }]]) {
+  store.clear(); caches.default.put = fn;
+  r = await get(live, { Range: 'bytes=0-1' });
+  check(how + ': a phone still gets 206 with its part', r.status === 206 && (await r.text()) === '01' && r.headers.get('X-Vid-Cache') === 'NONE', r.status);
+  r = await get(live);
+  check(how + ': a full view still gets the whole file', r.status === 200 && (await r.text()) === '0123456789');
+}
+caches.default.put = put; store.clear();
 status = 400;
 r = await get(await talkVidLink(env, 'talkvid-9.mp4'));
 check('a missing file: 404, nothing kept', r.status === 404 && ![...store.keys()].some((k) => k.includes('talkvid-9')));
