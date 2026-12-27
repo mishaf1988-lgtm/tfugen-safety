@@ -35,6 +35,8 @@ const link = await talkVidLink(env, NAME, NOW);
 check('our own address, signed', /^\/api\/talk-video\?f=talkvid-1-annual-hd\.mp4&e=\d+&s=[0-9a-f]{64}$/.test(link), link);
 check('the same link all day (the browser can keep its copy)', link === await talkVidLink(env, NAME, NOW + 3600e3));
 check('a name that is not a talk video: no link', (await talkVidLink(env, '../backups/x.json', NOW)) === '' && (await talkVidLink(env, 'sig-1.png', NOW)) === '');
+for (const n of ['talkvid-1.mp4', 'talkvid-1798060085515-annual-hd.mp4', 'talkvid-1795953192509-annual-wide-hd.mp4']) check('a talk video name gets a link: ' + n, (await talkVidLink(env, n, NOW)) !== '');
+for (const n of ['talkvid-1.mp4.json', 'backups/talkvid-1.mp4', 'talkvid-.mp4']) check('any other name gets none: ' + n, (await talkVidLink(env, n, NOW)) === '');
 const q = new URL('https://x' + link).searchParams, e = q.get('e'), s = q.get('s');
 check('valid now', await talkVidCheck(env, NAME, e, s, NOW));
 check('not after it ends', !(await talkVidCheck(env, NAME, e, s, Number(e) * 1000 + 1)));
