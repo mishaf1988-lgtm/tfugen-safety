@@ -243,6 +243,9 @@ export async function pmSend(env, q, nowMs, deps) {
   }
   return out;
 }
+// Meta's template statuses in Hebrew: wa_me refuses an English code in a Hebrew text (26/12/2026)
+const META_STATUS = { APPROVED: '\u05d0\u05d5\u05e9\u05e8', PENDING: '\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8', REJECTED: '\u05e0\u05d3\u05d7\u05d4', PAUSED: '\u05de\u05d5\u05e9\u05d4\u05d4', DISABLED: '\u05de\u05d5\u05e9\u05d1\u05ea', IN_APPEAL: '\u05d1\u05e2\u05e8\u05e2\u05d5\u05e8' };
+const META_OTHER = '\u05de\u05e6\u05d1 \u05d0\u05d7\u05e8';
 export function pmReport(res) {
   const word = { sent: '\u05e0\u05e9\u05dc\u05d7', trial: '\u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc\u05d9\u05da \u05db\u05e0\u05d9\u05e1\u05d5\u05d9', pending: '\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7: \u05d4\u05ea\u05d1\u05e0\u05d9\u05ea \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d0\u05d5\u05e9\u05e8\u05d4 \u05d1-Meta', gone: '\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7: \u05d4\u05e0\u05de\u05e2\u05df \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05e8\u05e9\u05d9\u05de\u05d4', cap: '\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7: \u05d4\u05d2\u05e2\u05ea \u05dc\u05ea\u05e7\u05e8\u05d4 \u05d4\u05d9\u05d5\u05de\u05d9\u05ea', off: '\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7: \u05d4\u05de\u05ea\u05d2 \u05db\u05d1\u05d5\u05d9', unknown: '\u05dc\u05d0 \u05d9\u05d3\u05d5\u05e2 \u05d0\u05dd \u05e0\u05e9\u05dc\u05d7 (\u05dc\u05d0 \u05d4\u05ea\u05e7\u05d1\u05dc\u05d4 \u05ea\u05e9\u05d5\u05d1\u05d4). \u05dc\u05d0 \u05dc\u05e9\u05dc\u05d5\u05d7 \u05e9\u05d5\u05d1 \u05dc\u05e4\u05e0\u05d9 \u05e9\u05d1\u05d3\u05e7\u05ea \u05d0\u05d9\u05ea\u05d5', err: '\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7: \u05ea\u05e7\u05dc\u05d4' };
   return res.map((r) => r.name + ': ' + (word[r.result] || r.result)).join('\n');
@@ -258,7 +261,7 @@ export async function pmDo(env, q, nowMs, deps) {
   if (q.kind === 'templates') {
     const t = await (deps && deps.templates ? deps.templates : pmTemplates)(env, true).catch(() => null);
     if (!t || t.some((x) => x.status === 'ERROR' || x.status === 'UNKNOWN')) return { ok: false, error: 'meta refused or is not reachable' };
-    return { ok: true, text: '\u05d4\u05ea\u05d1\u05e0\u05d9\u05d5\u05ea \u05d4\u05d5\u05d2\u05e9\u05d5 \u05dc-Meta. \u05de\u05e6\u05d1: ' + t.map((x) => x.status).join(', ') + '.' };
+    return { ok: true, text: '\u05d4\u05ea\u05d1\u05e0\u05d9\u05d5\u05ea \u05d4\u05d5\u05d2\u05e9\u05d5 \u05dc-Meta. \u05de\u05e6\u05d1: ' + t.map((x) => META_STATUS[x.status] || META_OTHER).join(', ') + '.' };
   }
   if (q.kind === 'on') {
     const e = await write((s) => { s.mode = 'on'; return ''; });

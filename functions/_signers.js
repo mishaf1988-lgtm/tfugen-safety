@@ -2,7 +2,7 @@
 // The server computes and words it, never the model. "Signed" is exactly missingByDept of talk.js.
 // Rules per topic (server_state signer_rules): skip = not relevant (by Michael, later also by the manager),
 // add = workers Michael wants on the topic whatever their role. His add beats a skip.
-import { missingByDept, deptMatch } from './api/talk.js';
+import { missingByDept, deptMatch, KIND_FIELD } from './api/talk.js';
 
 export const SG_KEY = 'signer_rules', SG_TEXT_MAX = 200, SG_ROLE_MAX = 30;
 const one = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -35,6 +35,9 @@ export function sgList(talk, emps, reads, rules, q, today) {
     if (!e || e.id == null || left(e, today)) return false;
     if (dept && !deptMatch(dept, e.dep)) return false;
     if (has(add, e.id)) { added.push(one(e.n)); return true; }
+    // missingByDept gets dept: null below, so the training's own department is applied here
+    // a field training keeps the field in dept, which is not a department of the card
+    if (talk && talk.dept && talk.kind !== KIND_FIELD && !deptMatch(talk.dept, e.dep)) return false;
     if (role && String(e.r || '').indexOf(role) < 0) return false;
     if (has(skip, e.id)) { skipped.push({ n: clean(e.n), by: (skip[String(e.id)] || {}).by || 'michael', id: String(e.id) }); return false; }
     return true;

@@ -635,7 +635,7 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
     check('wa_me with a passport number: 400, nothing sent', r.status === 400, r.status);
   }
   { // 26/12/2026 19:56: "... Meta ... PENDING, PENDING" reached Michael (quality check internal-id, second time)
-    for (const code of ['PENDING, PENDING', 'APPROVED', '(REJECTED)']) {
+    for (const code of ['PENDING, PENDING', 'APPROVED', '(REJECTED)', 'PAUSED', 'IN_APPEAL', 'PENDING_REVIEW']) {
       const r = await rdb({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-1', 'content-type': 'application/json' }, body: JSON.stringify({ op: 'wa_me', text: '\u05d4\u05ea\u05d1\u05e0\u05d9\u05d5\u05ea \u05d4\u05d5\u05d2\u05e9\u05d5 \u05dc-Meta. \u05de\u05e6\u05d1: ' + code }) }), env: ENV });
       const j = await r.json();
       check('wa_me with a status code in Hebrew: 400 (' + code + ')', r.status === 400 && /status code/.test(j.error), j);

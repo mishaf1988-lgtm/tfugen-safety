@@ -66,6 +66,9 @@ check('an order approved as a trial stays a trial after the switch is on', w.met
 w = world(st('off'));
 r = await pmSend(env, real, T, w.deps());
 check('switch off: nothing at all', w.meta.length === 0 && w.owner.length === 0 && r.every((x) => x.result === 'off'));
+// 27/12/2026: the server's own text to Michael holds no English status code (wa_me refuses it)
+const tp = await pmDo(env, { kind: 'templates' }, T, { templates: async () => ['PENDING', 'APPROVED', 'REJECTED', 'PAUSED'].map((status) => ({ status })) });
+check('templates: the statuses reach Michael in Hebrew', tp.ok && !/[A-Z]{4,}/.test(tp.text) && /\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8/.test(tp.text), tp);
 w = world(st('on'));
 r = await pmSend(env, real, T, w.deps('PENDING'));
 check('template not approved by Meta: nothing is sent', w.meta.length === 0 && r.every((x) => x.result === 'pending'));
