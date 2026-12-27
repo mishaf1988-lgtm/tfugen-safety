@@ -2297,6 +2297,10 @@ const callIn = async (body) => {
     check('overlap: the same run (same answers) is not stopped; a reply before the message is not; no answers and no dev ref = not checked',
       overlapReply('2026-10-24T21:43:51Z', null, ovRows) === null && overlapReply('2026-10-24T21:45:00Z', null, ovRows) === null && overlapReply(null, 'hazard', ovRows) === null);
     check('overlap: a dev session message (ref "dev ...", no answers) is stopped by any assistant reply in the window', !!overlapReply(null, 'dev dev-123', ovRows) && OVERLAP_MS === 180000);
+    // 27/12/2026: the run's own wa_file row carries answers, so the wa_me after it is the same run
+    const fileRow = [{ ts: '2026-10-24T21:44:56Z', text: 'form.pdf', answers: '2026-10-24T21:43:51Z' }];
+    check('overlap: a file of the same run (same answers) does not stop its next wa_me; another run\'s file still does',
+      overlapReply('2026-10-24T21:43:51Z', null, fileRow) === null && !!overlapReply('2026-10-24T21:44:08Z', null, fileRow));
     const before = state.dev_inbox;
     const d = new Date(); d.setUTCHours(10, 43, 0, 0);
     const IL1043 = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
