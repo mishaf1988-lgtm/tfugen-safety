@@ -14,5 +14,9 @@ code = {"stdout": "ok(x, '3 failed') // \u2717"}
 check("reading a file that mentions a failure: nothing", R(tool_input={"command": "cd /r && cat a.js; grep -n x b.js | head"}, tool_response=code) == "{}")
 check("a test run piped to tail: still a reminder", "לקח 13" in R(tool_input={"command": "cd /r && bash run.sh | tail"}, tool_response={"stdout": "1 failed"}))
 check("an agent report that mentions a failure: nothing", R(tool_name="Agent", tool_response={"content": "3 failed"}) == "{}")
+for c in ('grep -n "a|b" f.js', "cat f 2>&1 | head -3", "git log --oneline | head"):
+    check("only reads (%s): nothing" % c, R(tool_input={"command": c}, tool_response=code) == "{}")
+for c in ("git merge x 2>&1 | tail", "git push | tail -3", "echo $(node t.js)"):
+    check("runs something (%s): reminder" % c, "לקח 13" in R(tool_input={"command": c}, tool_response=code))
 check("bad input: nothing, no crash", run("hebrew-after-fail.py", {}) == "{}")
 done()

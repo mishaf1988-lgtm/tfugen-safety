@@ -32,6 +32,7 @@ ok(sgList(Object.assign({}, talk, { dept: 'D2' }), emps, reads, rules, { dept: '
 const own = Object.assign({}, talk, { dept: 'D2' });
 ok(!sgList(own, emps, reads, {}, { role: 'packer' }, T).names.length && sgList(own, emps, reads, {}, { role: 'driver' }, T).names.includes('Dan D'), "role only: a worker outside the talk's department is not listed");
 ok(!sgList(own, emps, reads, {}, { dept: 'D1' }, T).names.length, "another department than the talk's: nobody to remind");
+ok(sgList(Object.assign({}, talk, { kind: 'field', dept: 'some field' }), emps, reads, {}, { dept: 'D1' }, T).names.includes('Beni B'), "a field training's dept is the field, not a department filter");
 ok(!sgList(talk, emps, reads, sgEdit(rules, topic, { reset: ['2'] }, 'now'), { dept: 'D1', role: 'driver' }, T).names.includes('Beni B'), 'reset goes back to the default');
 ok(sgRules('[1]') === null && sgRules('x{') === null && typeof sgRules(null) === 'object', 'a stored value that is not an object is not an empty one');
 ok(sgText(talk, { names: [], noId: [] }) === '', 'everyone signed = no message');

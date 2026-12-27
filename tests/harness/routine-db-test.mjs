@@ -818,7 +818,7 @@ const callIn = async (body) => {
     // 27/12/2026 (quality checker): "3 waiting for an answer and a message was sent" is Michael's answer, already asked
     const told = (line) => { const w = waitParse(line)[0]; return waitUnowned([W('t', ago(WAIT_UNOWNED_MS + 3600e3), w)], now).length; };
     check('wait: "waiting for an answer and a message was sent" is not unowned', told('3 מחכים לתשובה ונשלחה הודעה') === 0 && told('מחכה לתשובה, נשלחה הודעה למיכאל.') === 0 && told('מחכים לתשובה וכבר נשלחה הודעה') === 0, [told('3 מחכים לתשובה ונשלחה הודעה'), told('מחכה לתשובה, נשלחה הודעה למיכאל.')]);
-    const still = ['מחכה לאישור CI', 'מחכה לתשובה מהספק', 'מחכה לתשובה מהספק ונשלחה הודעה', 'מחכים לתשובה ונשלחה הודעה לספק', 'מחכה לתשובה ולא נשלחה הודעה', 'מחכים לתשובה ונשלחה הודעה אל הספק', 'מחכים לתשובה ונשלחה הודעה בוואטסאפ לקבלן', 'מחכה לאישור CI ונשלחה הודעה'];
+    const still = ['מחכה לאישור CI', 'מחכה לתשובה מהספק', 'מחכה לתשובה מהספק ונשלחה הודעה', 'מחכים לתשובה ונשלחה הודעה לספק', 'מחכה לתשובה ולא נשלחה הודעה', 'מחכים לתשובה ונשלחה הודעה אל הספק', 'מחכים לתשובה ונשלחה הודעה בוואטסאפ לקבלן', 'מחכה לאישור CI ונשלחה הודעה', 'מחכים לתשובה ונשלחה הודעה (לספק)', 'מחכים לתשובה ונשלחה הודעה, לספק', 'מחכים לתשובה ונשלחה הודעה למיכאל ולספק'];
     check('wait: CI, a supplier\'s answer and a message not sent stay unowned', still.every((l) => told(l) === 1), still.map(told));
     const r1 = (await call({ op: 'agent_report', agent: 'cowork-check', ok: true, line: '2 נחסמו. מחכה למיכאל: t-2026-10-11-pump-reports-mail נחסמה' })).json;
     check('agent_report: a wait for Michael with no for_michael gets one from the line', r1.ok && /^מחכה למיכאל: t-2026-10-11/.test(r1.entry.for_michael || '') && r1.entry.wait[0].to === 'michael', r1);
