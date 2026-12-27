@@ -640,7 +640,13 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
       const j = await r.json();
       check('wa_me with a status code in Hebrew: 400 (' + code + ')', r.status === 400 && /status code/.test(j.error), j);
     }
-    check('status codes: PDF, Meta, NG-005, BBS, lower case and an English-only text pass', !hasStatusCode('\u05e6\u05d9\u05e8\u05e4\u05ea\u05d9 PDF \u05de-Meta, NG-005 \u05d5-BBS, ISO 45001') && !hasStatusCode('\u05e7\u05d5\u05d1\u05e5 pending_list.pdf') && !hasStatusCode('APPROVED') && hasStatusCode('\u05de\u05e6\u05d1: PENDING'));
+    check('status codes: PDF, Meta, NG-005, BBS, lower case and an English-only text pass', !hasStatusCode('\u05e6\u05d9\u05e8\u05e4\u05ea\u05d9 PDF \u05de-Meta, NG-005 \u05d5-BBS, ISO 45001') && !hasStatusCode('\u05e7\u05d5\u05d1\u05e5 pending_list.pdf') && !hasStatusCode('APPROVED') && hasStatusCode('\u05de\u05e6\u05d1: PENDING') && !hasStatusCode('\u05e7\u05d5\u05d1\u05e5 report-APPROVED.pdf'));
+    // pairs: three real lines that must match, three that must not
+    check('status code pairs: three matching lines', ['\u05d4\u05ea\u05d1\u05e0\u05d9\u05d5\u05ea \u05d4\u05d5\u05d2\u05e9\u05d5 \u05dc-Meta. \u05de\u05e6\u05d1: PENDING, PENDING', '\u05d4\u05ea\u05d1\u05e0\u05d9\u05ea APPROVED', '\u05e1\u05d8\u05d8\u05d5\u05e1 (REJECTED).'].every(hasStatusCode));
+    check('status code pairs: three lines that pass', !['\u05d4\u05ea\u05d1\u05e0\u05d9\u05ea \u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc Meta', '\u05e6\u05d9\u05e8\u05e4\u05ea\u05d9 PDF \u05e9\u05dc NG-005', '\u05d4\u05e7\u05d5\u05d1\u05e5 UNAPPROVED_LIST \u05e0\u05e9\u05de\u05e8'].some(hasStatusCode));
+    { const r = await rdb({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-1', 'content-type': 'application/json' }, body: JSON.stringify({ op: 'dev_done', agent: 'dev-fire', id: 'dev-20261226000000-abcd', note: '\u05de\u05e6\u05d1 \u05d4\u05ea\u05d1\u05e0\u05d9\u05ea: PENDING' }) }), env: ENV });
+      const j = await r.json();
+      check('dev_done note with a status code in Hebrew: refused', r.status === 400 && /status code/.test(j.error), j); }
     const n = metas.length, ok = await call({ op: 'wa_me', text: '\u05e6\u05d9\u05e8\u05e4\u05ea\u05d9 PDF \u05de-Meta: NG-005 \u05d5-BBS' });
     check('wa_me with PDF, Meta, NG-005, BBS goes out', ok.ok === true && metas.length === n + 1, ok);
   }

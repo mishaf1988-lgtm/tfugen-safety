@@ -3490,6 +3490,10 @@ const callIn = async (body) => {
     const a = await callSent(dq);
     const st = state[DEL_ASK_KEY] && JSON.parse(state[DEL_ASK_KEY]);
     check('a row: the question goes out as wa_me, then the request is kept with a random key; nothing deleted by the ask', st && /^[a-z0-9]{8}$/.test(st.k) && st.table === 'inc' && st.id === 'acc26-28' && a.json.ok === true && rows.inc.length === 1, { a: a.json, st });
+    { const keep = state[DEL_ASK_KEY]; delete state[DEL_ASK_KEY];
+      const sc = await callSent(Object.assign({}, dq, { why: '\u05e2\u05d5\u05d1\u05d3 \u05e2\u05d6\u05d1, SDS APPROVED' }));
+      check('del_ask: a server question that quotes a name with APPROVED still goes out (security review 27/12/2026)', sc.json.ok === true && !!state[DEL_ASK_KEY], sc.json);
+      state[DEL_ASK_KEY] = keep; }
     const bad = async (b) => (await call(Object.assign({ op: 'del_ask', agent: 'routine-wa-assistant', table: 'inc', id: 'acc26-28', why: '\u05e2\u05d5\u05d1\u05d3 \u05e9\u05e2\u05d6\u05d1' }, b))).status === 400;
     check('ncr, ncr_ai, trustee_reports or any table not on the list, a bad id, a short why, an extra field, a missing row: refused',
       await bad({ table: 'ncr' }) && await bad({ table: 'ncr_ai' }) && await bad({ table: 'trustee_reports' }) && await bad({ table: 'emp' }) && await bad({ id: "a'b" }) && await bad({ why: 'x' }) && await bad({ s: 'x' }) && await bad({ id: 'nope' })
