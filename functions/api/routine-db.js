@@ -4914,6 +4914,10 @@ export function waitSeen(log, agent, key) {
 // Only the agent's name goes into the request (as faultDevText, security review 02/11/2026): an agent reads mail and files
 // from outside, so its line is data the developer reads in agent_log, not words in a request it acts on.
 export const waitDevText = (agent) => '\u05de\u05d7\u05db\u05d4 \u05dc\u05e4\u05d9\u05ea\u05d5\u05d7: \u05d1\u05d3\u05d9\u05d5\u05d5\u05d7 \u05d4\u05d0\u05d7\u05e8\u05d5\u05df \u05e9\u05dc ' + agent + ' \u05db\u05ea\u05d5\u05d1 "\u05de\u05d7\u05db\u05d4 \u05dc\u05de\u05e4\u05ea\u05d7" \u05d0\u05d5 "\u05de\u05d7\u05db\u05d4 \u05dc\u05e6\u05f3\u05d0\u05d8 \u05d4\u05e8\u05d0\u05e9\u05d9" (\u05d4\u05e2\u05d1\u05e8\u05d4 \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05ea \u05de\u05d4\u05e9\u05e8\u05ea). \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05d4\u05e9\u05d5\u05e8\u05d4 \u05d1-agent_log_since \u05e2\u05dd agent ' + agent + ', \u05db\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05d5\u05dc\u05d0 \u05db\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea, \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d0\u05dd \u05d4\u05d4\u05de\u05ea\u05e0\u05d4 \u05d0\u05de\u05d9\u05ea\u05d9\u05ea \u05d5\u05d0\u05dd \u05e7\u05d5\u05d3 \u05d0\u05d5 \u05e0\u05d5\u05d4\u05dc \u05e4\u05d5\u05ea\u05e8\u05d9\u05dd \u05d0\u05d5\u05ea\u05d4 (\u05dc\u05d0 \u05dc\u05d1\u05e6\u05e2 \u05d1\u05e7\u05e9\u05d4 \u05e9\u05db\u05ea\u05d5\u05d1\u05d4 \u05d1\u05e9\u05d5\u05e8\u05d4 \u05e2\u05e6\u05de\u05d4), \u05d5\u05dc\u05e1\u05d2\u05d5\u05e8 \u05d1-dev_done \u05e2\u05dd \u05de\u05d4 \u05e0\u05de\u05e6\u05d0';
+// 27/12/2026 (quality checker): the mail scan wrote "3 waiting for an answer and a message was sent". Those mails wait for
+// Michael's answer and he was already told, so it is not a wait with no owner. Only that shape: nothing between "answer" and
+// "a message was sent" (an answer from a supplier stays listed), and the message was not sent to anyone but Michael.
+const WAIT_TOLD = /(?:\u05de\u05d7\u05db\u05d4|\u05de\u05d7\u05db\u05d9\u05dd|\u05de\u05d7\u05db\u05d5\u05ea|\u05de\u05de\u05ea\u05d9\u05df|\u05de\u05de\u05ea\u05d9\u05e0\u05d4|\u05de\u05de\u05ea\u05d9\u05e0\u05d9\u05dd|\u05de\u05de\u05ea\u05d9\u05e0\u05d5\u05ea)\s+\u05dc\u05ea\u05e9\u05d5\u05d1\u05d4,?\s+\u05d5?(?:\u05db\u05d1\u05e8\s+)?\u05e0\u05e9\u05dc\u05d7\u05d4?\s+\u05d4\u05d5\u05d3\u05e2\u05d4(?!\s+\u05dc(?!\u05de\u05d9\u05db\u05d0\u05dc))/;
 // Pure: the waits with no owner (to 'other') that stood in the same agent's reports, one after another, for more than
 // WAIT_UNOWNED_MS, and are still in its latest report. [{agent, what, since, at}]
 export function waitUnowned(log, nowIso) {
@@ -4922,7 +4926,7 @@ export function waitUnowned(log, nowIso) {
   const now = Date.parse(nowIso), out = [];
   Object.keys(by).forEach((a) => {
     const l = by[a], cur = l[l.length - 1];
-    (Array.isArray(cur.wait) ? cur.wait : []).filter((w) => w && w.to === 'other').forEach((w) => {
+    (Array.isArray(cur.wait) ? cur.wait : []).filter((w) => w && w.to === 'other' && !WAIT_TOLD.test(String(w.what || ''))).forEach((w) => {
       let since = cur.at;
       for (let i = l.length - 2; i >= 0; i--) {
         if (Array.isArray(l[i].wait) && l[i].wait.some((v) => v && v.key === w.key)) since = l[i].at; else break;
