@@ -62,6 +62,7 @@
 //   wa_review  (20/10/2026) Michael's WhatsApp messages and the assistant's answers, 7 days at most, for the
 //              weekly quality review (retro-prompt.md 7a). Read only; those two event types only.
 //   wa_tpl     create the assistant's template in Meta once (ASSISTANT_TEMPLATE), or report that it exists.
+//              When it exists, `people` = the review status of the messages-to-people templates (read only).
 //   hazard_choice  Michael's answer to the assistant's hazard message (20/10/2026, Michael: "only
 //              record, I route"): {src: trustee_hazard|near_miss, id, choice: 1-4}. Writes one line
 //              to trustee_reports.mgr_note / near_miss.notes and nothing else: no status, no closing.
@@ -311,7 +312,7 @@ import { BUDGET_KEY, budgetRead, budgetStatus, budgetText, budgetYear } from '..
 import { calWarn } from '../_calwarn.js';
 import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY, openLoad, openWeek } from '../_open.js';
 import { STANDING_KEY, STANDING_ASK_KEY, STANDING_MAX, STANDING_FULL, standingCheck, standingList, standingRoom, standingAskText, standingPending, standingAdd, standingSavedText, standingCancel, standingUnread, STANDING_UNREAD, standingListText, standingWhen } from '../_standing.js';
-import { PM_KEY, PM_ASK_KEY, pmState, pmCheck, pmAskText, pmPending, pmListText, pmStop, pmDo, pmNow } from '../_peoplemsg.js';
+import { PM_KEY, PM_ASK_KEY, pmState, pmCheck, pmAskText, pmPending, pmListText, pmStop, pmDo, pmNow, pmTemplates } from '../_peoplemsg.js';
 import { SG_KEY, SG_ROLE_MAX, sgLoad, sgList, sgText, sgTopic, sgRules, sgEdit, sgFind } from '../_signers.js';
 import { sgLink } from './signers.js';
 import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
@@ -9864,7 +9865,7 @@ async function routineDbHandle(context) {
       const got = await fetch(G + '?name=' + encodeURIComponent(ASSISTANT_TEMPLATE.name) + '&fields=name,status,category', { headers: auth, signal: tmo(GRAPH_MS) });
       const gj = await got.json().catch(() => ({}));
       const have = gj && Array.isArray(gj.data) && gj.data.find((t) => t.name === ASSISTANT_TEMPLATE.name);
-      if (have) return jsonResp({ ok: true, already: true, status: have.status, category: have.category }, 200, {});
+      if (have) return jsonResp({ ok: true, already: true, status: have.status, category: have.category, people: await pmTemplates(env, false).catch(() => null) }, 200, {});
       const mk = await fetch(G, { method: 'POST', headers: auth, body: JSON.stringify(ASSISTANT_TEMPLATE), signal: tmo(GRAPH_MS) });
       const mj = await mk.json().catch(() => ({}));
       return jsonResp(mk.ok ? { ok: true, created: true, status: mj.status || 'PENDING', id: mj.id || null } : { ok: false, error: 'create ' + mk.status, detail: mj.error && mj.error.message ? String(mj.error.message).slice(0, 200) : null }, 200, {});
