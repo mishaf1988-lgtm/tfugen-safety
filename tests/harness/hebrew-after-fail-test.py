@@ -10,5 +10,9 @@ check("Exit code 1: reminder", "לקח 13" in R(tool_response="Exit code 1\nerro
 check("is_error on the response: reminder", "לקח 13" in R(tool_response={"is_error": True, "content": "x"}))
 check("green (24 passed, 0 failed): nothing", R(tool_response={"stdout": "24 passed, 0 failed\nALL GREEN"}) == "{}")
 check("an ordinary result: nothing", R(tool_response={"stdout": "M index.html"}) == "{}")
+code = {"stdout": "ok(x, '3 failed') // \u2717"}
+check("reading a file that mentions a failure: nothing", R(tool_input={"command": "cd /r && cat a.js; grep -n x b.js | head"}, tool_response=code) == "{}")
+check("a test run piped to tail: still a reminder", "לקח 13" in R(tool_input={"command": "cd /r && bash run.sh | tail"}, tool_response={"stdout": "1 failed"}))
+check("an agent report that mentions a failure: nothing", R(tool_name="Agent", tool_response={"content": "3 failed"}) == "{}")
 check("bad input: nothing, no crash", run("hebrew-after-fail.py", {}) == "{}")
 done()

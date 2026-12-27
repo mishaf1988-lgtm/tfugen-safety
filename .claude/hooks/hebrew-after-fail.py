@@ -18,12 +18,27 @@ sys.stdin.reconfigure(encoding="utf-8")
 FAIL = re.compile(r"Traceback \(most recent call last\)|AssertionError|\bExit code [1-9]|\b[1-9]\d* failed\b|✗|FAILURES ABOVE|InputValidationError|<tool_use_error>")
 
 
+# Only a command that runs something can fail quietly inside its output. Reading
+# files (and other tools' results) quotes these words from code and reports.
+READERS = {"cd", "cat", "sed", "grep", "head", "tail", "ls", "wc", "find", "echo", "awk", "cut", "sort", "uniq", "git"}
+
+
+def only_reads(d):
+    if d.get("tool_name") != "Bash":
+        return True
+    cmd = str((d.get("tool_input") or {}).get("command") or "")
+    words = [s.split()[0] for s in re.split(r"[;&|\n]+", cmd) if s.split()]
+    return bool(words) and all(w in READERS for w in words)
+
+
 def failed(d):
     if d.get("hook_event_name") == "PostToolUseFailure":
         return True
     r = d.get("tool_response")
     if isinstance(r, dict) and (r.get("is_error") or r.get("isError")):
         return True
+    if only_reads(d):
+        return False
     try:
         s = r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
     except Exception:

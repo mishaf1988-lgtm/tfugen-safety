@@ -35,6 +35,8 @@ export function sgList(talk, emps, reads, rules, q, today) {
     if (!e || e.id == null || left(e, today)) return false;
     if (dept && !deptMatch(dept, e.dep)) return false;
     if (has(add, e.id)) { added.push(one(e.n)); return true; }
+    // missingByDept gets dept: null below, so the training's own department is applied here
+    if (talk && talk.dept && !deptMatch(talk.dept, e.dep)) return false;
     if (role && String(e.r || '').indexOf(role) < 0) return false;
     if (has(skip, e.id)) { skipped.push({ n: clean(e.n), by: (skip[String(e.id)] || {}).by || 'michael', id: String(e.id) }); return false; }
     return true;
