@@ -144,7 +144,7 @@
 //   worker_now / worker_done  (21/10/2026) {agent, worker, task} one task for one worker (WORKERS), fired at once to
 //              WORKER_TRIGGER (a new session per task) when WORKER_FIRE_TOKEN is set; {id, note} closes it and sends
 //              the note to Michael on WhatsApp. server_state.worker_jobs. workerJobAdd / workerJobDone.
-//   wa_file  (22/10/2026) {agent, paths[1-5], caption?} files from the safety folder (draftAttach rules) sent to Michael on
+//   wa_file  (22/10/2026) {agent, paths[1-5], caption?, answers? (as in wa_me, so the run's next wa_me is no overlap)} files from the safety folder (draftAttach rules) sent to Michael on
 //              WhatsApp as documents, inside the 24-hour window only. Logged as an assistant line.
 //   drill_ask   (01/11/2026) {agent, row: drill-<id>, text} the coach's exercise; answered in the office only (step 0-alef-2).
 //   office_ask  (22/10/2026) {agent, row, text} a line Michael typed at the assistant's desk in the office: fired to the
@@ -5997,7 +5997,7 @@ async function routineDbHandle(context) {
     // files from the safety folder sent to Michael on WhatsApp as documents. Only to him, only inside the 24-hour window
     // (a document has no template), and only paths draftAttach allows (inside the safety folder, PDF / Word / Excel, .doc and .xls too).
     if (body.op === 'wa_file') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'paths', 'caption', 'item'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'paths', 'caption', 'item', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
       const c = draftAttach(body.paths, true);
       if (c.error || !c.attach.length) return jsonResp({ ok: false, error: (c.error || 'paths: 1-5').replace('attach', 'paths') }, 400, {});
@@ -6031,7 +6031,7 @@ async function routineDbHandle(context) {
       await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
         body: JSON.stringify([{ id: 'wd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(),
           event_type: 'assistant', channel: ok.length ? 'whatsapp' : 'whatsapp_error',
-          payload: { title: ('[' + ok.length + '/' + sent.length + ' files] ' + sent.map((x) => x.name).join(', ')).slice(0, 120), text: sent.map((x) => x.name + (x.ok ? '' : ' (' + x.error + ')')).join('\n').slice(0, 1500), via: 'document', agent: body.agent } }]) }).catch(() => null);
+          payload: { title: ('[' + ok.length + '/' + sent.length + ' files] ' + sent.map((x) => x.name).join(', ')).slice(0, 120), text: sent.map((x) => x.name + (x.ok ? '' : ' (' + x.error + ')')).join('\n').slice(0, 1500), via: 'document', agent: body.agent, answers: body.answers ? String(body.answers).slice(0, 40) : null } }]) }).catch(() => null);
       // refute run 14/12/2026: a file is the newest message too, so a typed answer to its caption is not read against an
       // older question (a numbered list of suggestions, a tour close); the server's own last-out mark, best effort
       if (ok.length) await noteLastOut(env, url, String(body.caption || ok.map((x) => x.name).join(', ')).slice(0, 300), 'file').catch(() => null);
