@@ -33,6 +33,7 @@ import { accessToken, putFile, sendMailTo, trashFile } from '../_onedrive.js';
 import { LOGO_JPG } from '../_logo.js';
 import { ownerWa, sendToOwner, ownerWindowOpen, keyboardText, waOneLine, TALK_SIGNED_REF } from '../_wa.js';
 import { stateCas } from '../_cas.js';
+import { talkVidLink } from '../_talkvid.js';
 import { indArriveQueue, indArrivalStep } from '../_indarrive.js';
 import { agentEntry, trimLog } from './routine-db.js';
 import { makeEditToken, readEditToken, editUrl, EDIT_MAX, diffRow, editEntry, asSigned, correctionHtml, updateMailHtml, editLinkHtml, editFormHtml } from '../_indedit.js';
@@ -887,7 +888,7 @@ function headers(nonce) {
     'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
       + (nonce ? "script-src 'nonce-" + nonce + "'; " : '')
       // The talk video (10/10/2026): a file from our Storage, or YouTube without cookies.
-      + "media-src " + SB + "; frame-src https://www.youtube-nocookie.com; "
+      + "media-src 'self' " + SB + "; frame-src https://www.youtube-nocookie.com; "
       // The read-aloud voice (10/10/2026): fetched from this same endpoint, played with Web Audio.
       + "connect-src 'self'; "
       + "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
@@ -980,6 +981,11 @@ export function videoTags(tall, wide) {
     + '<video class="tk-vid tk-vw" controls playsinline preload="none" src="' + esc(wide) + '" style="' + VSTYLE + ';aspect-ratio:16/9"></video>';
 }
 export const VID_PICK = '(function(){var v=document.querySelectorAll("video.tk-vid");for(var i=0;i<v.length;i++)if(v[i].offsetWidth)v[i].preload="metadata";})();';
+// Our Storage link -> our cached address (_talkvid.js); any other name keeps the Storage link.
+async function ownVideo(env, signed) {
+  const m = new RegExp('/storage/v1/object/sign/' + BUCKET + '/([^/?]+)\\?').exec(String(signed || ''));
+  return (m && await talkVidLink(env, m[1])) || signed || '';
+}
 async function videoHtml(env, talk, L) {
   const v = String(talk.video_url || '').trim();
   if (!v) return '';
@@ -988,7 +994,7 @@ async function videoHtml(env, talk, L) {
   if (id) return head + '<div style="position:relative;padding-top:56.25%;margin-bottom:12px"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?rel=0" title="' + esc(L.video) + '" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;border-radius:8px"></iframe></div>';
   const w = wideOf(v);
   const [signed, tallHd, wide, wideHd] = await Promise.all([signedFiles(env, v), w ? signedFiles(env, hdOf(v)) : [], w ? signedFiles(env, w) : [], w ? signedFiles(env, hdOf(w)) : []]);
-  const [tall, wv] = pickVideo(signed[0], tallHd[0], wide[0], wideHd[0]);
+  const [tall, wv] = await Promise.all(pickVideo(signed[0], tallHd[0], wide[0], wideHd[0]).map((u) => ownVideo(env, u)));
   if (tall) return head + videoTags(tall, wv || undefined);
   if (/^https:\/\//.test(v)) return head + '<p><a href="' + esc(v) + '" target="_blank" rel="noopener" style="color:#1e3a8a;font-weight:700">\u25b6 ' + esc(L.vOpen) + '</a></p>';
   return '';
