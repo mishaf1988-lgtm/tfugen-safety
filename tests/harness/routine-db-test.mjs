@@ -815,6 +815,11 @@ const callIn = async (body) => {
     const u = waitUnowned([W('a', ago(WAIT_UNOWNED_MS + 3600e3), o), W('a', ago(3600e3), o), W('b', ago(WAIT_UNOWNED_MS + 3600e3), o), W('b', ago(60e3)), W('c', ago(3600e3), o)], now);
     check('wait: unowned = an "other" wait in the agent\'s reports one after another for more than a day (a); gone from the latest (b), new (c) = not', u.length === 1 && u[0].agent === 'a' && u[0].since === ago(WAIT_UNOWNED_MS + 3600e3), u);
     check('wait: a wait for Michael or the developer is never unowned', waitUnowned([W('m', ago(3 * WAIT_UNOWNED_MS), waitParse('מחכה למיכאל: X')[0]), W('m', ago(60e3), waitParse('מחכה למיכאל: X')[0])], now).length === 0);
+    // 27/12/2026 (quality checker): "3 waiting for an answer and a message was sent" is Michael's answer, already asked
+    const told = (line) => { const w = waitParse(line)[0]; return waitUnowned([W('t', ago(WAIT_UNOWNED_MS + 3600e3), w)], now).length; };
+    check('wait: "waiting for an answer and a message was sent" is not unowned', told('3 מחכים לתשובה ונשלחה הודעה') === 0 && told('מחכה לתשובה, נשלחה הודעה למיכאל.') === 0 && told('מחכים לתשובה וכבר נשלחה הודעה') === 0, [told('3 מחכים לתשובה ונשלחה הודעה'), told('מחכה לתשובה, נשלחה הודעה למיכאל.')]);
+    const still = ['מחכה לאישור CI', 'מחכה לתשובה מהספק', 'מחכה לתשובה מהספק ונשלחה הודעה', 'מחכים לתשובה ונשלחה הודעה לספק', 'מחכה לתשובה ולא נשלחה הודעה', 'מחכה לאישור CI ונשלחה הודעה'];
+    check('wait: CI, a supplier\'s answer and a message not sent stay unowned', still.every((l) => told(l) === 1), still.map(told));
     const r1 = (await call({ op: 'agent_report', agent: 'cowork-check', ok: true, line: '2 נחסמו. מחכה למיכאל: t-2026-10-11-pump-reports-mail נחסמה' })).json;
     check('agent_report: a wait for Michael with no for_michael gets one from the line', r1.ok && /^מחכה למיכאל: t-2026-10-11/.test(r1.entry.for_michael || '') && r1.entry.wait[0].to === 'michael', r1);
     // 22/11/2026 (dev request from the quality checker): "waiting for a decision" in left_what reached nobody on 18/11 and 19/11
