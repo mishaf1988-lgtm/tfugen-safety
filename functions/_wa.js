@@ -75,6 +75,12 @@ export function choicesPayload(to, text, choices) {
 // worker's for_michael note is not rewritten by anyone before it goes out.
 export const INTERNAL_ID = /(^|[^A-Za-z0-9])(dev-\d{14}-[a-z0-9]{4}|trig_[A-Za-z0-9]{6,}|session_[A-Za-z0-9]{6,}|cse_[A-Za-z0-9]{6,}|h-\d{8}-\d{4})/;
 export function hasInternalId(t) { return INTERNAL_ID.test(String(t || '')); }
+// 26/12/2026 19:56 (quality check internal-id, second time): Michael got "...Meta. <status>: PENDING, PENDING". A review
+// state of a template or a request is a system code. wa_me refuses it in a Hebrew text; the case matters, so
+// "pending" inside an English quote or a file name in lower case passes.
+export const STATUS_CODE = /(^|[^A-Za-z0-9_])(PENDING|APPROVED|REJECTED)(?![A-Za-z0-9_])/;
+// a file name keeps its own spelling ("report-APPROVED.pdf"), so it is taken out before the check (security review 27/12/2026)
+export function hasStatusCode(t) { const s = String(t || '').replace(/\S+\.(pdf|docx?|xlsx?|pptx?|jpe?g|png)(?![A-Za-z0-9])/gi, ' '); return /[\u05d0-\u05ea]/.test(s) && STATUS_CODE.test(s); }
 // 21/10/2026 (Michael's screenshot, 18:02): the assistant sent him steps to add a repository on the Routine
 // page, which has no repository choice (C32), while the dev runner builds the request anyway. wa_me refuses
 // a text that asks him to add a repository or to edit a Routine.

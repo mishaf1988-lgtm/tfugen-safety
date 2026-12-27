@@ -352,7 +352,7 @@ export function voiceAsked(rows, answers) {
   return hit ? String(hit.ts) : null;
 }
 import { PDFDocument } from '../_pdflib.js';
-import { GO_ACT_RE, GO_ACT_HIDDEN, hideActLinks, TOPICS_KEY, topicsLine, DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, doneInternal, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY, typingKeep } from '../_wa.js';
+import { GO_ACT_RE, GO_ACT_HIDDEN, hideActLinks, TOPICS_KEY, topicsLine, DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, hasStatusCode, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, doneInternal, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY, typingKeep } from '../_wa.js';
 
 export const TABLES = ['docs', 'equip_inspections', 'tr', 'med', 'ppe', 'hearing_tests', 'ctr', 'tasks', 'leg',
   'tour_hazards', 'trustee_reports', 'inc', 'near_miss', 'ncr', 'toolbox_talks', 'toolbox_reads',
@@ -5884,6 +5884,7 @@ async function routineDbHandle(context) {
       if (body.op === 'dev_done' && devNoteForAssistant(body.note)) return jsonResp({ ok: false, error: 'note: it goes to Michael as is, in the second person; an action left for the assistant goes in "next", not in the note' }, 400, {});
       // 15/12/2026 (security review of the owner-text gate): the gate in sendToOwner refuses an internal line AFTER the request is closed, so the fix
       // note was lost; refused here, before the close, like the line below
+      if (body.op === 'dev_done' && hasStatusCode(body.note)) return jsonResp({ ok: false, error: 'note: a status code (PENDING, APPROVED, REJECTED) in a Hebrew text: write it in Hebrew (26/12/2026)' }, 400, {});
       if (body.op === 'dev_done' && String(body.note || '').trim() && doneInternal(devDoneWaText(body.note, body.fixed, []))) return jsonResp({ ok: false, error: 'note: an op name, an infinitive task or Michael in the third person; write what was fixed for him, in the second person' }, 400, {});
       if (body.op === 'dev_done' && body.next !== undefined && (typeof body.next !== 'string' || body.next.trim().length < 5 || body.next.length > NEXT_MAX)) return jsonResp({ ok: false, error: 'next: 5-' + NEXT_MAX + ' characters, for the assistant' }, 400, {});
       const fn = body.op === 'dev_done' ? factGate(body.note, body.checked) : null;
@@ -6108,7 +6109,7 @@ async function routineDbHandle(context) {
     }
     if (body.op === 'worker_now' || body.op === 'worker_done') {
       const now = new Date().toISOString();
-      if (body.op === 'worker_done' && (hasInternalId(body.note) || hasPersonalNo(body.note))) return jsonResp({ ok: false, error: 'note: no internal ids or passport numbers (it goes to Michael)' }, 400, {});
+      if (body.op === 'worker_done' && (hasInternalId(body.note) || hasPersonalNo(body.note) || hasStatusCode(body.note))) return jsonResp({ ok: false, error: 'note: no internal ids, passport numbers or status codes like PENDING (it goes to Michael)' }, 400, {});
       // 11/11/2026 (ideas-lab 12, one key per PR): two jobs at once each read the list and wrote it back, so one was lost.
       // stateCas: written only if the row is as read; a job saved in between = add (or close) again on the newer list.
       let r = null;
@@ -9591,6 +9592,7 @@ async function routineDbHandle(context) {
       // 26/10/2026 (load test: an answer ended "\u05d1\u05d5\u05d3\u05e7 \u05e9\u05e0\u05d9: \u05de\u05d0\u05d5\u05e9\u05e8."): the second checker's verdict is for you, not for Michael.
       if (/\u05d1\u05d5\u05d3\u05e7 \u05e9\u05e0\u05d9\s*:/.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the second checker\'s verdict is internal: drop the "\u05d1\u05d5\u05d3\u05e7 \u05e9\u05e0\u05d9:" line and send the answer itself (26/10/2026)' }, 400, {});
       if (hasInternalId(body.text)) return jsonResp({ ok: false, error: 'internal id in text (dev-..., trig_, session_, cse_, h-...): say what was done, not its id (21/10/2026)' }, 400, {});
+      if (!serverText && body.askInternal !== true && hasStatusCode(body.text)) return jsonResp({ ok: false, error: 'status code in a Hebrew text (PENDING, APPROVED, REJECTED): write it in Hebrew, e.g. "\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8", "\u05d0\u05d5\u05e9\u05e8", "\u05e0\u05d3\u05d7\u05d4" (26/12/2026)' }, 400, {});
       // 22/10/2026 (the assistant sent "1. yes / 2. another place" with ref signmail, and the tap on 2 ran the server's
       // "reply to the sender"): sign refs belong to the server's own buttons; an assistant message cannot carry them.
       if (/^sign/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref sign*: reserved for the server signing buttons; use another ref' }, 400, {});
