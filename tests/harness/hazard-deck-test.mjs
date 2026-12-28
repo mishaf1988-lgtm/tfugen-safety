@@ -175,6 +175,12 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
     check('security review 28/12/2026: medical sentences out on slide 2 and slide 4; a broken pallet stays; free text about sending is not the mark', adv.s2.NoChangeNote.join(' ') === 'ללא תאונות עבודה בשבוע שעבר כמעט ונפגע 23/09, מעוצבים: משטח עץ נשבר ליד הקו' && adv.s4.list[0].items[0][2] === 'משטח עץ נשבר ליד הקו', [adv.s2.NoChangeNote, adv.s4.list[0].items]);
     const sly = deckContent(m, ROWS, ref, { s3Month: '2026-09', repMonth: '2026-09', nearMiss: [{ id: 11, d: '2026-09-23', area: 'פונה לבית חולים', descr: 'הוזעק מד״א. פונה לבית-חולים. הגיע אמבו\u200fלנס. ארגז נפל - התחקיר נשלח 01/01/2026. ארגז נפל.', s: 'פתוח' }] });
     check('...hidden marks, gershayim, a hyphen, the area and a "sent" claim inside the description do not get through', sly.s2.NoChangeNote[1] === 'כמעט ונפגע 23/09: ארגז נפל' && sly.s2.NoChangeNote.length === 2 && !JSON.stringify(sly.s4.list[0].items).includes('חולים'), sly.s2.NoChangeNote);
+    // pairs (lesson 02/11/2026): 3 real lines the medical filter must hide and 3 it must keep; 3 marks that count and 3 that do not
+    const line = (descr, notes) => deckContent(m, ROWS, ref, { s3Month: '2026-09', repMonth: '2026-09', nearMiss: [{ id: 12, d: '2026-09-23', descr, notes, s: 'פתוח' }] }).s2.NoChangeNote;
+    const shown = (d) => line(d)[1] === 'כמעט ונפגע 23/09: ' + d;
+    check('pairs: medical lines hidden, ordinary lines kept', ['העובד קיבל שריטה ביד', 'פונה לבית חולים', 'נחבל ברגלו'].every((d) => !shown(d)) && ['משטח עץ נשבר ליד הקו', 'פינוי פסולת נעשה מהרמפה', 'דלת נפלה ליד העמדה'].every(shown), null);
+    const sentLine = (n) => (line('דלת נפלה', n)[2] || '').includes('התחקיר נשלח');
+    check('pairs: the sent mark', ['התחקיר נשלח 27/09/2026', 'נרשם | התחקיר נשלח 27/09/2026', 'התחקיר נשלח 27/09/2026 | סודר'].every(sentLine) && ['תחקיר נשלח 27/09/2026', 'מתי התחקיר נשלח 27/09/2026?', 'התחקיר נשלח מחר'].every((n) => !sentLine(n)), null);
     const t0 = Date.now(); deckContent(m, ROWS, ref, { s3Month: '2026-09', repMonth: '2026-09', nearMiss: [{ id: 10, d: '2026-09-23', descr: '.'.repeat(100000) + 'x', s: 'פתוח' }] });
     check('...a 100,000 character description does not stall the build', Date.now() - t0 < 1000, Date.now() - t0);
     const big = sp(await partText((await patchDeck(src, rc)).bytes, 'ppt/slides/slide2.xml'));
