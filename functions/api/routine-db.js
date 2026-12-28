@@ -499,9 +499,9 @@ export function secondCheckGate(e) {
 // 28/12/2026 (same review, 21/12 16:53): "I did not find the report, I asked Michael for the file" was sent as ok:false. An
 // answer that reached him is not a failed run; a line that also names an error stays red. Pure.
 const TOLD_RE = /\u05d1\u05d9\u05e7\u05e9\u05ea\u05d9|\u05e9\u05d0\u05dc\u05ea\u05d9|\u05e0\u05e2\u05e0\u05d4|\u05e2\u05e0\u05d9\u05ea\u05d9|\u05d0\u05de\u05e8\u05ea\u05d9|\u05db\u05ea\u05d1\u05ea\u05d9 \u05dc\u05d5/;
-const BROKE_RE = /\u05e9\u05d2\u05d9\u05d0\u05d4|\u05e0\u05db\u05e9\u05dc|\u05e0\u05e4\u05dc|\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7|\u05dc\u05d0 \u05e0\u05e2\u05e0\u05d4|\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9|\u05dc\u05d0 \u05e2\u05e0\u05d9\u05ea\u05d9|timeout|error/i;
+const BROKE_RE = /\u05e9\u05d2\u05d9\u05d0\u05d4|\u05e0\u05db\u05e9\u05dc|\u05e0\u05e4\u05dc|\u05d3\u05d7\u05d4|\u05e0\u05d3\u05d7|\u05e0\u05d7\u05e1\u05dd|\u05e0\u05d7\u05e1\u05de\u05d4|\u05e0\u05d5\u05ea\u05e7|\u05e7\u05e8\u05e1|\u05dc\u05d0 \u05e7\u05d9\u05d1\u05dc|\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7|\u05dc\u05d0 \u05e0\u05e2\u05e0\u05d4|\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9|\u05dc\u05d0 \u05e2\u05e0\u05d9\u05ea\u05d9|timeout|error|(?<![\d\-])[45]\d\d(?![\d\-])/i;
 export function honestNotFound(e) {
-  if (!e || e.ok !== false || SECOND_CHECK_AGENTS.indexOf(e.agent) < 0) return e;
+  if (!e || e.ok !== false || e.impact === 'owner' || SECOND_CHECK_AGENTS.indexOf(e.agent) < 0) return e;
   const t = gateFold(e.line);
   return NOTFOUND_RE.test(t) && TOLD_RE.test(t) && !BROKE_RE.test(t) ? { ...e, ok: true } : e;
 }
@@ -5278,8 +5278,9 @@ export function searchGate(text, checked, nowIso) {
 // "checked".folder (under the safety folder) and "checked".opened (the files / mail attachments really opened); the server
 // lists the folder itself (missingFolderCheck). Pure.
 const DOC_HE = '(?:\u05d5\u05d9\u05d6\u05d4|\u05d5\u05d9\u05d6\u05ea|\u05d0\u05e9\u05e8\u05d4|\u05d0\u05e9\u05e8\u05ea|\u05d3\u05e8\u05db\u05d5\u05df|\u05d0\u05d9\u05e9\u05d5\u05e8(?! \u05e9\u05dc\u05da| \u05de\u05de\u05da| \u05dc\u05e9\u05dc\u05d5\u05d7)|\u05d0\u05d9\u05e9\u05d5\u05e8\u05d9|\u05ea\u05e2\u05d5\u05d3\u05d4|\u05ea\u05e2\u05d5\u05d3\u05ea|\u05ea\u05e1\u05e7\u05d9\u05e8|\u05ea\u05e1\u05e7\u05d9\u05e8\u05d9\u05dd|\u05e8\u05d9\u05e9\u05d9\u05d5\u05df|\u05d1\u05d9\u05d8\u05d5\u05d7|\u05d4\u05d9\u05ea\u05e8|\u05d4\u05e1\u05de\u05db\u05d4|\u05d4\u05e1\u05de\u05db\u05ea)';
-const MISS_HE = '(?:\u05d7\u05e1\u05e8\u05d4?|\u05d7\u05e1\u05e8\u05d9\u05dd|\u05d7\u05e1\u05e8\u05d5\u05ea|\u05d0\u05d9\u05df(?! \u05e6\u05d5\u05e8\u05da| \u05d1\u05e2\u05d9\u05d4| \u05d3\u05e8\u05da| \u05e6\u05e8\u05d9\u05da| \u05dc\u05d9 \u05d0\u05d9\u05e9\u05d5\u05e8)|\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4?|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea|\u05dc\u05d0 \u05e6\u05d5\u05e8\u05e3|\u05dc\u05d0 \u05e6\u05d5\u05e8\u05e4\u05d4)';
-const MISSING_DOC_RE = new RegExp('(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?' + MISS_HE + '(?![\u05d0-\u05ea])[^.\\n,;]{0,40}?' + DOC_HE + '|' + DOC_HE + '[^.\\n,;:]{0,30}?(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?(?:\u05d7\u05e1\u05e8\u05d4?|\u05d7\u05e1\u05e8\u05d9\u05dd|\u05d7\u05e1\u05e8\u05d5\u05ea|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4?|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea)(?![\u05d0-\u05ea])');
+const MISS_HE = '(?:\u05d7\u05e1\u05e8\u05d4?|\u05d7\u05e1\u05e8\u05d9\u05dd|\u05d7\u05e1\u05e8\u05d5\u05ea|\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4?|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea|\u05dc\u05d0 \u05e6\u05d5\u05e8\u05e3|\u05dc\u05d0 \u05e6\u05d5\u05e8\u05e4\u05d4)';
+const EIN_HE = '\u05d0\u05d9\u05df (?:\u05dc[\u05d0-\u05ea]+ (?:[\u05d0-\u05ea]+ )?)?(?:\u05d0\u05ea )?\u05d4?';
+const MISSING_DOC_RE = new RegExp('(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?' + MISS_HE + '(?![\u05d0-\u05ea])[^.\\n,;]{0,40}?' + DOC_HE + '|(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?' + EIN_HE + DOC_HE + '|' + DOC_HE + '[^.\\n,;:]{0,30}?(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?(?:\u05d7\u05e1\u05e8\u05d4?|\u05d7\u05e1\u05e8\u05d9\u05dd|\u05d7\u05e1\u05e8\u05d5\u05ea|\u05d0\u05d9\u05e0\u05e0\u05d4|\u05d0\u05d9\u05e0\u05e0\u05d5|\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4?|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea)(?![\u05d0-\u05ea])');
 export function missingDocClaim(text) { return MISSING_DOC_RE.test(gateFold(text)); }
 export function folderRel(p) {
   const parts = String(p || '').split('/').map((x) => x.trim()).filter(Boolean);
@@ -5288,10 +5289,12 @@ export function folderRel(p) {
 }
 const openedList = (c) => (c && typeof c === 'object' && Array.isArray(c.opened) ? c.opened : []).map((x) => String(x || '').trim()).filter((x) => x.length >= 4).slice(0, 40);
 export const MISSING_HOW = 'open the person\'s / contractor\'s folder and the mail attachments first (a search by file name is not enough), then send with "checked":{"sources":[...],"folder":"<folder under the safety folder>","opened":["<file you opened>","mail: <attachment you opened>"]} (28/12/2026)';
-// Pure: names = the files of the folder. null = enough was opened.
-export function openedEnough(names, checked) {
-  const opened = openedList(checked), low = (s) => String(s).toLowerCase();
-  if (!names.length || opened.some((o) => /^mail:/i.test(o) || names.some((n) => low(n).indexOf(low(o)) >= 0))) return null;
+// Pure: names = the files of the folder. null = enough was opened. partial = not all of the folder was listed.
+export function openedEnough(names, checked, partial) {
+  const low = (s) => String(s).toLowerCase();
+  const opened = openedList(checked).filter((o) => !/^\./.test(o) && low(o).replace(/^mail:/, '').trim().length >= 3);
+  if (!names.length) return null;
+  if (opened.some((o) => /^mail:/i.test(o) || names.some((n) => low(n).indexOf(low(o).split('/').pop()) >= 0) || partial)) return null;
   return 'the text says a document is missing, but none of the files of that folder was opened. In it: ' + names.slice(0, 30).join(' | ') + '. Read what can hold the document (read_resource), then name what you read in "checked".opened, or correct the text';
 }
 // A Graph failure never blocks the message (as savedFresh): get(path) answers {status, value}.
@@ -5307,12 +5310,15 @@ export async function missingFolderCheck(checked, get) {
   if (top.status === 404) return '"checked".folder does not exist in OneDrive: ' + rel + '. Check the folder name (listing) and send again';
   if (top.status !== 200) return null;
   const names = top.value.filter((x) => !x.folder).map((x) => x.name);
-  for (const d of top.value.filter((x) => x.folder).slice(0, 5)) {
+  const dirs = top.value.filter((x) => x.folder);
+  let partial = dirs.length > 5 || top.value.length >= 200;
+  for (const d of dirs.slice(0, 5)) {
     const sub = await get(rel + '/' + d.name);
     if (sub.status !== 200) return null;
     names.push(...sub.value.filter((x) => !x.folder).map((x) => x.name));
+    if (sub.value.length >= 200 || sub.value.some((x) => x.folder)) partial = true;
   }
-  return openedEnough(names, c);
+  return openedEnough(names, c, partial);
 }
 export function claimGate(text, checkedIn, opt) {
   const t = String(text || ''), checked = checkedText(checkedIn);
