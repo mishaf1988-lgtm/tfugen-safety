@@ -12321,18 +12321,17 @@ function hzrStatus(test){
 // mails go out and the screen says failed. One key per kind of send, kept until a
 // full success: a second press repeats the key and the server skips what it mailed.
 // Outside _hzr, which a reopened screen replaces.
-var _hzrSendKey=null;
+// 28/12/2026: one per kind, so a test send after a lost answer does not replace the real send's key.
+var _hzrSendKeys={};
 function _hzrKey(kind){
-  var k=_hzrSendKey;
-  if(!k||k.kind!==kind)k=_hzrSendKey={kind:kind,key:Date.now().toString(36)+Math.random().toString(36).slice(2,10)};
-  return k.key;
+  return _hzrSendKeys[kind]||(_hzrSendKeys[kind]=Date.now().toString(36)+Math.random().toString(36).slice(2,10));
 }
 function hzrAskYes(){
   var a=_hzr&&_hzr.ask;if(!a)return;
   _hzr.ask=null;_hzr.busy=true;_hzrRender();
   if(a.status){
     _truApi('/api/hazard-report',{op:'statusSend',depts:a.ds,test:a.test,anyway:!!_hzr.unsynced,note:_hzr.note||'',key:_hzrKey('status'+(a.test?':test':''))}).then(function(j){
-      if(j&&j.ok)_hzrSendKey=null;
+      if(j&&j.ok)delete _hzrSendKeys['status'+(a.test?':test':'')];
       if(j&&j.at&&j.sent){_hzr.statusLast=_hzr.statusLast||{};j.sent.forEach(function(x){if(!x.again)_hzr.statusLast[x.dept]=j.at;});}
       _hzr.busy=false;if(j&&j.unsynced)_hzr.unsynced=true;_hzr.result=j&&(j.sent||j.failed)?j:{failed:[{dept:'',error:(j&&j.error)||'\u05d0\u05d9\u05df \u05ea\u05e9\u05d5\u05d1\u05d4'}]};
       if(j&&j.sent&&j.sent.length)try{addLog('\u05de\u05d9\u05d9\u05dc \u05e1\u05d8\u05d8\u05d5\u05e1 \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e0\u05e9\u05dc\u05d7'+(a.test?' (\u05d1\u05d3\u05d9\u05e7\u05d4)':'')+': '+((j&&j.sent)||[]).map(function(x){return x.dept;}).join(', '));}catch(e){}
@@ -12340,7 +12339,7 @@ function hzrAskYes(){
     return;
   }
   _truApi('/api/hazard-report',{op:'send',depts:a.ds,test:a.test,anyway:!!_hzr.unsynced,key:_hzrKey('send'+(a.test?':test':''))}).then(function(j){
-    if(j&&j.ok)_hzrSendKey=null;
+    if(j&&j.ok)delete _hzrSendKeys['send'+(a.test?':test':'')];
     _hzr.busy=false;if(j&&j.unsynced)_hzr.unsynced=true;_hzr.result=j||{failed:[{dept:'',error:'\u05d0\u05d9\u05df \u05ea\u05e9\u05d5\u05d1\u05d4'}]};
     if(j&&j.error&&!j.sent){_hzr.result={failed:[{dept:'',error:j.error}]};}
     if(j&&j.sent&&j.sent.length)try{addLog('\u05d3\u05d5\u05d7 \u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e0\u05e9\u05dc\u05d7'+(a.test?' (\u05d1\u05d3\u05d9\u05e7\u05d4)':'')+': '+((j&&j.sent)||[]).map(function(x){return x.dept;}).join(', '));}catch(e){}
