@@ -28,7 +28,9 @@ def questions_of(data):
         return inp
     if name != CARD:
         return {}
-    opts = [o for o in inp.get("options") or [] if isinstance(o, dict)] if isinstance(inp.get("options"), list) else []
+    raw = inp.get("options")
+    # a plain text option is still text Michael would read
+    opts = [o if isinstance(o, dict) else {"label": str(o)} for o in (raw if isinstance(raw, list) else [raw] if raw else [])]
     return {"questions": [{
         "question": inp.get("question"),
         "note": "\n".join(str(inp.get(k)) for k in ("context", "reason") if inp.get(k)),

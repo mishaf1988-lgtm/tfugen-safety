@@ -173,9 +173,17 @@ def gh_session(cmd, result, err=False, name="Bash", say="מוזג."):
 def seen(*a, **k):
     _, tools, recent, turn = gh_session(*a, **k)
     return [sup.GH_MERGE in s for s in (tools, recent, turn)] == [True, True, True]
+def seen_raw():
+    p = os.path.join(root, "raw.jsonl")
+    with open(p, "w", encoding="utf-8") as f:
+        tline(f, "user", "x"); tline(f, "assistant", [{"type": "tool_use", "id": "t1", "name": "Bash", "input": GHM}])
+        tline(f, "user", [{"type": "tool_result", "tool_use_id": "t1", "content": OK}])
+    return sup.GH_MERGE in sup.transcript(p)[1]
 check("merged: counted", seen(GHM, OK))
 check("the result as a list of text blocks: counted", seen(GHM, [{"type": "text", "text": OK}]))
 check("--jq .merged: counted", seen(GHM + " --jq .merged", "true\n"))
+check("--jq .merged,.sha: counted", seen(GHM + " --jq .merged,.sha", "true\nabc123\n"))
+check("a Bash call whose input is a string does not silence the supervisor", seen_raw() is False)
 check("refused by the merge gate: not counted", not seen(GHM, "merge-gate: 'tests' is failure", err=True))
 check("GitHub answered 405: not counted", not seen(GHM, '{"message":"Pull Request is not mergeable","status":"405"}', err=True))
 check("reading whether a PR is merged (GET): not counted", not seen("gh api repos/o/r/pulls/12/merge", OK))

@@ -102,7 +102,7 @@ def _shell_merge():
 
 GH_MERGE = "gh:merge_pull_request"  # the name a merge in Bash gets in the tool sets below
 # GitHub's answer to the merge, whole or through --jq (.merged / .message)
-MERGED_OUT = re.compile(r'"merged"\s*:\s*true|Pull Request successfully merged|\A\s*true\s*\Z')
+MERGED_OUT = re.compile(r'"merged"\s*:\s*true|Pull Request successfully merged|^\s*true\s*$', re.M)
 
 
 def gh_merged(result):
@@ -145,7 +145,7 @@ def transcript(path):
                         tools.add(c.get("name", ""))
                         recent.add(c.get("name", ""))
                         turn.add(c.get("name", ""))
-                        if shell_merge({"tool_name": c.get("name"), "tool_input": c.get("input")}):
+                        if isinstance(c.get("input"), dict) and shell_merge({"tool_name": c.get("name"), "tool_input": c.get("input")}):
                             asked.add(c.get("id"))
     return "\n".join(texts), tools, recent, turn
 

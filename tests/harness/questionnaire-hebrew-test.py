@@ -34,6 +34,7 @@ check("only the consequences in English: denied", '"deny"' in run("questionnaire
 check("only the reason in English: denied", '"deny"' in run("questionnaire-hebrew.py", card("להעביר?", [("בצע", "כן"), ("לא", "לא")], reason="The larger model gives better answers on long messages, and the cost is still small.")))
 check("Hebrew card: passes", run("questionnaire-hebrew.py", card("להעביר את ההודעות ל-Opus?", HE, reason="התשובות טובות יותר.")) == "{}")
 check("another tool of the project: not checked", run("questionnaire-hebrew.py", card("Should the messages run on Opus from now on?", EN, name="mcp__hearthbot__post_message")) == "{}")
+check("options as plain English texts: denied", '"deny"' in run("questionnaire-hebrew.py", {"tool_name": "mcp__hearthbot__request_decision", "tool_input": {"question": "להעביר?", "options": ["Change the model only on the trigger for messages, right now", "Nothing changes and everything stays as before"]}}))
 for bad in ({"question": None, "options": None}, {"options": "x"}, {"options": ["a", 3]}, "text", None):
     check("a malformed card does not crash: %r" % (bad,), run("questionnaire-hebrew.py", {"tool_name": "mcp__hearthbot__request_decision", "tool_input": bad}) == "{}")
 check("bad input: nothing, no crash", run("questionnaire-hebrew.py", {}) == "{}")
