@@ -67,11 +67,18 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     mode = 'again'; await press();
     const text = document.getElementById('hzr').textContent;
     mode = 'ok'; await press();
+    // 28/12/2026: a lost send, then "send me a test", then send again.
+    const from = keys.length;
+    mode = 'lost'; await press();
+    hzrSend(true); hzrAskYes(); await wait();
+    await press();
+    mode = 'ok'; await press();
     window._truApi = real;
-    return { keys, text };
+    return { keys, text, after: keys.slice(from) };
   });
   check('a key on the send; the same key after a lost answer and on the retry that succeeds', !!rk.keys[0] && rk.keys[0] === rk.keys[1] && rk.keys[1] === rk.keys[2], rk.keys);
   check('after a full success: a new key for the next press', rk.keys[3] && rk.keys[3] !== rk.keys[2], rk.keys);
+  check('a test send in the middle keeps the real send\'s key', !!rk.after[0] && rk.after[2] === rk.after[0] && rk.after[1] !== rk.after[0], rk.after);
   check('a department the server skipped as already sent says so', /מעצבים: נשלח ל-1 נמענים \(2 מפגעים\) \(כבר נשלח קודם, לא נשלח שוב\)/.test(rk.text), rk.text.slice(0, 200));
 
   console.log('\n  upgrade review 16: a save in Excel not taken yet');
