@@ -168,11 +168,14 @@ const KIND_HE = { mail: '\u05de\u05d9\u05d9\u05dc', sent: '\u05e4\u05e8\u05d9\u0
 const dmy = (d) => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
 // The numbered message: the oldest waiting suggestions first, at most OPEN_SUG_SHOW. Older than OPEN_SUG_DAYS = not shown
 // (the source is stale by then). None = null. Pure.
-export function openSugBatch(raw, nowIso) {
+export function openSugBatch(raw, nowIso, asked) {
   const nowMs = Date.parse(nowIso);
+  const seen = new Set(Array.isArray(asked) ? asked : []);
   const s = parse(raw).filter((x) => x && x.state === 'sug' && x.what && nowMs - Date.parse(x.at) < OPEN_SUG_DAYS * 86400000)
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, OPEN_SUG_SHOW);
-  if (!s.length) return null;
+    // 28/12/2026 (Michael: the same 7 items went out on 23, 24 and 27/12): sent only when one of them was never asked,
+    // the never-asked ones first
+    .sort((a, b) => (seen.has(a.id) - seen.has(b.id)) || (Date.parse(a.at) - Date.parse(b.at))).slice(0, OPEN_SUG_SHOW);
+  if (!s.length || seen.has(s[0].id)) return null;
   const lines = s.map((x, i) => (i + 1) + '. ' + x.what + ' (' + (x.want === 'other' ? '\u05de\u05d7\u05db\u05d4 \u05dc' + (x.who || '\u05d0\u05d7\u05e8') : '\u05de\u05d7\u05db\u05d4 \u05dc\u05da')
     + (x.due && dayOk(x.due) ? ', \u05e2\u05d3 ' + dmy(x.due) : '') + '; ' + (KIND_HE[x.kind] || '\u05de\u05e7\u05d5\u05e8') + ': ' + x.src + ')');
   const text = '\u05de\u05e6\u05d0\u05ea\u05d9 ' + (s.length === 1 ? '\u05e4\u05e8\u05d9\u05d8 \u05d0\u05d7\u05d3 \u05e9\u05d0\u05d5\u05dc\u05d9 \u05db\u05d3\u05d0\u05d9 \u05dc\u05e8\u05e9\u05d5\u05dd' : s.length + ' \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05d0\u05d5\u05dc\u05d9 \u05db\u05d3\u05d0\u05d9 \u05dc\u05e8\u05e9\u05d5\u05dd') + ' \u05d1\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd:\n' + lines.join('\n')

@@ -98,6 +98,7 @@
 | `trig_01GwWTPNt3v2jF2yVQHLu4CB`, `trig_01TxKaXiy6XpqwQ25J51H5MB`, `trig_01BuRGBq9jqEtYx3rbSVZviK` | תזכורות חד-פעמיות לאותו צ'אט: 23/12/2026, 29/12/2026, 05/01/2027 (מעבר לגרסאות 5.6) |  |  |  |
 | `trig_014VKudC7iTdUciLh8wPm2t6` (הועבר 27/12/2026 14:33 UTC מ-`trig_01S8YkGbQdxjE2BF2HyTmYQZ`, שנמחק) | בדיקת מפתח Supabase החדש וסרטון ההדרכה (חד-פעמי) | 28/12/2026 07:07 UTC | הפרומפט בטריגר | `session_01HFfaw6KPfSd1dF7EBTgcp7` (הצ'אט הראשי של מיכאל) |
 | `trig_01HBvNRXRcNZKWAu8QmWh5L3` (הועבר 27/12/2026 14:33 UTC מ-`trig_015oaHzGDrm9CgKKDw3EDMSm`, שנמחק) | בדיקת אישור תבניות הוואטסאפ ב-Meta (חד-פעמי) | 28/12/2026 07:15 UTC | הפרומפט בטריגר | `session_01HFfaw6KPfSd1dF7EBTgcp7` (הצ'אט הראשי של מיכאל) |
+| `trig_019GtdLi3E388f6YaE5i2Cs6` (הועבר 28/12/2026 מ-`trig_01EMyNGzuWry4oAAjDS6iHXk`, שנמחק) | תזכורת טיוטה לסטאר פרו שבוע לפני העבודה (חד-פעמי) | 17/01/2027 06:03 UTC | הפרומפט בטריגר | הצ'אט הראשי `session_01HFfawAHZt8EKZgHKw4faHy` |
 
 שיחות "לא לארכב": השיחות בעמודה האחרונה, כולל המגייס. Routine יורה לתוך שיחה, וארכוב שלה עוצר אותו.
 

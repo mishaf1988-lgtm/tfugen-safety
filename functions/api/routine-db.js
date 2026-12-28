@@ -457,7 +457,7 @@ export const SECOND_CHECK_AGENTS = ['wa-assistant', 'routine-wa-assistant', 'due
 const SECOND_SENSITIVE = /\u05d0\u05de\u05d5\u05e0\u05d9|nh3|\b26\.0[34]\b|\u05d7\u05d5\u05de\u05e8\u05d9\u05dd \u05de\u05e1\u05d5\u05db\u05e0\u05d9\u05dd|\u05d7\u05d5\u05de"\u05e1|\u05ea\u05e7\u05e0|\u05e4\u05e7\u05d5\u05d3\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea|(?:^|\s)[\u05d4\u05d1\u05dc]?\u05d7\u05d5\u05e7(?=[\s,.:;)]|$)/i;
 const SECOND_REFUSAL = /\u05e1\u05d9\u05e8\u05d1\u05ea\u05d9|\u05e1\u05d9\u05e8\u05d5\u05d1|\u05dc\u05d0 \u05e0\u05de\u05d7\u05e7|\u05dc\u05d0 \u05d0\u05de\u05d7\u05e7/;
 const SECOND_DONE = /\u05d1\u05d5\u05d3\u05e7 \u05e9\u05e0\u05d9|\u05d1\u05d3\u05d9\u05e7\u05d4 \u05e9\u05e0\u05d9\u05d9\u05d4|\u05dc\u05d0 \u05d0\u05d9\u05de\u05ea\u05ea\u05d9 \u05e2\u05d3 \u05d4\u05e1\u05d5\u05e3/;
-const SECOND_SKIPPED = /(?:\u05dc\u05d0(?! \u05d3\u05d9\u05dc\u05d2)|\u05d1\u05dc\u05d9|\u05dc\u05dc\u05d0|(?<!\u05dc\u05d0 )\u05d3\u05d9\u05dc\u05d2\S*) (?:\S+ )?(?:\u05e2\u05dc )?\u05d4?(?:\u05d1\u05d5\u05d3\u05e7 \u05d4?\u05e9\u05e0\u05d9|\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d4?\u05e9\u05e0\u05d9\u05d9?\u05d4)/;
+const SECOND_SKIPPED = /(?:\u05dc\u05d0(?! \u05d3\u05d9\u05dc\u05d2)|\u05d1\u05dc\u05d9|\u05dc\u05dc\u05d0|(?<!\u05dc\u05d0 )\u05d3\u05d9\u05dc\u05d2\S*) (?:[^\s.;,:]+ )?(?:\u05e2\u05dc )?\u05d4?(?:\u05d1\u05d5\u05d3\u05e7 \u05d4?\u05e9\u05e0\u05d9|\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d4?\u05e9\u05e0\u05d9\u05d9?\u05d4)/;
 // 31/10/2026 (handoff item 3: a false alarm on "where is procedure 26.04 and what is its validity"): a report that
 // only says where a document is or until when it is valid (validity, edition, location, path) carries no safety
 // content to double-check, so it does not need a second checker. Any safety figure or instruction in the same
@@ -493,8 +493,19 @@ export function secondCheckGate(e) {
   if (SECOND_DOCMETA.test(text) && !SECOND_CONTENT.test(text)) return e;
   if (SECOND_DECLINED.test(text) && !SECOND_CONTENT.test(text)) return e;
   if (SECOND_ADMIN.test(text) && !SECOND_INSTR.test(text)) return e;
-  return { ...e, ok: false, line: (SECOND_MISS + e.line).slice(0, 300) };
+  // 28/12/2026 (Michael: fewer false alarms): the miss is marked for the retro, the run is not a failed one
+  return { ...e, second_miss: true, line: (SECOND_MISS + e.line).slice(0, 300) };
 }
+// 28/12/2026 (same review, 21/12 16:53): "I did not find the report, I asked Michael for the file" was sent as ok:false. An
+// answer that reached him is not a failed run; a line that also names an error stays red. Pure.
+const TOLD_RE = /\u05d1\u05d9\u05e7\u05e9\u05ea\u05d9|\u05e9\u05d0\u05dc\u05ea\u05d9|\u05e0\u05e2\u05e0\u05d4|\u05e2\u05e0\u05d9\u05ea\u05d9|\u05d0\u05de\u05e8\u05ea\u05d9|\u05db\u05ea\u05d1\u05ea\u05d9 \u05dc\u05d5/;
+const BROKE_RE = /\u05e9\u05d2\u05d9\u05d0\u05d4|\u05e0\u05db\u05e9\u05dc|\u05e0\u05e4\u05dc|\u05d3\u05d7\u05d4|\u05e0\u05d3\u05d7|\u05e0\u05d7\u05e1\u05dd|\u05e0\u05d7\u05e1\u05de\u05d4|\u05e0\u05d5\u05ea\u05e7|\u05e7\u05e8\u05e1|\u05dc\u05d0 \u05e7\u05d9\u05d1\u05dc|\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7|\u05dc\u05d0 \u05e0\u05e2\u05e0\u05d4|\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9|\u05dc\u05d0 \u05e2\u05e0\u05d9\u05ea\u05d9|timeout|error|(?<![\d\-])[45]\d\d(?![\d\-])/i;
+export function honestNotFound(e) {
+  if (!e || e.ok !== false || e.impact === 'owner' || SECOND_CHECK_AGENTS.indexOf(e.agent) < 0) return e;
+  const t = gateFold(e.line);
+  return NOTFOUND_RE.test(t) && TOLD_RE.test(t) && !BROKE_RE.test(t) ? { ...e, ok: true } : e;
+}
+
 // secondSendGate (11/11/2026, Michael in the questionnaire: "do it: the server stops before sending"; changes the
 // 03/11/2026 note "not built: blocking wa_me"). The closing-report gate above only marks the miss after the answer
 // went out: in two weeks the second checker was skipped 10 times against 19 done. Here the answer itself is read: a
@@ -5261,6 +5272,54 @@ export function searchGate(text, checked, nowIso) {
   if (trashed && c.keys.indexOf('mail_drafts') < 0 && !/drafts|\u05d8\u05d9\u05d5\u05d8\u05d5\u05ea/i.test(c.text)) return 'the text says a draft / mail was moved to the bin or deleted: draft_trash only asks (the flow moves it within about 5 minutes). Search Drafts first (outlook_email_search folderName "Drafts"), and send with "checked" naming mail_drafts and what you saw. Until then write "\u05d1\u05d9\u05e7\u05e9\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e1\u05dc" (18/12/2026)';
   return null;
 }
+// 28/12/2026 (Michael in the questionnaire: "do it" on the activity review; DECISIONS 28/12/2026): three wrong "missing"
+// answers in a week (24/12 a worker's visa, 28/12 a contractor's height certificate, 21/12 the forklift inspection reports)
+// came from searching by file name only. A text that says a person's or contractor's document is missing now needs
+// "checked".folder (under the safety folder) and "checked".opened (the files / mail attachments really opened); the server
+// lists the folder itself (missingFolderCheck). Pure.
+const DOC_HE = '(?:\u05d5\u05d9\u05d6\u05d4|\u05d5\u05d9\u05d6\u05ea|\u05d0\u05e9\u05e8\u05d4|\u05d0\u05e9\u05e8\u05ea|\u05d3\u05e8\u05db\u05d5\u05df|\u05d0\u05d9\u05e9\u05d5\u05e8(?! \u05e9\u05dc\u05da| \u05de\u05de\u05da| \u05dc\u05e9\u05dc\u05d5\u05d7)|\u05d0\u05d9\u05e9\u05d5\u05e8\u05d9|\u05ea\u05e2\u05d5\u05d3\u05d4|\u05ea\u05e2\u05d5\u05d3\u05ea|\u05ea\u05e1\u05e7\u05d9\u05e8|\u05ea\u05e1\u05e7\u05d9\u05e8\u05d9\u05dd|\u05e8\u05d9\u05e9\u05d9\u05d5\u05df|\u05d1\u05d9\u05d8\u05d5\u05d7|\u05d4\u05d9\u05ea\u05e8|\u05d4\u05e1\u05de\u05db\u05d4|\u05d4\u05e1\u05de\u05db\u05ea)';
+const MISS_HE = '(?:\u05d7\u05e1\u05e8\u05d4?|\u05d7\u05e1\u05e8\u05d9\u05dd|\u05d7\u05e1\u05e8\u05d5\u05ea|\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4?|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea|\u05dc\u05d0 \u05e6\u05d5\u05e8\u05e3|\u05dc\u05d0 \u05e6\u05d5\u05e8\u05e4\u05d4)';
+const EIN_HE = '\u05d0\u05d9\u05df (?:\u05dc[\u05d0-\u05ea]+ (?:[\u05d0-\u05ea]+ )?)?(?:\u05d0\u05ea )?\u05d4?';
+const MISSING_DOC_RE = new RegExp('(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?' + MISS_HE + '(?![\u05d0-\u05ea])[^.\\n,;]{0,40}?' + DOC_HE + '|(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?' + EIN_HE + DOC_HE + '|' + DOC_HE + '[^.\\n,;:]{0,30}?(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?(?:\u05d7\u05e1\u05e8\u05d4?|\u05d7\u05e1\u05e8\u05d9\u05dd|\u05d7\u05e1\u05e8\u05d5\u05ea|\u05d0\u05d9\u05e0\u05e0\u05d4|\u05d0\u05d9\u05e0\u05e0\u05d5|\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4?|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea)(?![\u05d0-\u05ea])');
+export function missingDocClaim(text) { return MISSING_DOC_RE.test(gateFold(text)); }
+export function folderRel(p) {
+  const parts = String(p || '').split('/').map((x) => x.trim()).filter(Boolean);
+  if (!parts.length || parts.length > 8 || parts.join('/').length > 300) return null;
+  return parts.some((x) => x === '.' || x === '..' || /[\\:*?"<>|#%\u0000-\u001f]/.test(x)) ? null : parts.join('/');
+}
+const openedList = (c) => (c && typeof c === 'object' && Array.isArray(c.opened) ? c.opened : []).map((x) => String(x || '').trim()).filter((x) => x.length >= 4).slice(0, 40);
+export const MISSING_HOW = 'open the person\'s / contractor\'s folder and the mail attachments first (a search by file name is not enough), then send with "checked":{"sources":[...],"folder":"<folder under the safety folder>","opened":["<file you opened>","mail: <attachment you opened>"]} (28/12/2026)';
+// Pure: names = the files of the folder. null = enough was opened. partial = not all of the folder was listed.
+export function openedEnough(names, checked, partial) {
+  const low = (s) => String(s).toLowerCase();
+  const opened = openedList(checked).filter((o) => !/^\./.test(o) && low(o).replace(/^mail:/, '').trim().length >= 3);
+  if (!names.length) return null;
+  if (opened.some((o) => /^mail:/i.test(o) || names.some((n) => low(n).indexOf(low(o).split('/').pop()) >= 0) || partial)) return null;
+  return 'the text says a document is missing, but none of the files of that folder was opened. In it: ' + names.slice(0, 30).join(' | ') + '. Read what can hold the document (read_resource), then name what you read in "checked".opened, or correct the text';
+}
+// A Graph failure never blocks the message (as savedFresh): get(path) answers {status, value}.
+export async function missingFolderCheck(checked, get) {
+  const c = checked && typeof checked === 'object' ? checked : {};
+  if (c.no_folder === true) {
+    const keys = checkedParse(c).keys;
+    return keys.indexOf('od_safety') >= 0 && keys.indexOf('mail_inbox') >= 0 ? null : 'no_folder needs od_safety and mail_inbox in "checked".sources: ' + MISSING_HOW;
+  }
+  const rel = folderRel(c.folder);
+  if (!rel) return 'the text says a document is missing: ' + MISSING_HOW + '. No folder for them at all = "no_folder":true';
+  const top = await get(rel);
+  if (top.status === 404) return '"checked".folder does not exist in OneDrive: ' + rel + '. Check the folder name (listing) and send again';
+  if (top.status !== 200) return null;
+  const names = top.value.filter((x) => !x.folder).map((x) => x.name);
+  const dirs = top.value.filter((x) => x.folder);
+  let partial = dirs.length > 5 || top.value.length >= 200;
+  for (const d of dirs.slice(0, 5)) {
+    const sub = await get(rel + '/' + d.name);
+    if (sub.status !== 200) return null;
+    names.push(...sub.value.filter((x) => !x.folder).map((x) => x.name));
+    if (sub.value.length >= 200 || sub.value.some((x) => x.folder)) partial = true;
+  }
+  return openedEnough(names, c, partial);
+}
 export function claimGate(text, checkedIn, opt) {
   const t = String(text || ''), checked = checkedText(checkedIn);
   if (SENT_RE.test(t)) return 'the text says you sent a mail: you only make drafts. Write "\u05d4\u05db\u05e0\u05ea\u05d9 \u05d8\u05d9\u05d5\u05d8\u05d4" or "\u05e0\u05e9\u05dc\u05d7 \u05de\u05de\u05da \u05d1-<\u05e9\u05e2\u05d4>" (after Sent Items)';
@@ -6955,7 +7014,7 @@ async function routineDbHandle(context) {
       if (RESERVED_AGENTS.indexOf(String(body.agent || '')) >= 0) return jsonResp({ ok: false, error: 'agent name reserved for the server' }, 400, {});
       let e = agentEntry(body, new Date().toISOString());
       if (!e) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
-      e = languageGate(secondCheckGate(e));
+      e = languageGate(secondCheckGate(honestNotFound(e)));
       if (asksApiCredit(e.for_michael)) return jsonResp({ ok: false, error: 'for_michael asks to load API credit: Michael decided no (22/10 and 26/10/2026). A scan is read with ocr_txt (_\u05d8\u05e7\u05e1\u05d8 \u05e1\u05e8\u05d9\u05e7\u05d5\u05ea); drop that line' }, 400, {});
       // 19/12/2026: for_michael reaches Michael like a wa_me, so "not found" and "moved to the bin" pass the same gate (searchGate)
       const fg = searchGate(e.for_michael, body.checked) || factGate(e.for_michael, body.checked);
@@ -9579,13 +9638,16 @@ async function routineDbHandle(context) {
     // "none") is applied in wa-hook (openSugPick, openSugApply), not by the assistant. Nothing waiting = nothing sent.
     if (body.op === 'open_sug_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
-      const g = await fetch(url + '/rest/v1/server_state?key=eq.' + OPEN_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
+      const g = await fetch(url + '/rest/v1/server_state?key=in.(' + OPEN_KEY + ',' + OPEN_SUG_KEY + ')&select=key,value', { headers: h, signal: tmo(SB_MS) }).catch(() => null);
       const rows = g && g.ok ? await g.json() : null;
       if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read ' + (g ? g.status : 'network') }, 200, {});
-      const bt = openSugBatch(rows.length ? rows[0].value : '[]', new Date().toISOString());
-      if (!bt) return jsonResp({ ok: true, none: true, note: 'no suggestion waiting: nothing sent' }, 200, {});
+      const val = (k) => { const r = rows.find((x) => x && x.key === k); return r ? r.value : null; };
+      let prevAsk = null; try { prevAsk = JSON.parse(val(OPEN_SUG_KEY) || 'null'); } catch (x) { prevAsk = null; }
+      const asked = prevAsk ? (prevAsk.asked || prevAsk.ids || []) : [];
+      const bt = openSugBatch(val(OPEN_KEY) || '[]', new Date().toISOString(), asked);
+      if (!bt) return jsonResp({ ok: true, none: true, note: 'no new suggestion since the last ask: nothing sent' }, 200, {});
       const k = 'os' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-      askPending = { key: OPEN_SUG_KEY, value: JSON.stringify({ k, ids: bt.ids, at: new Date().toISOString() }) }; // written after the question went out
+      askPending = { key: OPEN_SUG_KEY, value: JSON.stringify({ k, ids: bt.ids, asked: Array.from(new Set(asked.concat(bt.ids))).slice(-200), at: new Date().toISOString() }) }; // written after the question went out
       serverText = true;
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: bt.text, choices: ['\u05d4\u05db\u05dc', '\u05d0\u05e3 \u05d0\u05d7\u05d3'], ref: 'opensug:' + k };
     }
@@ -9774,6 +9836,19 @@ async function routineDbHandle(context) {
       const tg = triageGate(body);
       if (tg) return jsonResp({ ok: false, error: tg }, 400, {});
       const cg = serverText ? null : claimGate(body.text, body.checked, { ask: body.askInternal === true });
+      if (!cg && !serverText && body.askInternal !== true && SECOND_CHECK_AGENTS.indexOf(String(body.agent || '')) >= 0 && missingDocClaim(body.text)) {
+        let md = null;
+        try {
+          const at = await accessToken(env);
+          md = await missingFolderCheck(body.checked, async (rel) => {
+            const seg = (OD_ROOT + rel).split('/').filter(Boolean).map(encodeURIComponent).join('/');
+            const r = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + seg + ':/children?$select=name,folder&$top=200', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) }).catch(() => null);
+            const j = r && r.ok ? await r.json().catch(() => null) : null;
+            return { status: r && r.ok && !j ? 0 : (r ? r.status : 0), value: j && Array.isArray(j.value) ? j.value : [] };
+          });
+        } catch (e) { md = null; }
+        if (md) return jsonResp({ ok: false, error: md }, 400, {});
+      }
       if (cg) return jsonResp({ ok: false, error: cg }, 400, {});
       const pg = serverText ? null : pastDateGate(body.text, new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()));
       if (pg) return jsonResp({ ok: false, error: pg }, 400, {});
