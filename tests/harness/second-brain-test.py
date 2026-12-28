@@ -34,6 +34,15 @@ check("a proposal like a part on the map: blocked, naming card.md", '"block"' in
 check("...after reading card.md in the turn: passes", run([U, T("Bash", {"command": "grep -i x project-files/system-map/card.md"}), A(PROPOSE)]) == "")
 check("a plain reply: passes", run([U, A("הטיוטה מוכנה")]) == "")
 check("never twice in a row (stop_hook_active)", run([U, A(NOTWORK)], active=True) == "")
+# 28/12/2026 (lesson 423): the real reply that ranked a pasted list with no check
+LIST = "מה הכי חשוב מהרשימה שלך, לפי דחיפות:\n1. תסקירים שפג תוקפם: דוד הקיטור\n2. ועדה 8, עד 31/12/2026"
+o = run([U, A(LIST)])
+check("a list of open items with no look at a source: blocked (423)", '"block"' in o and "423" in o, o)
+check("...reading STATUS.md is not a source: still blocked", '"block"' in run([U, T("Bash", {"command": "grep x STATUS.md"}), A(LIST)]))
+check("...after a mailbox search: passes", run([U, T("mcp__Microsoft_365__outlook_email_search", {"query": "x"}), A(LIST)]) == "")
+check("...after routine-db.sh: passes", run([U, T("Bash", {"command": "bash project-files/routine-db.sh '{}'"}), A(LIST)]) == "")
+check("one line that waits for Michael, no list: passes", run([U, A("הטיוטה מחכה לך בתיקיית הטיוטות.")]) == "")
+check("a list about something else: passes", run([U, A("נוספו:\n1. כפתור\n2. מסך")]) == "")
 cfg = json.load(open(os.path.join(os.path.dirname(H), "..", "settings.json"), encoding="utf-8"))
 check("registered as a Stop hook", any("second-brain.py" in h.get("command", "") for g in cfg["hooks"]["Stop"] for h in g["hooks"]))
 print("\n%d passed, %d failed" % (p_ok, f_ok))
