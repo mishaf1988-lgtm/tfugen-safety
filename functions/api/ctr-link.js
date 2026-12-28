@@ -569,6 +569,23 @@ export async function buildForm(deps, token, folder, t, v, mgrSig, when) {
     return { name: base + '.pdf', url: wp.webUrl || null, bytes: pdf, type: 'application/pdf', missing: fl.report.missing };
   } catch (e) { return { err: String((e && e.message) || e).slice(0, 120) }; }
 }
+// 28/12/2026: a form sent again replaces the whole earlier round. The rows of the round Michael sent back (or of a cut send)
+// move to a talk of their own, 'ctr-<request>-r<time>': nothing is deleted, and every reader of the request's talk (the
+// approval check, the gate of the works, the board, the contractor's screen) sees only the workers of the last send. That
+// talk is a draft with no company, so no list and no link shows it. Only rows this form wrote (device) move. ts moves too:
+// the app pulls changed rows by it. Throws when it could not be done.
+export async function archiveReads(env, talkId, atIso) {
+  const q = SB + '/rest/v1/toolbox_reads?talk_id=eq.' + encodeURIComponent(talkId) + '&device=eq.ctr-link', H = sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' });
+  const g = await fetch(q + '&select=id&limit=1', { headers: sbH(env) });
+  if (!g.ok) throw new Error('read ' + g.status);
+  if (!(await g.json()).length) return null;
+  const id = talkId + '-r' + Date.parse(atIso).toString(36);
+  const t = await fetch(SB + '/rest/v1/toolbox_talks?on_conflict=id', { method: 'POST', headers: { ...H, Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify([{ id, kind: KIND_CTR, s: S_DRAFT, d: ilDay(Date.parse(atIso)), title: CTR_TITLE + ' (\u05e1\u05d1\u05d1 \u05e9\u05d4\u05d5\u05d7\u05d6\u05e8 \u05dc\u05ea\u05d9\u05e7\u05d5\u05df)', dept: null, body: null, link_v: 0, ts: atIso }]) });
+  if (!t.ok) throw new Error('talk ' + t.status);
+  const p = await fetch(q, { method: 'PATCH', headers: H, body: JSON.stringify({ talk_id: id, ts: atIso }) });
+  if (!p.ok) throw new Error('move ' + p.status);
+  return id;
+}
 // One toolbox_reads row per worker of the send, his signature in Storage, as talk.js writes a contractor worker's
 // signature (emp_id x:<ID>:<name>, so the new-worker link finds him signed). {n: rows written, err}.
 // saved = the files of the send ({doc, url, wi}): a worker at height carries his certificates (16/11/2026, CTR_HGT_JOB).
@@ -576,10 +593,14 @@ export async function workerReads(env, talkId, v, instr, atIso, saved) {
   const talk = { title: CTR_TITLE + ': ' + v.company, body: instr, file_url: null };
   const hash = await textHash(talk, 'he');
   const rows = [];
+  // first the earlier round goes: whatever fails after this, no worker of it still counts as signed
+  const put = () => archiveReads(env, talkId, atIso);
+  const old = await put().catch(put).then(() => null, () => 'old rows'); // a passing failure is tried once more
   for (const w of v.workers) {
     const key = 'x:' + w.id + ':';
     const tag = 'x' + Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))).slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
-    const name = 'sig-' + talkId + '-' + tag + '.png';
+    // the send's time in the name: a second send never writes over the signature an earlier row points at
+    const name = 'sig-' + talkId + '-' + tag + '-' + Date.parse(atIso).toString(36) + '.png';
     const up = await fetch(SB + '/storage/v1/object/' + BUCKET + '/' + name, { method: 'POST', headers: sbH(env, { 'Content-Type': 'image/png', 'x-upsert': 'true' }), body: w.sig });
     if (!up.ok) continue;
     rows.push({ id: newNonce().slice(0, 16), talk_id: talkId, emp_id: key + w.n.toLowerCase(), emp_name: w.n, id_no: w.id, dept: v.company, lang: 'he', text_hash: hash,
@@ -588,9 +609,9 @@ export async function workerReads(env, talkId, v, instr, atIso, saved) {
       job: v.hgtOn && w.hgt ? CTR_HGT_JOB : null, equip: v.hgtOn && w.hgt ? { hgt: true, e: w.e || null, files: (saved || []).filter((x) => x.wi === w.i && x.url).map((x) => x.url).slice(0, 8) } : null });
   }
   if (!rows.length) return { n: 0, err: 'storage' };
-  // a send again after Michael's "no" (16/11/2026 review): a worker who already signed this talk is kept, not a failure for all
+  // a worker who already signed this talk by another way is kept, not a failure for all (16/11/2026 review)
   const ins = await fetch(SB + '/rest/v1/toolbox_reads?on_conflict=talk_id,emp_id', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' }), body: JSON.stringify(rows) });
-  return ins.ok ? { n: rows.length, err: rows.length < v.workers.length ? 'storage' : null } : { n: 0, err: 'insert ' + ins.status };
+  return ins.ok ? { n: rows.length, err: old || (rows.length < v.workers.length ? 'storage' : null) } : { n: 0, err: 'insert ' + ins.status };
 }
 
 async function submit(env, request, nowMs, deps) {
