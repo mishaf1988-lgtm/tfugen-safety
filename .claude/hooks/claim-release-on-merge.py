@@ -27,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 QUEUE = "status-md"
 BEFORE = timedelta(minutes=30)
 FRESH = timedelta(minutes=10)  # "merged just now": the merge this command made, not an old PR
+PUT = re.compile(r"(?:(?<!\S)-[A-Za-z]*X|--method|--request)[\s=]*[\"']?PUT\b", re.I)  # as in merge-gate.py
 MERGE_PATH = re.compile(r"repos/([\w.-]+/[\w.-]+)/pulls/(\d+)/merge(?![\w-])", re.I)
 
 
@@ -64,11 +65,12 @@ def merged(payload):
 
 
 def shell_merge(payload):
-    """(repo, number) of the one merge path a Bash command names, or None."""
+    """(repo, number) of the one merge a Bash command makes (PUT on its path), or None."""
     if payload.get("tool_name") != "Bash":
         return None
-    found = set(MERGE_PATH.findall(str((payload.get("tool_input") or {}).get("command") or "")))
-    return found.pop() if len(found) == 1 else None
+    cmd = str((payload.get("tool_input") or {}).get("command") or "")
+    found = set(MERGE_PATH.findall(cmd))
+    return found.pop() if len(found) == 1 and PUT.search(cmd) else None
 
 
 def this_repo():
@@ -82,10 +84,13 @@ def read_pr(repo, num):
     return json.loads(p.stdout) if p.returncode == 0 else {}
 
 
-def just_merged(pr, branch, now=None):
-    """Pure: GitHub says this PR is merged, in the last minutes, and it is the current branch's PR to main."""
+def just_merged(pr, branch, head, now=None):
+    """Pure: GitHub says this PR is merged to main in the last minutes, and its last commit is the one checked out here.
+    The commit, not only the name: a branch restarted under the same name already belongs to the next task (review 28/12/2026)."""
     at = parse_ts(pr.get("merged_at"))
     if pr.get("merged") is not True or at is None:
+        return False
+    if not head or (pr.get("head") or {}).get("sha") != head:
         return False
     if (pr.get("head") or {}).get("ref") != branch or (pr.get("base") or {}).get("ref") != "main":
         return False
@@ -112,7 +117,7 @@ def main():
         hit = shell_merge(payload)
         if not hit or hit[0].lower() != this_repo().lower():
             return 0
-        if not just_merged(read_pr(*hit), git(["rev-parse", "--abbrev-ref", "HEAD"])):
+        if not just_merged(read_pr(*hit), git(["rev-parse", "--abbrev-ref", "HEAD"]), git(["rev-parse", "HEAD"])):
             return 0
     elif not merged(payload):
         return 0

@@ -40,14 +40,15 @@ B = lambda c, r="": {"tool_name": "Bash", "tool_input": {"command": c}, "tool_re
 PUT7 = "gh api -X PUT repos/o/r/pulls/7/merge -f merge_method=squash"
 check("bash: a merge command names its PR", cr.shell_merge(B(PUT7)) == ("o/r", "7"), cr.shell_merge(B(PUT7)))
 check("bash: no merge path, an auto-merge path or two PRs: nothing", [cr.shell_merge(B(c)) for c in ("git status", "gh api repos/o/r/pulls/7", "gh api -X PUT repos/o/r/pulls/7/ccr/auto_merge", PUT7 + "; " + PUT7.replace("/7/", "/8/"))] == [None] * 4)
+check("bash: the merge path without PUT (a check whether it merged, an echo): nothing", [cr.shell_merge(B(c)) for c in ("gh api repos/o/r/pulls/7/merge", "echo repos/o/r/pulls/7/merge")] == [None] * 2)
 check("another tool with such text: nothing", cr.shell_merge(dict(B(PUT7), tool_name="Write")) is None)
-now = T("2026-12-28T20:00:00")
-pr = {"merged": True, "merged_at": "2026-12-28T19:59:30Z", "head": {"ref": BR}, "base": {"ref": "main"}}
-check("merged just now, from this branch, to main", cr.just_merged(pr, BR, now))
+now, SHA = T("2026-12-28T20:00:00"), "a19c2cf"
+pr = {"merged": True, "merged_at": "2026-12-28T19:59:30Z", "head": {"ref": BR, "sha": SHA}, "base": {"ref": "main"}}
+check("merged just now, from this branch, to main", cr.just_merged(pr, BR, SHA, now))
 for name, ch in {"not merged": {"merged": False}, "merged as text": {"merged": "true"}, "no merge time": {"merged_at": None}, "merged an hour ago": {"merged_at": "2026-12-28T19:00:00Z"},
-                 "another branch": {"head": {"ref": "x"}}, "not to main": {"base": {"ref": "dev"}}}.items():
-    check("not released: " + name, not cr.just_merged(dict(pr, **ch), BR, now))
-check("not released: GitHub gave no answer", not cr.just_merged({}, BR, now))
+                 "another branch": {"head": {"ref": "x", "sha": SHA}}, "a new commit on the same branch name": {"head": {"ref": BR, "sha": "old"}}, "not to main": {"base": {"ref": "dev"}}}.items():
+    check("not released: " + name, not cr.just_merged(dict(pr, **ch), BR, SHA, now))
+check("not released: GitHub gave no answer", not cr.just_merged({}, BR, SHA, now))
 
 
 def run_main(payload, answer, repo="o/r"):
@@ -59,7 +60,7 @@ def run_main(payload, answer, repo="o/r"):
         if a[-1] == "--list": return P(json.dumps({"claims": {"status-md": {"session": ME, "at": "2026-11-20T13:30:00Z", "note": BR}}}))
         released.append(a[2]); return P('{"ok":true,"released":true}')
     keep = (cr.git, cr.read_pr, cr.this_repo, cr.subprocess.run, sys.stdin, os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID"))
-    cr.git = lambda a: BR if "--abbrev-ref" in a else ""
+    cr.git = lambda a: BR if "--abbrev-ref" in a else SHA if a == ["rev-parse", "HEAD"] else ""
     cr.read_pr = lambda r, n: read.append((r, n)) or answer
     cr.this_repo = lambda: repo
     cr.subprocess.run = fake; sys.stdin = io.StringIO(json.dumps(payload)); os.environ["CLAUDE_CODE_REMOTE_SESSION_ID"] = ME
