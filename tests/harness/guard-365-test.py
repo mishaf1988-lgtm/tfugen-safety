@@ -64,6 +64,14 @@ print('\nnot the 365 connector: untouched')
 for n in ['mcp__github__create_pull_request', 'mcp__Supabase__execute_sql', 'Bash', 'mcp__github__delete_file']:
     check(n + ' passes', n, 'pass')
 
+print('\nmessages between the threads of the project (28/12/2026)')
+for n in ['mcp__hearthbot__post_message', 'mcp__hearthbot__message_thread']:
+    check(n + ' passes', n, 'pass')
+for n, want in [('mcp__hearthbot__delete_message', 'deny'), ('mcp__hearthbot__send_mail', 'deny'), ('mcp__hearthbot__upload_file', 'ask'),
+                ('mcp__x__post_message', 'ask'), ('mcp__x__message_thread', 'ask'), ('mcp__hearthbot2__post_message', 'ask'),
+                ('mcp__Microsoft_365__hearthbot__post_message', 'ask'), ('mcp__Microsoft_365__teams_post_message', 'deny')]:
+    check(n + ' is still checked', n, want)
+
 print('\nBash: the synced OneDrive folder and curl to Graph')
 check('rm inside the synced OneDrive folder is denied', 'Bash', 'deny', {'command': 'rm -rf "/c/Users/m/OneDrive/שולחן העבודה/ניהול בטיחות/13_ועדה"'})
 check('mv inside the safety folder is denied', 'Bash', 'deny', {'command': 'mv "ניהול בטיחות/a.xlsx" "ניהול בטיחות/b.xlsx"'})
