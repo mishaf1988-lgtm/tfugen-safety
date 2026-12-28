@@ -895,6 +895,7 @@
    "key": "researcher",
    "family": "למידה ומחקר",
    "ops": [
+    "learn_done",
     "source_read",
     "state_get"
    ],
