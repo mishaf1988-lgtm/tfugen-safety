@@ -173,7 +173,9 @@ export function respKey(x) { const t = String(x || '').trim(); return RESP_KEYS.
 // team; the department report already reaches the manager, so it is known wording with no routing of its own.
 // 24/12/2026 (resp_check, th-0abaac80): "\u05de\u05e0\u05d4\u05dc \u05e9\u05e8\u05e9\u05e8\u05ea \u05d0\u05e1\u05e4\u05e7\u05d4" is a manager's role, not a maintenance team;
 // known wording with no routing of its own.
-export const RESP_PLAIN = RESP_CHOICES.concat(['\u05de\u05e0\u05d4\u05dc \u05d4\u05d9\u05d9\u05e6\u05d5\u05e8', '\u05e0\u05d5\u05e2\u05dd', "\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d5\u05de\u05e0\u05d4\u05dc \u05de\u05d7\u05dc\u05e7\u05ea \u05ea\u05d5\u05e6\"\u05d2", '\u05de\u05e0\u05d4\u05dc \u05e9\u05e8\u05e9\u05e8\u05ea \u05d0\u05e1\u05e4\u05e7\u05d4']);
+// 28/12/2026 (resp_check, th-d5169931 and th-07a25aa1): "all department managers" (with or without the safety officer)
+// names roles, not a maintenance team; known wording with no routing of its own.
+export const RESP_PLAIN = RESP_CHOICES.concat(['\u05de\u05e0\u05d4\u05dc \u05d4\u05d9\u05d9\u05e6\u05d5\u05e8', '\u05e0\u05d5\u05e2\u05dd', "\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d5\u05de\u05e0\u05d4\u05dc \u05de\u05d7\u05dc\u05e7\u05ea \u05ea\u05d5\u05e6\"\u05d2", '\u05de\u05e0\u05d4\u05dc \u05e9\u05e8\u05e9\u05e8\u05ea \u05d0\u05e1\u05e4\u05e7\u05d4', '\u05de\u05e0\u05d4\u05dc\u05d9 \u05d4\u05de\u05d7\u05dc\u05e7\u05d5\u05ea', '\u05de\u05e0\u05d4\u05dc\u05d9 \u05d4\u05de\u05d7\u05dc\u05e7\u05d5\u05ea \u05d5\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea']);
 export function respUnknown(rows, table) {
   const out = new Map();
   (Array.isArray(rows) ? rows : []).forEach((r) => ['resp', 'resp2'].forEach((f) => String((r && r[f]) || '').split(/\s*\+\s*/).forEach((x) => {
