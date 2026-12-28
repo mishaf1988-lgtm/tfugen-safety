@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""post-check.py (28/12/2026): in a project session the reply rules run before post_message sends, not on Stop (lesson 425)."""
+import json, os, re, sys, tempfile, time
+from _common import check, done, hook, run
+st = tempfile.mkdtemp()
+ENV = {"POST_CHECK_STATE": st}
+POST = "mcp__hearthbot__post_message"
+
+
+def post(text, sid="s", name=POST):
+    return run("post-check.py", {"hook_event_name": "PreToolUse", "tool_name": name, "session_id": sid, "tool_input": {"text": text, "update_type": "result"}}, ENV)
+
+
+def used(name, inp, sid="s", ev="PostToolUse"):
+    return run("post-check.py", {"hook_event_name": ev, "tool_name": name, "session_id": sid, "tool_input": inp}, ENV)
+
+
+deny = lambda o: '"deny"' in o
+print("\nlanguage, dash, date")
+ENG = "The fix was merged and all of the checks are green, nothing is waiting for you."
+check("an English message: denied, with lesson 13", deny(post(ENG)) and "13" in post(ENG), post(ENG))
+check("...and again: no free pass", deny(post(ENG)))
+check("edit_message in English: denied too", deny(post(ENG, name="mcp__hearthbot__edit_message")))
+check("a message to the coordinator is not Michael's: not checked", post(ENG, name="mcp__hearthbot__message_coordinator") == "")
+check("a real Hebrew result with a link and names: passes", post("**שלושה מארבעת הסעיפים תוקנו ומוזגו ב-[PR 3917](https://github.com/mishaf1988-lgtm/tfugen-safety/pull/3917).** השומרים על מיזוג ועל Microsoft 365 לא השתנו.\n\n1. **שיחה ארוכה (תוקן):** לא נפתח צ'אט חדש.\n2. **שאלות אליך:** בעברית.") == "")
+check("English output inside a code block: passes", post("זה הפלט של הבדיקה:\n```\n" + ENG + "\n```") == "")
+check("a long dash: denied", deny(post("התיקון נכנס \u2014 אפשר להמשיך.")))
+check("a date as YYYY-MM-DD: denied", deny(post("הבדיקה נקבעה ל-2027-01-04.")) and "DD/MM/YYYY" in post("הבדיקה נקבעה ל-2027-01-04."))
+check("DD/MM/YYYY: passes", post("הבדיקה נקבעה ל-04/01/2027.") == "")
+
+print("\na list of open items (lesson 423)")
+LIST = "מה מחכה לך, מהדחוף לפחות דחוף:\n1. דוח ועדה 8.\n2. מנוף לתאריך 12/01/2027."
+o = post(LIST, "a")
+check("no source read in the session: denied, with lesson 423", deny(o) and "423" in o, o)
+check("...the next try passes (one stop, no loop)", post(LIST, "a") == "")
+check("...and a later list is stopped again", deny(post(LIST, "a")))
+SRC = [("mcp__Supabase__execute_sql", {"query": "select 1"}), ("mcp__Microsoft_365__outlook_email_search", {"query": "x"}),
+       ("mcp__Microsoft_365__sharepoint_search", {"query": "x"}), ("Bash", {"command": "bash tools/routine-db.sh '{\"op\":\"select\"}'"})]
+for i, (n, inp) in enumerate(SRC):
+    used(n, inp, "b%d" % i)
+    check("after " + n + ": passes", post(LIST, "b%d" % i) == "")
+used("Bash", {"command": "grep -n x STATUS.md"}, "c")
+check("reading STATUS.md is not a source: denied", deny(post(LIST, "c")))
+used("mcp__Supabase__execute_sql", {"query": "select 1"}, "d", ev="PostToolUseFailure")
+check("a query that failed is not a source: denied", deny(post(LIST, "d")))
+check("another session's source does not count: denied", deny(post(LIST, "e")))
+used("mcp__Supabase__execute_sql", {"query": "select 1"}, "f")
+old = time.time() - 31 * 60
+os.utime(os.path.join(st, "post-check-source-f"), (old, old))
+check("a source read 31 minutes ago: denied", deny(post(LIST, "f")))
+check("the words in one sentence, no list: passes", post("אין כרגע שום דבר שמחכה לך.", "g") == "")
+DONE = "**ההחלטות נרשמו.**\n\n- משימת פיתוח עוברת דרך הדוור.\n- הסוכנים ממשיכים במקומם.\n\n"
+for t in ("לא מחכה לך כאן כלום.", "אין כרגע דבר שמחכה לך.", "אין שום דבר שמחכה לך."):
+    check("a list of what was done, and '" + t + "': passes", post(DONE + t, "g") == "", post(DONE + t, "g"))
+for i, t in enumerate(("מה שלא בוצע ומחכה לך:", "אין אישור, ולכן מחכה לך:", "לא מחכה לך כלום בקוד. מה כן מחכה לך:")):
+    check("'" + t + "' over a list: still denied", deny(post(t + "\n- דוח\n- מנוף", "n%d" % i)))
+check("a list with no open items: passes", post("מה תוקן:\n1. שאלון.\n2. מיזוג.", "g") == "")
+
+print("\nodd input")
+for bad in ({}, {"tool_name": POST}, {"tool_name": POST, "tool_input": "x"}, {"tool_name": POST, "tool_input": {"text": None}}, {"tool_name": POST, "tool_input": {"text": ["a"]}}):
+    check("no crash, nothing printed: %r" % (bad,), run("post-check.py", bad, ENV) == "")
+check("a session id with a path in it stays in the state folder", deny(post(LIST, "../../x")) and os.path.exists(os.path.join(st, "post-check-asked-x")), os.listdir(st))
+t = time.time(); post("x" * 200000, "h"); t = time.time() - t
+check("one 200,000 letter word: under 10 seconds", t < 10, t)
+
+print("\nwired")
+S = json.load(open(os.path.join(os.path.dirname(hook("post-check.py")), "..", "settings.json"), encoding="utf-8"))["hooks"]
+def matchers(ev): return [g["matcher"] for g in S[ev] if any("post-check.py" in h.get("command", "") for h in g["hooks"])]
+check("PreToolUse on the two message tools, by full name", matchers("PreToolUse") == [POST + "|mcp__hearthbot__edit_message"], matchers("PreToolUse"))
+sys.path.insert(0, os.path.dirname(hook("post-check.py")))
+import importlib
+src = importlib.import_module("second-brain").SOURCE_TOOLS
+m = matchers("PostToolUse")
+check("PostToolUse on Bash and on every source tool of second-brain.py", len(m) == 1 and all(re.fullmatch(m[0], n) for n in ["Bash"] + ["mcp__X__" + s for s in src]), (m, src))
+done()

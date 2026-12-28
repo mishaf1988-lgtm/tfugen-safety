@@ -81,6 +81,11 @@ LOOK_TOOLS = ("execute_sql", "query_logs", "read_resource", "sharepoint_search",
 OPEN = re.compile("|".join([
     "מחכה לך", "מחכה למיכאל", "מחכים לך", "לפי דחיפות", "מהדחוף", "הכי דחוף", "פג תוקפ", "פגו? ב-\\d", "פגה ב-\\d",
 ]))
+# "nothing waits for you" under a list of what was done is not a list of open items (a real project reply, 28/12/2026)
+NOTHING = re.compile("|".join([
+    "(?<![\u05d0-\u05ea])לא מחכה לך", "(?<![\u05d0-\u05ea])(?:אין|לא|שום)(?: \\S+)? (?:דבר|כלום|משהו|מה) שמחכה לך",
+    "מחכה לך (?:כאן )?(?:כלום|שום דבר)",
+]))
 LIST_LINE = re.compile(r"^\s*(?:[-*]|\d+[.)]|\|)\s*\S", re.M)
 SOURCE_TOOLS = ("execute_sql", "outlook_email_search", "outlook_calendar_search", "sharepoint_search", "read_resource",
                 "routine_db")
@@ -88,6 +93,12 @@ SOURCE_TOOLS = ("execute_sql", "outlook_email_search", "outlook_calendar_search"
 
 def sourced(tools):
     return any(any(n.endswith(t) for t in SOURCE_TOOLS) or (n == "Bash" and "routine-db.sh" in i) for n, i in tools)
+
+
+def open_list(plain):
+    """The words that make this text a list of open, expired or urgent items, or ''. Also used by post-check.py."""
+    m = OPEN.search(NOTHING.sub(" ", plain))
+    return m.group(0) if m and len(LIST_LINE.findall(plain)) >= 2 else ""
 
 
 def turn(path):
@@ -156,9 +167,9 @@ def verdict(texts, tools, root):
     if m and not looked(tools):
         return ("המוח השני: התשובה אומרת '" + m.group(0) + "' ובתור הזה לא נבדק שום דבר (מסד, לוגים, קבצים, קוד). "
                 "לבדוק עכשיו, ולכתוב בתשובה איך נבדק. אם בדקת בתור קודם, לכתוב מתי ובמה.")
-    m = OPEN.search(plain)
-    if m and len(LIST_LINE.findall(plain)) >= 2 and not sourced(tools):
-        return ("המוח השני (לקח 423): רשימה של מה שפתוח, פג או דחוף ('" + m.group(0) + "'), ובתור הזה לא נבדק אף מקור חי. "
+    what = open_list(plain)
+    if what and not sourced(tools):
+        return ("המוח השני (לקח 423): רשימה של מה שפתוח, פג או דחוף ('" + what + "'), ובתור הזה לא נבדק אף מקור חי. "
                 "STATUS, handoff, משימה פתוחה וסטטוס משיחה אחרת הם לא הוכחה. לבדוק כל סעיף במסד, במייל וב-OneDrive, "
                 "להוריד מה שבוצע, ולכתוב אצל מי כל סעיף שנשאר.")
     if PROP.search(plain):
