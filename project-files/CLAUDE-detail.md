@@ -103,7 +103,7 @@ Cloudflare Pages מפרסם **רק את `main`** ל-`tapugan-safety.pages.dev`. 
 ## סנכרון בין שיחות Claude
 
 הפירוט המלא: skill `tfugen-sessions` (לטעון בתחילת שיחה, לפני handoff ולפני `create_session`/`archive_session`).
-- **שני קווים:** ה-repo הזה = קו תפוגן (כותרת `תפוגן: `, תגית `tapugan`, handoff בשורש); `safety-platform` = קו העסק (`עסק: `, `business`). שיחת הפיתוח נרשמת במשרד (`meta/workers`, `dev`).
+- **שני קווים:** ה-repo הזה = קו תפוגן (כותרת `תפוגן: `, תגית `tapugan`, handoff בשורש); `safety-platform` = קו העסק (`עסק: `, `business`). שיחת הפיתוח הרשומה במשרד (`meta/workers`, `dev`): מ-28/12/2026 שיחה קבועה אחת, "פיתוח מהמשרד".
 - **חשבון אחד, כמה שיחות במקביל.** הזיכרון עובר רק דרך קבצים: `CLAUDE.md`, `STATUS.md` (פתוח בלבד), `DECISIONS.md`, `project-files/BACKLOG.md`.
 - **סנכרון:** `git fetch origin main` + `reset --hard origin/main` לפני כל עריכה (נאכף ב-`fresh-main.py`); לקרוא מחדש STATUS/CLAUDE/BACKLOG אחרי ה-fetch; לבדוק שממצא לא תועד כבר; PR ארוך = ליישם מחדש על main העדכני.
 
