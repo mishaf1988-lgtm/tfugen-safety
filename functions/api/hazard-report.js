@@ -42,20 +42,30 @@ const S_DONE = '\u05e1\u05d2\u05d5\u05e8';
 // photos can take longer. The mails went out, the app showed a failure, a second
 // press mailed every department again. Now the app sends a key with each press and
 // keeps it for its retries; what was mailed under it is kept in one server_state
-// row (the last key only) and answered as sent again:true instead of mailed twice.
+// row (the last KEY_KEEP keys) and answered as sent again:true instead of mailed twice.
+// 28/12/2026: the row held one key only, so a test send or another press in the middle
+// overwrote it and a retry mailed the departments again.
 const SEND_KEY = 'hazard_send_key';
 const okKey = (k) => (typeof k === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(k) ? k : null);
+const KEY_KEEP = 10;
+// The records in the row, newest first. A row written before 28/12/2026 is one bare record.
+const keyRecs = (raw) => {
+  let v = null; try { v = JSON.parse(raw || 'null'); } catch (e) { v = null; }
+  return (v && Array.isArray(v.recs) ? v.recs : [v]).filter((r) => r && Array.isArray(r.sent));
+};
+const sameKey = (kind, key) => (r) => r.kind === kind && r.key === key;
 async function keyDone(env, kind, key) {
   if (!key) return [];
   const st = await stateGet(env, [SEND_KEY]).catch(() => ({}));
-  try { const v = JSON.parse((st[SEND_KEY] && st[SEND_KEY].value) || 'null'); return v && v.kind === kind && v.key === key && Array.isArray(v.sent) ? v.sent : []; } catch (e) { return []; }
+  const rec = keyRecs(st[SEND_KEY] && st[SEND_KEY].value).find(sameKey(kind, key));
+  return rec ? rec.sent : [];
 }
 // Merged by department into the row as it is now (25/12/2026): two requests with one key, each mailing another department,
 // overwrote each other's entry, and the department that dropped out was mailed again.
 const keyMark = (env, kind, key, sent) => (key ? casState(env, SEND_KEY, (raw) => {
-  let v = null; try { v = JSON.parse(raw || 'null'); } catch (e) { v = null; }
-  const was = v && v.kind === kind && v.key === key && Array.isArray(v.sent) ? v.sent : [];
-  return JSON.stringify({ kind, key, sent: was.filter((x) => !sent.some((y) => y.dept === x.dept)).concat(sent) });
+  const recs = keyRecs(raw), found = recs.find(sameKey(kind, key)), was = found ? found.sent : [];
+  const rec = { kind, key, sent: was.filter((x) => !sent.some((y) => y.dept === x.dept)).concat(sent) };
+  return JSON.stringify({ recs: [rec].concat(recs.filter((r) => r !== found)).slice(0, KEY_KEEP) });
 }).catch(() => {}) : null);
 // keyDone reads before the mail goes, so two requests with one key at the same moment both mailed (25/12/2026). Each
 // department is claimed atomically for the time of its send. A state that cannot be written leaves the send as before.

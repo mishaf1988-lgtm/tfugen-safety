@@ -323,6 +323,18 @@ const ROWS = [
     const srow = { key: 'hazard_send_key', value: c.w.state.hazard_send_key, updated_at: 'x' };
     c = await call({ email: 'admin@tfugen.local', hz: HZS, stateRows: [srow] }, { op: 'statusSend', depts: ['חומר גלם'], key: 's1abcdefgh', note: 'x' });
     check('status: the same key again: nothing mailed, the last-status date not moved', c.j.ok && !c.w.mails.length && c.j.sent[0].again === true && !c.w.state.hazard_status_depts, c.j);
+    // 28/12/2026: a test send (or another press) in the middle does not drop the record of the real send.
+    c = await call({ email: 'admin@tfugen.local', stateRows: [row] }, { op: 'send', depts: ['חומר גלם'], key: 'k4abcdefgh', test: true });
+    const row2 = { key: 'hazard_send_key', value: c.w.state.hazard_send_key, updated_at: 'x' };
+    c = await call({ email: 'admin@tfugen.local', stateRows: [row2] }, { op: 'send', depts: ['חומר גלם'], key: 'k1abcdefgh' });
+    check('after a test send, the retry of the real send still mails nothing', c.j.ok && !c.w.mails.length && c.j.sent[0].again === true, c.j);
+    const old1 = { key: 'hazard_send_key', value: JSON.stringify({ kind: 'send', key: 'k5abcdefgh', sent: [{ dept: 'חומר גלם', to: ['a@b.test'] }] }), updated_at: 'x' };
+    c = await call({ email: 'admin@tfugen.local', stateRows: [old1] }, { op: 'send', depts: ['חומר גלם'], key: 'k5abcdefgh' });
+    check('a row in the old shape (one bare record) is still honoured', c.j.ok && !c.w.mails.length && c.j.sent[0].again === true, c.j);
+    const many = { recs: Array.from({ length: 10 }, (_, i) => ({ kind: 'send', key: 'full' + i + 'abcdefg', sent: [] })) };
+    c = await call({ email: 'admin@tfugen.local', stateRows: [{ key: 'hazard_send_key', value: JSON.stringify(many), updated_at: 'x' }] }, { op: 'send', depts: ['חומר גלם'], key: 'k6abcdefgh' });
+    const kept = JSON.parse(c.w.state.hazard_send_key || '{}').recs || [];
+    check('the row is capped at 10 records, the newest first', kept.length === 10 && kept[0].key === 'k6abcdefgh' && !kept.some((r) => r.key === 'full9abcdefg'), kept.map((r) => r.key));
     c = await call({ email: 'admin@tfugen.local', stateRows: [row] }, { op: 'send', depts: ['חומר גלם'], key: 'bad key!' });
     check('a malformed key is ignored: mailed as before', c.j.ok && c.w.mails.length === 1, c.j.sent);
     // 25/12/2026: two requests with one key at the same moment, on one state: one mail per department.
@@ -354,7 +366,7 @@ const ROWS = [
       const a = go(); await first;
       const b = await go(), ra = await a;
       check(op + ': two departments, a second press while the first runs: 2 mails, not 3', w.mails.length === 2 && ra.sent.length === 2 && ra.sent.filter((x) => x.again).length === 1, [w.mails.length, ra, b]);
-      const rec = JSON.parse(w.state.hazard_send_key || '{}');
+      const rec = (JSON.parse(w.state.hazard_send_key || '{}').recs || [])[0] || {};
       check(op + ': both departments are kept under the key', (rec.sent || []).map((x) => x.dept).sort().join() === ['חומר גלם', 'מעצבים'].sort().join(), rec);
       await go();
       check(op + ': a third press mails nothing', w.mails.length === 2, w.mails.length);
