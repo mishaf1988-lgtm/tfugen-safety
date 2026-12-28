@@ -5773,6 +5773,59 @@ const callIn = async (body) => {
     check('inc_action_done: id together with inc/action = 400 (one form per call)', mixed.status === 400, mixed.json);
     delete rows.inc; delete rows.tour_hazards;
   }
+  console.log('\nvendorInput: 3 real lines that pass, 3 that do not');
+  {
+    const { vendorInput } = await import('./_build/routine-db.mjs');
+    for (const [n, m] of [['DTO', 'dtogasenergy@outlook.com'], ['Gazit Gas', 'service.dept@gazit-gas.co.il'], ['Ulpa', 'Office+lab@ulpa.co']]) check('vendorInput passes: ' + m, !vendorInput(n, m).error, vendorInput(n, m));
+    for (const m of ['a@b.com,c@d.com', 'a%2Cc@d.com', 'a@b.com?bcc=c@d.com']) check('vendorInput refuses: ' + m, !!vendorInput('DTO', m).error, vendorInput('DTO', m));
+  }
+  {
+    const { vendorInput, vendorAppend } = await import('./_build/routine-db.mjs');
+    const LTD = '\u05d1\u05e2"\u05de', LAB = '\u05de\u05e2\u05d1\u05d3\u05d5\u05ea';
+    for (const n of [LTD, LAB + ' ' + LTD, 'Ltd', 'Engineering Services']) check('vendorInput refuses a general name: ' + n, !!vendorInput(n, 'a@b.com').error, vendorInput(n, 'a@b.com'));
+    check('vendorAppend: a fragment of a word is refused', !!vendorAppend('[]', 'azi', 'a@b.com', ['Gazit'], []).error);
+    for (const [n, v] of [['gas', 'Pegasus Ltd'], ['Gazit', 'Alpha Gazit']]) check('vendorAppend: a name inside another supplier is refused: ' + n, !!vendorAppend('[]', n, 'a@b.com', [n + ' permit'], [v]).error);
+    check('vendorAppend: a general word before the name is fine', !vendorAppend('[]', 'Ulpa', 'a@b.com', ['Ulpa'], ['Labs Ulpa Ltd']).error);
+    for (const n of ['Ulpa/labs', 'Ulpa\u200blabs']) check('vendor name cannot slip past the old line: ' + JSON.stringify(n), !!(vendorInput(n, 'a@b.com').error || vendorAppend(JSON.stringify([['Ulpa labs', 'o@ulpa.co']]), n, 'a@b.com', [n], []).error));
+    const old = JSON.stringify([['\u05d0\u05d1\u05d2-\u05d3\u05d4', 'x@y.com']]);
+    check('vendorAppend: a Hebrew maqaf spelling overlaps the old line', !!vendorAppend(old, '\u05d0\u05d1\u05d2\u05be\u05d3\u05d4', 'a@b.com', ['\u05d0\u05d1\u05d2\u05be\u05d3\u05d4'], []).error);
+  }
+  console.log('\nvendor_add: one line at the end of vendor_contacts, never a change (28/12/2026)');
+  {
+    const BASE = JSON.stringify([['Ulpa', 'office@ulpa.co']]);
+    let stored = BASE, patches = [], race = null;
+    const real = globalThis.fetch;
+    globalThis.fetch = async (u, o) => {
+      u = String(u); const res = (d, st) => new Response(JSON.stringify(d), { status: st || 200 });
+      if (u.includes('/equip_inspections?select=vendor')) return res([{ vendor: 'Ulpa labs' }, { vendor: 'Gazit' }]);
+      if (u.includes('/docs?select=n,nt')) return res([{ n: 'gas', nt: 'renewal through DTO, Eyal' }]);
+      if (u.includes('/server_state')) {
+        if (o && o.method === 'PATCH') {
+          if (race) { stored = race; race = null; return res([]); }
+          patches.push(u); stored = JSON.parse(o.body).value; return res([{ key: 'vendor_contacts' }]);
+        }
+        return res([{ key: 'vendor_contacts', value: stored, updated_at: '2026-10-11T05:42:23+00:00' }]);
+      }
+      return res([]);
+    };
+    const add = async (b) => { const r = await onRequest({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-123', 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ op: 'vendor_add' }, b)) }), env: ENV }); return { status: r.status, json: await r.json() }; };
+    let r = await add({ name: 'DTO', email: 'DtoGas@outlook.com', agent: 'supplier-followup' });
+    check('vendor_add: appended after the old line, written only if unchanged since the read', r.json.ok && stored === JSON.stringify([['Ulpa', 'office@ulpa.co'], ['DTO', 'dtogas@outlook.com']]) && patches[0].includes('updated_at=eq.'), { r, stored, patches });
+    r = await add({ name: 'DTO', email: 'dtogas@outlook.com' });
+    check('vendor_add: the same line again = same, nothing written', r.json.ok && r.json.same && patches.length === 1, r.json);
+    stored = BASE; patches = [];
+    for (const [why, b] of [['another address for a name that has one', { name: 'Ulpa', email: 'x@evil.com' }], ['a longer name that would take over', { name: 'Ulpa labs', email: 'x@evil.com' }],
+      ['a part of an existing name', { name: 'lpa', email: 'x@evil.com' }], ['a supplier nothing mentions', { name: 'Nobody', email: 'x@evil.com' }], ['two addresses', { name: 'DTO', email: 'a@b.com,c@d.com' }], ['a mailto query', { name: 'DTO', email: 'a@b.com?bcc=c@d.com' }], ['a short name', { name: 'DT', email: 'a@b.com' }], ['an extra field', { name: 'DTO', email: 'a@b.com', value: '[]' }]]) {
+      r = await add(b);
+      check('vendor_add refused, nothing written: ' + why, r.status === 400 && !r.json.ok && stored === BASE && !patches.length, { r, stored });
+    }
+    stored = 'not json'; r = await add({ name: 'DTO', email: 'a@b.com' });
+    check('vendor_add: an unreadable list is never overwritten', !r.json.ok && stored === 'not json' && !patches.length, r.json);
+    stored = BASE; race = JSON.stringify([['Ulpa', 'office@ulpa.co'], ['Gazit', 'g@gazit.co.il']]); r = await add({ name: 'DTO', email: 'a@b.com' });
+    check('vendor_add: a line saved in between is kept', r.json.ok && JSON.parse(stored).length === 3 && JSON.parse(stored)[1][0] === 'Gazit', stored);
+    check('state_set vendor_contacts: still refused', (await call({ op: 'state_set', key: 'vendor_contacts', value: [] })).status === 400);
+    globalThis.fetch = real;
+  }
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('HARNESS ERROR: ' + (e && e.stack || e)); process.exit(1); });

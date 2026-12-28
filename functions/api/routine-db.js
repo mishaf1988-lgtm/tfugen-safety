@@ -30,6 +30,8 @@
 //              50 calls per 24 hours; every call is one notifications_log row (gemini_ask: task, kind, sizes, never the text); a summary comes back with word-for-word
 //              quotes the server checked against the source; a failure answers ok:false, fallback:'claude'. Note: despite the name it asks no one; the *_ask ops of Michael's taps are other ops.
 //   state_set  write one key of STATE_WRITE, then read it back (STAMP_AT keys: the server sets "at").
+//   vendor_add  {name, email, agent?}: 28/12/2026 one supplier address for server_state.vendor_contacts, added at the end only:
+//              never changes or removes a line, and refuses a name that would take over a supplier that already has an address.
 //   agents_pause  {until: 'YYYY-MM-DD', agent?}: 29/10/2026 one switch: every Routine stops at its opening until that day (agent-common.md, 0). agents_resume clears it.
 //   assistant_account  {account: 'main'|'gmail', agent?}: 29/10/2026 which Claude account the assistant's WhatsApp messages fire (the ASSISTANT_* or the ASSISTANT2_* pair).
 //   works_try_mail  {}: 05/11/2026 the weekly works-link mail, once, marked as a trial, to Michael's own mailbox only (works.js).
@@ -305,6 +307,7 @@ import { DOMAIN_FORMS, WA_RULES_HASH } from '../_domains.js';
 export { WA_RULES_HASH };
 import { OD_OCR_DIR, OCR_MODELS, aiOcr, aiSee, ocrLines, ocrOne, OCR_UNVERIFIED, OCR_CROSS_OK, OCR_ANGLE_NOTE, OCR_AUTO_DAYS, ocrCross, ocrCrossLine, ocrMark, TTS_MODELS, aiTts } from '../_ocr.js';
 import { stateCas, asRead } from '../_cas.js';
+import { contactOf, vendorOf, VENDOR_KEY } from './weekly-digest.js';
 import { mailIdShape } from '../_mailid.js';
 import { WAITING_KEY, waitingAdd, waitingClose } from '../_today.js';
 import { calClashes } from '../_calclash.js';
@@ -990,6 +993,43 @@ export function waPhoneBody(step, b, pin) {
 export const STATE_WRITE = ['quote_track', 'nevo_versions', 'od_raw_token', 'od_raw_exp', 'mail_filing', 'validity_run', 'iso_tasks', 'mail_triage', 'quality_run', 'live_note', 'doc_specs', 'agents_registry', 'ctr_instructions'];
 // Run reports whose "at" the server stamps (11/10/2026): a Routine wrote a guessed time 11 minutes off,
 // and the next run reads mail from that time. mail_filing: the last entry of the list; validity_run: the object.
+// vendor_add (28/12/2026, dev-20261228062314-ldn0): supplier-followup may add an address but not write the list.
+export const VENDOR_MAX = 200;
+const vendorNorm = (v) => String(v || '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(); // letters and digits only, stricter than vnorm in weekly-digest.js
+// contactOf matches a part of a supplier string, so a general word (Ltd, lab, engineering) would take every such supplier.
+const VENDOR_GENERAL = new Set(('\u05d1\u05e2\u05de \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d1\u05e8\u05ea \u05de\u05e2\u05d1\u05d3\u05d4 \u05de\u05e2\u05d1\u05d3\u05ea \u05de\u05e2\u05d1\u05d3\u05d5\u05ea \u05d1\u05d3\u05d9\u05e7\u05d4 \u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05d1\u05d5\u05d3\u05e7 \u05d1\u05d5\u05d3\u05e7\u05d9\u05dd \u05de\u05d5\u05e1\u05de\u05da \u05de\u05d5\u05e1\u05de\u05db\u05ea '
+  + '\u05d4\u05e0\u05d3\u05e1\u05d4 \u05de\u05d4\u05e0\u05d3\u05e1 \u05de\u05d4\u05e0\u05d3\u05e1\u05d9\u05dd \u05e9\u05d9\u05e8\u05d5\u05ea \u05e9\u05d9\u05e8\u05d5\u05ea\u05d9 \u05e9\u05d9\u05e8\u05d5\u05ea\u05d9\u05dd \u05d9\u05e9\u05e8\u05d0\u05dc \u05de\u05db\u05d5\u05df \u05ea\u05e2\u05e9\u05d9\u05d5\u05ea \u05e7\u05d1\u05d5\u05e6\u05d4 \u05e7\u05d1\u05d5\u05e6\u05ea \u05de\u05e2\u05e8\u05db\u05d5\u05ea \u05e6\u05d9\u05d5\u05d3 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d0\u05d7\u05d6\u05e7\u05d4 '
+  + '\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4 \u05db\u05d9\u05d1\u05d5\u05d9 \u05d7\u05e9\u05de\u05dc \u05d0\u05e9 \u05d2\u05d6 ltd inc co company lab labs laboratory engineering service services group israel systems safety the of and').split(' '));
+const vendorWords = (v) => String(v || '').replace(/["'`\u05f3\u05f4\u2018-\u201f]/g, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+export function vendorInput(name, email) {
+  const n = typeof name === 'string' ? name.trim() : '', m = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (n.length > 60 || vendorNorm(n).length < 3 || /[\p{Cc}\p{Cf}<>\[\]{}@]/u.test(n)) return { error: 'name: the supplier name, 3 to 60 characters' };
+  if (m.length > 100 || !/^[a-z0-9._+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(m)) return { error: 'email: one plain address' };
+  if (vendorWords(n).every((w) => VENDOR_GENERAL.has(w))) return { error: 'name: only general words; use the supplier\'s own name' };
+  return { name: n, email: m };
+}
+// The supplier's own words, from the first one that is not general ("labs X" -> "x").
+const vendorCore = (v) => { const w = vendorWords(v), i = w.findIndex((x) => !VENDOR_GENERAL.has(x)); return i < 0 ? '' : w.slice(i).join(' ') + ' '; };
+// Pure. texts = the vendor of every equipment row and the name and note of every document; vendors = the supplier of each row.
+// -> {list} to write, {same: true} already there, or {error}.
+export function vendorAppend(raw, name, email, texts, vendors) {
+  let list = null;
+  try { list = raw === undefined || raw === null || raw === '' ? [] : JSON.parse(raw); } catch (e) { list = null; }
+  if (!Array.isArray(list)) return { error: 'vendor_contacts is not a readable list, nothing written' };
+  const n = vendorNorm(name);
+  for (const c of list) {
+    const o = vendorNorm(c && c[0]);
+    if (o === n && String(c[1] || '').toLowerCase() === email) return { same: true };
+    if (o && (o.includes(n) || n.includes(o))) return { error: 'name: overlaps the existing line "' + String(c[0]) + '"; a line is never changed here' };
+  }
+  const words = ' ' + vendorWords(name).join(' ') + ' '; // whole words only: a fragment would match many suppliers
+  if (!texts.some((t) => (' ' + vendorWords(t).join(' ') + ' ').includes(words))) return { error: 'name: no equipment row or document mentions this supplier' };
+  const hit = vendors.filter((v) => vendorNorm(v).includes(n)); // every supplier contactOf would give this address
+  if (hit.some((v) => contactOf(v, list))) return { error: 'name: a supplier with this name already has an address; a line is never changed here' };
+  if (hit.some((v) => !vendorCore(v).startsWith(vendorCore(name)))) return { error: 'name: it is also part of another supplier\'s name; use the name the supplier string starts with' };
+  if (list.length >= VENDOR_MAX) return { error: 'vendor_contacts is full (' + VENDOR_MAX + ')' };
+  return { list: list.concat([[name, email]]) };
+}
 export const STAMP_AT = ['mail_filing', 'validity_run', 'live_note', 'agents_registry'];
 // agents_registry (31/10/2026, Michael: "register all agents, shared"): {at, account, agents:[{id,name,cron,enabled,model,last_fired_at}]}, written once a day by the map-lights Routine from the main account and read in both accounts.
 // live_note (31/10/2026, Michael: "transfer between accounts as if I talked to it a minute ago"): a short note a Stop hook writes
@@ -5845,6 +5885,24 @@ async function routineDbHandle(context) {
       const rows = await stateRead([body.key]);
       const got = Array.isArray(rows) && rows[0] ? rows[0].value : null;
       return jsonResp({ ok: got === value, value: got }, 200, {});
+    }
+    if (body.op === 'vendor_add') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'name', 'email'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const v = vendorInput(body.name, body.email);
+      if (v.error) return jsonResp({ ok: false, error: v.error }, 400, {});
+      const read = async (q) => { const r = await fetch(url + '/rest/v1/' + q + '&limit=1000', { headers: h, signal: tmo(SB_MS) }); if (!r.ok) throw new Error('read ' + r.status); return r.json(); };
+      const [eq, dc] = await Promise.all([read('equip_inspections?select=vendor'), read('docs?select=n,nt')]);
+      const texts = eq.map((x) => x.vendor).concat(dc.map((x) => x.n), dc.map((x) => x.nt));
+      const vendors = eq.map((x) => vendorOf('equip_inspections', x)).concat(dc.map((x) => vendorOf('docs', x)));
+      let res = null;
+      const w = await stateCas(url, h, VENDOR_KEY, (raw) => {
+        res = vendorAppend(raw, v.name, v.email, texts, vendors);
+        return res.list ? { value: JSON.stringify(res.list) } : { write: false };
+      });
+      if (res && res.error) return jsonResp({ ok: false, error: res.error }, 400, {});
+      if (res && res.same) return jsonResp({ ok: true, same: true }, 200, {});
+      if (!w.written) return jsonResp({ ok: false, error: w.conflict ? 'the list changed meanwhile, try again' : 'write ' + w.status }, 200, {});
+      return jsonResp({ ok: true, added: [v.name, v.email], count: res.list.length }, 200, {});
     }
     if (body.op === 'works_try_mail') {
       for (const k of Object.keys(body)) if (['op', 'agent'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

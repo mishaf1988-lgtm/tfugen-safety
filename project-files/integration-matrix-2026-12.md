@@ -110,7 +110,7 @@
   "standing_add", "standing_ask", "standing_cancel", "standing_list", "state_get", "state_set",
   "stt", "tts_probe", "undo_ask", "wa_chat", "wa_check", "wa_file",
   "wa_me", "wa_media", "wa_phone", "wa_review", "wa_tpl", "waiting_add",
-  "waiting_done", "worker_done", "worker_now", "works_approve_mail", "works_cond_ask", "works_mail_ask", "works_mail_now",
+  "vendor_add", "waiting_done", "worker_done", "worker_now", "works_approve_mail", "works_cond_ask", "works_mail_ask", "works_mail_now",
   "works_try_mail"
  ],
  "gaps": {"1": "closed", "2": "closed", "3": "closed", "4": "closed", "5": "closed", "6": "closed", "7": "deferred", "8": "closed", "9": "closed", "10": "closed", "11": "closed", "12": "closed", "13": "closed", "14": "closed", "15": "partial"}
