@@ -140,6 +140,21 @@ for _ in range(3):
 ps = [h["prompt"] for g in json.load(open(os.path.join(hm2, ".claude", "settings.json")))["hooks"]["Stop"] for h in g["hooks"] if h.get("type") == "prompt"]
 check("three starts: the repo's prompt hook once, the old wording replaced, a foreign prompt kept",
       sorted(ps) == sorted([PR + " 8 rules", "someone else's check"]), ps)
+# 28/12/2026: a copy in /tmp (a git worktree made for one test) became the path of every guard, and was then deleted.
+import importlib.util as _iu
+_sp = _iu.spec_from_file_location("ss_install", hook("session-start.py")); ss = _iu.module_from_spec(_sp); _sp.loader.exec_module(ss)
+wt = tempfile.mkdtemp(); os.makedirs(os.path.join(wt, ".claude")); open(os.path.join(wt, ".git"), "w").write("gitdir: /x/.git/worktrees/proof\n")
+json.dump({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR"/x.py'}]}]}}, open(os.path.join(wt, ".claude", "settings.json"), "w"))
+hm3 = tempfile.mkdtemp(); os.makedirs(os.path.join(hm3, ".claude")); sf3 = os.path.join(hm3, ".claude", "settings.json")
+before = '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "[ \\"$CLAUDE_PROJECT_DIR\\" = /repo ] || x"}]}]}}'
+open(sf3, "w").write(before)
+wo = subprocess.run([sys.executable, hook("session-start.py")], input="{}", capture_output=True, text=True, encoding="utf-8", timeout=30,
+                    env=dict(os.environ, CLAUDE_PROJECT_DIR=wt, HOME=hm3, CLAUDE_CODE_REMOTE="true")).stdout
+check("a linked worktree: the guards already installed stay as they are", open(sf3).read() == before, open(sf3).read()[:200])
+check("a linked worktree: the start says the guards were not installed", "עותק זמני" in wo, wo[-300:])
+check("a copy in /tmp with a real home: refused", ss.passing_checkout(r, "/root") == "temp", ss.passing_checkout(r, "/root"))
+check("a copy in /tmp with a temporary home (these tests): allowed", ss.passing_checkout(r, hm) == "", ss.passing_checkout(r, hm))
+check("a normal checkout: allowed", ss.passing_checkout("/home/user/tfugen-safety-x", "/root") == "" and ss.passing_checkout("/tmpfoo/repo", "/root") == "")
 # Lesson 116 (18/10/2026): CLAUDE.md told a session to write ~/.claude/settings.json by hand, it kept
 # "$CLAUDE_PROJECT_DIR" in the path, and every prompt and trigger of a nine-agent session was refused.
 _cm = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "CLAUDE.md"), encoding="utf-8").read()

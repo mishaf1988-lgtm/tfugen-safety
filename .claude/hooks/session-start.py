@@ -13,7 +13,7 @@ Output to stdout becomes context for the session. Never fails the start.
 
 Test:  python3 tests/harness/session-start-test.py
 """
-import datetime, json, os, re, shlex, subprocess, sys
+import datetime, json, os, re, shlex, subprocess, sys, tempfile
 sys.stdout.reconfigure(encoding="utf-8")  # Windows writes cp1255; Claude Code reads UTF-8 (05/10/2026)
 sys.stdin.reconfigure(encoding="utf-8")  # Claude Code sends UTF-8; Windows reads cp1255 (05/10/2026)
 try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, private-repo-plan.md step 4)
@@ -372,11 +372,27 @@ def report(cwd, source=""):
     return "\n".join(out)
 
 
+def passing_checkout(root, home):
+    """Why this checkout must not be the one the session's guards run from, or "" when it may be.
+    28/12/2026: a test ran session-start.py for real on a copy in /tmp. The copy's path went into ~/.claude/settings.json,
+    the copy was deleted at the end of the test, and from then on every tool call and every message was refused."""
+    if os.path.isfile(os.path.join(root, ".git")):
+        return "worktree"  # a linked worktree is removed when its task ends; the main checkout has a .git folder
+    under = lambda p, d: os.path.realpath(p) == d or os.path.realpath(p).startswith(d + os.sep)
+    for t in {os.path.realpath(x) for x in (tempfile.gettempdir(), "/tmp", "/var/tmp")}:
+        if under(root, t) and not under(home, t):  # a test with a temporary home writes only to that home
+            return "temp"
+    return ""
+
+
 def install_user_hooks(cwd, home=None):
     """Copy the repo's hooks to the user settings, guarded. True if written."""
     if os.environ.get("CLAUDE_CODE_REMOTE") != "true" or os.name != "posix":
         return False  # Michael's Windows computer has its own settings
     root = os.path.abspath(cwd)
+    if passing_checkout(root, home or os.path.expanduser("~")):
+        print("\n-- השומרים לא הותקנו מ-%s: עותק זמני. ההגדרות הקיימות נשארו כמו שהן --" % root)
+        return False
     try:
         hooks = json.load(open(os.path.join(root, ".claude", "settings.json"), encoding="utf-8"))["hooks"]
     except Exception:
