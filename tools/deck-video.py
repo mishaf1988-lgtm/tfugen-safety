@@ -97,7 +97,7 @@ def tts(scenes, work):
         body = json.dumps({'op': 'tts_probe', 'agent': 'deck-video', 'text': x[5], 'model': 'gemini', 'send': False, 'b64': True},
                           ensure_ascii=False)
         for attempt in range(4):
-            r = subprocess.run(['bash', internal_path('project-files/routine-db.sh', ROOT), body], capture_output=True, text=True)
+            r = subprocess.run(['bash', os.path.join(ROOT, 'tools', 'routine-db.sh'), body], capture_output=True, text=True)
             try:
                 m = json.loads(r.stdout)['models'][0]
             except Exception:

@@ -49,7 +49,7 @@ def sh(args, **kw):
 
 
 def rdb(body):
-    r = sh(['bash', internal_path('project-files/routine-db.sh', ROOT), json.dumps(body, ensure_ascii=False)])
+    r = sh(['bash', os.path.join(ROOT, 'tools', 'routine-db.sh'), json.dumps(body, ensure_ascii=False)])
     try: return json.loads(r.stdout)
     except Exception: return {'ok': False, 'error': (r.stdout or r.stderr)[:200]}
 

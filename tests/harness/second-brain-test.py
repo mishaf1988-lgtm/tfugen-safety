@@ -1,5 +1,6 @@
 # second-brain.py (31/10/2026): a Stop hook that stops "does not work / cannot" said with no check in the turn,
 # and a proposal that looks like a part on the system map with no look at card.md.
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import own_tree; own_tree()  # noqa: E401,E402  this test builds its own tree (INTERNAL_DIR, 28/12/2026)
 import json, os, subprocess, sys, tempfile
 H = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".claude", "hooks", "second-brain.py")
 p_ok = f_ok = 0

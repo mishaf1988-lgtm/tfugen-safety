@@ -22,11 +22,13 @@ Test: tests/harness/monthly-metrics-test.py (pure functions, no network).
 import datetime, importlib.util, json, os, re, sys, urllib.request
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
-OUT = os.path.join(ROOT, 'project-files', 'METRICS.md')
+sys.path.append(os.path.join(ROOT, 'tools'))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 28/12/2026)
+OUT = internal_path('project-files/METRICS.md', ROOT)
 LESSONS = os.path.join(ROOT, '.claude', 'skills', 'tfugen-lessons', 'SKILL.md')
 # 02/10/2026: lessons already enforced in code live in the archive, one line each,
 # with the same numbering; a lesson dated this month may already be there.
-ARCHIVE = os.path.join(ROOT, 'project-files', 'lessons-archive.md')
+ARCHIVE = internal_path('project-files/lessons-archive.md', ROOT)
 REPO = os.environ.get('GITHUB_REPOSITORY', 'mishaf1988-lgtm/tfugen-safety')
 
 _spec = importlib.util.spec_from_file_location('gate', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lessons-gate.py'))
@@ -116,17 +118,17 @@ def lessons_digest(text, ym):
             ['', '### לקחים שחזרו (מצב ביום המדידה; חזר = הכלל לא עובד, צריך hook או בדיקה)', ''] + (rec or ['אין.']))
 
 
-AGENT_LOG = os.path.join(ROOT, 'project-files', 'agent-log.md')
-AGENT_COMMON = os.path.join(ROOT, 'project-files', 'agent-common.md')
+AGENT_LOG = internal_path('project-files/agent-log.md', ROOT)
+AGENT_COMMON = internal_path('project-files/agent-common.md', ROOT)
 LOG_LINE = re.compile(r'^(\d\d)/(\d\d)/(\d{4}) \| ([^|]+?) \| [^|]* \| למדתי: (.*)$', re.M)
 
 
 def routine_agents(root=ROOT):
     """The agent names step 0 gives each Routine ("שם הסוכן: X" in routine-*.md and retro-prompt.md)."""
     names = set()
-    for p in sorted(os.listdir(os.path.join(root, 'project-files'))):
+    for p in sorted(os.listdir(internal_path('project-files', root))):
         if p.startswith('routine-') and p.endswith('.md') or p == 'retro-prompt.md':
-            m = re.search(r'שם הסוכן: ([^)\s]+)', open(os.path.join(root, 'project-files', p), encoding='utf-8').read())
+            m = re.search(r'שם הסוכן: ([^)\s]+)', open(internal_path('project-files/' + p, root), encoding='utf-8').read())
             if m:
                 names.add(m.group(1))
     return names

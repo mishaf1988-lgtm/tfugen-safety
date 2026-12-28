@@ -6,7 +6,9 @@ parentheses (file name date, site copy date) is ignored. old = more than 3 years
 """
 import datetime, json, os, re, sys
 
-INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'project-files', 'iso-forms-index.md')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 28/12/2026)
+INDEX = internal_path('project-files/iso-forms-index.md')
 
 
 def parse(text):

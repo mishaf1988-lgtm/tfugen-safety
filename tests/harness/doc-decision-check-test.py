@@ -2,6 +2,7 @@
 """doc-decision-check.py (31/10/2026, lesson 209): the first command that creates a factory document is denied once
 with the DECISIONS headings about making documents; the same command again passes; reading a file or any other command
 is left alone."""
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import own_tree; own_tree()  # noqa: E401,E402  this test builds its own tree (INTERNAL_DIR, 28/12/2026)
 import json, os, subprocess, sys, tempfile
 from _common import hook, check, done
 root = tempfile.mkdtemp(); st = tempfile.mkdtemp()

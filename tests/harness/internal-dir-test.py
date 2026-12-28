@@ -6,7 +6,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 import _internal as I
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SH = I.internal_path("project-files/_internal.sh")  # 25/12/2026: the bash helper sits with the documents, so it is found the same way
+SH = os.path.join(ROOT, "tools", "_internal.sh")  # 28/12/2026: moved from project-files, the code stays in this repo
 res = {"p": 0, "f": 0}
 
 
@@ -64,16 +64,17 @@ with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as oth
     check("bash and js: no variable and no .internal/ = the repo root", sh(root, {}) == root and js(root, {}) == root, (sh(root, {}), js(root, {})))
 # 25/12/2026, phase B (tools): no tool builds a document path by itself any more. A new one that does is caught here.
 import glob, re
-BUILDS = re.compile(r"""(?:join\([^()\n]*|[A-Za-z_]+\s*\+\s*)['"]/?(?:project-files|STATUS\.md|DECISIONS\.md)""")
+BUILDS = re.compile(r"""(?:(?<!['"]\.)join\([^()\n]*|[A-Za-z_]+\s*\+\s*)['"]/?(?:project-files|STATUS\.md|DECISIONS\.md)""")
 bad = []
-for f in sorted(glob.glob(os.path.join(ROOT, "tools", "**", "*"), recursive=True)):
+# 28/12/2026: the hooks and the CI scripts too (their fallback line without the helper is not a document path)
+for f in sorted(glob.glob(os.path.join(ROOT, "tools", "**", "*"), recursive=True) + glob.glob(os.path.join(ROOT, ".claude", "hooks", "*")) + glob.glob(os.path.join(ROOT, ".github", "scripts", "*"))):
     if not f.endswith((".py", ".sh", ".mjs", ".js")) or os.path.basename(f) == "_internal.py":
         continue
     for n, line in enumerate(open(f, encoding="utf-8", errors="ignore"), 1):
         code = line.split("#")[0] if f.endswith((".py", ".sh")) else line.split("//")[0]
-        if BUILDS.search(code) or "/project-files/" in code and ("$here" in code or "$root" in code):
+        if BUILDS.search(code) or re.search(r"__file__.*,\s*['\"]project-files['\"]", code) or "/project-files/" in code and ("$here" in code or "$root" in code):
             bad.append("%s:%d" % (os.path.relpath(f, ROOT), n))
-check("no file in tools/ builds a path to STATUS.md, DECISIONS.md or project-files by itself", not bad, bad)
+check("no tool, hook or CI script builds a path to STATUS.md, DECISIONS.md or project-files by itself", not bad, bad)
 # 25/12/2026, phase B (tests): a test reads the real documents through the helper too (lib/docs.py, lib/internal.mjs).
 LATER = ()  # 25/12/2026: the four suites that waited (routine-db, wa-morning, weekly-digest, works) moved over too
 REAL = re.compile(r"""(?:join\((?:ROOT|repo_root\(\)|__dirname|[^()\n]*__file__\)\))[^()\n]*|new URL\()['"](?:\.\./)*/?(?:project-files|STATUS\.md|DECISIONS\.md)""")
@@ -85,8 +86,24 @@ for f in sorted(glob.glob(os.path.join(ROOT, "tests", "harness", "*"))):
         if REAL.search(line):
             bad.append("%s:%d" % (os.path.basename(f), n))
 check("no test builds a path to the real STATUS.md, DECISIONS.md or project-files by itself", not bad, bad)
+# 28/12/2026: the four scripts live in tools/ and run without the documents; the old path is one line that calls them.
+for name in ("claim.sh", "routine-db.sh", "live-check.sh", "_internal.sh"):
+    check("tools/%s is here" % name, os.path.exists(os.path.join(ROOT, "tools", name)))
+e = {k: v for k, v in os.environ.items() if k != "ROUTINE_KEY"}
+for script in ("tools/routine-db.sh", "project-files/routine-db.sh"):
+    if os.path.exists(os.path.join(ROOT, script)):
+        p = subprocess.run(["bash", os.path.join(ROOT, script), "{}"], capture_output=True, text=True, env=e, cwd="/")
+        check("%s without a key: exit 3" % script, p.returncode == 3, (p.returncode, p.stderr))
+hook = os.path.join(ROOT, ".claude", "hooks", "domain-load.py")
+with tempfile.TemporaryDirectory() as docs, tempfile.TemporaryDirectory() as empty:
+    os.makedirs(os.path.join(docs, "project-files", "domains"))
+    open(os.path.join(docs, "project-files", "domains", "index.json"), "w", encoding="utf-8").write('{"x": {"name": "בדיקה", "file": "project-files/domains/x.md", "words": ["מילתבדיקה"]}}')
+    open(os.path.join(docs, "project-files", "domains", "x.md"), "w", encoding="utf-8").write("# ענף\nשורהמהפרטי\n")
+    out = subprocess.run([sys.executable, hook], input='{"prompt": "מילתבדיקה"}', capture_output=True, text=True, encoding="utf-8",
+                         env=dict(os.environ, INTERNAL_DIR=docs, CLAUDE_PROJECT_DIR=empty)).stdout
+    check("a hook reads the documents from INTERNAL_DIR when the repo has none", "\\u05e9\\u05d5\\u05e8\\u05d4\\u05de\\u05d4\\u05e4\\u05e8\\u05d8\\u05d9" in out or "שורהמהפרטי" in out, out[:300])
 callers = subprocess.run(["grep", "-rlE", "from _internal import|_internal\\.py|lib/internal\\.mjs", "tools"], cwd=ROOT, capture_output=True, text=True).stdout.split()
 callers = [c for c in callers if "__pycache__" not in c and not c.endswith("_internal.py")]
-check("the tools that read documents call the helper (28 files on 25/12/2026)", len(callers) >= 28, len(callers))
+check("the tools that read documents call the helper (21 files on 28/12/2026: seven only ran a script that now sits in tools/)", len(callers) >= 21, len(callers))
 print("\n%d passed, %d failed" % (res["p"], res["f"]))
 sys.exit(1 if res["f"] else 0)

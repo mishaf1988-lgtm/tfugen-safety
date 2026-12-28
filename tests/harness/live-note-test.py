@@ -58,7 +58,7 @@ check("bad stdin: no crash, nothing written", p.returncode == 0 and body is None
 p, body = run({"transcript_path": os.path.join(d, "missing.jsonl")}, {"LIVE_NOTE_DRY": dry})
 check("a missing transcript: no crash, nothing written", p.returncode == 0 and body is None, p.stderr)
 # security review 31/10/2026: only a conversation with a person in it writes to the server; more secret shapes are scrubbed.
-sh = os.path.join(d, "project-files"); os.makedirs(sh, exist_ok=True)
+sh = os.path.join(d, "tools"); os.makedirs(sh, exist_ok=True)
 log = os.path.join(d, "called.txt")
 open(os.path.join(sh, "routine-db.sh"), "w").write('#!/usr/bin/env bash\necho called > "%s"\n' % log)
 write_transcript([{"message": {"role": "user", "content": "בקשה"}}, {"message": {"role": "assistant", "content": [{"type": "text", "text": "תשובה"}]}}])

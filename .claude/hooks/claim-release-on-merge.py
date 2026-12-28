@@ -2,7 +2,7 @@
 """PostToolUse on mcp__github__merge_pull_request: release this session's claims of the merged work.
 
 20/11/2026 (Michael in the questionnaire, after a post about Vercel Board: "do it: release on merge (recommended)").
-A claim (project-files/claim.sh) lasts 6 hours, and the status-md queue 20 minutes, also after the PR merged.
+A claim (tools/claim.sh) lasts 6 hours, and the status-md queue 20 minutes, also after the PR merged.
 That day it stopped work twice: status-md stayed on a merged branch of this very session, and the weekly rotation's
 claim stayed after #2951 merged. Vercel Board ends a claim with a short lease; here the merge is the natural end.
 
@@ -84,7 +84,7 @@ def main():
     firsts = git(["log", "--reverse", "--format=%cI", base + "..HEAD"]).splitlines() if base else []
     first_ts = parse_ts(firsts[0]) if firsts else None
     try:
-        p = subprocess.run(["bash", os.path.join(ROOT, "project-files", "claim.sh"), "--list"], cwd=ROOT,
+        p = subprocess.run(["bash", os.path.join(ROOT, "tools", "claim.sh"), "--list"], cwd=ROOT,
                            capture_output=True, text=True, timeout=60)
         claims = json.loads(p.stdout or "{}").get("claims", {})
     except Exception as e:
@@ -93,7 +93,7 @@ def main():
     items = to_release(claims, session, branch, fork_ts, first_ts)
     done = []
     for item in items:
-        p = subprocess.run(["bash", os.path.join(ROOT, "project-files", "claim.sh"), item, "--release"], cwd=ROOT,
+        p = subprocess.run(["bash", os.path.join(ROOT, "tools", "claim.sh"), item, "--release"], cwd=ROOT,
                            capture_output=True, text=True, timeout=60)
         if '"released":true' in (p.stdout or "").replace(" ", ""):
             done.append(item)

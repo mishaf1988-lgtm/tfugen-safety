@@ -29,6 +29,11 @@ Test:  echo '{"tool_name":"AskUserQuestion","session_id":"t","tool_input":{"ques
 import hashlib, json, os, re, sys, tempfile
 sys.stdin.reconfigure(encoding="utf-8")  # Claude Code sends UTF-8; Windows reads cp1255 (05/10/2026)
 sys.stdout.reconfigure(encoding="utf-8")  # the reason is Hebrew; Windows prints cp1255
+try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, private-repo-plan.md step 4)
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+    from _internal import internal_path
+except ImportError:
+    def internal_path(rel, root=None): return os.path.join(root or ".", *rel.split("/"))
 
 # "existing", "already exists", "already works/runs/connected" (Hebrew forms).
 CLAIM = re.compile(r"(הקיי(ם|מת|מים|מות)\b|כבר (קיי[םמ]|עובד|רץ|רצה|מחובר))")
@@ -52,9 +57,9 @@ def decided(t):
     """Rare identifiers of the question already in a decision or a closed item: ['x: DECISIONS.md:12']."""
     root = os.environ.get("LIVE_CHECK_ROOT") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     files = {}
-    for rel in ("DECISIONS.md", os.path.join("project-files", "STATUS-archive.md")):
+    for rel in ("DECISIONS.md", "project-files/STATUS-archive.md"):
         try:
-            with open(os.path.join(root, rel), encoding="utf-8") as f:
+            with open(internal_path(rel, root), encoding="utf-8") as f:
                 files[os.path.basename(rel)] = f.read().split("\n")
         except OSError:
             pass
@@ -99,7 +104,7 @@ def heading_hits(t):
     """DECISIONS.md headings that share 3+ content words with the question: ['DECISIONS.md:12 ...']."""
     root = os.environ.get("LIVE_CHECK_ROOT") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     try:
-        with open(os.path.join(root, "DECISIONS.md"), encoding="utf-8") as f:
+        with open(internal_path("DECISIONS.md", root), encoding="utf-8") as f:
             lines = f.read().split("\n")
     except OSError:
         return []
@@ -121,7 +126,7 @@ def archived(inp):
     """A "בצע" option that matches a closed item: 'STATUS-archive.md:12 <title>', or ''."""
     root = os.environ.get("LIVE_CHECK_ROOT") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     try:
-        with open(os.path.join(root, "project-files", "STATUS-archive.md"), encoding="utf-8") as f:
+        with open(internal_path("project-files/STATUS-archive.md", root), encoding="utf-8") as f:
             done = [(i + 1, l) for i, l in enumerate(f.read().split("\n")) if l.lstrip().startswith("- [x]")]
     except OSError:
         return ""
@@ -145,7 +150,7 @@ def map_hits(inp):
     """Parts of the system (project-files/system-map/card.md) that a "do it" option looks like: ['card.md:12 name']."""
     root = os.environ.get("LIVE_CHECK_ROOT") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     try:
-        with open(os.path.join(root, "project-files", "system-map", "card.md"), encoding="utf-8") as f:
+        with open(internal_path("project-files/system-map/card.md", root), encoding="utf-8") as f:
             parts = [(i + 1, l[2:]) for i, l in enumerate(f.read().split("\n")) if l.startswith("- ")]
     except OSError:
         return []

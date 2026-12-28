@@ -113,7 +113,7 @@ def main():
     if dry:
         open(dry, "w", encoding="utf-8").write(body)
         return
-    sh = os.path.join(cwd, "project-files", "routine-db.sh")
+    sh = os.path.join(cwd, "tools", "routine-db.sh")
     if not os.path.exists(sh):
         return
     try:

@@ -13,9 +13,14 @@ Output to stdout becomes context for the session. Never fails the start.
 
 Test:  python3 tests/harness/session-start-test.py
 """
-import datetime, json, os, re, shlex, subprocess, sys
+import datetime, json, os, re, shlex, subprocess, sys, tempfile
 sys.stdout.reconfigure(encoding="utf-8")  # Windows writes cp1255; Claude Code reads UTF-8 (05/10/2026)
 sys.stdin.reconfigure(encoding="utf-8")  # Claude Code sends UTF-8; Windows reads cp1255 (05/10/2026)
+try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, private-repo-plan.md step 4)
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+    from _internal import internal_path
+except ImportError:
+    def internal_path(rel, root=None): return os.path.join(root or ".", *rel.split("/"))
 
 SKILLS = ["tfugen-lean", "tfugen-lessons", "tfugen-ref"]
 MAX_HANDOFF = 1500
@@ -32,7 +37,7 @@ def read(p):
 
 def chrome_open(cwd):
     """Open tasks for Claude in Chrome (Michael, 12/10/2026: "remind me to ask Chrome")."""
-    t = read(os.path.join(cwd, "project-files", "chrome-queue.md"))
+    t = read(internal_path("project-files/chrome-queue.md", cwd))
     return [re.sub(r"\s+", " ", l.strip())[:160] for l in t.splitlines() if re.match(r"- \[ \] \*\*C\d+", l)]
 
 
@@ -74,7 +79,7 @@ def maybe_done(cwd, lines):
 
 def ideas_waiting(cwd):
     """Ideas waiting for Michael's verdict (15/10/2026, project-files/ideas-lab.md, the inventor Routine)."""
-    t = read(os.path.join(cwd, "project-files", "ideas-lab.md"))
+    t = read(internal_path("project-files/ideas-lab.md", cwd))
     sec = t.split("## ממתין להחלטה", 1)[1].split("\n## ", 1)[0] if "## ממתין להחלטה" in t else ""
     # An idea already chosen or rejected but left under this heading is not asked again
     # (17/10/2026: idea 10, built on 16/10, came back in the end-of-task questionnaire).
@@ -101,7 +106,7 @@ def dev_inbox(cwd):
     SESSION_START_DEV (a JSON answer) stands in for the call in tests."""
     raw = os.environ.get("SESSION_START_DEV")
     if raw is None:
-        sh = os.path.join(cwd, "project-files", "routine-db.sh")
+        sh = os.path.join(cwd, "tools", "routine-db.sh")
         if not os.path.exists(sh) or not os.environ.get("ROUTINE_KEY"):
             return []
         try:
@@ -125,7 +130,7 @@ def claims(cwd):
     SESSION_START_CLAIMS (a JSON answer) stands in for the call in tests."""
     raw = os.environ.get("SESSION_START_CLAIMS")
     if raw is None:
-        sh = os.path.join(cwd, "project-files", "claim.sh")
+        sh = os.path.join(cwd, "tools", "claim.sh")
         if not os.path.exists(sh):
             return []
         try:
@@ -149,21 +154,21 @@ def claims(cwd):
 def office_url(cwd):
     """The agents' office page (16/10/2026, Michael: "always pin it to my conversations"). The Artifacts
     button of a conversation lists only the pages opened in it, so every new one opens the office."""
-    m = re.search(r"https://claude\.ai/artifact/[A-Za-z0-9]+", read(os.path.join(cwd, "project-files", "routine-office.md")))
+    m = re.search(r"https://claude\.ai/artifact/[A-Za-z0-9]+", read(internal_path("project-files/routine-office.md", cwd)))
     return m.group(0) if m else ""
 
 
 def map_url(cwd):
     """The system map (28/10/2026, Michael in the questionnaire: "בצע: את שניהם"): opened next to the office, the
     whole structure with a live light per agent. Its address is kept in ACCOUNT-INVENTORY.md."""
-    m = re.search(r"\*\*מפת המערכת\*\* \((https://claude\.ai/artifact/[A-Za-z0-9]+)", read(os.path.join(cwd, "project-files", "ACCOUNT-INVENTORY.md")))
+    m = re.search(r"\*\*מפת המערכת\*\* \((https://claude\.ai/artifact/[A-Za-z0-9]+)", read(internal_path("project-files/ACCOUNT-INVENTORY.md", cwd)))
     return m.group(1) if m else ""
 
 
 def accounts_gap(cwd, home=None):
     """Plugins the repo expects in every account but this one lacks (30/10/2026, project-files/accounts-expected.json)."""
     try:
-        exp = json.loads(read(os.path.join(cwd, "project-files", "accounts-expected.json")) or "{}")
+        exp = json.loads(read(internal_path("project-files/accounts-expected.json", cwd)) or "{}")
     except ValueError:
         return []
     root = os.path.join(home or os.path.expanduser("~"), ".claude")
@@ -185,7 +190,7 @@ def live_note(cwd):
     SESSION_START_NOTE (a JSON answer) stands in for the call in tests."""
     raw = os.environ.get("SESSION_START_NOTE")
     if raw is None:
-        sh = os.path.join(cwd, "project-files", "routine-db.sh")
+        sh = os.path.join(cwd, "tools", "routine-db.sh")
         if not os.path.exists(sh) or not os.environ.get("ROUTINE_KEY"):
             return []
         try:
@@ -275,7 +280,7 @@ def action_index(cwd):
         spec = importlib.util.spec_from_file_location("action_cards", os.path.join(cwd, "tools", "action-cards.py"))
         m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(m)
-        return m.index_line(m.parse(os.path.join(cwd, "project-files", "action-cards.md")))
+        return m.index_line(m.parse(internal_path("project-files/action-cards.md", cwd)))
     except Exception:
         return ""
 
@@ -308,7 +313,7 @@ def report(cwd, source=""):
     # 31/10/2026 (Michael: "how do I make you not forget data?", "do it"): what exists, first, before anything that can
     # be cut. The report was 13-18KB and arrived as a 2KB preview, so the map (where 08-6808365 and the immediate
     # developer were written) was never seen. The whole card, with a line per part: project-files/system-map/card.md.
-    card = card_short(read(os.path.join(cwd, "project-files", "system-map", "card.md")))
+    card = card_short(read(internal_path("project-files/system-map/card.md", cwd)))
     if card:
         out += ["-- 🧭 מה קיים במערכת. לפני הצעה, שאלה או \"אי אפשר\": grep ב-project-files/system-map/card.md (שורה לכל רכיב) --", card]
     # 12/12/2026 (Michael in the questionnaire: "do it: the office opens only at the start of a conversation", research
@@ -329,7 +334,7 @@ def report(cwd, source=""):
     if hand:
         # 27/10/2026, Michael in the questionnaire: "בצע: סיכום קצר בפתיחת צ'אט", so he sees the new chat knows.
         out += ["", "📋 לפני שאלת המטרה: 3 שורות למיכאל מה-handoff, בעברית: מה נעשה אתמול, מה מחכה לו, מה מתוזמן (CLAUDE.md, בתחילת כל שיחה 2)"]
-    status = read(os.path.join(cwd, "STATUS.md")).splitlines()
+    status = read(internal_path("STATUS.md", cwd)).splitlines()
     opens = [l.strip() for l in status if re.match(r"\s*- \[ \]", l)]
     out += ["", "-- STATUS.md: %d פריטים פתוחים --" % len(opens)] + [o[:120] for o in opens[:MAX_OPEN]] + (["(ועוד %d: grep -n '^- \\[ \\]' STATUS.md)" % (len(opens) - MAX_OPEN)] if len(opens) > MAX_OPEN else [])
     maybe, total = maybe_done(cwd, status)
@@ -361,10 +366,23 @@ def report(cwd, source=""):
     gap = accounts_gap(cwd)
     if gap:
         out += [""] + gap
-    rows = [l for l in read(os.path.join(cwd, "project-files", "METRICS.md")).splitlines() if l.startswith("|") and not re.match(r"\|\s*-", l)]
+    rows = [l for l in read(internal_path("project-files/METRICS.md", cwd)).splitlines() if l.startswith("|") and not re.match(r"\|\s*-", l)]
     if len(rows) > 1:
         out += ["", "-- METRICS (שורה אחרונה) --", rows[0], rows[-1]]
     return "\n".join(out)
+
+
+def passing_checkout(root, home):
+    """Why this checkout must not be the one the session's guards run from, or "" when it may be.
+    28/12/2026: a test ran session-start.py for real on a copy in /tmp. The copy's path went into ~/.claude/settings.json,
+    the copy was deleted at the end of the test, and from then on every tool call and every message was refused."""
+    if os.path.isfile(os.path.join(root, ".git")):
+        return "worktree"  # a linked worktree is removed when its task ends; the main checkout has a .git folder
+    under = lambda p, d: os.path.realpath(p) == d or os.path.realpath(p).startswith(d + os.sep)
+    for t in {os.path.realpath(x) for x in (tempfile.gettempdir(), "/tmp", "/var/tmp")}:
+        if under(root, t) and not under(home, t):  # a test with a temporary home writes only to that home
+            return "temp"
+    return ""
 
 
 def install_user_hooks(cwd, home=None):
@@ -372,6 +390,9 @@ def install_user_hooks(cwd, home=None):
     if os.environ.get("CLAUDE_CODE_REMOTE") != "true" or os.name != "posix":
         return False  # Michael's Windows computer has its own settings
     root = os.path.abspath(cwd)
+    if passing_checkout(root, home or os.path.expanduser("~")):
+        print("\n-- השומרים לא הותקנו מ-%s: עותק זמני. ההגדרות הקיימות נשארו כמו שהן --" % root)
+        return False
     try:
         hooks = json.load(open(os.path.join(root, ".claude", "settings.json"), encoding="utf-8"))["hooks"]
     except Exception:
