@@ -13,7 +13,8 @@ let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co', OWNER = '972501234567';
 let fireStatus = 200;
-const ENV = { META_APP_SECRET: 'app-secret', WA_VERIFY_TOKEN: 'vt-1', ASSISTANT_FIRE_URL: 'https://api.anthropic.com/v1/claude_code/routines/trig_X/fire',
+// ACK_WAIT_MS 0: the "got it" comes 20 seconds late on the server (28/12/2026), here at once
+const ENV = { ACK_WAIT_MS: '0', META_APP_SECRET: 'app-secret', WA_VERIFY_TOKEN: 'vt-1', ASSISTANT_FIRE_URL: 'https://api.anthropic.com/v1/claude_code/routines/trig_X/fire',
   ASSISTANT_FIRE_TOKEN: 'tok', SUPABASE_SERVICE_ROLE_KEY: 'srv', ROUTINE_KEY: 'k-1', META_PHONE_NUMBER_ID: 'P1', META_ACCESS_TOKEN: 'mt', WEEKEND_QUIET: 'off' }; // weekend: weekend-owner-test.mjs
 let voiceDl = [], aiCalls = [], aiText = '';
 let raceHz = null, fireSession = 'cse_01OLD', probe2Auth = [], reviewUrls = [], order = [], hz = {}, hzWrites = [], graph = null, graphCalls = [], fires = [], metas = [], logs = [], state = {}, stateVer = {}, metaReply = () => ({ ok: true, body: { messages: [{ id: 'wamid.OUT1' }] } }), owner = OWNER;
@@ -143,7 +144,15 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
   const r1 = await post(raw, await sign(raw, ENV.META_APP_SECRET));
   check('Michael\'s message opens the window: wa_owner_in_at noted', !!state.wa_owner_in_at && Date.parse(state.wa_owner_in_at) === 1792400000 * 1000, state.wa_owner_in_at);
   check('Michael\'s signed message fires the assistant once', r1.status === 200 && fires.length === 1, fires);
-  check('the "got it" goes out before the fire (20/10/2026 10:30: the fire took 20 seconds)', order.indexOf('meta') >= 0 && order.indexOf('meta') < order.indexOf('fire'), order);
+  // 28/12/2026 (Michael: 195 of 555 messages in a week were "got it"): only when nothing went to him meanwhile
+  { const n = metas.length, wait = ENV.ACK_WAIT_MS; ENV.ACK_WAIT_MS = '80';
+    const q = msgBody(OWNER, 'wamid.ANSWERED', 'quick one');
+    const p = post(q, await sign(q, ENV.META_APP_SECRET));
+    await new Promise((r) => setTimeout(r, 10));
+    state.wa_meta_out = { at: new Date(Date.now() + 1).toISOString() };
+    await p;
+    check('no "got it" when an answer went out within the wait', metas.slice(n).filter((x) => x.type === 'text' && x.text.body === ACK_TEXT).length === 0, metas.slice(n));
+    ENV.ACK_WAIT_MS = wait; metas.length = n; fires.pop(); delete state.wa_meta_out; }
   check('an immediate "got it" to Michael, free text (20/10/2026: "do it: an immediate got it")', metas.length === 1 && metas[0].to === OWNER && metas[0].type === 'text' && metas[0].text.body === ACK_TEXT, metas);
   check('with the routine token and the beta header', fires[0] && fires[0].auth === 'Bearer tok' && fires[0].beta === 'experimental-cc-routine-2026-04-01');
   check('the fire text says checked by the server and holds the message', fires[0] && /wamid: wamid\.A/.test(fires[0].body.text) && fires[0].body.text.indexOf('מה המצב?') > 0);

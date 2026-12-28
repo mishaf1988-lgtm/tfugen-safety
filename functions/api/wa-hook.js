@@ -14,7 +14,7 @@
 // notifications_log (payload.wamid), so the assistant knows what Michael is answering.
 // Machine path in _middleware: Meta calls from outside Israel.
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, SB_LIVE, tmo, SITE, secretOk, sbHdr, sbKey } from '../_shared.js';
-import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, typingStart, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY, hideActLinks } from '../_wa.js';
+import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, META_OUT_KEY, typingStart, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY, hideActLinks } from '../_wa.js';
 import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../_voice.js';
 import { ctrWaStatus } from './ctr-req.js';
 import { pmWaStatus } from '../_peoplemsg.js';
@@ -1272,10 +1272,10 @@ async function handle(env, raw) {
       if (js.length) await logMark(env, 'fire_join', { wamid: m.id, joins: js.map((x) => x.payload.wamid) });
       return js;
     })().catch(() => []);
-    if (wa) { const a = await sendToOwner(env, owner, ACK_TEXT, { kind: 'reply', windowOpen: true, noTemplate: true }).catch(() => null); seen.ack = !!(a && a.ok); seen.ack_ms = Date.now() - t0; }
-    // "typing..." and the blue ticks, after the ack (a message to him removes the indicator); a failure changes nothing
+    // "typing..." and the blue ticks; a failure changes nothing
     if (wa && m.id) seen.typing = await waTyping(env, m.id);
     if (seen.typing) typingStart(env, m.id); // routine-db renews it while the run works; not awaited, the fire must not wait
+    if (wa) devWait.push(ackLater(env, owner, m, new Date().toISOString(), t0, seen).catch(() => {}));
     // 20/10/2026 20:30: a message got "got it" and then nothing, no log line and no fire. The work after the
     // response runs in waitUntil, which Cloudflare stops about 30 seconds after the response; the snapshot
     // read and the fire (20 seconds on a bad day) did not fit. The snapshot is a bonus: SNAP_MS at most,
@@ -1502,6 +1502,21 @@ async function fastAccount(env, fr) {
   if (!w.ok) return null;
   forgetAccount();
   return '\u05e2\u05d1\u05e8\u05ea\u05d9. \u05de\u05e2\u05db\u05e9\u05d9\u05d5 \u05d4\u05e2\u05d5\u05d6\u05e8 \u05e2\u05d5\u05e0\u05d4 \u05de\u05d4\u05d7\u05e9\u05d1\u05d5\u05df ' + ACCT_NAME[fr.to] + '. \u05d4\u05d5\u05d3\u05e2\u05d4 \u05d4\u05d1\u05d0\u05d4 \u05e9\u05dc\u05da \u05ea\u05e4\u05e2\u05d9\u05dc \u05d0\u05d5\u05ea\u05d5 \u05e9\u05dd.';
+}
+
+// 28/12/2026 (Michael in the questionnaire; changes 20/10/2026 "an immediate got it"): 195 of 555 messages in a week were
+// "got it". Now only when nothing went to him ACK_WAIT_MS after his message; "typing..." shows from the start.
+export const ACK_WAIT_MS = 20000;
+async function ackLater(env, owner, m, since, t0, seen) {
+  const wait = env.ACK_WAIT_MS !== undefined ? Number(env.ACK_WAIT_MS) : ACK_WAIT_MS;
+  await new Promise((res) => setTimeout(res, Math.max(0, wait - (Date.now() - t0))));
+  const r = await sbJson(env, 'server_state?key=eq.' + META_OUT_KEY + '&select=value').catch(() => null);
+  let v = r && r[0] ? r[0].value : null; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
+  if (v && Date.parse(v.at) > Date.parse(since)) return;
+  const a = await sendToOwner(env, owner, ACK_TEXT, { kind: 'reply', windowOpen: true, noTemplate: true }).catch(() => null);
+  seen.ack = !!(a && a.ok); seen.ack_ms = Date.now() - t0;
+  // a message to him removes the indicator: shown again, and renewed from after this send
+  if (m.id && await waTyping(env, m.id)) await typingStart(env, m.id);
 }
 
 export async function onRequest(context) {

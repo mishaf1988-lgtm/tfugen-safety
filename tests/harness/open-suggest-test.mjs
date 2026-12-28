@@ -103,6 +103,8 @@ globalThis.fetch = async (u, init) => {
   const url = String(u), m = (init && init.method) || 'GET', json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
   if (url.includes('/rest/v1/server_state')) {
     const k = decodeURIComponent((url.match(/key=eq\.([^&]*)/) || [])[1] || '');
+    const many = (url.match(/key=in\.\(([^)]*)\)/) || [])[1];
+    if (m === 'GET' && many) return json(many.split(',').filter((x) => store[x]).map((x) => ({ key: x, value: store[x].value, updated_at: store[x].updated_at })));
     if (m === 'GET') return json(store[k] ? [{ key: k, value: store[k].value, updated_at: store[k].updated_at }] : []);
     const b = JSON.parse(init.body || '{}'), row = Array.isArray(b) ? b[0] : b, key = k || row.key;
     store[key] = { value: row.value, updated_at: row.updated_at || NOW };
@@ -122,6 +124,17 @@ check('op open_suggest: "I sent" is refused when written', c1c.s === 400 && /sen
 const c1d = await call({ op: 'open_suggest', agent: A, kind: 'mail', what: 'לבדוק את בקשה dev-20261216103310-el1k', src: 'מייל' });
 check('op open_suggest: an internal id is refused when written', c1d.s === 400 && /internal id/.test(c1d.j.error) && JSON.parse(store.open_items.value).length === 1, c1d);
 check('op open_list: the suggestion is on no list', (await call({ op: 'open_list', agent: A })).j.me.length === 0);
+// 28/12/2026 (Michael: the same 7 items went out on 23, 24 and 27/12): sent again only when something new joined
+{ const now = new Date().toISOString(), one = JSON.parse(store.open_items.value);
+  const ids = openSugBatch(store.open_items.value, now).ids;
+  check('same list: everything already asked = no batch', openSugBatch(store.open_items.value, now, ids) === null);
+  const more = openSuggest(store.open_items.value, { agent: 'routine-mail-triage', kind: 'mail', what: 'פריט חדש שלא נשאל עליו', src: 'מייל חדש' }, now);
+  const bt = openSugBatch(JSON.stringify(more.list), now, ids);
+  check('same list: one new item = sent, the new one first', !!bt && bt.ids[0] === more.id && bt.ids.length === ids.length + 1, bt && bt.ids);
+  store.open_sug_ask = { value: JSON.stringify({ k: 'osold', ids, at: now }) };
+  const again = await call({ op: 'open_sug_ask', agent: A });
+  check('op open_sug_ask: nothing new since the last ask (the stored ids) = nothing sent', again.j && again.j.ok === true && again.j.none === true, again);
+  delete store.open_sug_ask; }
 const c2 = await call({ op: 'open_set', agent: 'routine-wa-assistant', id: c1.j.id, state: 'me' });
 check('op open_set on a suggestion = 400', c2.s === 400, c2);
 const c3 = await call({ op: 'open_sug_ask', agent: A, ids: ['x'] });
