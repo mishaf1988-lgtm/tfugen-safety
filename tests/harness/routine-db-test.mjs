@@ -5773,6 +5773,23 @@ const callIn = async (body) => {
     check('inc_action_done: id together with inc/action = 400 (one form per call)', mixed.status === 400, mixed.json);
     delete rows.inc; delete rows.tour_hazards;
   }
+  console.log('\nvendorInput: 3 real lines that pass, 3 that do not');
+  {
+    const { vendorInput } = await import('./_build/routine-db.mjs');
+    for (const [n, m] of [['DTO', 'dtogasenergy@outlook.com'], ['Gazit Gas', 'service.dept@gazit-gas.co.il'], ['Ulpa', 'Office+lab@ulpa.co']]) check('vendorInput passes: ' + m, !vendorInput(n, m).error, vendorInput(n, m));
+    for (const m of ['a@b.com,c@d.com', 'a%2Cc@d.com', 'a@b.com?bcc=c@d.com']) check('vendorInput refuses: ' + m, !!vendorInput('DTO', m).error, vendorInput('DTO', m));
+  }
+  {
+    const { vendorInput, vendorAppend } = await import('./_build/routine-db.mjs');
+    const LTD = '\u05d1\u05e2"\u05de', LAB = '\u05de\u05e2\u05d1\u05d3\u05d5\u05ea';
+    for (const n of [LTD, LAB + ' ' + LTD, 'Ltd', 'Engineering Services']) check('vendorInput refuses a general name: ' + n, !!vendorInput(n, 'a@b.com').error, vendorInput(n, 'a@b.com'));
+    check('vendorAppend: a fragment of a word is refused', !!vendorAppend('[]', 'azi', 'a@b.com', ['Gazit'], []).error);
+    for (const [n, v] of [['gas', 'Pegasus Ltd'], ['Gazit', 'Alpha Gazit']]) check('vendorAppend: a name inside another supplier is refused: ' + n, !!vendorAppend('[]', n, 'a@b.com', [n + ' permit'], [v]).error);
+    check('vendorAppend: a general word before the name is fine', !vendorAppend('[]', 'Ulpa', 'a@b.com', ['Ulpa'], ['Labs Ulpa Ltd']).error);
+    for (const n of ['Ulpa/labs', 'Ulpa\u200blabs']) check('vendor name cannot slip past the old line: ' + JSON.stringify(n), !!(vendorInput(n, 'a@b.com').error || vendorAppend(JSON.stringify([['Ulpa labs', 'o@ulpa.co']]), n, 'a@b.com', [n], []).error));
+    const old = JSON.stringify([['\u05d0\u05d1\u05d2-\u05d3\u05d4', 'x@y.com']]);
+    check('vendorAppend: a Hebrew maqaf spelling overlaps the old line', !!vendorAppend(old, '\u05d0\u05d1\u05d2\u05be\u05d3\u05d4', 'a@b.com', ['\u05d0\u05d1\u05d2\u05be\u05d3\u05d4'], []).error);
+  }
   console.log('\nvendor_add: one line at the end of vendor_contacts, never a change (28/12/2026)');
   {
     const BASE = JSON.stringify([['Ulpa', 'office@ulpa.co']]);

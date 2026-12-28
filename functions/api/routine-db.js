@@ -995,13 +995,21 @@ export const STATE_WRITE = ['quote_track', 'nevo_versions', 'od_raw_token', 'od_
 // and the next run reads mail from that time. mail_filing: the last entry of the list; validity_run: the object.
 // vendor_add (28/12/2026, dev-20261228062314-ldn0): supplier-followup may add an address but not write the list.
 export const VENDOR_MAX = 200;
-const vendorNorm = (v) => String(v || '').replace(/[\s"'`.,()\u05f3\u05f4\u2010-\u2015-]/g, '').toLowerCase(); // as vnorm in weekly-digest.js
+const vendorNorm = (v) => String(v || '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(); // letters and digits only, stricter than vnorm in weekly-digest.js
+// contactOf matches a part of a supplier string, so a general word (Ltd, lab, engineering) would take every such supplier.
+const VENDOR_GENERAL = new Set(('\u05d1\u05e2\u05de \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d1\u05e8\u05ea \u05de\u05e2\u05d1\u05d3\u05d4 \u05de\u05e2\u05d1\u05d3\u05ea \u05de\u05e2\u05d1\u05d3\u05d5\u05ea \u05d1\u05d3\u05d9\u05e7\u05d4 \u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05d1\u05d5\u05d3\u05e7 \u05d1\u05d5\u05d3\u05e7\u05d9\u05dd \u05de\u05d5\u05e1\u05de\u05da \u05de\u05d5\u05e1\u05de\u05db\u05ea '
+  + '\u05d4\u05e0\u05d3\u05e1\u05d4 \u05de\u05d4\u05e0\u05d3\u05e1 \u05de\u05d4\u05e0\u05d3\u05e1\u05d9\u05dd \u05e9\u05d9\u05e8\u05d5\u05ea \u05e9\u05d9\u05e8\u05d5\u05ea\u05d9 \u05e9\u05d9\u05e8\u05d5\u05ea\u05d9\u05dd \u05d9\u05e9\u05e8\u05d0\u05dc \u05de\u05db\u05d5\u05df \u05ea\u05e2\u05e9\u05d9\u05d5\u05ea \u05e7\u05d1\u05d5\u05e6\u05d4 \u05e7\u05d1\u05d5\u05e6\u05ea \u05de\u05e2\u05e8\u05db\u05d5\u05ea \u05e6\u05d9\u05d5\u05d3 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d0\u05d7\u05d6\u05e7\u05d4 '
+  + '\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4 \u05db\u05d9\u05d1\u05d5\u05d9 \u05d7\u05e9\u05de\u05dc \u05d0\u05e9 \u05d2\u05d6 ltd inc co company lab labs laboratory engineering service services group israel systems safety the of and').split(' '));
+const vendorWords = (v) => String(v || '').replace(/["'`\u05f3\u05f4\u2018-\u201f]/g, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 export function vendorInput(name, email) {
   const n = typeof name === 'string' ? name.trim() : '', m = typeof email === 'string' ? email.trim().toLowerCase() : '';
-  if (n.length > 60 || vendorNorm(n).length < 3 || /[\x00-\x1f<>\[\]{}@\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(n)) return { error: 'name: the supplier name, 3 to 60 characters' };
-  if (m.length > 100 || !/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(m)) return { error: 'email: one plain address' };
+  if (n.length > 60 || vendorNorm(n).length < 3 || /[\p{Cc}\p{Cf}<>\[\]{}@]/u.test(n)) return { error: 'name: the supplier name, 3 to 60 characters' };
+  if (m.length > 100 || !/^[a-z0-9._+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(m)) return { error: 'email: one plain address' };
+  if (vendorWords(n).every((w) => VENDOR_GENERAL.has(w))) return { error: 'name: only general words; use the supplier\'s own name' };
   return { name: n, email: m };
 }
+// The supplier's own words, from the first one that is not general ("labs X" -> "x").
+const vendorCore = (v) => { const w = vendorWords(v), i = w.findIndex((x) => !VENDOR_GENERAL.has(x)); return i < 0 ? '' : w.slice(i).join(' ') + ' '; };
 // Pure. texts = the vendor of every equipment row and the name and note of every document; vendors = the supplier of each row.
 // -> {list} to write, {same: true} already there, or {error}.
 export function vendorAppend(raw, name, email, texts, vendors) {
@@ -1014,8 +1022,11 @@ export function vendorAppend(raw, name, email, texts, vendors) {
     if (o === n && String(c[1] || '').toLowerCase() === email) return { same: true };
     if (o && (o.includes(n) || n.includes(o))) return { error: 'name: overlaps the existing line "' + String(c[0]) + '"; a line is never changed here' };
   }
-  if (!texts.some((t) => vendorNorm(t).includes(n))) return { error: 'name: no equipment row or document mentions this supplier' };
-  if (vendors.some((v) => vendorNorm(v).includes(n) && contactOf(v, list))) return { error: 'name: a supplier with this name already has an address; a line is never changed here' };
+  const words = ' ' + vendorWords(name).join(' ') + ' '; // whole words only: a fragment would match many suppliers
+  if (!texts.some((t) => (' ' + vendorWords(t).join(' ') + ' ').includes(words))) return { error: 'name: no equipment row or document mentions this supplier' };
+  const hit = vendors.filter((v) => vendorNorm(v).includes(n)); // every supplier contactOf would give this address
+  if (hit.some((v) => contactOf(v, list))) return { error: 'name: a supplier with this name already has an address; a line is never changed here' };
+  if (hit.some((v) => !vendorCore(v).startsWith(vendorCore(name)))) return { error: 'name: it is also part of another supplier\'s name; use the name the supplier string starts with' };
   if (list.length >= VENDOR_MAX) return { error: 'vendor_contacts is full (' + VENDOR_MAX + ')' };
   return { list: list.concat([[name, email]]) };
 }
