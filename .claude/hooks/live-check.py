@@ -24,6 +24,8 @@ content words, and two thirds of its own, with one closed item of STATUS-archive
 Measured on 80 "בצע" options of 27/10/2026: that one caught, the other 79 pass. A grep of the same
 words in the code itself was measured too and dropped: 19 of 80 stopped, almost all on everyday words.
 
+Since 28/12/2026 also the question card of a project session (mcp__hearthbot__request_decision, _project.py).
+
 Test:  echo '{"tool_name":"AskUserQuestion","session_id":"t","tool_input":{"questions":[{"question":"סריקת המייל הקיימת?","options":[]}]}}' | python3 .claude/hooks/live-check.py
 """
 import hashlib, json, os, re, sys, tempfile
@@ -35,6 +37,9 @@ try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, priv
 except ImportError:
     def internal_path(rel, root=None): return os.path.join(root or ".", *rel.split("/"))
 
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from _project import questions_of  # noqa: E402
+
 # "existing", "already exists", "already works/runs/connected" (Hebrew forms).
 CLAIM = re.compile(r"(הקיי(ם|מת|מים|מות)\b|כבר (קיי[םמ]|עובד|רץ|רצה|מחובר))")
 
@@ -43,6 +48,8 @@ def text_of(inp, descriptions=True):
     parts = []
     for q in (inp or {}).get("questions") or []:
         parts.append(str(q.get("question") or ""))
+        if descriptions and q.get("note"):
+            parts.append(str(q["note"]))
         for o in q.get("options") or []:
             parts.append(str(o.get("label") or ""))
             if descriptions:
@@ -179,14 +186,15 @@ def main():
         d = json.load(sys.stdin)
     except Exception:
         return
-    if d.get("tool_name") != "AskUserQuestion":
+    inp = questions_of(d)
+    if not inp:
         return
-    t = text_of(d.get("tool_input"))
+    t = text_of(inp)
     m = CLAIM.search(t)
     # 24/11/2026 (handoff 24/11, "לדייק את ה-hook"): a question was stopped on `gemini_ask`, a code name that sat only in an
     # option's description (context about the open item, not what is asked). Like the headings below, identifiers are matched
     # against the questions and the option labels only; the claim words above still read the descriptions.
-    seen = [] if m else decided(text_of(d.get("tool_input"), descriptions=False))
+    seen = [] if m else decided(text_of(inp, descriptions=False))
     # 28/10/2026 (Michael in the questionnaire: "do it: tighten"): four stops in one day on unrelated decisions, the
     # shared words all from option descriptions ("report, place, photos" against offline photos). A heading is
     # matched against the questions and the option labels only.
@@ -195,18 +203,18 @@ def main():
     # other). A subject is one question with its own options, so each question is matched alone.
     heads = []
     if not (m or seen):
-        for q in (d.get("tool_input") or {}).get("questions") or []:
+        for q in inp.get("questions") or []:
             for h in heading_hits(text_of({"questions": [q]}, descriptions=False)):
                 if h not in heads:
                     heads.append(h)
         heads = heads[:2]
-    arch = "" if (m or seen or heads) else archived(d.get("tool_input"))
+    arch = "" if (m or seen or heads) else archived(inp)
     # 31/10/2026 (Michael: "do it: search the map before a question"): a "do it" that looks like a part that exists
-    parts = [] if (m or seen or heads or arch) else map_hits(d.get("tool_input"))
+    parts = [] if (m or seen or heads or arch) else map_hits(inp)
     if not m and not seen and not heads and not arch and not parts:
         return
     # 22/10/2026: the key is the questions alone, so a retry that reworded an option still passes.
-    qs = "\n".join(str(q.get("question") or "") for q in ((d.get("tool_input") or {}).get("questions") or []))
+    qs = "\n".join(str(q.get("question") or "") for q in (inp.get("questions") or []))
     key = hashlib.sha1((str(d.get("session_id") or "") + "\n" + qs).encode("utf-8")).hexdigest()[:16]
     mark = os.path.join(os.environ.get("LIVE_CHECK_STATE") or tempfile.gettempdir(), "live-check-" + key)
     if os.path.exists(mark):

@@ -2,6 +2,7 @@
 # and ci-watch.py's message in Hebrew (10/10/2026: the English wait lines came right after it).
 import json, os, subprocess, sys
 import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
+os.environ.pop('CLAUDE_CODE_PROJECTS_SESSION', None)  # the test itself may run in a project session
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
 HOOK = os.path.join(ROOT, '.claude', 'hooks', 'hebrew-prompt.py')
@@ -36,6 +37,13 @@ for size, want in ((7_000_000, True), (5_000_000, False)):
     c = json.loads(out)['hookSpecificOutput']['additionalContext']
     os.unlink(tf.name)
     check('transcript of %.0fMB: switch line %s' % (size / 1e6, 'shown' if want else 'not shown'), ('השיחה ארוכה' in c) == want and ('tfugen-sessions' in c) == want, c)
+with tempfile.NamedTemporaryFile(delete=False) as tf:
+    tf.truncate(7_000_000)
+for val, want in (('1', False), ('0', True), ('', True)):
+    rc, out = run(HOOK, {'prompt': 'x', 'transcript_path': tf.name}, {'CLAUDE_CODE_PROJECTS_SESSION': val})
+    c = json.loads(out)['hookSpecificOutput']['additionalContext']
+    check('7MB, CLAUDE_CODE_PROJECTS_SESSION=%r: "open the next main chat" %s (28/12/2026)' % (val, 'shown' if want else 'not shown, the card stays'), ('השיחה ארוכה' in c) == want and 'כרטיס חוקים' in c, c)
+os.unlink(tf.name)
 rc, out = run(HOOK, {'prompt': 'x', 'transcript_path': '/nonexistent/x.jsonl'})
 check('a missing transcript: still the card, exit 0', rc == 0 and 'כרטיס חוקים' in out, out)
 rc, out = run(HOOK, None)

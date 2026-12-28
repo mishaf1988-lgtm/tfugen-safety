@@ -15,11 +15,16 @@ itself, so Michael never has to notice the chat got long.
 28/10/2026 (Michael: "כשאתה עובר חשבון, כתוב בשיחה "עובר חשבון""): those words in the
 prompt add the account-move procedure (project-files/ACCOUNT-MOVE.md).
 
+28/12/2026: no "open the next main chat" line in a project session: there is no main chat there.
+
 Test:  python3 tests/harness/hebrew-prompt-test.py
 """
 import json, os, sys
 sys.stdout.reconfigure(encoding="utf-8")  # Windows writes cp1255; Claude Code reads UTF-8 (05/10/2026)
 sys.stdin.reconfigure(encoding="utf-8")  # Claude Code sends UTF-8; Windows reads cp1255 (05/10/2026)
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from _project import in_project  # noqa: E402
 
 MSG = ("כרטיס חוקים: (1) כל טקסט למיכאל בעברית, גם הודעת ביניים או המתנה של שורה אחת, "
        "גם אחרי פלט כלי באנגלית (לקח 13). (2) שאלה = שאלון, עכשיו ולא \"אשאל בסוף\". "
@@ -39,7 +44,7 @@ try:
     if "עובר חשבון" in (data.get("prompt") or ""):
         msg += " " + MOVE
     size = os.path.getsize(data.get("transcript_path") or "")
-    if size > LONG_BYTES:
+    if size > LONG_BYTES and not in_project():
         msg += " " + LONG.format(mb=round(size / 1e6, 1))
 except Exception:
     pass

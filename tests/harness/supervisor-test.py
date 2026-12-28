@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); from _common import hook; HOOK = hook('supervisor.py')
 spec = importlib.util.spec_from_file_location("supervisor", HOOK)
 sup = importlib.util.module_from_spec(spec); spec.loader.exec_module(sup)
+os.environ.pop("CLAUDE_CODE_PROJECTS_SESSION", None)  # the test itself may run in a project session
 os.environ["SUPERVISOR_OPEN_PR"] = "0"   # no network in the test (19/12/2026)
 passed = failed = 0
 
@@ -157,6 +158,39 @@ wake2 = session([("user", "השכמה 1"), ("text", "x"), ("user", "השכמה 2
 text, tools, recent, turn = sup.transcript(wake2)
 r = sup.verdict(work, text, tools, False, recent, turn)
 check("a merge in this turn: still asked for a next session", r is not None and "create_session" in r, r)
+
+print("\na merge through gh api in Bash (28/12/2026)")
+OK = '{"sha":"abc","merged":true,"message":"Pull Request successfully merged"}'
+GHM = "gh api -X PUT repos/o/r/pulls/12/merge -f merge_method=squash"
+def gh_session(cmd, result, err=False, name="Bash", say="מוזג."):
+    p = os.path.join(root, "gh%d.jsonl" % len(os.listdir(root)))
+    with open(p, "w", encoding="utf-8") as f:
+        tline(f, "user", "תמזג")
+        tline(f, "assistant", [{"type": "tool_use", "id": "t1", "name": name, "input": {"command": cmd}}])
+        tline(f, "user", [{"type": "tool_result", "tool_use_id": "t1", "is_error": err, "content": result}])
+        tline(f, "assistant", [{"type": "text", "text": say}])
+    return sup.transcript(p)
+def seen(*a, **k):
+    _, tools, recent, turn = gh_session(*a, **k)
+    return [sup.GH_MERGE in s for s in (tools, recent, turn)] == [True, True, True]
+check("merged: counted", seen(GHM, OK))
+check("the result as a list of text blocks: counted", seen(GHM, [{"type": "text", "text": OK}]))
+check("--jq .merged: counted", seen(GHM + " --jq .merged", "true\n"))
+check("refused by the merge gate: not counted", not seen(GHM, "merge-gate: 'tests' is failure", err=True))
+check("GitHub answered 405: not counted", not seen(GHM, '{"message":"Pull Request is not mergeable","status":"405"}', err=True))
+check("reading whether a PR is merged (GET): not counted", not seen("gh api repos/o/r/pulls/12/merge", OK))
+check("reading a merged PR: not counted", not seen("gh api repos/o/r/pulls/12", '{"merged": true}'))
+text, tools, recent, turn = gh_session(GHM, OK, say="מוזג. " + P2)
+r = sup.verdict(work, text, tools, False, recent, turn)
+check("merged through gh api, no next session: blocks", r is not None and "create_session" in r, r)
+r = sup.verdict(work, *gh_session(GHM, OK)[:2], False, *gh_session(GHM, OK)[2:])
+check("... and without the proposals section: asked for it", r is not None and "הצעות לשדרוג" in r, r)
+os.environ["CLAUDE_CODE_PROJECTS_SESSION"] = "1"
+check("in a project session: no next session is asked for, gh api", sup.verdict(work, text, tools, False, recent, turn) is None, sup.verdict(work, text, tools, False, recent, turn))
+check("... nor after an MCP merge", sup.verdict(work, "מוזג. " + P2, {M}, False) is None)
+r = sup.verdict(work, "מוזג.", {M}, False)
+check("... the proposals section is still asked for there", r is not None and "הצעות לשדרוג" in r, r)
+os.environ.pop("CLAUDE_CODE_PROJECTS_SESSION")
 
 print("\nsquash merge: the branch is ahead by hash, main has the content (09/10/2026)")
 sh(work, "git", "checkout", "-q", "-b", "sq", "origin/main")

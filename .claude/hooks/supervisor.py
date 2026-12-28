@@ -18,7 +18,8 @@ Before a turn ends it checks, locally and without network:
      no code item without Michael = the session stays open for his answer).
      Only this turn's merges count (29/10/2026, dev-20261029051858-6k6a: the
      dev-runner session is woken by a Routine, and one old merge blocked
-     every later wake that merged nothing)
+     every later wake that merged nothing).
+     Not in a project session (28/12/2026): its manager opens the sessions
   5. a PR was merged since the last reply, project-files/chrome-queue.md has
      open tasks, and the reply has no "לכרום" line -> block (Michael, 12/10/2026)
   6. session-start.py asked to open the agents' office (🏢) at the start of the
@@ -31,13 +32,15 @@ Before a turn ends it checks, locally and without network:
      BACKLOG, CLAUDE.md, ideas-lab or a tfugen-* skill, and that file changed
      neither locally nor on origin/main in the last 12 hours -> block
      (STATUS 99, Michael 12/10/2026: "מאשר"; lesson 42, lesson 19 recurred)
+A merge is merge_pull_request, or since 28/12/2026 `gh api -X PUT .../pulls/<n>/merge` in Bash
+that GitHub answered with merged: true (gh_merged).
 It lets the stop through when the reply ends on a question to Michael (an
 approval he must give), when ci-wait.sh is running in the background (its
 end wakes the session), and never blocks twice in a row (stop_hook_active).
 
 Test:  python3 tests/harness/supervisor-test.py
 """
-import json, os, re, subprocess, sys
+import importlib.util, json, os, re, subprocess, sys
 sys.stdout.reconfigure(encoding="utf-8")  # Windows writes cp1255; Claude Code reads UTF-8 (05/10/2026)
 sys.stdin.reconfigure(encoding="utf-8")  # Claude Code sends UTF-8; Windows reads cp1255 (05/10/2026)
 try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, private-repo-plan.md step 4)
@@ -45,6 +48,9 @@ try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, priv
     from _internal import internal_path
 except ImportError:
     def internal_path(rel, root=None): return os.path.join(root or ".", *rel.split("/"))
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from _project import in_project  # noqa: E402
 
 PROPOSALS = "הצעות לשדרוג"
 CHROME = "לכרום"
@@ -83,11 +89,36 @@ def git(cwd, *args):
     return p.returncode, p.stdout.strip()
 
 
+def _shell_merge():
+    """shell_merge() of claim-release-on-merge.py: the PR a Bash command merges, or None."""
+    try:
+        spec = importlib.util.spec_from_file_location("claim_release", os.path.join(os.path.dirname(os.path.abspath(__file__)), "claim-release-on-merge.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m.shell_merge
+    except Exception:
+        return lambda payload: None
+
+
+GH_MERGE = "gh:merge_pull_request"  # the name a merge in Bash gets in the tool sets below
+# GitHub's answer to the merge, whole or through --jq (.merged / .message)
+MERGED_OUT = re.compile(r'"merged"\s*:\s*true|Pull Request successfully merged|\A\s*true\s*\Z')
+
+
+def gh_merged(result):
+    """True when the result of a merge command says that GitHub merged. A refused or red one does not count."""
+    c = result.get("content")
+    if isinstance(c, list):
+        c = "\n".join(str(x.get("text") or "") for x in c if isinstance(x, dict))
+    return not result.get("is_error") and bool(MERGED_OUT.search(str(c or "")))
+
+
 def transcript(path):
     """(text of the assistant's last turn, tool names used in the whole session,
     tool names used since the last assistant text with the proposals section,
     tool names used since the last real user message)."""
     texts, tools, recent, turn = [], set(), set(), set()
+    shell_merge, asked = _shell_merge(), set()  # asked = ids of Bash calls that ask GitHub to merge
     with open(path, encoding="utf-8") as f:
         for line in f:
             try:
@@ -97,6 +128,9 @@ def transcript(path):
             content = msg.get("content")
             if msg.get("role") == "user":
                 if isinstance(content, list) and all(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
+                    if any(c.get("tool_use_id") in asked and gh_merged(c) for c in content):
+                        for s in (tools, recent, turn):
+                            s.add(GH_MERGE)
                     continue
                 texts, turn = [], set()
             elif msg.get("role") == "assistant" and isinstance(content, list):
@@ -111,6 +145,8 @@ def transcript(path):
                         tools.add(c.get("name", ""))
                         recent.add(c.get("name", ""))
                         turn.add(c.get("name", ""))
+                        if shell_merge({"tool_name": c.get("name"), "tool_input": c.get("input")}):
+                            asked.add(c.get("id"))
     return "\n".join(texts), tools, recent, turn
 
 
@@ -345,7 +381,7 @@ def verdict(cwd, text, tools, waiting, recent=None, turn=None, remember=False):
     if CHROME in text and chrome and "```" not in text:
         return ("המפקח: יש שורת \"🌐 לכרום\" בלי תיבה עם הטקסט להדבקה (מיכאל 20/10/2026: \"רשום לי מה להעביר לכרום בתיבה תמיד\"). "
                 "להדביק בתשובה את הטקסט של המשימה מ-project-files/chrome-queue.md בבלוק קוד.")
-    if merged and not any(t.endswith("create_session") for t in tools) and not no_code_handoff(cwd) and not chain_limit_handoff(cwd):
+    if merged and not in_project() and not any(t.endswith("create_session") for t in tools) and not no_code_handoff(cwd) and not chain_limit_handoff(cwd):
         return ("המפקח: מוזג, ולא נפתחה שיחה הבאה. לפני שעוצרים: היה לקח? (tfugen-lessons). "
                 "אחר כך הפריט הבא שאפשר לעשות בקוד מ-STATUS/BACKLOG (לקח 24), "
                 "או handoff + create_session + archive_session (CLAUDE.md, שיחה ארוכה).")
