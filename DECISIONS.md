@@ -6591,3 +6591,8 @@ Meta סיווגה את `tfugen_assistant_update` כ-MARKETING (0.0353 דולר �
 - **נבחר: מומלץ.**
 - עוזר: `routine-wa-core.md`, `routine-wa-assistant.md`, `wa-topics/promises.md`, `routine-mail-triage.md`, שאלת זהב g21.
 
+## 28/12/2026: עקיפה מנומקת לחסימת "כבר נאמר"
+- **מה (מיכאל בשאלון 28/12/2026: "בצע: לאפשר עם סיבה"):** `wa_me` שנחסם כ-twin יוצא עם `twin_ok` (סיבה, 10 תווים לפחות), וכל עקיפה נרשמת ב-`notifications_log` (`twin_ok`). משנה את "overlap_ok לא עוקף" מאותו יום; `overlap_ok` עדיין לא עוקף.
+- **למה:** החסימה היא ניחוש על הטקסט ועלולה לבלוע תיקון.
+- **נבחר: מומלץ.**
+- עוזר: `routine-wa-core.md`, `routine-wa-assistant.md`.

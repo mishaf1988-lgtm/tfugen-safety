@@ -2963,6 +2963,14 @@ const callIn = async (body) => {
     check('wa_me run: a newer tap of his refuses an approval question (stale); another reply and a fresh question go on (here to "whatsapp not configured")', q.status === 400 && /^stale/.test(q.json.error) && r.json.error === 'whatsapp not configured' && f.json.error === 'whatsapp not configured', { q: q.json, r: r.json, f: f.json });
   }
 
+  { // 28/12/2026 (Michael: "do it: allow with a reason"): a held twin goes out with twin_ok, and only with a real reason
+    const said = 'ההדרכה נקבעה ליום רביעי בשעה שמונה בחדר ישיבות';
+    const put = () => { state.wa_recent = JSON.stringify([{ t: Date.now() - 2000, a: 'other-run', x: said }]); };
+    const go = (x) => callSent(Object.assign({ op: 'wa_me', agent: 'routine-wa-assistant', answers: new Date().toISOString(), text: said, overlap_ok: true }, x));
+    put(); const held = await go({}); put(); const short = await go({ twin_ok: 'כן' }); put(); const ok = await go({ twin_ok: 'היום שגוי בהודעה הקודמת' });
+    check('twin_ok: held without it or with a two-letter one; a real reason is sent', /^twin/.test(held.json.error) && /twin_ok/.test(held.json.error) && /^twin/.test(short.json.error) && ok.json.ok === true, { held: held.json, short: short.json, ok: ok.json });
+    delete state.wa_recent; }
+
   console.log('\n4e4d. out_log for the quality checker (27/10/2026)');
   {
     const r = await call({ op: 'out_log', agent: 'routine-quality', since: new Date(Date.now() - 86400000).toISOString() });
