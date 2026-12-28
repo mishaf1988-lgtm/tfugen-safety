@@ -65,6 +65,7 @@
 //              weekly quality review (retro-prompt.md 7a). Read only; those two event types only.
 //   wa_tpl     create the assistant's template in Meta once (ASSISTANT_TEMPLATE), or report that it exists.
 //              When it exists, `people` = the review status of the messages-to-people templates (read only).
+//   nm_sent        {id, sent, why}: the day a near miss investigation was mailed, as a mark in near_miss.notes.
 //   hazard_choice  Michael's answer to the assistant's hazard message (20/10/2026, Michael: "only
 //              record, I route"): {src: trustee_hazard|near_miss, id, choice: 1-4}. Writes one line
 //              to trustee_reports.mgr_note / near_miss.notes and nothing else: no status, no closing.
@@ -7075,6 +7076,34 @@ async function routineDbHandle(context) {
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
       return jsonResp({ ok: true, changed: true, note: c.note }, 200, {});
+    }
+    // nm_sent (28/12/2026, Michael on WhatsApp: "say that the investigation was sent"): marks in near_miss.notes the day the
+    // investigation went out by mail; the weekly deck (slides 2 and 4) reads exactly this mark. Writes one column of one row.
+    if (body.op === 'nm_sent') {
+      for (const k of Object.keys(body)) if (['op', 'id', 'sent', 'why', 'agent'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const id = String(body.id == null ? '' : body.id), sent = String(body.sent == null ? '' : body.sent);
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      if (!/^[A-Za-z0-9_.-]{1,80}$/.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
+      const real = /^\d{4}-\d{2}-\d{2}$/.test(sent) && !isNaN(Date.parse(sent)) && new Date(sent).toISOString().substring(0, 10) === sent;
+      if (!real || sent > today) return jsonResp({ ok: false, error: 'sent: the day the investigation was mailed, YYYY-MM-DD, not in the future' }, 400, {});
+      if (typeof body.why !== 'string' || body.why.trim().length < 5 || body.why.length > 300) return jsonResp({ ok: false, error: 'why: where the date was seen (the sent mail), 5-300 characters' }, 400, {});
+      const g = await fetch(url + '/rest/v1/near_miss?select=id,d,notes&id=eq.' + encodeURIComponent(id), { headers: h, signal: tmo(SB_MS) });
+      if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
+      const rows = await g.json();
+      if (!Array.isArray(rows) || rows.length !== 1) return jsonResp({ ok: false, error: 'row not found' }, 200, {});
+      if (sent < String(rows[0].d || '').substring(0, 10)) return jsonResp({ ok: false, error: 'sent is before the event' }, 400, {});
+      const mark = '\u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e9\u05dc\u05d7 ' + sent.substring(8, 10) + '/' + sent.substring(5, 7) + '/' + sent.substring(0, 4);
+      const old = String(rows[0].notes || '');
+      if (old.includes(mark)) return jsonResp({ ok: true, changed: false }, 200, {});
+      // one mark per row: a corrected date replaces the earlier one
+      const rest = old.replace(/( \| )?\u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e9\u05dc\u05d7 \d{2}\/\d{2}\/\d{4}/g, '');
+      const w = await fetch(url + '/rest/v1/near_miss?id=eq.' + encodeURIComponent(id) + asRead(rows[0], ['notes']), {
+        method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ notes: rest ? rest + ' | ' + mark : mark }), signal: tmo(SB_MS),
+      });
+      if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status }, 200, {});
+      const after = await w.json();
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'changed meanwhile, read again' }, 200, {});
+      return jsonResp({ ok: true, changed: true }, 200, {});
     }
     if (body.op === 'task_add') {
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
