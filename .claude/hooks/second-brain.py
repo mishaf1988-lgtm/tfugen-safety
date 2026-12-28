@@ -9,6 +9,8 @@ same turn, for the two mistakes of 31/10/2026:
   2. A proposal that looks like a part that already exists on the system map (project-files/system-map/card.md),
      with no look at it in the turn (Twilio was sent to Chrome though the assistant had run on 08-6808365 for five
      days; an automatic fix was offered though the immediate developer existed).
+  3. (28/12/2026, Michael: "a critical mistake to learn from") A list of what is open, expired or urgent, with no look at a
+     source in the turn: a list pasted from another chat was ranked by urgency, and most of its items were already done.
 Blocks once (stop_hook_active), names what to check. The third brain is the quality checker's morning step
 (routine-quality.md, "critic").
 """
@@ -72,6 +74,20 @@ PROP = re.compile("|".join([
 # tools that count as having looked (the data, the logs, the files, the code)
 LOOK_TOOLS = ("execute_sql", "query_logs", "read_resource", "sharepoint_search", "ArtifactData", "Grep", "Read",
               "list_triggers", "get_trigger", "get_job_logs")
+
+
+# 28/12/2026: a list of open / expired / urgent items. Files (STATUS.md, a handoff) do not count as a look: they are
+# exactly what goes stale. Only the live sources do: the database, the mailbox, OneDrive, the calendar.
+OPEN = re.compile("|".join([
+    "מחכה לך", "מחכה למיכאל", "מחכים לך", "לפי דחיפות", "מהדחוף", "הכי דחוף", "פג תוקפ", "פגו? ב-\\d", "פגה ב-\\d",
+]))
+LIST_LINE = re.compile(r"^\s*(?:[-*]|\d+[.)]|\|)\s*\S", re.M)
+SOURCE_TOOLS = ("execute_sql", "outlook_email_search", "outlook_calendar_search", "sharepoint_search", "read_resource",
+                "routine_db")
+
+
+def sourced(tools):
+    return any(any(n.endswith(t) for t in SOURCE_TOOLS) or (n == "Bash" and "routine-db.sh" in i) for n, i in tools)
 
 
 def turn(path):
@@ -140,6 +156,11 @@ def verdict(texts, tools, root):
     if m and not looked(tools):
         return ("המוח השני: התשובה אומרת '" + m.group(0) + "' ובתור הזה לא נבדק שום דבר (מסד, לוגים, קבצים, קוד). "
                 "לבדוק עכשיו, ולכתוב בתשובה איך נבדק. אם בדקת בתור קודם, לכתוב מתי ובמה.")
+    m = OPEN.search(plain)
+    if m and len(LIST_LINE.findall(plain)) >= 2 and not sourced(tools):
+        return ("המוח השני (לקח 423): רשימה של מה שפתוח, פג או דחוף ('" + m.group(0) + "'), ובתור הזה לא נבדק אף מקור חי. "
+                "STATUS, handoff, משימה פתוחה וסטטוס משיחה אחרת הם לא הוכחה. לבדוק כל סעיף במסד, במייל וב-OneDrive, "
+                "להוריד מה שבוצע, ולכתוב אצל מי כל סעיף שנשאר.")
     if PROP.search(plain):
         hits = map_like(plain, card_parts(root))
         seen = any("card.md" in inp for _, inp in tools)
