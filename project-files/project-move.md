@@ -20,7 +20,7 @@
 | דפים (משרד הסוכנים, מפת המערכת, יומן התוספות ועוד) | מעל 100 | החשבון, `list_artifacts` |
 
 **מה לא עובר לבד, ומה עושים:**
-1. **התזכורות האוטומטיות של הענפים והלקחים** (hooks של UserPromptSubmit, SessionStart, PostToolUse ו-Stop): סקריפט הסביבה מתקין רק PreToolUse, כלומר רק את השומרים. עד שיוחלט אם להתקין את כולם, כל שיחה קוראת בעצמה את קובץ הענף (כתוב בהוראות הפרויקט).
+1. **התזכורות האוטומטיות של הענפים והלקחים:** מותקנות מ-28/12/2026 בסקריפט הסביבה (נספח, Hooks). עד שמוכח בשיחת פרויקט חדשה, כל שיחה קוראת גם בעצמה את קובץ הענף.
 2. **`.claude/rules/` לפי נתיב** (4 קבצים) לא נטענים בתחילת שיחה: לקרוא את הקובץ המתאים לפני עריכה.
 3. **קבצים שהועלו לשיחה ישנה ולא נשמרו**: נשארים רק בה. לכן לא מוחקים שיחות ישנות. לעבור על `list_sessions` (כל הדפים) ולרשום שיחה עם עבודה פתוחה, למשל "משימה מהמייל" (`session_01HFfawA5BzaQNPDfPpsbj1b`, מחכה למיכאל).
 4. **פרויקטים ישנים בצ'אט הרגיל של claude.ai** והקבצים שבהם: אין כלי שרואה אותם. מיכאל בודק ב-claude.ai/projects.
@@ -57,3 +57,29 @@
 
 ## עצירה
 שני סוכנים שנכשלו באותו שבוע, קפיצה במכסה, או שומר שלא חסם: עוצרים, מחזירים את האחרונים, ושואלים את מיכאל. סיכום: 04/01/2027.
+
+## נספח: כל מה שקיים בחשבון (נסרק 28/12/2026, 20:20; list_triggers, list_sessions, ListConnectors, ListSkills, list_repos)
+
+**34 סוכנים פעילים. 30 עוברים בשלב 3, 4 נשארים:**
+- **נשארים** (השרת מפעיל אותם לפי מזהה ומפתח; מזהה חדש משתיק אותם): העוזר בוואטסאפ `trig_01TofqtqNWtrXMnqiNjHq1nZ`, המסלול המהיר `trig_01H7nGfmT4NDgs9N9odMp6se`, עובד לפי דרישה `trig_011UyDNeQ1NV72NNyXJxwxtE`, פיתוח מיידי `trig_0114iVUybrBb6vRqZt1EyoyL`.
+- **קבוצה א, קריאה ודיווח:** בדיקת ההוראות `trig_01MeyHEamNcr4VV2kK8p9bqs`, בדיקת הניסוי `trig_01CsgPewJaH1iCocEALDapxn`, סריקות OCR `trig_019N1db9pGdPqkiRDiJK4N4K`.
+- **קבוצה ב:** סקירת קוד `trig_01WbNQpw5yDaBvtUZybwyb7m`, רשת ביטחון לפיתוח `trig_01VVNZ6dJ3oEQWv9qnMGyrQ3`, חיסכון שבועי `trig_01Xjk1pEG3w1TPfmQggCjgxL`, משרד הסוכנים `trig_01KbPdvSKByzWde1Tbz5CJok`, יומן תוספות `trig_01LCkXtoN8kG89ExhRx4RgXa`.
+- **קבוצה ג:** בודק האיכות `trig_01XgSGMbPk2UjxaCHFCJ9MWz`, סריקת מיילים `trig_01MB92o4ptUuC2a42SyP5S4e`, רדאר רגולציה `trig_01SzAJJc2RDFcLoAeBEcWonK`, המאמן `trig_01JTN476gVPuvyUkuvbEm8DY`.
+- **קבוצה ד, כותבים:** תיוק מהמייל `trig_01LfFp3qxNuyTcwjxaBhgSEZ`, תעודות COA `trig_01ERhgWGPzu6ibttZGV6EamW`, רטרו `trig_01XGrqU6JWc73ER7WozWdjbh`.
+- **קבוצה ה, נוצרו באתר (מיכאל מכבה את הישן במסך):** בודק התוקף `trig_01W1SUAwixyb77K7Vr4vys7S`, מגמות `trig_01RHDbDAFU9uxPTUDnA3FTG4`, מסמכים חדשים `trig_016jtM2MCCrQdmBahCNF8qFf`, מודל ההעדפות `trig_013hJJjH8yFEYbNPw1Xm9Nqt`, המפקח המדומה `trig_01L7gduHbG8d72fn8fDp7LUP`, נוסח החוקים `trig_01JuPjwQTEUGDihK8RJWxM7U`, דוח ציות `trig_01DU2kgbfF66zPMDywVLt6UW`, חוקר ההמצאות `trig_01Xx4uqzZmT1J9xFW4ADZQf4` (הריצה ב-25/12/2026 נכשלה במכסה), חוקר העוזר `trig_016ft9sEQH3PKT6pCfF5YMXX`.
+- **קבוצה ו, אחרונה, שיחות קבועות (`meta/workers`):** המגייס `trig_017ita3taHBGjtRrgExMqxXS`, מכסה `trig_012iwkYwxvYsMs4sG5syJgSp`, הדוור `trig_01TDgqU4F2QyXYQgr1r924XK`, שיווק `trig_01Q1knYgZWnfZh8pUYvC15tV`, הרדאר מלמד `trig_01Eyc9eaTGVavhUf9xNvJYNK`, מעקב ספקים `trig_01Q5f9w8YoUWQs4cVJXRBJi5`.
+- "Morning brief" ו-"Heartbeat" (`trig_01YG1s64zneYkTLL8tyB3PRN`, `trig_01A2iyPxqX3sTasBmiVuk9SG`) שייכים לערוץ אחר, לא לתפוגן: לא נוגעים. 132 משימות כבויות: לא מעבירים.
+
+**שיחות:** כ-470 בחשבון, כמעט כולן בארכיון. עבודה פתוחה מחוץ לפרויקט:
+- "משימה מהמייל" `session_01HFfawA5BzaQNPDfPpsbj1b`: מיכאל מאשר או מתקן את הסקרים וההוראות, ומחליט על מרחק היד באקדח המסמרים (30 או 20 ס"מ). טיוטה לשימי עם 4 קבצים מוכנה, לא נשלחה.
+- מנהל התפעול `session_01HFfaw6JFDA3DE7ARZ7YnaG`: חסום, חסר לו כלי הדפים (Artifact) בשיחה.
+- העוזר בוואטסאפ `session_01ANNSTD9gftqbzoeDj9Fkmv`: מופיע כמחכה ל"בצע" של מיכאל; לבדוק ב-`out_log` על מה.
+- PR 3584 (איחוד סוכנים, הרצה יבשה): להכריע **לפני** שלב 3, כדי לא להעביר סוכן שעומד להתאחד.
+
+**מאגרים:** `tfugen-safety`, `tfugen-internal` (פרטי, מסמכים), `michael-skills`, `safety-platform` (קו העסק, לא לערבב). `next-platform-starter` לא בשימוש מ-11/2025.
+**מחברים מחוברים:** Microsoft 365, Supabase, Cloudflare, Figma, Excalidraw, Meetings, Perplexity, ושרת העוזר (`tapugan-assistant`, תוסף).
+**סקילים בחשבון:** `michael-assistant`, `m365-guard`, `tapugan-rules`, `update-skill`, `github-seo`, וחבילות superpowers, data, productivity ו-anthropic. לבדוק שנטענים בשיחת פרויקט.
+**מחוץ ל-Claude, לא משתנה:** זרימות Power Automate, סודות Cloudflare, המסד, Azure. הרשימה: `ACCOUNT-INVENTORY.md`.
+**Hooks:** מ-28/12/2026 סקריפט הסביבה `Default` מתקין את כולם (מיכאל בשאלון: "בצע: להשלים הכול (מומלץ)"), לא רק PreToolUse. נבדק בהדמיה: בשיחת פרויקט פועלים, בשיחה שהמאגר טען אותם לא כפולים. **להוכיח בשיחת פרויקט חדשה:** ההתחלה מדפיסה "התחלת שיחה", ומילה של ענף מביאה את כלליו.
+**בדיקת כלים בפרויקט, קריאה בלבד:** `state_get` על `assistant_learned`, חיפוש מייל אחד, קובץ אחד ב-OneDrive, `select` אחד במסד, קריאת `meta/workers`, וסקיל אחד מ-`michael-skills`.
+**הידע על חיסכון (מיכאל, 28/12/2026: "כל הידע על החיסכון גם עובר?"):** `agent-costs.md`, `model-compare.md`, `savings-report.md`, `savings-assistant.md`, `METRICS.md`, `stop-prompt-hook-cost-2026-12-18.md`, סקיל `tfugen-lean`, `tools/session-cost.py`, ו-`quota_mode` ו-`agent_log` במסד. עוזר החיסכון (קבוצה ב) ומדידת המכסה (קבוצה ו) עוברים בשלב 3. **לבדוק בפרויקט:** ש-`tools/session-cost.py` או `get_session` נותנים עלות של שיחת פרויקט, ושמדידת המכסה עובדת גם משיחה שנוצרה בו; כמה שיחות במקביל צורכות מכסה מהר יותר, ולכן נמדד ב-04/01/2027 מול השבוע שלפני.
