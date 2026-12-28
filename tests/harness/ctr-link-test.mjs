@@ -17,6 +17,7 @@ import { readZip, writeZip, entryText } from './_build/_xlsxpatch.mjs';
 import { KIND_CTR, CTR_PREFIX, CTR_STATE, CTR_WORKS, CTR_DOCS, CTR_DOC_L, requiredDocs, optionalDocs, missingDocs, missingMsg, ctrLinkId, parseCtrLinkId, linkTtlDays, workerTtlDays,
   safeName, ctrFolder, CTR_DIR, stateAdd, statePatch, stateList, CTR_STATE_MAX, INSTR_MISSING, isInstrMissing, CTR_OK, CTR_SIGN_MAX, isStuck, canSend, CTR_STUCK_MS } from './_build/_ctr.mjs';
 import { onRequest as talkRequest, PERM_KINDS, TYPED_KINDS, makePermToken, readPermToken, talkUrl, ctrSignDeps, ctrName, fileCtrSign } from './_build/talk.mjs';
+import { ctrAskText } from './_build/_ctrok.mjs';
 import { onRequest as rdbRequest } from './_build/routine-db.mjs';
 import { latestTalk } from './_build/weekly-digest.mjs';
 import { makeLinkToken } from './_build/_closelink.mjs';
@@ -72,6 +73,9 @@ globalThis.fetch = async (url, init) => {
       for (const r of rs) if (!dup(r)) db.reads.push(r);
       return new Response(null, { status: 201 });
     }
+    const mine = (r) => r.talk_id === (q(u, 'talk_id') || '').slice(3) && (!q(u, 'device') || r.device === q(u, 'device').slice(3));
+    if (m === 'PATCH' && !q(u, 'id')) { if (db.moveFail) { db.moveFail--; return json({}, 500); } const b = JSON.parse(init.body); if (b.talk_id && !db.talks[b.talk_id]) return json({}, 409); /* the foreign key */ db.reads.filter(mine).forEach((r) => Object.assign(r, b)); return new Response(null, { status: 204 }); }
+    if (m === 'GET' && q(u, 'device')) return json(db.reads.filter(mine).map((r) => ({ id: r.id })));
     if (m === 'PATCH') { const id = q(u, 'id').slice(3); const r = db.reads.find((x) => x.id === id); if (r) Object.assign(r, JSON.parse(init.body)); return new Response(null, { status: 204 }); }
     const tid = (q(u, 'talk_id') || '').slice(3), like = q(u, 'emp_id');
     return json(db.reads.filter((r) => r.talk_id === tid && (!like || (like.startsWith('like.') ? r.emp_id.startsWith(like.slice(5).replace(/\*$/, '')) : r.emp_id === like.slice(3)))).map((r) => ({ id: r.id })));
@@ -408,6 +412,30 @@ const good = { company: 'בונים בע"מ', cnum: '512345678', contact: 'דנ�
   const resend = await post(good, { ins: [['a.pdf', PDF()]], wf_0: [['b.pdf', PDF()]], wf_1: [['b2.pdf', PDF()]], plat: [['c.pdf', PDF()]], frkl: [['d.pdf', PDF()]] });
   check('... and the send goes through: files, form, one more mail, files set', resend.status === 200 && db.puts.length > p0 && db.mails.length === mm0 + 1 && stateList(db.state[CTR_STATE].value)[0].files === 5, resend.html.slice(0, 200));
   check('... and the workers who signed before are kept, not a failure (no reads error)', !stateList(db.state[CTR_STATE].value)[0].reads_err, stateList(db.state[CTR_STATE].value)[0].reads_err);
+  // 28/12/2026: sent back after "no" and sent again with a new height date, another name and one worker less
+  { const st0 = db.state[CTR_STATE], tid = 'ctr-' + rid, copy = JSON.parse(JSON.stringify(db.reads)), n5 = db.puts.length, m5 = db.mails.length;
+    db.reads.push({ id: 'self1', talk_id: tid, emp_id: 'x:333333334:self', emp_name: 'Self', id_no: '333333334', device: 'phone' });
+    const l = stateList(st0.value); Object.assign(l[0], { status: 'sent', at: null, files: null, rej_n: 1 });
+    db.state[CTR_STATE] = { value: JSON.stringify(l), updated_at: new Date().toISOString() };
+    const r5 = await post(Object.assign({}, good, { wd: [addD(today, 111), '', ''], wn: ['ישראל ישראלי', '', ''], wi: ['012345678', '', ''], ws: [SIG, '', ''], wg: ['1', '', ''] }), { ins: [['a.pdf', PDF()]], wf_0: [['new.pdf', PDF()]], plat: [['c.pdf', PDF()]], frkl: [['d.pdf', PDF()]] });
+    const now = db.reads.filter((x) => x.talk_id === tid && x.id !== 'self1'), w = now.find((x) => x.id_no === '012345678');
+    check('sent again after "no": the worker\'s row holds the new height date', r5.status === 200 && !!w && !!w.equip && w.equip.e === addD(today, 111), [r5.status, w && w.equip]);
+    check('sent again after "no": a worker who was removed is no longer signed', now.length === 1 && !now.some((x) => x.id_no === '223456785'), now.map((x) => x.emp_name));
+    const old = db.reads.filter((x) => x.talk_id.startsWith(tid + '-r')), at = old[0] && db.talks[old[0].talk_id], mv = old.filter((x) => copy.some((c) => c.id === x.id && c.talk_id === tid));
+    check('... the earlier round is kept, not deleted: every row, with its own date and signature picture', mv.length === copy.filter((c) => c.talk_id === tid).length && mv.every((x) => { const c = copy.find((k) => k.id === x.id); return x.sig_url === c.sig_url && JSON.stringify(x.equip) === JSON.stringify(c.equip) && x.ts; }) && !!w && !old.some((x) => x.sig_url === w.sig_url), old);
+    check('... in a draft talk with no company, outside the pattern the gate and the board read', !!at && at.kind === 'contractor' && at.s === 'טיוטה' && !at.dept && !/^ctr-c[0-9a-z]{6,16}$/.test(at.id), at);
+    check('... a worker who signed by himself on the new-worker link stays', db.reads.some((x) => x.id === 'self1' && x.talk_id === tid));
+    // the earlier rows cannot be put aside: said on the request, and in the question to Michael
+    const l6 = stateList(db.state[CTR_STATE].value); Object.assign(l6[0], { status: 'sent', at: null, files: null });
+    db.state[CTR_STATE] = { value: JSON.stringify(l6), updated_at: new Date().toISOString() }; db.moveFail = 2;
+    const r6 = await post(good, { ins: [['a.pdf', PDF()]], wf_0: [['b.pdf', PDF()]], wf_1: [['b2.pdf', PDF()]], plat: [['c.pdf', PDF()]], frkl: [['d.pdf', PDF()]] });
+    db.moveFail = 0; const e6 = stateList(db.state[CTR_STATE].value)[0];
+    check('the earlier rows could not be put aside: the form is taken, the failure is marked and Michael is told', r6.status === 200 && e6.reads_err === 'old rows' && ctrAskText(e6, NOW).indexOf('לא נשמר במלואו') > 0 && ctrAskText({ ...e6, reads_err: null }, NOW).indexOf('לא נשמר במלואו') < 0 && !BAD.test(ctrAskText(e6, NOW)), [r6.status, e6.reads_err]);
+    const l7 = stateList(db.state[CTR_STATE].value); Object.assign(l7[0], { status: 'sent', at: null, files: null });
+    db.state[CTR_STATE] = { value: JSON.stringify(l7), updated_at: new Date().toISOString() }; db.moveFail = 1;
+    await post(good, { ins: [['a.pdf', PDF()]], wf_0: [['b.pdf', PDF()]], wf_1: [['b2.pdf', PDF()]], plat: [['c.pdf', PDF()]], frkl: [['d.pdf', PDF()]] });
+    check('a failure that passes: tried again, nothing marked', !stateList(db.state[CTR_STATE].value)[0].reads_err && db.reads.filter((x) => x.talk_id === tid && x.id !== 'self1').length === 2);
+    db.state[CTR_STATE] = st0; db.reads.length = 0; db.reads.push(...copy); db.puts.length = n5; db.mails.length = m5; }
   const fresh = stateList(keepState.value).map((x) => (x.id === rid ? { ...x, files: undefined, at: new Date().toISOString() } : x));
   db.state[CTR_STATE] = { value: JSON.stringify(fresh), updated_at: new Date().toISOString() };
   check('a send claimed a minute ago with no files yet (still running): "already sent", no second send', (await post(good, {})).status === 200 && db.mails.length === mm0 + 1);
