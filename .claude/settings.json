@@ -188,6 +188,15 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/action-card.py"
           }
         ]
+      },
+      {
+        "matcher": "mcp__hearthbot__post_message|mcp__hearthbot__edit_message",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/post-check.py"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -269,6 +278,15 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/hebrew-after-fail.py"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|mcp__.*__(execute_sql|outlook_email_search|outlook_calendar_search|sharepoint_search|read_resource|routine_db)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/post-check.py"
           }
         ]
       }

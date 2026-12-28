@@ -79,8 +79,13 @@ LOOK_TOOLS = ("execute_sql", "query_logs", "read_resource", "sharepoint_search",
 # 28/12/2026: a list of open / expired / urgent items. Files (STATUS.md, a handoff) do not count as a look: they are
 # exactly what goes stale. Only the live sources do: the database, the mailbox, OneDrive, the calendar.
 OPEN = re.compile("|".join([
-    "מחכה לך", "מחכה למיכאל", "מחכים לך", "לפי דחיפות", "מהדחוף", "הכי דחוף", "פג תוקפ", "פגו? ב-\\d", "פגה ב-\\d",
+    "מחכה לך", "מחכה למיכאל", "מחכים לך", "לפי דחיפות", "מהדחוף", "הכי דחוף", "פג תוק[פף]", "פגו? ב-\\d", "פגה ב-\\d",
 ]))
+# "nothing waits for you" under a list of what was done is not a list of open items (a real project reply, 28/12/2026).
+# Only a closed sentence: "nothing waits for you except these:" opens a list, and so does "I did not check what waits".
+_NOW = "(?: (?:כאן|כרגע|עכשיו))?"
+NOTHING = re.compile("(?<![\u05d0-\u05ea])(?:לא מחכה לך" + _NOW + "(?: (?:כלום|דבר|שום דבר))?"
+                     "|אין" + _NOW + " (?:שום )?(?:דבר|כלום|משהו) שמחכה לך)" + _NOW + "[*_ ]*(?:[.!]|$)", re.M)
 LIST_LINE = re.compile(r"^\s*(?:[-*]|\d+[.)]|\|)\s*\S", re.M)
 SOURCE_TOOLS = ("execute_sql", "outlook_email_search", "outlook_calendar_search", "sharepoint_search", "read_resource",
                 "routine_db")
@@ -88,6 +93,12 @@ SOURCE_TOOLS = ("execute_sql", "outlook_email_search", "outlook_calendar_search"
 
 def sourced(tools):
     return any(any(n.endswith(t) for t in SOURCE_TOOLS) or (n == "Bash" and "routine-db.sh" in i) for n, i in tools)
+
+
+def open_list(plain):
+    """The words that make this text a list of open, expired or urgent items, or ''. Also used by post-check.py."""
+    m = OPEN.search(NOTHING.sub(" ", plain))
+    return m.group(0) if m and len(LIST_LINE.findall(plain)) >= 2 else ""
 
 
 def turn(path):
@@ -156,9 +167,9 @@ def verdict(texts, tools, root):
     if m and not looked(tools):
         return ("המוח השני: התשובה אומרת '" + m.group(0) + "' ובתור הזה לא נבדק שום דבר (מסד, לוגים, קבצים, קוד). "
                 "לבדוק עכשיו, ולכתוב בתשובה איך נבדק. אם בדקת בתור קודם, לכתוב מתי ובמה.")
-    m = OPEN.search(plain)
-    if m and len(LIST_LINE.findall(plain)) >= 2 and not sourced(tools):
-        return ("המוח השני (לקח 423): רשימה של מה שפתוח, פג או דחוף ('" + m.group(0) + "'), ובתור הזה לא נבדק אף מקור חי. "
+    what = open_list(plain)
+    if what and not sourced(tools):
+        return ("המוח השני (לקח 423): רשימה של מה שפתוח, פג או דחוף ('" + what + "'), ובתור הזה לא נבדק אף מקור חי. "
                 "STATUS, handoff, משימה פתוחה וסטטוס משיחה אחרת הם לא הוכחה. לבדוק כל סעיף במסד, במייל וב-OneDrive, "
                 "להוריד מה שבוצע, ולכתוב אצל מי כל סעיף שנשאר.")
     if PROP.search(plain):
