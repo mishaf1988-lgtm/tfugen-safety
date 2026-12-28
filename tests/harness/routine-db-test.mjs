@@ -2314,6 +2314,11 @@ const callIn = async (body) => {
       waTwin([{ t: 100000, a: 'A', x: twOk }], 'B', twOk.replace('\u05de\u05d5\u05ea\u05e8\u05ea', '\u05d0\u05e1\u05d5\u05e8\u05d4'), 130000) === null
       && waTwin([{ t: 100000, a: 'A', x: '\u05dc\u05d0 ' + twOk }], 'B', twOk, 130000) === null
       && (waTwin([{ t: 100000, a: 'A', x: twOk }], 'B', twOk, 130000) || {}).kind === 'same');
+    const twB3 = '\u05e9\u05dc\u05d5\u05dd \u05e6\u05d7\u05d9 \u05d2\u05d3\u05d9 \u05e8\u05e0\u05d4 \u05d4\u05de\u05dc\u05d2\u05d6\u05d4 \u05de\u05d5\u05ea\u05e8\u05ea \u05dc\u05e9\u05d9\u05de\u05d5\u05e9 \u05d1\u05de\u05d7\u05e1\u05df \u05d4\u05d7\u05d5\u05de\u05e8\u05d9\u05dd \u05d4\u05d9\u05d5\u05dd \u05d1\u05d1\u05d5\u05e7\u05e8', tw3 = (old, neu) => (waTwin([{ t: 100000, a: 'A', x: old }], 'B', neu, 130000) || {}).kind || null;
+    check('twin regex: 3 real repeats are held (as is, with the "about your message" head, a part after a lead-in)',
+      tw3(twB3, twB3) === 'same' && tw3(twB3, '\u05dc\u05d2\u05d1\u05d9 \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05e9\u05dc\u05da \u05de-11:52: ' + twB3) === 'same' && tw3('\u05d1\u05d3\u05e7\u05ea\u05d9: ' + twB3, twB3) === 'same');
+    check('twin regex: 3 real lines that say the opposite pass (after "lo", "ein", "veeino")',
+      tw3('\u05dc\u05d0 ' + twB3, twB3) === null && tw3('\u05d0\u05d9\u05df ' + twB3, twB3) === null && tw3('\u05d5\u05d0\u05d9\u05e0\u05d5 ' + twB3, twB3) === null);
     check('twin: a time far in the future holds nothing; a throwing send gives the place back',
       waTwin([{ t: 9e15, a: 'A', x: twOk }], 'B', twOk, 130000) === null && /catch \(x\) \{ if \(place\) await freePlace\(\); throw x; \}/.test(fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8')));
     check('twin: another subject right after is not held', waTwin(twL, 'B', '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05de\u05d9\u05e8\u05d1 \u05e2\u05dc \u05d7\u05d9\u05d5\u05d1 \u05d4\u05e9\u05e4\u05db\u05d9\u05dd \u05de\u05d5\u05db\u05e0\u05d4 \u05d5\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d1\u05ea\u05d9\u05d1\u05d4', 102000) === null);
