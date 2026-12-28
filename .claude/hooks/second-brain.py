@@ -79,13 +79,13 @@ LOOK_TOOLS = ("execute_sql", "query_logs", "read_resource", "sharepoint_search",
 # 28/12/2026: a list of open / expired / urgent items. Files (STATUS.md, a handoff) do not count as a look: they are
 # exactly what goes stale. Only the live sources do: the database, the mailbox, OneDrive, the calendar.
 OPEN = re.compile("|".join([
-    "מחכה לך", "מחכה למיכאל", "מחכים לך", "לפי דחיפות", "מהדחוף", "הכי דחוף", "פג תוקפ", "פגו? ב-\\d", "פגה ב-\\d",
+    "מחכה לך", "מחכה למיכאל", "מחכים לך", "לפי דחיפות", "מהדחוף", "הכי דחוף", "פג תוק[פף]", "פגו? ב-\\d", "פגה ב-\\d",
 ]))
-# "nothing waits for you" under a list of what was done is not a list of open items (a real project reply, 28/12/2026)
-NOTHING = re.compile("|".join([
-    "(?<![\u05d0-\u05ea])לא מחכה לך", "(?<![\u05d0-\u05ea])(?:אין|לא|שום)(?: \\S+)? (?:דבר|כלום|משהו|מה) שמחכה לך",
-    "מחכה לך (?:כאן )?(?:כלום|שום דבר)",
-]))
+# "nothing waits for you" under a list of what was done is not a list of open items (a real project reply, 28/12/2026).
+# Only a closed sentence: "nothing waits for you except these:" opens a list, and so does "I did not check what waits".
+_NOW = "(?: (?:כאן|כרגע|עכשיו))?"
+NOTHING = re.compile("(?<![\u05d0-\u05ea])(?:לא מחכה לך" + _NOW + "(?: (?:כלום|דבר|שום דבר))?"
+                     "|אין" + _NOW + " (?:שום )?(?:דבר|כלום|משהו) שמחכה לך)" + _NOW + "[*_ ]*(?:[.!]|$)", re.M)
 LIST_LINE = re.compile(r"^\s*(?:[-*]|\d+[.)]|\|)\s*\S", re.M)
 SOURCE_TOOLS = ("execute_sql", "outlook_email_search", "outlook_calendar_search", "sharepoint_search", "read_resource",
                 "routine_db")

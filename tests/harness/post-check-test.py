@@ -24,6 +24,7 @@ check("edit_message in English: denied too", deny(post(ENG, name="mcp__hearthbot
 check("a message to the coordinator is not Michael's: not checked", post(ENG, name="mcp__hearthbot__message_coordinator") == "")
 check("a real Hebrew result with a link and names: passes", post("**שלושה מארבעת הסעיפים תוקנו ומוזגו ב-[PR 3917](https://github.com/mishaf1988-lgtm/tfugen-safety/pull/3917).** השומרים על מיזוג ועל Microsoft 365 לא השתנו.\n\n1. **שיחה ארוכה (תוקן):** לא נפתח צ'אט חדש.\n2. **שאלות אליך:** בעברית.") == "")
 check("English output inside a code block: passes", post("זה הפלט של הבדיקה:\n```\n" + ENG + "\n```") == "")
+check("a code block longer than the cut: still passes", post("זה הפלט של הבדיקה:\n```\n" + (ENG + "\n") * 400 + "```") == "")
 check("a long dash: denied", deny(post("התיקון נכנס \u2014 אפשר להמשיך.")))
 check("a date as YYYY-MM-DD: denied", deny(post("הבדיקה נקבעה ל-2027-01-04.")) and "DD/MM/YYYY" in post("הבדיקה נקבעה ל-2027-01-04."))
 check("DD/MM/YYYY: passes", post("הבדיקה נקבעה ל-04/01/2027.") == "")
@@ -41,6 +42,8 @@ for i, (n, inp) in enumerate(SRC):
     check("after " + n + ": passes", post(LIST, "b%d" % i) == "")
 used("Bash", {"command": "grep -n x STATUS.md"}, "c")
 check("reading STATUS.md is not a source: denied", deny(post(LIST, "c")))
+used("Bash", {"command": "grep -n op tools/routine-db.sh"}, "c2")
+check("reading the script of the database is not a query: denied", deny(post(LIST, "c2")))
 used("mcp__Supabase__execute_sql", {"query": "select 1"}, "d", ev="PostToolUseFailure")
 check("a query that failed is not a source: denied", deny(post(LIST, "d")))
 check("another session's source does not count: denied", deny(post(LIST, "e")))
@@ -50,9 +53,11 @@ os.utime(os.path.join(st, "post-check-source-f"), (old, old))
 check("a source read 31 minutes ago: denied", deny(post(LIST, "f")))
 check("the words in one sentence, no list: passes", post("אין כרגע שום דבר שמחכה לך.", "g") == "")
 DONE = "**ההחלטות נרשמו.**\n\n- משימת פיתוח עוברת דרך הדוור.\n- הסוכנים ממשיכים במקומם.\n\n"
-for t in ("לא מחכה לך כאן כלום.", "אין כרגע דבר שמחכה לך.", "אין שום דבר שמחכה לך."):
+for t in ("לא מחכה לך כאן כלום.", "אין כרגע דבר שמחכה לך.", "אין שום דבר שמחכה לך.", "**לא מחכה לך כלום.**"):
     check("a list of what was done, and '" + t + "': passes", post(DONE + t, "g") == "", post(DONE + t, "g"))
-for i, t in enumerate(("מה שלא בוצע ומחכה לך:", "אין אישור, ולכן מחכה לך:", "לא מחכה לך כלום בקוד. מה כן מחכה לך:")):
+for i, t in enumerate(("מה שלא בוצע ומחכה לך:", "אין אישור, ולכן מחכה לך:", "לא מחכה לך כלום בקוד. מה כן מחכה לך:",
+                       "אין דבר שמחכה לך חוץ מאלה:", "לא בדקתי מה שמחכה לך:", "לא בדקתי דבר שמחכה לך.",
+                       "לא מחכה לך רק דוח אחד אלא שניים:", "אישורים שפג תוקף שלהם:")):
     check("'" + t + "' over a list: still denied", deny(post(t + "\n- דוח\n- מנוף", "n%d" % i)))
 check("a list with no open items: passes", post("מה תוקן:\n1. שאלון.\n2. מיזוג.", "g") == "")
 
@@ -60,8 +65,12 @@ print("\nodd input")
 for bad in ({}, {"tool_name": POST}, {"tool_name": POST, "tool_input": "x"}, {"tool_name": POST, "tool_input": {"text": None}}, {"tool_name": POST, "tool_input": {"text": ["a"]}}):
     check("no crash, nothing printed: %r" % (bad,), run("post-check.py", bad, ENV) == "")
 check("a session id with a path in it stays in the state folder", deny(post(LIST, "../../x")) and os.path.exists(os.path.join(st, "post-check-asked-x")), os.listdir(st))
+victim = os.path.join(st, "victim"); open(victim, "w").write("keep")
+os.symlink(victim, os.path.join(st, "post-check-source-ln"))
+used("mcp__Supabase__execute_sql", {"query": "select 1"}, "ln")
+check("a planted link is not followed", open(victim).read() == "keep")
 t = time.time(); post("x" * 200000, "h"); t = time.time() - t
-check("one 200,000 letter word: under 10 seconds", t < 10, t)
+check("one 200,000 letter word: under 3 seconds", t < 3, t)
 
 print("\nwired")
 S = json.load(open(os.path.join(os.path.dirname(hook("post-check.py")), "..", "settings.json"), encoding="utf-8"))["hooks"]

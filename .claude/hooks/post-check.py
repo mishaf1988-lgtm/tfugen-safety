@@ -20,7 +20,10 @@ sys.stdout.reconfigure(encoding="utf-8")  # the reason is Hebrew
 HERE = os.path.dirname(os.path.abspath(__file__))
 POSTS = ("mcp__hearthbot__post_message", "mcp__hearthbot__edit_message")
 WINDOW = 30 * 60
-MAX_TEXT = 20000  # the regexes of strip() are slow on one very long word
+MAX_TEXT = 20000
+LONG_WORD = re.compile(r"\S{400,}")  # a link or encoded data; the regexes of strip() are slow on it
+CODE = re.compile(r"```.*?```", re.S)
+RUNS_DB = re.compile(r"\b(?:bash|sh)\s+\S*routine-db\.sh")  # run, not grepped
 
 
 def load(name):
@@ -44,8 +47,7 @@ def recent(path):
 
 def touch(path):
     try:
-        with open(path, "w"):
-            pass
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600))  # never through a planted link
         os.utime(path)
         return True
     except OSError:
@@ -62,11 +64,14 @@ def reason(data, text):
     why = hr.format_issue(text)
     if why:
         return "post-check: " + why
-    m = load("second-brain").open_list(re.sub(r"```.*?```", " ", text, flags=re.S))
+    m = load("second-brain").open_list(text)
     if m and not recent(state(data, "source")):
         mark = state(data, "asked")
         if recent(mark):
-            os.remove(mark)  # stopped once already; the next list is checked again
+            try:
+                os.remove(mark)  # stopped once already; the next list is checked again
+            except OSError:
+                pass
             return ""
         if touch(mark):
             return ("post-check (לקח 423): רשימה של מה שפתוח, פג או דחוף ('" + m + "'), ובחצי השעה האחרונה לא נקרא בשיחה אף מקור חי. "
@@ -83,14 +88,15 @@ def main():
     except Exception:
         return
     if data.get("hook_event_name") == "PostToolUse":
-        if name == "Bash" and "routine-db.sh" not in str(inp.get("command") or ""):
+        if name == "Bash" and not RUNS_DB.search(str(inp.get("command") or "")):
             return
         if load("second-brain").sourced([(name, json.dumps(inp, ensure_ascii=False))]):
             touch(state(data, "source"))
         return
     if name not in POSTS:
         return
-    why = reason(data, str(inp.get("text") or "")[:MAX_TEXT])
+    # code goes out before the cut: a block cut in the middle would be read as English
+    why = reason(data, LONG_WORD.sub(" ", CODE.sub(" ", str(inp.get("text") or "")))[:MAX_TEXT])
     if why:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": why}}, ensure_ascii=False))
