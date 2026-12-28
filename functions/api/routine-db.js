@@ -703,6 +703,12 @@ function twinSaid(mine, text) {
   return false;
 }
 // Pure: list = [{t, a, x}] (ms, answers, text). Returns {kind:'same'|'flight', text} or null.
+// 28/12/2026 (Michael in the questionnaire: "do it: allow with a reason"): the guess can swallow a correction. A run may
+// send anyway with "twin_ok":"<what is different>"; every override is written to notifications_log (event_type twin_ok).
+export function twinReason(v) {
+  const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
+  return t.length >= 10 ? t.slice(0, 300) : null;
+}
 export function waTwin(list, answers, text, nowMs) {
   const mine = twinTokens(text);
   if (mine.size < TWIN_MIN) return null;
@@ -9918,13 +9924,19 @@ async function routineDbHandle(context) {
           const now = Date.now();
           list = (Array.isArray(list) ? list : []).filter((e) => e && now - e.t < TWIN_MS).slice(-5);
           twin = waTwin(list, body.answers || null, body.text, now);
-          if (twin) return { write: false };
+          if (twin && !twinReason(body.twin_ok)) return { write: false };
           place = { t: now, a: body.answers ? String(body.answers).slice(0, 40) : null, x: String(body.text || '').slice(0, 1500) };
           return { value: JSON.stringify(list.concat(place)) };
         }, () => tmo(SB_MS)).catch(() => null); // the guard failing never stops a message
+        if (twin && twinReason(body.twin_ok)) {
+          await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
+            body: JSON.stringify([{ id: 'tw' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: new Date().toISOString(), event_type: 'twin_ok', channel: 'agents',
+              payload: { agent: String(body.agent || ''), kind: twin.kind, reason: twinReason(body.twin_ok), text: String(body.text || '').slice(0, 600), said: twin.text } }]) }).catch(() => null);
+          twin = null;
+        }
         if (twin) return jsonResp({ ok: false, error: twin.kind === 'same'
-          ? 'twin: another run already said this: "' + twin.text + '". Do not send; overlap_ok does not pass it'
-          : 'twin: another run is sending on the same subject right now: "' + twin.text + '". Wait 20 seconds (sleep 20), then send only what is not in that text; nothing new = do not send' }, 400, {});
+          ? 'twin: another run already said this: "' + twin.text + '". Do not send; overlap_ok does not pass it. Only if yours CORRECTS it: send again with "twin_ok":"<what is wrong in the earlier one>"'
+          : 'twin: another run is sending on the same subject right now: "' + twin.text + '". Wait 20 seconds (sleep 20), then send only what is not in that text; nothing new = do not send. A correction of that text: "twin_ok":"<what is wrong in it>"' }, 400, {});
       }
       const freePlace = () => stateCas(url, h, WA_RECENT_KEY, (cur) => {
         let list = [];
