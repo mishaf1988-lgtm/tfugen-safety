@@ -645,6 +645,51 @@ export function overlapReply(answers, ref, rows) {
   const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(Date.parse(hit.ts)));
   return { hm, text: String(hit.text).replace(/\s+/g, ' ').slice(0, 160) };
 }
+// 28/12/2026 (quality check, parallel-answers): two runs added nearly the same crane note 2 seconds apart, both with
+// overlap_ok. overlapReply reads the log, and a row is logged only after its send, so neither saw the other; and the
+// texts shared 40% of their words only. So each wa_me of a run (answers, or a dev ref) takes a place in wa_recent with
+// stateCas before it is sent. overlap_ok does not pass: its words, in the same order, already inside another run's
+// text of the last minute, or a text on the same subject sent in the last TWIN_FLIGHT_MS, which the caller could not
+// have read (that one passes after the wait). No "most of the words" rule: the refute run showed it swallows a
+// correction ("forbidden" for "allowed", another day, a dropped "not"). Short lines and urgent kinds are never held.
+export const WA_RECENT_KEY = 'wa_recent', TWIN_MS = 60000, TWIN_FLIGHT_MS = 20000, TWIN_NEAR = 0.25, TWIN_MIN = 8;
+export function twinTokens(text) {
+  const out = new Set();
+  const t = String(text || '').replace(/^\u05dc\u05d2\u05d1\u05d9 \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05e9\u05dc\u05da \u05de-[\d:]+:/, '');
+  for (let w of t.match(/\d+(?:[.,/:-]\d+)*|[\u05d0-\u05eaa-zA-Z"']+/g) || []) {
+    if (!/^\d/.test(w)) {
+      w = w.replace(/["']/g, '');
+      while (w.length > 3 && '\u05d5\u05d4\u05e9\u05dc\u05d1\u05de\u05db'.indexOf(w[0]) >= 0) w = w.slice(1);
+      if (w.length < 2) continue;
+    }
+    out.add(w.toLowerCase());
+  }
+  return out;
+}
+// every word as written (no prefix cut): "\u05d5\u05dc\u05d0" is not "\u05dc\u05d0", and order counts
+const twinSeq = (text) => ' ' + (String(text || '').replace(/^\u05dc\u05d2\u05d1\u05d9 \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05e9\u05dc\u05da \u05de-[\d:]+:/, '').match(/\d+(?:[.,/:-]\d+)*|[\u05d0-\u05eaa-zA-Z"'?]+/g) || []).join(' ').toLowerCase() + ' ';
+// a part that starts right after a "not" says the opposite
+function twinSaid(mine, other) {
+  for (let i = other.indexOf(mine); i >= 0; i = other.indexOf(mine, i + 1)) {
+    if (!/ \u05d5?\u05e9?(\u05dc\u05d0|\u05d0\u05d9\u05df|\u05d0\u05d9\u05e0\u05d5|\u05d0\u05d9\u05e0\u05d4)$/.test(other.slice(0, i))) return true;
+  }
+  return false;
+}
+// Pure: list = [{t, a, x}] (ms, answers, text). Returns {kind:'same'|'flight', text} or null.
+export function waTwin(list, answers, text, nowMs) {
+  const mine = twinTokens(text);
+  if (mine.size < TWIN_MIN) return null;
+  const seq = twinSeq(text);
+  for (const e of Array.isArray(list) ? list : []) {
+    if (!e || !(nowMs - e.t < TWIN_MS && e.t <= nowMs + 5000) || (answers && e.a === answers)) continue;
+    const other = twinTokens(e.x);
+    let hit = 0;
+    for (const w of mine) if (other.has(w)) hit++;
+    const kind = twinSaid(seq, twinSeq(e.x)) ? 'same' : nowMs - e.t < TWIN_FLIGHT_MS && hit / mine.size >= TWIN_NEAR ? 'flight' : null;
+    if (kind) return { kind, text: String(e.x).replace(/\s+/g, ' ').slice(0, 600) };
+  }
+  return null;
+}
 export function staleRefuses(stale, text) {
   return !!(stale && stale.dropChoices && asksApprovalNoButtons(text, null));
 }
@@ -9691,7 +9736,31 @@ async function routineDbHandle(context) {
       if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return jsonResp({ ok: false, error: 'whatsapp not configured' }, 200, {});
       const to = await ownerWa(env, url);
       if (!to) return jsonResp({ ok: false, error: 'no owner number in notification_prefs' }, 200, {});
-      const r = await sendToOwner(env, to, body.text, { kind: waMeKind(body), ref: body.ref, noTemplate: body.no_template === true, windowOpen: await ownerWindowOpen(env, url), choices: Array.isArray(body.choices) ? body.choices : null });
+      let twin = null, place = null;
+      if ((body.answers || /^dev /.test(String(body.ref || ''))) && waMeKind(body) === 'agent') {
+        await stateCas(url, h, WA_RECENT_KEY, (cur) => {
+          let list = [];
+          try { list = JSON.parse(cur || '[]'); } catch (e) { list = []; }
+          const now = Date.now();
+          list = (Array.isArray(list) ? list : []).filter((e) => e && now - e.t < TWIN_MS).slice(-5);
+          twin = waTwin(list, body.answers || null, body.text, now);
+          if (twin) return { write: false };
+          place = { t: now, a: body.answers ? String(body.answers).slice(0, 40) : null, x: String(body.text || '').slice(0, 1500) };
+          return { value: JSON.stringify(list.concat(place)) };
+        }, () => tmo(SB_MS)).catch(() => null); // the guard failing never stops a message
+        if (twin) return jsonResp({ ok: false, error: twin.kind === 'same'
+          ? 'twin: another run already said this: "' + twin.text + '". Do not send; overlap_ok does not pass it'
+          : 'twin: another run is sending on the same subject right now: "' + twin.text + '". Wait 20 seconds (sleep 20), then send only what is not in that text; nothing new = do not send' }, 400, {});
+      }
+      const freePlace = () => stateCas(url, h, WA_RECENT_KEY, (cur) => {
+        let list = [];
+        try { list = JSON.parse(cur || '[]'); } catch (e) { return { write: false }; }
+        return { value: JSON.stringify(list.filter((e) => !(e && e.t === place.t && e.x === place.x))) };
+      }, () => tmo(SB_MS)).catch(() => null);
+      let r;
+      try {
+        r = await sendToOwner(env, to, body.text, { kind: waMeKind(body), ref: body.ref, noTemplate: body.no_template === true, windowOpen: await ownerWindowOpen(env, url), choices: Array.isArray(body.choices) ? body.choices : null });
+      } catch (x) { if (place) await freePlace(); throw x; }
       if (r.duplicate) return jsonResp({ ok: true, duplicate: true, note: 'the same text went out in the last 10 minutes; not sent again' }, 200, {});
       if (r.held) r.note = 'Friday/Saturday or night 22:00-07:00: not sent, kept for the next 07:00 morning list (Michael is off or asleep). Urgent (a hazard, a safety event or accident, the assistant down) = send again with "urgent": "hazard" | "incident" | "watchdog"';
       let pendingLost = false;
@@ -9700,6 +9769,8 @@ async function routineDbHandle(context) {
           body: JSON.stringify([{ key: askPending.key, value: askPending.value, updated_at: new Date().toISOString() }]) }).catch(() => null);
         pendingLost = !pw || !pw.ok; // the question went out but his tap will find nothing: the caller says so (review 06/11/2026)
       }
+      // nothing reached him: give the place back, so the retry and other runs are not held by it
+      if (place && !(r.ok && !r.held)) await freePlace();
       if (r.ok && !r.held) await noteLastOut(env, url, body.text, body.ref);
       if (body.voice === true && r.ok && !r.held && r.via !== 'chat') {
         try { r.voice = await voiceReply(env, url, h, to, body); } catch (x) { r.voice = 'error'; }
