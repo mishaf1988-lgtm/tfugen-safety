@@ -2319,6 +2319,12 @@ const callIn = async (body) => {
       tw3(twB3, twB3) === 'same' && tw3(twB3, '\u05dc\u05d2\u05d1\u05d9 \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05e9\u05dc\u05da \u05de-11:52: ' + twB3) === 'same' && tw3('\u05d1\u05d3\u05e7\u05ea\u05d9: ' + twB3, twB3) === 'same');
     check('twin regex: 3 real lines that say the opposite pass (after "lo", "ein", "veeino")',
       tw3('\u05dc\u05d0 ' + twB3, twB3) === null && tw3('\u05d0\u05d9\u05df ' + twB3, twB3) === null && tw3('\u05d5\u05d0\u05d9\u05e0\u05d5 ' + twB3, twB3) === null);
+    check('twin: a "not" or "forbidden" earlier in the same sentence says the opposite and passes',
+      ['\u05d0\u05dc ', '\u05d0\u05dc: ', '\u05d0\u05e1\u05d5\u05e8 ', '\u05d0\u05e1\u05d5\u05e8 \u05d1\u05e9\u05d5\u05dd \u05d0\u05d5\u05e4\u05df: ', '\u05dc\u05d0 \u05db\u05d3\u05d0\u05d9 ', '\u05d0\u05d9\u05df \u05e6\u05d5\u05e8\u05da ', '\u05d1\u05dc\u05d9 ', '\u05d1\u05dc\u05d9: '].every((p) => tw3(p + twB3, twB3) === null));
+    check('twin: a real repeat with a tail, after a question, after a lead-in or after an earlier sentence with "not" is still held',
+      [twB3 + ', \u05d5\u05d0\u05e2\u05d3\u05db\u05df \u05de\u05d7\u05e8', '\u05e8\u05d0\u05d9\u05ea? ' + twB3, '\u05db\u05de\u05d5 \u05e9\u05d0\u05de\u05e8\u05ea\u05d9 ' + twB3, '\u05db\u05d3\u05d0\u05d9: ' + twB3, '\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05e8\u05d9\u05e9\u05d5\u05dd. ' + twB3].every((old) => tw3(old, twB3) === 'same'));
+    check('twin: a "forbidden:" heading on its own line, and a "not" written with niqqud, still say the opposite',
+      ['\u05d0\u05e1\u05d5\u05e8:\n', '\u05d0\u05e1\u05d5\u05e8:\n- ', '\u05dc\u05d0:\n', '\u05dc\u05b9\u05d0 ', '\u05d0\u05b8\u05e1\u05d5\u05bc\u05e8 '].every((p) => tw3(p + twB3, twB3) === null));
     check('twin: a time far in the future holds nothing; a throwing send gives the place back',
       waTwin([{ t: 9e15, a: 'A', x: twOk }], 'B', twOk, 130000) === null && /catch \(x\) \{ if \(place\) await freePlace\(\); throw x; \}/.test(fs.readFileSync(new URL('../../functions/api/routine-db.js', import.meta.url), 'utf8')));
     check('twin: another subject right after is not held', waTwin(twL, 'B', '\u05d4\u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05de\u05d9\u05e8\u05d1 \u05e2\u05dc \u05d7\u05d9\u05d5\u05d1 \u05d4\u05e9\u05e4\u05db\u05d9\u05dd \u05de\u05d5\u05db\u05e0\u05d4 \u05d5\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d1\u05ea\u05d9\u05d1\u05d4', 102000) === null);
