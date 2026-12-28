@@ -667,11 +667,23 @@ export function twinTokens(text) {
   return out;
 }
 // every word as written (no prefix cut): "\u05d5\u05dc\u05d0" is not "\u05dc\u05d0", and order counts
-const twinSeq = (text) => ' ' + (String(text || '').replace(/^\u05dc\u05d2\u05d1\u05d9 \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05e9\u05dc\u05da \u05de-[\d:]+:/, '').match(/\d+(?:[.,/:-]\d+)*|[\u05d0-\u05eaa-zA-Z"'?]+/g) || []).join(' ').toLowerCase() + ' ';
-// a part that starts right after a "not" says the opposite
-function twinSaid(mine, other) {
+const twinSeq = (text) => ' ' + (String(text || '').replace(/[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]/g, '').replace(/^\u05dc\u05d2\u05d1\u05d9 \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05e9\u05dc\u05da \u05de-[\d:]+:/, '').match(/\d+(?:[.,/:-]\d+)*|[\u05d0-\u05eaa-zA-Z"'?]+/g) || []).join(' ').toLowerCase() + ' ';
+// Said = the words are inside the other text, and no "not" or "forbidden" stands before them in the same sentence
+// (retro 28/12/2026: "approve" after "do not approve" or "forbidden: approve" was held as a repeat)
+const TWIN_NOT = / \u05d5?\u05e9?(\u05dc\u05d0|\u05d0\u05d9\u05df|\u05d0\u05d9\u05e0\u05d5|\u05d0\u05d9\u05e0\u05d4|\u05d0\u05dc|\u05d0\u05e1\u05d5\u05e8|\u05d1\u05dc\u05d9) /;
+function twinSaid(mine, text) {
+  let other = ' ';
+  const starts = [];
+  for (const part of String(text || '').split(/(?<=[.!?;])\s+|(?<!:\s*)\n+/)) {
+    const seq = twinSeq(part);
+    if (!seq.trim()) continue;
+    starts.push(other.length - 1);
+    other += seq.slice(1);
+  }
   for (let i = other.indexOf(mine); i >= 0; i = other.indexOf(mine, i + 1)) {
-    if (!/ \u05d5?\u05e9?(\u05dc\u05d0|\u05d0\u05d9\u05df|\u05d0\u05d9\u05e0\u05d5|\u05d0\u05d9\u05e0\u05d4)$/.test(other.slice(0, i))) return true;
+    let from = 0;
+    for (const s of starts) if (s <= i) from = s;
+    if (!TWIN_NOT.test(other.slice(from, i + 1))) return true;
   }
   return false;
 }
@@ -685,7 +697,7 @@ export function waTwin(list, answers, text, nowMs) {
     const other = twinTokens(e.x);
     let hit = 0;
     for (const w of mine) if (other.has(w)) hit++;
-    const kind = twinSaid(seq, twinSeq(e.x)) ? 'same' : nowMs - e.t < TWIN_FLIGHT_MS && hit / mine.size >= TWIN_NEAR ? 'flight' : null;
+    const kind = twinSaid(seq, e.x) ? 'same' : nowMs - e.t < TWIN_FLIGHT_MS && hit / mine.size >= TWIN_NEAR ? 'flight' : null;
     if (kind) return { kind, text: String(e.x).replace(/\s+/g, ' ').slice(0, 600) };
   }
   return null;
