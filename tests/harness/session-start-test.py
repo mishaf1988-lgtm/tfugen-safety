@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """session-start.py: prints the skills, the handoff, the open STATUS items and
 the last METRICS row; never fails on a missing file or a tty stdin."""
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import own_tree; own_tree()  # noqa: E401,E402  this test builds its own tree (INTERNAL_DIR, 28/12/2026)
 import json, os, subprocess, sys, tempfile
 from _common import hook, check, done
 # 19/12/2026: the runs that pass no HOME of their own inherited the real one, and in a cloud session

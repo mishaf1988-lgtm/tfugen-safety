@@ -60,7 +60,7 @@ def main():
         return 0
     line = row(ev)
     root = os.environ.get("CLAUDE_PROJECT_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-    script = os.path.join(root, "project-files", "routine-db.sh")
+    script = os.path.join(root, "tools", "routine-db.sh")
     if not os.environ.get("ROUTINE_KEY") or not os.path.exists(script):
         sys.stderr.buffer.write(("denial-log (no ROUTINE_KEY): " + line + "\n").encode("utf-8"))
         return 0

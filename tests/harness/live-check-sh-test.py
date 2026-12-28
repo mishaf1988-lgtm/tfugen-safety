@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""project-files/live-check.sh (09/10/2026, night round): the live site must run the commit
+"""tools/live-check.sh (09/10/2026, night round): the live site must run the commit
 that was merged (or a later main commit) and serve that commit's index.html. Before, only the
 index was compared, so a PR that changed only functions/ passed at once on the old deployment
 (#1294). Runs the real script in a throwaway clone, with a fake routine-db.sh that answers
@@ -8,7 +8,7 @@ import hashlib, json, os, shutil, subprocess, tempfile
 import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import internal_path, doc_path, doc_rel, own_tree  # noqa: E401,E402  INTERNAL_DIR (25/12/2026)
 from _common import check, done, repo_root
 
-SRC = internal_path("project-files/live-check.sh")
+SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "live-check.sh")
 T = tempfile.mkdtemp()
 
 
@@ -29,9 +29,9 @@ for n, (fname, body) in enumerate([("index.html", "v1"), ("functions.js", "f2"),
 # shas[0]: index v1; shas[1]: only functions changed (index still v1); shas[2]: index v3
 cl = os.path.join(T, "clone")
 git(T, "clone", "-q", org, cl)
-os.makedirs(os.path.join(cl, "project-files"), exist_ok=True)
-shutil.copy(SRC, os.path.join(cl, "project-files", "live-check.sh"))
-with open(os.path.join(cl, "project-files", "routine-db.sh"), "w") as f:
+os.makedirs(os.path.join(cl, "tools"), exist_ok=True)
+shutil.copy(SRC, os.path.join(cl, "tools", "live-check.sh"))
+with open(os.path.join(cl, "tools", "routine-db.sh"), "w") as f:
     f.write('printf "%s" "$FAKE_LIVE"\n')
 
 
@@ -42,7 +42,7 @@ def run(commit, index_sha, want=None, extra=None):
     env = dict(os.environ, FAKE_LIVE=json.dumps(live, separators=(",", ":")), LIVE_TRIES="1", LIVE_SLEEP="0")
     if want:
         env["LIVE_WANT"] = want
-    p = subprocess.run(["bash", os.path.join(cl, "project-files", "live-check.sh")], capture_output=True, text=True, env=env, timeout=60)
+    p = subprocess.run(["bash", os.path.join(cl, "tools", "live-check.sh")], capture_output=True, text=True, env=env, timeout=60)
     return p.returncode
 
 

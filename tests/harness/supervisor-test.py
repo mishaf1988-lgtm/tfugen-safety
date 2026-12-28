@@ -5,6 +5,7 @@ A real git repo with an origin: uncommitted work and a branch ahead of
 origin/main block; a merge with no next session blocks; a closing question to
 Michael, a running ci-wait and stop_hook_active let the stop through.
 """
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import own_tree; own_tree()  # noqa: E401,E402  this test builds its own tree (INTERNAL_DIR, 28/12/2026)
 import importlib.util, json, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))

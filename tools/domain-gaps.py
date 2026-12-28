@@ -2,7 +2,7 @@
 """Michael's requests that reached no work branch, and what a new word would do (02/11/2026, Michael in the
 questionnaire: "do it: words that learn by themselves"). Run weekly by the retro (retro-prompt.md 7c):
 
-  bash project-files/routine-db.sh '{"op":"wa_review"}' > /tmp/wa.json
+  bash tools/routine-db.sh '{"op":"wa_review"}' > /tmp/wa.json
   python3 tools/domain-gaps.py /tmp/wa.json                      # the share per branch and the requests with no branch
   python3 tools/domain-gaps.py /tmp/wa.json mail=מייל iso=טופס   # the same with candidate words added (nothing written)
 

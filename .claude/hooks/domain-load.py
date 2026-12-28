@@ -12,6 +12,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 import domain_match as dm  # tools/domain_match.py: the branch match, typo tolerance and BM25 (02/11/2026)
 sys.stdout.reconfigure(encoding="utf-8")  # Windows writes cp1255; Claude Code reads UTF-8 (05/10/2026)
 sys.stdin.reconfigure(encoding="utf-8")
+try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, private-repo-plan.md step 4)
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+    from _internal import internal_path
+except ImportError:
+    def internal_path(rel, root=None): return os.path.join(root or ".", *rel.split("/"))
 
 # 02/11/2026 (Michael in the questionnaire: "do it: precise retrieval from the branch"): not the first 40 lines of the
 # branch, but its checklist (the top, up to "## תיקיות") and only the lines of the branch file and of rules/<key>.md that
@@ -39,14 +44,14 @@ def _load_state(path):
 
 def branch_text(root, k, v, text, seen=False):
     try:
-        lines = open(os.path.join(root, v["file"]), encoding="utf-8").read().split("\n")
+        lines = open(internal_path(v["file"], root), encoding="utf-8").read().split("\n")
     except Exception:
         return "ענף " + v["name"] + " (" + v["file"] + "): (הקובץ חסר)"
     cut = next((i for i, l in enumerate(lines) if l.startswith("## ") and i > 3 and "לפני שמכינים" not in l), min(len(lines), 15))
     head, rest = lines[:cut], lines[cut:]
     rules_path = "project-files/domains/rules/" + k + ".md"
     try:
-        rules = open(os.path.join(root, rules_path), encoding="utf-8").read().split("\n")
+        rules = open(internal_path(rules_path, root), encoding="utf-8").read().split("\n")
     except Exception:
         rules = []
     toks = dm.tokens(text)
@@ -65,7 +70,7 @@ def branch_text(root, k, v, text, seen=False):
 # domains/README.md goes with every branch that loads, once, so a rule for all branches is written in one place.
 def common_rules(root):
     try:
-        lines = open(os.path.join(root, "project-files/domains/README.md"), encoding="utf-8").read().split("\n")
+        lines = open(internal_path("project-files/domains/README.md", root), encoding="utf-8").read().split("\n")
     except Exception:
         return ""
     head = "## \u05d7\u05d5\u05e7\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05dc\u05db\u05dc \u05d4\u05e2\u05e0\u05e4\u05d9\u05dd"
@@ -88,7 +93,7 @@ def main():
     text = str(d.get("prompt") or "").lower()
     root = os.environ.get("CLAUDE_PROJECT_DIR") or d.get("cwd") or "."
     try:
-        idx = json.load(open(os.path.join(root, "project-files/domains/index.json"), encoding="utf-8"))
+        idx = json.load(open(internal_path("project-files/domains/index.json", root), encoding="utf-8"))
     except Exception:
         print("{}"); return
     # 01/11/2026: with 12 branches one long message (or an agent's report) matched many and loaded 25KB. A system

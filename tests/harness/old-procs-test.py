@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # routine-validity 8c (dev-20261227044803-42ah): procedure dates come from the forms index in one command.
 import datetime, importlib.util, os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lib')); from docs import doc_path  # noqa: E401,E402  INTERNAL_DIR (28/12/2026)
 
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 spec = importlib.util.spec_from_file_location('old_procs', os.path.join(root, 'tools', 'old-procs.py'))
@@ -30,10 +31,10 @@ check('oldest row wins', r['procs']['08'] == '2020-02-01' and r['old'] == ['08']
 check('no date listed', r['no_date'] == ['13'])
 check('other tables ignored', len(r['procs']) == 2)
 check('leap day', m.report(T, datetime.date(2028, 2, 29))['cutoff'] == '2025-02-28')
-with open(os.path.join(root, 'project-files', 'iso-forms-index.md'), encoding='utf-8') as f:
+with open(doc_path('project-files/iso-forms-index.md'), encoding='utf-8') as f:
     real = m.report(f.read(), datetime.date(2026, 12, 27))
 check('real index parsed', len(real['procs']) >= 18 and real['procs'].get('32') == '2024-04-04')
-with open(os.path.join(root, 'project-files', 'routine-validity.md'), encoding='utf-8') as f:
+with open(doc_path('project-files/routine-validity.md'), encoding='utf-8') as f:
     md = f.read()
 check('routine runs the tool before section 1', 'tools/old-procs.py' in md.split('\n1. **')[0])
 print('%d passed, %d failed' % (ok, bad))

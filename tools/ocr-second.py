@@ -16,8 +16,6 @@ Model licence: ONLY version 2.2.0 (2.0.x and 2.1.x are not allowed for commercia
 this tool refuses to run on any other version.
 """
 import json, os, shutil, subprocess, sys, tempfile
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -79,7 +77,7 @@ def rdb(body):
         json.dump(body, f, ensure_ascii=False)
         name = f.name
     try:
-        r = run(["bash", internal_path("project-files/routine-db.sh", ROOT), "@" + name])
+        r = run(["bash", os.path.join(ROOT, "tools", "routine-db.sh"), "@" + name])
     finally:
         os.unlink(name)
     if r.returncode:

@@ -12,7 +12,7 @@ if [ $# -ne 2 ]; then echo "usage: bash tools/od-get.sh '<path under the safety 
 path=$1; out=$2
 if [ -z "${ROUTINE_KEY:-}" ]; then echo "ROUTINE_KEY missing" >&2; exit 3; fi
 here=$(cd "$(dirname "$0")/.." && pwd)
-rdb=$(python3 "$here/tools/_internal.py" project-files/routine-db.sh) || { echo "od-get: tools/_internal.py did not answer where routine-db.sh is" >&2; exit 4; }  # INTERNAL_DIR, 25/12/2026
+rdb="$here/tools/routine-db.sh"
 tok=$(python3 -c 'import secrets; print(secrets.token_hex(24))')
 exp=$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc)+d.timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
 now=$(python3 -c 'import datetime as d; print(d.datetime.now(d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))')

@@ -40,6 +40,11 @@ Test:  python3 tests/harness/supervisor-test.py
 import json, os, re, subprocess, sys
 sys.stdout.reconfigure(encoding="utf-8")  # Windows writes cp1255; Claude Code reads UTF-8 (05/10/2026)
 sys.stdin.reconfigure(encoding="utf-8")  # Claude Code sends UTF-8; Windows reads cp1255 (05/10/2026)
+try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, private-repo-plan.md step 4)
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+    from _internal import internal_path
+except ImportError:
+    def internal_path(rel, root=None): return os.path.join(root or ".", *rel.split("/"))
 
 PROPOSALS = "הצעות לשדרוג"
 CHROME = "לכרום"
@@ -47,7 +52,7 @@ CHROME = "לכרום"
 
 def chrome_open(cwd):
     try:
-        t = open(os.path.join(cwd, "project-files", "chrome-queue.md"), encoding="utf-8").read()
+        t = open(internal_path("project-files/chrome-queue.md", cwd), encoding="utf-8").read()
     except Exception:
         return []
     return [l for l in t.splitlines() if re.match(r"- \[ \] \*\*C\d+", l)]
@@ -56,7 +61,7 @@ def chrome_open(cwd):
 def chrome_done(cwd):
     """C-numbers already marked [x] in chrome-queue.md."""
     try:
-        t = open(os.path.join(cwd, "project-files", "chrome-queue.md"), encoding="utf-8").read()
+        t = open(internal_path("project-files/chrome-queue.md", cwd), encoding="utf-8").read()
     except Exception:
         return set()
     return set(re.findall(r"^- \[x\] \*\*(C\d+)\b", t, re.M))
@@ -243,6 +248,9 @@ def unchanged_claims(cwd, text):
     if rc2:
         return []  # no origin/main to compare with: say nothing
     changed = set((local + "\n" + recent + "\n" + branch).split())
+    if os.path.realpath(os.path.dirname(internal_path("STATUS.md", cwd))) != os.path.realpath(cwd):
+        # the documents live in another folder (INTERNAL_DIR): this checkout's git says nothing about them
+        claimed = {f for f in claimed if not (f in ("STATUS.md", "DECISIONS.md") or f.startswith("project-files/"))}
     return sorted(f for f in claimed if f not in changed and os.path.exists(os.path.join(cwd, f)))
 
 

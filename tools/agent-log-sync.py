@@ -28,7 +28,7 @@ from _internal import internal_path  # noqa: E402  (INTERNAL_DIR, 25/12/2026)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG = internal_path('project-files/agent-log.md', ROOT)
-DB = internal_path('project-files/routine-db.sh', ROOT)
+DB = os.path.join(ROOT, 'tools', 'routine-db.sh')
 FAIL = '(נכשל) '
 LEARNED = 'למדתי: '
 NONE = 'אין'

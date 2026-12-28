@@ -35,10 +35,10 @@ try:
     tree, bin_, fx, out = (os.path.join(tmp, d) for d in ("tree", "bin", "fx", "out"))
     for d in (tree + "/tools", tree + "/project-files", bin_, fx):
         os.makedirs(d)
-    for f in ("od-fetch.py", "od-get.sh", "_internal.py"):  # 25/12/2026: od-get.sh asks _internal.py where routine-db.sh is
+    for f in ("od-fetch.py", "od-get.sh"):
         shutil.copy(os.path.join(ROOT, "tools", f), tree + "/tools/" + f)
     log = os.path.join(tmp, "calls.log")
-    with open(tree + "/project-files/routine-db.sh", "w") as f:
+    with open(tree + "/tools/routine-db.sh", "w") as f:
         f.write('#!/usr/bin/env bash\n[ -z "${ROUTINE_KEY:-}" ] && exit 3\necho "rdb $1" >> "%s"\n[ -n "${FAIL_STATE:-}" ] && exit 4\necho \'{"ok":true}\'\n' % log)
     with open(bin_ + "/curl", "w") as f:
         f.write('''#!/usr/bin/env bash

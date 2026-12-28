@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """live-check.py (lesson 61, 08/10/2026): a questionnaire that says something
 "existing" or "already works" is denied once, then passes; any other passes."""
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); from docs import own_tree; own_tree()  # noqa: E401,E402  this test builds its own tree (INTERNAL_DIR, 28/12/2026)
 import json, tempfile
 from _common import run, check, done
 st = tempfile.mkdtemp()

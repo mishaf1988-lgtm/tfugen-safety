@@ -14,6 +14,11 @@ import hashlib, json, os, re, sys, tempfile
 
 sys.stdin.reconfigure(encoding="utf-8")  # Claude Code sends UTF-8; Windows reads cp1255
 sys.stdout.reconfigure(encoding="utf-8")  # the reason is Hebrew; Windows prints cp1255
+try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, private-repo-plan.md step 4)
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+    from _internal import internal_path
+except ImportError:
+    def internal_path(rel, root=None): return os.path.join(root or ".", *rel.split("/"))
 
 CREATES = re.compile(r"""['\"]op['\"]\s*:\s*['\"]od_put_pdf['\"]|(?=[\s\S]*\.save\()(?=[\s\S]*(?:\bDocument\(|\bWorkbook\(|\bPresentation\())""")
 # Headings that say how factory documents are made, whatever the file is called.
@@ -22,7 +27,7 @@ TOPIC = re.compile("\u05de\u05e1\u05de\u05da \u05d7\u05d3\u05e9|\u05d8\u05d5\u05
 
 def headings(root):
     try:
-        with open(os.path.join(root, "DECISIONS.md"), encoding="utf-8") as f:
+        with open(internal_path("DECISIONS.md", root), encoding="utf-8") as f:
             lines = f.read().split("\n")
     except OSError:
         return []

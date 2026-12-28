@@ -11,6 +11,11 @@ import importlib.util, json, os, sys, tempfile
 
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
+try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, private-repo-plan.md step 4)
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+    from _internal import internal_path
+except ImportError:
+    def internal_path(rel, root=None): return os.path.join(root or ".", *rel.split("/"))
 
 
 def load_cards_mod(root):
@@ -33,7 +38,7 @@ def main():
     root = os.environ.get("CLAUDE_PROJECT_DIR") or d.get("cwd") or os.getcwd()
     try:
         ac = load_cards_mod(root)
-        cards = ac.parse(os.path.join(root, "project-files", "action-cards.md"))
+        cards = ac.parse(internal_path("project-files/action-cards.md", root))
     except Exception:
         return
     hit = ac.for_action(cards, str(d.get("tool_name") or ""), d.get("tool_input") or {})

@@ -20,6 +20,11 @@ import sys
 
 sys.stdin.reconfigure(encoding="utf-8")   # Claude Code sends UTF-8; Windows reads cp1255
 sys.stdout.reconfigure(encoding="utf-8")  # the reason is Hebrew
+try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, private-repo-plan.md step 4)
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+    from _internal import internal_path
+except ImportError:
+    def internal_path(rel, root=None): return os.path.join(root or ".", *rel.split("/"))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _s = importlib.util.spec_from_file_location("live_check", os.path.join(HERE, "live-check.py"))
@@ -109,7 +114,7 @@ def looked(tools):
 
 def card_parts(root):
     try:
-        with open(os.path.join(root, "project-files", "system-map", "card.md"), encoding="utf-8") as f:
+        with open(internal_path("project-files/system-map/card.md", root), encoding="utf-8") as f:
             return [(i + 1, l[2:]) for i, l in enumerate(f.read().split("\n")) if l.startswith("- ")]
     except OSError:
         return []
