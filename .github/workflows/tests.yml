@@ -74,6 +74,8 @@ jobs:
       - run: python3 tests/harness/scan-download-test.py
       - run: python3 tests/harness/denial-log-test.py
       - run: python3 tests/harness/domain-tree-test.py
+      # Same reason (28/12/2026): a branch file that points to the wrong decision is an .md-only change.
+      - run: python3 tests/harness/decision-refs-test.py
       # Same reason: a new routine-*.md (an .md-only PR) that the WhatsApp assistant's worker map lacks (20/10/2026).
       - run: python3 tests/harness/wa-worker-map-test.py
       # Same reason: a Routine prompt file without step 0 (agent-common.md), 09/10/2026.
