@@ -4,7 +4,7 @@
 
 ## כללים מכל הקבצים
 - סקירת סיכון: שורה במייל השבועי 12 חודשים אחרי `rsk.last_review`; אחרי תאונה העוזר מציע משימה לעדכון הערכת הסיכונים (`task_add` על `inc`); אין קישור מתאונה לשורה בסקר (`project-files/wa-topics/ops.md`, DECISIONS 25/12/2026 "סגירת 15 הפערים")
-- נוהל מתחקיר שמנהל המחלקה כותב ומדריך עליו = `task_add` על התאונה (`source_table` `inc`), לא `thz_add` ולא מפגע (03/11/2026, `project-files/assistant/accidents.md` 8א, DECISIONS 3991)
+- נוהל מתחקיר שמנהל המחלקה כותב ומדריך עליו = `task_add` על התאונה (`source_table` `inc`), לא `thz_add` ולא מפגע (03/11/2026, `project-files/assistant/accidents.md` 8א, DECISIONS 03/11/2026 "נוהל שמנהל המחלקה צריך")
 - ביקורת חוזרת על מפגע סגור: עמודה אחת `tour_hazards.recheck_d`, לא משימה וירטואלית (`.claude/skills/tfugen-ref/references/gotchas.md:14`)
 - דוח המחלקות: `noAction` לפי הפעולה כפי שהוקלדה; `suggest` לא שומר, `setAction` רק כשריק (`.claude/skills/tfugen-ref/references/gotchas.md:42`)
 - שמות העמודות בחוברת המפגעים (I "פעולה נדרשת", K סטטוס, P תמונה) להוראות לכרום; אין גיליון "מייל משימות" (`.claude/skills/tfugen-ref/references/gotchas.md:43`)

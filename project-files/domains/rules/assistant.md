@@ -19,9 +19,9 @@
 - "מחכה לך", "חסר", "פג", "בהצעה", "הגיעו היום" רק עם `checked` (נאכף בשרת, `claimGate`, `factGate`) (`project-files/routine-wa-core.md` צעד 2)
 - מייל לאדם אחר: רק טיוטה, מיכאל שולח (`CLAUDE.md` חוק 9; `routine-wa-core.md`)
 - סגירת ריצה: `agent_report` עם `ok` ו-`line`, לא `status`/`did` (`project-files/routine-wa-core.md` צעד 7)
-- שינוי מודל של סוכן: `update_trigger` רק כשמיכאל ביקש במילים שלו, ובדיקה ב-`get_trigger` (`DECISIONS.md` 3646, 3919)
-- הסוכנים המתוזמנים: סונט או Haiku לפי החלטת המודלים; העוזר על אופוס (`DECISIONS.md` 3646, 3919)
-- עובד שמקבל משימת קוד מעביר אותה לשיחת הפיתוח (`project-files/agent-common.md`; `DECISIONS.md` 2744)
+- שינוי מודל של סוכן: `update_trigger` רק כשמיכאל ביקש במילים שלו, ובדיקה ב-`get_trigger` (DECISIONS 31/10/2026 "החלטת המודלים אחרי המדידה", 02/11/2026 "העוזר בוואטסאפ עובר מסונט"). משיחת פרויקט אי אפשר לשנות סוכן שנוצר מחוץ לפרויקט: `project-files/domains/assistant.md` צעד 1
+- הסוכנים המתוזמנים: סונט או Haiku לפי החלטת המודלים; העוזר על אופוס (DECISIONS 31/10/2026 "החלטת המודלים אחרי המדידה", 02/11/2026 "העוזר בוואטסאפ עובר מסונט")
+- עובד שמקבל משימת קוד מעביר אותה לשיחת הפיתוח (`project-files/agent-common.md`; DECISIONS 18/10/2026 "עבודת פיתוח עוברת מהעובדים")
 - בקשת פיתוח מהעוזר: `dev_request`, נסגרת ב-`dev_done` פעם אחת (סגירה שנייה לא נשלחת שוב, 02/11/2026) (`functions/api/routine-db.js`)
 - ניסוי בעוזר משיחה אחרת: `office_ask` עם "קריאה בלבד, אל תכתוב ב-365 ואל תחתום" (`.claude/skills/tfugen-sessions/SKILL.md`)
 - עלות ריצה: `get_session` `usage.cost_usd` (`.claude/skills/tfugen-sessions/SKILL.md`; `agent-costs.md`)
