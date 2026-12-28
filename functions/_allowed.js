@@ -20,7 +20,7 @@ export const CARD = {
     { t: '\u05dc\u05e7\u05e8\u05d5\u05d0: \u05de\u05e1\u05d3, \u05e7\u05d1\u05e6\u05d9\u05dd, \u05d7\u05d5\u05e7 \u05d5\u05d9\u05d5\u05de\u05df', ops: ['select', 'state_get', 'item_card', 'doc_read', 'pdf_read', 'source_read', 'cal_clash', 'emp_names', 'equip_folders', 'filing_prep', 'forms_check', 'inc_similar', 'invoice_find', 'mail_got', 'data_gaps', 'actlog', 'out_log', 'wa_review', 'wa_media', 'wa_chat', 'stt', 'skill_read', 'draft_status', 'talk_sign_link', 'msg_pref_get', 'open_list', 'open_load', 'fact_get', 'partial_check', 'resp_check', 'ocr_txt', 'ocr_cross', 'gemini_ask', 'allowed_card', 'budget_get', 'cal_warn', 'ctr_docs_check', 'standing_list', 'people_msg_list', 'people_msg_signers'] },
     { t: '\u05dc\u05db\u05ea\u05d5\u05d1 \u05d5\u05dc\u05e9\u05dc\u05d5\u05d7 \u05dc\u05da \u05e7\u05d5\u05d1\u05e5', ops: ['wa_me', 'wa_file', 'sign_offer', 'hazard_choice'] },
     { t: '\u05d4\u05d1\u05d8\u05d7\u05d5\u05ea, "\u05ea\u05d5\u05d3\u05d9\u05e2 \u05dc\u05d9 \u05db\u05e9", \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd \u05d5\u05de\u05d7\u05d1\u05e8\u05ea', ops: ['notify_when', 'notify_list', 'notify_off', 'promise', 'promise_done', 'open_add', 'open_set', 'open_suggest', 'waiting_add', 'waiting_done', 'learn', 'learn_done', 'learn_topic', 'learn_confirm', 'fact_set', 'link_add', 'people_msg_edit'] },
-    { t: '\u05ea\u05d5\u05e7\u05e3 \u05de\u05ea\u05e1\u05e7\u05d9\u05e8, \u05e8\u05d9\u05e9\u05d5\u05dd \u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05ea, \u05e4\u05d9\u05e0\u05d5\u05d9 \u05d8\u05d9\u05d5\u05d8\u05d4 \u05d9\u05e9\u05e0\u05d4 \u05e9\u05dc\u05d9', ops: ['expiry_set', 'invoice_set', 'draft_trash'] },
+    { t: '\u05ea\u05d5\u05e7\u05e3, \u05ea\u05d7\u05e7\u05d9\u05e8 \u05e9\u05e0\u05e9\u05dc\u05d7, \u05d7\u05e9\u05d1\u05d5\u05e0\u05d9\u05ea, \u05e4\u05d9\u05e0\u05d5\u05d9 \u05d8\u05d9\u05d5\u05d8\u05d4 \u05e9\u05dc\u05d9', ops: ['expiry_set', 'nm_sent', 'invoice_set', 'draft_trash'] },
     { t: '\u05dc\u05d1\u05e7\u05e9 \u05ea\u05d9\u05e7\u05d5\u05df \u05de\u05d4\u05e4\u05d9\u05ea\u05d5\u05d7, \u05dc\u05d4\u05e4\u05e2\u05d9\u05dc \u05e1\u05d5\u05db\u05df', ops: ['dev_request', 'dev_done', 'worker_now', 'worker_done'] },
   ],
   ask: [
@@ -55,6 +55,7 @@ export const CARD_HIDDEN = {
 export const ASK_NAME_ONLY = ['gemini_ask', 'drill_ask', 'office_ask'];
 // Writes the Claude Log records that still run alone, each with the reason.
 export const ALONE_LOGGED = {
+  nm_sent: 'the day an investigation was mailed, a fact read in the sent mail (CLAUDE.md rule 5: update from a source that was read), one mark in the notes',
   ocr_txt: 'the text of a scan beside the scan, so it can be read',
   ocr_cross: 'the second reading of a scan, marks the text only',
   draft_trash: 'the assistant\'s own earlier draft, replaced by a newer one (DECISIONS 26/10/2026, to Deleted Items, restorable)',

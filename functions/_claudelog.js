@@ -53,6 +53,7 @@ export const LOG_OPS = {
   form_probe: '\u05e7\u05d5\u05d1\u05e5 \u05d1\u05d3\u05d9\u05e7\u05ea \u05d8\u05d5\u05e4\u05e1 146.03 \u05d1-OneDrive',
   // 11/12/2026: the small database writes of the assistant (DB only, no Microsoft 365: audited here because ctr and ppe have no audit trigger)
   ctr_add: '\u05d4\u05d5\u05e1\u05e4\u05ea \u05e7\u05d1\u05dc\u05df \u05dc\u05de\u05e1\u05d3',
+  nm_sent: '\u05e1\u05d9\u05de\u05d5\u05df \u05e9\u05ea\u05d7\u05e7\u05d9\u05e8 \u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2 \u05e0\u05e9\u05dc\u05d7',
   nm_add: '\u05d4\u05d5\u05e1\u05e4\u05ea \u05d0\u05d9\u05e8\u05d5\u05e2 \u05db\u05de\u05e2\u05d8 \u05ea\u05d0\u05d5\u05e0\u05d4 \u05dc\u05de\u05e1\u05d3',
   ppe_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05d4\u05e0\u05e4\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df \u05d1\u05de\u05e1\u05d3',
   tr_add: '\u05e8\u05d9\u05e9\u05d5\u05dd \u05d4\u05d3\u05e8\u05db\u05d4 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d1\u05de\u05e1\u05d3',
@@ -241,6 +242,7 @@ export const LOG_FIX_OP = {
   cal_invite: 'cal',
   ctr_add: 'db',
   nm_add: 'db',
+  nm_sent: 'db',
   ppe_add: 'db',
   tr_add: 'db',
   task_edit: 'db',

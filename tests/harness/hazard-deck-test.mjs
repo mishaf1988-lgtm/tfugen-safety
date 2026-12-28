@@ -28,7 +28,7 @@ const slide2 = SLD(
   SP('Y2026Brace'),
   SP('Y2026Box', P(R('סך תאונות עבודה 2026', 1500, 1, '0E2841')), P(R('14', 2000, 1, '0E2841').replace('dirty="0">', 'dirty="0"><a:highlight><a:srgbClr val="FFFF00"/></a:highlight>'))),
   SP('DaysSafeText', P(R('21', 3200, 1, 'FFFFFF')), P(R('ימים ללא תאונת עבודה', 1400, 1, 'FFFFFF'))),
-  SP('NoChangeNote', P(R('ללא שינוי, ללא אירועים משבוע שעבר', 1500, 1, 'FFFFFF'))));
+  SP('NoChangeNote', P(R('ללא שינוי, ללא אירועים משבוע שעבר', 1500, 1, 'FFFFFF'))).replace('<p:spPr>', '<p:spPr><a:xfrm><a:off x="2540000" y="6197600"/><a:ext cx="7112000" cy="431800"/></a:xfrm>'));
 const item = (d, t, sz) => P(R(d, sz, 1, '404040'), R(' - ' + t, sz, null, '595959'));
 const slide3 = SLD(
   SP('Title', P(R('סטטוס מפגעים - ישיבה חודשית', 2800, 1, 'C00000'), R('   |   דוח חודשי - נתונים מעודכנים', 1400, null, '595959'))),
@@ -147,23 +147,44 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
       const s2one = sp(await partText(one.bytes, 'ppt/slides/slide2.xml')), s2two = sp(s2m);
       const back = await patchDeck(one.bytes, deckContent(Object.assign({}, m, { minor }), ROWS, ref, { s3Month: '2026-09' }));
       const s2back = sp(await partText(back.bytes, 'ppt/slides/slide2.xml'));
-      check('a box that clips (as in the live deck): the two-line week takes the clip off', /vertOverflow="clip"/.test(s2one) && !/vertOverflow="clip"/.test(s2back) && /sz="1100"/.test(s2back), s2back.slice(0, 300));
-      check('two lines fit the box: 13pt and 11pt, 85% spacing, the box clip off; the next week with none: one 15pt line, the second gone', /sz="1300"/.test(s2two) && /sz="1100"/.test(s2two) && /spcPct val="85000"/.test(s2two) && (s2one.match(/<a:p>/g) || []).length === 1 && /sz="1500"/.test(s2one) && !/sz="1[13]00"/.test(s2one) && !/85000/.test(s2one) && !/vertOverflow="clip"/.test(s2two) && /vertOverflow="clip"/.test(s2one) && !s2one.includes('פגיעות'), [s2two.slice(0, 200), s2one]); }
+      check('a box that clips (as in the live deck): the two-line week takes the clip off', /vertOverflow="clip"/.test(s2one) && !/vertOverflow="clip"/.test(s2back) && /sz="1200"/.test(s2back), s2back.slice(0, 300));
+      check('two lines fit the box: 13pt and 12pt, 85% spacing, the box clip off; the next week with none: one 15pt line, the second gone', /sz="1300"/.test(s2two) && /sz="1200"/.test(s2two) && /spcPct val="85000"/.test(s2two) && (s2one.match(/<a:p>/g) || []).length === 1 && /sz="1500"/.test(s2one) && !/sz="1[23]00"/.test(s2one) && !/85000/.test(s2one) && !/vertOverflow="clip"/.test(s2two) && /vertOverflow="clip"/.test(s2one) && !s2one.includes('פגיעות'), [s2two.slice(0, 200), s2one]); }
     check('with minor injuries: "no work accidents" and a second line with the count, dates and departments; the accident count unchanged', s2m.includes('<a:t>ללא תאונות עבודה בשבוע שעבר</a:t>') && s2m.includes('פגיעות קלות ללא היעדרות (לא תאונת עבודה): 2, 24/09 ייצור טוגנים, 25/09 ייצור') && outM.report.length === 0 && s2m.replace(/<a:t>[^<]*פגיעות[^<]*<\/a:t>/, '').replace(/ללא תאונות עבודה בשבוע שעבר/, '').length > 0 && (s2m.match(/סה"כ \d+ תאונות/) || [''])[0] === (s2plain.match(/סה"כ \d+ תאונות/) || [''])[0], [outM.report, (s2m.match(/<a:t>[^<]*<\/a:t>/g) || []).slice(-4)]); }
   // 23/11/2026 (Michael: "add the near miss to slide one or two, briefly"): the meeting week's near misses under the accidents line.
   { const sp = (x) => { const k = x.indexOf('NoChangeNote'); return x.substring(k, x.indexOf('</p:sp>', k)); };
     const NM1 = [{ id: 1, d: '2026-09-22', area: 'מעצבים', descr: 'נפילת דלת גלילה בזמן שחרור', s: 'בטיפול' }, { id: 2, d: '2026-09-10', area: 'אריזה', descr: 'ישן', s: 'בטיפול' }, { id: 3, d: '2026-09-29', area: 'יום הישיבה', descr: 'x', s: 'פתוח' }];
     const n1 = deckContent(m, ROWS, ref, { s3Month: '2026-09', nearMiss: NM1, repMonth: '2026-09' }).s2.NoChangeNote;
-    check('near miss in the meeting week: "no work accidents", then one short line with date, area, what happened and the investigation; outside the week left out; 13/11pt', n1.length === 2 && n1[0] === 'ללא תאונות עבודה בשבוע שעבר' && n1[1] === 'כמעט ונפגע 22/09, מעצבים: נפילת דלת גלילה בזמן שחרור, התחקיר בביצוע' && n1.sz.join() === '1300,1100' && n1.tight && n1.clip === false, n1);
+    check('near miss in the meeting week: "no work accidents", then the whole sentence with date and area, then the investigation; outside the week left out; 13/12pt', n1.length === 3 && n1[0] === 'ללא תאונות עבודה בשבוע שעבר' && n1[1] === 'כמעט ונפגע 22/09, מעצבים: נפילת דלת גלילה בזמן שחרור' && n1[2] === 'התחקיר בביצוע' && n1.sz.join() === '1300,1200,1200' && n1.tight && n1.clip === false, n1);
     const minor2 = meetingMinor([{ d: '2026-09-24', dept: 'ייצור' }], ref);
     const n3 = deckContent(Object.assign({}, m, { minor: minor2 }), ROWS, ref, { s3Month: '2026-09', nearMiss: NM1.concat([{ id: 4, d: '2026-09-25', area: 'תוצג', descr: 'y', s: 'סגור' }]), repMonth: '2026-09' }).s2.NoChangeNote;
-    check('with minor injuries and two near misses: three lines, the near misses as a count with dates and areas, 12/10pt', n3.length === 3 && /^פגיעות קלות/.test(n3[1]) && n3[2] === 'כמעט ונפגע: 2, 22/09 מעצבים, 25/09 תוצג' && n3.sz.join() === '1200,1000,1000', n3);
+    check('with minor injuries and two near misses: three lines, the near misses as a count with dates and areas, 13/12pt', n3.length === 3 && /^פגיעות קלות/.test(n3[1]) && n3[2] === 'כמעט ונפגע: 2, 22/09 מעצבים, 25/09 תוצג' && n3.sz.join() === '1300,1200,1200', n3);
     const longD = deckContent(m, ROWS, ref, { s3Month: '2026-09', nearMiss: [{ id: 5, d: '2026-09-23', area: 'מעצבים', descr: 'תיאור ארוך מאוד של אירוע שכמעט קרה ליד המכונה הגדולה בקו הייצור השני בזמן ניקוי - פרטים', s: 'פתוח' }], repMonth: '2026-09' }).s2.NoChangeNote;
-    check('a long description is cut short at a word, the line at most 75 characters', longD[1].length <= 75 && /\.\.\.$/.test(longD[1]) && !longD[1].includes('פרטים'), longD);
+    check('a description of one long sentence that fits is written whole, no "..."', longD[1].endsWith('- פרטים') && !longD[1].includes('...'), longD);
     const deckNm = sp(await partText((await patchDeck(src, deckContent(m, ROWS, ref, { s3Month: '2026-09', nearMiss: NM1, repMonth: '2026-09' }))).bytes, 'ppt/slides/slide2.xml'));
-    check('...in the deck: two paragraphs, the near-miss line written, the box clip off', (deckNm.match(/<a:p>/g) || []).length === 2 && deckNm.includes('<a:t>כמעט ונפגע 22/09, מעצבים: נפילת דלת גלילה בזמן שחרור, התחקיר בביצוע</a:t>') && !/vertOverflow="clip"/.test(deckNm), deckNm.slice(0, 400));
+    check('...in the deck: three paragraphs, the near-miss line written, the box clip off', (deckNm.match(/<a:p>/g) || []).length === 3 && deckNm.includes('<a:t>כמעט ונפגע 22/09, מעצבים: נפילת דלת גלילה בזמן שחרור</a:t>') && !/vertOverflow="clip"/.test(deckNm), deckNm.slice(0, 400));
     const live = deckContent(m, ROWS, ref, { s3Month: '2026-09', nearMiss: [{ id: 6, d: '2026-09-23', area: 'מעוצבים', descr: 'נפילת דלת גלילה שנתפסה ונתקעה, במהלך שחרור בכלי עבודה בידי עובד אחזקה. הדלת לא נפלה על איש.', s: 'בטיפול' }], repMonth: '2026-09' }).s2.NoChangeNote;
-    check('a long free text (the live row 17/11/2026): its first clause, not a cut mid-thought', live[1] === 'כמעט ונפגע 23/09, מעוצבים: נפילת דלת גלילה שנתפסה ונתקעה, התחקיר בביצוע', live);
+    check('a long free text (the live row 17/11/2026): the whole sentences, no cut', live[1] === 'כמעט ונפגע 23/09, מעוצבים: נפילת דלת גלילה שנתפסה ונתקעה, במהלך שחרור בכלי עבודה בידי עובד אחזקה. הדלת לא נפלה על איש', live);
+    // 28/12/2026 (Michael: the line looked cut; say what happened and that the investigation was sent).
+    const RAMP = [{ id: 7, d: '2026-09-23', area: 'תוצ"ג', descr: 'משאית התחילה לנסוע לפני סוף ההעמסה. המלגזה כמעט נפלה. סיבה: תעודת המשלוח נמסרה לנהג לפני סיום ההעמסה, ואין רמזור. המלגזן טוען שמתח את היד.', s: 'בטיפול', notes: 'תחקיר נשלח 01/01/2026 בערך | התחקיר נשלח 27/09/2026' }];
+    const rc = deckContent(m, ROWS, ref, { s3Month: '2026-09', nearMiss: RAMP, repMonth: '2026-09' });
+    check('the cause on its own line, and "the investigation was sent" with its date instead of "in progress"; nothing medical', rc.s2.NoChangeNote[1].endsWith('ההעמסה. המלגזה כמעט נפלה') && rc.s2.NoChangeNote[2] === 'סיבה: תעודת המשלוח נמסרה לנהג לפני סיום ההעמסה. התחקיר נשלח 27/09/2026' && !rc.s2.NoChangeNote.join(' ').includes('מתח'), rc.s2.NoChangeNote);
+    check('...slide 4 says the same, not "in progress"', JSON.stringify(rc.s4.list[0].items).includes('התחקיר נשלח 27/09/2026') && !JSON.stringify(rc.s4.list[0].items).includes('בביצוע'), rc.s4.list[0].items);
+    const hurt = deckContent(m, ROWS, ref, { s3Month: '2026-09', nearMiss: [{ id: 8, d: '2026-09-23', area: 'מעוצבים', descr: 'דלת נפלה. העובד קיבל שריטה ביד.', s: 'פתוח' }], repMonth: '2026-09' }).s2.NoChangeNote;
+    check('a sentence about an injury is left out', hurt[1] === 'כמעט ונפגע 23/09, מעוצבים: דלת נפלה' && hurt.length === 2, hurt);
+    const adv = deckContent(m, ROWS, ref, { s3Month: '2026-09', repMonth: '2026-09', nearMiss: [{ id: 9, d: '2026-09-23', area: 'מעוצבים', descr: 'העובד פונה לבית חולים. נפצע ביד. אושפז בבי"ח. יש דימום ונקע. משטח עץ נשבר ליד הקו.', s: 'פתוח', notes: 'אולי תחקיר נשלח 20/09/2026' }] });
+    check('security review 28/12/2026: medical sentences out on slide 2 and slide 4; a broken pallet stays; free text about sending is not the mark', adv.s2.NoChangeNote.join(' ') === 'ללא תאונות עבודה בשבוע שעבר כמעט ונפגע 23/09, מעוצבים: משטח עץ נשבר ליד הקו' && adv.s4.list[0].items[0][2] === 'משטח עץ נשבר ליד הקו', [adv.s2.NoChangeNote, adv.s4.list[0].items]);
+    const sly = deckContent(m, ROWS, ref, { s3Month: '2026-09', repMonth: '2026-09', nearMiss: [{ id: 11, d: '2026-09-23', area: 'פונה לבית חולים', descr: 'הוזעק מד״א. פונה לבית-חולים. הגיע אמבו\u200fלנס. ארגז נפל - התחקיר נשלח 01/01/2026. ארגז נפל.', s: 'פתוח' }] });
+    check('...hidden marks, gershayim, a hyphen, the area and a "sent" claim inside the description do not get through', sly.s2.NoChangeNote[1] === 'כמעט ונפגע 23/09: ארגז נפל' && sly.s2.NoChangeNote.length === 2 && !JSON.stringify(sly.s4.list[0].items).includes('חולים'), sly.s2.NoChangeNote);
+    // pairs (lesson 02/11/2026): 3 real lines the medical filter must hide and 3 it must keep; 3 marks that count and 3 that do not
+    const line = (descr, notes) => deckContent(m, ROWS, ref, { s3Month: '2026-09', repMonth: '2026-09', nearMiss: [{ id: 12, d: '2026-09-23', descr, notes, s: 'פתוח' }] }).s2.NoChangeNote;
+    const shown = (d) => line(d)[1] === 'כמעט ונפגע 23/09: ' + d;
+    check('pairs: medical lines hidden, ordinary lines kept', ['העובד קיבל שריטה ביד', 'פונה לבית חולים', 'נחבל ברגלו'].every((d) => !shown(d)) && ['משטח עץ נשבר ליד הקו', 'פינוי פסולת נעשה מהרמפה', 'דלת נפלה ליד העמדה'].every(shown), null);
+    const sentLine = (n) => (line('דלת נפלה', n)[2] || '').includes('התחקיר נשלח');
+    check('pairs: the sent mark', ['התחקיר נשלח 27/09/2026', 'נרשם | התחקיר נשלח 27/09/2026', 'התחקיר נשלח 27/09/2026 | סודר'].every(sentLine) && ['תחקיר נשלח 27/09/2026', 'מתי התחקיר נשלח 27/09/2026?', 'התחקיר נשלח מחר'].every((n) => !sentLine(n)), null);
+    const t0 = Date.now(); deckContent(m, ROWS, ref, { s3Month: '2026-09', repMonth: '2026-09', nearMiss: [{ id: 10, d: '2026-09-23', descr: '.'.repeat(100000) + 'x', s: 'פתוח' }] });
+    check('...a 100,000 character description does not stall the build', Date.now() - t0 < 1000, Date.now() - t0);
+    const big = sp(await partText((await patchDeck(src, rc)).bytes, 'ppt/slides/slide2.xml'));
+    check('more than one line: the box is as wide as the cards and the chart (875 x 56 pt)', big.includes('cx="11112500" cy="711200"'), big.slice(0, 400));
     const none = deckContent(m, ROWS, ref, { s3Month: '2026-09', nearMiss: [NM1[1]], repMonth: '2026-09' }).s2.NoChangeNote;
     check('no near miss in the week: the one-line note as before', none.length === 1 && none[0] === 'ללא שינוי, ללא אירועים משבוע שעבר', none); }
   const again2 = await patchDeck(out.bytes, deckContent(m, ROWS, ref, { s3Month: '2026-09' }));

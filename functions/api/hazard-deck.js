@@ -20,7 +20,7 @@ export const DECK = { name: '\u05de\u05e6\u05d2\u05ea \u05e9\u05d1\u05d5\u05e2\u
 // Bump when deckContent/patchDeck change what they write.
 // 14 (13/10/2026): chart categories saved by PowerPoint with \r matched again; the bars were all 0.
 // 15 (29/10/2026): slide 5, the committee's open actions (added once as a copy of slide 4).
-export const DECK_VERSION = 23; // 23 (15/12/2026): the red card writes its fourth high-severity line (an empty last paragraph in the live card blocked it), so the live deck is rebuilt once. 22 (13/12/2026): the high-severity lines are numbered 1, 2, 3. 21 (13/12/2026): slide 1 red card is a panel with every high-severity hazard and the total; slide 2 the last accident whole. 20 was: // 20 (23/11/2026): the near-miss line takes the description's first clause. 19: the meeting week's near misses on slide 2, under the accidents line. 18 (23/11/2026): a line for each high-severity hazard on slide 1, up to four. 17 (03/11/2026): the two-line accidents note without the box's clip; 16: the minor-injuries line at 13/11pt. A look change rewrites the deck only through this number
+export const DECK_VERSION = 24; // 24 (28/12/2026): the near miss on slide 2 in whole sentences, with its cause and the date the investigation was sent, in a wider box; same date on slide 4. 23 (15/12/2026): the red card writes its fourth high-severity line (an empty last paragraph in the live card blocked it), so the live deck is rebuilt once. 22 (13/12/2026): the high-severity lines are numbered 1, 2, 3. 21 (13/12/2026): slide 1 red card is a panel with every high-severity hazard and the total; slide 2 the last accident whole. 20 was: // 20 (23/11/2026): the near-miss line takes the description's first clause. 19: the meeting week's near misses on slide 2, under the accidents line. 18 (23/11/2026): a line for each high-severity hazard on slide 1, up to four. 17 (03/11/2026): the two-line accidents note without the box's clip; 16: the minor-injuries line at 13/11pt. A look change rewrites the deck only through this number
 const DAY = 86400000;
 const addDays = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * DAY).toISOString().substring(0, 10);
 const dow = (ymd) => new Date(Date.parse(ymd + 'T12:00:00Z')).getUTCDay();
@@ -60,7 +60,7 @@ async function deckInputs(env, s3Now) {
     readAll(env, 'trustee_reports?select=id,num,u,t,d,loc,ok,f,s,ref,mgr_note,action,closed_d,resp,ts&order=ts.asc'),
     readAll(env, TASKS_Q),
     readAll(env, 'inc?select=id,dt,d,l,dept,reported,r,ty&order=dt.asc'),
-    readAll(env, 'near_miss?select=id,d,area,descr,s&order=d.asc'),
+    readAll(env, 'near_miss?select=id,d,area,descr,s,notes&order=d.asc'),
   ]);
   const rows = deckDeptRows(buildRegister(hazards, reports, tasks).rows);
   let minorList = []; try { minorList = JSON.parse(val('minor_injuries') || '[]'); } catch (e) { minorList = []; }

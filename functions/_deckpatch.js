@@ -187,6 +187,14 @@ export const FIXED_YEARS = { 2024: 9 };
 // (for the open lists and the month's closures).
 // "פתוחים 5" above a bar, "הכל סגור" when none is open (Excel number format, XML-escaped).
 const OPEN_FMT = '&quot;\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd &quot;#,##0;;&quot;\u05d4\u05db\u05dc \u05e1\u05d2\u05d5\u05e8&quot;';
+// The mark nm_sent writes (a whole " | " part of the notes); the last one wins. Free text that only mentions it does not count.
+const sentOn = (x) => { const all = String((x && x.notes) || '').split(' | ').map((v) => /^\u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e9\u05dc\u05d7 (\d{2}\/\d{2}\/\d{4})$/.exec(v.trim())).filter(Boolean); return all.length ? all[all.length - 1][1] : ''; };
+// a sentence about an injury or treatment is a medical detail: not shown (the deck is read in the meeting)
+const MED = /\u05d1\u05d9\u05ea \u05d4?\u05d7\u05d5\u05dc\u05d9\u05dd|\u05d1\u05d9"\u05d7|\u05d0\u05de\u05d1\u05d5\u05dc\u05e0\u05e1|\u05de\u05d3"?\u05d0|\u05de\u05e8\u05e4\u05d0\u05d4|\u05d8\u05d9\u05e4\u05d5\u05dc \u05e8\u05e4\u05d5\u05d0\u05d9|\u05e4\u05e0\u05d4 \u05dc\u05d8\u05d9\u05e4\u05d5\u05dc|\u05e4\u05d5\u05e0\u05d4 \u05dc|\u05d0\u05e9\u05e4\u05d5\u05d6|\u05d0\u05d5\u05e9\u05e4\u05d6|\u05e9\u05e8\u05d9\u05d8\u05d4|\u05e9\u05e8\u05d9\u05d8\u05d5\u05ea|\u05d7\u05ea\u05da \u05d1|\u05db\u05d5\u05d5\u05d9|\u05e0\u05db\u05d5\u05d5|\u05db\u05d0\u05d1|\u05e0\u05d7\u05d1\u05dc|\u05d7\u05d1\u05dc\u05d4|\u05ea\u05e4\u05e8\u05d9\u05dd|\u05d3\u05d9\u05de\u05d5\u05dd|\u05e0\u05e7\u05e2|\u05e0\u05e4\u05e6\u05e2|\u05e4\u05e6\u05d9\u05e2\u05d4|\u05de\u05ea\u05d7 \u05d0\u05ea|\u05e9\u05d1\u05e8 \u05d1|\u05e0\u05e9\u05d1\u05e8\u05d4? \u05dc[\u05d5\u05d4\u05dd] /;
+// hidden characters, the Hebrew gershayim and hyphens do not get a word past the filter
+const isMed = (s) => MED.test(String(s).replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\u05f4/g, '"').replace(/[-\u05be]/g, ' '));
+// the description's sentences before the cause, medical ones left out; cut first, so a huge report cannot stall the build
+const nmSentences = (d) => String(d || '').slice(0, 2000).replace(/\s+/g, ' ').split('\u05e1\u05d9\u05d1\u05d4:')[0].split(/(?<=[.!?]) /).map((v) => { let s = v.trim(); while (s.endsWith('.') || s.endsWith(' ')) s = s.slice(0, -1); return s; }).filter((s) => s && !isMed(s) && !/\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e9\u05dc\u05d7/.test(s));
 export function deckContent(m, rows, meetingDate, opts) {
   const h = m.hazards, a = m.accidents;
   const y = meetingDate.substring(0, 4), month = meetingDate.substring(0, 7);
@@ -287,22 +295,37 @@ export function deckContent(m, rows, meetingDate, opts) {
   const wkNm = weekBefore(meetingDate);
   const nmWeek = ((opts && opts.nearMiss) || []).filter((x) => { const d = String((x && x.d) || '').substring(0, 10); return d >= wkNm.start && d <= wkNm.end; })
     .sort((p, q) => String(p.d).localeCompare(String(q.d)));
-  const nmLine = () => {
+  // 28/12/2026 (Michael on WhatsApp: the line looked cut and did not say what happened or that the investigation went out):
+  // whole sentences of the description, the cause on its own line, and the date the investigation was sent. The date
+  // comes only from the mark nm_sent writes into near_miss.notes, never guessed from the status.
+  const nmState = (x) => (sentOn(x) ? '\u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e9\u05dc\u05d7 ' + sentOn(x) : x.s === '\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc' ? '\u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05d1\u05d1\u05d9\u05e6\u05d5\u05e2' : x.s === S_DONE_ ? '\u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e1\u05d2\u05e8' : '');
+  const nmWhat = (x, max) => {
+    const all = nmSentences(x.descr);
+    if (!all.length) return '';
+    if (all[0].length > max) return short(all[0].split(/[,;]\s/)[0], max);
+    return all.length > 1 && all[0].length + all[1].length + 2 <= max ? all[0] + '. ' + all[1] : all[0];
+  };
+  const nmCause = (x) => {
+    const k = /\u05e1\u05d9\u05d1\u05d4:\s*([^.]+)/.exec(String(x.descr || '').slice(0, 2000));
+    const c = k ? k[1].split(/[,;]\s/)[0].trim() : '';
+    return c && !isMed(c) ? short(c, 90) : '';
+  };
+  // one near miss: two paragraphs (what happened; cause and investigation); two or more: one line
+  const nmLines = () => {
     const NM = '\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2';
-    if (nmWeek.length > 1) return NM + ': ' + nmWeek.length + ', ' + nmWeek.map((x) => ddmm(String(x.d).substring(0, 10)) + (x.area ? ' ' + short(x.area, 20) : '')).join(', ');
-    const x = nmWeek[0], pre = NM + ' ' + ddmm(String(x.d).substring(0, 10)) + (x.area ? ', ' + short(x.area, 20) : '') + ': ';
-    const tail = x.s === '\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc' ? ', \u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05d1\u05d1\u05d9\u05e6\u05d5\u05e2' : x.s === S_DONE_ ? ', \u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e1\u05d2\u05e8' : '';
-    // 23/11/2026 (the live row, a long free text: "...שנתפסה..." cut mid-thought): the first clause, before its first ", " or ". ".
-    const first = (head(x.descr).split(/[.,;:]\s/)[0] || '').trim();
-    return pre + short(first || '-', Math.max(15, 75 - pre.length - tail.length)) + tail;
+    if (nmWeek.length > 1) return [NM + ': ' + nmWeek.length + ', ' + nmWeek.map((x) => ddmm(String(x.d).substring(0, 10)) + (x.area ? ' ' + short(x.area, 20) : '') + (sentOn(x) ? ' (\u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e9\u05dc\u05d7)' : '')).join(', ')];
+    const x = nmWeek[0];
+    const what = NM + ' ' + ddmm(String(x.d).substring(0, 10)) + (x.area && !isMed(x.area) ? ', ' + short(x.area, 20) : '') + ': ' + (nmWhat(x, minorWeek.length ? 100 : 165) || '-');
+    const more = [nmCause(x) ? '\u05e1\u05d9\u05d1\u05d4: ' + nmCause(x) : '', nmState(x)].filter(Boolean).join('. ');
+    return more ? [what, more] : [what];
   };
   const s2Note = () => {
     const accLine = inWeek ? (inWeek === 1 ? '\u05ea\u05d0\u05d5\u05e0\u05d4 \u05d0\u05d7\u05ea \u05d1\u05e9\u05d1\u05d5\u05e2 \u05e9\u05e2\u05d1\u05e8' : inWeek + ' \u05ea\u05d0\u05d5\u05e0\u05d5\u05ea \u05d1\u05e9\u05d1\u05d5\u05e2 \u05e9\u05e2\u05d1\u05e8') : null;
     if (!minorWeek.length && !nmWeek.length) return Object.assign([accLine || '\u05dc\u05dc\u05d0 \u05e9\u05d9\u05e0\u05d5\u05d9, \u05dc\u05dc\u05d0 \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05de\u05e9\u05d1\u05d5\u05e2 \u05e9\u05e2\u05d1\u05e8'], { exact: true, sz: [1500], tight: false, clip: true });
     const lines = [accLine || '\u05dc\u05dc\u05d0 \u05ea\u05d0\u05d5\u05e0\u05d5\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e9\u05d1\u05d5\u05e2 \u05e9\u05e2\u05d1\u05e8'];
     if (minorWeek.length) lines.push('\u05e4\u05d2\u05d9\u05e2\u05d5\u05ea \u05e7\u05dc\u05d5\u05ea \u05dc\u05dc\u05d0 \u05d4\u05d9\u05e2\u05d3\u05e8\u05d5\u05ea (\u05dc\u05d0 \u05ea\u05d0\u05d5\u05e0\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4): ' + minorWeek.length + ', ' + minorWeek.map((x) => dmy(x.d).substring(0, 5) + (x.dept ? ' ' + x.dept : '')).join(', '));
-    if (nmWeek.length) lines.push(nmLine());
-    return Object.assign(lines, { exact: true, sz: lines.length === 2 ? [1300, 1100] : [1200, 1000, 1000], tight: true, clip: false });
+    if (nmWeek.length) lines.push(...nmLines());
+    return Object.assign(lines, { exact: true, sz: [1300].concat(lines.slice(1).map(() => 1200)), tight: true, clip: false });
   };
   const yearTotal = (yy) => (FIXED_YEARS[yy] != null ? FIXED_YEARS[yy] : a.byYear[yy] || 0);
   // Slide 3 is the monthly report (Michael, 29/09: "updated for the month,
@@ -350,7 +373,7 @@ export function deckContent(m, rows, meetingDate, opts) {
       Event1Card: [!inM ? '\u05d4\u05d7\u05d5\u05d3\u05e9 \u05dc\u05d0 \u05d0\u05d9\u05e8\u05e2\u05d5 \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9 "\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2"' : inM === 1 ? '\u05d4\u05d7\u05d5\u05d3\u05e9 \u05d3\u05d5\u05d5\u05d7 \u05d0\u05d9\u05e8\u05d5\u05e2 "\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2" \u05d0\u05d7\u05d3' : '\u05d4\u05d7\u05d5\u05d3\u05e9 \u05d3\u05d5\u05d5\u05d7\u05d5 ' + inM + ' \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9 "\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2"',
         HEB_MONTHS[+rep.substring(5, 7) - 1] + ' ' + yR + ' - \u05d3\u05d5\u05d7 \u05d7\u05d5\u05d3\u05e9\u05d9'],
       list: [{ match: /^\u05e1\u05e7\u05d9\u05e8\u05ea \u05ea\u05d7\u05e7\u05d9\u05e8\u05d9\u05dd/, header: parts.length ? '\u05e1\u05e7\u05d9\u05e8\u05ea \u05ea\u05d7\u05e7\u05d9\u05e8\u05d9\u05dd - ' + parts.join(' \u05d5-') + ':' : '\u05e1\u05e7\u05d9\u05e8\u05ea \u05ea\u05d7\u05e7\u05d9\u05e8\u05d9\u05dd: \u05d0\u05d9\u05df \u05ea\u05d7\u05e7\u05d9\u05e8\u05d9\u05dd \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd',
-        items: open.map((x) => [x.d ? dmy(String(x.d).substring(0, 10)) : '-', ' - ' + short(x.area || '-', 30) + ': ', short(x.descr || '-', 50) + (x.s === '\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc' ? ' - \u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05d1\u05d1\u05d9\u05e6\u05d5\u05e2' : '')]),
+        items: open.map((x) => [x.d ? dmy(String(x.d).substring(0, 10)) : '-', ' - ' + short((!isMed(x.area) && x.area) || '-', 30) + ': ', short(nmSentences(x.descr)[0] || '-', 90) + (sentOn(x) ? ' - \u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e9\u05dc\u05d7 ' + sentOn(x) : x.s === '\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc' ? ' - \u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05d1\u05d1\u05d9\u05e6\u05d5\u05e2' : '')]),
         empty: ['', '', ''], room: 4, more: (n) => ['', '\u05d5\u05e2\u05d5\u05d3 ' + n + ' \u05ea\u05d7\u05e7\u05d9\u05e8\u05d9\u05dd', ''] }],
     };
   };
@@ -467,6 +490,9 @@ export async function addCommitteeSlide(entries, report) {
 // points on the 960 x 540 slide
 const S1_GEOM = { Chart: { x: 40, y: 88, w: 575, h: 352 }, OpenNote: { x: 635, y: 88, w: 285, h: 352 }, ClosedNote: { x: 40, y: 460, w: 450, h: 52 }, NewNote: { x: 510, y: 460, w: 410, h: 52 } };
 const S2_BADGE = { x: 45, y: 105, w: 270, h: 205 };
+// The line under the chart: one 15pt line keeps the deck's small box; more lines get the full width under the cards
+// (28/12/2026, the near miss did not fit in 560 x 34).
+const S2_NOTE = { x: 200, y: 488, w: 560, h: 34 }, S2_NOTE_BIG = { x: 45, y: 482, w: 875, h: 56 };
 const SLIDE = (n) => 'ppt/slides/slide' + n + '.xml';
 export async function patchDeck(bytes, c) {
   const entries = readZip(bytes), report = [];
@@ -488,6 +514,7 @@ export async function patchDeck(bytes, c) {
     const brace = findShape(x, 'Y2026Brace'); if (brace) x = x.substring(0, brace.start) + x.substring(brace.end);
     const box = findShape(x, 'Y2026Box'); if (box) x = x.substring(0, box.start) + box.xml.replace(/<a:highlight>[\s\S]*?<\/a:highlight>/g, '') + x.substring(box.end);
     x = setGeom(x, 'NoAccBadge', S2_BADGE, report);
+    if (c.s2.NoChangeNote) x = setGeom(x, 'NoChangeNote', c.s2.NoChangeNote.length > 1 ? S2_NOTE_BIG : S2_NOTE, report);
     return shapes(x, { Header: c.s2.Header, NoAccBadge: c.s2.NoAccBadge, Y2026Box: c.s2.Y2026Box, DaysSafeText: c.s2.DaysSafeText, NoChangeNote: c.s2.NoChangeNote });
   });
   await edit('ppt/charts/chart2.xml', (x) => setLine(x, c.s2.line.cats, c.s2.line.vals, report)
