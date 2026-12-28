@@ -1166,7 +1166,7 @@
 
 **422. שער המיזוג נשאר מחובר לכלי שהפסקנו להשתמש בו (28/12/2026).**
 מה קרה: המיזוג עבר ל-`gh api` ב-Bash, ו-`merge-gate.py` נשאר רק על `mcp__github__merge_pull_request`; מיזוגים עברו בלי שהשער נבדק. התגלה בהדמיה, לא בתקלה.
-הכלל: כשמחליפים כלי, `grep` ב-`.claude/settings.json` על שם הכלי הישן, ולהעביר את ה-hooks שלו. עדיין על הכלי הישן בלבד: `claim-release-on-merge.py`.
+הכלל: כשמחליפים כלי, `grep` ב-`.claude/settings.json` על שם הכלי הישן, ולהעביר את ה-hooks שלו. גם `claim-release-on-merge.py` חובר (28/12/2026).
 נאכף: `merge-gate-repo-test.py` (גם שה-matcher ב-settings כולל Bash).
 חזר: 0
 

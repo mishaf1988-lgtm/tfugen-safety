@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PostToolUse on mcp__github__merge_pull_request: release this session's claims of the merged work.
+"""PostToolUse on mcp__github__merge_pull_request and on Bash: release this session's claims of the merged work.
 
 20/11/2026 (Michael in the questionnaire, after a post about Vercel Board: "do it: release on merge (recommended)").
 A claim (tools/claim.sh) lasts 6 hours, and the status-md queue 20 minutes, also after the PR merged.
@@ -11,18 +11,23 @@ What is released, only claims of THIS session (the server releases only the call
 - an item claim taken while this branch's work was open: from 30 minutes before the branch left main up to the
   branch's first own commit. A claim taken later (the next task, while CI of this one runs) is kept.
 The merged branch is the current branch (the session merges the PR it just pushed). On main, nothing is released.
+Since 28/12/2026 also after `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge` in Bash, the way sessions merge now.
+There the command and its output are only a hint (the output may be filtered, or be the text of something else): GitHub
+is asked, and the claims go only when that PR of this repo is merged just now and its branch is the current one.
 A failure never blocks: the hook prints a line and exits 0.
 
 Test: python3 tests/harness/claim-release-test.py
 """
-import json, os, subprocess, sys
-from datetime import datetime, timedelta
+import json, os, re, subprocess, sys
+from datetime import datetime, timedelta, timezone
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stdin.reconfigure(encoding="utf-8")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 QUEUE = "status-md"
 BEFORE = timedelta(minutes=30)
+FRESH = timedelta(minutes=10)  # "merged just now": the merge this command made, not an old PR
+MERGE_PATH = re.compile(r"repos/([\w.-]+/[\w.-]+)/pulls/(\d+)/merge(?![\w-])", re.I)
 
 
 def parse_ts(s):
@@ -58,6 +63,35 @@ def merged(payload):
     return '"merged":true' in txt.replace(" ", "") or '\\"merged\\":true' in txt.replace(" ", "")
 
 
+def shell_merge(payload):
+    """(repo, number) of the one merge path a Bash command names, or None."""
+    if payload.get("tool_name") != "Bash":
+        return None
+    found = set(MERGE_PATH.findall(str((payload.get("tool_input") or {}).get("command") or "")))
+    return found.pop() if len(found) == 1 else None
+
+
+def this_repo():
+    m = re.search(r"([\w.-]+/[\w.-]+?)(?:\.git)?/?$", git(["remote", "get-url", "origin"]))
+    return m.group(1) if m else ""
+
+
+def read_pr(repo, num):
+    p = subprocess.run(["gh", "api", "repos/%s/pulls/%s" % (repo, num)], cwd=ROOT, capture_output=True, text=True,
+                       encoding="utf-8", timeout=20)
+    return json.loads(p.stdout) if p.returncode == 0 else {}
+
+
+def just_merged(pr, branch, now=None):
+    """Pure: GitHub says this PR is merged, in the last minutes, and it is the current branch's PR to main."""
+    at = parse_ts(pr.get("merged_at"))
+    if pr.get("merged") is not True or at is None:
+        return False
+    if (pr.get("head") or {}).get("ref") != branch or (pr.get("base") or {}).get("ref") != "main":
+        return False
+    return abs((now or datetime.now(timezone.utc)) - at) <= FRESH
+
+
 def git(args):
     p = subprocess.run(["git"] + args, cwd=ROOT, capture_output=True, text=True, timeout=20)
     return p.stdout.strip() if p.returncode == 0 else ""
@@ -74,7 +108,13 @@ def main():
         payload = json.load(sys.stdin)
     except Exception:
         return 0
-    if not merged(payload):
+    if payload.get("tool_name") == "Bash":
+        hit = shell_merge(payload)
+        if not hit or hit[0].lower() != this_repo().lower():
+            return 0
+        if not just_merged(read_pr(*hit), git(["rev-parse", "--abbrev-ref", "HEAD"])):
+            return 0
+    elif not merged(payload):
         return 0
     session = os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
     session = session.replace("cse_", "session_", 1) if session.startswith("cse_") else session

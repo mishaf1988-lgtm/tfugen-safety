@@ -34,7 +34,48 @@ check("no session id: nothing is released", cr.to_release(claims, "", BR, fork, 
 check("no own commit yet: only the queue is released", cr.to_release(claims, ME, BR, fork, None) == ["status-md"])
 check("a merged answer is recognised", cr.merged({"tool_response": {"merged": True, "sha": "x"}}) and cr.merged({"tool_response": '{"sha":"x","merged":true}'}))
 check("a failed merge is not", not cr.merged({"tool_response": {"merged": False}}) and not cr.merged({"tool_response": "error"}))
+# 28/12/2026: sessions merge with gh api in Bash. The command is a hint, GitHub's answer decides.
+from datetime import timedelta
+B = lambda c, r="": {"tool_name": "Bash", "tool_input": {"command": c}, "tool_response": {"stdout": r}}
+PUT7 = "gh api -X PUT repos/o/r/pulls/7/merge -f merge_method=squash"
+check("bash: a merge command names its PR", cr.shell_merge(B(PUT7)) == ("o/r", "7"), cr.shell_merge(B(PUT7)))
+check("bash: no merge path, an auto-merge path or two PRs: nothing", [cr.shell_merge(B(c)) for c in ("git status", "gh api repos/o/r/pulls/7", "gh api -X PUT repos/o/r/pulls/7/ccr/auto_merge", PUT7 + "; " + PUT7.replace("/7/", "/8/"))] == [None] * 4)
+check("another tool with such text: nothing", cr.shell_merge(dict(B(PUT7), tool_name="Write")) is None)
+now = T("2026-12-28T20:00:00")
+pr = {"merged": True, "merged_at": "2026-12-28T19:59:30Z", "head": {"ref": BR}, "base": {"ref": "main"}}
+check("merged just now, from this branch, to main", cr.just_merged(pr, BR, now))
+for name, ch in {"not merged": {"merged": False}, "merged as text": {"merged": "true"}, "no merge time": {"merged_at": None}, "merged an hour ago": {"merged_at": "2026-12-28T19:00:00Z"},
+                 "another branch": {"head": {"ref": "x"}}, "not to main": {"base": {"ref": "dev"}}}.items():
+    check("not released: " + name, not cr.just_merged(dict(pr, **ch), BR, now))
+check("not released: GitHub gave no answer", not cr.just_merged({}, BR, now))
+
+
+def run_main(payload, answer, repo="o/r"):
+    """main() with git, gh and claim.sh replaced: the items released, and which PRs were read."""
+    released, read = [], []
+    class P:  # a finished process
+        def __init__(s, out): s.stdout, s.returncode = out, 0
+    def fake(a, **k):
+        if a[-1] == "--list": return P(json.dumps({"claims": {"status-md": {"session": ME, "at": "2026-11-20T13:30:00Z", "note": BR}}}))
+        released.append(a[2]); return P('{"ok":true,"released":true}')
+    keep = (cr.git, cr.read_pr, cr.this_repo, cr.subprocess.run, sys.stdin, os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID"))
+    cr.git = lambda a: BR if "--abbrev-ref" in a else ""
+    cr.read_pr = lambda r, n: read.append((r, n)) or answer
+    cr.this_repo = lambda: repo
+    cr.subprocess.run = fake; sys.stdin = io.StringIO(json.dumps(payload)); os.environ["CLAUDE_CODE_REMOTE_SESSION_ID"] = ME
+    try:
+        with contextlib.redirect_stdout(io.StringIO()): cr.main()
+    finally:
+        cr.git, cr.read_pr, cr.this_repo, cr.subprocess.run, sys.stdin = keep[:5]
+        os.environ.pop("CLAUDE_CODE_REMOTE_SESSION_ID") if keep[5] is None else os.environ.__setitem__("CLAUDE_CODE_REMOTE_SESSION_ID", keep[5])
+    return released, read
 import io, contextlib
+fresh = dict(pr, merged_at=(datetime.now(now.tzinfo) - timedelta(seconds=5)).isoformat())
+check("bash merge, output filtered: GitHub is asked and the queue is released", run_main(B(PUT7, "true"), fresh) == (["status-md"], [("o/r", "7")]), run_main(B(PUT7, "true"), fresh))
+check("bash: output says merged, GitHub does not: nothing is released", run_main(B(PUT7, '{"merged":true}'), dict(fresh, merged=False))[0] == [])
+check("bash: a merge in another repo: nothing, and GitHub is not asked", run_main(B(PUT7), fresh, "o/other") == ([], []))
+check("bash: a plain command printing merged:true: nothing, and GitHub is not asked", run_main(B("cat x.json", '{"merged":true}'), fresh) == ([], []))
+check("the MCP merge tool still releases", run_main({"tool_name": "mcp__github__merge_pull_request", "tool_response": {"merged": True}}, {}) == (["status-md"], []))
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf):
     if hasattr(cr, "say"): cr.say("claim-release: released after the merge: x")
@@ -45,8 +86,8 @@ check("the message reaches the session (additionalContext JSON, not a plain prin
 src = open(os.path.join(ROOT, ".claude", "hooks", "claim-release-on-merge.py"), encoding="utf-8").read()
 check("no plain print of a claim-release message is left in the hook", 'print("claim-release' not in src)
 s = json.load(open(os.path.join(ROOT, ".claude", "settings.json"), encoding="utf-8"))
-hooked = any(h.get("matcher") == "mcp__github__merge_pull_request" and any("claim-release-on-merge.py" in x.get("command", "") for x in h.get("hooks", []))
+hooked = any(set(h.get("matcher", "").split("|")) == {"Bash", "mcp__github__merge_pull_request"} and any("claim-release-on-merge.py" in x.get("command", "") for x in h.get("hooks", []))
              for h in s.get("hooks", {}).get("PostToolUse", []))
-check("settings.json runs the hook after every merge", hooked)
+check("settings.json runs the hook after every merge, by the tool and by Bash", hooked)
 print("%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

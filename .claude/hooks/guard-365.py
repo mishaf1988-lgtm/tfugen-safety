@@ -75,7 +75,9 @@ OTHER_MCP = re.compile(r"^mcp__(github|supabase|claude-code-remote|claude_docs|c
 # Messages between the threads of the Claude Code project itself (Michael, 28/12/2026): "message" in the name made
 # them look like mail and each one asked. Full names only: any other tool of that server, or the same tool under
 # another server name, is still checked.
-PROJECT_INTERNAL = {"mcp__hearthbot__post_message", "mcp__hearthbot__message_thread"}
+# message_coordinator (28/12/2026): its schema has no recipient at all (text, message ids, update type), so it can
+# only reach the project's own coordinator.
+PROJECT_INTERNAL = {"mcp__hearthbot__post_message", "mcp__hearthbot__message_thread", "mcp__hearthbot__message_coordinator"}
 MAILISH = re.compile(r"message|mail|inbox|folder|file|item|drive", re.I)
 ONEDRIVE_PATH = re.compile(r"OneDrive|\u05e9\u05d5\u05dc\u05d7\u05df \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4|\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea|tapugancoil-my\.sharepoint", re.I)
 # curl, and PowerShell's Invoke-RestMethod / Invoke-WebRequest (-Method Post, -Body).
