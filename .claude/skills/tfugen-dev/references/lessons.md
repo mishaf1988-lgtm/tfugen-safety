@@ -1219,7 +1219,7 @@
 נאכף: `guard-365-test.py` (הפקודות מהיום, ופקודה לכל ממצא של הסקירות).
 חזר: 1 (לקח 431: שומר לפי טקסט).
 
-**433. hook נרשם באירוע הלא נכון ב-`settings.json` (29/12/2026).**
+**434. hook נרשם באירוע הלא נכון ב-`settings.json` (29/12/2026).**
 מה קרה: הוספה לפי ההופעה הראשונה של `domain-load.py` נכנסה ל-`PostToolUse` ולא ל-`UserPromptSubmit`; הבדיקה של ה-hook תפסה.
 הכלל: עורכים את `settings.json` לפי מפתח האירוע (קריאת JSON), ובדיקת ה-hook בודקת את הרישום בכל אירוע.
 נאכף: `shared-facts-test.py` ("registered on UserPromptSubmit").
