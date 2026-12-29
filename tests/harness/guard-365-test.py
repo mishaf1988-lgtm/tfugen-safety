@@ -3,7 +3,8 @@
 drafts and safety-folder writes ask (his word), sends, deletes, moves, Teams and calendar
 writes and files outside the safety folder are denied. Runs the real hook on stdin.
 """
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys, tempfile
+os.environ.pop('CLAUDE_CODE_PROJECTS_SESSION', None)  # the test itself may run in a project session
 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.claude', 'hooks', 'guard-365.py')
 ok = bad = 0
@@ -298,6 +299,125 @@ for tool in ['Write', 'Edit', 'MultiEdit']:
         ok += 1; print('  ✓ guard-365 runs on ' + tool + ' (the ledger file)')
     else:
         bad += 1; print('  ✗ guard-365 does not run on ' + tool)
+
+print('\nwrites through the server (29/12/2026, Michael: "do it: stop in conversations")')
+
+
+def run_at(cmd, project='1', cwd=None, tool='Bash', ti=None):
+    env = dict(os.environ)
+    if project is not None:
+        env['CLAUDE_CODE_PROJECTS_SESSION'] = project
+    r = subprocess.run([sys.executable, HOOK], input=json.dumps({'tool_name': tool, 'tool_input': ti or {'command': cmd}, 'cwd': cwd or ROOT}, ensure_ascii=False),
+                       capture_output=True, text=True, encoding='utf-8', env=env)
+    if r.returncode:
+        return 'crash ' + r.stderr[-200:]
+    return (json.loads(r.stdout.strip() or '{}').get('hookSpecificOutput') or {}).get('permissionDecision', 'pass')
+
+
+def srv(label, cmd, want, **kw):
+    global ok, bad
+    got = run_at(cmd, **kw)
+    if got == want:
+        ok += 1; print('  ✓ ' + label)
+    else:
+        bad += 1; print('  ✗ %s  -> %s (want %s)' % (label, got, want))
+
+
+tmpd = tempfile.mkdtemp()
+def tfile(name, text):
+    with open(os.path.join(tmpd, name), 'w', encoding='utf-8') as f:
+        f.write(text)
+    return os.path.join(tmpd, name)
+DRAFT = '{"op":"mail_draft","agent":"x","to":"a@b.c"}'
+R = 'bash tools/routine-db.sh '
+put = tfile('put.json', '{"op": "od_put_pdf", "b64": "' + 'QUJD' * 50000 + '"}')
+read = tfile('read.json', '{"op":"select","table":"docs","note":"\\"op\\":\\"mail_draft\\""}')
+for project in (None, '', '0'):
+    srv('outside a project (%r) a draft passes: agents and the WhatsApp assistant are not stopped' % project, R + "'" + DRAFT + "'", 'pass', project=project)
+    srv('outside a project (%r) an unreadable call passes' % project, R + '"$BODY"', 'pass', project=project)
+srv('a draft asks', R + "'" + DRAFT + "'", 'ask')
+srv('the old path asks', "bash project-files/routine-db.sh '" + DRAFT + "'", 'ask')
+srv('double quotes with escapes', R + '"{\\"op\\":\\"od_put_pdf\\"}"', 'ask')
+srv('spaces around the colon', R + "'{ \"op\" : \"od_move\" }'", 'ask')
+srv('a JSON escape in the op', R + "'{\"op\":\"\\u006dail_draft\"}'", 'ask')
+srv('a body file (@)', R + '@' + put, 'ask')
+srv('a body file with a relative path', 'bash tools/routine-db.sh @put.json', 'ask', cwd=tmpd)
+srv('a body file that is not there yet and no op in sight', R + '@/tmp/not-there-yet.json', 'ask')
+srv('a body file written in the same command', "echo '" + DRAFT + "' > /tmp/nn.json; " + R + '@/tmp/nn.json', 'ask')
+srv('stdin from a pipe', "echo '" + DRAFT + "' | " + R + '-', 'ask')
+srv('stdin that cannot be read', 'cat body.json | ' + R + '-', 'ask')
+srv('stdin from a heredoc', R + "- <<'EOF'\n" + DRAFT + '\nEOF', 'ask')
+srv('a variable body', R + '"$BODY"', 'ask')
+srv('a variable op', 'for o in od_move; do ' + R + "'{\"op\":\"'$o'\"}'; done", 'ask')
+srv('the script in a variable', 'S=tools/routine-db.sh; bash $S ' + "'" + DRAFT + "'", 'ask')
+srv('run by its path', "./tools/routine-db.sh '" + DRAFT + "'", 'ask')
+srv('a line continuation', 'bash \\\n  tools/routine-db.sh \\\n  ' + "'" + DRAFT + "'", 'ask')
+srv('inside $( )', "echo \"$(" + R + "'" + DRAFT + "')\"", 'ask')
+srv('the second of two calls', R + "'{\"op\":\"claims\"}' && " + R + "'" + DRAFT + "'", 'ask')
+srv('curl to the address', "curl -X POST https://tapugan-safety.pages.dev/api/routine-db -d '" + DRAFT + "'", 'ask')
+srv('curl with a body file', 'curl https://tapugan-safety.pages.dev/api/routine-db --data-binary @' + put, 'ask')
+srv('a python heredoc', "python3 - <<'EOF'\nimport json,subprocess\nsubprocess.run(['bash','tools/routine-db.sh',json.dumps({'op':'od_put_pdf'})])\nEOF", 'ask')
+srv('a script file that writes', 'python3 ' + tfile('w.py', "import subprocess\nsubprocess.run(['bash','tools/routine-db.sh','{\"op\":\"cal_invite\"}'])"), 'ask')
+srv('the video tool of the repo', 'python3 tools/deck-video-run.py x', 'ask')
+srv('PowerShell', "Invoke-RestMethod https://tapugan-safety.pages.dev/api/routine-db -Method Post -Body '" + DRAFT + "'", 'ask', tool='PowerShell')
+srv('the MCP connector: a draft', '', 'ask', tool='mcp__tapugan-assistant__routine_db', ti={'op': 'mail_draft'})
+srv('the MCP connector: a draft in a JSON body', '', 'ask', tool='mcp__tapugan-assistant__routine_db', ti={'body': DRAFT})
+srv('the MCP connector: a read', '', 'pass', tool='mcp__tapugan-assistant__routine_db', ti={'op': 'select', 'table': 'docs'})
+srv('a direct Graph write stays denied', "curl -X POST https://graph.micro" + "soft.com/v1.0/me/messages -d '{}'", 'deny')
+print('  reads and work on the code do not ask')
+srv('a read', R + "'{\"op\":\"select\",\"table\":\"docs\"}'", 'pass')
+srv('a question to Michael on WhatsApp', R + "'{\"op\":\"cal_move_ask\"}'", 'pass')
+srv('a read whose body file quotes a write op', R + '@' + read, 'pass')
+srv('grep for an op', "grep -rn '\"op\":\"mail_draft\"' functions/api/routine-db.js", 'pass')
+srv('reading the script', 'cat tools/routine-db.sh | head -20', 'pass')
+srv('claim.sh', 'bash tools/claim.sh x "note"', 'pass')
+srv('the tests of the server', 'node tests/harness/routine-db-test.mjs', 'pass')
+srv('the whole harness', 'PARALLEL=4 bash tests/harness/run.sh', 'pass')
+srv('a script that only reads', 'python3 ' + tfile('r.py', "import subprocess\nsubprocess.run(['bash','tools/routine-db.sh','{\"op\":\"select\"}'])"), 'pass')
+srv('a commit message that names the script', "git commit -m 'routine-db.sh: mail_draft'", 'pass')
+srv('no server at all', "echo '" + DRAFT + "'", 'pass')
+
+# Every op that writes to Microsoft 365 is in the guard's list. LOG_OPS (the Claude Log) and the handlers are the source.
+import importlib.util
+_s = importlib.util.spec_from_file_location('g365', HOOK); _in = sys.stdin
+g365 = importlib.util.module_from_spec(_s); _s.loader.exec_module(g365)
+DB_ONLY = set("""ctr_add nm_sent nm_add ppe_add tr_add task_edit tour_sev_set tour_text_set equip_add docs_add drl_add wst_add
+env_add leg_eval ctr_remind""".split())
+with open(os.path.join(ROOT, 'functions', '_claudelog.js'), encoding='utf-8') as f:
+    block = re.search(r'LOG_OPS\s*=\s*(?:Object\.freeze\()?\{(.*?)\n\}', f.read(), re.S).group(1)
+logged = set(re.findall(r'(?:^|[,{\n])\s*(\w+)\s*:', block))
+with open(os.path.join(ROOT, 'functions', 'api', 'routine-db.js'), encoding='utf-8') as f:
+    src = f.read()
+heads = [(m.start(), re.findall(r"body\.op === '(\w+)'", m.group(0))) for m in re.finditer(r"\n    if \(body\.op === '[^\n]*", src)]
+writes = set()
+for i, (at, names) in enumerate(heads):
+    part = src[at:heads[i + 1][0] if i + 1 < len(heads) else len(src)]
+    if re.search(r"sendMail|\bputFile\(|method: 'PUT'", part):
+        writes |= set(names)
+
+
+def same(label, extra):
+    global ok, bad
+    if not extra:
+        ok += 1; print('  ✓ ' + label)
+    else:
+        bad += 1; print('  ✗ %s -> %s' % (label, sorted(extra)))
+
+
+same('the log list was read (%d ops)' % len(logged), set() if len(logged) > 40 else {'too few'})
+same('the handlers were read (%d write)' % len(writes), set() if len(writes) > 10 else {'too few'})
+same('every logged op is sorted: Microsoft 365 or database only', logged - g365.SERVER_365 - DB_ONLY)
+same('every handler that writes a file or mails is in the list', writes - g365.SERVER_365)
+same('every op in the list is a real op', {o for o in g365.SERVER_365 if "body.op === '%s'" % o not in src})
+tools = set()
+for d, _, names in os.walk(os.path.join(ROOT, 'tools')):
+    for n in names:
+        if n.endswith(('.py', '.sh', '.js', '.mjs')):
+            with open(os.path.join(d, n), encoding='utf-8', errors='replace') as f:
+                t = f.read()
+            if g365.RDB.search(t) and g365.ops_in(t)[0]:
+                tools.add(n)
+same('every repo script that sends a write op is known', tools - set(g365.SERVER_365_TOOLS))
 
 print('\n%d passed, %d failed' % (ok, bad))
 sys.exit(1 if bad else 0)

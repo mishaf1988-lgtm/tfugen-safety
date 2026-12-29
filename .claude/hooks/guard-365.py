@@ -31,9 +31,19 @@ denied. The ledger file is closed to Write, Edit and shell commands (a prompt-in
 Since 07/11/2026 every ledger line also names the transcript of the session that made the draft, and a delete
 needs that transcript to hold the create_draft call and its answer with the id (in_transcript).
 
+Writes through the server (29/12/2026, Michael on a card: "do it: stop in conversations"): routine-db ops that write mail
+or OneDrive (SERVER_365) ask in a project session, where Michael answers the prompt. A scheduled agent and the WhatsApp
+assistant run outside the project, with nobody to answer, and are not touched. This reads the text of the command: it
+stops a write made by habit, not one that is hidden on purpose (lesson 278).
+
 Test:  echo '{"tool_name":"mcp__Microsoft_365__outlook_send_mail","tool_input":{}}' | python3 .claude/hooks/guard-365.py
 """
 import json, os, re, sys
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _project import in_project
+except ImportError:
+    def in_project(): return os.environ.get("CLAUDE_CODE_PROJECTS_SESSION", "").lower() in ("1", "true", "yes")
 sys.stdin.reconfigure(encoding="utf-8")  # Claude Code sends UTF-8; Windows reads cp1255 (05/10/2026)
 
 LEDGER = os.environ.get("GUARD365_LEDGER") or os.path.join(os.path.expanduser("~"), ".claude", "drafts-made-by-claude.json")
@@ -280,6 +290,97 @@ def shell_onedrive(cmd):
                 "with literal paths, the file name kept and no -Force.")
     return None
 
+# The routine-db ops that write mail, the calendar or OneDrive, or mail somebody (functions/api/routine-db.js). A new op
+# of the Claude Log (LOG_OPS) must be sorted here or in DB_ONLY of guard-365-test.py, or that test fails.
+SERVER_365 = set("""
+mail_draft mail_forward mail_bundle mail_request mail_probe draft_trash cal_move cal_invite
+od_put_pdf od_put_video od_pdf od_pull od_mkdir od_move od_archive od_expire od_swap od_trash od_dedupe iso_up
+ctr_refile deck_run hazard_rcpt form_probe ocr_txt ocr_cross
+sign_now ind_refile talk_close talk_file0801 ctr_extend ctr_req_report ctr_probe
+works_try_mail works_mail_now works_approve_mail works_permit
+""".split())
+# Repo scripts that send such an op themselves
+SERVER_365_TOOLS = ("deck-video-run.py", "ocr-second.py", "runops.py", "runops2.py")
+OP_KEY = re.compile(r"""(?<![\w-])\\*["']?op\\*["']?\s*:\s*\\*["']?([^\s"'\\,}]*)""")
+RDB = re.compile(r"routine-db\.sh|/api/routine-db\b", re.I)
+# A statement that only reads or prints; "$(" or a backtick inside it can still run something.
+ONLY_READS = re.compile(r"^\s*(grep|egrep|fgrep|rg|cat|head|tail|less|sed|awk|ls|wc|diff|stat|file|git|gh|echo|printf|chmod|test|\[)\b", re.I)
+RUNS_FILE = re.compile(r"(?:^|[\s;&|(])(?:python3?|node|bash|sh|zsh|source|\.)\s+(?:-[A-Za-z]+\s+)*[\"']?([^\s\"';|&<>()]+\.(?:py|sh|js|mjs|cjs))|(?:^|[\n;&|(])\s*(\.{0,2}/[^\s\"';|&<>()]+\.(?:py|sh|js|mjs))")
+RUNS_TEXT = re.compile(r"\b(python3?|node|perl|ruby|xargs)\b", re.I)
+CALLS = re.compile(r"subprocess|os\.system|popen|child_process|exec|spawn|urllib|requests|http|fetch|curl", re.I)
+
+
+def unescape(t):
+    return re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), t)
+
+
+def ops_in(text):
+    """(write ops named in a text, True when it names an op at all, True when an op is not a plain word, e.g. "$OP")"""
+    vals = OP_KEY.findall(unescape(text))
+    return ({v for v in vals if v in SERVER_365}, bool(vals), any(not re.fullmatch(r"\w+", v) for v in vals))
+
+
+def read_text(path, cwd):
+    p = os.path.join(cwd or os.getcwd(), os.path.expanduser(path.strip("\"'")))
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except (OSError, ValueError):
+        return None
+
+
+def body_ops(text):
+    """The op of a request body kept in a file: the real field when it is JSON, so a note that quotes an op does not count."""
+    try:
+        d = json.loads(text)
+        if isinstance(d, dict):
+            op = str(d.get("op") or "")
+            return ({op} & SERVER_365, bool(op), False)
+    except ValueError:
+        pass
+    return ops_in(text)
+
+
+def server_write(cmd, cwd=""):
+    """The routine-db ops that write to Microsoft 365 in a shell command, "?" when the op cannot be read, or None."""
+    found, unclear = set(), False
+    shell = drop_heredocs(cmd.replace("\\\n", " "))
+    named, any_op, dynamic = ops_in(cmd)
+    # 1. the script or the address itself, run from the shell
+    for st in STATEMENTS.split(shell):
+        if not RDB.search(st):
+            continue
+        parts = [x for x in st.split("|") if RDB.search(x)]
+        if all(ONLY_READS.search(x) and "$(" not in x and "`" not in x for x in parts):
+            continue
+        files = re.findall(r"@([^\s\"']+)", st)
+        got = [body_ops(t) for t in (read_text(f, cwd) for f in files) if t is not None]
+        for w, _, dyn in got:
+            found |= w
+            unclear = unclear or dyn
+        found |= named
+        if dynamic or not (any_op or any(g[1] for g in got)):
+            unclear = True
+    # 2. a program written in the command (python3 - <<EOF, node -e) that calls it
+    if RDB.search(cmd) and RUNS_TEXT.search(shell) and CALLS.search(cmd):
+        found |= named
+    # 3. a script file that calls it: the repo's own list, or one that names a write op
+    for m in RUNS_FILE.finditer(shell):
+        path = m.group(1) or m.group(2)
+        base = os.path.basename(path)
+        if base in SERVER_365_TOOLS:
+            found.add(base)
+        elif base != "routine-db.sh" and "tests/harness/" not in path:
+            t = read_text(path, cwd)
+            if t and len(t) < 400000 and RDB.search(t):
+                found |= ops_in(t)[0]
+    return sorted(found) or (["?"] if unclear else None)
+
+
+def ask_server(ops):
+    what = "\u05e4\u05e2\u05d5\u05dc\u05d4 \u05e9\u05dc\u05d0 \u05d6\u05d5\u05d4\u05ea\u05d4" if ops == ["?"] else ", ".join(ops)
+    return ("ask", "כתיבה למייל, ליומן או ל-OneDrive דרך השרת (%s). מחכה לאישור של מיכאל (החלטה מ-29/12/2026)." % what)
+
 
 def strings(v, acc):
     if isinstance(v, dict):
@@ -291,7 +392,7 @@ def strings(v, acc):
     return acc
 
 
-def decide(name, ti):
+def decide(name, ti, cwd=""):
     if name in FILE_TOOLS:
         target = " ".join(str(ti.get(k, "")) for k in ("file_path", "path", "notebook_path"))
         # only the .jsonl transcripts: the same folder holds Claude's memory files, which stay writable
@@ -317,6 +418,10 @@ def decide(name, ti):
             why = shell_onedrive(cmd)
             if why:
                 return ("deny", why)
+        if in_project():
+            ops = server_write(cmd, cwd)
+            if ops:
+                return ask_server(ops)
         return None
     short = name.split("__")[-1] if "__" in name else name
     # camelCase names (outlook_sendMail, deleteMessage) are read as snake_case, or "sendMail" matched no verb
@@ -324,6 +429,10 @@ def decide(name, ti):
     short = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", short).lower()
     if name in PROJECT_INTERNAL:
         return None
+    if in_project() and re.search(r"(^|_)routine_db$", short):  # the same server through an MCP connector
+        ops, any_op, dyn = ops_in(json.dumps(ti, ensure_ascii=False).replace('\\"', '"'))
+        if ops or dyn or not any_op:
+            return ask_server(sorted(ops) or ["?"])
     if OTHER_MCP.search(name):  # the matcher is mcp__.* since 04/11/2026; Cloudflare's hyperdrive_* is not a drive
         return None
     if not M365.search(name) and not (name.startswith("mcp__") and not OTHER_MCP.search(name) and MAILISH.search(short)):
@@ -367,7 +476,7 @@ if __name__ == "__main__":
         after_create(str(d.get("tool_name", "")), d.get("tool_response"), d.get("transcript_path"))
         print("{}")
         sys.exit(0)
-    r = decide(str(d.get("tool_name", "")), d.get("tool_input", {}) or {})
+    r = decide(str(d.get("tool_name", "")), d.get("tool_input", {}) or {}, str(d.get("cwd") or ""))
     if r:
         out(*r)
     else:
