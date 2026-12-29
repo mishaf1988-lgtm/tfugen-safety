@@ -15,7 +15,7 @@
 // touched. A shape or part that is missing is skipped and reported, never
 // invented.
 import { readZip, writeZip, entryText } from './_xlsxpatch.js';
-import { weekBefore } from './_meeting.js';
+import { weekBefore, isMed } from './_meeting.js';
 
 // Control characters (a Word paste carries \u0007) are not legal in XML: PowerPoint offers to "repair" the deck (security review 29/10/2026).
 const esc = (s) => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -189,10 +189,6 @@ export const FIXED_YEARS = { 2024: 9 };
 const OPEN_FMT = '&quot;\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd &quot;#,##0;;&quot;\u05d4\u05db\u05dc \u05e1\u05d2\u05d5\u05e8&quot;';
 // The mark nm_sent writes (a whole " | " part of the notes); the last one wins. Free text that only mentions it does not count.
 const sentOn = (x) => { const all = String((x && x.notes) || '').split(' | ').map((v) => /^\u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e9\u05dc\u05d7 (\d{2}\/\d{2}\/\d{4})$/.exec(v.trim())).filter(Boolean); return all.length ? all[all.length - 1][1] : ''; };
-// a sentence about an injury or treatment is a medical detail: not shown (the deck is read in the meeting)
-const MED = /\u05d1\u05d9\u05ea \u05d4?\u05d7\u05d5\u05dc\u05d9\u05dd|\u05d1\u05d9"\u05d7|\u05d0\u05de\u05d1\u05d5\u05dc\u05e0\u05e1|\u05de\u05d3"?\u05d0|\u05de\u05e8\u05e4\u05d0\u05d4|\u05d8\u05d9\u05e4\u05d5\u05dc \u05e8\u05e4\u05d5\u05d0\u05d9|\u05e4\u05e0\u05d4 \u05dc\u05d8\u05d9\u05e4\u05d5\u05dc|\u05e4\u05d5\u05e0\u05d4 \u05dc(?!\u05d0\u05d7\u05d5\u05e8(?![\u05d0-\u05ea]))|\u05d0\u05dc\u05d5\u05e0\u05e7\u05d4|\u05d0\u05e9\u05e4\u05d5\u05d6|\u05d0\u05d5\u05e9\u05e4\u05d6|\u05e9\u05e8\u05d9\u05d8\u05d4|\u05e9\u05e8\u05d9\u05d8\u05d5\u05ea|\u05d7\u05ea\u05da \u05d1|\u05db\u05d5\u05d5\u05d9|\u05e0\u05db\u05d5\u05d5|\u05db\u05d0\u05d1|\u05e0\u05d7\u05d1\u05dc|\u05d7\u05d1\u05dc\u05d4|\u05ea\u05e4\u05e8\u05d9\u05dd|\u05d3\u05d9\u05de\u05d5\u05dd|\u05e0\u05e7\u05e2|\u05e0\u05e4\u05e6\u05e2|\u05e4\u05e6\u05d9\u05e2\u05d4|\u05de\u05ea\u05d7 \u05d0\u05ea|\u05e9\u05d1\u05e8 \u05d1(?!(?:\u05e8\u05d2\u05e2|\u05d6\u05de\u05df|\u05e2\u05ea)(?![\u05d0-\u05ea]))|\u05e0\u05e9\u05d1\u05e8\u05d4? \u05dc[\u05d5\u05d4\u05dd] /;
-// hidden characters, the Hebrew gershayim and hyphens do not get a word past the filter
-const isMed = (s) => MED.test(String(s).replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\u05f4/g, '"').replace(/[-\u05be]/g, ' '));
 // the description's sentences before the cause, medical ones left out; cut first, so a huge report cannot stall the build
 const nmSentences = (d) => String(d || '').slice(0, 2000).replace(/\s+/g, ' ').split('\u05e1\u05d9\u05d1\u05d4:')[0].split(/(?<=[.!?]) /).map((v) => { let s = v.trim(); while (s.endsWith('.') || s.endsWith(' ')) s = s.slice(0, -1); return s; }).filter((s) => s && !isMed(s) && !/\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e9\u05dc\u05d7/.test(s));
 export function deckContent(m, rows, meetingDate, opts) {
@@ -313,7 +309,7 @@ export function deckContent(m, rows, meetingDate, opts) {
   // one near miss: two paragraphs (what happened; cause and investigation); two or more: one line
   const nmLines = () => {
     const NM = '\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2';
-    if (nmWeek.length > 1) return [NM + ': ' + nmWeek.length + ', ' + nmWeek.map((x) => ddmm(String(x.d).substring(0, 10)) + (x.area ? ' ' + short(x.area, 20) : '') + (sentOn(x) ? ' (\u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e9\u05dc\u05d7)' : '')).join(', ')];
+    if (nmWeek.length > 1) return [NM + ': ' + nmWeek.length + ', ' + nmWeek.map((x) => ddmm(String(x.d).substring(0, 10)) + (x.area && !isMed(x.area) ? ' ' + short(x.area, 20) : '') + (sentOn(x) ? ' (\u05d4\u05ea\u05d7\u05e7\u05d9\u05e8 \u05e0\u05e9\u05dc\u05d7)' : '')).join(', ')];
     const x = nmWeek[0];
     const what = NM + ' ' + ddmm(String(x.d).substring(0, 10)) + (x.area && !isMed(x.area) ? ', ' + short(x.area, 20) : '') + ': ' + (nmWhat(x, minorWeek.length ? 100 : 165) || '-');
     const more = [nmCause(x) ? '\u05e1\u05d9\u05d1\u05d4: ' + nmCause(x) : '', nmState(x)].filter(Boolean).join('. ');
@@ -432,7 +428,7 @@ export function deckContent(m, rows, meetingDate, opts) {
       NoAccBadge: Object.assign(['\u05e1\u05d4"\u05db ' + a.summary.total + ' \u05ea\u05d0\u05d5\u05e0\u05d5\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1-' + y,
         a.summary.reported + ' \u05de\u05d3\u05d5\u05d5\u05d7\u05d5\u05ea, ' + a.summary.notReported + ' \u05dc\u05d0 \u05de\u05d3\u05d5\u05d5\u05d7\u05d5\u05ea',
         // 13/12/2026 (Michael: the last accident was cut mid-sentence, "not clear what happened"): the whole first sentence of its description (up to 150 characters), no cut at 35.
-        last ? '\u05d0\u05d7\u05e8\u05d5\u05e0\u05d4: ' + dmy(last.date) + (last.dept ? ', ' + last.dept : '') + ': ' + (last.what || short(last.shortDescription, 150)) : '\u05d0\u05d9\u05df \u05ea\u05d0\u05d5\u05e0\u05d5\u05ea \u05d4\u05e9\u05e0\u05d4',
+        last ? '\u05d0\u05d7\u05e8\u05d5\u05e0\u05d4: ' + dmy(last.date) + (last.dept ? ', ' + last.dept : '') + (last.what ? ': ' + last.what : '') : '\u05d0\u05d9\u05df \u05ea\u05d0\u05d5\u05e0\u05d5\u05ea \u05d4\u05e9\u05e0\u05d4',
         last ? (last.offSite ? '\u05de\u05d7\u05d5\u05e5 \u05dc\u05e9\u05d8\u05d7 \u05d4\u05de\u05e4\u05e2\u05dc: ' + short(last.location, 30) : '\u05d1\u05e9\u05d8\u05d7 \u05d4\u05de\u05e4\u05e2\u05dc: ' + short(last.location, 30)) : '-'], { sz: [1500, 1300, 1200, 1200] }),
       // 06/10/2026: the years' totals here, apart from the monthly line (a line from a
       // year's total to one month read as a drop from 13 to 3).
