@@ -961,9 +961,10 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     // a full day: long expiries and long counts, six notes: one short line of a worker is still shown
     const items = [1, 2, 3, 4, 5].map((i) => ({ n: '\u05d3\u05d5\u05d3 \u05e9\u05de\u05df \u05ea\u05e8\u05de\u05d9 TO-2391' + i + ' \u05e7\u05d8\u05df \u05d9\u05de\u05e0\u05d9 \u05e0\u05e6\u05d9\u05dc\u05d5\u05ea \u05e9\u05e0\u05ea\u05d9\u05ea', e: '2026-11-2' + i }));
     const many = [1, 2, 3, 4, 5, 6].map(() => ({ agent: 'routine-quality', text: '\u05e0\u05de\u05e6\u05d0\u05d5 \u05e9\u05dc\u05d5\u05e9\u05d4 \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05dc\u05d0 \u05e0\u05e1\u05d2\u05e8\u05d5 \u05d1\u05d6\u05de\u05df \u05d5\u05e6\u05e8\u05d9\u05da \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d0\u05d5\u05ea\u05dd \u05d4\u05d9\u05d5\u05dd' }));
-    for (const compact of [false, true]) for (let pad = 0; pad <= 200; pad += 40) {
-      const t = buildBrief(items, ['routine-coa'], '2026-12-28', compact, many, null, 3, 30, false, [{ n: 'x'.repeat(pad || 1), d: '2026-12-01' }], [], []);
-      check('notes: at least one worker line is shown (compact=' + compact + ', extra ' + pad + ')', t.length <= MAX_CHARS && t.includes(agentName('routine-quality') + ':'), t);
+    for (const compact of [false, true]) for (const full of [0, 1, 2, 3]) {
+      const t = buildBrief(items, ['routine-coa'], '2026-12-28', compact, many, null, 3, 30, false, [{ n: 'x'.repeat(40), d: '2026-12-01' }],
+        full > 0 ? [{ n: 'y'.repeat(40) }] : [], ['z'.repeat(40), 'w'.repeat(40)].slice(0, Math.max(0, full - 1)));
+      check('notes: at least one worker line is shown (compact=' + compact + ', fill ' + full + ')', t.length <= MAX_CHARS && t.includes(agentName('routine-quality') + ':'), t);
     }
   }
 
