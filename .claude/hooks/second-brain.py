@@ -91,8 +91,18 @@ SOURCE_TOOLS = ("execute_sql", "outlook_email_search", "outlook_calendar_search"
                 "routine_db")
 
 
+# 29/12/2026: only a reading op through routine-db.sh is a look (a list, not the writes). No visible op still counts.
+READ_OP = re.compile(r"^(?:select|state_get|open_load|item_card|wa_review|agent_log_since)$|_(?:list|get|find|read|search|load|query|since)$")
+OP = re.compile(r'\\*"op\\*"\s*:\s*\\*"(\w+)')
+
+
+def live_look(cmd):
+    ops = OP.findall(cmd)
+    return "routine-db.sh" in cmd and (not ops or any(READ_OP.search(o) for o in ops))
+
+
 def sourced(tools):
-    return any(any(n.endswith(t) for t in SOURCE_TOOLS) or (n == "Bash" and "routine-db.sh" in i) for n, i in tools)
+    return any(any(n.endswith(t) for t in SOURCE_TOOLS) or (n == "Bash" and live_look(i)) for n, i in tools)
 
 
 def open_list(plain):
