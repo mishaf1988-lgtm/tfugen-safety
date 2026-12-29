@@ -201,6 +201,15 @@
     ],
     "PostToolUse": [
       {
+        "matcher": "mcp__hearthbot__read_thread",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/domain-load.py"
+          }
+        ]
+      },
+      {
         "matcher": "mcp__.*__outlook_create_draft",
         "hooks": [
           {

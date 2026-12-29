@@ -5,10 +5,18 @@ The words: project-files/domains/index.json (the same list the server gives the 
 Prints the branch checklist and only the lines of the branch and its rules that share words with the message
 (02/11/2026, branch_text), so it is read before the first step, not after a mistake. No match = nothing.
 
+In a session of a Claude project (29/12/2026, Michael's fix list): the message that opens the session never reaches this
+hook. The harness delivers it as background (shouldQuery false), and the prompt here is only the wake that follows it
+("thread-computer-status"), with no word of Michael's. So on the first prompt without a message of a person, the hook asks
+for one read_thread call, and the same file runs again as PostToolUse on that tool: the message is in its answer, and the
+branch files arrive with it. Nothing local holds the message (transcript_path is empty there, lesson 425).
+
 Test:  python3 tests/harness/domains-test.py
 """
-import json, os, re, sys
+import html, json, os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools"))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from _project import in_project  # noqa: E402
 import domain_match as dm  # tools/domain_match.py: the branch match, typo tolerance and BM25 (02/11/2026)
 sys.stdout.reconfigure(encoding="utf-8")  # Windows writes cp1255; Claude Code reads UTF-8 (05/10/2026)
 sys.stdin.reconfigure(encoding="utf-8")
@@ -85,28 +93,77 @@ def common_rules(root):
     return (head[3:] + " (project-files/domains/README.md):\n" + "\n".join(sec)) if sec else ""
 
 
-def main():
+# 29/12/2026: over 10,000 characters Claude Code saves a hook's text to a file and shows only its first 2KB, so a long
+# message with two branches lost most of its rules. Long lines are cut, each cut is marked, until the whole fits.
+OUT_MAX = 9000
+CUT_MARK = " (...ההמשך בקובץ)"
+
+
+def fit(text, limit=OUT_MAX):
+    for cap in (700, 450, 300, 220, 150):
+        if len(text) <= limit:
+            return text
+        text = "\n".join(l if len(l) <= cap else l[:cap - len(CUT_MARK)].replace(CUT_MARK, "").rstrip() + CUT_MARK for l in text.split("\n"))
+    return text if len(text) <= limit else text[:limit - len(CUT_MARK)] + CUT_MARK
+
+
+# A system notification is not Michael's task: nothing (01/11/2026). Only where such a message starts (29/12/2026): a
+# message of Michael's that quoted the words "system notification" was dropped whole, without a trace.
+NOTICE = re.compile(r"\[?system notification|<task-notification>|\[subagent hand-back\]")
+
+
+def is_notice(text):
+    return NOTICE.search(text[:120]) is not None
+
+
+def plain(text):
+    """The words of a project message without its wrapper: no tags, no notes of the harness."""
+    if not re.match(r"\s*<(wake|relay|coordinator-relay|system-note)\b", text):
+        return text
+    text = re.sub(r"<system-note>.*?</system-note>", " ", text, flags=re.S)
+    return html.unescape(re.sub(r"</?[a-z][\w-]*(\s[^<>]*)?>", " ", text)).strip()
+
+
+ASK_OPENING = ("כללי ענף: ההודעה שפתחה את השיחה לא עוברת דרך הבדיקה הזו, ולכן כללי הענף שלה עוד לא נטענו. "
+               "עכשיו, יחד עם הפעולה הראשונה: mcp__hearthbot__read_thread עם order=oldest_first ו-limit=1, בלי thread_id. "
+               "כללי הענף יגיעו לבד עם התשובה, ולקרוא אותם לפני שמתחילים במשימה.")
+
+
+def _thread_answer(resp):
+    """The JSON of read_thread's answer, which comes as text inside an untrusted-data wrapper."""
+    if isinstance(resp, dict) and "messages" in resp:
+        return resp
+    if isinstance(resp, dict):
+        resp = resp.get("content") or resp.get("text") or ""
+    if isinstance(resp, list):
+        resp = "\n".join(str(x.get("text") or "") if isinstance(x, dict) else str(x) for x in resp)
+    resp = str(resp or "")
+    i = resp.find('{"thread_id"')
     try:
-        d = json.load(sys.stdin)
-    except Exception:
-        print("{}"); return
-    text = str(d.get("prompt") or "").lower()
-    root = os.environ.get("CLAUDE_PROJECT_DIR") or d.get("cwd") or "."
-    try:
-        idx = json.load(open(internal_path("project-files/domains/index.json", root), encoding="utf-8"))
-    except Exception:
-        print("{}"); return
-    # 01/11/2026: with 12 branches one long message (or an agent's report) matched many and loaded 25KB. A system
-    # notification is not Michael's task: nothing. Otherwise the two branches with the most word hits load their head;
-    # any other match is named in one line, to read if it is relevant.
-    if "system notification" in text or "<task-notification>" in text or "[subagent hand-back]" in text:
-        print("{}"); return
+        v = json.JSONDecoder().raw_decode(resp[i:])[0] if i >= 0 else {}
+    except ValueError:
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
+def opening_text(d):
+    """The message that opened this session, from read_thread's answer; "" for another thread or a page without it."""
+    if (d.get("tool_input") or {}).get("thread_id"):
+        return ""
+    v = _thread_answer(d.get("tool_response"))
+    for m in v.get("messages") or []:
+        if isinstance(m, dict) and m.get("id") == v.get("thread_id") and m.get("author") == "user":
+            return str(m.get("body") or "")
+    return ""
+
+
+def load(root, idx, text, st):
+    """The context for the words of text ('' when no branch matches); marks in st what was sent."""
+    # 01/11/2026: with 12 branches one long message (or an agent's report) matched many and loaded 25KB. The two branches
+    # with the most word hits load their head; any other match is named in one line, to read if it is relevant.
     hits = [(-n, k, v) for k, v, n in dm.branches(text, idx)]
     hits.sort(key=lambda x: (x[0], x[1]))
-    out = []
-    sp = _state_path(d)
-    st = _load_state(sp) if sp else {}
-    shown = set(st.get("heads") or [])
+    out, shown = [], set(st.get("heads") or [])
     for i, (_, k, v) in enumerate(hits):
         if i >= 2:
             out.append("ענף נוסף שנגעו בו: " + v["name"] + " (" + v["file"] + ")")
@@ -114,16 +171,51 @@ def main():
         out.append(branch_text(root, k, v, text, k in shown))
         shown.add(k)
     if not out:
-        print("{}"); return
+        return ""
     common = common_rules(root) if not st.get("common") else ""
     if common:
         out.append(common)
-    if sp:
+    st["heads"], st["common"] = sorted(shown), True
+    return "\n\n".join(out)
+
+
+def main():
+    try:
+        d = json.load(sys.stdin)
+    except Exception:
+        print("{}"); return
+    event = "PostToolUse" if d.get("hook_event_name") == "PostToolUse" else "UserPromptSubmit"
+    raw = str(d.get("prompt") or "")
+    root = os.environ.get("CLAUDE_PROJECT_DIR") or d.get("cwd") or "."
+    try:
+        idx = json.load(open(internal_path("project-files/domains/index.json", root), encoding="utf-8"))
+    except Exception:
+        print("{}"); return
+    sp = _state_path(d)
+    st = _load_state(sp) if sp else {}
+    before = json.dumps(st, sort_keys=True)
+    ask = ""
+    if event == "PostToolUse":
+        text = "" if st.get("opening") == "read" else opening_text(d)
+        if text:
+            st["opening"] = "read"
+    else:
+        text = "" if is_notice(raw.lower()) else plain(raw)
+        if sp and in_project() and "opening" not in st:
+            # what the hook really got on the first prompt, to check a new session without guessing
+            st["first"] = {"root": root, "prompt": raw[:300]}
+            st["opening"] = "read" if 'from="human"' in raw else "asked"
+            ask = ASK_OPENING if st["opening"] == "asked" else ""
+    body = load(root, idx, text.lower(), st) if text else ""
+    if sp and json.dumps(st, sort_keys=True) != before:
         try:
-            json.dump({"heads": sorted(shown), "common": True}, open(sp, "w", encoding="utf-8"))
+            json.dump(st, open(sp, "w", encoding="utf-8"), ensure_ascii=False)
         except OSError:
             pass
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n\n".join(out)}}, ensure_ascii=False))
+    if not body and not ask:
+        print("{}"); return
+    body = "\n\n".join(x for x in (ask, fit(body)) if x)
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": body}}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
