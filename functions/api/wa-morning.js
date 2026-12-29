@@ -712,6 +712,7 @@ export function watchVerdict(last, outs, nowMs, warned) {
 // 25/10/2026 (Michael in the questionnaire: "do it: build it", after a calendar request sat in dev_inbox and he heard
 // nothing): an open dev request older than DEV_STUCK_MS that nobody told him about (no told_at, set by a wa_me with
 // ref "dev <id>") gets one line, once, between 07:00 and 21:00 Israel. The ref goes along, so his answer goes to dev.
+export const DEV_STUCK_PROJECT_MS = 72 * 60 * 60 * 1000;
 export const DEV_STUCK_MS = 2 * 60 * 60 * 1000, DEV_WARN_KEY = 'dev_warned', DEV_WARN_MAX = 50;
 export function devStuck(raw, warnedRaw, nowMs, hour) {
   if (!(hour >= 7 && hour < 21)) return [];
@@ -720,7 +721,8 @@ export function devStuck(raw, warnedRaw, nowMs, hour) {
   try { warned = JSON.parse(warnedRaw || '[]'); } catch (e) { warned = []; }
   if (!Array.isArray(list)) return [];
   if (!Array.isArray(warned)) warned = [];
-  return list.filter((x) => x && x.status === 'open' && !x.told_at && warned.indexOf(x.id) < 0 && nowMs - (Date.parse(x.at) || nowMs) >= DEV_STUCK_MS);
+  // to:'project' (29/12/2026) waits for the project's check, Sun-Thu: Thursday 17:07 to Sunday 09:07 is 64 hours
+  return list.filter((x) => x && x.status === 'open' && !x.told_at && warned.indexOf(x.id) < 0 && nowMs - (Date.parse(x.at) || nowMs) >= (x.to === 'project' ? DEV_STUCK_PROJECT_MS : DEV_STUCK_MS));
 }
 export function devStuckText(x) {
   const hm = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(x.at));

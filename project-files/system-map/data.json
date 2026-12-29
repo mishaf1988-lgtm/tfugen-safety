@@ -1221,6 +1221,27 @@
    "reports": true
   },
   {
+   "id": "trig_01U1D97Q4AveiR2t4LVXHKiA",
+   "zone": "routines",
+   "name": "משימות מהעוזר לפרויקט",
+   "what": "משימות מהעוזר לפרויקט (29/12/2026, מיכאל בכרטיס: \"בדיקה 3 פעמים ביום\"). נוצר מתוך הפרויקט, רץ על המודל של הפרויקט",
+   "when": "א'-ה' 09:07, 13:07, 17:07",
+   "when_full": "א'-ה' 09:07, 13:07, 17:07",
+   "doc": "routine-project-tasks.md",
+   "key": "project-tasks",
+   "family": "תקשורת ומשרד",
+   "ops": [
+    "claim",
+    "dev_done",
+    "dev_request",
+    "fact_set",
+    "state_get",
+    "wa_me"
+   ],
+   "m365": false,
+   "reports": false
+  },
+  {
    "id": "trig_011UyDNeQ1NV72NNyXJxwxtE",
    "zone": "assistant",
    "name": "עובד לפי דרישה",

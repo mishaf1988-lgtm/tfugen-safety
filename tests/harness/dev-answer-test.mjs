@@ -85,6 +85,7 @@ check('the same request already there: still no dev_request', /do not send dev_r
 check('failed: the assistant hands it on itself, as before', /could not/.test(devAnswerLine({ of: ID, error: 'write' })) && /send dev_request/.test(devAnswerLine({ of: ID, error: 'write' })));
 check('the request no longer open: the assistant handles the message as usual', /no longer open/.test(devAnswerLine({ of: ID, skipped: 'not open' })));
 check('still running when the assistant is fired: no dev_request, his answer is being handed on', /do not send dev_request/.test(devAnswerLine({ of: ID, pending: true })) && /right now/.test(devAnswerLine({ of: ID, pending: true })));
+check('29/12/2026: an answer on a project request is told as queued for the project, and wa-hook passes the target on', /queued his answer for the project/.test(devAnswerLine({ of: ID, id: 'dev-x', created: true, fired: false, to: 'project' })) && /new Date\(\)\.toISOString\(\), orig\.to\)/.test(fs.readFileSync(new URL('../../functions/api/wa-hook.js', import.meta.url), 'utf8')));
 check('nothing = no line', devAnswerLine(null) === '');
 check('fireText carries the dev_answer line', fireText({ id: 'w1', type: 'text', text: 'x' }, '', null, '', '', '', '', NOW, okLine).includes(okLine));
 

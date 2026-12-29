@@ -5,7 +5,7 @@
 ---
 0. ידע משותף: קרא את `project-files/agent-common.md`, סעיפי "פתיחה" ו"ידע משותף". בסוף: סעיף "סגירה" (שם הסוכן: dev-safety).
 1. `bash project-files/routine-db.sh '{"op":"state_get","keys":["dev_inbox"]}'`. הערך הוא מחרוזת JSON של מערך `{id, at, agent, text, status}`. יציאה 3 או 4: לסיים עם `agent_report` ok:false והסיבה.
-2. לבחור רק בקשות עם `status: "open"` ש-`at` שלהן לפני יותר מ-3 שעות, ושה-`text` שלהן לא מתחיל ב-`[חוזר]`. אין כאלה: `agent_report` עם `"agent":"dev-safety","ok":true,"line":"אין בקשה תקועה"` ולסיים.
+2. לבחור רק בקשות עם `status: "open"` ש-`at` שלהן לפני יותר מ-3 שעות, ושה-`text` שלהן לא מתחיל ב-`[חוזר]`, ושאין להן `to: "project"` (אלה של שיחות הפרויקט, `project-files/routine-project-tasks.md`). אין כאלה: `agent_report` עם `"agent":"dev-safety","ok":true,"line":"אין בקשה תקועה"` ולסיים.
 3. לכל בקשה כזו, עד 3 בריצה, מהישנה:
    א. `bash project-files/routine-db.sh` עם `{"op":"dev_request","agent":"dev-safety","text":"[חוזר] <ה-text המקורי, עד 1,400 תווים>"}`. השרת מפעיל את המפתח המיידי. לרשום את ה-`id` החדש מהתשובה.
    ב. `bash project-files/routine-db.sh` עם `{"op":"dev_done","id":"<ה-id הישן>","fixed":false,"note":"הבקשה נשלחה שוב למפתח, כי לא טופלה תוך 3 שעות."}`. את ה-note בדיוק כך (12/11/2026): בבקשת `fault-alert` השרת מזהה אותו ולא שולח למיכאל הודעה שנייה, כי הוא כבר קיבל אחת אחרי 3 שעות (DECISIONS 12/11/2026).
