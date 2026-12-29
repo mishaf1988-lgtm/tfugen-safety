@@ -133,7 +133,7 @@ def js_text(cards):
             '  const op = String(body.op || \'\');\n'
             '  const to = [body.to, body.cc].map((x) => String(x || \'\')).join(\' \');\n'
             '  const file = [body.name, body.path, body.dir, body.replaced_by, body.old, body.new].map((x) => String(x || \'\')).concat((body.attach || []).map(String)).join(\' \');\n'
-            '  const f = { tool: \'routine-db\', op, to, file };\n'
+            '  const f = { tool: \'routine-db\', op, to, file, agent: String(body.agent || \'\') };\n'
             '  return CARDS.filter((c) => Object.keys(c.when).length && Object.keys(c.when).every((k) => {\n'
             '    if (k === \'tool\') return false;\n'
             '    try { return k === \'op\' ? new RegExp(\'^(?:\' + c.when[k] + \')$\').test(op) : new RegExp(c.when[k], \'i\').test(f[k]); } catch (e) { return false; }\n'

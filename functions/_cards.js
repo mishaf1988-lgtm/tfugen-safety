@@ -85,6 +85,15 @@ export const CARDS = [
   },
   "text": "\u05de\u05e6\u05d2\u05ea \u05d5\u05e2\u05d3\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea: \u05e7\u05d5\u05d1\u05e5 pptx \u05d0\u05d7\u05d3 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05d5\u05d5\u05e2\u05d3\u05d4 (PDF \u05e8\u05e7 \u05dc\u05ea\u05e6\u05d5\u05d2\u05d4). \u05dc\u05d0 \u05de\u05e6\u05d9\u05d2\u05d9\u05dd \u05e0\u05d5\u05e9\u05d0\u05d9 \u05ea\u05e7\u05e9\u05d5\u05e8\u05ea (\u05e0\u05e4\u05d9\u05dc\u05d5\u05ea \u05ea\u05e7\u05e9\u05d5\u05e8\u05ea \u05d1\u05de\u05e2\u05e8\u05db\u05d5\u05ea \u05e0\u05d9\u05d8\u05d5\u05e8): \"\u05db\u05dc \u05de\u05d4 \u05e9\u05e7\u05e9\u05d5\u05e8 \u05dc\u05ea\u05e7\u05e9\u05d5\u05e8\u05ea \u05dc\u05d0 \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9\".",
   "src": "\u05de\u05d9\u05db\u05d0\u05dc 21/12/2026 \u05d5-23/12/2026, `routine-wa-assistant.md` \u05db\u05dc\u05dc\u05d9 \u05d4\u05de\u05d7\u05d1\u05e8\u05ea"
+ },
+ {
+  "id": "facts-log",
+  "when": {
+   "op": "mail_draft|od_put_pdf|od_move|od_archive|task_add|task_done|thz_add",
+   "agent": "^routine-wa"
+  },
+  "text": "\u05e4\u05e2\u05d5\u05dc\u05d4 \u05d1\u05e0\u05d5\u05e9\u05d0 \u05e9\u05dc \u05de\u05d9\u05db\u05d0\u05dc: \u05dc\u05e8\u05e9\u05d5\u05dd \u05e2\u05db\u05e9\u05d9\u05d5, \u05d2\u05dd \u05d0\u05dd \u05dc\u05d0 \u05d1\u05d9\u05e7\u05e9: `fact_get` \u05e2\u05dc \u05d4\u05e0\u05d5\u05e9\u05d0 \u05d5\u05d0\u05d6 `fact_set` (`topic` \u05e7\u05d1\u05d5\u05e2, \u05de\u05d4 \u05e0\u05e2\u05e9\u05d4, \u05de\u05e7\u05d5\u05e8). \u05d6\u05d4 \u05de\u05d4 \u05e9\u05e9\u05d9\u05d7\u05d5\u05ea \u05d4\u05e4\u05e8\u05d5\u05d9\u05e7\u05d8 \u05d5\u05d4\u05e6'\u05d0\u05d8 \u05d4\u05e8\u05d0\u05e9\u05d9 \u05e8\u05d5\u05d0\u05d9\u05dd.",
+  "src": "DECISIONS 29/12/2026 \"\u05e9\u05d9\u05d7\u05d5\u05ea \u05d4\u05e4\u05e8\u05d5\u05d9\u05e7\u05d8 \u05de\u05db\u05d9\u05e8\u05d5\u05ea\""
  }
 ];
 export function cardsFor(body) {
@@ -92,7 +101,7 @@ export function cardsFor(body) {
   const op = String(body.op || '');
   const to = [body.to, body.cc].map((x) => String(x || '')).join(' ');
   const file = [body.name, body.path, body.dir, body.replaced_by, body.old, body.new].map((x) => String(x || '')).concat((body.attach || []).map(String)).join(' ');
-  const f = { tool: 'routine-db', op, to, file };
+  const f = { tool: 'routine-db', op, to, file, agent: String(body.agent || '') };
   return CARDS.filter((c) => Object.keys(c.when).length && Object.keys(c.when).every((k) => {
     if (k === 'tool') return false;
     try { return k === 'op' ? new RegExp('^(?:' + c.when[k] + ')$').test(op) : new RegExp(c.when[k], 'i').test(f[k]); } catch (e) { return false; }
