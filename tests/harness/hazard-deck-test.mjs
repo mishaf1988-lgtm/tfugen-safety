@@ -198,6 +198,17 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
     check('whatHappened: past 150 characters it is cut at a word with "..."', wl.length <= 150 && /מילה\.\.\.$/.test(wl), wl);
     check('whatHappened: a sentence about a hospital, an ambulance or MDA is not shown (empty = the injury is shown instead)', ['העובד פונה לבית חולים', 'האמבולנס פינה אותו', 'מד"א הגיעה למקום'].every((t) => whatHappened({ d: t + '.' }) === '') && whatHappened({ d: 'מלגזה פגעה בעובד.' }) === 'מלגזה פגעה בעובד', 1);
     check('whatHappened: no description = empty (the slide falls back to the injury)', whatHappened({ d: '' }) === '' && whatHappened({}) === ''); }
+    { // 29/12/2026 (retro): the body said plainly passed the old filter; a blocked sentence fell back to the raw description
+      const hurt = ['העובד פונה לבית החולים', 'היד נשברה', 'העובד שבר את רגלו', 'קטיעת אצבע במסוע', 'העובד איבד הכרה', 'נפל מהסולם ושבר את היד', 'המסוע תפס אותו וקטע את אצבעו', 'החגורה תפסה וחתכה את ידו', 'העובדת נפלה ושברה את הרגל', 'היד של העובד נשברה', 'רגלו של העובד נמעכה', 'הסכין חתכה לו את האצבע', 'נמחצו שתי אצבעות', 'האצבע נתפסה ונקטעה', 'נשברה הרגל של העובד', 'העובד קיבל טיפול במקום', 'ניתנה לו עזרה ראשונה', 'נזקק לניתוח', 'קיבל 3 ימי מחלה', 'חולה בסוכרת', 'העובד התמוטט', 'התקף אפילפסיה', 'נשרף ביד', 'התחשמל', 'דימם מהראש', 'נפרקה לו הכתף', 'חומר ניקוי ניתז לעיניו', 'הובהל למיון', 'נלקח לביה"ח', 'היד הימנית נשברה', 'שבר פתוח ביד', 'האגודל נקטע', 'קטיעת קצה אצבע', 'אצבעותיו נמחצו', 'הוא איבד הכרתו', 'היד\u00ad נשברה', 'האצבע שלו נקטעה'];
+      const left = hurt.filter((v) => whatHappened({ d: v }) !== '');
+      check('whatHappened: a hurt body part or a loss of consciousness is not shown', left.length === 0, left);
+      const work = ['הנהג מיד שבר ימינה', 'העובד מיד קטע את הזרם', 'המפעיל חתך מיד את הגז', 'משטח תפוחי אדמה נשלח למיון', 'בעיה בחדר מיון תפוחי האדמה', 'נשברה רגל של משטח', 'המשאית פונתה לרחבה', 'קרע עמוק ברצועת המסוע', 'זעזוע מוחלט של המסוע', 'חוסר הכרה בנהלי הבטיחות', 'נשבר ראש הברז', 'תקלה בקו מיון תפוחי אדמה', 'המוט נשבר ליד המסוע', 'מלגזה פגעה במדף', 'קטיעת זרם בלוח החשמל'];
+      const gone = work.filter((v) => whatHappened({ d: v }) !== v);
+      check('whatHappened: a broken rod, a hit shelf and a power cut stay', gone.length === 0, gone);
+      const last = (d, r) => meetingAccidents([{ dt: '2026-09-20T08:00:00Z', d, r, ty: '' }], '2026-09-22').lastAccident;
+      check('the last accident: a medical description with no injury line shows nothing of it', last('העובד פונה באמבולנס', '').what === '');
+      check('the last accident: a medical injury line is not shown either', last('היד נשברה', 'מהות הפגיעה: שבר ביד.').what === '');
+      check('the last accident: a plain injury line is the fallback', last('היד נשברה', 'מהות הפגיעה: מכה יבשה.').what === 'מכה יבשה'); }
   check('slide 2: total, reported, the last accident, off site, days since, the note', s2.includes('<a:t>סה"כ 2 תאונות עבודה ב-2026</a:t>') && s2.includes('<a:t>1 מדווחות, 1 לא מדווחות</a:t>') && s2.includes('<a:t>אחרונה: 01/09/2026, מעוצבים: מעיכת אגודל יד ימין</a:t>') && s2.includes('<a:t>מחוץ לשטח המפעל: בדרך הביתה</a:t>') && s2.includes('<a:t>28</a:t>') && s2.includes('<a:t>ללא שינוי, ללא אירועים משבוע שעבר</a:t>'), s2.slice(s2.indexOf('NoAccBadge'), s2.indexOf('NoAccBadge') + 1200));
   check('the big "days" number keeps its size 3200', /sz="3200"[^>]*>[\s\S]{0,120}<a:t>28<\/a:t>/.test(s2));
   const c2 = await partText(out.bytes, 'ppt/charts/chart2.xml');
