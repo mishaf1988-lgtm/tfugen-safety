@@ -137,8 +137,10 @@ export const AGENT_NAMES = { 'routine-coach': '\u05d4\u05de\u05d0\u05de\u05df \u
   'additions-log': '\u05d9\u05d5\u05de\u05df \u05d4\u05ea\u05d5\u05e1\u05e4\u05d5\u05ea',
   'map-lights': '\u05e0\u05d5\u05e8\u05d5\u05ea \u05d4\u05de\u05e4\u05d4',
   'savings-assistant': '\u05e2\u05d5\u05d6\u05e8 \u05d4\u05d7\u05d9\u05e1\u05db\u05d5\u05df',
-  'induction': '\u05e7\u05dc\u05d9\u05d8\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9' };
-export const agentName = (a) => AGENT_NAMES[a] || String(a || '').replace(/^routine-/, '');
+  'induction': '\u05e7\u05dc\u05d9\u05d8\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9',
+  'radar': '\u05e8\u05d3\u05d0\u05e8 \u05d4\u05e8\u05d2\u05d5\u05dc\u05e6\u05d9\u05d4', 'prompt-audit': '\u05d1\u05d3\u05d9\u05e7\u05ea \u05d4\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d7\u05d5\u05d3\u05e9\u05d9\u05ea', 'dev-fire': '\u05e4\u05d9\u05ea\u05d5\u05d7 \u05de\u05d9\u05d9\u05d3\u05d9', 'dev-runner': '\u05d4\u05de\u05e4\u05ea\u05d7 \u05d4\u05ea\u05d5\u05e8\u05df', 'dev-safety': '\u05d4\u05de\u05e4\u05ea\u05d7 \u05d4\u05ea\u05d5\u05e8\u05df', 'worker-now': '\u05e2\u05d5\u05d1\u05d3 \u05dc\u05e4\u05d9 \u05d3\u05e8\u05d9\u05e9\u05d4', 'office': '\u05de\u05e9\u05e8\u05d3 \u05d4\u05e1\u05d5\u05db\u05e0\u05d9\u05dd', 'recruiter': '\u05d4\u05de\u05d2\u05d9\u05d9\u05e1', 'rotation': '\u05d4\u05de\u05d2\u05d9\u05d9\u05e1', 'deck-video': '\u05e1\u05e8\u05d8\u05d5\u05df \u05d4\u05de\u05e6\u05d2\u05ea', 'main-chat': '\u05d4\u05e6\'\u05d0\u05d8 \u05d4\u05e8\u05d0\u05e9\u05d9', 'duet': 'Claude Duet', 'ocr-second': '\u05e7\u05e8\u05d9\u05d0\u05ea \u05de\u05e1\u05de\u05db\u05d9\u05dd \u05e9\u05e0\u05d9\u05d9\u05d4', 'permission-denials': '\u05d9\u05d5\u05de\u05df \u05d4\u05d7\u05e1\u05d9\u05de\u05d5\u05ea' };
+// 29/12/2026: the log writes an agent with and without "routine-", so both forms are looked up ("radar" reached Michael as is).
+export const agentName = (a) => { const k = String(a || '').replace(/^routine-/, ''); return AGENT_NAMES[a] || AGENT_NAMES['routine-' + k] || AGENT_NAMES[k] || k; };
 
 // Equipment of another area (equip_inspections.resp_area, 20/10/2026): the update names the role, not the
 // person (Michael: "do it: no calendar entry, just a mark"); who holds the role sits in SITE.equipAreas.
@@ -356,41 +358,45 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   const keep = (lvl) => { const p = {}; DROP.forEach((k, i) => { p[k] = i >= lvl ? PART[k] : ''; }); return p; };
   const tailOf = (p) => [p.overdue, p.inc, p.nm, p.ptw, p.unread, p.dev, p.nb, p.act].filter(Boolean).join(' ');
   const WORKERS = '\u05de\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd:', MORE = '\u05d5\u05e2\u05d5\u05d3 ', NOTHING = '\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.';
-  // make(lvl, k, L) = the whole text with the first lvl counts given up and k notes of L characters
+  // make(lvl, k, L, tight) = the whole text with the first lvl counts given up and k notes of L characters.
+  // 29/12/2026: "from the workers: and 6 more." with no line at all reached Michael. Before that, one note stays: the
+  // expiry names are shortened (tight) and only the three counts that are not safety (act, nb, dev) are given up.
   const fit = (make) => {
     for (let k = Math.min(3, notes.length); k >= 0; k--) {
-      for (const L of (k ? [160, 100, 60] : [0])) { const t = make(0, k, L); if (t.length <= MAX_CHARS) return t; }
+      for (const L of (k ? [160, 100, 60] : [])) { const t = make(0, k, L); if (t.length <= MAX_CHARS) return t; }
     }
+    if (notes.length) for (let lvl = 0; lvl <= DROP.indexOf('dev') + 1; lvl++) { const t = make(lvl, 1, 40, true); if (t.length <= MAX_CHARS) return t; }
+    { const t = make(0, 0, 0); if (t.length <= MAX_CHARS) return t; }
     for (let lvl = 1; lvl <= DROP.length; lvl++) { if (!PART[DROP[lvl - 1]]) continue; const t = make(lvl, 0, 0); if (t.length <= MAX_CHARS) return t; }
     return null;
   };
   const failedLine = (lbl) => failed.length ? lbl + failed.slice(0, 5).join(', ') + '.' : '';
   if (compact) {
-    const safeOf = (p) => {
+    const safeOf = (p, tight) => {
       const safe = [];
       if (wx) safe.push(wx);
       if (rfLine) safe.push(rfLine);
-      if (main.length) safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea: ' + main.slice(0, 3).map((x) => clip(itemName(x.n), 50) + due(x, today)).join('; ')
+      if (main.length) safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea: ' + main.slice(0, 3).map((x) => clip(itemName(x.n), tight ? 30 : 50) + due(x, today)).join('; ')
         + (main.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (main.length - 3) : '') + '.');
       [p.more, disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
       return safe;
     };
     const notesPart = (k, L) => !notes.length ? [] : k ? [WORKERS + ' ' + listEnd(notes.slice(0, k).map((x) => agentName(x.agent) + ': ' + clip(x.text, L)).concat(k < notes.length ? [MORE + (notes.length - k)] : []))] : [WORKERS + ' ' + MORE + notes.length + '.'];
-    const make = (lvl, k, L) => {
-      const p = keep(lvl), dev = tailOf(p), parts = safeOf(p).concat(notesPart(k, L));
+    const make = (lvl, k, L, tight) => {
+      const p = keep(lvl), dev = tailOf(p), parts = safeOf(p, tight).concat(notesPart(k, L));
       if (wx && parts.length === 1) parts.push(NOTHING);
       const body = parts.length ? parts.join(SEP) : NOTHING;
       return dev ? body + SEP + dev : body;
     };
     return fit(make) || cutText(make(DROP.length, 0, 0), MAX_CHARS);
   }
-  const safeOf = (p) => {
+  const safeOf = (p, tight) => {
     const safe = [];
     if (wx) safe.push(wx);
     if (rfLine) safe.push(rfLine);
     if (main.length) {
       safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea:');
-      main.slice(0, 3).forEach((x) => safe.push('- ' + clip(itemName(x.n), 60) + due(x, today)));
+      main.slice(0, 3).forEach((x) => safe.push('- ' + clip(itemName(x.n), tight ? 30 : 60) + due(x, today)));
       if (main.length > 3) safe.push('\u05d5\u05e2\u05d5\u05d3 ' + (main.length - 3) + ' \u05d1\u05de\u05e1\u05da \u05d4\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.');
     }
     [p.more, disqLine, waitLine, contraLine, failedLine('\u05e1\u05d5\u05db\u05df \u05e9\u05e0\u05db\u05e9\u05dc \u05d1-24 \u05d4\u05e9\u05e2\u05d5\u05ea \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d5\u05ea: '), quietLine, staleL].forEach((x) => { if (x) safe.push(x); });
@@ -402,8 +408,8 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   if (urgent) return cutText(['\u05de\u05d4 \u05d3\u05d7\u05d5\u05e3:'].concat(safe0).join('\n'), MAX_CHARS);
   const head = '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1. \u05e2\u05d3\u05db\u05d5\u05df ' + dmy(today) + ':';
   const tail = '\u05de\u05d4 \u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d1\u05de\u05e9\u05e8\u05d3: \u05db\u05ea\u05d5\u05d1 \u05dc\u05d9 "\u05de\u05d4 \u05d4\u05de\u05e6\u05d1?".';
-  const make = (lvl, k, L) => {
-    const p = keep(lvl), dev = tailOf(p), safe = safeOf(p);
+  const make = (lvl, k, L, tight) => {
+    const p = keep(lvl), dev = tailOf(p), safe = safeOf(p, tight);
     if (!safe.length && !notes.length) return '\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1, ' + NOTHING + (dev ? '\n' + dev : '');
     return head + '\n' + safe.concat(noteLines(k, L)).join('\n') + '\n' + (dev ? [tail, dev] : [tail]).join('\n');
   };
@@ -446,7 +452,12 @@ const promiseList = (raw) => { let l = []; try { l = JSON.parse(raw || '[]'); } 
 // Sunday-Thursday agents 4.5 (covers the weekend), weekly 10, monthly 36. The key is the agent name without "routine-".
 // SILENT_ON_DEMAND = agents the server fires only for a request (no schedule): never "quiet" just because nobody asked.
 // An agent switched off on purpose is removed from the table (the sync test checks the table against the system map).
-export const SILENT_DAYS = { 'mail-filing': 4.5, 'researcher': 4.5, 'retro': 4.5, 'mail-triage': 4.5, 'quality': 4.5, 'additions-log': 4.5, 'map-lights': 4.5, 'validity': 10, 'quotes': 10, 'deep-review': 10, 'radar-learn': 10, 'radar': 10, 'inventor': 10, 'talk-field': 10, 'supplier-followup': 10, 'talk-publish': 10, 'cowork-check': 10, 'staging-e2e': 10, 'coach': 10, 'savings-assistant': 10, 'compliance': 36, 'coa': 36, 'od-scan': 36, 'nevo-versions': 36, 'factory-trends': 36, 'inspector': 36, 'preferences': 36, 'prompt-audit': 36 };
+export const SILENT_DAYS = { 'mail-filing': 4.5, 'researcher': 4.5, 'retro': 4.5, 'mail-triage': 4.5, 'quality': 4.5, 'additions-log': 4.5, 'map-lights': 4.5, 'validity': 10, 'quotes': 10, 'deep-review': 10, 'radar-learn': 10, 'radar': 10, 'inventor': 10, 'supplier-followup': 10, 'cowork-check': 10, 'staging-e2e': 10, 'coach': 10, 'savings-assistant': 10, 'compliance': 36, 'coa': 36, 'od-scan': 36, 'nevo-versions': 36, 'factory-trends': 36, 'inspector': 36, 'preferences': 36, 'prompt-audit': 36 };
+// 29/12/2026: switched off at Michael's request (DECISIONS 19/12/2026), so never "quiet". Switched on again = move to SILENT_DAYS.
+export const SILENT_OFF = ['talk-field', 'talk-publish'];
+// An agent with no row yet is counted only from the day its first report can arrive: prompt-audit first runs on
+// 02/01/2027, radar was told to report on 29/12/2026 and next runs on 03/01/2027.
+export const SILENT_FROM = { 'radar': '2027-01-03', 'prompt-audit': '2027-01-02' };
 export const SILENT_ON_DEMAND = ['dev-fire', 'worker-now', 'wa-assistant', 'wa-core'];
 const agentKey = (a) => String(a || '').replace(/^routine-/, '');
 // Pure: log = agent_log rows {agent, at}; returns [{agent, since}] oldest first. An agent with no row at all counts only when
@@ -459,7 +470,7 @@ export function silentAgents(log, now) {
   const out = [];
   Object.keys(SILENT_DAYS).forEach((k) => {
     const limit = SILENT_DAYS[k] * 86400000;
-    const t = k in last ? last[k] : oldest;
+    const t = k in last ? last[k] : oldest === null ? null : Math.max(oldest, Date.parse(SILENT_FROM[k] || '') || 0);
     if (t !== null && now.getTime() - t > limit) out.push({ agent: k, since: new Date(t).toISOString() });
   });
   return out.sort((a, b) => Date.parse(a.since) - Date.parse(b.since));

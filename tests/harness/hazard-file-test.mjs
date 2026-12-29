@@ -660,8 +660,10 @@ const sheetOf = async (bytes, name) => entryText(readZip(bytes).find((e) => e.na
   console.log('\n14. the subrequest budget');
   {
     const cap = (n) => { const f = globalThis.fetch; let k = 0; globalThis.fetch = async (u, i) => { if (++k > n) throw new Error('Too many subrequests.'); return f(u, i); }; return () => k; };
-    const busy = Array.from({ length: 20 }, (_, i) => ({ id: 'th-b' + i, n: i + 1, d: '2026-09-29', tour_no: 30, dept: 'מעצבים', loc: 'אולם', descr: 'מפגע ' + i, sev: 'בינונית', resp: 'מנהל המחלקה', due: '2026-10-05', s: 'פתוח', closed_d: null, notes: null, photo_url: PH('b' + i) }));
-    const trb = [0, 1, 2, 3].map((i) => ({ id: 'tb' + i, u: 'מוסא', t: 1, d: '2026-09-29', loc: 'חומר גלם · רחבה', ok: false, s: 'פתוח', f: 'ממצא ' + i, ts: '2026-09-29T0' + i + ':00:00Z' }));
+    // days before the run, not fixed dates: the 29/09/2026 rows aged past the window on 29/12/2026 and failed main
+    const ago = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+    const busy = Array.from({ length: 20 }, (_, i) => ({ id: 'th-b' + i, n: i + 1, d: ago(1), tour_no: 30, dept: 'מעצבים', loc: 'אולם', descr: 'מפגע ' + i, sev: 'בינונית', resp: 'מנהל המחלקה', due: ago(-6), s: 'פתוח', closed_d: null, notes: null, photo_url: PH('b' + i) }));
+    const trb = [0, 1, 2, 3].map((i) => ({ id: 'tb' + i, u: 'מוסא', t: 1, d: ago(1), loc: 'חומר גלם · רחבה', ok: false, s: 'פתוח', f: 'ממצא ' + i, ts: ago(1) + 'T0' + i + ':00:00Z' }));
     const AENV = { ...ENV, GEMINI_API_KEY: 'g' };
     const run = (env, force) => runFileLocked(env, 'xlsm', force, { budget: subBudget().spend(4) }); // + the four requests the tick fires
     // A file the server wrote, then k hazards closed in Excel.
