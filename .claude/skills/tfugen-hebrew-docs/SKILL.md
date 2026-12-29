@@ -80,3 +80,5 @@ description: Use when building or filling a Hebrew Word, PDF or PowerPoint file 
 ## מה לא נמצא ב-repo
 - כלל ל-Excel עברי (כיוון גיליון RTL, כותרות) מעבר ל-`xlsx_add_rows.py` / `xlsx_update_row.py` ו"לא openpyxl" (`project-files/assistant/accidents.md`): לא נמצא ב-repo, להשלים.
 - בדיקה אוטומטית ל-RTL של מצגת (מקבילה ל-`pdf-visual-check.py`): לא נמצא ב-repo, להשלים; היום בדיקת התקינות של skill ה-pptx של Anthropic ומבט בעין (`safety-committee-builder` סעיף 7).
+
+- Removed table rows (29/12/2026, form 13.07): `track_docx.py` compares cells by position, so a removed row shows as shifted cells. Mark the row itself (`w:trPr/w:del` and `w:del` around its runs), then check that accept_docx.py gives the clean file.
