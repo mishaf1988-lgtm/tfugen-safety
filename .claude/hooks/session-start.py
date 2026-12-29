@@ -118,7 +118,7 @@ def dev_inbox(cwd):
         rows = json.loads(raw).get("rows") or []
         v = rows[0].get("value") if rows else "[]"
         items = json.loads(v) if isinstance(v, str) else (v or [])
-        return ["%s (%s, %s): %s%s" % (x.get("id"), x.get("agent"), str(x.get("at"))[:10], re.sub(r"\s+", " ", str(x.get("text")))[:200], _age_note(x.get("at")))
+        return ["%s (%s%s, %s): %s%s" % (x.get("id"), "תור הפרויקט, לא לטפל כאן, " if x.get("to") == "project" else "", x.get("agent"), str(x.get("at"))[:10], re.sub(r"\s+", " ", str(x.get("text")))[:200], _age_note(x.get("at")))
                 for x in items if isinstance(x, dict) and x.get("status") == "open"]
     except Exception:
         return []

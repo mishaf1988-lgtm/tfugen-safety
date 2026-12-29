@@ -175,6 +175,7 @@ export function devAnswerLine(r) {
   if (r.pending) return head + 'the server is handing it to development right now (not finished when this run started); do not send dev_request for it (one of yours on the same answer would be merged into it); tell Michael in one short line that his answer went to development (no ids).';
   if (r.skipped) return head + 'that request is no longer open, so the server did not hand it on: handle the message as usual.';
   if (r.error || !r.id) return head + 'the server could not hand it on (' + String(r.error || 'no id').slice(0, 40) + '): send dev_request "' + DEV_ANSWER_HEAD + r.of + ': <the question in short> - <his answer>" yourself, as before.';
+  if (r.to === 'project') return head + 'the server queued his answer for the project as ' + r.id + '; do not send dev_request for it; tell Michael in one short line that his answer went to the project (no ids).';
   return head + 'the server already handed it to development as ' + r.id + (r.created ? (r.fired ? ' and a development run was started now' : ' (not fired: the evening safety net takes it)') : ' (that request was already open)')
     + '; do not send dev_request for it; tell Michael in one short line that his answer went to development and it continues (no ids).';
 }
@@ -192,8 +193,8 @@ async function devAnswerForward(env, m, about, prev) {
       const how = /\| ref dev /.test(String(about || '')) ? (m.choice ? 'tap' : 'reply') : (m.choice ? 'tap' : 'typed');
       const question = about ? String(about).split(' | ')[1] : prev && prev.text;
       const k = sbKey(env);
-      const r = await devRequestOpen(env, sbFrom(env), { ...sbHdr(k), 'Content-Type': 'application/json' }, DEV_ANSWER_AGENT, devAnswerText(of, orig, m, question, how, Date.now()), new Date().toISOString());
-      out = r ? Object.assign({ of }, r) : { of, error: 'write' };
+      const r = await devRequestOpen(env, sbFrom(env), { ...sbHdr(k), 'Content-Type': 'application/json' }, DEV_ANSWER_AGENT, devAnswerText(of, orig, m, question, how, Date.now()), new Date().toISOString(), orig.to);
+      out = r ? Object.assign({ of }, orig.to ? { to: orig.to } : {}, r) : { of, error: 'write' };
     }
   } catch (e) { out = { of, error: 'read' }; }
   await logMark(env, 'dev_answer', { wamid: m.id, of, id: out.id || null, created: !!out.created, fired: !!out.fired, skipped: out.skipped || null, error: out.error || null });

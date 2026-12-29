@@ -142,7 +142,7 @@
 //              TALK_PUB_MAX in 30 minutes, one per message of his; audit_log source talk_publish_assistant; returns the workers' link.
 //              A draft the server made (talk_video_draft) needs no "publish" word (talkPubStanding, 29/11/2026): his last
 //              message of 30 minutes asking for THIS training or its link is the ask (talkStandWhy).
-//   dev_request / dev_done  (20/10/2026) {agent, text} a request to development, kept in server_state.dev_inbox;
+//   dev_request / dev_done  (20/10/2026) {agent, text, to?: 'project' (29/12/2026: not fired, the project's check takes it)} a request to development, kept in server_state.dev_inbox;
 //              a new one fires the Routine DEV_TRIGGER at once when DEV_FIRE_TOKEN is set (21/10/2026, devFireText);
 //              {id, note} closes one. devInboxAdd / devInboxDone.
 //   worker_now / worker_done  (21/10/2026) {agent, worker, task} one task for one worker (WORKERS), fired at once to
@@ -595,16 +595,21 @@ export const DEV_ANSWER_AGENT = 'dev-answer', DEV_ANSWER_DUP_MS = 10 * 60000;
 export const DEV_ANSWER_HEAD = '\u05de\u05d9\u05db\u05d0\u05dc \u05e2\u05e0\u05d4 \u05e2\u05dc ';
 const DEV_ANSWER_RE = /^\u05de\u05d9\u05db\u05d0\u05dc \u05e2\u05e0\u05d4 \u05e2\u05dc (dev-\d{14}-[a-z0-9]{4})\b/;
 export const devAnswerOf = (text) => { const m = DEV_ANSWER_RE.exec(String(text || '')); return m ? m[1] : null; };
+export const DEV_TO_PROJECT = 'project';
 export function devInboxAdd(raw, b, nowIso) {
   const agent = String(b.agent || ''), text = String(b.text || '').replace(/\r\n/g, '\n').trim();
   if (!/^[a-z0-9-]{2,40}$/.test(agent)) return { error: 'bad agent name' };
   if (text.length < 10 || text.length > 1500) return { error: 'text 10-1500 characters' };
+  // 29/12/2026 (Michael: "the assistant can pass things here too"): to:'project' waits for the project's own scheduled
+  // check (3 times a day) instead of firing the developer outside the project
+  if (b.to !== undefined && b.to !== DEV_TO_PROJECT) return { error: 'to: only ' + DEV_TO_PROJECT };
+  const to = b.to === DEV_TO_PROJECT ? DEV_TO_PROJECT : null;
   let list = [];
   try { list = JSON.parse(raw || '[]'); } catch (e) { list = []; }
   if (!Array.isArray(list)) list = [];
   // 21/10/2026 (retro): the same open request again (a stuck assistant asks every run) is not a new one, and a
   // full inbox of open ones refuses instead of silently dropping the oldest.
-  const same = list.find((x) => x && x.status === 'open' && x.agent === agent && x.text === text);
+  const same = list.find((x) => x && x.status === 'open' && x.agent === agent && x.text === text && (x.to || null) === to);
   if (same) return { list, id: same.id };
   // 03/12/2026: one answer of Michael's handed on twice, once by the server (dev-answer) and once by the assistant, is one
   // request: only across the two sources, open, within DEV_ANSWER_DUP_MS. Two answers of his from one source stay two.
@@ -625,7 +630,7 @@ export function devInboxAdd(raw, b, nowIso) {
   }
   if (list.length >= DEV_INBOX_MAX && !list.some((x) => x && x.status !== 'open')) return { error: 'inbox full' };
   const id = 'dev-' + nowIso.replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
-  list.push({ id, at: nowIso, agent, text, status: 'open' });
+  list.push(Object.assign({ id, at: nowIso, agent, text, status: 'open' }, to ? { to } : {}));
   // the oldest done ones go first; open ones stay
   while (list.length > DEV_INBOX_MAX) { const i = list.findIndex((x) => x.status !== 'open'); list.splice(i >= 0 ? i : 0, 1); }
   return { list, id, created: true };
@@ -3952,13 +3957,14 @@ async function voiceReply(env, url, h, to, body) {
   const s = await sendVoiceToOwner(env, to, w.bytes, 'audio/mpeg', await ownerWindowOpen(env, url));
   return s.ok ? 'sent' : String(s.error || 'send');
 }
-export async function devRequestOpen(env, url, h, agent, text, nowIso) {
+export async function devRequestOpen(env, url, h, agent, text, nowIso, to) {
   let r = null;
-  const cw = await stateCas(url, h, DEV_INBOX_KEY, (cur) => { r = devInboxAdd(cur, { agent, text }, nowIso); return r.error ? { write: false } : r.created ? { value: JSON.stringify(r.list) } : { write: false }; }, () => tmo(SB_MS)).catch(() => null);
+  const cw = await stateCas(url, h, DEV_INBOX_KEY, (cur) => { r = devInboxAdd(cur, to ? { agent, text, to } : { agent, text }, nowIso); return r.error ? { write: false } : r.created ? { value: JSON.stringify(r.list) } : { write: false }; }, () => tmo(SB_MS)).catch(() => null);
   if (!r || r.error) return null;
   if (!r.created) return { id: r.id, created: false, fired: false };
   if (!cw || !cw.written) return null;
-  const ft = devFireTarget(env);
+  // his answer on a project request stays in the project (security review 29/12/2026)
+  const ft = to === DEV_TO_PROJECT ? null : devFireTarget(env);
   if (!ft) return { id: r.id, created: true, fired: false };
   const e = r.list.find((x) => x && x.id === r.id);
   try {
@@ -3985,6 +3991,16 @@ export function devEta(nowMs, fired) {
   for (let i = 0; i < 8 * 24 * 60; i++, t += 60000) {
     const p = ilParts(t);
     if (['Fri', 'Sat'].indexOf(p.weekday) < 0 && p.hour === '19' && p.minute === '23') return p.day + '/' + p.month + ' 19:23';
+  }
+  return null;
+}
+// The project's check of to:'project' requests: a scheduled task in the project, Sun-Thu at these Israel times.
+export const PROJECT_CHECKS = ['09:07', '13:07', '17:07'];
+export function projectEta(nowMs) {
+  let t = Math.floor(nowMs / 60000) * 60000 + 60000;
+  for (let i = 0; i < 8 * 24 * 60; i++, t += 60000) {
+    const p = ilParts(t);
+    if (['Fri', 'Sat'].indexOf(p.weekday) < 0 && PROJECT_CHECKS.indexOf(p.hour + ':' + p.minute) >= 0) return p.day + '/' + p.month + ' ' + p.hour + ':' + p.minute;
   }
   return null;
 }
@@ -6076,6 +6092,8 @@ async function routineDbHandle(context) {
       // security review 11/11/2026 (lesson 286): the server's own requesters are not a name an agent may send; a request under
       // golden-auto would silence the next golden run and be closed with no note (routine-dev-fire.md step 3g)
       if (body.op === 'dev_request' && (SERVER_REQUESTERS.indexOf(String(body.agent || '')) >= 0 || String(body.agent || '') === DEV_ANSWER_AGENT)) return jsonResp({ ok: false, error: 'agent ' + body.agent + ': reserved for the server; use your own agent name' }, 400, {});
+      // to:'project' is Michael's words through his assistant only (security review 29/12/2026)
+      if (body.op === 'dev_request' && body.to !== undefined && String(body.agent || '') !== 'routine-wa-assistant') return jsonResp({ ok: false, error: 'to: only the assistant (routine-wa-assistant) sends to the project' }, 400, {});
       if (body.op === 'dev_request') body.text = ilTimes(body.text);
       // 28/10/2026: the note goes to Michael as is; 27/10 13:40 it said scans stop without API credit (they run on ocr_txt).
       if (body.op === 'dev_done' && asksApiCredit(body.note)) return jsonResp({ ok: false, error: 'note: API credit is not loaded (Michael decided no); a scan is read with ocr_txt. Drop that line' }, 400, {});
@@ -6101,7 +6119,7 @@ async function routineDbHandle(context) {
       if (r.already) return doneAlready();
       if (!cw.written) return jsonResp({ ok: false, error: 'write ' + (cw.status || (cw.conflict ? 'conflict' : 'failed')) }, 200, {});
       let fired = null;
-      const ft = body.op === 'dev_request' && r.created ? devFireTarget(env) : null;
+      const ft = body.op === 'dev_request' && r.created && body.to !== DEV_TO_PROJECT ? devFireTarget(env) : null;
       if (ft) {
         const e = r.list.find((x) => x && x.id === r.id);
         try {
@@ -6188,7 +6206,7 @@ async function routineDbHandle(context) {
           body: JSON.stringify([{ id: 'nx' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: at,
             event_type: 'next_in', channel: 'dev', payload: { title: body.next.replace(NEXT_HIDDEN, '').trim().slice(0, 120), text: body.next.replace(NEXT_HIDDEN, '').trim(), row, agent: 'dev', session: nextFired.session, fired: nextFired.status } }]) }).catch(() => null);
       }
-      const eta = body.op === 'dev_request' ? devEta(Date.now(), !!(fired && fired.session)) : undefined;
+      const eta = body.op !== 'dev_request' ? undefined : body.to === DEV_TO_PROJECT ? projectEta(Date.now()) : devEta(Date.now(), !!(fired && fired.session));
       return jsonResp({ ok: true, id: r.id || body.id, open: r.list.filter((x) => x.status === 'open').length, wa, fired, eta, also: r.also, next: nextFired }, 200, {});
     }
     // wa_file (22/10/2026, Michael to the assistant: "I asked to get the files here", and "the link is broken"): 1-5
