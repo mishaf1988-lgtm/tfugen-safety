@@ -1231,6 +1231,7 @@
    "key": "project-tasks",
    "family": "תקשורת ומשרד",
    "ops": [
+    "agent_report",
     "claim",
     "dev_done",
     "dev_request",
@@ -1239,7 +1240,7 @@
     "wa_me"
    ],
    "m365": false,
-   "reports": false
+   "reports": true
   },
   {
    "id": "trig_011UyDNeQ1NV72NNyXJxwxtE",
