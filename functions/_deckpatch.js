@@ -497,7 +497,8 @@ export function buildS6(t, meetingDate) {
   const ids = new Set((t && t.tasks || []).filter((x) => x.active !== false && +x.n !== T_CLOSURE).map((x) => +x.n));
   if (!roster.length || !ids.size) return null;
   const day = (r) => String(r.d).substring(0, 10);
-  const reps = (t.reports || []).filter((r) => r && r.u && r.d && day(r) <= meetingDate);
+  // A report the manager marked "not a defect" counts as never reported (DECISIONS 30/09/2026).
+  const reps = (t.reports || []).filter((r) => r && r.u && r.d && day(r) <= meetingDate && !/^\s*\u05dc\u05d0 \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9/.test(String(r.mgr_note || '')));
   const cur = meetingDate.substring(0, 7);
   // The week = the 7 days that end on the meeting day.
   const from = new Date(Date.parse(meetingDate + 'T12:00:00Z') - 6 * 86400000).toISOString().substring(0, 10);

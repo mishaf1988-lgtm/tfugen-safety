@@ -523,6 +523,10 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
     check('a deleted trustee slide is not added again', !readZip(t3.bytes).some((e) => e.name === 'ppt/slides/slide6.xml' || e.name === 'ppt/slides/slide5.xml') && t3.report.some((r) => /not added again/.test(r)), t3.report);
     const mg = parseManagers([{ v: ['1. x'] }, { v: ['חומר גלם', 'פלוני', 'a@b.co'] }, { v: ['2. y'] }, { v: ['הנדסה + מנהל אחזקה (אלמוני)', 'c@d.co'] }, { v: ['3. z'] }, { v: ['תוצג', 'לא'] }]);
     check('managers from the recipients sheet: part 1 by department, maintenance from the bracket', JSON.stringify(mg) === JSON.stringify({ 'חומר גלם': 'פלוני', 'אחזקה': 'אלמוני' }), mg);
+    // Marked "not a defect" = never reported. 3 notes that drop the report, 3 that keep it.
+    const noted = (note) => buildS6({ ...TR, reports: [{ u: 'נאמן א', t: 1, d: '2026-09-02', s: 'נסגר', mgr_note: note }] }, '2026-09-07').rows.find((r) => r.name === 'נאמן א');
+    check('not-a-defect filter: 3 notes that drop the report', ['לא רלוונטי', '  לא רלוונטי: כפול', 'לא רלוונטי - לא ליקוי'].every((n) => { const r = noted(n); return r.week === 0 && r.month === 0 && r.last === ''; }));
+    check('not-a-defect filter: 3 notes that keep it', ['', 'טופל, לא רלוונטי יותר', 'רלוונטי'].every((n) => noted(n).week === 1));
     // Text with $ must reach the slide as it is (security review of PR 3936).
     const DOL = { ...TR, tasks: [{ n: 1, t: 'a$&b', active: true }, { n: 2, t: "c$'d", active: true }, { n: 3, t: 'e$`f', active: true }] };
     const d1 = await patchDeck(src5, deckContent(m, ROWS, ref, { trustees: DOL, addTrustees: true }));
