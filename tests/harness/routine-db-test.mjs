@@ -1005,6 +1005,13 @@ const callIn = async (body) => {
       const o = await devRequestOpen(Object.assign({}, ENV, { DEV_FIRE_TOKEN: 't' }), 'https://sb.test', {}, 'dev-answer', 'his answer on a project request ' + 'y'.repeat(20), '2026-12-29T12:00:00Z', 'project');
       globalThis.fetch = real;
       check('29/12/2026: his answer on a project request fires no developer outside the project', f2 === 0 && !(o && o.fired), { o, f2 });
+      // with the token the project's own check is woken at once, with no text in the fire
+      const PE = Object.assign({}, ENV, { DEV_FIRE_TOKEN: 't', PROJECT_FIRE_TOKEN: 'pt' }), seen = [];
+      globalThis.fetch = async (u, o2) => { if (String(u).includes('/fire')) { seen.push({ u: String(u), auth: o2.headers.Authorization, body: o2.body }); return new Response('{"claude_code_session_id":"session_p"}', { status: 200 }); } return real(u, o2); };
+      const w = await call({ op: 'dev_request', agent: 'routine-wa-assistant', text: 'another task for the project, please', to: 'project' }, 'k-123', 'POST', PE);
+      globalThis.fetch = real;
+      check('29/12/2026: with PROJECT_FIRE_TOKEN a project task wakes only the project check, with an empty body', seen.length === 1 && seen[0].u.includes('trig_01U1D97Q4AveiR2t4LVXHKiA') && seen[0].auth === 'Bearer pt' && seen[0].body === '{}' && w.json.fired && w.json.fired.to === 'project' && w.json.eta !== projectEta(Date.now()), { r: w.json, seen });
+      await call({ op: 'dev_done', id: w.json.id });
     }
     check('a short text, a bad agent: refused', (await call({ op: 'dev_request', agent: 'routine-wa-assistant', text: 'קצר' })).status === 400 && (await call({ op: 'dev_request', agent: 'Bad Name', text: 'x'.repeat(20) })).status === 400);
     let raw = JSON.stringify([{ id: 'o', status: 'open' }].concat(Array.from({ length: DEV_INBOX_MAX }, (_, i) => ({ id: 'd' + i, status: 'done' }))));
