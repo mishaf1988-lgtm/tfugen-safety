@@ -90,6 +90,8 @@ window.supabase = { createClient: function () { return { auth: {
     await p.fill('#emp-gate-code', code);
     if (remember) await p.check('#emp-gate-remember');
     await p.click('#emp-gate-btn');
+    // The button is disabled while the server is asked. A fixed wait alone read the screen before the answer on a slow CI runner.
+    await p.waitForFunction(() => !document.getElementById('emp-gate-btn').disabled, null, { timeout: 10000 });
     await p.waitForTimeout(300);
   };
 
