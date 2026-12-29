@@ -1013,7 +1013,7 @@ const callIn = async (body) => {
       check('29/12/2026: with PROJECT_FIRE_TOKEN a project task wakes only the project check, with an empty body', seen.length === 1 && seen[0].u.includes('trig_01U1D97Q4AveiR2t4LVXHKiA') && seen[0].auth === 'Bearer pt' && seen[0].body === '{}' && w.json.fired && w.json.fired.to === 'project' && w.json.eta !== projectEta(Date.now()), { r: w.json, seen });
       const w2 = await call({ op: 'dev_request', agent: 'routine-wa-assistant', text: 'another task for the project, please', to: 'project' }, 'k-123', 'POST', PE);
       check('29/12/2026: the same request again fires nothing and keeps the eta of the fire it had', seen.length === 1 && w2.json.eta !== projectEta(Date.now()), { w2: w2.json });
-      check('29/12/2026: only a real session id is taken from a fire answer', firedSessionId({ claude_code_session_id: 'cse_1a' }) === 'cse_1a' && firedSessionId({ claude_code_session_id: { a: 1 } }) === null && firedSessionId({ claude_code_session_id: 'Bearer x' }) === null && firedSessionId(null) === null);
+      check('29/12/2026: only a real session id is taken from a fire answer', ['cse_1a', 'session_01Abc', 'session_x_9'].every((x) => firedSessionId({ claude_code_session_id: x }) === x) && ['Bearer x', 'trig_01abc', 'session_a b', { a: 1 }].every((x) => firedSessionId({ claude_code_session_id: x }) === null) && firedSessionId(null) === null);
       await call({ op: 'dev_done', id: w.json.id });
     }
     check('a short text, a bad agent: refused', (await call({ op: 'dev_request', agent: 'routine-wa-assistant', text: 'קצר' })).status === 400 && (await call({ op: 'dev_request', agent: 'Bad Name', text: 'x'.repeat(20) })).status === 400);
