@@ -14,13 +14,13 @@ import { defaultAllowedOrigins, corsHeaders, jsonResp, requireRole, secretOk, sb
 import { odConfigured, accessToken, stateGet, stateSet, runLeased } from '../_onedrive.js';
 import { G, seg, graphPut, stampName, buildRegister, readAll, TASKS_Q, ilYear, folderFor, yearItem, odContent, FILE_MS, deptOf, DEPTS, MAINT } from './hazard-file.js';
 import { meetingHazards, meetingAccidents, meetingMinor } from '../_meeting.js';
-import { deckContent, patchDeck } from '../_deckpatch.js';
+import { deckContent, patchDeck, buildS6 } from '../_deckpatch.js';
 
 export const DECK = { name: '\u05de\u05e6\u05d2\u05ea \u05e9\u05d1\u05d5\u05e2\u05d9\u05ea.\u05d7\u05d5\u05d3\u05e9\u05d9\u05ea.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 // Bump when deckContent/patchDeck change what they write.
 // 14 (13/10/2026): chart categories saved by PowerPoint with \r matched again; the bars were all 0.
 // 15 (29/10/2026): slide 5, the committee's open actions (added once as a copy of slide 4).
-export const DECK_VERSION = 25; // 25 (29/12/2026): one medical filter for both accident slides. 24 (28/12/2026): the near miss on slide 2 in whole sentences, with its cause and the date the investigation was sent, in a wider box; same date on slide 4. 23 (15/12/2026): the red card writes its fourth high-severity line (an empty last paragraph in the live card blocked it), so the live deck is rebuilt once. 22 (13/12/2026): the high-severity lines are numbered 1, 2, 3. 21 (13/12/2026): slide 1 red card is a panel with every high-severity hazard and the total; slide 2 the last accident whole. 20 was: // 20 (23/11/2026): the near-miss line takes the description's first clause. 19: the meeting week's near misses on slide 2, under the accidents line. 18 (23/11/2026): a line for each high-severity hazard on slide 1, up to four. 17 (03/11/2026): the two-line accidents note without the box's clip; 16: the minor-injuries line at 13/11pt. A look change rewrites the deck only through this number
+export const DECK_VERSION = 26; // 26 (29/12/2026): a slide of the safety trustees by department. 25 (29/12/2026): one medical filter for both accident slides. 24 (28/12/2026): the near miss on slide 2 in whole sentences, with its cause and the date the investigation was sent, in a wider box; same date on slide 4. 23 (15/12/2026): the red card writes its fourth high-severity line (an empty last paragraph in the live card blocked it), so the live deck is rebuilt once. 22 (13/12/2026): the high-severity lines are numbered 1, 2, 3. 21 (13/12/2026): slide 1 red card is a panel with every high-severity hazard and the total; slide 2 the last accident whole. 20 was: // 20 (23/11/2026): the near-miss line takes the description's first clause. 19: the meeting week's near misses on slide 2, under the accidents line. 18 (23/11/2026): a line for each high-severity hazard on slide 1, up to four. 17 (03/11/2026): the two-line accidents note without the box's clip; 16: the minor-injuries line at 13/11pt. A look change rewrites the deck only through this number
 const DAY = 86400000;
 const addDays = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * DAY).toISOString().substring(0, 10);
 const dow = (ymd) => new Date(Date.parse(ymd + 'T12:00:00Z')).getUTCDay();
@@ -35,6 +35,13 @@ export function meetingDate(today, stored) {
 async function sha(s) {
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return Array.from(new Uint8Array(h)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// A trustee's department -> its manager's name (server_state dept_managers, written from the "recipients" sheet by
+// hazard-report.js; names are not kept in this public repo). "A and B" takes the first part that is a department.
+export function managerOf(map, dep) {
+  const d = deptOf(dep) || String(dep || '').split(/\s+\u05d5/).map((x) => deptOf(x)).find(Boolean);
+  return (d && map[d]) || '';
 }
 
 // What the deck is built from, read once (runDeck writes it, checkDeck compares the file with it).
@@ -52,7 +59,7 @@ export function deckDeptRows(rows) {
 }
 async function deckInputs(env, s3Now) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
-  const st = await stateGet(env, ['deck_sig', 'deck_ctag', 'deck_week', 'deck_meeting_date', 'deck_s3_month', 'deck_ver', 'deck_err_kind', 'deck_err', 'deck_s5', 'minor_injuries']).catch(() => ({}));
+  const st = await stateGet(env, ['deck_sig', 'deck_ctag', 'deck_week', 'deck_meeting_date', 'deck_s3_month', 'deck_ver', 'deck_err_kind', 'deck_err', 'deck_s5', 'deck_s6', 'dept_managers', 'minor_injuries']).catch(() => ({}));
   const val = (k) => (st[k] && st[k].value) || '';
   const date = meetingDate(today, val('deck_meeting_date'));
   const [hazards, reports, tasks, inc, nearMiss] = await Promise.all([
@@ -63,6 +70,10 @@ async function deckInputs(env, s3Now) {
     readAll(env, 'near_miss?select=id,d,area,descr,s,notes&order=d.asc'),
   ]);
   const rows = deckDeptRows(buildRegister(hazards, reports, tasks).rows);
+  // Slide 6 (29/12/2026): the trustees by department. A failed read leaves that slide as it is.
+  const [roster, kinds] = await Promise.all([readAll(env, 'trustees?select=n,dep,active&order=n.asc'), readAll(env, 'trustee_tasks?select=n,t,active&order=n.asc')]).catch(() => [[], []]);
+  const managers = (() => { try { return JSON.parse(val('dept_managers') || '{}') || {}; } catch (e) { return {}; } })();
+  const trustees = { trustees: roster, tasks: kinds, reports, managerOf: (dep) => managerOf(managers, dep) };
   let minorList = []; try { minorList = JSON.parse(val('minor_injuries') || '[]'); } catch (e) { minorList = []; }
   const m = { hazards: meetingHazards(rows, date), accidents: meetingAccidents(inc, date), minor: (() => { try { return meetingMinor(minorList, date); } catch (e) { return { week: [], year: 0 }; } })() };
   // Slide 5 (29/10/2026): the open actions that came from an investigation or the committee itself.
@@ -81,7 +92,7 @@ async function deckInputs(env, s3Now) {
   const repMonth = s3Now || prevMonth;
   // 13/12/2026 (Michael: "a line from an investigation: show the action to do"): the hazards that came from an investigation or the committee
   const actionOnly = (hazards || []).filter((h) => h && h.src).map((h) => +h.n);
-  return { st, val, today, date, m, rows, nearMiss, committee, s3Month, repMonth, actionOnly };
+  return { st, val, today, date, m, rows, nearMiss, committee, s3Month, repMonth, actionOnly, trustees };
 }
 
 // 15/12/2026 (Michael: the assistant said "the deck is up to date" on "unchanged", and the slide had missed a closure): every answer of a run
@@ -97,8 +108,8 @@ export function deckShows(m) {
 export async function runDeck(env, force, s3Now, opt) {
   // The deck lives next to the year's file and moves with it (upgrade review 24).
   const FOLDER = folderFor(ilYear((opt && opt.now) || Date.now()));
-  const { val, today, date, m, rows, nearMiss, committee, s3Month, repMonth, actionOnly } = await deckInputs(env, s3Now);
-  const sig = await sha(JSON.stringify([date, today, m, rows, nearMiss, committee, DECK_VERSION, s3Month || val('deck_s3_month')]));
+  const { val, today, date, m, rows, nearMiss, committee, s3Month, repMonth, actionOnly, trustees } = await deckInputs(env, s3Now);
+  const sig = await sha(JSON.stringify([date, today, m, rows, nearMiss, committee, DECK_VERSION, s3Month || val('deck_s3_month'), buildS6(trustees, date)]));
   const now = new Date().toISOString();
   try {
     const { token } = await accessToken(env);
@@ -114,7 +125,7 @@ export async function runDeck(env, force, s3Now, opt) {
     const dl = await odContent(token, folderFor(year), DECK.name);   // 14.5
     if (!dl.ok) throw new Error('download failed (' + dl.status + ')');
     const orig = new Uint8Array(await dl.arrayBuffer());
-    const { bytes, report, changed } = await patchDeck(orig, deckContent(m, rows, date, { actionOnly, s3Month, s3Now, nearMiss, repMonth, committee, addSlide: val('deck_s5') !== '1' }));
+    const { bytes, report, changed } = await patchDeck(orig, deckContent(m, rows, date, { actionOnly, s3Month, s3Now, nearMiss, repMonth, committee, addSlide: val('deck_s5') !== '1', trustees, addTrustees: val('deck_s6') !== '1' }));
     // Nothing to change in the file (OneDrive bumped the cTag after our last
     // upload, or a person saved it without touching the numbers): remember the
     // cTag, write nothing, or this would rewrite the deck every 15 minutes.
@@ -135,7 +146,7 @@ export async function runDeck(env, force, s3Now, opt) {
     const unmatched = report.filter((x) => /^chart category not matched: /.test(x)).map((x) => x.replace(/^chart category not matched: [^/]*\//, ''));
     const chartErr = unmatched.length ? '\u05d1\u05ea\u05e8\u05e9\u05d9\u05dd \u05d1\u05de\u05e6\u05d2\u05ea \u05d9\u05e9 \u05de\u05d7\u05dc\u05e7\u05d4 \u05e9\u05dc\u05d0 \u05d6\u05d5\u05d4\u05ea\u05d4, \u05d5\u05d4\u05e2\u05de\u05d5\u05d3\u05d4 \u05e9\u05dc\u05d4 \u05e0\u05db\u05ea\u05d1\u05d4 0: ' + [...new Set(unmatched)].join(', ') : '';
     const put = await graphPut(token, FOLDER, DECK.name, bytes, DECK.type);
-    await stateSet(env, { ...(report.indexOf('committee slide added') >= 0 ? { deck_s5: '1' } : {}), deck_sig: sig, deck_ctag: put.cTag || '', deck_week: date, deck_ver: String(DECK_VERSION), deck_at: now, ...(s3Month && !s3Now ? { deck_s3_month: s3Month } : {}), deck_err: chartErr, deck_err_kind: chartErr ? 'chart' : '', ...(chartErr ? { deck_err_at: now } : {}), deck_report: report.join('; '), deck_url: put.webUrl || meta.webUrl || '' });
+    await stateSet(env, { ...(report.indexOf('committee slide added') >= 0 ? { deck_s5: '1' } : {}), ...(report.indexOf('trustee slide added') >= 0 ? { deck_s6: '1' } : {}), deck_sig: sig, deck_ctag: put.cTag || '', deck_week: date, deck_ver: String(DECK_VERSION), deck_at: now, ...(s3Month && !s3Now ? { deck_s3_month: s3Month } : {}), deck_err: chartErr, deck_err_kind: chartErr ? 'chart' : '', ...(chartErr ? { deck_err_at: now } : {}), deck_report: report.join('; '), deck_url: put.webUrl || meta.webUrl || '' });
     return { ok: true, pushed: true, date, kept, report, webUrl: put.webUrl || null, shows: deckShows(m) };
   } catch (e) {
     const msg = e && e.code === 'not_connected' ? 'not connected'
@@ -176,7 +187,7 @@ export function deckGapText(date, gaps, fixed) {
 }
 // Reads the file and compares, no write. { ok, date, gaps, report }.
 export async function checkDeck(env, opt) {
-  const { val, date, m, rows, nearMiss, committee, s3Month, repMonth, actionOnly } = await deckInputs(env, null);
+  const { val, date, m, rows, nearMiss, committee, s3Month, repMonth, actionOnly, trustees } = await deckInputs(env, null);
   const { token } = await accessToken(env);
   const year = ilYear((opt && opt.now) || Date.now());
   const { mr } = await yearItem(token, DECK.name, DECK.type, year, 'id,cTag');
@@ -185,7 +196,7 @@ export async function checkDeck(env, opt) {
   const dl = await odContent(token, folderFor(year), DECK.name);
   if (!dl.ok) return { ok: false, date, gaps: ['\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d0\u05ea \u05e7\u05d5\u05d1\u05e5 \u05d4\u05de\u05e6\u05d2\u05ea: ' + dl.status], report: [] };
   const orig = new Uint8Array(await dl.arrayBuffer());
-  const { report, changed } = await patchDeck(orig, deckContent(m, rows, date, { actionOnly, s3Month, s3Now: null, nearMiss, repMonth, committee, addSlide: val('deck_s5') !== '1' }));
+  const { report, changed } = await patchDeck(orig, deckContent(m, rows, date, { actionOnly, s3Month, s3Now: null, nearMiss, repMonth, committee, addSlide: val('deck_s5') !== '1', trustees, addTrustees: val('deck_s6') !== '1' }));
   const gaps = deckGaps({ err: val('deck_err'), week: val('deck_week'), date, ver: val('deck_ver'), changed, report });
   return { ok: !gaps.length, date, gaps, changed, report };
 }
