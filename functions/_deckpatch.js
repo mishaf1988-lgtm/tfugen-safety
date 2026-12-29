@@ -570,7 +570,7 @@ export function setTrusteeShapes(xml, s) {
     const old = findBlock(xml, name);
     if (old && tLook(old.xml) === tLook(next)) return;
     if (old) xml = xml.substring(0, old.start) + next + xml.substring(old.end);
-    else xml = xml.replace('</p:spTree>', next + '</p:spTree>');
+    else xml = xml.replace('</p:spTree>', () => next + '</p:spTree>');
   });
   return xml;
 }

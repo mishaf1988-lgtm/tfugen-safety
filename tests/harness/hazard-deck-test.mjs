@@ -523,6 +523,18 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
     check('a deleted trustee slide is not added again', !readZip(t3.bytes).some((e) => e.name === 'ppt/slides/slide6.xml' || e.name === 'ppt/slides/slide5.xml') && t3.report.some((r) => /not added again/.test(r)), t3.report);
     const mg = parseManagers([{ v: ['1. x'] }, { v: ['חומר גלם', 'פלוני', 'a@b.co'] }, { v: ['2. y'] }, { v: ['הנדסה + מנהל אחזקה (אלמוני)', 'c@d.co'] }, { v: ['3. z'] }, { v: ['תוצג', 'לא'] }]);
     check('managers from the recipients sheet: part 1 by department, maintenance from the bracket', JSON.stringify(mg) === JSON.stringify({ 'חומר גלם': 'פלוני', 'אחזקה': 'אלמוני' }), mg);
+    // Text with $ must reach the slide as it is (security review of PR 3936).
+    const DOL = { ...TR, tasks: [{ n: 1, t: 'a$&b', active: true }, { n: 2, t: "c$'d", active: true }, { n: 3, t: 'e$`f', active: true }] };
+    const d1 = await patchDeck(src5, deckContent(m, ROWS, ref, { trustees: DOL, addTrustees: true }));
+    const xd = await entryText(readZip(d1.bytes).find((e) => e.name === 'ppt/slides/slide5.xml'));
+    check('a $ pattern in a task name does not copy parts of the XML into the slide', (xd.match(/<\/p:spTree>/g) || []).length === 1 && (xd.match(/<p:sld[ >]/g) || []).length === 1 && xd.includes('a$&amp;b') && xd.includes('e$`f'), xd.length);
+    // Pairs for the two new text filters: maintenance's manager in brackets, and a joined department name.
+    const part2 = (a) => parseManagers([{ v: ['2. y'] }, { v: [a, 'c@d.co'] }])['אחזקה'];
+    check('bracket filter: 3 rows that name a manager', part2('הנדסה + מנהל אחזקה (אלמוני)') === 'אלמוני' && part2('אחזקה ( פלוני אלמוני )') === 'פלוני אלמוני' && part2('(אלמוני) הנדסה') === 'אלמוני');
+    check('bracket filter: 3 rows that do not', !part2('הנדסה + מנהל אחזקה') && !part2('הנדסה ()') && !part2('הנדסה (אלמוני'));
+    const MAP = { 'אחזקה': 'א', 'מעבדות': 'ב', 'חומר גלם': 'ג' };
+    check('joined departments: 3 that find a manager', managerOf(MAP, 'אחזקה וחשמל') === 'א' && managerOf(MAP, 'מעבדות ואיכות') === 'ב' && managerOf(MAP, 'חומר גלם') === 'ג');
+    check('joined departments: 3 that do not', managerOf(MAP, 'ועדה') === '' && managerOf(MAP, 'שיווק ומכירות') === '' && managerOf(MAP, '') === '');
     const ctl = await patchDeck(src5, deckContent(m, ROWS, ref, { committee: [{ n: 1, dept: 'אחזקה\u0007', resp: 'ה\u0001נדסה', action: 'לתקן\u000b מעקה\u001f', due: day(4), s: 'פתוח' }] }));
     const s5ctl = await entryText(readZip(ctl.bytes).find((e) => e.name === 'ppt/slides/slide5.xml'));
     check('control characters in an action never reach the XML (the deck would need a "repair")', !/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(s5ctl) && /לתקן מעקה|לתקן/.test(s5ctl));
