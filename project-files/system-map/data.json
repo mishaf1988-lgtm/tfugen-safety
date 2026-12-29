@@ -1038,6 +1038,7 @@
    "key": "radar",
    "family": "למידה ומחקר",
    "ops": [
+    "agent_report",
     "learn"
    ],
    "m365": false,

@@ -931,7 +931,7 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('silent: the name with and without "routine-" is the same agent', silentAgents(base.filter((x) => x.agent !== 'routine-quality').concat([{ agent: 'quality', ok: true, at: D(1) }]), now).length === 0);
     check('silent: no row at all and a short log = unknown, not quiet', silentAgents([{ agent: 'routine-quality', ok: true, at: D(1) }], now).length === 0);
     const long = silentAgents([{ agent: 'routine-quality', ok: true, at: D(1) }, { agent: 'routine-old', ok: true, at: D(50) }], now);
-    check('silent: no row at all but the log reaches back 50 days = quiet since the log start', long.length === Object.keys(SILENT_DAYS).length - 1 && long[0].since === D(50), long.length);
+    check('silent: no row at all but the log reaches back 50 days = quiet since the log start', long.length === Object.keys(SILENT_DAYS).length - 1 - Object.keys(WM.SILENT_FROM).length && long[0].since === D(50), long.length);
     check('silent: on-demand agents (worker-now, dev-fire) are never quiet', SILENT_ON_DEMAND.every((k) => !(k in SILENT_DAYS)) && !silentAgents(base, now).some((x) => SILENT_ON_DEMAND.includes(x.agent)));
     check('silent: bad input does not throw', silentAgents(null, now).length === 0 && silentAgents([null, { agent: 'x', at: 'bad' }], now).length === 0);
     const line = silentLine([{ agent: 'quality', since: D(6) }, { agent: 'routine-quotes', since: D(11) }, { agent: 'routine-coa', since: D(12) }, { agent: 'routine-inspector', since: D(13) }]);
@@ -944,10 +944,27 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('silent: without it the update is as before', !buildBrief([], [], '2026-12-06', false, [], null, null, null, false, [], [], [], null, []).includes('\u05e9\u05e9\u05d5\u05ea\u05e7'));
     // sync with the system map: every scheduled agent that writes agent_report is in the table (or is on demand, or off on purpose)
     const nodes = JSON.parse(fs.readFileSync(internalPath('project-files/system-map/data.json'), 'utf8')).nodes;
-    const missing = nodes.filter((n) => n.zone !== 'assistant' && n.reports === true && n.key && !/\*\*\u05db\u05d1\u05d5\u05d9/.test(n.name) && !(n.key in SILENT_DAYS) && !SILENT_ON_DEMAND.includes(n.key)).map((n) => n.key);
+    const missing = nodes.filter((n) => n.zone !== 'assistant' && n.reports === true && n.key && !/\*\*\u05db\u05d1\u05d5\u05d9/.test(n.name) && !WM.SILENT_OFF.includes(n.key) && !(n.key in SILENT_DAYS) && !SILENT_ON_DEMAND.includes(n.key)).map((n) => n.key);
     check('silent: every reporting agent in the system map is in SILENT_DAYS or SILENT_ON_DEMAND', missing.length === 0, missing);
     const extra = Object.keys(SILENT_DAYS).filter((k) => !nodes.some((n) => n.key === k));
     check('silent: nothing in SILENT_DAYS is missing from the system map', extra.length === 0, extra);
+    // 29/12/2026: the three wrong lines of the update of 28/12/2026
+    const heb = /[\u0590-\u05ff]/;
+    const noName = Object.keys(SILENT_DAYS).concat(SILENT_ON_DEMAND, nodes.filter((n) => n.reports === true && n.key && n.zone !== 'assistant').map((n) => n.key))
+      .filter((k) => !heb.test(agentName(k)) || !heb.test(agentName('routine-' + k)));
+    check('names: every agent has a Hebrew name, with and without "routine-"', noName.length === 0, noName);
+    check('silent: switched-off agents are never quiet', WM.SILENT_OFF.length === 2 && WM.SILENT_OFF.every((k) => !(k in SILENT_DAYS)));
+    const old = [{ agent: 'routine-old', ok: true, at: '2026-10-29T12:00:00Z' }].concat(Object.keys(SILENT_DAYS).filter((k) => !(k in WM.SILENT_FROM)).map((k) => ({ agent: k, ok: true, at: '2026-12-27T05:00:00Z' })));
+    check('silent: radar and prompt-audit are not quiet before their first report can arrive', silentAgents(old, new Date('2026-12-28T05:47:00Z')).length === 0, silentAgents(old, new Date('2026-12-28T05:47:00Z')));
+    const later = silentAgents(old.map((x) => Object.assign({}, x, { at: x.agent === 'routine-old' ? x.at : '2027-01-19T05:00:00Z' })), new Date('2027-01-20T05:47:00Z'));
+    check('silent: radar that never reported is named in Hebrew once its time passed', later.map((x) => x.agent).join() === 'radar' && silentLine(later).includes('\u05e8\u05d3\u05d0\u05e8 \u05d4\u05e8\u05d2\u05d5\u05dc\u05e6\u05d9\u05d4') && !silentLine(later).includes('radar'), silentLine(later));
+    // a full day: long expiries and long counts, six notes: one short line of a worker is still shown
+    const items = [1, 2, 3, 4, 5].map((i) => ({ n: '\u05d3\u05d5\u05d3 \u05e9\u05de\u05df \u05ea\u05e8\u05de\u05d9 TO-2391' + i + ' \u05e7\u05d8\u05df \u05d9\u05de\u05e0\u05d9 \u05e0\u05e6\u05d9\u05dc\u05d5\u05ea \u05e9\u05e0\u05ea\u05d9\u05ea', e: '2026-11-2' + i }));
+    const many = [1, 2, 3, 4, 5, 6].map(() => ({ agent: 'routine-quality', text: '\u05e0\u05de\u05e6\u05d0\u05d5 \u05e9\u05dc\u05d5\u05e9\u05d4 \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05dc\u05d0 \u05e0\u05e1\u05d2\u05e8\u05d5 \u05d1\u05d6\u05de\u05df \u05d5\u05e6\u05e8\u05d9\u05da \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d0\u05d5\u05ea\u05dd \u05d4\u05d9\u05d5\u05dd' }));
+    for (const compact of [false, true]) for (let pad = 0; pad <= 200; pad += 40) {
+      const t = buildBrief(items, ['routine-coa'], '2026-12-28', compact, many, null, 3, 30, false, [{ n: 'x'.repeat(pad || 1), d: '2026-12-01' }], [], []);
+      check('notes: at least one worker line is shown (compact=' + compact + ', extra ' + pad + ')', t.length <= MAX_CHARS && t.includes(agentName('routine-quality') + ':'), t);
+    }
   }
 
   console.log('\n11. trainings, hearing tests and contractors in the update and in the calendar (25/12/2026, integration matrix gap 1)');
