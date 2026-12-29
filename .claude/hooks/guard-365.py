@@ -512,13 +512,89 @@ def program_ops(text):
     return set() if named and not draft_hides(text, sum(bool(RDB.search(c)) for c in consts), named) else {"?"}
 
 
+# routine-db.sh "$(cat FILE)": the body is one file that is already on the disk, so it is read like @FILE (29/12/2026: a mail
+# draft kept in a file asked Michael each time, against his rule that a draft does not ask). Marked before the $( ) are taken out.
+CAT_BODY = re.compile(r"""(routine-db\.sh["']?[ \t]+)"\$\([ \t]*(?:cat[ \t]+|<[ \t]*)"?([\w./~${][\w./~${}-]*)"?[ \t]*\)"(?=[ \t]*(?:$|[\n;|&)]|\d?>))""")
+CAT_MARK = re.compile("\x01([^\x01]*)\x01")
+# Commands that cannot change a file unless a redirect says so. Anything else that runs first may have rewritten the body.
+QUIET = {"cat", "head", "tail", "grep", "ls", "wc", "echo", "printf", "cut", "sleep", "date", "cd", "mkdir", "true", "set", "do", "done", "for", "test", "["}
+SAFE_REDIRECT = re.compile(r"\d?>>?\s*/dev/null|\d?>&\d")
+REPEATS = re.compile(r"(^|[\s;&|({])(for|while|until|function|trap|eval|alias)\s|\(\)\s*\{|(?<![&>])&(?![&>\d])")
+
+
+# Shell text that this file may read differently from bash (second security review 29/12/2026): a heredoc, a backslash, $' ',
+# another HOME, a group or a subshell. One of these before the call = the body is not certain, and the old path answers.
+HARD = re.compile(r"<<|\\|\$'|`|\bHOME=|\x01")
+
+
+def plain(cmd):
+    """True when what stands up to the last "$(cat FILE)" call (all of it, with a loop or the background) is simple shell."""
+    ends = [m.end() for m in CAT_BODY.finditer(cmd)]
+    text = cmd if REPEATS.search(cmd) else cmd[:ends[-1]] if ends else ""
+    bare = re.sub(r"'[^']*'|\"[^\"]*\"", "", CAT_BODY.sub("", text))
+    return bool(text) and not HARD.search(text) and not re.search(r"[(){}]", re.sub(r"\$\{\w+\}", "", bare))
+
+
+def direct(w):
+    return bool(RDB.search(w[0]) or (w[0] == "bash" and RDB.search(" ".join(w[1:2]))))
+
+
+def quiet(part):
+    w = words(part[LEAD.match(part).end():])
+    known = not w or (w[0] in QUIET and not (w[0] == "printf" and "-v" in " ".join(w[1:2]))) or direct(w)
+    return bool(known) and ">" not in SAFE_REDIRECT.sub("", part)
+
+
+def cat_ops(path, stmts, at, nth, shell, variables, cwd):
+    """The write ops of a body that comes from "$(cat FILE)", or None when it is not certain what is in it: the file is not
+    there, it is not a JSON object with an op, or something that runs before the call could have changed it."""
+    again = bool(REPEATS.search(shell))  # a loop or the background: what is written later may still run before a call
+    for i, st in enumerate(stmts if again else stmts[:at + 1]):
+        for j, part in enumerate(st):
+            if i == at and j == nth and not again:
+                break  # the body is read before the rest of this line runs
+            if "$_" in part or not quiet(part):
+                return None
+    if not path.startswith("/"):  # relative: only when the folder is certain, "cd X" as the first command or none
+        cds = [(i, len(x)) for i, x in enumerate(stmts) for p in x if re.search(r"(^|[\s({])cd(\s|$)", p)]
+        if any(len(words(stmts[0][0])) != 2 or ".." in stmts[0][0] for _ in cds) or again or "(" in shell or "||" in shell or cds not in ([], [(0, 1)]) or (cds and not stmts[0][0].lstrip().startswith("cd")):
+            return None
+    paths = [path]
+    for v in set(re.findall(r"\$\{?(\w+)", path)):
+        sets = re.findall(r"(?<!\w)%s\+?=|\bfor\s+%s\s+in\b" % (v, v), shell)
+        vals = variables.get(v, "").strip().strip("\"'").split()
+        if len(sets) != 1 or not vals or not all(re.fullmatch(r"[\w./-]+", x) for x in vals) or (len(vals) > 1 and "for" not in sets[0]):
+            return None
+        paths = [re.sub(r"\$(?:\{%s\}|%s(?!\w))" % (v, v), lambda m: x, p) for p in paths for x in vals]
+        if len(paths) > 50:
+            return None
+    found, later = set(), shell[shell.rfind("\x01") + 1:]
+    for p in paths:
+        if os.path.basename(p) in later:  # "CALL | cp other.json FILE": both sides of a pipe start together
+            return None
+        try:
+            d = json.loads(read_text(p, cwd) or "")
+        except (ValueError, RecursionError):
+            return None
+        op = d.get("op") if isinstance(d, dict) else None
+        if not isinstance(op, str) or not re.fullmatch(r"\w+", op):
+            return None
+        found |= {op} & SERVER_365
+    return found
+
+
 def server_write(cmd, cwd="", depth=0, docs=None):
     """The routine-db ops that write to Microsoft 365 in a shell command, "?" when the op cannot be read, or None."""
     found, unclear = set(), False
+    simple = depth == 0 and plain(cmd)
     cmd = cmd.replace("\\\n", " ")
     docs = (docs or []) + heredocs(cmd)  # a heredoc inside $( ) belongs to the program in there
     whole = ops_in(cmd)
-    shell, inner = pull_subshells(drop_comments(drop_heredocs(cmd)))
+    shell = drop_comments(drop_heredocs(cmd)).replace("\x01", " ")
+    if simple and len(CAT_BODY.findall(shell)) <= 50:  # inside $( ), bash -c or a script, what ran before is not seen
+        shell = CAT_BODY.sub(lambda m: m.group(1) + "\x01" + m.group(2) + "\x01", shell)
+    shell, inner = pull_subshells(shell)
+    inner = [CAT_MARK.sub(r'"$(cat \1)"', x) for x in inner]
     variables = {}  # name -> its text, as written in this command
     runs = [x for st in split_shell(shell) for x in st if RDB.search(x) and (words(x[LEAD.match(x).end():]) or ["grep"])[0] not in ONLY_READS]
     hides = draft_hides(cmd, len(runs) + sum(len(RDB.findall(x)) for x in inner))
@@ -528,9 +604,17 @@ def server_write(cmd, cwd="", depth=0, docs=None):
             # the body of such a call may stand in the command around it
             found |= ({o for o in got if o != "?"} | whole[0]) if got else set()
             unclear = unclear or (got == ["?"] and (whole[2] or not whole[1] or hides))
-    for st in split_shell(shell):
-        line = "|".join(st)
-        for part in st:
+    stmts = split_shell(shell)
+    for at, st in enumerate(stmts):
+        line = CAT_MARK.sub('"$_"', "|".join(st))
+        for nth, part in enumerate(st):
+            cat = CAT_MARK.search(part)
+            if cat:
+                w = words(part[LEAD.match(part).end():])
+                got = cat_ops(cat.group(1), stmts, at, nth, shell, variables, cwd) if w and direct(w) else None
+                if got is not None:
+                    found |= got; continue
+                part = CAT_MARK.sub('"$_"', part)  # not certain: an unread $( ), as before
             lead = LEAD.match(part).end()
             m, w = ASSIGN.match(part), words(part[lead:])
             if m and (not w or ASSIGN.match(part[lead:])):
