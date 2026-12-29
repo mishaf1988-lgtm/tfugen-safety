@@ -8003,7 +8003,8 @@ function rDash(){
       var PART='\u05d7\u05dc\u05e7\u05d9\u05ea';
       var NO='\u05d0\u05d9\u05e0\u05d5 \u05de\u05e6\u05d9\u05d9\u05ea';
       var NE='\u05d8\u05e8\u05dd \u05d4\u05d5\u05e2\u05e8\u05da';
-      var relevant=laws.filter(function(l){return l.c!==IRREL;});
+      var hr=laws.filter(_legIsHr).length;
+      var relevant=laws.filter(function(l){return l.c!==IRREL&&!_legIsHr(l);});
       var n=relevant.length;
       if(n>0){
         var ok=relevant.filter(function(l){return l.c===YES;}).length;
@@ -8021,7 +8022,8 @@ function rDash(){
               (part?'<div>⚠️ \u05d7\u05dc\u05e7\u05d9\u05ea: <strong style="color:var(--c-orange-550-2,#e07a00)">'+part+'</strong></div>':'')+
               (bad?'<div>❌ \u05d0\u05d9\u05e0\u05d5 \u05de\u05e6\u05d9\u05d9\u05ea: <strong style="color:var(--c-red-550,#cc1f1f)">'+bad+'</strong></div>':'')+
               (ne?'<div>⏳ \u05d8\u05e8\u05dd \u05d4\u05d5\u05e2\u05e8\u05da: <strong>'+ne+'</strong></div>':'')+
-              '<div style="color:var(--t3);margin-top:3px">\u05d1\u05e1\u05d9\u05e1: '+n+' \u05d7\u05d5\u05e7\u05d9\u05dd \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9\u05d9\u05dd</div>'+
+              '<div style="color:var(--t3);margin-top:3px">\u05d1\u05e1\u05d9\u05e1: '+n+' \u05d7\u05d5\u05e7\u05d9\u05dd \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9\u05d9\u05dd'+
+                (hr?'. \u05d1\u05d0\u05d7\u05e8\u05d9\u05d5\u05ea \u05de\u05e9\u05d0\u05d1\u05d9 \u05d0\u05e0\u05d5\u05e9, \u05dc\u05d0 \u05e0\u05e1\u05e4\u05e8\u05d9\u05dd: '+hr:'')+'</div>'+
             '</div>'+
           '</div>'+
           '<div style="margin-top:10px;display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--c-gray-50-5,#eee)">'+
@@ -8519,8 +8521,11 @@ function _smpNext(){
   if((DB.docs||[]).some(function(r){return _SMP_RE.test(String(r.n||''));}))return [];
   return [{name:'\u05ea\u05db\u05e0\u05d9\u05ea \u05dc\u05e0\u05d9\u05d4\u05d5\u05dc \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea (\u05ea\u05e7\u05e0\u05d4 3(\u05d1), \u05de\u05d3\u05d9 \u05e9\u05e0\u05d4)',owner:'\u05dc\u05d0 \u05d4\u05d5\u05d6\u05e0\u05d4 \u05d1\u05de\u05e1\u05de\u05db\u05d9\u05dd',mod:'smp',modLabel:'\u05de\u05e1\u05de\u05da',e:null,id:null}];
 }
+// 29/12/2026 (Michael): labour laws are HR's. They stay in the register, but not in his score or his no-date list.
+var _LEG_HR='\u05de\u05e9\u05d0\u05d1\u05d9 \u05d0\u05e0\u05d5\u05e9';
+function _legIsHr(r){return String((r&&r.o)||'').trim()===_LEG_HR;}
 function _legNext(){
-  return (DB.leg||[]).map(function(r){
+  return (DB.leg||[]).filter(function(r){return !_legIsHr(r);}).map(function(r){
     return {name:r.s||r.law_num||'',owner:r.c_date?'\u05d4\u05d5\u05e2\u05e8\u05da: '+fd(r.c_date)+(r.c?' ('+r.c+')':''):'\u05d8\u05e8\u05dd \u05d4\u05d5\u05e2\u05e8\u05da',mod:'leg',modLabel:'\u05d4\u05e2\u05e8\u05db\u05ea \u05e6\u05d9\u05d5\u05ea',e:r.c_date?_plusMonths(r.c_date,_LEG_FREQ_M):null,id:r.id};
   });
 }

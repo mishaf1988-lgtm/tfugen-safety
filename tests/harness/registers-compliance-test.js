@@ -249,6 +249,23 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     check('the dashboard counts it apart and not as compliant (1 of 3 = 33%)', /⏳ טרם הוערך: <strong>1</.test(r.dash) && />33</.test(r.dash), r.dash.slice(0, 900));
   }
 
+  console.log('\n29/12/2026 a law owned by HR stays in the register, not in the score and not in the no-date list');
+  {
+    const r = await page.evaluate(() => {
+      const none = () => _expNoDate().filter((x) => x.mod === 'leg').map((x) => x.id).sort().join();
+      const run = (o) => {
+        DB.leg = [{ id: 'y', s: 'א', c: 'מציית', c_date: __in(-10) }, { id: 'p', s: 'ב', c: 'טרם הוערך' }, { id: 'h', s: 'ג', c: 'טרם הוערך', o }];
+        rDash(); legFilter('all');
+        return { dash: g('dash-leg-compliance').innerHTML, none: none(), rows: g('tb-leg').innerHTML };
+      };
+      return { hr: run('משאבי אנוש'), other: run('אחזקה'), empty: run(null) };
+    });
+    check('the score is 1 of 2 = 50%, and the card says one law is with HR', />50</.test(r.hr.dash) && /באחריות משאבי אנוש, לא נספרים: 1/.test(r.hr.dash), r.hr.dash.slice(0, 900));
+    check('...it is not on the no-date list, the other unevaluated law still is', r.hr.none === 'p', r.hr.none);
+    check('...and it is still in the register', />ג</.test(r.hr.rows) || r.hr.rows.includes('ג'), r.hr.rows.slice(0, 600));
+    check('another owner, or none, counts as before (1 of 3 = 33%, no HR line)', [r.other, r.empty].every((x) => />33</.test(x.dash) && !/משאבי אנוש/.test(x.dash) && x.none === 'h,p'), r.other.none);
+  }
+
   console.log('\nBACKLOG 12.1: a failed equipment inspection is expired now, whatever its expiry says');
   {
     const r = await page.evaluate(() => {
