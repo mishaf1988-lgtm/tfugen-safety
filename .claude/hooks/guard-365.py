@@ -295,19 +295,25 @@ def shell_onedrive(cmd):
 SERVER_365 = set("""
 mail_draft mail_forward mail_bundle mail_request mail_probe draft_trash cal_move cal_invite
 od_put_pdf od_put_video od_pdf od_pull od_mkdir od_move od_archive od_expire od_swap od_trash od_dedupe iso_up
-ctr_refile deck_run hazard_rcpt form_probe ocr_txt ocr_cross
+ctr_refile ctr_batch deck_run hazard_rcpt form_probe ocr_txt ocr_cross
 sign_now ind_refile talk_close talk_file0801 ctr_extend ctr_req_report ctr_probe
 works_try_mail works_mail_now works_approve_mail works_permit
 """.split())
 # Repo scripts that send such an op themselves
 SERVER_365_TOOLS = ("deck-video-run.py", "ocr-second.py", "runops.py", "runops2.py")
-OP_KEY = re.compile(r"""(?<![\w-])\\*["']?op\\*["']?\s*:\s*\\*["']?([^\s"'\\,}]*)""")
+OP_KEY = re.compile(r"""(?<![\w-])\\{0,3}["']?op\\{0,3}["']?\s{0,9}:\s{0,9}\\{0,3}["']?([^\s"'\\,}]*)""")
 RDB = re.compile(r"routine-db\.sh|/api/routine-db\b", re.I)
-# A statement that only reads or prints; "$(" or a backtick inside it can still run something.
-ONLY_READS = re.compile(r"^\s*(grep|egrep|fgrep|rg|cat|head|tail|less|sed|awk|ls|wc|diff|stat|file|git|gh|echo|printf|chmod|test|\[)\b", re.I)
-RUNS_FILE = re.compile(r"(?:^|[\s;&|(])(?:python3?|node|bash|sh|zsh|source|\.)\s+(?:-[A-Za-z]+\s+)*[\"']?([^\s\"';|&<>()]+\.(?:py|sh|js|mjs|cjs))|(?:^|[\n;&|(])\s*(\.{0,2}/[^\s\"';|&<>()]+\.(?:py|sh|js|mjs))")
-RUNS_TEXT = re.compile(r"\b(python3?|node|perl|ruby|xargs)\b", re.I)
-CALLS = re.compile(r"subprocess|os\.system|popen|child_process|exec|spawn|urllib|requests|http|fetch|curl", re.I)
+# A command that only reads or prints; "$(" or a backtick inside it can still run something.
+ONLY_READS = {"grep", "egrep", "fgrep", "rg", "find", "cat", "head", "tail", "less", "sed", "awk", "ls", "wc", "diff", "stat", "file",
+              "git", "gh", "echo", "printf", "chmod", "test", "[", "[[", "cp", "touch", "md5sum", "sha1sum", "sha256sum", "shellcheck", "bat", "sort",
+              "cut", "nl", "cmp", "uniq", "tr", "basename", "dirname", "realpath", "readlink", "xxd", "od", "tac"}
+LEAD = re.compile(r"^\s*(?:(?:do|then|else|elif|if|while|until|time|nohup|env|command|exec|sudo|!|\{|\(|timeout(?:\s+-\S+(?:\s+\d\S*)?)*\s+\d\S*|[A-Za-z_]\w*=(?:\"[^\"]*\"|'[^']*'|[^\s\"']*))\s+|\()*")
+ASSIGN = re.compile(r"^\s*(?:export\s+|local\s+)?([A-Za-z_]\w*)=(.*)$", re.S)
+SCRIPT_RUNNER = re.compile(r"^(?:\S*/)?(python[\d.]*|node|bash|sh|zsh|source|\.)$", re.I)
+CALLS = re.compile(r"subprocess|os\.system|popen|child_process|exec|spawn|urllib|requests|http\.client|fetch|curl", re.I)
+PY_CALLS = {"subprocess", "system", "popen", "urllib", "requests", "httpx", "http", "aiohttp", "urlopen", "create_subprocess_exec",
+            "create_subprocess_shell"}
+BODY_MAX = 40 * 1024 * 1024
 
 
 def unescape(t):
@@ -323,8 +329,10 @@ def ops_in(text):
 def read_text(path, cwd):
     p = os.path.join(cwd or os.getcwd(), os.path.expanduser(path.strip("\"'")))
     try:
+        if not os.path.isfile(p):  # a pipe or a device would hang the hook
+            return None
         with open(p, encoding="utf-8", errors="replace") as f:
-            return f.read()
+            return f.read(BODY_MAX)
     except (OSError, ValueError):
         return None
 
@@ -336,45 +344,251 @@ def body_ops(text):
         if isinstance(d, dict):
             op = str(d.get("op") or "")
             return ({op} & SERVER_365, bool(op), False)
-    except ValueError:
+    except (ValueError, RecursionError):
         pass
     return ops_in(text)
 
 
-def server_write(cmd, cwd=""):
+def drop_comments(cmd):
+    """Shell comments out: an apostrophe in "# don't" would open a quote and hide what comes after it."""
+    out, i, n, q = [], 0, len(cmd), ""
+    while i < n:
+        c = cmd[i]
+        if c == "\\" and q != "'" and i + 1 < n:
+            out.append(cmd[i:i + 2]); i += 2; continue
+        if c in "\"'" and (not q or q == c):
+            q = "" if q else c
+        elif c == "#" and not q and (i == 0 or cmd[i - 1] in " \t\n;&|("):
+            while i < n and cmd[i] != "\n": i += 1
+            continue
+        out.append(c); i += 1
+    return "".join(out)
+
+
+def split_shell(cmd):
+    """Statements, each a list of pipeline parts. Quotes are kept whole: a commit message or a JSON body is not cut."""
+    out, parts, cur, q, i, n = [], [], [], "", 0, len(cmd)
+    def part():
+        parts.append("".join(cur)); cur.clear()
+    def stmt():
+        part()
+        if any(x.strip() for x in parts):
+            out.append(list(parts))
+        parts.clear()
+    while i < n:
+        c = cmd[i]
+        if c == "\\" and q != "'" and i + 1 < n:
+            cur.append(cmd[i:i + 2]); i += 2; continue
+        if q:
+            cur.append(c)
+            if c == q:
+                q = ""
+        elif c in "\"'":
+            q = c; cur.append(c)
+        elif c in ";\n" or cmd[i:i + 2] in ("&&", "||") or (c == "&" and cmd[i - 1:i] not in (">", "<") and cmd[i + 1:i + 2] != ">"):
+            stmt()
+            i += 2 if cmd[i:i + 2] in ("&&", "||") else 1
+            continue
+        elif c == "|":
+            part()
+        else:
+            cur.append(c)
+        i += 1
+    stmt()
+    return out
+
+
+def pull_subshells(cmd):
+    """(the command with every $( ) and backtick pair taken out, the commands that were inside them)"""
+    out, inner, i, n, q = [], [], 0, len(cmd), ""
+    while i < n:
+        c = cmd[i]
+        if c == "\\" and q != "'" and i + 1 < n:
+            out.append(cmd[i:i + 2]); i += 2; continue
+        if c in "\"'" and (not q or q == c):
+            q = "" if q else c
+        end = -1
+        if q != "'" and cmd[i:i + 2] == "$(":
+            depth, j, q2 = 1, i + 2, ""
+            while j < n and depth:
+                d = cmd[j]
+                if d == "\\" and q2 != "'": j += 1
+                elif q2: q2 = "" if d == q2 else q2
+                elif d in "\"'": q2 = d
+                elif d == "(": depth += 1
+                elif d == ")": depth -= 1
+                j += 1
+            inner.append(cmd[i + 2:j - 1 if not depth else j]); end = j
+        elif q != "'" and c == "`" and cmd.find("`", i + 1) > 0:
+            end = cmd.find("`", i + 1) + 1
+            inner.append(cmd[i + 1:end - 1])
+        if end > 0:
+            out.append("$_"); i = end; continue
+        out.append(c); i += 1
+    return "".join(out), inner
+
+
+def heredocs(cmd):
+    """[(the line that opens it, its body)]"""
+    found, lines, i = [], cmd.split("\n"), 0
+    while i < len(lines):
+        m = HEREDOC.search(lines[i])
+        i += 1
+        if not m:
+            continue
+        a = i
+        while i < len(lines) and lines[i].lstrip("\t") != m.group(2):
+            i += 1
+        found.append((lines[a - 1], "\n".join(lines[a:i])))
+        i += 1
+    return found
+
+
+def words(part):
+    out, cur, q, i, n = [], [], "", 0, len(part)  # one pass: a regular expression was quadratic on a long line of \\"
+    while i < n:
+        c = part[i]
+        if c == "\\" and q != "'" and i + 1 < n:
+            cur.append(part[i:i + 2]); i += 2; continue
+        if q:
+            cur.append(c)
+            if c == q: q = ""
+        elif c in "\"'":
+            q = c; cur.append(c)
+        elif c.isspace():
+            if cur: out.append("".join(cur)); cur = []
+        else:
+            cur.append(c)
+        i += 1
+    if cur: out.append("".join(cur))
+    return [t.strip("\"'") for t in out]
+
+
+def program_ops(text):
+    """The write ops a program sends. Python is read as code, so a script that only writes such text into a file (a test
+    of this hook, a document) does not count; another language, or a text that is not Python, is read by words."""
+    if not RDB.search(text):
+        return set()
+    quoted = lambda t: {v for v in re.findall(r"[\"'](\w+)[\"']", t) if v in SERVER_365}
+    try:
+        import ast
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return (quoted(text) | ops_in(text)[0] or (set() if ops_in(text)[1] else {"?"})) if CALLS.search(text) else set()
+    names, consts = set(), []
+    for x in ast.walk(tree):
+        if isinstance(x, ast.Name): names.add(x.id)
+        elif isinstance(x, ast.Attribute): names.add(x.attr)
+        elif isinstance(x, (ast.Import, ast.ImportFrom)):
+            names |= {str(a.name).split(".")[0] for a in x.names} | {str(getattr(x, "module", "") or "").split(".")[0]}
+        elif isinstance(x, ast.Constant) and isinstance(x.value, str): consts.append(x.value)
+    if not names & PY_CALLS or not any(RDB.search(c) and len(c) < 300 and "\n" not in c for c in consts):
+        return set()
+    found = {c for c in consts if c in SERVER_365}
+    for c in consts:
+        if len(c) < 5000 and "\n" not in c.strip():
+            found |= ops_in(c)[0]
+    if found:
+        return found
+    # it calls the server and the op is nowhere in it: the body comes from a file or an argument
+    known = "op" in consts or any(ops_in(c)[1] for c in consts) or "op" in {k.arg for k in ast.walk(tree) if isinstance(k, ast.keyword)}
+    return set() if known else {"?"}
+
+
+def server_write(cmd, cwd="", depth=0, docs=None):
     """The routine-db ops that write to Microsoft 365 in a shell command, "?" when the op cannot be read, or None."""
     found, unclear = set(), False
-    shell = drop_heredocs(cmd.replace("\\\n", " "))
-    named, any_op, dynamic = ops_in(cmd)
-    # 1. the script or the address itself, run from the shell
-    for st in STATEMENTS.split(shell):
-        if not RDB.search(st):
-            continue
-        parts = [x for x in st.split("|") if RDB.search(x)]
-        if all(ONLY_READS.search(x) and "$(" not in x and "`" not in x for x in parts):
-            continue
-        files = re.findall(r"@([^\s\"']+)", st)
-        got = [body_ops(t) for t in (read_text(f, cwd) for f in files) if t is not None]
-        for w, _, dyn in got:
-            found |= w
-            unclear = unclear or dyn
-        found |= named
-        if dynamic or not (any_op or any(g[1] for g in got)):
-            unclear = True
-    # 2. a program written in the command (python3 - <<EOF, node -e) that calls it
-    if RDB.search(cmd) and RUNS_TEXT.search(shell) and CALLS.search(cmd):
-        found |= named
-    # 3. a script file that calls it: the repo's own list, or one that names a write op
-    for m in RUNS_FILE.finditer(shell):
-        path = m.group(1) or m.group(2)
-        base = os.path.basename(path)
-        if base in SERVER_365_TOOLS:
-            found.add(base)
-        elif base != "routine-db.sh" and "tests/harness/" not in path:
-            t = read_text(path, cwd)
-            if t and len(t) < 400000 and RDB.search(t):
-                found |= ops_in(t)[0]
-    return sorted(found) or (["?"] if unclear else None)
+    cmd = cmd.replace("\\\n", " ")
+    docs = (docs or []) + heredocs(cmd)  # a heredoc inside $( ) belongs to the program in there
+    whole = ops_in(cmd)
+    shell, inner = pull_subshells(drop_comments(drop_heredocs(cmd)))
+    variables = {}  # name -> its text, as written in this command
+    if depth < 3:
+        for x in inner:
+            got = server_write(x, cwd, depth + 1, docs) or []
+            # the body of such a call may stand in the command around it
+            found |= ({o for o in got if o != "?"} | whole[0]) if got else set()
+            unclear = unclear or (got == ["?"] and (whole[2] or not whole[1]))
+    for st in split_shell(shell):
+        line = "|".join(st)
+        for part in st:
+            lead = LEAD.match(part).end()
+            m, w = ASSIGN.match(part), words(part[lead:])
+            if m and (not w or ASSIGN.match(part[lead:])):
+                variables[m.group(1)] = m.group(2); continue
+            if not w:
+                continue
+            if w[0] == "cd" and len(w) > 1:
+                cwd = os.path.join(cwd or os.getcwd(), os.path.expanduser(w[1])); continue
+            used = [variables[v] for v in re.findall(r"\$\{?([A-Za-z_]\w*)", part) if v in variables]
+            loop = re.match(r"\s*for\s+(\w+)\s+in\s+(.*)$", part, re.S)
+            if loop:
+                variables[loop.group(1)] = loop.group(2); continue
+            expand = lambda t: re.sub(r"\$\{?([A-Za-z_]\w*)\}?", lambda m: variables.get(m.group(1), m.group(0)).strip("\"'") if len(variables.get(m.group(1), "")) < 300 else m.group(0), t)
+            w = words(expand(part[lead:])) or w
+            runner = SCRIPT_RUNNER.match(w[0])
+            shell_runner = bool(runner and SHELL_EXE.match(w[0] + " "))
+            code = next((w[i + 1] for i in range(1, len(w) - 1) if w[i] in ("-c", "-e", "-lc", "--eval")), None) if runner else None
+            if code is not None:  # a program inside the line
+                if not shell_runner:
+                    found |= program_ops(code) | (whole[0] if RDB.search(code) and CALLS.search(code) else set())
+                elif depth < 3:
+                    got = server_write(code, cwd, depth + 1) or []
+                    found |= set(got) - {"?"}
+                    unclear = unclear or got == ["?"]
+                continue
+            # 1. the script or the address, run here
+            if RDB.search(expand(part)) or any(RDB.search(v) for v in used):
+                if w[0] in ONLY_READS or (runner and len(w) > 1 and w[1] == "-n") or w[1:3] == ["-m", "py_compile"]:
+                    continue
+                if w[0] == "curl" and not re.search(r"\s(-\w*[dXFT]|--data\S*|--json|--request|--form|--upload-file|--config|-K)", part):
+                    continue  # a GET
+                files = re.findall(r"@([^\s\"']+)", part) + re.findall(r"(?<!<)<\s*[\"']?([^\s<(\"']+)", part)
+                for x in st:
+                    y = words(x)
+                    files += y[1:] if y and y[0] == "cat" else []
+                raw = [x[1:-1] for x in re.findall(r"'\{[^']*\}'", line)]  # a literal body: its real op, not one quoted in a note
+                got = ([body_ops(x) for x in raw] if raw and not used else [ops_in(line)]) + [ops_in(v) for v in used]
+                got += [body_ops(t) for t in (read_text(f, cwd) for f in files) if t is not None]
+                # the body, or its file, is written elsewhere in this command
+                again = any(cmd.count(os.path.basename(f)) > 1 for f in files)
+                here = (docs and re.search(r"\s-(\s|$)|/dev/stdin|<<", part)) or used or again or re.search(r"\$(_|[1-9@*])", part)
+                if again:
+                    for x in re.findall(r"\b(?:cp|mv)\s+(?:-\w+\s+)*([^\s;&|]+)", shell):
+                        t = read_text(x, cwd)
+                        got.append(body_ops(t) if t else (set(), False, False))
+                if again:  # sed 's/select/mail_draft/' f.json, or a program that writes the file
+                    found |= set(re.findall(r"\w+", cmd)) & SERVER_365
+                if here:
+                    got.append(whole)
+                for x in got:
+                    found |= x[0]
+                unclear = unclear or any(x[2] for x in got) or not any(x[1] for x in got)
+                continue
+            # 2. a program: from a heredoc, or a script file (also one written in this command)
+            if w[1:3] == ["-m", "py_compile"]:
+                continue
+            path = w[0] if re.search(r"/[^/]*\.(py|sh|js|mjs|cjs)$", w[0]) else ""
+            if runner:
+                path = next((t for t in w[1:] if re.search(r"\.(py|sh|js|mjs|cjs)$", t)), "")
+                if not path and not shell_runner:
+                    found |= {o for head, body in docs if part.strip()[:60] in head for o in program_ops(body)}
+            if not path or "tests/harness/" in path:
+                continue
+            base = os.path.basename(path)
+            if base in SERVER_365_TOOLS:
+                found.add(base); continue
+            made = [body for head, body in docs if re.search(r"(?:>|\btee\s+(?:-a\s+)?)\s*[\"']?\S*" + re.escape(base), expand(head))]
+            text = made[-1] if made else read_text(path, cwd)
+            if not text or len(text) > 400000 or not RDB.search(text):
+                continue
+            if base.endswith(".sh"):  # only what it names, or gets here: claim.sh and the like build their body in a variable
+                found |= (set(server_write(text, cwd, depth + 1) or []) - {"?"} if depth < 2 else set()) | ops_in(part)[0]
+            else:  # the repo's own scripts are known by name (SERVER_365_TOOLS), so an unread op there is not a question
+                own = not made and re.search(r"(^|/)(tools|\.github/scripts|\.claude/hooks)/", path)
+                found |= program_ops(text) - ({"?"} if own else set())
+    unclear = unclear or "?" in found
+    return sorted(found - {"?"}) or (["?"] if unclear else None)
 
 
 def ask_server(ops):
