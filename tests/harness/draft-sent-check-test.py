@@ -106,5 +106,5 @@ for event, tool in (("PreToolUse", "routine_db"), ("PostToolUse", "outlook_email
     m = [e["matcher"] for e in s["hooks"][event] if any("draft-sent-check.py" in h.get("command", "") for h in e["hooks"])]
     check("registered " + event, len(m) == 1 and tool in m[0], m)
 
-print("%d checks, %d failed" % (N, len(FAILS)))
+print("%d passed, %d failed" % (N - len(FAILS), len(FAILS)))
 sys.exit(1 if FAILS else 0)
