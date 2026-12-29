@@ -3435,18 +3435,30 @@ export function sameTopic(a, b) {
 // recipients on the same topic from the last DRAFT_TWIN_MS stops the new one once; it goes with replaces or overlap_ok.
 // Replies too (autoSupersedeHits skips them). self = the new request's own file, so a retry of the same draft passes.
 export const DRAFT_TWIN_MS = 5 * 60e3;
-export function draftTwin(req, made, texts, nowMs, gone, self) {
+// 29/12/2026 (Michael: "check before you do things"): a thread made a second draft three hours after a chat had made
+// it, and Michael had sent that one. For every agent but the assistant and the routines (their own rules), another
+// agent's draft on the topic stops the new one for 3 days: the server cannot see Sent Items, but it knows what it drafted.
+export const DRAFT_AGAIN_MS = 3 * 24 * 3600e3;
+// Only another agent's draft stops it (its own is a fix in progress, which auto supersede and "replaces" handle).
+export function draftByAnother(tw, agent) {
+  return !!tw && !!tw.agent && tw.agent !== String(agent || '');
+}
+export function draftTwinMs(agent, to) {
+  if (/^routine-/.test(String(agent || ''))) return String(agent) === 'routine-wa-assistant' ? DRAFT_TWIN_MS : 0;
+  return mailSet(to) === mailSet(SITE.managerEmail) ? 0 : DRAFT_AGAIN_MS;
+}
+export function draftTwin(req, made, texts, nowMs, gone, self, windowMs = DRAFT_TWIN_MS) {
   const to = mailSet(req && req.to);
   const g = gone instanceof Set ? gone : new Set(gone || []);
   const m = to && draftsArr(made).find((x) => {
     if (!x || x.to !== to || (x.file && (x.file === self || g.has(x.file)))) return false;
     const age = nowMs - Date.parse(x.at || '');
-    return age >= 0 && age < DRAFT_TWIN_MS && sameTopic(x.subject, req.subject);
+    return age >= 0 && age < windowMs && sameTopic(x.subject, req.subject);
   });
   if (!m) return null;
   // by the request file (security review 24/12/2026: by recipients and subject it could show another draft's text)
   const t = draftsArr(texts).find((x) => x && (m.file && x.file ? x.file === m.file : x.to === to && x.subject === m.subject));
-  return { hm: new Date(Date.parse(m.at)).toLocaleTimeString('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' }), subject: m.subject, text: String((t && t.body) || '').slice(0, 600) };
+  return { dm: new Date(Date.parse(m.at)).toLocaleDateString('en-GB', { timeZone: 'Asia/Jerusalem' }), hm: new Date(Date.parse(m.at)).toLocaleTimeString('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' }), subject: m.subject, text: String((t && t.body) || '').slice(0, 600), agent: String(m.agent || (t && t.agent) || '') };
 }
 // req = the new draft request; made = drafts_made (newest first); gone = request files already moved (drafts_trashed .made);
 // self = the new request's own file (the same draft again the same day overwrites it). New mails only, newest first.
@@ -8459,17 +8471,21 @@ async function routineDbHandle(context) {
       // is the day and the content's hash, so the same draft again the same day overwrites its own file,
       // which the flow ("when a file is created") does not see as new.
       const name = new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + (await digest(d.file)).slice(0, 16) + '.txt';
-      if (String(body.agent) === 'routine-wa-assistant' && body.overlap_ok !== true && !reps.length) {
+      const twinMs = draftTwinMs(body.agent, rq.to);
+      if (twinMs && body.overlap_ok !== true && !reps.length) {
         const tr = await stateRead([DRAFTS_MADE_KEY, DRAFTS_TEXT_KEY, DRAFTS_TRASHED_KEY]).catch(() => []);
         const tv = (k) => draftsArr(((tr || []).find((x) => x && x.key === k) || {}).value);
-        const tw = draftTwin(rq, tv(DRAFTS_MADE_KEY), tv(DRAFTS_TEXT_KEY), Date.now(), new Set(tv(DRAFTS_TRASHED_KEY).map((x) => x && x.made).filter(Boolean)), name);
-        if (tw) return jsonResp({ ok: false, error: 'overlap: a draft to the same recipients on the same topic was made at ' + tw.hm + ' ("' + tw.subject + '"): "' + tw.text + '". Yours repeats it = do not make a second one. It changes something = send it again with "replaces" (that draft) or "overlap_ok": true, and tell Michael which of the two is current' }, 400, {});
+        // over 3 days only a draft that was really moved to the bin is out: "no longer a draft" may mean it was sent
+        const outs = tv(DRAFTS_TRASHED_KEY).filter((x) => x && (x.file || twinMs === DRAFT_TWIN_MS));
+        const tw = draftTwin(rq, tv(DRAFTS_MADE_KEY), tv(DRAFTS_TEXT_KEY), Date.now(), new Set(outs.map((x) => x.made).filter(Boolean)), name, twinMs);
+        if (tw && twinMs !== DRAFT_TWIN_MS && draftByAnother(tw, body.agent)) return jsonResp({ ok: false, error: 'overlap: a draft to the same recipients on the same topic was already made on ' + tw.dm + ' ' + tw.hm + ' ("' + tw.subject + '"): "' + tw.text + '". Michael may have sent it: search Sent Items for these recipients. Sent, or yours says the same = no second draft, tell him. Still waiting and yours changes it = "replaces" (that draft). Something new after he sent it = "overlap_ok": true' }, 400, {});
+        if (tw && twinMs === DRAFT_TWIN_MS) return jsonResp({ ok: false, error: 'overlap: a draft to the same recipients on the same topic was made at ' + tw.hm + ' ("' + tw.subject + '"): "' + tw.text + '". Yours repeats it = do not make a second one. It changes something = send it again with "replaces" (that draft) or "overlap_ok": true, and tell Michael which of the two is current' }, 400, {});
       }
       const f = await putFile(at.token, OD_ROOT + OD_DRAFT, name, d.file, 'text/plain');
       // 26/10/2026: what draft_trash may later move to Deleted Items (only drafts made here)
       try {
         // stateCas (12/11/2026): two drafts at once lost a line, and draft_trash then refused the lost one
-        const line = draftMadeLine(JSON.parse(d.file), new Date().toISOString(), name);
+        const line = Object.assign(draftMadeLine(JSON.parse(d.file), new Date().toISOString(), name), { agent: String(body.agent) });
         await stateCas(url, h, DRAFTS_MADE_KEY, (raw) => ({ value: JSON.stringify([line].concat(draftsArr(raw)).slice(0, DRAFTS_MADE_MAX)) }), () => tmo(SB_MS));
       } catch (e) { /* the draft request is written; only its later deletion needs this line */ }
       try { await draftIds(at, []); } catch (e) { /* only marks when flow 3 started reporting ids */ }
