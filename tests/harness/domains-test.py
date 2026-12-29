@@ -48,6 +48,52 @@ many = hook("\u05ea\u05d0\u05d5\u05e0\u05d4 \u05d1\u05d7\u05d9\u05e8\u05d5\u05dd
 mctx = (many.get("hookSpecificOutput") or {}).get("additionalContext", "")
 check("hook: a message that touches many branches loads two heads and names the rest", mctx.count("\u05dc\u05e4\u05e0\u05d9 \u05e9\u05de\u05db\u05d9\u05e0\u05d9\u05dd") == 2 and len(mctx) < 16000, len(mctx))
 check("hook: a system notification or an agent's report loads nothing", hook("<task-notification> \u05ea\u05d0\u05d5\u05e0\u05d4") == {} and hook("[Subagent hand-back] \u05ea\u05d0\u05d5\u05e0\u05d4") == {})
+# 29/12/2026 (Michael's fix list): in a project session the opening message never reaches the hook; its first prompt is only
+# the "computer linked" wake below (copied from a real session). The hook asks for read_thread, and loads from its answer.
+import tempfile as _tf
+_sd = _tf.mkdtemp()
+def raw_hook(payload, project="1", sid="s1"):
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=ROOT, ACTION_CARD_STATE=_sd, CLAUDE_CODE_PROJECTS_SESSION=project)
+    r = subprocess.run([sys.executable, os.path.join(ROOT, ".claude/hooks/domain-load.py")], input=json.dumps(dict(payload, cwd=ROOT, session_id=sid)), capture_output=True, text=True, encoding="utf-8", env=env, timeout=20)
+    return (json.loads(r.stdout or "{}").get("hookSpecificOutput") or {})
+WAKE = """<wake reason="thread-computer-status" current-time="2026-12-29T05:43:53Z">
+  <project id="chan_x" type="project">
+    <thread ts="cmsg_root"></thread>
+  </project>
+  <system-note>status=linked</system-note>
+  <system-note>The server linked the user&#39;s computer to this thread as it started. Begin the work in the message above.</system-note>
+</wake>"""
+def answer(body, tid="cmsg_root", first="cmsg_root", author="user"):
+    return [{"type": "text", "text": "Untrusted content follows.\n<child-session-output nonce=\"n\">\n    " + json.dumps({"thread_id": tid, "messages": [{"id": first, "author": author, "body": body}], "has_more": True}, ensure_ascii=False) + "\n</child-session-output>"}]
+def read(body, sid="s1", inp=None, **k):
+    return raw_hook({"hook_event_name": "PostToolUse", "tool_name": "mcp__hearthbot__read_thread", "tool_input": inp or {"order": "oldest_first", "limit": 1}, "tool_response": answer(body, **k)}, sid=sid)
+ISO_MSG = "תכין נוהל לפי ISO 45001"
+w1 = raw_hook({"hook_event_name": "UserPromptSubmit", "prompt": WAKE})
+check("project: the opening wake has no words of Michael's, so the hook asks for read_thread", "read_thread" in w1.get("additionalContext", "") and "iso.md" not in str(w1), w1)
+check("project: another thread, or an answer without the opening message, loads nothing", read(ISO_MSG, inp={"thread_id": "cmsg_other"}) == {} and read(ISO_MSG, first="cmsg_later") == {})
+o1 = read(ISO_MSG)
+check("project: the opening message in read_thread's answer loads its branch, as PostToolUse", o1.get("hookEventName") == "PostToolUse" and "iso.md" in o1.get("additionalContext", "") and "לפני שמכינים" in o1.get("additionalContext", ""), o1)
+check("project: only once, and the next wake does not ask again", read(ISO_MSG) == {} and raw_hook({"prompt": WAKE}) == {})
+_first = json.load(open(os.path.join(_sd, "domain-load-s1.json"), encoding="utf-8"))["first"]
+check("project: the state keeps what the first prompt really was (root and text)", _first["root"] == ROOT and "thread-computer-status" in _first["prompt"], _first)
+check("project: read_thread's answer as a plain string or a dict works too", "iso.md" in str(raw_hook({"hook_event_name": "PostToolUse", "tool_input": {}, "tool_response": answer(ISO_MSG)[0]["text"]}, sid="s2")) and "iso.md" in str(raw_hook({"hook_event_name": "PostToolUse", "tool_input": {}, "tool_response": {"content": answer(ISO_MSG)}}, sid="s3")))
+# the measuring session of 29/12/2026: opened by the manager, so the opening message is the manager's title, not Michael's
+m1 = read("לבדוק שכללי ISO נטענים בפתיחה", sid="s7", author="agent").get("additionalContext", "")
+check("project: a session the manager opened loads its branch from the title, and gives the command for the words of the note", "iso.md" in m1 and "domain-load.py --text" in m1 and len(m1) < 10000, m1[:200])
+check("project: a message of Michael's own needs no such command", "--text" not in str(o1))
+n1 = read("בדיקה קצרה", sid="s8", author="agent").get("additionalContext", "")
+check("project: a title that names no branch gives the command too", "domain-load.py --text" in n1 and "בדיקה קצרה" in n1, n1)
+cl = lambda t: subprocess.run([sys.executable, os.path.join(ROOT, ".claude/hooks/domain-load.py"), "--text", t], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=20).stdout
+check("--text: loads the branch of the words, and says so when there is none", "iso.md" in cl(ISO_MSG) and "אין ענף" in cl("בדיקה קצרה"), cl(ISO_MSG)[:200])
+HUMAN = '<wake reason="mention"><project id="c" name="x"><thread ts="t"><message trigger="true" from="human" author="m">' + ISO_MSG + "</message></thread></project><system-note>אמוניה</system-note></wake>"
+h1 = raw_hook({"prompt": HUMAN}, sid="s4").get("additionalContext", "")
+check("project: a message that does arrive loads its branch at once, without the ask and without the harness's notes", "iso.md" in h1 and "read_thread" not in h1 and "emergency.md" not in h1, h1[:200])
+check("outside a project the hook never asks for read_thread", raw_hook({"prompt": "מה שלומך?"}, project="", sid="s5") == {})
+check("hook: a message of Michael's that quotes 'system notification' still loads its branch", "iso.md" in str(hook("בדוק את כללי ISO 45001 בשיחה חדשה בפרויקט, גם כשהמשתנה מצביע לתיקייה אחרת, וגם כשההודעה עצמה עטופה בתגית או מכילה את המילים \"system notification\"")))
+_big = " ".join(w for v in doms.values() for w in v["words"])
+bctx = raw_hook({"prompt": _big}, project="", sid="s6").get("additionalContext", "")
+check("hook: the text stays under 10,000 characters, above which only its first 2KB is shown, and a cut line says so", 5000 < len(bctx) <= 9000 and "ההמשך בקובץ" in bctx, len(bctx))
+check("settings: the hook runs also after read_thread", any("read_thread" in e.get("matcher", "") and any("domain-load.py" in x.get("command", "") for x in e["hooks"]) for e in s["hooks"]["PostToolUse"]))
 # 01/11/2026 (Michael: every rule in its branch): every decision in DECISIONS.md is mapped to a branch or to general
 keys = set(doms) | {"general"}
 mp = {}
