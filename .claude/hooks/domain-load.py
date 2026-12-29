@@ -9,7 +9,9 @@ In a session of a Claude project (29/12/2026, Michael's fix list): the message t
 hook. The harness delivers it as background (shouldQuery false), and the prompt here is only the wake that follows it
 ("thread-computer-status"), with no word of Michael's. So on the first prompt without a message of a person, the hook asks
 for one read_thread call, and the same file runs again as PostToolUse on that tool: the message is in its answer, and the
-branch files arrive with it. Nothing local holds the message (transcript_path is empty there, lesson 425).
+branch files arrive with it. A session the project's manager opened has no message of Michael's: its opening message is
+only the title, and the task is in a note that read_thread does not return. Then the title is used, and
+the hook also gives a command that loads by the words of the note: domain-load.py --text "<words of the task>". Nothing local holds the message (transcript_path is empty there, lesson 425).
 
 Test:  python3 tests/harness/domains-test.py
 """
@@ -127,6 +129,8 @@ def plain(text):
 ASK_OPENING = ("כללי ענף: ההודעה שפתחה את השיחה לא עוברת דרך הבדיקה הזו, ולכן כללי הענף שלה עוד לא נטענו. "
                "עכשיו, יחד עם הפעולה הראשונה: mcp__hearthbot__read_thread עם order=oldest_first ו-limit=1, בלי thread_id. "
                "כללי הענף יגיעו לבד עם התשובה, ולקרוא אותם לפני שמתחילים במשימה.")
+BY_WORDS = ("כללי ענף: מנהל הפרויקט פתח את השיחה, ומה שנקרא הוא רק הכותרת (\"{t}\"). המשימה עצמה כתובה בהערה שלו, "
+            "ולכן עכשיו, לפני שמתחילים, לטעון גם לפיה: python3 {p} --text \"<המשימה כמו שהיא כתובה בהערה>\"")
 
 
 def _thread_answer(resp):
@@ -147,14 +151,15 @@ def _thread_answer(resp):
 
 
 def opening_text(d):
-    """The message that opened this session, from read_thread's answer; "" for another thread or a page without it."""
+    """(the message that opened this session, is it Michael's own), from read_thread's answer; ("", False) for another
+    thread or a page without it. Not his own = the manager's title."""
     if (d.get("tool_input") or {}).get("thread_id"):
-        return ""
+        return "", False
     v = _thread_answer(d.get("tool_response"))
     for m in v.get("messages") or []:
-        if isinstance(m, dict) and m.get("id") == v.get("thread_id") and m.get("author") == "user":
-            return str(m.get("body") or "")
-    return ""
+        if isinstance(m, dict) and m.get("id") == v.get("thread_id"):
+            return str(m.get("body") or ""), m.get("author") == "user"
+    return "", False
 
 
 def load(root, idx, text, st):
@@ -179,7 +184,16 @@ def load(root, idx, text, st):
     return "\n\n".join(out)
 
 
+def by_words(text):
+    """The command line: the branches of these words as plain text."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    idx = json.load(open(internal_path("project-files/domains/index.json", root), encoding="utf-8"))
+    print(fit(load(root, idx, text.lower(), {})) or "אין ענף למילים האלה. הרשימה: project-files/domains/index.json")
+
+
 def main():
+    if sys.argv[1:2] == ["--text"]:
+        by_words(" ".join(sys.argv[2:])); return
     try:
         d = json.load(sys.stdin)
     except Exception:
@@ -196,9 +210,11 @@ def main():
     before = json.dumps(st, sort_keys=True)
     ask = ""
     if event == "PostToolUse":
-        text = "" if st.get("opening") == "read" else opening_text(d)
+        text, own = ("", False) if st.get("opening") == "read" else opening_text(d)
         if text:
             st["opening"] = "read"
+            if not own:
+                ask = BY_WORDS.format(t=" ".join(text.split())[:80], p=os.path.abspath(__file__))
     else:
         text = "" if is_notice(raw.lower()) else plain(raw)
         if sp and in_project() and "opening" not in st:

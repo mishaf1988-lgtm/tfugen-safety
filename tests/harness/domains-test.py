@@ -70,13 +70,21 @@ def read(body, sid="s1", inp=None, **k):
 ISO_MSG = "תכין נוהל לפי ISO 45001"
 w1 = raw_hook({"hook_event_name": "UserPromptSubmit", "prompt": WAKE})
 check("project: the opening wake has no words of Michael's, so the hook asks for read_thread", "read_thread" in w1.get("additionalContext", "") and "iso.md" not in str(w1), w1)
-check("project: another thread, or an answer without the opening message, loads nothing", read(ISO_MSG, inp={"thread_id": "cmsg_other"}) == {} and read(ISO_MSG, first="cmsg_later") == {} and read(ISO_MSG, author="agent") == {})
+check("project: another thread, or an answer without the opening message, loads nothing", read(ISO_MSG, inp={"thread_id": "cmsg_other"}) == {} and read(ISO_MSG, first="cmsg_later") == {})
 o1 = read(ISO_MSG)
 check("project: the opening message in read_thread's answer loads its branch, as PostToolUse", o1.get("hookEventName") == "PostToolUse" and "iso.md" in o1.get("additionalContext", "") and "לפני שמכינים" in o1.get("additionalContext", ""), o1)
 check("project: only once, and the next wake does not ask again", read(ISO_MSG) == {} and raw_hook({"prompt": WAKE}) == {})
 _first = json.load(open(os.path.join(_sd, "domain-load-s1.json"), encoding="utf-8"))["first"]
 check("project: the state keeps what the first prompt really was (root and text)", _first["root"] == ROOT and "thread-computer-status" in _first["prompt"], _first)
 check("project: read_thread's answer as a plain string or a dict works too", "iso.md" in str(raw_hook({"hook_event_name": "PostToolUse", "tool_input": {}, "tool_response": answer(ISO_MSG)[0]["text"]}, sid="s2")) and "iso.md" in str(raw_hook({"hook_event_name": "PostToolUse", "tool_input": {}, "tool_response": {"content": answer(ISO_MSG)}}, sid="s3")))
+# the measuring session of 29/12/2026: opened by the manager, so the opening message is the manager's title, not Michael's
+m1 = read("לבדוק שכללי ISO נטענים בפתיחה", sid="s7", author="agent").get("additionalContext", "")
+check("project: a session the manager opened loads its branch from the title, and gives the command for the words of the note", "iso.md" in m1 and "domain-load.py --text" in m1 and len(m1) < 10000, m1[:200])
+check("project: a message of Michael's own needs no such command", "--text" not in str(o1))
+n1 = read("בדיקה קצרה", sid="s8", author="agent").get("additionalContext", "")
+check("project: a title that names no branch gives the command too", "domain-load.py --text" in n1 and "בדיקה קצרה" in n1, n1)
+cl = lambda t: subprocess.run([sys.executable, os.path.join(ROOT, ".claude/hooks/domain-load.py"), "--text", t], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=20).stdout
+check("--text: loads the branch of the words, and says so when there is none", "iso.md" in cl(ISO_MSG) and "אין ענף" in cl("בדיקה קצרה"), cl(ISO_MSG)[:200])
 HUMAN = '<wake reason="mention"><project id="c" name="x"><thread ts="t"><message trigger="true" from="human" author="m">' + ISO_MSG + "</message></thread></project><system-note>אמוניה</system-note></wake>"
 h1 = raw_hook({"prompt": HUMAN}, sid="s4").get("additionalContext", "")
 check("project: a message that does arrive loads its branch at once, without the ask and without the harness's notes", "iso.md" in h1 and "read_thread" not in h1 and "emergency.md" not in h1, h1[:200])
