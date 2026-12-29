@@ -13,6 +13,7 @@ check('a tool-only card (delete_trigger) never reaches the server', !ids({ op: '
 const cardOps = [...new Set(CARDS.flatMap((c) => (c.when.op ? c.when.op.split('|') : [])))];
 check('every op named by a card is in CARD_OPS (02/12/2026: talk-video-hd never reached the assistant)', cardOps.every((o) => CARD_OPS.includes(o)), cardOps.filter((o) => !CARD_OPS.includes(o)));
 check('the original four ops are still there', ['mail_draft', 'od_put_pdf', 'od_archive', 'od_pdf'].every((o) => CARD_OPS.includes(o)), CARD_OPS);
+check('the assistant gets facts-log after task_done, a chat does not (29/12/2026)', ids({ op: 'task_done', agent: 'routine-wa-assistant' }).includes('facts-log') && !ids({ op: 'task_done', agent: 'main-chat' }).includes('facts-log') && !ids({ op: 'task_done' }).includes('facts-log'));
 const req = (b) => new Request('https://x/api/routine-db', { method: 'POST', body: JSON.stringify(b) });
 const ok = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
 let r = await withCards(req({ op: 'mail_draft', to: 'oxana@tapugan.co.il' }), ok({ ok: true, file: 'f' }));
