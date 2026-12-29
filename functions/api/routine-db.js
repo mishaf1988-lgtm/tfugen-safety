@@ -499,11 +499,13 @@ export function secondCheckGate(e) {
 // 28/12/2026 (same review, 21/12 16:53): "I did not find the report, I asked Michael for the file" was sent as ok:false. An
 // answer that reached him is not a failed run; a line that also names an error stays red. Pure.
 const TOLD_RE = /\u05d1\u05d9\u05e7\u05e9\u05ea\u05d9|\u05e9\u05d0\u05dc\u05ea\u05d9|\u05e0\u05e2\u05e0\u05d4|\u05e2\u05e0\u05d9\u05ea\u05d9|\u05d0\u05de\u05e8\u05ea\u05d9|\u05db\u05ea\u05d1\u05ea\u05d9 \u05dc\u05d5/;
-const BROKE_RE = /\u05e9\u05d2\u05d9\u05d0\u05d4|\u05e0\u05db\u05e9\u05dc|\u05e0\u05e4\u05dc|\u05d3\u05d7\u05d4|\u05e0\u05d3\u05d7|\u05e0\u05d7\u05e1\u05dd|\u05e0\u05d7\u05e1\u05de\u05d4|\u05e0\u05d5\u05ea\u05e7|\u05e7\u05e8\u05e1|\u05dc\u05d0 \u05e7\u05d9\u05d1\u05dc|\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7|\u05dc\u05d0 \u05e0\u05e2\u05e0\u05d4|\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9|\u05dc\u05d0 \u05e2\u05e0\u05d9\u05ea\u05d9|timeout|error|(?<![\d\-])[45]\d\d(?![\d\-])/i;
+const BROKE_RE = /\u05e9\u05d2\u05d9\u05d0\u05d4|\u05e0\u05db\u05e9\u05dc|\u05e0\u05e4\u05dc|\u05d3\u05d7\u05d4|\u05e0\u05d3\u05d7|\u05e0\u05d7\u05e1\u05dd|\u05e0\u05d7\u05e1\u05de\u05d4|\u05e0\u05d5\u05ea\u05e7|\u05e7\u05e8\u05e1|\u05dc\u05d0 \u05e7\u05d9\u05d1\u05dc|\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7|\u05dc\u05d0 \u05e0\u05e2\u05e0\u05d4|\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9|\u05dc\u05d0 \u05e2\u05e0\u05d9\u05ea\u05d9|write conflict|timeout|error|(?<![\d\-])[45]\d\d(?![\d\-])/i;
+// 29/12/2026 (retro): any negation left after the "not found" words themselves ("I did not ask", "not yet", "was not saved") stays red.
+const NEG_RE = /(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?(?:\u05dc\u05d0|\u05d8\u05e8\u05dd|\u05d1\u05dc\u05d9)(?![\u05d0-\u05ea])/;
 export function honestNotFound(e) {
   if (!e || e.ok !== false || e.impact === 'owner' || SECOND_CHECK_AGENTS.indexOf(e.agent) < 0) return e;
   const t = gateFold(e.line);
-  return NOTFOUND_RE.test(t) && TOLD_RE.test(t) && !BROKE_RE.test(t) ? { ...e, ok: true } : e;
+  return NOTFOUND_RE.test(t) && TOLD_RE.test(t) && !BROKE_RE.test(t) && !NEG_RE.test(t.replace(new RegExp(NOTFOUND_RE.source, 'gi'), ' ')) ? { ...e, ok: true } : e;
 }
 
 // secondSendGate (11/11/2026, Michael in the questionnaire: "do it: the server stops before sending"; changes the
@@ -5287,7 +5289,9 @@ const DOC_HE = '(?:\u05d5\u05d9\u05d6\u05d4|\u05d5\u05d9\u05d6\u05ea|\u05d0\u05e
 const MISS_HE = '(?:\u05d7\u05e1\u05e8\u05d4?|\u05d7\u05e1\u05e8\u05d9\u05dd|\u05d7\u05e1\u05e8\u05d5\u05ea|\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4?|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea|\u05dc\u05d0 \u05e6\u05d5\u05e8\u05e3|\u05dc\u05d0 \u05e6\u05d5\u05e8\u05e4\u05d4)';
 const EIN_HE = '\u05d0\u05d9\u05df (?:\u05dc[\u05d0-\u05ea]+ (?:[\u05d0-\u05ea]+ )?)?(?:\u05d0\u05ea )?\u05d4?';
 const MISSING_DOC_RE = new RegExp('(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?' + MISS_HE + '(?![\u05d0-\u05ea])[^.\\n,;]{0,40}?' + DOC_HE + '|(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?' + EIN_HE + DOC_HE + '|' + DOC_HE + '[^.\\n,;:]{0,30}?(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9]?(?:\u05d7\u05e1\u05e8\u05d4?|\u05d7\u05e1\u05e8\u05d9\u05dd|\u05d7\u05e1\u05e8\u05d5\u05ea|\u05d0\u05d9\u05e0\u05e0\u05d4|\u05d0\u05d9\u05e0\u05e0\u05d5|\u05dc\u05d0 \u05de\u05e6\u05d0\u05ea\u05d9|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4?|\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05dd|\u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea)(?![\u05d0-\u05ea])');
-export function missingDocClaim(text) { return MISSING_DOC_RE.test(gateFold(text)); }
+// 29/12/2026 (retro): a denial ("nothing is missing"), a permission to act and an open approval request are not a missing document.
+const NOT_MISSING_RE = /\u05dc\u05d0 \u05d7\u05e1\u05e8(?:\u05d4|\u05d9\u05dd|\u05d5\u05ea)?|\u05d0\u05d9\u05df \u05dc\u05d9 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05dc(?:\u05de\u05d7\u05d5\u05e7|\u05db\u05ea\u05d5\u05d1|\u05d4\u05e2\u05d1\u05d9\u05e8|\u05e9\u05e0\u05d5\u05ea)|\u05d0\u05d9\u05df (?:\u05dc\u05da )?\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e4\u05ea\u05d5\u05d7 \u05e9\u05de\u05d7\u05db\u05d4/g;
+export function missingDocClaim(text) { return MISSING_DOC_RE.test(gateFold(text).replace(NOT_MISSING_RE, ' ')); }
 export function folderRel(p) {
   const parts = String(p || '').split('/').map((x) => x.trim()).filter(Boolean);
   if (!parts.length || parts.length > 8 || parts.join('/').length > 300) return null;
