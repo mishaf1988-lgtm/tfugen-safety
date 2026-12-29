@@ -179,6 +179,7 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
     const line = (descr, notes) => deckContent(m, ROWS, ref, { s3Month: '2026-09', repMonth: '2026-09', nearMiss: [{ id: 12, d: '2026-09-23', descr, notes, s: 'פתוח' }] }).s2.NoChangeNote;
     const shown = (d) => line(d)[1] === 'כמעט ונפגע 23/09: ' + d;
     check('pairs: medical lines hidden, ordinary lines kept', ['העובד קיבל שריטה ביד', 'פונה לבית חולים', 'נחבל ברגלו'].every((d) => !shown(d)) && ['משטח עץ נשבר ליד הקו', 'פינוי פסולת נעשה מהרמפה', 'דלת נפלה ליד העמדה'].every(shown), null);
+    check('retro 29/12/2026: something that broke or a forklift turning back stays on the slide, an injury does not', ['המדף נשבר ברגע שהעמיסו אותו', 'מלגזה פונה לאחור', 'וו ההרמה נשבר בעת העבודה'].every(shown) && ['העובד שבר ביד', 'נשבר ביד של העובד', 'הוא פונה למיון', 'נשבר בכתף', 'נשבר בצלע', 'נשבר ב-יד', 'הוא פונה לצד הרפואי', 'פונה לאחור על אלונקה'].every((d) => !shown(d)), null);
     const sentLine = (n) => (line('דלת נפלה', n)[2] || '').includes('התחקיר נשלח');
     check('pairs: the sent mark', ['התחקיר נשלח 27/09/2026', 'נרשם | התחקיר נשלח 27/09/2026', 'התחקיר נשלח 27/09/2026 | סודר'].every(sentLine) && ['תחקיר נשלח 27/09/2026', 'מתי התחקיר נשלח 27/09/2026?', 'התחקיר נשלח מחר'].every((n) => !sentLine(n)), null);
     const t0 = Date.now(); deckContent(m, ROWS, ref, { s3Month: '2026-09', repMonth: '2026-09', nearMiss: [{ id: 10, d: '2026-09-23', descr: '.'.repeat(100000) + 'x', s: 'פתוח' }] });
