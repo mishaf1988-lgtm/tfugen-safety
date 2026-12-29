@@ -328,10 +328,10 @@ def tfile(name, text):
     with open(os.path.join(tmpd, name), 'w', encoding='utf-8') as f:
         f.write(text)
     return os.path.join(tmpd, name)
-DRAFT = '{"op":"mail_draft","agent":"x","to":"a@b.c"}'
+DRAFT = '{"op":"od_put_pdf","agent":"x","to":"a@b.c"}'
 R = 'bash tools/routine-db.sh '
 put = tfile('put.json', '{"op": "od_put_pdf", "b64": "' + 'QUJD' * 50000 + '"}')
-read = tfile('read.json', '{"op":"select","table":"docs","note":"\\"op\\":\\"mail_draft\\""}')
+read = tfile('read.json', '{"op":"select","table":"docs","note":"\\"op\\":\\"od_put_pdf\\""}')
 for project in (None, '', '0'):
     srv('outside a project (%r) a draft passes: agents and the WhatsApp assistant are not stopped' % project, R + "'" + DRAFT + "'", 'pass', project=project)
     srv('outside a project (%r) an unreadable call passes' % project, R + '"$BODY"', 'pass', project=project)
@@ -339,7 +339,7 @@ srv('a draft asks', R + "'" + DRAFT + "'", 'ask')
 srv('the old path asks', "bash project-files/routine-db.sh '" + DRAFT + "'", 'ask')
 srv('double quotes with escapes', R + '"{\\"op\\":\\"od_put_pdf\\"}"', 'ask')
 srv('spaces around the colon', R + "'{ \"op\" : \"od_move\" }'", 'ask')
-srv('a JSON escape in the op', R + "'{\"op\":\"\\u006dail_draft\"}'", 'ask')
+srv('a JSON escape in the op', R + "'{\"op\":\"\\u006fd_put_pdf\"}'", 'ask')
 srv('a body file (@)', R + '@' + put, 'ask')
 srv('a body file with a relative path', 'bash tools/routine-db.sh @put.json', 'ask', cwd=tmpd)
 srv('a body file that is not there yet and no op in sight', R + '@/tmp/not-there-yet.json', 'ask')
@@ -360,7 +360,7 @@ srv('a python heredoc', "python3 - <<'EOF'\nimport json,subprocess\nsubprocess.r
 srv('a script file that writes', 'python3 ' + tfile('w.py', "import subprocess\nsubprocess.run(['bash','tools/routine-db.sh','{\"op\":\"cal_invite\"}'])"), 'ask')
 srv('the video tool of the repo', 'python3 tools/deck-video-run.py x', 'ask')
 srv('PowerShell', "Invoke-RestMethod https://tapugan-safety.pages.dev/api/routine-db -Method Post -Body '" + DRAFT + "'", 'ask', tool='PowerShell')
-srv('the MCP connector: a draft', '', 'ask', tool='mcp__tapugan-assistant__routine_db', ti={'op': 'mail_draft'})
+srv('the MCP connector: a draft', '', 'ask', tool='mcp__tapugan-assistant__routine_db', ti={'op': 'od_put_pdf'})
 srv('the MCP connector: a draft in a JSON body', '', 'ask', tool='mcp__tapugan-assistant__routine_db', ti={'body': DRAFT})
 srv('the MCP connector: a read', '', 'pass', tool='mcp__tapugan-assistant__routine_db', ti={'op': 'select', 'table': 'docs'})
 srv('a direct Graph write stays denied', "curl -X POST https://graph.micro" + "soft.com/v1.0/me/messages -d '{}'", 'deny')
@@ -374,10 +374,10 @@ srv('a body file rewritten in the same command', "cat > " + stale + " <<'EOF'\n"
 srv('a body file on stdin (<)', R + '- < ' + put, 'ask')
 srv('a body file through cat', 'cat ' + put + ' | ' + R + '-', 'ask')
 srv('a body in a variable of the same command', "J='" + DRAFT + "'; " + R + '"$J"', 'ask')
-srv('a body in a variable from $( )', "J=$(jq -n '{op:\"mail_draft\"}'); " + R + '"$J"', 'ask')
+srv('a body in a variable from $( )', "J=$(jq -n '{op:\"od_put_pdf\"}'); " + R + '"$J"', 'ask')
 srv('an answer kept in a variable', 'out=$(' + R + "'" + DRAFT + "')", 'ask')
 srv('bash -c', "bash -c \"tools/routine-db.sh '{\\\"op\\\":\\\"od_move\\\"}'\"", 'ask')
-helper = "import json, subprocess\ndef db(op, **k):\n    subprocess.run(['bash', 'tools/routine-db.sh', json.dumps({'op': op, **k})])\ndb('mail_draft')\n"
+helper = "import json, subprocess\ndef db(op, **k):\n    subprocess.run(['bash', 'tools/routine-db.sh', json.dumps({'op': op, **k})])\ndb('od_put_pdf')\n"
 srv('a python helper that takes the op', "python3 - <<'EOF'\n" + helper + 'EOF', 'ask')
 srv('a script with a helper', 'python3 ' + tfile('h.py', helper), 'ask')
 srv('a script after cd', 'cd ' + tmpd + ' && python3 h.py', 'ask')
@@ -390,13 +390,13 @@ srv('a program inside $( )', "R=$(python3 - <<'EOF'\nimport subprocess\nsubproce
 srv('a program whose body is in a file', "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['bash','tools/routine-db.sh','@/tmp/m.json'])\nEOF", 'ask')
 srv('a shell script that gets the body', 'bash ' + tfile('send.sh', 'bash tools/routine-db.sh "$1"\n') + " '" + DRAFT + "'", 'ask')
 srv('a script path in a variable', 'T=' + tmpd + '/h.py; python3 $T', 'ask')
-srv('a body file changed by sed', "sed -i 's/select/mail_draft/' " + stale + ' && ' + R + '@' + stale, 'ask')
+srv('a body file changed by sed', "sed -i 's/select/od_put_pdf/' " + stale + ' && ' + R + '@' + stale, 'ask')
 srv('timeout with flags', 'timeout -k 5 60 python3 ' + tmpd + '/h.py', 'ask')
 srv("a comment with an apostrophe before it", "# don't send twice\n" + R + "'" + DRAFT + "'", 'ask')
 srv('the address in a variable', "EP=api/routine-db; curl -X POST https://tapugan-safety.pages.dev/$EP -d '" + DRAFT + "'", 'ask')
 srv('a script written through a variable', "T=/tmp/zz7.py; cat > $T <<'EOF'\n" + helper + 'EOF\npython3 $T', 'ask')
 srv('a body file copied over another', 'cp ' + put + ' ' + stale + ' && ' + R + '@' + stale, 'ask')
-srv('a report that quotes an op', R + '\'{"op":"agent_report","line":"tested {\\"op\\":\\"mail_draft\\"}"}\'', 'pass')
+srv('a report that quotes an op', R + '\'{"op":"agent_report","line":"tested {\\"op\\":\\"od_put_pdf\\"}"}\'', 'pass')
 srv('bash -n in a loop', 'for f in tools/routine-db.sh; do bash -n "$f"; wc -l "$f"; done', 'pass')
 srv('is the site up', "curl -sS -o /dev/null -w '%{http_code}' https://tapugan-safety.pages.dev/api/routine-db", 'pass')
 srv('a read built by jq', R + '"$(jq -n \'{op:"select",table:"docs"}\')"', 'pass')
@@ -413,18 +413,18 @@ with open(os.path.abspath(__file__), encoding='utf-8') as f:
     me = f.read().split('writes through the ' + 'server (29/12')[1]
 srv('writing this very test file (asked Michael for nothing, 29/12/2026)',
     "cat > /tmp/zz8.py <<'E'\np='tests/harness/guard-365-test.py'\ns=open(p).read()\nnew = r\'\'\'\n" + me.replace("\'\'\'", '"""') + "\n\'\'\'\nopen(p,'w').write(new)\nE\npython3 /tmp/zz8.py; python3 tests/harness/guard-365-test.py", 'pass')
-srv('an edit of a document by python', "python3 - <<'EOF'\nt = open('a.md').read()\nt = t.replace('x', 'bash tools/routine-db.sh {\"op\":\"mail_draft\"}')\nopen('a.md','w').write(t)\nEOF", 'pass')
+srv('an edit of a document by python', "python3 - <<'EOF'\nt = open('a.md').read()\nt = t.replace('x', 'bash tools/routine-db.sh {\"op\":\"od_put_pdf\"}')\nopen('a.md','w').write(t)\nEOF", 'pass')
 srv('python that reads the script', "python3 -c \"print(open('tools/routine-db.sh').read())\"", 'pass')
 srv('find', 'find . -name routine-db.sh', 'pass')
 srv('bash -n', 'bash -n tools/routine-db.sh', 'pass')
-srv('grep in a loop', 'for f in a b; do grep -n mail_draft tools/routine-db.sh; done', 'pass')
+srv('grep in a loop', 'for f in a b; do grep -n od_put_pdf tools/routine-db.sh; done', 'pass')
 srv('grep inside $( )', 'n=$(grep -c op tools/routine-db.sh); echo $n', 'pass')
-srv('a commit message with lines', "git commit -m 'fix\nbash tools/routine-db.sh runs mail_draft\nend'", 'pass')
-srv('a commit message from a heredoc', "git commit -m \"$(cat <<'EOF'\nroutine-db.sh: {\"op\":\"mail_draft\"}\nEOF\n)\"", 'pass')
+srv('a commit message with lines', "git commit -m 'fix\nbash tools/routine-db.sh runs od_put_pdf\nend'", 'pass')
+srv('a commit message from a heredoc', "git commit -m \"$(cat <<'EOF'\nroutine-db.sh: {\"op\":\"od_put_pdf\"}\nEOF\n)\"", 'pass')
 srv('a read in a variable', "J=" + SEL + "; " + R + '"$J"', 'pass')
 srv('a read from a heredoc', R + "- <<'EOF'\n{\"op\":\"select\"}\nEOF", 'pass')
 srv('a read piped to python', R + SEL + " | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'", 'pass')
-srv('a read kept in a file, then grep', R + SEL + ' > /tmp/o.json; grep -c mail_draft /tmp/o.json', 'pass')
+srv('a read kept in a file, then grep', R + SEL + ' > /tmp/o.json; grep -c od_put_pdf /tmp/o.json', 'pass')
 print('  long input is quick')
 import time
 for label, cmd in [('backslashes', R + "'" + '\\' * 60000 + "'"), ('parentheses', R + '"' + '$(' * 3000 + '"'), ('quotes', R + '"\'' * 30000),
@@ -440,17 +440,32 @@ print('  more reads')
 srv('a read', R + "'{\"op\":\"select\",\"table\":\"docs\"}'", 'pass')
 srv('a question to Michael on WhatsApp', R + "'{\"op\":\"cal_move_ask\"}'", 'pass')
 srv('a read whose body file quotes a write op', R + '@' + read, 'pass')
-srv('grep for an op', "grep -rn '\"op\":\"mail_draft\"' functions/api/routine-db.js", 'pass')
+srv('grep for an op', "grep -rn '\"op\":\"od_put_pdf\"' functions/api/routine-db.js", 'pass')
 srv('reading the script', 'cat tools/routine-db.sh | head -20', 'pass')
 srv('claim.sh', 'bash tools/claim.sh x "note"', 'pass')
 srv('the tests of the server', 'node tests/harness/routine-db-test.mjs', 'pass')
 srv('the whole harness', 'PARALLEL=4 bash tests/harness/run.sh', 'pass')
 srv('a script that only reads', 'python3 ' + tfile('r.py', "import subprocess\nsubprocess.run(['bash','tools/routine-db.sh','{\"op\":\"select\"}'])"), 'pass')
-srv('a commit message that names the script', "git commit -m 'routine-db.sh: mail_draft'", 'pass')
+srv('a commit message that names the script', "git commit -m 'routine-db.sh: od_put_pdf'", 'pass')
 srv('no server at all', "echo '" + DRAFT + "'", 'pass')
 
 # Every op that writes to Microsoft 365 is in the guard's list. LOG_OPS (the Claude Log) and the handlers are the source.
 import importlib.util
+# 29/12/2026 (Michael: a draft that is not sent needs no approval; the old draft goes): drafts pass, the rest still asks
+MD = '{"op":"mail_draft","agent":"x","to":"a@b.c","replaces":[{"id":"AAA","subject":"s","to":"a@b.c"}]}'
+srv('a mail draft passes', R + "'" + MD + "'", 'pass')
+srv('a mail draft from a body file passes', R + '@' + tfile('md.json', MD), 'pass')
+srv('a forward as a draft passes', R + '\'{"op":"mail_forward","agent":"x"}\'', 'pass')
+srv('a draft of several mails passes', R + '\'{"op":"mail_bundle","agent":"x"}\'', 'pass')
+srv('the replaced draft goes to the bin', R + '\'{"op":"draft_trash","agent":"x","id":"AAA"}\'', 'pass')
+srv('a draft through the MCP connector passes', '', 'pass', tool='mcp__tapugan-assistant__routine_db', ti={'op': 'mail_draft'})
+srv('a draft and then a file: the file asks', R + "'" + MD + "'; " + R + '\'{"op":"od_put_pdf"}\'', 'ask')
+srv('a file and then a draft: the file asks', R + '\'{"op":"od_move"}\' && ' + R + "'" + MD + "'", 'ask')
+srv('a draft whose text quotes a file op passes', R + '\'{"op":"mail_draft","body":"see \\"op\\":\\"od_move\\""}\'', 'pass')
+srv('a calendar invitation still asks', R + '\'{"op":"cal_invite","agent":"x"}\'', 'ask')
+srv('a mail to the works still asks', R + '\'{"op":"works_mail_now","agent":"x"}\'', 'ask')
+srv('a draft next to an op that cannot be read asks', R + "'" + MD + "'; " + R + '\'{"op":"\'"$OP"\'"}\'', 'ask')
+srv('the direct connector: sending stays denied', '', 'deny', tool='mcp__Microsoft_365__outlook_send_mail', ti={})
 _s = importlib.util.spec_from_file_location('g365', HOOK); _in = sys.stdin
 g365 = importlib.util.module_from_spec(_s); _s.loader.exec_module(g365)
 DB_ONLY = set("""ctr_add nm_sent nm_add ppe_add tr_add task_edit tour_sev_set tour_text_set equip_add docs_add drl_add wst_add
@@ -478,8 +493,8 @@ def same(label, extra):
 
 same('the log list was read (%d ops)' % len(logged), set() if len(logged) > 40 else {'too few'})
 same('the handlers were read (%d write)' % len(writes), set() if len(writes) > 10 else {'too few'})
-same('every logged op is sorted: Microsoft 365 or database only', logged - g365.SERVER_365 - DB_ONLY)
-same('every handler that writes a file or mails is in the list', writes - g365.SERVER_365)
+same('every logged op is sorted: Microsoft 365 or database only', logged - g365.SERVER_365 - g365.SERVER_DRAFTS - DB_ONLY)
+same('every handler that writes a file or mails is in the list', writes - g365.SERVER_365 - g365.SERVER_DRAFTS)
 # Every op of the server is sorted by hand: a write through a helper function is not seen above (ctr_batch, security review 29/12/2026).
 NOT_365 = set("""actlog agent_log_since agent_report agents_pause agents_resume allowed_card assistant_account budget_get cal_clash
 cal_invite_ask cal_move_ask cal_warn claim claims client_errors coach_prep ctr_add ctr_close ctr_cond_ask ctr_doc_bad
@@ -496,9 +511,15 @@ talk_publish_ask talk_sign_link talk_video_draft talk_video_wide task_add task_d
 tour_sev_set tour_text_set tr_add tts_probe undo_ask vendor_add wa_chat wa_check wa_file wa_me wa_media wa_phone wa_review
 wa_tpl waiting_add waiting_done worker_done worker_now works_cond_ask works_mail_ask wst_add""".split())
 every = {o for _, names in heads for o in names} | set(re.findall(r"\n    if \(body\.op === '(\w+)'", src))
-same('every op of the server is sorted: writes to Microsoft 365, or not', every - g365.SERVER_365 - NOT_365)
-same('no op is in both lists', g365.SERVER_365 & NOT_365)
-same('every op in the list is a real op', {o for o in g365.SERVER_365 if "body.op === '%s'" % o not in src})
+same('every op of the server is sorted: writes to Microsoft 365, or not', every - g365.SERVER_365 - g365.SERVER_DRAFTS - NOT_365)
+same('no op is in two lists', (g365.SERVER_365 & NOT_365) | (g365.SERVER_365 & g365.SERVER_DRAFTS) | (g365.SERVER_DRAFTS & NOT_365))
+same('only these four pass as drafts', g365.SERVER_DRAFTS ^ {'mail_draft', 'mail_forward', 'mail_bundle', 'draft_trash'})
+# a draft op that starts to send a mail must leave the list
+for i, (at, names) in enumerate(heads):
+    if set(names) & g365.SERVER_DRAFTS:
+        part = src[at:heads[i + 1][0] if i + 1 < len(heads) else len(src)]
+        same('%s sends no mail' % names[0], set(re.findall(r'sendMail\w*|calInvite\w*', part)))
+same('every op in the lists is a real op', {o for o in g365.SERVER_365 | g365.SERVER_DRAFTS if "body.op === '%s'" % o not in src})
 tools = set()
 for d, _, names in os.walk(os.path.join(ROOT, 'tools')):
     for n in names:

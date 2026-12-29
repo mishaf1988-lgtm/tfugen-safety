@@ -31,8 +31,9 @@ denied. The ledger file is closed to Write, Edit and shell commands (a prompt-in
 Since 07/11/2026 every ledger line also names the transcript of the session that made the draft, and a delete
 needs that transcript to hold the create_draft call and its answer with the id (in_transcript).
 
-Writes through the server (29/12/2026, Michael on a card: "do it: stop in conversations"): routine-db ops that write mail
-or OneDrive (SERVER_365) ask in a project session, where Michael answers the prompt. A scheduled agent and the WhatsApp
+Writes through the server (29/12/2026, Michael on a card: "do it: stop in conversations"): routine-db ops that write
+OneDrive or the calendar, or mail somebody (SERVER_365), ask in a project session, where Michael answers the prompt. A mail
+draft and the removal of the draft it replaced pass (SERVER_DRAFTS, his message of the same day). A scheduled agent and the WhatsApp
 assistant run outside the project, with nobody to answer, and are not touched. This reads the text of the command: it
 stops a write made by habit, not one that is hidden on purpose (lesson 278).
 
@@ -291,15 +292,18 @@ def shell_onedrive(cmd):
                 "with literal paths, the file name kept and no -Force.")
     return None
 
-# The routine-db ops that write mail, the calendar or OneDrive, or mail somebody (functions/api/routine-db.js). A new op
+# The routine-db ops that write the calendar or OneDrive, or mail somebody (functions/api/routine-db.js). A new op
 # of the Claude Log (LOG_OPS) must be sorted here or in DB_ONLY of guard-365-test.py, or that test fails.
 SERVER_365 = set("""
-mail_draft mail_forward mail_bundle mail_request mail_probe draft_trash cal_move cal_invite
+mail_request mail_probe cal_move cal_invite
 od_put_pdf od_put_video od_pdf od_pull od_mkdir od_move od_archive od_expire od_swap od_trash od_dedupe iso_up
 ctr_refile ctr_batch deck_run hazard_rcpt form_probe ocr_txt ocr_cross
 sign_now ind_refile talk_close talk_file0801 ctr_extend ctr_req_report ctr_probe
 works_try_mail works_mail_now works_approve_mail works_permit
 """.split())
+# Not stopped (29/12/2026, Michael: a draft that is made and not sent needs no approval, and the old one it replaced goes):
+# these only make a draft in his Outlook, or move to Deleted Items a draft this server made (draftTrashCheck). He sends.
+SERVER_DRAFTS = {"mail_draft", "mail_forward", "mail_bundle", "draft_trash"}
 # Repo scripts that send such an op themselves
 SERVER_365_TOOLS = ("deck-video-run.py", "ocr-second.py", "runops.py", "runops2.py")
 OP_KEY = re.compile(r"""(?<![\w-])\\{0,3}["']?op\\{0,3}["']?\s{0,9}:\s{0,9}\\{0,3}["']?([^\s"'\\,}]*)""")
@@ -594,7 +598,7 @@ def server_write(cmd, cwd="", depth=0, docs=None):
 
 def ask_server(ops):
     what = "\u05e4\u05e2\u05d5\u05dc\u05d4 \u05e9\u05dc\u05d0 \u05d6\u05d5\u05d4\u05ea\u05d4" if ops == ["?"] else ", ".join(ops)
-    return ("ask", "כתיבה למייל, ליומן או ל-OneDrive דרך השרת (%s). מחכה לאישור של מיכאל (החלטה מ-29/12/2026)." % what)
+    return ("ask", "כתיבה ל-OneDrive או ליומן, או שליחת מייל, דרך השרת (%s). מחכה לאישור של מיכאל (החלטה מ-29/12/2026)." % what)
 
 
 def strings(v, acc):
