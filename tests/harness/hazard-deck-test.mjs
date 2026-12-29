@@ -3,11 +3,12 @@
 // runs (a bold 3200 number run, "dept" + " - text" item runs, the closures
 // section inside HighSevPanel), and the real chart XML (stacked bar with a
 // hidden "Totals" series and a fixed axis max; a literal line chart).
-import { patchPara, setList, setShape, patchDeck, deckContent, FIXED_YEARS, setBars, catName } from './_build/_deckpatch.mjs';
+import { patchPara, setList, setShape, patchDeck, deckContent, FIXED_YEARS, setBars, catName, buildS6, setTrusteeShapes } from './_build/_deckpatch.mjs';
+import { parseManagers } from './_build/hazard-report.mjs';
 import { meetingHazards, meetingAccidents, meetingMinor, whatHappened } from './_build/_meeting.mjs';
 import { readZip, writeZip, entryText } from './_build/_xlsxpatch.mjs';
 import { readFileSync } from 'fs';
-import { onRequest, runDeck, defaultMeeting, meetingDate, deckGaps, deckGapText, checkDeck, checkAndFixDeck, DECK_VERSION, deckDeptRows, deckShows } from './_build/hazard-deck.mjs';
+import { onRequest, runDeck, defaultMeeting, meetingDate, deckGaps, deckGapText, checkDeck, checkAndFixDeck, DECK_VERSION, deckDeptRows, deckShows, managerOf } from './_build/hazard-deck.mjs';
 
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 500) : '')); } };
@@ -498,6 +499,30 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
     check('14 open: 8 lines and "ועוד 6 פעולות" (room 9)', (s5c.match(/פעולה \d+/g) || []).length === 8 && /ועוד 6 פעולות/.test(s5c), (s5c.match(/פעולה \d+/g) || []).length);
     const odd = await patchDeck(await real(REL.replace('</Relationships>', '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/n1.xml"/></Relationships>')), deckContent(m, ROWS, ref, { committee: com }));
     check('a slide 4 with notes is not copied: skipped and reported, nothing else broken', !readZip(odd.bytes).find((e) => e.name === 'ppt/slides/slide5.xml') && odd.report.some((x) => /committee slide not added/.test(x)), odd.report);
+
+    // Slide 6 (29/12/2026): the trustees by department. Invented names.
+    const TR = { trustees: [{ n: 'נאמן א', dep: 'ייצור ואריזה', active: true }, { n: 'נאמן ב', dep: 'מט"ש', active: true }, { n: 'לא פעיל', dep: 'מעבדה', active: false }],
+      tasks: [1, 2, 3, 8].map((n) => ({ n, t: 'בדיקה ' + n, active: true })),
+      reports: [{ u: 'נאמן א', t: 1, d: '2026-09-02' }, { u: 'נאמן א', t: 1, d: '2026-09-03' }, { u: 'נאמן א', t: 2, d: '2026-09-04' }, { u: 'נאמן א', t: 8, d: '2026-09-05' }, { u: 'מנהל', t: 3, d: '2026-09-06' }, { u: 'נאמן א', t: 3, d: '2026-12-01' }],
+      managerOf: (dep) => managerOf({ 'ייצור טוגנים': 'מנהל י' }, dep) };
+    const s6 = buildS6(TR, '2026-09-07');
+    const A = s6.rows.find((r) => r.name === 'נאמן א');
+    check('trustees: distinct tasks this week and month, closure (8), later reports and inactive out, manager by department', s6.total === 3 && s6.rows.length === 2 && A.week === 2 && A.month === 2 && A.mgr === 'מנהל י' && s6.rows.find((r) => r.name === 'נאמן ב').mgr === '' && s6.last === '2026-09-05' && s6.onTarget === 1, s6);
+    const s6b = buildS6(TR, '2026-09-15');
+    check('a week later: nothing this week, the month keeps its tasks; due by now grows by 2 a week up to the catalogue', s6b.rows.find((r) => r.name === 'נאמן א').week === 0 && s6b.rows.find((r) => r.name === 'נאמן א').month === 2 && s6.due === 2 && s6b.due === 3 && s6b.onTarget === 0, s6b);
+    check('no active trustees or no tasks: no slide', buildS6({ trustees: [], tasks: TR.tasks, reports: [] }, '2026-10-06') === null && buildS6({ trustees: TR.trustees, tasks: [], reports: [] }, '2026-10-06') === null);
+    const t1 = await patchDeck(src5, deckContent(m, ROWS, ref, { committee: com, trustees: TR, addTrustees: true }));
+    const te = readZip(t1.bytes), t6 = te.find((e) => e.name === 'ppt/slides/slide6.xml');
+    const x6 = t6 ? await entryText(t6) : '';
+    check('the trustee slide is added after the committee one, with its table, checks and no leftover cards', !!t6 && /name="TrusteeTable"/.test(x6) && /בדיקה 1 \| בדיקה 2<[\s\S]*>בדיקה 3</.test(x6) && !/Event[12]Card/.test(x6) && t1.report.includes('trustee slide added'), t1.report);
+    const t2 = await patchDeck(t1.bytes, deckContent(m, ROWS, ref, { committee: com, trustees: TR, addTrustees: false }));
+    check('a second run changes nothing', !t2.changed.length, t2.changed);
+    const saved = setTrusteeShapes(x6.replace('<a:tblPr/>', '<a:tblPr firstRow="1"/>'), buildS6(TR, ref));
+    check('PowerPoint rewriting the XML alone is not a change', saved.indexOf('<a:tblPr firstRow="1"/>') >= 0);
+    const t3 = await patchDeck(src5, deckContent(m, ROWS, ref, { trustees: TR, addTrustees: false }));
+    check('a deleted trustee slide is not added again', !readZip(t3.bytes).some((e) => e.name === 'ppt/slides/slide6.xml' || e.name === 'ppt/slides/slide5.xml') && t3.report.some((r) => /not added again/.test(r)), t3.report);
+    const mg = parseManagers([{ v: ['1. x'] }, { v: ['חומר גלם', 'פלוני', 'a@b.co'] }, { v: ['2. y'] }, { v: ['הנדסה + מנהל אחזקה (אלמוני)', 'c@d.co'] }, { v: ['3. z'] }, { v: ['תוצג', 'לא'] }]);
+    check('managers from the recipients sheet: part 1 by department, maintenance from the bracket', JSON.stringify(mg) === JSON.stringify({ 'חומר גלם': 'פלוני', 'אחזקה': 'אלמוני' }), mg);
     const ctl = await patchDeck(src5, deckContent(m, ROWS, ref, { committee: [{ n: 1, dept: 'אחזקה\u0007', resp: 'ה\u0001נדסה', action: 'לתקן\u000b מעקה\u001f', due: day(4), s: 'פתוח' }] }));
     const s5ctl = await entryText(readZip(ctl.bytes).find((e) => e.name === 'ppt/slides/slide5.xml'));
     check('control characters in an action never reach the XML (the deck would need a "repair")', !/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(s5ctl) && /לתקן מעקה|לתקן/.test(s5ctl));

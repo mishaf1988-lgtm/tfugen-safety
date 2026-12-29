@@ -136,6 +136,19 @@ async function readBook(token) {
   return new Uint8Array(await r.arrayBuffer());
 }
 export const RCPT_SHEET = { sheet: '\u05e0\u05de\u05e2\u05e0\u05d9\u05dd', minRow: 1, maxRow: 80, lastCol: 3, dateCols: [] };
+// Pure: department -> manager's name, for the deck's trustee slide (29/12/2026). Part 1 column B; maintenance's
+// manager is named in brackets on a part 2 row.
+export function parseManagers(rows) {
+  const out = {};
+  let part = 0;
+  (rows || []).forEach(({ v }) => {
+    const a = String(v[0] || '').trim();
+    const p = /^([123])\./.exec(a); if (p) { part = +p[1]; return; }
+    if (part === 1) { const d = REPORT_DEPTS.find((x) => x === a), n = String(v[1] || '').trim(); if (d && n) out[d] = n; }
+    else if (part === 2) { const n = /\(([^)]+)\)/.exec(a); if (n && !out[REPORT_DEPTS[REPORT_DEPTS.length - 1]]) out[REPORT_DEPTS[REPORT_DEPTS.length - 1]] = n[1].trim(); }
+  });
+  return out;
+}
 // The department managers of the department report, for another mail to the same people
 // (talk.js "who did not sign", 14/10/2026).
 export async function readRecipients(token, env) { return parseRecipients(await readSheetRows(await readBook(token), RCPT_SHEET), env ? await rcptExtra(env) : null); }
@@ -307,6 +320,8 @@ async function loadAll(env, token) {
   const st = await stateGet(env, ['hazard_xlsm_sheets'], true).catch(() => null);
   const ours = st && st.hazard_xlsm_sheets && st.hazard_xlsm_sheets.value;
   const unsynced = !!ours && ours !== await sheetsDigest(book).catch(() => ours);
+  const mgrs = parseManagers(rc);
+  if (Object.keys(mgrs).length) await stateSet(env, { dept_managers: JSON.stringify(mgrs) }).catch(() => {});
   return { rows: reg.rows, urls, idOf, raw, rcpt: parseRecipients(rc, await rcptExtra(env)), texts: { open: t1 && t1.v[11], sign: t2 && t2.v[11] }, unsynced, unchecked: !st };
 }
 

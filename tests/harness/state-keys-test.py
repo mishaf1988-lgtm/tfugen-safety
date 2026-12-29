@@ -86,7 +86,7 @@ STATE_PRIVATE = [
     'hazard_report_last', 'hazard_send_key', 'hazard_send_busy', 'hazard_status_depts', 'hazard_status_last',
     # the committee deck (hazard-deck.js)
     'deck_at', 'deck_ctag', 'deck_err', 'deck_err_at', 'deck_err_kind', 'deck_meeting_date',
-    'deck_ok_at', 'deck_report', 'deck_s3_month', 'deck_s5', 'deck_sig', 'deck_url',
+    'deck_ok_at', 'deck_report', 'deck_s3_month', 'deck_s5', 'deck_s6', 'dept_managers', 'deck_sig', 'deck_url',
     'deck_ver', 'deck_week',
     # the trustee log and its notices (trustee-log.js, trustee-notify.js)
     'trustee_log_at', 'trustee_log_diag', 'trustee_log_err', 'trustee_log_ok_at', 'trustee_log_sig', 'trustee_log_url',

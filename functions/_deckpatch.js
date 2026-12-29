@@ -442,9 +442,11 @@ export function deckContent(m, rows, meetingDate, opts) {
     s3: opts && opts.s3Month ? buildS3(opts.s3Month) : null,
     s4: opts && opts.nearMiss && opts.repMonth ? buildS4(opts.nearMiss, opts.repMonth) : null,
     s5: opts && opts.committee ? buildS5(opts.committee) : null,
+    s6: opts && opts.trustees ? withAdd(buildS6(opts.trustees, meetingDate), opts.addTrustees) : null,
   };
 }
 
+const withAdd = (s, add) => (s ? Object.assign(s, { add }) : null);
 const COM_ROOM = 9;
 // The committee slide (29/10/2026): a copy of slide 4 (same layout, picture and look) under the name the next
 // run finds it by. Added once; only when slide 4 is the plain card + list one the deck has (no notes, no chart),
@@ -482,6 +484,126 @@ export async function addCommitteeSlide(entries, report) {
   if (pr.indexOf('<p14:sectionLst') >= 0 && sec > 0) pr = pr.substring(0, sec) + '<p14:sldId id="' + nid + '"/>' + pr.substring(sec);
   get('ppt/presentation.xml').text = pr;
   return true;
+}
+// ---- the trustee slide (29/12/2026, Michael: progress of the safety trustees by department, for the managers) ----
+// A native table, one row per active trustee: distinct tasks this week and this month (the closing follow-up 8 is
+// not one of them) and the last report, then what they check. Michael, 29/12/2026: the target is at least 2 different
+// checks every week (the deck is shown weekly), the whole catalogue over the month. Rewritten on every run; added
+// once, as a copy of slide 4's frame.
+const T_CLOSURE = 8, T_ROWS = 14, T_WEEK = 2;
+const dmyT = (ymd) => ymd.substring(8, 10) + '/' + ymd.substring(5, 7) + '/' + ymd.substring(0, 4);
+export function buildS6(t, meetingDate) {
+  const roster = (t && t.trustees || []).filter((x) => x && x.n && x.active !== false);
+  const ids = new Set((t && t.tasks || []).filter((x) => x.active !== false && +x.n !== T_CLOSURE).map((x) => +x.n));
+  if (!roster.length || !ids.size) return null;
+  const day = (r) => String(r.d).substring(0, 10);
+  const reps = (t.reports || []).filter((r) => r && r.u && r.d && day(r) <= meetingDate);
+  const cur = meetingDate.substring(0, 7);
+  // The week = the 7 days that end on the meeting day.
+  const from = new Date(Date.parse(meetingDate + 'T12:00:00Z') - 6 * 86400000).toISOString().substring(0, 10);
+  const count = (list) => new Set(list.filter((r) => ids.has(+r.t)).map((r) => +r.t)).size;
+  const rows = roster.map((p) => {
+    const mine = reps.filter((r) => r.u === p.n);
+    return {
+      dep: String(p.dep || ''), name: String(p.n), mgr: String((t.managerOf && t.managerOf(p.dep)) || ''),
+      week: count(mine.filter((r) => day(r) >= from)),
+      month: count(mine.filter((r) => day(r).substring(0, 7) === cur)),
+      last: mine.map(day).sort().pop() || '',
+    };
+  }).sort((a, b) => a.dep.localeCompare(b.dep, 'he') || a.name.localeCompare(b.name, 'he'));
+  const names = new Set(roster.map((p) => p.n));
+  // What the trustees are asked to check (29/12/2026, Michael: "what is expected of the trustees, what they need to check"): the catalogue's names.
+  const checks = (t.tasks || []).filter((x) => ids.has(+x.n) && x.active !== false).sort((a, b) => a.n - b.n).map((x) => String(x.t || '')).filter(Boolean);
+  // Where the month should stand by the meeting: 2 more every 7 days, up to the whole catalogue.
+  const due = Math.min(ids.size, T_WEEK * Math.ceil(+meetingDate.substring(8, 10) / 7));
+  return { total: ids.size, checks, due, rows, onTarget: rows.filter((r) => r.week >= T_WEEK).length, last: reps.filter((r) => names.has(r.u)).map(day).sort().pop() || '', date: meetingDate };
+}
+
+const tRun = (text, sz, color, b) => '<a:r><a:rPr lang="he-IL" sz="' + sz + '" b="' + (b ? 1 : 0) + '" dirty="0"><a:solidFill><a:srgbClr val="' + color + '"/></a:solidFill><a:latin typeface="Calibri"/><a:cs typeface="Calibri"/></a:rPr><a:t>' + esc(text) + '</a:t></a:r>';
+const tPara = (algn, runs) => '<a:p><a:pPr algn="' + algn + '" rtl="1"><a:buNone/></a:pPr>' + runs + '</a:p>';
+const tLine = (tag, color, w) => '<a:' + tag + ' w="' + w + '"><a:solidFill><a:srgbClr val="' + color + '"/></a:solidFill></a:' + tag + '>';
+const tCell = (runs, algn, fill) => '<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>' + tPara(algn, runs) + '</a:txBody><a:tcPr marL="91440" marR="91440" marT="0" marB="0" anchor="ctr">' +
+  tLine('lnL', 'FFFFFF', 38100) + tLine('lnR', 'FFFFFF', 38100) + tLine('lnT', fill ? 'FFFFFF' : 'E0E0E0', 12700) + tLine('lnB', fill ? 'FFFFFF' : 'E0E0E0', fill ? 38100 : 12700) +
+  (fill ? '<a:solidFill><a:srgbClr val="' + fill + '"/></a:solidFill>' : '<a:noFill/>') + '</a:tcPr></a:tc>';
+const tBox = (id, name, y, h, runs) => '<p:sp><p:nvSpPr><p:cNvPr id="' + id + '" name="' + name + '"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="508000" y="' + y + '"/><a:ext cx="11176000" cy="' + h + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="0" rIns="91440" bIns="0" anchor="ctr"><a:noAutofit/></a:bodyPr><a:lstStyle/>' + [].concat(runs).map((r) => tPara('r', r)).join('') + '</p:txBody></p:sp>';
+// The shapes of the slide. Columns are laid left to right, so the department is the rightmost one.
+export function trusteeShapes(s) {
+  const rows = s.rows.slice(0, T_ROWS), more = s.rows.length - rows.length;
+  const month = HEB_MONTHS[+s.date.substring(5, 7) - 1];
+  const W = [2200000, 2200000, 2200000, 2200000];
+  W.push(11176000 - W.reduce((a, b) => a + b, 0));
+  const rowH = Math.min(420000, Math.floor(3360000 / Math.max(rows.length, 1)));
+  const tr = (h, cells) => '<a:tr h="' + h + '">' + cells.join('') + '</a:tr>';
+  const head = (text, algn) => tCell(tRun(text, 1200, '595959', true), algn || 'ctr');
+  const mark = (n, of, good, some) => tCell(tRun(n + '/' + of, 1400, 'FFFFFF', true), 'ctr', good ? '196B24' : some ? 'E97132' : 'C00000');
+  const body = rows.map((r) => tr(rowH, [
+    tCell(tRun(r.last ? dmyT(r.last) : '\u05de\u05e2\u05d5\u05dc\u05dd \u05dc\u05d0', 1400, '404040'), 'ctr'),
+    mark(r.month, s.total, r.month >= s.due, r.month > 0),
+    mark(r.week, T_WEEK, r.week >= T_WEEK, r.week > 0),
+    tCell(tRun(r.name, 1400, '404040'), 'r'),
+    tCell(tRun(r.dep, 1400, '0E2841', true) + (r.mgr ? tRun('  ' + r.mgr, 1200, '595959') : ''), 'r'),
+  ]));
+  const table = '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="121" name="TrusteeTable"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="508000" y="1524000"/><a:ext cx="11176000" cy="' + (360000 + rowH * rows.length) + '"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr/><a:tblGrid>' +
+    W.map((w) => '<a:gridCol w="' + w + '"/>').join('') + '</a:tblGrid>' +
+    tr(360000, [head('\u05d3\u05d9\u05d5\u05d5\u05d7 \u05d0\u05d7\u05e8\u05d5\u05df'), head(month + ' (\u05e6\u05e8\u05d9\u05da \u05e2\u05d3 \u05e2\u05db\u05e9\u05d9\u05d5: ' + s.due + ')'), head('\u05d4\u05e9\u05d1\u05d5\u05e2'), head('\u05e0\u05d0\u05de\u05df', 'r'), head('\u05de\u05d7\u05dc\u05e7\u05d4 \u05d5\u05de\u05e0\u05d4\u05dc', 'r')]) +
+    body.join('') + '</a:tbl></a:graphicData></a:graphic></p:graphicFrame>';
+  const sub = tBox(120, 'TrusteeSub', 1016000, 420000,
+    tRun('\u05d4\u05d9\u05e2\u05d3: \u05dc\u05e4\u05d7\u05d5\u05ea ' + T_WEEK + ' \u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05d5\u05e0\u05d5\u05ea \u05d1\u05db\u05dc \u05e9\u05d1\u05d5\u05e2, \u05d5-' + s.total + ' \u05d1\u05d7\u05d5\u05d3\u05e9.  ', 1600, '595959') +
+    tRun('\u05d4\u05e9\u05d1\u05d5\u05e2 \u05e2\u05de\u05d3\u05d5 \u05d1\u05d9\u05e2\u05d3 ' + s.onTarget + ' \u05de\u05ea\u05d5\u05da ' + s.rows.length + ' \u05e0\u05d0\u05de\u05e0\u05d9\u05dd' + (!s.onTarget && s.last && s.rows.every((r) => !r.week) ? '. \u05d0\u05d9\u05df \u05d3\u05d9\u05d5\u05d5\u05d7 \u05de\u05d0\u05d6 ' + dmyT(s.last) : ''), 1600, s.onTarget * 2 >= s.rows.length ? '196B24' : 'C00000', true));
+  const note = tBox(122, 'TrusteeNote', 6350000, 300000, tRun('\u05d4\u05e9\u05d1\u05d5\u05e2: 7 \u05d4\u05d9\u05de\u05d9\u05dd \u05e2\u05d3 \u05d4\u05d9\u05e9\u05d9\u05d1\u05d4 \u05e9\u05dc ' + dmyT(s.date) + '. \u05de\u05e2\u05e7\u05d1 \u05e1\u05d2\u05d9\u05e8\u05d4 \u05dc\u05d0 \u05e0\u05e1\u05e4\u05e8. \u05d3\u05d9\u05d5\u05d5\u05d7 \u05e2\u05dc \u05dc\u05d9\u05e7\u05d5\u05d9 \u05dc\u05d0 \u05e0\u05d6\u05e7\u05e3 \u05dc\u05d7\u05d5\u05d1\u05ea \u05d4\u05de\u05d7\u05dc\u05e7\u05d4.' + (more > 0 ? ' \u05d5\u05e2\u05d5\u05d3 ' + more + ' \u05e0\u05d0\u05de\u05e0\u05d9\u05dd.' : ''), 1200, '595959'));
+  // Two lines of our own, so no separator is left hanging at the end of a wrapped one.
+  const list = s.checks || [], half = Math.ceil(list.length / 2);
+  const checks = tBox(123, 'TrusteeChecks', 5334000, 914400, [tRun('\u05de\u05d4 \u05d1\u05d5\u05d3\u05e7\u05d9\u05dd \u05db\u05dc \u05d7\u05d5\u05d3\u05e9: ', 1500, '0E2841', true) + tRun(list.slice(0, half).join(' | '), 1500, '404040')]
+    .concat(list.length > half ? [tRun(list.slice(half).join(' | '), 1500, '404040')] : []));
+  return { TrusteeSub: sub, TrusteeTable: table, TrusteeChecks: checks, TrusteeNote: note };
+}
+// The shape or table of that name, whole.
+function findBlock(xml, name) {
+  const re = /<p:(sp|graphicFrame)>[\s\S]*?<\/p:\1>/g; let m;
+  while ((m = re.exec(xml))) if (m[0].indexOf('name="' + name + '"') >= 0) return { start: m.index, end: m.index + m[0].length, xml: m[0] };
+  return null;
+}
+// Text and colours only: PowerPoint rewrites the XML on save, and that alone is not a change.
+const tLook = (x) => (x.match(/<a:t>[^<]*<\/a:t>|<a:srgbClr val="[0-9A-Fa-f]{6}"/g) || []).join('');
+export function setTrusteeShapes(xml, s) {
+  Object.entries(trusteeShapes(s)).forEach(([name, next]) => {
+    const old = findBlock(xml, name);
+    if (old && tLook(old.xml) === tLook(next)) return;
+    if (old) xml = xml.substring(0, old.start) + next + xml.substring(old.end);
+    else xml = xml.replace('</p:spTree>', next + '</p:spTree>');
+  });
+  return xml;
+}
+export async function findTrusteeSlide(entries) {
+  for (const e of entries.filter((x) => /^ppt\/slides\/slide\d+\.xml$/.test(x.name))) if (/name="TrusteeTable"/.test(await entryText(e))) return e.name;
+  return null;
+}
+// A new last slide with slide 4's header, rule and pictures, without its two cards.
+export async function addTrusteeSlide(entries, report) {
+  const get = (n) => entries.find((e) => e.name === n);
+  const need = [SLIDE(4), 'ppt/slides/_rels/slide4.xml.rels', '[Content_Types].xml', 'ppt/presentation.xml', 'ppt/_rels/presentation.xml.rels'];
+  const miss = need.filter((n) => !get(n));
+  if (miss.length) { report.push('trustee slide not added, missing ' + miss.join(',')); return null; }
+  let x = await entryText(get(SLIDE(4)));
+  const r4 = await entryText(get(need[1]));
+  if (!/name="Event2Card"/.test(x) || /relationships\/(notesSlide|chart|slide)"/.test(r4)) { report.push('trustee slide not added: slide 4 is not the card and list slide'); return null; }
+  const pres = await entryText(get('ppt/presentation.xml')), prels = await entryText(get('ppt/_rels/presentation.xml.rels')), ct = await entryText(get('[Content_Types].xml'));
+  const ids = [...pres.matchAll(/<p:sldId id="(\d+)"/g)].map((m) => +m[1]);
+  const rids = [...prels.matchAll(/Id="rId(\d+)"/g)].map((m) => +m[1]);
+  if (!ids.length || !rids.length || pres.indexOf('</p:sldIdLst>') < 0 || ct.indexOf('</Types>') < 0 || prels.indexOf('</Relationships>') < 0) { report.push('trustee slide not added: unexpected deck structure'); return null; }
+  let n = 5; while (get(SLIDE(n))) n++;
+  for (const k of ['Event1Card', 'Event2Card']) { const b = findBlock(x, k); if (b) x = x.substring(0, b.start) + x.substring(b.end); }
+  x = x.replace(/<p:timing>[\s\S]*?<\/p:timing>/, '').replace(/(<p14:creationId [^>]*val=")\d+"/, '$1' + (1000000000 + Math.floor(Math.random() * 900000000)) + '"');
+  const rid = 'rId' + (Math.max(...rids) + 1);
+  entries.push({ name: SLIDE(n), text: x }, { name: 'ppt/slides/_rels/slide' + n + '.xml.rels', text: r4 });
+  get('[Content_Types].xml').text = ct.replace('</Types>', '<Override PartName="/' + SLIDE(n) + '" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/></Types>');
+  get('ppt/_rels/presentation.xml.rels').text = prels.replace('</Relationships>', '<Relationship Id="' + rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide' + n + '.xml"/></Relationships>');
+  const nid = Math.max(...ids) + 1;
+  let pr = pres.replace('</p:sldIdLst>', '<p:sldId id="' + nid + '" r:id="' + rid + '"/></p:sldIdLst>');
+  const sec = pr.lastIndexOf('</p14:sldIdLst>');
+  if (pr.indexOf('<p14:sectionLst') >= 0 && sec > 0) pr = pr.substring(0, sec) + '<p14:sldId id="' + nid + '"/>' + pr.substring(sec);
+  get('ppt/presentation.xml').text = pr;
+  return SLIDE(n);
 }
 // points on the 960 x 540 slide
 const S1_GEOM = { Chart: { x: 40, y: 88, w: 575, h: 352 }, OpenNote: { x: 635, y: 88, w: 285, h: 352 }, ClosedNote: { x: 40, y: 460, w: 450, h: 52 }, NewNote: { x: 510, y: 460, w: 410, h: 52 } };
@@ -533,6 +655,12 @@ export async function patchDeck(bytes, c) {
       if (card) { const k = card.xml.indexOf('</p:spPr>'); if (k > 0) x = x.substring(0, card.start) + card.xml.substring(0, k).replace(/(<a:solidFill><a:srgbClr val=")[0-9A-Fa-f]{6}"/, '$1' + c.s5.cardColor + '"') + card.xml.substring(k) + x.substring(card.end); }
       return setList(x, 'CommitteeList', c.s5.list, (k) => ['\u05d5\u05e2\u05d5\u05d3 ' + k + ' \u05e4\u05e2\u05d5\u05dc\u05d5\u05ea', ''], report);
     });
+  }
+  if (c.s6) {
+    let ts = await findTrusteeSlide(entries);
+    if (!ts && c.s6.add) { ts = await addTrusteeSlide(entries, report); if (ts) report.push('trustee slide added'); }
+    else if (!ts) report.push('trustee slide not in the deck, not added again');
+    if (ts) await edit(ts, (x) => setTrusteeShapes(shapes(x, { Header: [['\u05e0\u05d0\u05de\u05e0\u05d9 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', '   |   \u05de\u05d4 \u05d1\u05d5\u05e6\u05e2 \u05d1\u05db\u05dc \u05de\u05d7\u05dc\u05e7\u05d4']] }), c.s6));
   }
   if (c.s4) await edit(SLIDE(4), (x) => setList(shapes(x, { Event1Card: c.s4.Event1Card }), 'Event2Card', c.s4.list, more, report));
   return { bytes: changed.length ? await writeZip(entries) : bytes, report, changed };
