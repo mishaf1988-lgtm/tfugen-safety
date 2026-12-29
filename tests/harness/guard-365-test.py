@@ -66,11 +66,11 @@ for n in ['mcp__github__create_pull_request', 'mcp__Supabase__execute_sql', 'Bas
     check(n + ' passes', n, 'pass')
 
 print('\nmessages between the threads of the project (28/12/2026)')
-for n in ['mcp__hearthbot__post_message', 'mcp__hearthbot__message_thread', 'mcp__hearthbot__message_coordinator']:
+for n in ['mcp__hearthbot__post_message', 'mcp__hearthbot__message_thread', 'mcp__hearthbot__message_coordinator', 'mcp__hearthbot__edit_message']:
     check(n + ' passes', n, 'pass')
 for n, want in [('mcp__hearthbot__delete_message', 'deny'), ('mcp__hearthbot__send_mail', 'deny'), ('mcp__hearthbot__upload_file', 'ask'),
                 ('mcp__x__post_message', 'ask'), ('mcp__x__message_thread', 'ask'), ('mcp__x__message_coordinator', 'ask'),
-                ('mcp__hearthbot__message_coordinators', 'ask'), ('mcp__Microsoft_365__message_coordinator', 'ask'), ('mcp__hearthbot2__post_message', 'ask'),
+                ('mcp__hearthbot__message_coordinators', 'ask'), ('mcp__x__edit_message', 'ask'), ('mcp__hearthbot__edit_messages', 'ask'), ('mcp__hearthbot2__edit_message', 'ask'), ('mcp__Microsoft_365__message_coordinator', 'ask'), ('mcp__hearthbot2__post_message', 'ask'),
                 ('mcp__Microsoft_365__hearthbot__post_message', 'ask'), ('mcp__Microsoft_365__teams_post_message', 'deny')]:
     check(n + ' is still checked', n, want)
 

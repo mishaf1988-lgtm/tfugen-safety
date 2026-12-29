@@ -89,7 +89,10 @@ OTHER_MCP = re.compile(r"^mcp__(github|supabase|claude-code-remote|claude_docs|c
 # another server name, is still checked.
 # message_coordinator (28/12/2026): its schema has no recipient at all (text, message ids, update type), so it can
 # only reach the project's own coordinator.
-PROJECT_INTERNAL = {"mcp__hearthbot__post_message", "mcp__hearthbot__message_thread", "mcp__hearthbot__message_coordinator"}
+# edit_message (29/12/2026, Michael: yes): only message_id and text, no recipient; it edits only Claude's own message in
+# the project, and post-check.py reads the new text as it reads a new message.
+PROJECT_INTERNAL = {"mcp__hearthbot__post_message", "mcp__hearthbot__message_thread", "mcp__hearthbot__message_coordinator",
+                    "mcp__hearthbot__edit_message"}
 MAILISH = re.compile(r"message|mail|inbox|folder|file|item|drive", re.I)
 ONEDRIVE_PATH = re.compile(r"OneDrive|\u05e9\u05d5\u05dc\u05d7\u05df \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4|\u05e0\u05d9\u05d4\u05d5\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea|tapugancoil-my\.sharepoint", re.I)
 # curl, and PowerShell's Invoke-RestMethod / Invoke-WebRequest (-Method Post, -Body).
