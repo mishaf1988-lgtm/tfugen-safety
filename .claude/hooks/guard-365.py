@@ -331,6 +331,13 @@ def ops_in(text):
     return ({v for v in vals if v in SERVER_365}, bool(vals), any(not re.fullmatch(r"\w+", v) for v in vals))
 
 
+def draft_hides(text, calls, named=None):
+    """A draft op is named, and there are more calls to the server than ops: one of the calls sends a body that was not
+    read. The draft passes, so it must not answer for that call (security review 29/12/2026)."""
+    vals = OP_KEY.findall(unescape(text))
+    return any(d in text for d in SERVER_DRAFTS) and calls > (len(vals) if named is None else named)
+
+
 def read_text(path, cwd):
     p = os.path.join(cwd or os.getcwd(), os.path.expanduser(path.strip("\"'")))
     try:
@@ -479,7 +486,9 @@ def program_ops(text):
         import ast
         tree = ast.parse(text)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return (quoted(text) | ops_in(text)[0] or (set() if ops_in(text)[1] else {"?"})) if CALLS.search(text) else set()
+        if not CALLS.search(text):
+            return set()
+        return quoted(text) | ops_in(text)[0] or (set() if ops_in(text)[1] and not draft_hides(text, len(RDB.findall(text))) else {"?"})
     names, consts = set(), []
     for x in ast.walk(tree):
         if isinstance(x, ast.Name): names.add(x.id)
@@ -496,8 +505,8 @@ def program_ops(text):
     if found:
         return found
     # it calls the server and the op is nowhere in it: the body comes from a file or an argument
-    known = "op" in consts or any(ops_in(c)[1] for c in consts) or "op" in {k.arg for k in ast.walk(tree) if isinstance(k, ast.keyword)}
-    return set() if known else {"?"}
+    named = consts.count("op") + sum(len(OP_KEY.findall(c)) for c in consts) + sum(isinstance(k, ast.keyword) and k.arg == "op" for k in ast.walk(tree))
+    return set() if named and not draft_hides(text, sum(bool(RDB.search(c)) for c in consts), named) else {"?"}
 
 
 def server_write(cmd, cwd="", depth=0, docs=None):
@@ -508,12 +517,14 @@ def server_write(cmd, cwd="", depth=0, docs=None):
     whole = ops_in(cmd)
     shell, inner = pull_subshells(drop_comments(drop_heredocs(cmd)))
     variables = {}  # name -> its text, as written in this command
+    runs = [x for st in split_shell(shell) for x in st if RDB.search(x) and (words(x[LEAD.match(x).end():]) or ["grep"])[0] not in ONLY_READS]
+    hides = draft_hides(cmd, len(runs) + sum(len(RDB.findall(x)) for x in inner))
     if depth < 3:
         for x in inner:
             got = server_write(x, cwd, depth + 1, docs) or []
             # the body of such a call may stand in the command around it
             found |= ({o for o in got if o != "?"} | whole[0]) if got else set()
-            unclear = unclear or (got == ["?"] and (whole[2] or not whole[1]))
+            unclear = unclear or (got == ["?"] and (whole[2] or not whole[1] or hides))
     for st in split_shell(shell):
         line = "|".join(st)
         for part in st:
@@ -564,6 +575,8 @@ def server_write(cmd, cwd="", depth=0, docs=None):
                         got.append(body_ops(t) if t else (set(), False, False))
                 if again:  # sed 's/select/mail_draft/' f.json, or a program that writes the file
                     found |= set(re.findall(r"\w+", cmd)) & SERVER_365
+                if here and hides and not any(x[1] for x in got):
+                    unclear = True
                 if here:
                     got.append(whole)
                 for x in got:

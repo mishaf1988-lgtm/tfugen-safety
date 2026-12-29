@@ -465,6 +465,19 @@ srv('a draft whose text quotes a file op passes', R + '\'{"op":"mail_draft","bod
 srv('a calendar invitation still asks', R + '\'{"op":"cal_invite","agent":"x"}\'', 'ask')
 srv('a mail to the works still asks', R + '\'{"op":"works_mail_now","agent":"x"}\'', 'ask')
 srv('a draft next to an op that cannot be read asks', R + "'" + MD + "'; " + R + '\'{"op":"\'"$OP"\'"}\'', 'ask')
+# security review of the drafts: a draft must not answer for another call whose body was not read
+D1 = R + "'" + MD + "'"
+srv('a draft, then a body made by a program', D1 + '; B=$(python3 mk.py); ' + R + '"$B"', 'ask')
+srv('a draft, then a call inside $( ) with an unread body', D1 + '; X=$(' + R + '"$B")', 'ask')
+srv('a draft, then a body file that is not there', D1 + '; ' + R + '@/tmp/none-here.json', 'ask')
+srv('python: a draft and a body from a file', "python3 - <<'EOF'\nimport subprocess, json\nsubprocess.run(['bash','tools/routine-db.sh',json.dumps({'op':'mail_draft'})])\nsubprocess.run(['bash','tools/routine-db.sh','@p.json'])\nEOF", 'ask')
+srv('node: a draft and a body from a file', "node -e 'const c=require(\"child_process\");c.execFileSync(\"bash\",[\"tools/routine-db.sh\",JSON.stringify({op:\"mail_draft\"})]);c.execFileSync(\"bash\",[\"tools/routine-db.sh\",\"@p.json\"])'", 'ask')
+srv('a draft written to a file and sent', "cat > /tmp/dr1.json <<'EOF'\n" + MD + "\nEOF\n" + R + '@/tmp/dr1.json', 'pass')
+srv('a draft in a variable', "B='" + MD + "'; " + R + '"$B"', 'pass')
+srv('a draft built by jq', "J=$(jq -n '{op:\"mail_draft\"}'); " + R + '"$J"', 'pass')
+srv('a draft sent by python', "python3 - <<'EOF'\nimport subprocess, json\nsubprocess.run(['bash','tools/routine-db.sh',json.dumps({'op':'mail_draft','to':'a@b.c'})])\nEOF", 'pass')
+srv('grep in the script, then a draft from a file', "grep -n x tools/routine-db.sh; cat > /tmp/dr2.json <<'EOF'\n" + MD + "\nEOF\n" + R + '@/tmp/dr2.json', 'pass')
+srv('a select and then a draft', R + SEL + '; ' + D1, 'pass')
 srv('the direct connector: sending stays denied', '', 'deny', tool='mcp__Microsoft_365__outlook_send_mail', ti={})
 _s = importlib.util.spec_from_file_location('g365', HOOK); _in = sys.stdin
 g365 = importlib.util.module_from_spec(_s); _s.loader.exec_module(g365)
