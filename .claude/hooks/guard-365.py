@@ -45,6 +45,7 @@ try:
 except ImportError:
     def in_project(): return os.environ.get("CLAUDE_CODE_PROJECTS_SESSION", "").lower() in ("1", "true", "yes")
 sys.stdin.reconfigure(encoding="utf-8")  # Claude Code sends UTF-8; Windows reads cp1255 (05/10/2026)
+sys.stdout.reconfigure(encoding="utf-8")
 
 LEDGER = os.environ.get("GUARD365_LEDGER") or os.path.join(os.path.expanduser("~"), ".claude", "drafts-made-by-claude.json")
 # The tool answers "Draft created ...\nid: <id>\nwebLink: ..." and never echoes the subject or body before the id,
