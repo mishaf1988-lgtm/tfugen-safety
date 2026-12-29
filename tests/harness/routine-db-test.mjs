@@ -2735,6 +2735,7 @@ const callIn = async (body) => {
         seed(80); const r5 = await call(Object.assign({}, P, { body: 'still waiting 5' }));
         seed(0.1, [], 'project-iso'); const r6 = await call(Object.assign({}, P, { body: 'v2 fixed' }));
         check('...binned, overlap_ok, 80 hours old, or the same agent fixing its own passes', r3.json.ok && r4.json.ok && r5.json.ok && r6.json.ok, { r3: r3.json, r4: r4.json, r5: r5.json, r6: r6.json });
+        check('draftTwinMs pairs: three routine names are routines, three names that only look like one are not', ['routine-coa', 'routine-quality', 'routine-mail-filing'].every((n) => draftTwinMs(n, 'a@x.co.il') === 0) && ['main-chat', 'project-routine-x', 'routineless'].every((n) => draftTwinMs(n, 'a@x.co.il') === DRAFT_AGAIN_MS));
         check('draftTwinMs: chats and threads 3 days, the assistant 5 minutes, other routines and a mail to Michael none', draftTwinMs('main-chat', 'a@x.co.il') === DRAFT_AGAIN_MS && draftTwinMs('routine-wa-assistant', 'a@x.co.il') === DRAFT_TWIN_MS && draftTwinMs('routine-coa', 'a@x.co.il') === 0 && draftTwinMs('main-chat', SITE.managerEmail) === 0);
       }
       [DRAFTS_MADE_KEY, DRAFTS_TEXT_KEY, DRAFTS_TRASHED_KEY].forEach((k, i) => { if (keep[i] === undefined) delete state[k]; else state[k] = keep[i]; });
