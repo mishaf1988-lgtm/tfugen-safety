@@ -3939,6 +3939,8 @@ export function devFireTarget(env) {
 // at once, when he has put its API token in PROJECT_FIRE_TOKEN. No text is sent: the check reads the queue itself, so
 // nothing from outside enters the run through the fire. Without the token it waits for the scheduled check.
 export const PROJECT_TRIGGER = 'trig_01U1D97Q4AveiR2t4LVXHKiA';
+// only a real session id is kept from a fire answer (refute run 29/12/2026)
+export const firedSessionId = (fj) => { const s = fj && fj.claude_code_session_id; return typeof s === 'string' && /^(session|cse)_\w{1,80}$/.test(s) ? s : null; };
 export function projectFireTarget(env) {
   return env.PROJECT_FIRE_TOKEN ? { url: fireUrlOf(PROJECT_TRIGGER), token: env.PROJECT_FIRE_TOKEN, body: {}, which: 'project' } : null;
 }
@@ -3979,7 +3981,7 @@ export async function devRequestOpen(env, url, h, agent, text, nowIso, to) {
       headers: { Authorization: 'Bearer ' + ft.token, 'anthropic-beta': 'experimental-cc-routine-2026-04-01', 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
       body: JSON.stringify(ft.body || { text: devFireText(e) }) });
     const fj = fr.ok ? await fr.json().catch(() => ({})) : {};
-    if (fj && fj.claude_code_session_id) await stateCas(url, h, DEV_INBOX_KEY, (cur) => { const l = devInboxFired(cur, r.id, fj.claude_code_session_id); return l ? { value: JSON.stringify(l) } : { write: false }; }, () => tmo(SB_MS)).catch(() => null);
+    if (firedSessionId(fj)) await stateCas(url, h, DEV_INBOX_KEY, (cur) => { const l = devInboxFired(cur, r.id, firedSessionId(fj)); return l ? { value: JSON.stringify(l) } : { write: false }; }, () => tmo(SB_MS)).catch(() => null);
     return { id: r.id, created: true, fired: fr.ok };
   } catch (x) { return { id: r.id, created: true, fired: false }; }
 }
@@ -6134,7 +6136,7 @@ async function routineDbHandle(context) {
             headers: { Authorization: 'Bearer ' + ft.token, 'anthropic-beta': 'experimental-cc-routine-2026-04-01', 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
             body: JSON.stringify(ft.body || { text: devFireText(e) }) });
           const fj = fr.ok ? await fr.json().catch(() => ({})) : {};
-          fired = { status: fr.status, session: (fj && fj.claude_code_session_id) || null, to: ft.which };
+          fired = { status: fr.status, session: firedSessionId(fj), to: ft.which };
         } catch (x) { fired = { status: 'network', session: null }; }
         // kept on the request, so the postman does not hand it to the dev session as well (routine-chat-relay.md 2c)
         if (fired.session) {
@@ -6213,7 +6215,8 @@ async function routineDbHandle(context) {
           body: JSON.stringify([{ id: 'nx' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: at,
             event_type: 'next_in', channel: 'dev', payload: { title: body.next.replace(NEXT_HIDDEN, '').trim().slice(0, 120), text: body.next.replace(NEXT_HIDDEN, '').trim(), row, agent: 'dev', session: nextFired.session, fired: nextFired.status } }]) }).catch(() => null);
       }
-      const eta = body.op !== 'dev_request' ? undefined : body.to === DEV_TO_PROJECT && !(fired && fired.session) ? projectEta(Date.now()) : devEta(Date.now(), !!(fired && fired.session));
+      const woke = !!(fired && fired.session) || (body.to === DEV_TO_PROJECT && r.list.some((x) => x && x.id === r.id && x.fired_session));
+      const eta = body.op !== 'dev_request' ? undefined : body.to === DEV_TO_PROJECT && !woke ? projectEta(Date.now()) : devEta(Date.now(), woke);
       return jsonResp({ ok: true, id: r.id || body.id, open: r.list.filter((x) => x.status === 'open').length, wa, fired, eta, also: r.also, next: nextFired }, 200, {});
     }
     // wa_file (22/10/2026, Michael to the assistant: "I asked to get the files here", and "the link is broken"): 1-5
