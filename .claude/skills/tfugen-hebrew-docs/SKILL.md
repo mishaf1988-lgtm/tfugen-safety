@@ -82,3 +82,4 @@ description: Use when building or filling a Hebrew Word, PDF or PowerPoint file 
 - בדיקה אוטומטית ל-RTL של מצגת (מקבילה ל-`pdf-visual-check.py`): לא נמצא ב-repo, להשלים; היום בדיקת התקינות של skill ה-pptx של Anthropic ומבט בעין (`safety-committee-builder` סעיף 7).
 
 - Removed table rows (29/12/2026, form 13.07): `track_docx.py` compares cells by position, so a removed row shows as shifted cells. Mark the row itself (`w:trPr/w:del` and `w:del` around its runs), then check that accept_docx.py gives the clean file.
+- Update date of a controlled form (29/12/2026, form 13.07): it can stand twice, in the header ("ת. עדכון") and in the body approval row ("תאריך:", usually on the last page). Grep the old date in all XML parts and look at the last page before saying it is updated.
