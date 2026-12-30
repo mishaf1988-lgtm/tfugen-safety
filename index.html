@@ -567,9 +567,9 @@ body.hc .fab{background:var(--red)!important;box-shadow:0 0 0 3px var(--c-gray-9
 body.hc .fab:hover{transform:none}
 
 /* ---- Smart Capture FAB + modal ---- */
-.cap-fab{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));right:16px;left:auto;width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,var(--c-violet-400),var(--c-blue-400-2));color:var(--c-white);font-size:28px;display:flex;align-items:center;justify-content:center;z-index:49;box-shadow:0 6px 22px rgba(124,58,237,.55);border:none;cursor:pointer;direction:ltr}
+.cap-fab{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));right:16px;left:auto;width:64px;height:64px;border-radius:50%;background:var(--s-blue);color:var(--c-white);font-size:28px;display:flex;align-items:center;justify-content:center;z-index:49;box-shadow:none;border:none;cursor:pointer;direction:ltr}
 .cap-fab:active{transform:scale(.94)}
-.cap-fab::after{content:'דווח';position:absolute;bottom:-16px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:800;color:var(--c-violet-400);background:var(--c-white);padding:2px 8px;border-radius:999px;border:1px solid var(--c-violet-150);white-space:nowrap;font-family:inherit;line-height:1.3}
+.cap-fab::after{content:'דווח';position:absolute;bottom:-16px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:800;color:var(--s-ink);background:var(--c-white);padding:2px 8px;border-radius:999px;border:1px solid var(--border);white-space:nowrap;font-family:inherit;line-height:1.3}
 body.emp-mode .cap-fab,body.emp-mode #ask-fab{display:none}
 /* 4.12 — the worker opened the manager's near-miss form: severity, type,
    status, notes and the AI classify button. Those are the safety manager's
@@ -994,8 +994,12 @@ input,select,textarea,button{font-family:var(--f-plex)}
 .btn-p:active{background:var(--s-ink)}
 .btn-s{background:var(--s-paper);color:var(--s-ink);border:2px solid var(--s-ink)}
 .btn-s:active{background:var(--s-yellow)}
-.btn-d{background:var(--s-paper);color:var(--s-red);border:2px solid var(--s-red)}
-.btn-d:active{background:var(--s-red);color:var(--s-paper)}
+.btn-d{background:var(--s-paper);color:var(--s-ink);border:1px solid var(--border)}
+.btn-d:active{background:var(--s-yellow)}
+/* red only where something is removed or rejected (30/12/2026, design pass) */
+.btn-d:is([onclick*="askDel"],[onclick*="Del("],[onclick*="delAll"],[onclick*="Remove"],[onclick*="Rm"],[onclick*="Clear"],[onclick*="clear"],[onclick*="Delete"],[onclick*="Disconnect"],[onclick*="Deny"],[onclick*="Reject"],[data-act="delete"]){color:var(--s-red);border:2px solid var(--s-red)}
+.btn-d:is([onclick*="askDel"],[onclick*="Del("],[onclick*="delAll"],[onclick*="Remove"],[onclick*="Rm"],[onclick*="Clear"],[onclick*="clear"],[onclick*="Delete"],[onclick*="Deny"],[onclick*="Reject"]):active{background:var(--s-red);color:var(--s-paper)}
+.btn-d[style*="background:var("]{color:var(--s-paper)}
 @media(hover:hover){
   .btn-p:hover:not(:disabled),.btn-s:hover:not(:disabled),.btn-d:hover:not(:disabled){transform:none;box-shadow:none}
   .btn-s:hover:not(:disabled){background:var(--c-gray-50-3)}
@@ -1011,7 +1015,9 @@ input,select,textarea,button{font-family:var(--f-plex)}
 th{background:var(--s-ink);color:var(--s-paper);text-transform:none;letter-spacing:0}
 th:first-child,th:last-child{border-radius:0}
 @media (hover:hover){tbody tr:hover td{background:var(--c-amber-50)!important}}
-.tbl-wrap tr{border:1px solid var(--s-ink);border-radius:0;box-shadow:none}
+.tbl-wrap tr{border:1px solid var(--border);border-radius:0;box-shadow:none}
+/* on a phone every row is already a card, so the card around the table is a second frame */
+@media (max-width:899px){.card:has(>.tbl-wrap){border:0;background:transparent;padding:0}}
 .tbl-wrap tr:active{box-shadow:none;background:var(--c-amber-50)}
 .tbl-wrap td::before{color:var(--s-sub);text-transform:none;letter-spacing:0}
 label{color:var(--s-ink)}
@@ -2222,7 +2228,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 
 </div><!-- /main -->
 
-<button id="cap-fab" class="cap-fab" onclick="capOpen()" title="&#1491;&#1497;&#1493;&#1493;&#1495; &#1495;&#1499;&#1501;" aria-label="&#1491;&#1497;&#1493;&#1493;&#1495; &#1495;&#1499;&#1501;">&#10024;</button>
+<button id="cap-fab" class="cap-fab" onclick="capOpen()" title="&#1491;&#1497;&#1493;&#1493;&#1495; &#1495;&#1499;&#1501;" aria-label="&#1491;&#1497;&#1493;&#1493;&#1495; &#1495;&#1499;&#1501;">+</button>
 <button id="ask-fab" onclick="openModal('m-ask');if(typeof _askInit==='function')_askInit();" title="&#1513;&#1488;&#1500; &#1488;&#1514; &#1492;&#1506;&#1493;&#1494;&#1512;" aria-label="&#1513;&#1488;&#1500;" style="position:fixed;bottom:calc(160px + env(safe-area-inset-bottom));right:16px;width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg,var(--c-green-650,#16a34a),var(--c-teal-700-2,#0d9488));color:var(--c-white,#fff);font-size:22px;display:flex;align-items:center;justify-content:center;z-index:49;box-shadow:0 6px 22px rgba(13,148,136,.45);border:none;cursor:pointer">&#128172;</button>
 
 <!-- SMART ASSISTANT (ASK) MODAL -->
@@ -2248,7 +2254,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div class="overlay" id="ov-cap" onclick="capClose()"></div>
 <div class="modal" id="m-cap" style="display:none;max-width:480px">
   <button aria-label="סגירה" class="close-btn" onclick="capClose()">&#10005;</button>
-  <div class="modal-title">&#10024; &#1491;&#1497;&#1493;&#1493;&#1495; &#1495;&#1499;&#1501;</div>
+  <div class="modal-title">&#1491;&#1497;&#1493;&#1493;&#1495; &#1495;&#1499;&#1501;</div>
 
   <!-- INPUT STAGE -->
   <div id="cap-stage-input">
