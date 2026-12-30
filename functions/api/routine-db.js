@@ -327,7 +327,7 @@ import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
-import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear } from './talk.js';
+import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear, qaUnsigned } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet, ctrWaSave, ctrWaMobileOk } from './ctr-req.js';
 import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
@@ -1163,6 +1163,7 @@ export function talkSignInfo(r, appUrl) {
     if (!String(r.subjects || '').trim()) missing.push('\u05e1\u05d5\u05d2\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4');
     if (r.eff_ok !== true && r.eff_ok !== false) missing.push('\u05d0\u05e4\u05e7\u05d8\u05d9\u05d1\u05d9 \u05db\u05df/\u05dc\u05d0');
     if (!r.trainer_signed_at) missing.push('\u05d7\u05ea\u05d9\u05de\u05ea \u05d4\u05de\u05d3\u05e8\u05d9\u05da');
+    if (qaUnsigned(r)) missing.push('\u05d7\u05ea\u05d9\u05de\u05ea \u05de\u05d3\u05e8\u05d9\u05da \u05d4\u05d0\u05d9\u05db\u05d5\u05ea');
   }
   // security review 29/11/2026: published only on the exact status, as talk.js checks (S_PUB); anything else = other.
   const status = r.s === TALK_DRAFT ? 'draft' : r.s !== '\u05e4\u05d5\u05e8\u05e1\u05de\u05d4' ? 'other' : typed && r.closed_at ? 'closed' : 'published';
@@ -1631,6 +1632,8 @@ export function talkPublishFields(row, prev, c, owner, today, nowIso) {
   if (!trainer || !trainer_qual) m.push('trainer');
   if (!dur) m.push('dur');
   if (!subjects) m.push('subjects');
+  // the quality form's own trainer signs in the app first (30/12/2026)
+  if (qaUnsigned(Object.assign({}, row, { subjects }))) m.push('quality trainer signature (in the app)');
   if (m.length) return { error: 'missing: ' + m.join(', '), missing: m };
   // Effectiveness "yes" is recorded at publish by Michael's decisions of 14/10/2026 and 29/11/2026 (the trainer marks it before
   // publishing, the date is the training day, the line is the app's default), not by the workers' results. What the draft
@@ -7972,7 +7975,7 @@ async function routineDbHandle(context) {
     if (body.op === 'talk_sign_link') {
       const c = talkSignCheck(body);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
-      const g = await fetch(url + '/rest/v1/toolbox_talks?select=id,title,d,s,kind,trainer,trainer_qual,trainer_signed_at,subjects,dur,eff_ok,closed_at,link_v&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
+      const g = await fetch(url + '/rest/v1/toolbox_talks?select=id,title,d,s,kind,trainer,trainer_qual,trainer_signed_at,subjects,dur,eff_ok,closed_at,link_v,qa_tr&id=eq.' + encodeURIComponent(c.id), { headers: h, signal: tmo(SB_MS) });
       if (!g.ok) return jsonResp({ ok: false, error: 'read ' + g.status }, 200, {});
       const rows = await g.json();
       if (!Array.isArray(rows) || rows.length !== 1) return jsonResp({ ok: false, error: 'no such training' }, 200, {});
@@ -8010,7 +8013,7 @@ async function routineDbHandle(context) {
       const tap = c.agent === 'wa-hook';
       if (tap && (context.internal !== true || !c.id || !c.ts || !c.fp)) return jsonResp({ ok: false, error: 'talk_publish as wa-hook runs only on Michael\'s tap (talk_publish_ask)' }, 403, {});
       if (!tap && (!Array.isArray(rows) || !rows.some((r) => r && r.event_type === 'owner_in' && r.channel !== 'office'))) return refused('no_ask', 'talk_publish: no message of Michael in the last 30 minutes. Ask him which training he wants (do not ask him to write "publish")');
-      const sel = 'select=id,title,s,kind,created_by,trainer,trainer_qual,dur,subjects,eff_desc,eff_ok,trainer_signed_at,trainer_sig_url,closed_at,link_v,video_url,ts,dept,quiz';
+      const sel = 'select=id,title,s,kind,created_by,trainer,trainer_qual,dur,subjects,eff_desc,eff_ok,trainer_signed_at,trainer_sig_url,closed_at,link_v,video_url,ts,dept,quiz,qa_tr';
       const tr = await fetch(url + '/rest/v1/toolbox_talks?' + sel + '&' + (c.id ? 'id=eq.' + encodeURIComponent(c.id) : 'title=eq.' + encodeURIComponent(c.title)) + '&limit=3', { headers: h, signal: tmo(SB_MS) });
       if (!tr.ok) return jsonResp({ ok: false, error: 'read ' + tr.status }, 200, {});
       const found = await tr.json();
@@ -9278,7 +9281,7 @@ async function routineDbHandle(context) {
       const why = String(body.why || '').replace(/\s+/g, ' ').trim(), id = talkIdFix(body.id);
       if (why.length < 5 || why.length > 300) return jsonResp({ ok: false, error: 'why: his ask, 5-300 characters' }, 400, {});
       if (!/^[A-Za-z0-9_-]{1,60}$/.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
-      const tr = await fetch(url + '/rest/v1/toolbox_talks?select=id,title,s,kind,created_by,trainer,trainer_qual,dur,subjects,eff_desc,eff_ok,trainer_signed_at,trainer_sig_url,closed_at,link_v,video_url,ts,dept,quiz&id=eq.' + encodeURIComponent(id), { headers: h, signal: tmo(SB_MS) });
+      const tr = await fetch(url + '/rest/v1/toolbox_talks?select=id,title,s,kind,created_by,trainer,trainer_qual,dur,subjects,eff_desc,eff_ok,trainer_signed_at,trainer_sig_url,closed_at,link_v,video_url,ts,dept,quiz,qa_tr&id=eq.' + encodeURIComponent(id), { headers: h, signal: tmo(SB_MS) });
       const row = tr.ok ? ((await tr.json().catch(() => []))[0] || null) : null;
       if (!row) return jsonResp({ ok: false, error: 'no such training' }, 200, {});
       const rw = talkPubRowWhy(row);

@@ -2,9 +2,10 @@
 // but in the end there are different forms for quality, environment and safety"). 170 signers, built in the real index.html
 // and filed by the real talk.js: three forms 08.01, each with its own topics and everyone who signed, and one mail.
 import { createRequire } from 'module';
+import { talkSignInfo, talkPublishFields } from './_build/routine-db.mjs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { onRequest, form0801Html, partsOf, f0801Cut, f0801Base, TOPICS_ENV, TOPICS_QA } from './_build/talk.mjs';
+import { onRequest, form0801Html, partsOf, f0801Cut, f0801Base, qaUnsigned, TOPICS_ENV, TOPICS_QA } from './_build/talk.mjs';
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); }
 let pass = 0, fail = 0;
@@ -18,12 +19,12 @@ const TALK = { id: 'jt1', d: '2027-01-12', title: 'הדרכה שנתית לשנ�
 const READS = Array.from({ length: N }, (_, i) => ({ id: 'r' + i, emp_name: 'עובד ' + (i + 1), dept: 'אריזה', id_no: String(100000000 + i), sig_url: sig('r' + i), read_at: '2027-01-12T07:00:00Z' }));
 const png = new Uint8Array(1024); png.set([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], 0);
 let w;
-const reset = (reads, failAt) => { w = { reads, puts: [], mails: [], patches: [], calls: 0, failAt: failAt || '' }; };
+const reset = (reads, failAt) => { w = { reads, puts: [], mails: [], patches: [], calls: 0, failAt: failAt || '', extra: {} }; };
 globalThis.fetch = async (url, init) => {
   const u = String(url), m = (init && init.method) || 'GET'; w.calls++;
   const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json' } });
   if (u.startsWith(SB + '/rest/v1/toolbox_talks') && m === 'PATCH') { w.patches.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); }
-  if (u.startsWith(SB + '/rest/v1/toolbox_talks')) return json([{ ...TALK }]);
+  if (u.startsWith(SB + '/rest/v1/toolbox_talks')) return json([{ ...TALK, ...w.extra }]);
   if (u.startsWith(SB + '/rest/v1/toolbox_reads')) return json(w.reads);
   if (u.startsWith(SB + '/storage/v1/object/')) return new Response(png, { status: 200 });
   if (u === SB + '/auth/v1/user') return json({ id: 'u1', email: 'manager@tfugen.local' });
@@ -90,6 +91,43 @@ const WANT = ['הדרכה שנתית/2027/12-01-2027 - הדרכה שנתית ל�
   reset(READS, 'איכות סביבה - 08.01.pdf');
   const bad = await run();
   check('one form that is not filed: said with its name, no mail and no form_at, so it is produced again', bad.res === 'failed' && /איכות סביבה/.test(bad.html) && !w.mails.length && !w.patches.length && !bad.formAt, bad.html);
+
+  console.log('\n4. the quality form has its own trainer');
+  reset(READS.slice(0, 30)); w.extra = { qa_tr: { name: 'מדריכה ב', qual: 'איכות', sig_url: sig('qa'), at: '2027-01-12T06:00:00Z' } };
+  const own = await run(), os = w.puts.filter((x) => x.txt).map((x) => x.txt), q1 = (h) => sheets(h)[0];
+  check('her name, qualification and effectiveness on the quality form only, the main trainer on the other two', own.res === 'ok' && os.length === 3 && [0, 1].every((i) => os[i].includes('מדריך א, ממונה') && !os[i].includes('מדריכה ב')) && q1(os[2]).includes('מדריכה ב, איכות') && !os[2].includes('מדריך א') && !/tap-sig/.test(os.join('')), os.map((h) => q1(h).length));
+  check('...with her own signature loaded, 30 workers and two trainers', own.sigs === 32, own.sigs);
+  { const A = 'data:image/png;base64,MAIN', B = 'data:image/png;base64,QUAL', t = { ...TALK, ...w.extra }, h = partsOf(t).map((x) => form0801Html(x.talk, READS, () => null, A, B)), all2 = form0801Html(t, READS, () => null, A, B);
+    check('each signature under its own name, never the other\'s, also in the preview', [0, 1].every((i) => h[i].includes(A) && !h[i].includes(B)) && h[2].includes(B) && !h[2].includes(A) && all2.split(B).length === h[2].split(B).length);
+    check('she has not signed yet: an empty box, not the main trainer\'s signature', !form0801Html(partsOf(t)[2].talk, READS, () => null, A, null).includes(A)); }
+  { const link = (op) => srv('/api/talk', 'POST', { 'Content-Type': 'application/json', Authorization: 'Bearer good' }, JSON.stringify({ op, id: 'jt1' })), signed = w.extra.qa_tr, st = [];
+    for (const q of [null, { name: 'מדריכה ב', qual: 'איכות', sig_url: null, at: null }, signed]) { w.extra = { qa_tr: q }; st.push((await link('link')).status, (await link('group')).status); }
+    check('no link and no group link before the quality trainer signed; after it, open', st.slice(0, 4).every((x) => x === 409) && st.slice(4).every((x) => x !== 409), st);
+    const D = { ...TALK, s: 'טיוטה', trainer: null, trainer_qual: null, trainer_signed_at: null, trainer_sig_url: null }, prev = [{ kind: 'annual', trainer: 'בעל', trainer_qual: 'ממונה', dur: 'שעה' }], pf = (q, x) => talkPublishFields({ ...D, qa_tr: q, ...x }, prev, {}, 'בעל', '2027-01-12', '2027-01-12T00:00:00Z');
+    check('the assistant does not publish it either, and says what is missing; a training of safety only is not affected', /quality trainer/.test(pf(null).error || '') && !!pf(signed).fields && !!pf(null, { subjects: 'כיבוי אש' }).fields && talkSignInfo({ ...TALK, qa_tr: null }, 'x').missing.includes('חתימת מדריך האיכות') && !talkSignInfo({ ...TALK, qa_tr: signed }, 'x').missing.includes('חתימת מדריך האיכות'), [pf(null), pf(signed)]);
+    check('qaUnsigned: a quality training by itself has one trainer', !qaUnsigned({ ...TALK, kind: 'quality' }) && !qaUnsigned({ ...TALK, subjects: 'CCP' })); }
+  const ui = await page.evaluate(async (T) => {
+    const o = {}, box = () => document.getElementById('tbt-qa-f').style.display !== 'none', tick = (vs) => { document.querySelectorAll('.tbt-subj').forEach((c) => { c.checked = vs.includes(c.value); }); document.getElementById('tbt-subj').dispatchEvent(new Event('change', { bubbles: true })); };
+    const up = []; window._fileUpload = (f, n, cb) => { up.push(n); cb('https://x/' + n + '.jpg'); }; window.sbUpd = () => {}; window._svPut = (t, r) => { DB.toolbox_talks = [r]; }; window.rTbt = () => {}; window._svEditId = () => (o.edit || null); let last = ''; window.toast = (m) => { last = m; };
+    openModal('m-tbt'); document.getElementById('tbt-kind').value = 'annual'; _tbtKindUi(); _tbtTypedFill({});
+    tick(['כיבוי אש']); o.safetyOnly = box(); tick(['CCP']); o.qaOnly = box(); tick(['כיבוי אש', 'CCP']); o.joint = box();
+    const set = (i, v) => { document.getElementById(i).value = v; };
+    set('tbt-title', 'x'); set('tbt-d', '2027-01-12'); set('tbt-trainer', 'א'); set('tbt-trainer-q', 'ב'); set('tbt-dur', 'שעה'); set('tbt-eff-ok-f', '1'); set('tbt-s', T);
+    DB.toolbox_talks = []; _tbtSigDrawn = true; svTbt(); o.miss = last; o.savedEarly = DB.toolbox_talks.length > 0;
+    set('tbt-qa-n', 'ג'); set('tbt-qa-q', 'ד'); const c = document.getElementById('tbt-qasig'), r = c.getBoundingClientRect(), ev = (t, x) => c.dispatchEvent(new PointerEvent(t, { clientX: r.left + x, clientY: r.top + 40, bubbles: true }));
+    ev('pointerdown', 20); ev('pointermove', 90); ev('pointerup', 90); o.drawn = _tbtQaDrawn; _tbtSigDrawn = true;
+    svTbt(); await new Promise((z) => setTimeout(z, 400)); const x = DB.toolbox_talks[0]; o.row = JSON.parse(JSON.stringify(x)); o.up = up.slice().sort();
+    _tbtTypedFill(x); tick(['כיבוי אש']); o.off = _tbtQaRead(x); tick(['כיבוי אש', 'CCP']);
+    window._svEditId = () => x.id; let done; window._fileUpload = (f, n, cb) => { done = () => cb('https://x/late.jpg'); }; window.tbtLink = () => { o.linkAt = (DB.toolbox_talks[0].qa_tr || {}).sig_url; return 'l'; };
+    set('tbt-title', 'x'); set('tbt-d', '2027-01-12'); set('tbt-trainer', 'א'); set('tbt-trainer-q', 'ב'); _tbtQaDrawn = true; const ps = svTbt(1); await new Promise((z) => setTimeout(z, 300)); o.early = o.linkAt || null; done(); await ps;
+    _tbtTypedFill(x); o.filled = [document.getElementById('tbt-qa-n').value, document.getElementById('tbt-qasig-st').textContent]; set('tbt-qa-n', 'אחר'); o.renamed = _tbtQaRead(x); set('tbt-qa-n', 'ג'); o.kept = _tbtQaRead(x);
+    return o;
+  }, 'פורסמה');
+  check('the box for the quality trainer shows only when quality is ticked next to another field', !ui.safetyOnly && !ui.qaOnly && ui.joint, ui);
+  check('not published without her name, qualification and signature', /שם וכשירות של מדריך האיכות, חתימת מדריך האיכות/.test(ui.miss) && !ui.savedEarly, ui.miss);
+  check('saved: her name and her signature, in a file of its own next to the main trainer\'s', ui.drawn && ui.row.qa_tr && ui.row.qa_tr.name === 'ג' && /trainer-qa/.test(ui.row.qa_tr.sig_url) && !!ui.row.qa_tr.at && ui.row.trainer_sig_url !== ui.row.qa_tr.sig_url && ui.up.length === 2, [ui.row.qa_tr, ui.up]);
+  check('save and send: the link waits until her signature is uploaded; topics taken off for a while do not lose it', ui.early === null && ui.linkAt === 'https://x/late.jpg' && !!ui.off.sig_url, [ui.early, ui.linkAt, ui.off]);
+  check('opened again: filled; another name drops the signature, the same name keeps it', ui.filled[0] === 'ג' && /נחתם ב/.test(ui.filled[1]) && ui.renamed.sig_url === null && ui.renamed.at === null && !!ui.kept.sig_url, [ui.filled, ui.renamed]);
   check('no page errors', !errors.length, errors);
   await browser.close();
   const enc = (s) => new TextEncoder().encode(s), F = '<!doctype html><title>08.01</title>x', L = F.length;
