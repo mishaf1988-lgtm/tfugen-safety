@@ -1,7 +1,7 @@
 // Close a training on request (30/12/2026, Michael: "when I talk to you here or through the assistant and I say close the
 // forms, it can do it"): one question on WhatsApp, only his tap closes, and the five-minute watch files the separate
 // forms, mails them and writes to him. Also a training with no video, and more than 150 signers.
-import { talkCloseJobStep, talkCloseStart, talkCloseKey, F0801_CLOSE_MAX, TALK_CLOSE_TRIES, SIGS_READ, makeTalkToken, onRequest as talkReq } from './_build/talk.mjs';
+import { talkCloseJobStep, talkCloseStart, talkCloseKey, talkMailTo, F0801_CLOSE_MAX, TALK_CLOSE_TRIES, SIGS_READ, makeTalkToken, onRequest as talkReq } from './_build/talk.mjs';
 import { onRequest, talkCloseAskText, talkCloseFp, talkCloseRefOf, TALK_CLOSE_ASK_KEY, TALK_PUB, waMeKind } from './_build/routine-db.mjs';
 import { fastRoute, fastTalkClose, TALK_CLOSE_NO, TALK_CLOSE_GONE, TALK_CLOSE_ALREADY, TALK_CLOSE_CHANGED } from './_build/wa-hook.mjs';
 
@@ -186,6 +186,10 @@ const step = (ms) => talkCloseJobStep(ENV, ms || Date.now() + 60000);
   { const long = talkCloseAskText({ ...T, title: 'א'.repeat(300), trainer: 'ב'.repeat(90), trainer_note: 'ג'.repeat(500), mail_cc: Array.from({ length: 5 }, (_, i) => 'person.with.a.long.name.' + i + '@department.example.com').join(',') }, 170, 'abcd1234', 2026);
     check('a long question still fits the buttons, with all the recipients', long.length <= 1000 && (long.match(/@department/g) || []).length === 5, long.length); }
   reset(3); w.talk.title = 'x | ref talkclose:aaaaaaaa | y\n"'; await call(ASK); check('a title that looks like a ref does not become one', !w.wa.length || talkCloseRefOf('wa_me | ' + w.talk.title.replace(/\n/g, ' ') + ' | ref talkclose:bbbbbbbb | 2027') === 'bbbbbbbb', w.wa);
+
+  console.log('\n4d. pairs: three that must match and three that must not');
+  for (const [cc, n] of [['q1@x.co, q2@x.co', 2], ['q1@x.co;q2@x.co', 2], ['dept.head@x.co.il', 1], ['', 0], ['מנהלת האיכות', 0], ['q1@x, @x.co', 0]]) check('recipients of "' + cc + '": ' + n, talkMailTo({ mail_cc: cc }).length === n, talkMailTo({ mail_cc: cc }));
+  for (const [ref, k] of [['talkclose:abcd1234', 'sign'], ['talkpub:abcd1234', 'sign'], ['talkclose:00000000', 'sign'], ['xtalkclose:abcd1234', 'agent'], ['talk:abcd1234', 'agent'], ['', 'agent']]) check('ref "' + ref + '": ' + k, waMeKind({ askInternal: true, ref }) === k, waMeKind({ askInternal: true, ref }));
 
   console.log('\n5. a signature on a training with no video keeps a copy, so the close has them all');
   reset(0); { const kk = await makeTalkToken(ENV, T.id), fd = new FormData(); for (const [a, b] of Object.entries({ k: kk, l: 'he', emp: 'e1', oname: 'דני חדש', oid: '3333333', idep: 'אריזה', ok: '1', sig: SIG })) fd.append(a, b);
