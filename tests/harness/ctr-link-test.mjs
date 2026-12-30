@@ -576,9 +576,11 @@ console.log('\n8. never a factory training');
   check('screen: shown on the contractor view', /if\(tbl==='ctr'\)html\+=_ctrWorkersHtml\(rec\);/.test(html));
   const rTbt = html.slice(html.indexOf('function rTbt()'), html.indexOf('function rTbt()') + 800);
   check('the trainings list (rTbt) leaves contractor talks out', /DB\.toolbox_talks\|\|\[\]\)\.filter\(function\(t\)\{return !_tbtCtr\(t\);\}\)/.test(rTbt));
-  check('the worker card\'s trainings leave them out', /filter\(function\(t\)\{return t&&!_tbtCtr\(t\)&&\(mine\[t\.id\]/.test(html));
+  check('the worker card\'s trainings leave them out', /filter\(function\(t\)\{return t&&!_tbtCtr\(t\)&&!_tbtTrial\(t\)&&\(mine\[t\.id\]/.test(html));
   check('the "last trainer" default skips them', /x&&x\.trainer&&!_tbtCtr\(x\)/.test(html));
-  check('the annual plan counts only closed annual / quality talks (a contractor talk never matches)', /t\.kind!==a\[0\]\|\|!t\.closed_at/.test(html));
+  check('the annual plan counts only closed annual / quality talks (a contractor talk never matches)', (() => { const c = { DB: {}, _TP_AUTO: { 12: ['quality', 'HACCP'], 28: ['annual', null] } }; vm.runInNewContext(one1('_tbtTrial') + grab('_tpDone'), c);
+    const n = (kind, closed_at, i) => { c.DB.toolbox_talks = [{ id: 'x', kind, closed_at, subjects: 'HACCP' }]; return c._tpDone({ yr: 2027, n: i }).length; }, D = '2027-01-12T12:00:00Z';
+    return n('contractor', D, 12) + n('contractor', D, 28) + n('annual', null, 28) === 0 && n('annual', D, 28) === 1 && n('quality', D, 12) === 1; })());
   const wd = fs.readFileSync(new URL('../../functions/api/weekly-digest.js', import.meta.url), 'utf8');
   check('the weekly digest\'s department talks and latest talk skip PERM_KINDS (contractor included)', (wd.match(/PERM_KINDS\.indexOf\(t\.kind\) < 0/g) || []).length >= 2);
 }
