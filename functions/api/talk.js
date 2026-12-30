@@ -1528,9 +1528,12 @@ export function partsOf(talk) {
   topicsOf(talk.subjects).forEach((t) => by[TOPICS_QA.indexOf(t) >= 0 ? 'quality' : TOPICS_ENV.indexOf(t) >= 0 ? 'env' : 'safety'].push(t));
   const ps = Object.keys(by).filter((k) => by[k].length);
   // The quality form is filed with the quality trainings. Its own trainer signs it (30/12/2026, Michael on the card: the quality
-  // manager signs the quality form, he signs safety and environment): qa_tr {name, qual, sig_url, at}. None = the one trainer.
-  const q = talk.qa_tr && String(talk.qa_tr.name || '').trim() ? talk.qa_tr : null;
-  return ps.length < 2 ? null : ps.map((k) => ({ part: k, name: F0801_PARTS[k], talk: Object.assign({}, talk, { part: k, fileTitle: talk.title, kind: k === 'quality' ? KIND_QA : KIND_ANN, subjects: by[k].join('\n'), title: String(talk.title || '').substring(0, 110) + ' - ' + F0801_PARTS[k] }, k === 'quality' && q ? { own: true, trainer_note: null, trainer: q.name, trainer_qual: q.qual || '', eff_by: q.at ? q.name : null } : {}) }));
+  // manager signs the quality form, he signs safety and environment): qa_tr {name, qual, sig_url, at}.
+  // The quality form is always that trainer's own: never the main trainer's name or signature there, also when nobody is named
+  // yet (30/12/2026, Michael: "I do not want my name to appear on the quality form"). A signature counts only for the topics it
+  // was given on (subj): other quality topics = signed again.
+  const q = talk.qa_tr && String(talk.qa_tr.name || '').trim() ? talk.qa_tr : {}, ok = !!(q.name && q.sig_url && q.at && q.subj === by.quality.join('\n'));
+  return ps.length < 2 ? null : ps.map((k) => ({ part: k, name: F0801_PARTS[k], talk: Object.assign({}, talk, { part: k, fileTitle: talk.title, kind: k === 'quality' ? KIND_QA : KIND_ANN, subjects: by[k].join('\n'), title: String(talk.title || '').substring(0, 110) + ' - ' + F0801_PARTS[k] }, k === 'quality' ? { own: true, own_sig: ok ? q.sig_url : null, trainer_note: null, trainer: q.name || '', trainer_qual: q.qual || '', eff_by: ok ? q.name : null } : {}) }));
 }
 export function topicsOf(body) {
   return String(body || '').split(/\r?\n/).map((l) => l.replace(/^\s*(\d+[.)]|[-*])\s*/, '').trim()).filter((l) => l.length > 1);
@@ -1547,16 +1550,17 @@ export const F0801_TAG = ['<img class="sig" alt="" src="', '">'];
 // A joint training: its quality form names its own trainer before it opens for signing (qaUnnamed), and she signs it before it
 // is closed and filed (qaUnsigned), in the app or on her own personal link (30/12/2026, Michael: "I do not want my name to
 // appear on the quality form"; the QR works also before she signed, and an unsigned quality form is never filed at a close).
-export const qaUnsigned = (talk) => (partsOf(talk) || []).some((p) => p.part === 'quality') && !(talk.qa_tr && String(talk.qa_tr.name || '').trim() && talk.qa_tr.sig_url && talk.qa_tr.at);
+const qaPart = (talk) => ((partsOf(talk) || []).find((p) => p.part === 'quality') || {}).talk || null;
+export const qaUnsigned = (talk) => { const p = qaPart(talk); return !!p && !p.own_sig; };
 export const qaUnnamed = (talk) => qaUnsigned(talk) && !(talk.qa_tr && String(talk.qa_tr.name || '').trim() && String(talk.qa_tr.qual || '').trim());
 export const QA_CLOSE_MSG = '\u05de\u05d3\u05e8\u05d9\u05db\u05ea \u05d4\u05d0\u05d9\u05db\u05d5\u05ea \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05de\u05d4 \u05e2\u05dc \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea. \u05e7\u05d5\u05d3\u05dd \u05d4\u05d9\u05d0 \u05d7\u05d5\u05ea\u05de\u05ea \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d0\u05d9\u05e9\u05d9 \u05e9\u05dc\u05d4, \u05d5\u05d0\u05d6 \u05e1\u05d5\u05d2\u05e8\u05d9\u05dd.';
 // A joint annual training in one document: its forms one after the other, each complete (the preview, and a digital training).
-// qaSig: the signature of the quality form's own trainer.
-export function form0801Html(talk, reads, sigOf, trSig, qaSig) {
+// qaSig: the signature of the quality form's own trainer. noQa: without the quality form (she has not signed it yet).
+export function form0801Html(talk, reads, sigOf, trSig, qaSig, noQa) {
   const css = 'body{font-family:Arial,sans-serif;font-size:12px;direction:rtl;margin:0}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:3px 5px;vertical-align:middle}'
     + 'th{background:#d9d9d9;font-weight:normal}.pg{page-break-after:always;padding:8px 4px}.pg:last-child{page-break-after:auto}.h1{font-size:17px;font-weight:bold;text-align:center}'
     + '.sig{height:26px;max-width:120px}.lbl{font-weight:bold}.t2{color:#c00000;font-weight:bold;text-decoration:underline;margin:10px 0 4px}';
-  const out = (partsOf(talk) || [{ talk }]).map((p) => form0801Pages(p.talk, reads, sigOf, p.talk.own ? qaSig : trSig)).join('');
+  const out = (partsOf(talk) || [{ talk }]).filter((p) => !(noQa && p.part === 'quality')).map((p) => form0801Pages(p.talk, reads, sigOf, p.talk.own ? qaSig : trSig)).join('');
   return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><title>08.01</title><style>' + css + '</style></head><body>' + out + '</body></html>';
 }
 function form0801Pages(talk, reads, sigOf, trSig) {
@@ -1680,6 +1684,7 @@ export async function form0801Upload(env, request) {
   const reads = rr.ok ? await rr.json() : null;
   if (!Array.isArray(reads)) return jsonResp({ error: 'reads' }, 502, cors);
   if (!reads.length) return jsonResp({ error: 'no signatures yet' }, 409, cors);
+  if (qaUnsigned(t)) return jsonResp({ error: 'qa_unsigned' }, 409, cors);
   // The forms of a joint annual training come in one body, their sizes in the address (parts=safety:<bytes>,env:<bytes>...).
   const cut = q.get('parts') ? f0801Cut(t, q.get('parts'), hb) : null;
   if (cut && cut.error) return jsonResp({ error: cut.error }, 400, cors);
@@ -1766,8 +1771,8 @@ async function sigsOf(env, talk, reads, budget) {
   reads.forEach((x, i) => { sigs[x.id] = x.sig_url ? (all[i] || F0801_MISS) : null; if (x.sig_url && !all[i]) miss++; });
   let trSig = null;
   if (talk.trainer_sig_url) { trSig = await storageB64(env, talk.trainer_sig_url); if (!trSig) { trSig = F0801_MISS; miss++; } }
-  const own = (partsOf(talk) || []).some((p) => p.talk.own); let qaSig = null;
-  if (own && talk.qa_tr.sig_url) { qaSig = await storageB64(env, talk.qa_tr.sig_url); if (!qaSig) { qaSig = F0801_MISS; miss++; } }
+  const qaUrl = (qaPart(talk) || {}).own_sig; let qaSig = null;
+  if (qaUrl) { qaSig = await storageB64(env, qaUrl); if (!qaSig) { qaSig = F0801_MISS; miss++; } }
   return { sigs, trSig, qaSig, miss };
 }
 export async function file0801(env, talk, reads, nowMs, budget) {
@@ -1814,7 +1819,8 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   if (isClosed(t) && !(opts && opts.closing)) return { error: 'closed' }; // closing: the assistant's close (talkCloseFile)
   const sg = await sigsOf(env, t, reads, F0801_DIGITAL_FETCH);
   if (sg.over) return { error: F0801_WARM_MSG };
-  const html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig, sg.qaSig);
+  // the quality form waits for its own trainer's signature: until then the file holds the other forms only (security review 30/12/2026)
+  const noQa = qaUnsigned(t), html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig, sg.qaSig, noQa);
   // 24/12/2026: defer writes the waiting note once the form is filed. When it could not be written nobody would mail the form:
   // false = mail it now, with the file at hand. An annual / quality training has no mail before its close (Michael,
   // 24/12/2026): there it stays an alert.
@@ -1828,6 +1834,7 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   const gate = async () => { const again = await readsOf(env, id).catch(() => null); return again ? again.length > reads.length : null; };
   const out = await fileForm0801(env, t, new TextEncoder().encode(html), reads.length, sg.miss, nowMs, reads.map((x) => x.emp_name), { defer, gate });
   if (out.skipped) return { error: 'newer signature', skipped: true };
+  if (noQa) out.quality_form = 'waits for the quality trainer signature';
   // told up to the last signer in THIS form, not up to now: one who signed while it was mailed is still told (review 24/12/2026)
   // and after a mail in place of the note: a write that was saved though its answer was lost must not mail again
   if (!defer || out.mailed) await f0801SettleSafe(env, t, reads.length, nowMs, out, reads[reads.length - 1].read_at);
@@ -2794,7 +2801,7 @@ async function makeLink(env, request, ctx) {
     // src, and where each signature is. Nothing loaded here, so 600 signers cost this request two reads.
     if (b.shell === true) {
       const ph = (id) => F0801_PH + encodeURIComponent(id);
-      const ps = partsOf(t), qaUrl = (ps || []).some((p) => p.talk.own) ? t.qa_tr.sig_url : null;
+      const ps = partsOf(t), qaUrl = (qaPart(t) || {}).own_sig;
       const page = (tk) => form0801Html(tk, reads, (x) => (x.sig_url ? ph(x.id) : null), t.trainer_sig_url ? ph('trainer') : null, qaUrl ? ph('trainer-qa') : null);
       const html = page(t);
       const sigs = reads.filter((x) => x.sig_url).map((x) => ({ ph: ph(x.id), url: x.sig_url }));
@@ -2984,7 +2991,7 @@ const QA_PREFIX = 'talk-qa:v1:';
 export const QA_TTL_DAYS = 30;
 const qaPrefix = (talk) => QA_PREFIX + String(talk.qa_tr.name).trim() + ':';
 export function qaLinkWhy(talk) {
-  if (!(partsOf(talk) || []).some((p) => p.part === 'quality')) return 'not a joint training';
+  if (!qaPart(talk)) return 'not a joint training';
   if (qaUnnamed(talk)) return 'qa_unnamed';
   if (isClosed(talk)) return 'closed';
   return qaUnsigned(talk) ? '' : 'qa_signed';
@@ -3011,12 +3018,12 @@ async function qaOpen(env, tok) {
 export async function qaShow(env, tok) {
   const o = await qaOpen(env, tok);
   if (o.res) return o.res;
-  const t = o.talk, nonce = newId() + newId(), mine = partsOf(t).find((p) => p.part === 'quality').talk;
+  const t = o.talk, nonce = newId() + newId(), mine = qaPart(t);
   const row = (k, v) => '<div><b>' + k + ':</b> ' + esc(v || '-') + '</div>';
   return page('\u05d7\u05ea\u05d9\u05de\u05d4 \u05e2\u05dc \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea', '<div style="max-width:640px;margin:0 auto"><h2 style="margin:4px 0 8px;font-size:20px">' + esc(t.title) + '</h2>'
     + row('\u05ea\u05d0\u05e8\u05d9\u05da', fdate(t.d)) + row('\u05e9\u05dd', t.qa_tr.name) + row('\u05ea\u05e4\u05e7\u05d9\u05d3', t.qa_tr.qual)
     + '<div style="margin-top:8px"><b>\u05e0\u05d5\u05e9\u05d0\u05d9 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea \u05e9\u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05d7\u05dc\u05d4 \u05e2\u05dc\u05d9\u05d4\u05dd:</b><ul style="margin:4px 0 12px">' + topicsOf(mine.subjects).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>'
-    + '<form id="f" method="POST" action="/api/talk"><input type="hidden" name="q" value="' + esc(tok) + '"><input type="hidden" name="sig" id="sig">'
+    + '<form id="f" method="POST" action="/api/talk"><input type="hidden" name="q" value="' + esc(tok) + '"><input type="hidden" name="subj" value="' + esc(qaTopics(t)) + '"><input type="hidden" name="sig" id="sig">'
     + '<label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" name="ok" value="1" required style="width:22px;height:22px;flex:none">\u05d0\u05e0\u05d9 \u05d7\u05d5\u05ea\u05de\u05ea \u05db\u05de\u05d3\u05e8\u05d9\u05db\u05ea \u05d4\u05d0\u05d9\u05db\u05d5\u05ea \u05e2\u05dc \u05d4\u05e0\u05d5\u05e9\u05d0\u05d9\u05dd \u05d4\u05d0\u05dc\u05d4.</label>'
     + '<div style="font-weight:700;margin-bottom:4px">\u05d7\u05ea\u05d9\u05de\u05d4, \u05d1\u05d0\u05e6\u05d1\u05e2 \u05d1\u05d8\u05dc\u05e4\u05d5\u05df \u05d0\u05d5 \u05d1\u05e2\u05db\u05d1\u05e8 \u05d1\u05de\u05d7\u05e9\u05d1</div>'
     + '<canvas id="pad" style="display:block;box-sizing:border-box;width:100%;height:180px;border:2px dashed #9ca3af;border-radius:8px;touch-action:none;background:#fff"></canvas>'
@@ -3024,10 +3031,13 @@ export async function qaShow(env, tok) {
     + '<button type="submit" id="go" style="display:block;width:100%;padding:14px;border:0;border-radius:10px;background:#15803d;color:#fff;font-size:18px;font-weight:700">\u05e9\u05de\u05d9\u05e8\u05ea \u05d4\u05d7\u05ea\u05d9\u05de\u05d4</button></form>'
     + '<p style="font-size:13px;color:#6b7280">\u05d4\u05e9\u05dd \u05d0\u05d5 \u05d4\u05ea\u05e4\u05e7\u05d9\u05d3 \u05dc\u05d0 \u05e0\u05db\u05d5\u05e0\u05d9\u05dd? \u05dc\u05d0 \u05dc\u05d7\u05ea\u05d5\u05dd, \u05d5\u05dc\u05e4\u05e0\u05d5\u05ea \u05dc\u05de\u05d9\u05db\u05d0\u05dc.</p></div><script nonce="' + nonce + '">' + trScript + '</script>', 'info', 200, nonce, 'he');
 }
+// one line, so a browser cannot change the line ends on the way
+const qaTopics = (talk) => qaPart(talk).subjects.split('\n').join(' | ');
 async function qaSign(env, form) {
   const tok = String(form.get('q') || ''), o = await qaOpen(env, tok);
   if (o.res) return o.res;
   const t = o.talk;
+  if (String(form.get('subj') || '') !== qaTopics(t)) return qaPage('\u05e0\u05d5\u05e9\u05d0\u05d9 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea \u05d4\u05e9\u05ea\u05e0\u05d5 \u05de\u05d0\u05d6 \u05e9\u05d4\u05d3\u05e3 \u05e0\u05e4\u05ea\u05d7. \u05dc\u05e4\u05ea\u05d5\u05d7 \u05e9\u05d5\u05d1 \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8, \u05dc\u05e7\u05e8\u05d5\u05d0 \u05d5\u05dc\u05d7\u05ea\u05d5\u05dd.', 'err', 409);
   if (String(form.get('ok') || '') !== '1') return qaPage('\u05e6\u05e8\u05d9\u05da \u05dc\u05e1\u05de\u05df \u05d0\u05ea \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e4\u05e0\u05d9 \u05d4\u05e9\u05de\u05d9\u05e8\u05d4. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d7\u05d6\u05d5\u05e8 \u05d0\u05d7\u05d5\u05e8\u05d4 \u05d5\u05dc\u05e0\u05e1\u05d5\u05ea \u05e9\u05d5\u05d1.', 'err', 400);
   const sig = sigBytes(form.get('sig'));
   if (!sig) return qaPage('\u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05dc\u05d0 \u05e0\u05e7\u05dc\u05d8\u05d4. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d7\u05d6\u05d5\u05e8 \u05d0\u05d7\u05d5\u05e8\u05d4 \u05d5\u05dc\u05d7\u05ea\u05d5\u05dd \u05e9\u05d5\u05d1 \u05d1\u05ea\u05d5\u05da \u05d4\u05de\u05e1\u05d2\u05e8\u05ea.', 'err', 400);
@@ -3035,11 +3045,11 @@ async function qaSign(env, form) {
   const name = 'sig-' + t.id + '-trainer-qa-' + newId() + '.png';
   const up = await fetch(SB + '/storage/v1/object/' + BUCKET + '/' + name, { method: 'POST', headers: sbH(env, { 'Content-Type': 'image/png', 'x-upsert': 'false' }), body: sig });
   if (!up.ok) return fail();
-  // Written only over the same name, unsigned, in an open training. ts moves, so an app tab that still holds the row without
+  // Written only over the same name, in the state that was read (unsigned, or signed on other topics), in an open training. ts moves, so an app tab that still holds the row without
   // her signature meets a conflict instead of writing over it.
   const now = new Date().toISOString();
-  const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(t.id) + '&closed_at=is.null&qa_tr->>name=eq.' + encodeURIComponent(t.qa_tr.name) + '&qa_tr->>qual=eq.' + encodeURIComponent(t.qa_tr.qual) + '&qa_tr->>at=is.null',
-    { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' }), body: JSON.stringify({ qa_tr: { name: t.qa_tr.name, qual: t.qa_tr.qual, sig_url: SB + '/storage/v1/object/public/' + BUCKET + '/' + name, at: now }, ts: now }) });
+  const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(t.id) + '&closed_at=is.null&qa_tr->>name=eq.' + encodeURIComponent(t.qa_tr.name) + '&qa_tr->>qual=eq.' + encodeURIComponent(t.qa_tr.qual) + '&qa_tr->>at=' + (t.qa_tr.at ? 'eq.' + encodeURIComponent(t.qa_tr.at) : 'is.null'),
+    { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' }), body: JSON.stringify({ qa_tr: { name: t.qa_tr.name, qual: t.qa_tr.qual, sig_url: SB + '/storage/v1/object/public/' + BUCKET + '/' + name, at: now, subj: qaPart(t).subjects }, ts: now }) });
   if (!p.ok) return fail();
   const rows = await p.json().catch(() => null);
   if (!Array.isArray(rows)) return fail();

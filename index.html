@@ -12909,8 +12909,9 @@ function tbtQaLink(){
     _tbtQaTxt='\u05d7\u05ea\u05d9\u05de\u05d4 \u05e2\u05dc \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea: '+(r.title||'')+'\n'+x.j.name+', \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d0\u05d9\u05e9\u05d9 \u05dc\u05d7\u05ea\u05d9\u05de\u05d4, \u05d1\u05d8\u05dc\u05e4\u05d5\u05df \u05d0\u05d5 \u05d1\u05de\u05d7\u05e9\u05d1 (\u05d1\u05ea\u05d5\u05e7\u05e3 '+x.j.days+' \u05d9\u05de\u05d9\u05dd):\n'+x.j.url;g('tbt-qa-share').style.display='';return 'shown';
   })['catch'](function(e){toast('\u26a0\ufe0f '+((e&&e.message)||e));return 'failed';});
 }
-function _tbtQaRead(old){var n=(gv('tbt-qa-n')||'').trim(),o=(old&&old.qa_tr)||{};if(!n)return null;var same=o.name===n;
-  return {name:n,qual:(gv('tbt-qa-q')||'').trim()||null,sig_url:same?o.sig_url||null:null,at:same?o.at||null:null};}
+// The signature holds for the quality topics it was given on (subj, talk.js partsOf); taken off for a while = kept.
+function _tbtQaRead(old){var n=(gv('tbt-qa-n')||'').trim(),o=(old&&old.qa_tr)||{},cur=(_tbtSubjects()||'').split('\n').filter(function(v){return _TBT_SUBJ.quality.indexOf(v)>=0;}).join('\n');if(!n)return null;var same=o.name===n&&(!cur||!o.at||o.subj===cur);
+  return {name:n,qual:(gv('tbt-qa-q')||'').trim()||null,sig_url:same?o.sig_url||null:null,at:same?o.at||null:null,subj:cur||o.subj||null};}
 function _tbtSigClear(){var c=g('tbt-trsig');if(c){var x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);}_tbtSigDrawn=false;}
 function _tbtTypedFill(r){r=r||{};var set=(r.subjects||'').split(/\n/).map(function(v){return v.trim();}).filter(Boolean),known=[];
   Array.prototype.forEach.call(document.querySelectorAll('.tbt-subj'),function(cb){cb.checked=set.indexOf(cb.value)>=0;known.push(cb.value);});
@@ -13560,7 +13561,7 @@ function _tbt0801File(id,prog){
     if(f.miss&&!confirm(f.miss+' \u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d5. \u05d1\u05d8\u05d5\u05e4\u05e1 \u05d9\u05d5\u05e4\u05d9\u05e2 \u05d1\u05de\u05e7\u05d5\u05de\u05df "\u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d4". \u05dc\u05e9\u05de\u05d5\u05e8 \u05d5\u05dc\u05e9\u05dc\u05d5\u05d7 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1 \u05d1\u05db\u05dc \u05d6\u05d0\u05ea?'))return {st:'kept',miss:f.miss};
     if(prog)prog(-1);
     return _tbt0801Send(id,f).then(function(x){
-      if(!x.ok||!x.j||!x.j.ok)return {st:'failed',msg:x.st===409?'\u05e2\u05d5\u05d3 \u05d0\u05e3 \u05d0\u05d7\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd':_tbtLinkErr(x.st,x.j&&x.j.error),miss:f.miss};
+      if(!x.ok||!x.j||!x.j.ok)return {st:'failed',msg:x.st===409&&!(x.j&&x.j.error==='qa_unsigned')?'\u05e2\u05d5\u05d3 \u05d0\u05e3 \u05d0\u05d7\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd':_tbtLinkErr(x.st,x.j&&x.j.error),miss:f.miss};
       var t0=(DB.toolbox_talks||[]).filter(function(q){return q.id===id;})[0];
       if(x.j.form_at&&t0){t0.form_at=x.j.form_at;try{rTbt();}catch(e){}}
       try{addLog('\u05d8\u05d5\u05e4\u05e1 08.01 \u05d4\u05d5\u05e4\u05e7: '+id+' ('+x.j.n+')');}catch(e){}
