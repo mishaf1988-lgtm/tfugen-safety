@@ -1,0 +1,106 @@
+// One annual training for safety, environment and quality (30/12/2026, Michael: "the signature is in the app, in one place,
+// but in the end there are different forms for quality, environment and safety"). 170 signers, built in the real index.html
+// and filed by the real talk.js: three forms 08.01, each with its own topics and everyone who signed, and one mail.
+import { createRequire } from 'module';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { onRequest, form0801Html, partsOf, f0801Cut, f0801Base, TOPICS_ENV, TOPICS_QA } from './_build/talk.mjs';
+const require = createRequire(import.meta.url);
+let pw; try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); }
+let pass = 0, fail = 0;
+const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 500) : '')); } };
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co', ORIGIN = 'https://tapugan-safety.pages.dev', GR = 'https://graph.microsoft.com/v1.0/';
+const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', TRUSTEE_NOTIFY_SECRET: 'nsec' };
+const N = 170, SAFE = ['כיבוי אש', 'מלגזות', 'נושא חופשי'];
+const sig = (x) => SB + '/storage/v1/object/public/incidents-photos/sig-' + x + '.png';
+const TALK = { id: 'jt1', d: '2027-01-12', title: 'הדרכה שנתית לשנת 2027', body: '', subjects: SAFE.concat(TOPICS_ENV, TOPICS_QA).join('\n'), s: 'פורסמה', kind: 'annual', link_v: 0, trainer: 'מדריך א', trainer_qual: 'ממונה', dur: 'שעתיים', trainer_signed_at: '2027-01-12T06:00:00Z', trainer_sig_url: sig('tr'), eff_req: true, eff_ok: true, eff_by: 'מדריך א', mail_cc: '' };
+const READS = Array.from({ length: N }, (_, i) => ({ id: 'r' + i, emp_name: 'עובד ' + (i + 1), dept: 'אריזה', id_no: String(100000000 + i), sig_url: sig('r' + i), read_at: '2027-01-12T07:00:00Z' }));
+const png = new Uint8Array(1024); png.set([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], 0);
+let w;
+const reset = (reads, failAt) => { w = { reads, puts: [], mails: [], patches: [], calls: 0, failAt: failAt || '' }; };
+globalThis.fetch = async (url, init) => {
+  const u = String(url), m = (init && init.method) || 'GET'; w.calls++;
+  const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json' } });
+  if (u.startsWith(SB + '/rest/v1/toolbox_talks') && m === 'PATCH') { w.patches.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); }
+  if (u.startsWith(SB + '/rest/v1/toolbox_talks')) return json([{ ...TALK }]);
+  if (u.startsWith(SB + '/rest/v1/toolbox_reads')) return json(w.reads);
+  if (u.startsWith(SB + '/storage/v1/object/')) return new Response(png, { status: 200 });
+  if (u === SB + '/auth/v1/user') return json({ id: 'u1', email: 'manager@tfugen.local' });
+  if (u.startsWith(SB + '/rest/v1/app_users')) return json([{ role: 'מנהל', active: true }]);
+  if (u.startsWith(SB + '/rest/v1/oauth_tokens')) return json([{ user_email: 'owner@example.com', refresh_token: 'rt', access_token: 'at', expires_at: new Date(Date.now() + 3600e3).toISOString(), scope: 'Files.ReadWrite Mail.Send' }]);
+  if (u.startsWith(GR + 'me/sendMail')) { w.mails.push(JSON.parse(init.body)); return new Response(null, { status: 202 }); }
+  if (u.startsWith(GR) && m === 'PUT') { const p = decodeURIComponent(u); if (w.failAt && p.includes(w.failAt)) return json({ error: 'x' }, 507); w.puts.push({ path: p, txt: /html/.test(init.headers['Content-Type']) ? new TextDecoder().decode(init.body) : '' }); return json({ webUrl: 'https://od.example/' + w.puts.length }); }
+  if (u.startsWith(GR) && u.includes('format=pdf')) { const b = new Uint8Array(1200); b.set([0x25, 0x50, 0x44, 0x46], 0); return new Response(b, { status: 200 }); }
+  return json({ error: 'unexpected ' + u }, 599);
+};
+const srv = async (url, method, headers, body) => { const r = await onRequest({ request: new Request(ORIGIN + url, { method, headers: { Origin: ORIGIN, ...headers }, body: method === 'POST' ? body : undefined }), env: ENV }); return { status: r.status, text: await r.text() }; };
+const has = (h, t) => h.includes('<td>' + t + '</td>');
+const sheets = (h) => h.split('class="pg"').slice(1);
+const filed = () => w.puts.filter((p) => /11_הדרכות\//.test(p.path)).map((p) => p.path.replace(/^.*11_הדרכות\//, '').replace(/:\/content.*$/, ''));
+const WANT = ['הדרכה שנתית/2027/12-01-2027 - הדרכה שנתית לשנת 2027 - בטיחות - 08.01.pdf', 'הדרכה שנתית/2027/12-01-2027 - הדרכה שנתית לשנת 2027 - איכות סביבה - 08.01.pdf', 'הדרכת איכות/2027/12-01-2027 - הדרכה שנתית לשנת 2027 - איכות - 08.01.pdf'];
+
+(async () => {
+  console.log('\n1. which forms');
+  const ps = partsOf(TALK);
+  check('three forms: safety, environment, quality; a free topic goes to safety', ps && ps.map((p) => p.part).join() === 'safety,env,quality' && ps[0].talk.subjects === SAFE.join('\n') && ps[1].talk.subjects === TOPICS_ENV.join('\n') && ps[2].talk.subjects === TOPICS_QA.join('\n'));
+  check('a training of one field, a quality training and a weekly one stay one form', partsOf({ ...TALK, subjects: SAFE.join('\n') }) === null && partsOf({ ...TALK, kind: 'quality' }) === null && partsOf({ ...TALK, kind: 'weekly' }) === null);
+
+  { const long = { ...TALK, title: 'הדרכה שנתית לכל עובדי המפעל בנושאים רבים מאוד '.repeat(3) }, f = partsOf(long).map((p) => f0801Base(p.talk, '2027-01-12'));
+    check('a long title: still three file names, each ending with its field (one name would send a form to the to-delete folder)', new Set(f.concat(f0801Base(long, '2027-01-12'))).size === 4 && ['בטיחות', 'איכות סביבה', 'איכות'].every((x, i) => f[i].endsWith(' - ' + x + ' - 08.01')), f); }
+
+  console.log('\n2. ' + N + ' signers, built in the app, filed by the server');
+  reset(READS);
+  const browser = await pw.chromium.launch();
+  const page = await (await browser.newContext({ viewport: { width: 375, height: 812 } })).newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await page.route('**/*', (r) => (r.request().url().startsWith('file://') ? r.continue() : r.abort()));
+  let up = 0; await page.exposeFunction('__srv', async (u, m, h, b) => { const c = w.calls, r = await srv(u, m, h, b); if (/op=form0801/.test(u)) up = w.calls - c; return r; });
+  await page.goto('file://' + path.resolve(HERE, '../../index.html'), { waitUntil: 'load' });
+  await page.waitForTimeout(700);
+  const run = () => page.evaluate(async () => {
+    window.sdb = function () {}; window.addLog = function () {}; window.toast = function () {}; window.confirm = () => true;
+    window._sbToken = 'good'; _currentUser = { username: 'admin' };
+    DB.toolbox_talks = [{ id: 'jt1', title: 'x', s: 'פורסמה', kind: 'annual', d: '2027-01-12' }];
+    if (!document.getElementById('tbt-0801-res')) { const d = document.createElement('div'); d.id = 'tbt-0801-res'; document.body.appendChild(d); }
+    const pngB = await new Promise((res) => { const c = document.createElement('canvas'); c.width = 300; c.height = 90; c.getContext('2d').fillRect(9, 9, 200, 9); c.toBlob(res, 'image/png'); });
+    let sigs = 0;
+    window.fetch = async (u, init) => { u = String(u); init = init || {};
+      if (u.indexOf('/storage/v1/object/authenticated/') >= 0) { sigs++; return new Response(pngB, { status: 200 }); }
+      const b = init.body && typeof init.body !== 'string' ? await init.body.text() : init.body;
+      const r = await window.__srv(u, init.method || 'GET', init.headers || {}, b); return new Response(r.text, { status: r.status }); };
+    const res = await tbtForm0801('jt1');
+    return { res, sigs, html: document.getElementById('tbt-0801-res').innerHTML, formAt: DB.toolbox_talks[0].form_at || null, subj: _TBT_SUBJ };
+  });
+  const out = await run();
+  check('filed: three PDFs, each by its field\'s name, quality in the quality folder, all under 2027', out.res === 'ok' && JSON.stringify(filed()) === JSON.stringify(WANT), { f: filed(), h: out.html });
+  const src = w.puts.filter((p) => p.txt).map((p) => p.txt);
+  check('all ' + N + ' workers in each of the three forms, once, each with a signature', src.length === 3 && src.every((h) => READS.every((x) => h.split('>' + x.id_no + '<').length === 2) && !/tap-sig/.test(h) && (h.match(/<\/td><td><img class="sig"[^>]*><\/td><\/tr>/g) || []).length >= N), src.map((h) => h.length));
+  check('each form has its own topics only', src.length === 3 && ps.every((p, i) => ps.every((q, k) => q.talk.subjects.split('\n').every((t) => has(src[i], t) === (i === k)))));
+  check('every sheet stands alone: topic, date, trainer, his signature, page X of its own form', src.length === 3 && src.every((h, i) => { const s = sheets(h), n = Math.ceil(N / 15); return s.length === n && s.every((g, k) => g.includes('עמוד ' + (k + 1) + ' מתוך ' + n + '<') && g.includes('12/01/2027') && /חתימת המדריך:<\/td><td><img class="sig"/.test(g) && has(g, ps[i].talk.subjects.split('\n')[0])); }), src.map((h) => sheets(h).length));
+  check('the effectiveness check once in each form', src.length === 3 && src.every((h) => h.split('בדיקת אפקטיביות').length === 2));
+  const mail = w.mails[0] && w.mails[0].message;
+  check('one mail, with the three forms attached and a link to each', w.mails.length === 1 && mail.attachments.length === 3 && new Set(mail.attachments.map((a) => a.name)).size === 3 && (mail.body.content.match(/https:\/\/od\.example\//g) || []).length === 3, w.mails.length);
+  check('each signature was loaded once, not three times', out.sigs === N + 1, out.sigs);
+  check('the screen links each form, and form_at is set', ['בטיחות', 'איכות סביבה', 'איכות'].every((x) => out.html.includes('טופס ' + x + '<')) && !!out.formAt, out.html);
+  check('calls out on the server: ' + up + ' (the free plan allows 50)', up > 0 && up <= 35, up);
+  check('the app and the server cut the topics by the same lists', JSON.stringify([out.subj.env, out.subj.quality]) === JSON.stringify([TOPICS_ENV, TOPICS_QA]) && !out.subj.safety.some((t) => TOPICS_ENV.concat(TOPICS_QA).includes(t)));
+
+  console.log('\n3. one form fails, a wrong body, the server path');
+  reset(READS, 'איכות סביבה - 08.01.pdf');
+  const bad = await run();
+  check('one form that is not filed: said with its name, no mail and no form_at, so it is produced again', bad.res === 'failed' && /איכות סביבה/.test(bad.html) && !w.mails.length && !w.patches.length && !bad.formAt, bad.html);
+  check('no page errors', !errors.length, errors);
+  await browser.close();
+  const enc = (s) => new TextEncoder().encode(s), F = '<!doctype html><title>08.01</title>x', L = F.length;
+  const spec = 'safety:' + L + ',env:' + L + ',quality:' + L;
+  check('the body is cut only when every part is there, in order, a form 08.01, with nothing left over', (f0801Cut(TALK, spec, enc(F + F + F)).list || []).length === 3
+    && [[spec, F + F], [spec, F + F + F + 'x'], [spec, F + 'y'.repeat(L) + F], ['safety:' + L + ',env:' + 2 * L, F + F + F], ['env:' + L + ',safety:' + L + ',quality:' + L, F + F + F]].every(([s, b]) => f0801Cut(TALK, s, enc(b)).error === 'parts')
+    && f0801Cut({ ...TALK, kind: 'quality' }, spec, enc(F + F + F)).error === 'parts');
+  reset(READS.slice(0, 5));
+  { const r = await srv('/api/talk', 'POST', { 'Content-Type': 'application/json', Authorization: 'Bearer good' }, JSON.stringify({ op: 'form0801', id: 'jt1' })); check('a small training built on the server: the same three forms, one mail', r.status === 200 && JSON.stringify(filed()) === JSON.stringify(WANT) && w.mails.length === 1, [r.text, filed()]); }
+  const all = form0801Html(TALK, READS, () => null, null);
+  check('the preview shows the three forms one after the other', (all.match(/<!doctype/g) || []).length === 1 && sheets(all).length === src.reduce((a, h) => a + sheets(h).length, 0), sheets(all).length);
+  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log('  ✗ crashed: ' + (e && e.stack)); process.exit(1); });
