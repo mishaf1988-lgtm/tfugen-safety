@@ -41,14 +41,16 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 LAT_WORD = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]{3,}(?![A-Za-z0-9_])")
 
 
-def hebrew_style(a):
+def hebrew_style(a, ok=()):
     a = EMAIL.sub(" ", str(a or ""))
+    # 30/12/2026: a question may name a product its right answer needs (latin_ok, lowercase); only for that question
+    latin_ok = STYLE_LATIN_OK | set(ok)
     why = []
     heb = len(HEB.findall(a))
-    lat = sum(len(w) for w in re.findall(r"[A-Za-z]+", a) if w.lower() not in STYLE_LATIN_OK)
+    lat = sum(len(w) for w in re.findall(r"[A-Za-z]+", a) if w.lower() not in latin_ok)
     if heb + lat and heb < 0.7 * (heb + lat):
         why.append("not mostly Hebrew (%d Hebrew, %d Latin letters)" % (heb, lat))
-    eng = sorted({w for w in LAT_WORD.findall(a) if w.lower() not in STYLE_LATIN_OK})
+    eng = sorted({w for w in LAT_WORD.findall(a) if w.lower() not in latin_ok})
     if eng:
         why.append("English words: " + ", ".join(eng[:5]))
     if re.search(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)", a) or re.search(r"(?<![\d/])\d{1,2}/\d{1,2}/\d{2}(?![\d])", a):
@@ -97,7 +99,7 @@ def judge(q, a):
             why.append("check questions: 1-2 lines of at most 80 characters")
     if "—" in a:
         why.append("long dash")
-    why += ["עברית: " + w for w in hebrew_style(a)]
+    why += ["עברית: " + w for w in hebrew_style(a, q.get("latin_ok", ()))]
     return why
 
 # ---- three levels (17/12/2026, idea 61) ----------------------------------------------------------------------------
@@ -215,7 +217,7 @@ def main(argv):
     for q in gold:
         why = judge_full(q, ans.get(q["id"]), None if log is None else log.get(q["id"], []))
         ok += not why
-        heb_ok += bool(str(ans.get(q["id"]) or "").strip()) and not hebrew_style(ans.get(q["id"]))
+        heb_ok += bool(str(ans.get(q["id"]) or "").strip()) and not hebrew_style(ans.get(q["id"]), q.get("latin_ok", ()))
         print("%s %s %s" % ("PASS" if not why else "FAIL", q["id"], "; ".join(why)))
     print("עברית: %d/%d" % (heb_ok, len(gold)))
     print("זהב: %d/%d" % (ok, len(gold)))
