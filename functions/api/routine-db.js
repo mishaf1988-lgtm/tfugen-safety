@@ -327,7 +327,7 @@ import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
-import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear, qaUnsigned } from './talk.js';
+import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear, qaUnsigned, isTrialTalk } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet, ctrWaSave, ctrWaMobileOk } from './ctr-req.js';
 import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
@@ -1612,6 +1612,10 @@ export function talkStandWhy(rows, title, used, nowMs, others) {
   if (words.length && others2.some((o) => hit(o.h) >= words.length && !beats(o))) return no('ambiguous');
   return { ask: r, why: '' };
 }
+// Pure (30/12/2026, Michael: "sign all of these in my name", on the joint trial): in a TRIAL joint training (isTrialTalk) that
+// names no quality trainer, his own tap (talk_publish_ask, whose text says so) signs the quality form too, under his own name.
+// Never in a real training, never over a name that is there, never without the tap: there the quality trainer signs in the app.
+export const talkQaOwn = (row, subjects) => !!row && row.kind === 'annual' && isTrialTalk(row) && !row.qa_tr && qaUnsigned(Object.assign({}, row, { subjects }));
 // Pure: the fields written on publish, as the app writes them (svTbt for an annual / quality training), or { error, missing }.
 // prev = published talks, newest first: the trainer and qualification of the newest one Michael (owner) was the trainer of,
 // and its duration when the draft and the request have none (index.html _tbtTrainerFill takes the newest trainer).
@@ -1633,13 +1637,14 @@ export function talkPublishFields(row, prev, c, owner, today, nowIso) {
   if (!dur) m.push('dur');
   if (!subjects) m.push('subjects');
   // the quality form's own trainer signs in the app first (30/12/2026)
-  if (qaUnsigned(Object.assign({}, row, { subjects }))) m.push('quality trainer signature (in the app)');
+  const qaOwn = c.qaTap === true && talkQaOwn(row, subjects);
+  if (!qaOwn && qaUnsigned(Object.assign({}, row, { subjects }))) m.push('quality trainer signature (in the app)');
   if (m.length) return { error: 'missing: ' + m.join(', '), missing: m };
   // Effectiveness "yes" is recorded at publish by Michael's decisions of 14/10/2026 and 29/11/2026 (the trainer marks it before
   // publishing, the date is the training day, the line is the app's default), not by the workers' results. What the draft
   // already holds (eff_ok, eff_desc, eff_d) is kept; only an empty field is filled.
   return { fields: { s: TALK_PUB, d: today, trainer, trainer_qual, dur, subjects, eff_req: true, eff_d: row.eff_d || today,
-    eff_desc: row.eff_desc || TALK_EFF_DEF, eff_ok: typeof row.eff_ok === 'boolean' ? row.eff_ok : true, eff_by: trainer, trainer_signed_at: nowIso, ts: nowIso } };
+    eff_desc: row.eff_desc || TALK_EFF_DEF, eff_ok: typeof row.eff_ok === 'boolean' ? row.eff_ok : true, eff_by: trainer, trainer_signed_at: nowIso, ts: nowIso }, ...(qaOwn ? { qaOwn: true } : {}) };
 }
 // Pure: the publications of the window, and whether this ask was used (server_state talk_publish).
 export const talkPubUsed = (x, rowId, fp) => (x.ask ? x.ask : x.was && !(fp && x.id === rowId && x.fp === fp) ? x.was : null);
@@ -3725,8 +3730,8 @@ export function talkPubRefOf(about, prev) {
 }
 // refutation 01/12/2026: the request code k opens the text, so two questions never share their first 150 characters (the
 // /chat tap is matched by them, tapIsPrev); the kinds of training are shown too, not only the title.
-export function talkPubAskText(row, f, k) {
-  return '[' + String(k || '') + '] ' + '\u05dc\u05d7\u05ea\u05d5\u05dd \u05d1\u05e9\u05de\u05da \u05db\u05de\u05d3\u05e8\u05d9\u05da \u05d5\u05dc\u05e4\u05e8\u05e1\u05dd \u05d0\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "' + String(row.title || '').slice(0, 120) + '"?\n\u05de\u05d3\u05e8\u05d9\u05da: ' + String(f.trainer || '') + (f.trainer_qual ? ', ' + f.trainer_qual : '') + (f.dur ? '. \u05de\u05e9\u05da: ' + f.dur : '') + (f.subjects || row.subjects ? '.\n\u05e0\u05d5\u05e9\u05d0\u05d9\u05dd: ' + String(f.subjects || row.subjects).replace(/\n/g, ', ').slice(0, 200) : '') + '.\n\u05d0\u05d7\u05e8\u05d9 \u05d4\u05dc\u05d7\u05d9\u05e6\u05d4 \u05ea\u05e7\u05d1\u05dc \u05db\u05d0\u05df \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd, \u05d5\u05d2\u05dd \u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d9\u05d5\u05dd \u05d0\u05d7\u05d3 (\u05db\u05d5\u05dc\u05dd \u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05e2\u05dc \u05de\u05db\u05e9\u05d9\u05e8 \u05d0\u05d7\u05d3).';
+export function talkPubAskText(row, f, k, qaOwn) {
+  return '[' + String(k || '') + '] ' + '\u05dc\u05d7\u05ea\u05d5\u05dd \u05d1\u05e9\u05de\u05da \u05db\u05de\u05d3\u05e8\u05d9\u05da \u05d5\u05dc\u05e4\u05e8\u05e1\u05dd \u05d0\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "' + String(row.title || '').slice(0, 120) + '"?\n\u05de\u05d3\u05e8\u05d9\u05da: ' + String(f.trainer || '') + (f.trainer_qual ? ', ' + f.trainer_qual : '') + (f.dur ? '. \u05de\u05e9\u05da: ' + f.dur : '') + (f.subjects || row.subjects ? '.\n\u05e0\u05d5\u05e9\u05d0\u05d9\u05dd: ' + String(f.subjects || row.subjects).replace(/\n/g, ', ').slice(0, 200) : '') + (qaOwn ? '.\n\u05d6\u05d4 \u05e0\u05d9\u05e1\u05d9\u05d5\u05df: \u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05e9\u05dc\u05da \u05ea\u05d5\u05e4\u05d9\u05e2 \u05d2\u05dd \u05db\u05de\u05d3\u05e8\u05d9\u05da \u05d1\u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea' : '') + '.\n\u05d0\u05d7\u05e8\u05d9 \u05d4\u05dc\u05d7\u05d9\u05e6\u05d4 \u05ea\u05e7\u05d1\u05dc \u05db\u05d0\u05df \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd, \u05d5\u05d2\u05dd \u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d9\u05d5\u05dd \u05d0\u05d7\u05d3 (\u05db\u05d5\u05dc\u05dd \u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05e2\u05dc \u05de\u05db\u05e9\u05d9\u05e8 \u05d0\u05d7\u05d3).';
 }
 export function calMoveRefOf(about, prev) {
   const a = String(about || '');
@@ -8039,7 +8044,7 @@ async function routineDbHandle(context) {
       if (!w.ask) return refused(w.why || 'no_ask', 'talk_publish: his ask counts only as his LAST message of 30 minutes, unused, with no cancel or question word, naming this training (a word of its title) or with this the only draft waiting. Refused: ' + (w.why || 'no_ask'));
       const pv = await fetch(url + '/rest/v1/toolbox_talks?select=trainer,trainer_qual,dur,kind,ts&s=eq.' + encodeURIComponent(TALK_PUB) + '&trainer=not.is.null&order=ts.desc&limit=100', { headers: h, signal: tmo(SB_MS) });
       const prev = pv.ok ? await pv.json().catch(() => []) : [];
-      const pf = talkPublishFields(row, prev, c, SITE.owner, today, nowIso);
+      const pf = talkPublishFields(row, prev, { ...c, qaTap: tap }, SITE.owner, today, nowIso);
       if (pf.error) return refused(pf.missing && pf.missing.length ? 'missing' : 'trainer', 'talk_publish: ' + pf.error + '. Ask Michael for what is missing (dur and subjects may be sent with the request) or let him publish in the app', 200);
       // the rate limit and one publication per message of his, written before anything else
       let limited = false, usedNow = false;
@@ -8074,9 +8079,10 @@ async function routineDbHandle(context) {
       // not signed, the same trainer)
       const guard = '&s=eq.' + encodeURIComponent(TALK_DRAFT) + '&kind=eq.' + encodeURIComponent(row.kind) + '&trainer_signed_at=is.null&trainer_sig_url=is.null&closed_at=is.null'
         + (row.trainer ? '&trainer=eq.' + encodeURIComponent(row.trainer) : '&trainer=is.null')
-        + (standing ? '&ts=eq.' + encodeURIComponent(row.ts) : '');
+        + (standing ? '&ts=eq.' + encodeURIComponent(row.ts) : '')
+        + (pf.qaOwn ? '&qa_tr=is.null&title=eq.' + encodeURIComponent(row.title) : '');
       const pw = await fetch(url + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(row.id) + guard, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, signal: tmo(SB_MS),
-        body: JSON.stringify({ ...pf.fields, trainer_sig_url: sigUrl }) }).catch(() => null);
+        body: JSON.stringify({ ...pf.fields, trainer_sig_url: sigUrl, ...(pf.qaOwn ? { qa_tr: { name: pf.fields.trainer, qual: pf.fields.trainer_qual, sig_url: sigUrl, at: nowIso } } : {}) }) }).catch(() => null);
       const got = pw && pw.ok ? await pw.json().catch(() => null) : null;
       // surely not written: the database refused the write (4xx, but not a timeout on the way)
       if (pw && pw.status >= 400 && pw.status < 500 && pw.status !== 408 && pw.status !== 499) return giveBack('write ' + pw.status + '; nothing was published');
@@ -8095,7 +8101,7 @@ async function routineDbHandle(context) {
       try {
         await fetch(url + '/rest/v1/audit_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
           body: JSON.stringify({ user_email: null, table_name: 'toolbox_talks', record_id: String(row.id), op: 'upd', source: tap ? 'talk_publish_tap' : 'talk_publish_assistant',
-            title: ((tap ? 'talk_publish on Michael tap (talk_publish_ask) ' : 'talk_publish by routine-wa-assistant ' + (standing ? 'his training request (29/11/2026) ' : 'on Michael ask ')) + w.ask.id + ': published, trainer signed ' + obj).substring(0, 200) }) });
+            title: ((tap ? 'talk_publish on Michael tap (talk_publish_ask) ' : 'talk_publish by routine-wa-assistant ' + (standing ? 'his training request (29/11/2026) ' : 'on Michael ask ')) + w.ask.id + ': published, trainer signed ' + obj + (pf.qaOwn ? ' (trial: the quality form too)' : '')).substring(0, 200) }) });
       } catch (e) { /* the owner_sign line below still records it */ }
       await logOwner({ title: ('published and signed (' + (standing ? 'his training request' : 'his ask') + '): ' + row.title).slice(0, 120), result: 'signed', id: row.id, ask: w.ask.id, sig: obj, standing });
       let link = null;
@@ -9288,14 +9294,14 @@ async function routineDbHandle(context) {
       if (rw) return jsonResp({ ok: false, error: 'this training cannot be published this way (' + rw + '): only an annual / quality / field draft not signed or closed' }, 200, {});
       const nowMs = Date.now(), today = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const pv = await fetch(url + '/rest/v1/toolbox_talks?select=trainer,trainer_qual,dur,kind,ts&s=eq.' + encodeURIComponent(TALK_PUB) + '&trainer=not.is.null&order=ts.desc&limit=100', { headers: h, signal: tmo(SB_MS) });
-      const pf = talkPublishFields(row, pv.ok ? await pv.json().catch(() => []) : [], { dur: null, subjects: null }, SITE.owner, today, new Date(nowMs).toISOString());
+      const pf = talkPublishFields(row, pv.ok ? await pv.json().catch(() => []) : [], { dur: null, subjects: null, qaTap: true }, SITE.owner, today, new Date(nowMs).toISOString());
       if (pf.error) return jsonResp({ ok: false, error: 'talk_publish_ask: ' + pf.error + ' (Michael publishes it from the sign link instead)' }, 200, {});
       const wr = await fetch(url + '/rest/v1/server_state?select=value&key=eq.' + TALK_PUB_ASK_KEY, { headers: h, signal: tmo(SB_MS) }).catch(() => null);
       const wv = wr && wr.ok ? ((await wr.json().catch(() => []))[0] || null) : null;
       if (wv && talkPubWaiting(wv.value, row.id, talkPubFp(row), nowMs)) return jsonResp({ ok: false, waiting: true, error: 'this question already waits for his tap on WhatsApp (asked in the last 30 minutes): do not send it again, tell him to tap it there' }, 200, {});
       const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
       askPending = { key: TALK_PUB_ASK_KEY, value: JSON.stringify({ k, id: row.id, ts: row.ts, fp: talkPubFp(row), why, at: new Date(nowMs).toISOString() }) }; // written after the question went out
-      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: talkPubAskText(row, pf.fields, k), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'talkpub:' + k };
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: talkPubAskText(row, pf.fields, k, pf.qaOwn), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'talkpub:' + k };
     }
     // works_cond_ask (03/12/2026, Michael: "when maintenance did not fill it, the assistant fills it and sends the approved
     // permit with my notes"; DECISIONS "\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d4\u05e8\u05e9\u05d0\u05d4"): measures, the fire watch and conditions that Michael himself

@@ -4,7 +4,7 @@
 // 30 minutes (whatsapp or chat) asks to publish. Never from an office line, a forwarded message or a mail; at most 3 in 30
 // minutes; one publication per message of his; every refusal logged (owner_sign, result refused, via talk_publish).
 import { onRequest, talkPubAskWhy, talkPublishCheck, talkPublishFields, talkPubRowWhy, talkPubState, ownerIsTrainer, PUB_ASK_RE,
-  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF, talkPubStanding, talkStandWhy, talkMadeList, talkPubFp, talkPubWaiting, TALK_PUB_ASK_MS } from './_build/routine-db.mjs';
+  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF, talkPubStanding, talkStandWhy, talkMadeList, talkPubFp, talkPubAskText, talkPubWaiting, TALK_PUB_ASK_MS } from './_build/routine-db.mjs';
 import { SITE } from './_build/_site.mjs';
 import { fastTalkPub, TALK_PUB_ALREADY } from './_build/wa-hook.mjs';
 
@@ -431,6 +431,18 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
     reset({ owner: [], talks: [draft({ ts: TS, dur: 'שעה', trainer_signed_at: '2026-12-01T09:00:00Z' })] });
     r = await callIn(TAP, true);
     check('already signed: refused, nothing written', !r.json.ok && !wrote().length, r.json);
+    // 30/12/2026: a trial of the joint training: his tap signs the quality form too, under his own name
+    const J = (o) => draft({ ts: TS, dur: 'שעה', title: 'ניסיון - הדרכה שנתית משותפת', subjects: 'כיבוי אש\nאלרגנים', qa_tr: null, ...o });
+    const go = async (o) => { reset({ owner: [], talks: [J(o)] }); return (await callIn({ ...TAP, fp: talkPubFp(talks[0]) }, true)).json; };
+    r = await go(); const q = talks[0].qa_tr, wu = decodeURIComponent((wrote()[0] || {}).url || '');
+    check('a trial with quality topics: published, the quality form signed under his own name with the same signature', r.ok && talks[0].s === TALK_PUB && q && q.name === OWNER && !!q.qual && q.sig_url === talks[0].trainer_sig_url && !!q.at, [r, q]);
+    check('written only while no quality trainer is there and the title is still the trial', /qa_tr=is\.null/.test(wu) && wu.includes('title=eq.ניסיון'), wu);
+    r = await go({ title: 'הדרכה שנתית משותפת 2027' }); check('a real joint training: refused, his tap never signs for the quality trainer', !r.ok && /quality trainer/.test(r.error) && !wrote().length, r);
+    r = await go({ qa_tr: { name: 'מדריכה ב', qual: 'איכות', sig_url: null, at: null } }); check('a trial that names another quality trainer: refused, nothing under that name', !r.ok && !wrote().length, r);
+    check('without the tap (the assistant on his words) the quality signature is still missing', /quality trainer/.test(talkPublishFields(J(), PREV, {}, OWNER, 'd', 'n').error || ''));
+    check('the question says that he signs the quality form too, only there', /בטופס האיכות/.test(talkPubAskText(J(), { trainer: OWNER }, 'k', true)) && !/בטופס האיכות/.test(talkPubAskText(draft(), { trainer: OWNER }, 'k')));
+    const qa = async (o) => { reset({ owner: [], talks: [J(o)] }); return (await call({ op: 'talk_publish_ask', agent: 'claude-code', why: 'מיכאל ביקש', id: TAP.id })).json; };
+    check('talk_publish_ask: a real joint training is refused before any question', /quality trainer/.test((await qa({ title: 'הדרכה שנתית משותפת 2027' })).error || '') && !/quality trainer/.test((await qa()).error || ''));
   }
 
   console.log('\n10d. his tap through wa-hook and the real talk_publish, with the answer cut after the write (security review 24/12/2026)');
