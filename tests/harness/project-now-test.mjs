@@ -32,6 +32,10 @@ const many = projectLine(claims, null, feed(...Array.from({ length: 30 }, (_, i)
 check('the line is bounded', many.length < PROJECT_MAX + 400 && many.split('\n').length === 1, many.length);
 
 check('the feed is the app repo, on main', /\/tfugen-safety\/commits\/main\.atom$/.test(PROJECT_FEED), PROJECT_FEED);
+const at = '2026-12-29T14:00:00Z';
+const yes = feedDone(feed(entry('תיקון: טופס (#1)', at), entry('a &amp; b (#2)', at), entry('two\nlines (#3)', at)), now);
+const no = feedDone(feed('<entry><updated>' + at + '</updated></entry>', '<entry><title>no date</title></entry>', entry('bad date', 'yesterday-ish')), now);
+check('pairs: 3 real entries are read, 3 broken ones are not', yes.length === 3 && /a & b/.test(yes[1]) && /two lines/.test(yes[2]) && no.length === 0, [yes, no]);
 const { factsApply } = await import('../../functions/api/routine-db.js');
 const fs1 = factsApply('[]', { topic: 'deck work', key: WORK_KEY, value: 'building', src: 'his words' }, '2026-12-29T01:00:00Z');
 const fs2 = factsApply(fs1.value, { topic: 'deck work', key: WORK_KEY, value: 'building', src: 'his words' }, '2026-12-29T14:00:00Z');
