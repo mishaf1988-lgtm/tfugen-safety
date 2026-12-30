@@ -82,6 +82,13 @@ const ALL_PAGES = 'dash ncr nm inc tasks eqi exp round docs rsk ptw ppe ctr ins 
     });
     check('the equipment category chips reach 44px too', extras.chip >= 44, extras);
     check('the alert dismiss × reaches 44px too', extras.x === null || extras.x >= 44, extras);
+    // 30/12/2026 design pass: red marks removal only, so view and edit are not red.
+    const tone = await page.evaluate(() => {
+      goPage('inc');
+      const col = (sel) => { const b = document.querySelector('#pg-inc .tbl-wrap tbody ' + sel); return b ? getComputedStyle(b).color : null; };
+      return { del: col('[onclick*="askDel"]'), edit: col('[onclick*="editInc"]'), view: col('[onclick*="showView"]') };
+    });
+    check('only the delete row action is red', tone.del && tone.edit && tone.view && tone.del !== tone.edit && tone.del !== tone.view, tone);
     await ctx.close();
   }
 
