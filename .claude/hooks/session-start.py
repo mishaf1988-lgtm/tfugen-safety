@@ -14,6 +14,8 @@ Output to stdout becomes context for the session. Never fails the start.
 Test:  python3 tests/harness/session-start-test.py
 """
 import datetime, json, os, re, shlex, subprocess, sys, tempfile
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from _project import in_project  # noqa: E402
 sys.stdout.reconfigure(encoding="utf-8")  # Windows writes cp1255; Claude Code reads UTF-8 (05/10/2026)
 sys.stdin.reconfigure(encoding="utf-8")  # Claude Code sends UTF-8; Windows reads cp1255 (05/10/2026)
 try:  # the internal documents: INTERNAL_DIR, or the repo root (28/12/2026, private-repo-plan.md step 4)
@@ -328,6 +330,11 @@ def report(cwd, source=""):
         out += ["🗺️ מפת המערכת: מיד אחרי המשרד, Artifact עם action \"open\" ו-url " + smap +
                 " (מיכאל, 28/10/2026, בשאלון: \"בצע: את שניהם\"; המבנה כולו ונורה לכל סוכן)"]
     hand = sorted(n for n in os.listdir(cwd) if n.startswith("handoff-") and n.endswith(".md")) if os.path.isdir(cwd) else []
+    # 30/12/2026 (Michael chose "do it: fix"): a project session writes no handoff, so the root one is the old main
+    # chat's and was shown to every new session as the current state.
+    if in_project():
+        hand = []
+        out += ["", "📋 בפרויקט לא נכתב handoff ולא מציגים את הישן. מה המצב בנושא: fact_get ופתקי הזיכרון, ולבדוק במקור לפני תשובה."]
     for n in hand:
         t = read(os.path.join(cwd, n))
         out += ["", "-- " + n + " --", t[:MAX_HANDOFF] + ("\n[...נחתך]" if len(t) > MAX_HANDOFF else "")]

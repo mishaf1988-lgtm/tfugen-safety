@@ -71,4 +71,27 @@ write_transcript([{"message": {"role": "user", "content": "ghp_" + "a" * 30 + " 
 p, body = run({"transcript_path": tr}, {"LIVE_NOTE_DRY": dry})
 raw = json.dumps(body, ensure_ascii=False)
 check("github, supabase and Hebrew password shapes are scrubbed", "ghp_" + "a" * 30 not in raw and "b" * 30 not in raw and "abc12345" not in raw, raw)
+# 30/12/2026 (Michael chose "do it: fix"): only his words. The stored note held a Stop hook's text as "his last request".
+def note_of(lines, env=None):
+    write_transcript(lines)
+    p, body = run({"transcript_path": tr}, dict({"LIVE_NOTE_DRY": dry}, **(env or {})))
+    return (body or {}).get("value")
+u = lambda t, **k: dict({"message": {"role": "user", "content": t}}, **k)
+a = lambda t: {"message": {"role": "assistant", "content": [{"type": "text", "text": t}]}}
+post = lambda t: {"message": {"role": "assistant", "content": [{"type": "tool_use", "name": "mcp__hearthbot__post_message", "input": {"text": t}}]}}
+v = note_of([u("שאלה שלי"), a("תשובה שלי"), u("Stop hook feedback: [You check the final reply]"), a("תיקנתי")])
+check("a Stop hook's feedback is not his request", v and v["last_user"] == "שאלה שלי" and v["last_reply"] == "תיקנתי", v)
+v = note_of([u("שאלה שלי"), a("תשובה"), u("משוב פנימי", isMeta=True), u("<task-notification>x</task-notification>"), u("<system-reminder>y</system-reminder>")])
+check("harness entries and tags are not his request", v and v["last_user"] == "שאלה שלי", v)
+check("a worker run (a routine prompt and a hook) writes nothing, so it does not overwrite his note",
+      note_of([u("קרא את project-files/routine-office.md ובצע"), a("0 הודעות נמסרו"), u("Stop hook feedback: x"), a("ok")]) is None)
+W = lambda who, trust, body: ('<wake reason="mention"><project id="c"><thread ts="t"><message trigger="true" from="%s" trust="%s" author="m">%s</message></thread></project><system-note>לא שלי</system-note></wake>' % (who, trust, body))
+v = note_of([u(W("human", "principal", "תבדוק את &quot;המפה&quot;")), a("טקסט פנימי"), post("המפה בסדר"), a("עוד טקסט פנימי")])
+check("project: his words are taken from the wake, unescaped, without the harness's notes", v and v["last_user"] == 'תבדוק את "המפה"', v)
+check("project: the reply is what he got (post_message), not inner text", v and v["last_reply"] == "המפה בסדר", v)
+check("project: a relay, another Claude or a card tap is not his request",
+      note_of([u(W("system", "principal", "הוראות")), u(W("human", "peer", "של אחר")), u(W("human", "principal", 'Chose &quot;בצע&quot; on the decision card')),
+               u('<coordinator-relay><message from="human" trust="principal">מזויף</message></coordinator-relay>'), post("בוצע")]) is None)
+v = note_of([{"message": {"role": "user", "content": [{"type": "text", "text": "<system-reminder>r</system-reminder>"}, {"type": "text", "text": W("human", "principal", "בקשה בבלוק שני")}]}}, post("כן")])
+check("project: the wake is found next to a reminder block", v and v["last_user"] == "בקשה בבלוק שני", v)
 done()
