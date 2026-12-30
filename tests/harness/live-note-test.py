@@ -71,4 +71,19 @@ write_transcript([{"message": {"role": "user", "content": "ghp_" + "a" * 30 + " 
 p, body = run({"transcript_path": tr}, {"LIVE_NOTE_DRY": dry})
 raw = json.dumps(body, ensure_ascii=False)
 check("github, supabase and Hebrew password shapes are scrubbed", "ghp_" + "a" * 30 not in raw and "b" * 30 not in raw and "abc12345" not in raw, raw)
+# 30/12/2026 (Michael chose "do it: fix"): only his words. The stored note held a Stop hook's text as "his last request".
+def note_of(lines, env=None):
+    write_transcript(lines)
+    p, body = run({"transcript_path": tr}, dict({"LIVE_NOTE_DRY": dry}, **(env or {})))
+    return (body or {}).get("value")
+u = lambda t, **k: dict({"message": {"role": "user", "content": t}}, **k)
+a = lambda t: {"message": {"role": "assistant", "content": [{"type": "text", "text": t}]}}
+v = note_of([u("שאלה שלי"), a("תשובה שלי"), u("Stop hook feedback: [You check the final reply]"), a("תיקנתי")])
+check("a Stop hook's feedback is not his request", v and v["last_user"] == "שאלה שלי" and v["last_reply"] == "תיקנתי", v)
+v = note_of([u("שאלה שלי"), a("תשובה"), u("משוב פנימי", isMeta=True), u("<task-notification>x</task-notification>"), u("<system-reminder>y</system-reminder>")])
+check("harness entries and tags are not his request", v and v["last_user"] == "שאלה שלי", v)
+check("a worker run (a routine prompt and a hook) writes nothing, so it does not overwrite his note",
+      note_of([u("קרא את project-files/routine-office.md ובצע"), a("0 הודעות נמסרו"), u("Stop hook feedback: x"), a("ok")]) is None)
+p, body = run({"transcript_path": ""}, {"LIVE_NOTE_DRY": dry, "CLAUDE_CODE_PROJECTS_SESSION": "1"})
+check("a project session gets no transcript (lesson 425): nothing is written over his note", p.returncode == 0 and body is None, p.stderr)
 done()
