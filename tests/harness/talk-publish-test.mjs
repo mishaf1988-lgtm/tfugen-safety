@@ -441,6 +441,9 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
     r = await go({ qa_tr: { name: 'מדריכה ב', qual: 'איכות', sig_url: null, at: null } }); check('a trial that names another quality trainer: refused, nothing under that name', !r.ok && !wrote().length, r);
     check('without the tap (the assistant on his words) the quality signature is still missing', /quality trainer/.test(talkPublishFields(J(), PREV, {}, OWNER, 'd', 'n').error || ''));
     check('the question says that he signs the quality form too, only there', /בטופס האיכות/.test(talkPubAskText(J(), { trainer: OWNER }, 'k', true)) && !/בטופס האיכות/.test(talkPubAskText(draft(), { trainer: OWNER }, 'k')));
+    const many = 'כיבוי אש ועבודה בגובה\n'.repeat(20) + 'אלרגנים\nHACCP';
+    check('a long list of topics: the question still names every quality topic that he signs', /אלרגנים, HACCP/.test(talkPubAskText(J({ subjects: many }), { trainer: OWNER }, 'k', true)));
+    check('a quality trainer who was there when he was asked and is gone at the tap: the draft changed', talkPubFp(J()) !== talkPubFp(J({ qa_tr: { name: 'ב', at: 'x' } })));
     const qa = async (o) => { reset({ owner: [], talks: [J(o)] }); return (await call({ op: 'talk_publish_ask', agent: 'claude-code', why: 'מיכאל ביקש', id: TAP.id })).json; };
     check('talk_publish_ask: a real joint training is refused before any question', /quality trainer/.test((await qa({ title: 'הדרכה שנתית משותפת 2027' })).error || '') && !/quality trainer/.test((await qa()).error || ''));
   }

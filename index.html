@@ -12746,7 +12746,7 @@ function svTbt(send){
     var effOk=gv('tbt-eff-ok-f');
     r.subjects=_tbtSubjects();r.eff_req=true;r.eff_d=r.d;r.eff_desc=gv('tbt-eff-desc-f')||_TBT_EFF_DEF;r.eff_ok=effOk==='1'?true:effOk==='0'?false:null;
     r.trainer_sig_url=old?old.trainer_sig_url||null:null;r.trainer_signed_at=old?old.trainer_signed_at||null:null;r.eff_by=r.trainer_signed_at||_tbtSigDrawn?trainer:null;
-    r.qa_tr=r.kind==='annual'?_tbtQaRead(old):null; // kept also when the quality topics are taken off for a while
+    r.qa_tr=r.kind==='annual'?_tbtQaRead(_tbtTrial(old)&&!_tbtTrial(r)?null:old):null; // a trial renamed to a real training: its quality trainer signs again; kept also when the quality topics are taken off for a while
     _tbtQaUp=null;
     var miss=_tbtTypedMissing(r,_tbtSigDrawn);
     if(pub&&miss.length){toast('\u05dc\u05e4\u05e0\u05d9 \u05e4\u05e8\u05e1\u05d5\u05dd \u05d7\u05e1\u05e8: '+miss.join(', '));return;}

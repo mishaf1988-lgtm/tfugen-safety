@@ -121,12 +121,16 @@ const WANT = ['הדרכה שנתית/2027/12-01-2027 - הדרכה שנתית ל�
     window._svEditId = () => x.id; let done; window._fileUpload = (f, n, cb) => { done = () => cb('https://x/late.jpg'); }; window.tbtLink = () => { o.linkAt = (DB.toolbox_talks[0].qa_tr || {}).sig_url; return 'l'; };
     set('tbt-title', 'x'); set('tbt-d', '2027-01-12'); set('tbt-trainer', 'א'); set('tbt-trainer-q', 'ב'); _tbtQaDrawn = true; const ps = svTbt(1); await new Promise((z) => setTimeout(z, 300)); o.early = o.linkAt || null; done(); await ps;
     _tbtTypedFill(x); o.filled = [document.getElementById('tbt-qa-n').value, document.getElementById('tbt-qasig-st').textContent]; set('tbt-qa-n', 'אחר'); o.renamed = _tbtQaRead(x); set('tbt-qa-n', 'ג'); o.kept = _tbtQaRead(x);
+    Object.assign(x, { title: 'ניסיון - x', s: 'טיוטה', qa_tr: { name: 'ג', qual: 'ד', sig_url: 'https://x/t.png', at: 'z' } }); DB.toolbox_talks = [x]; window._svEditId = () => x.id; window.confirm = () => false; _tbtQaDrawn = false;
+    const save = (t) => { set('tbt-title', t); set('tbt-d', '2027-01-12'); set('tbt-trainer', 'א'); set('tbt-trainer-q', 'ב'); set('tbt-qa-n', 'ג'); set('tbt-qa-q', 'ד'); set('tbt-s', 'טיוטה'); tick(['כיבוי אש', 'CCP']); _tbtQaDrawn = false; svTbt(); return DB.toolbox_talks[0]; };
+    o.trialKept = { ...save('ניסיון - y') }; o.trialReal = { ...save('הדרכה שנתית') };
     return o;
   }, 'פורסמה');
   check('the box for the quality trainer shows only when quality is ticked next to another field', !ui.safetyOnly && !ui.qaOnly && ui.joint, ui);
   check('not published without her name, qualification and signature', /שם וכשירות של מדריך האיכות, חתימת מדריך האיכות/.test(ui.miss) && !ui.savedEarly, ui.miss);
   check('saved: her name and her signature, in a file of its own next to the main trainer\'s', ui.drawn && ui.row.qa_tr && ui.row.qa_tr.name === 'ג' && /trainer-qa/.test(ui.row.qa_tr.sig_url) && !!ui.row.qa_tr.at && ui.row.trainer_sig_url !== ui.row.qa_tr.sig_url && ui.up.length === 2, [ui.row.qa_tr, ui.up]);
   check('save and send: the link waits until her signature is uploaded; topics taken off for a while do not lose it', ui.early === null && ui.linkAt === 'https://x/late.jpg' && !!ui.off.sig_url, [ui.early, ui.linkAt, ui.off]);
+  check('a trial renamed to a real training drops the quality signature; a trial that stays a trial keeps it', ui.trialKept.title === 'ניסיון - y' && !!ui.trialKept.qa_tr.sig_url && ui.trialReal.title === 'הדרכה שנתית' && ui.trialReal.qa_tr.name === 'ג' && ui.trialReal.qa_tr.sig_url === null, [ui.trialKept, ui.trialReal]);
   check('opened again: filled; another name drops the signature, the same name keeps it', ui.filled[0] === 'ג' && /נחתם ב/.test(ui.filled[1]) && ui.renamed.sig_url === null && ui.renamed.at === null && !!ui.kept.sig_url, [ui.filled, ui.renamed]);
   check('no page errors', !errors.length, errors);
   await browser.close();

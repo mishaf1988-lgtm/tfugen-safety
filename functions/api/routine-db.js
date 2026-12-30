@@ -327,7 +327,7 @@ import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
-import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear, qaUnsigned, isTrialTalk } from './talk.js';
+import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear, qaUnsigned, isTrialTalk, TOPICS_QA } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet, ctrWaSave, ctrWaMobileOk } from './ctr-req.js';
 import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
@@ -3720,7 +3720,7 @@ export function worksCondRefOf(about, prev) {
 // Pure: what Michael is shown and signs, as one string; any change between his question and his tap refuses the publish
 // (security review 01/12/2026: toolbox_talks has no trigger that moves ts on every write, so ts alone is not enough).
 export function talkPubFp(r) {
-  return JSON.stringify(['title', 'kind', 'dept', 'subjects', 'dur', 'trainer', 'trainer_qual', 'video_url', 'quiz', 'eff_desc', 'eff_ok', 'ts'].map((k) => (r && r[k] !== undefined ? r[k] : null)));
+  return JSON.stringify(['title', 'kind', 'dept', 'subjects', 'dur', 'trainer', 'trainer_qual', 'video_url', 'quiz', 'eff_desc', 'eff_ok', 'ts', 'qa_tr'].map((k) => (r && r[k] !== undefined ? r[k] : null)));
 }
 export function talkPubRefOf(about, prev) {
   const a = String(about || '');
@@ -3731,7 +3731,7 @@ export function talkPubRefOf(about, prev) {
 // refutation 01/12/2026: the request code k opens the text, so two questions never share their first 150 characters (the
 // /chat tap is matched by them, tapIsPrev); the kinds of training are shown too, not only the title.
 export function talkPubAskText(row, f, k, qaOwn) {
-  return '[' + String(k || '') + '] ' + '\u05dc\u05d7\u05ea\u05d5\u05dd \u05d1\u05e9\u05de\u05da \u05db\u05de\u05d3\u05e8\u05d9\u05da \u05d5\u05dc\u05e4\u05e8\u05e1\u05dd \u05d0\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "' + String(row.title || '').slice(0, 120) + '"?\n\u05de\u05d3\u05e8\u05d9\u05da: ' + String(f.trainer || '') + (f.trainer_qual ? ', ' + f.trainer_qual : '') + (f.dur ? '. \u05de\u05e9\u05da: ' + f.dur : '') + (f.subjects || row.subjects ? '.\n\u05e0\u05d5\u05e9\u05d0\u05d9\u05dd: ' + String(f.subjects || row.subjects).replace(/\n/g, ', ').slice(0, 200) : '') + (qaOwn ? '.\n\u05d6\u05d4 \u05e0\u05d9\u05e1\u05d9\u05d5\u05df: \u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05e9\u05dc\u05da \u05ea\u05d5\u05e4\u05d9\u05e2 \u05d2\u05dd \u05db\u05de\u05d3\u05e8\u05d9\u05da \u05d1\u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea' : '') + '.\n\u05d0\u05d7\u05e8\u05d9 \u05d4\u05dc\u05d7\u05d9\u05e6\u05d4 \u05ea\u05e7\u05d1\u05dc \u05db\u05d0\u05df \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd, \u05d5\u05d2\u05dd \u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d9\u05d5\u05dd \u05d0\u05d7\u05d3 (\u05db\u05d5\u05dc\u05dd \u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05e2\u05dc \u05de\u05db\u05e9\u05d9\u05e8 \u05d0\u05d7\u05d3).';
+  return '[' + String(k || '') + '] ' + '\u05dc\u05d7\u05ea\u05d5\u05dd \u05d1\u05e9\u05de\u05da \u05db\u05de\u05d3\u05e8\u05d9\u05da \u05d5\u05dc\u05e4\u05e8\u05e1\u05dd \u05d0\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "' + String(row.title || '').slice(0, 120) + '"?\n\u05de\u05d3\u05e8\u05d9\u05da: ' + String(f.trainer || '') + (f.trainer_qual ? ', ' + f.trainer_qual : '') + (f.dur ? '. \u05de\u05e9\u05da: ' + f.dur : '') + (f.subjects || row.subjects ? '.\n\u05e0\u05d5\u05e9\u05d0\u05d9\u05dd: ' + String(f.subjects || row.subjects).replace(/\n/g, ', ').slice(0, 200) : '') + (qaOwn ? '.\n\u05d6\u05d4 \u05e0\u05d9\u05e1\u05d9\u05d5\u05df: \u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05e9\u05dc\u05da \u05ea\u05d5\u05e4\u05d9\u05e2 \u05d2\u05dd \u05db\u05de\u05d3\u05e8\u05d9\u05da \u05d1\u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea, \u05e2\u05dc \u05d4\u05e0\u05d5\u05e9\u05d0\u05d9\u05dd: ' + String(f.subjects || row.subjects || '').split('\n').filter((x) => TOPICS_QA.indexOf(x.trim()) >= 0).join(', ') : '') + '.\n\u05d0\u05d7\u05e8\u05d9 \u05d4\u05dc\u05d7\u05d9\u05e6\u05d4 \u05ea\u05e7\u05d1\u05dc \u05db\u05d0\u05df \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd, \u05d5\u05d2\u05dd \u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d9\u05d5\u05dd \u05d0\u05d7\u05d3 (\u05db\u05d5\u05dc\u05dd \u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05e2\u05dc \u05de\u05db\u05e9\u05d9\u05e8 \u05d0\u05d7\u05d3).';
 }
 export function calMoveRefOf(about, prev) {
   const a = String(about || '');
