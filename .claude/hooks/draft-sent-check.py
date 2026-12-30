@@ -27,7 +27,7 @@ FRESH_SEC = 60 * 60    # how long a search counts
 MAX_TO = 3             # recipients that must be searched
 ADDR = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 HEREDOC = re.compile(r"""<<-?[ \t]*(["']?)([A-Za-z_]\w*)\1[^\n]*\n.*?^[ \t]*\2[ \t]*$""", re.S | re.M)
-RUN = re.compile(r"""(?:^|[;&|\n(]|\bthen\b|\bdo\b)[ \t]*(?:[A-Za-z_]\w*=\S*[ \t]+)*(?:(?:bash|sh)[ \t]+)?["']?[^\s"';&|]*routine-db\.sh["']?[ \t]+(?=\S)""")
+RUN = re.compile(r"""(?:^|[;&|\n(]|\bthen\b|\bdo\b|\bif\b)[ \t]*(?:(?:!|time|timeout[ \t]+\d+[smh]?)[ \t]+)*(?:[A-Za-z_]\w*=\S*[ \t]+)*(?:(?:bash|sh)[ \t]+)?["']?[^\s"';&|]*routine-db\.sh["']?[ \t]+(?=\S)""")
 
 
 def owner():
@@ -118,10 +118,28 @@ def note_search(data, now=None):
         json.dump(st, f, ensure_ascii=False)
 
 
+CAT = re.compile(r"""^\$\([ \t]*(?:cat[ \t]+|<[ \t]*)["']?([^\s"')$]+)["']?[ \t]*\)$""")
+VAR = re.compile(r"""^\$\{?([A-Za-z_]\w*)\}?$""")
+CD = re.compile(r"""(?:^|[;&|\n(])[ \t]*cd[ \t]+["']?([^\s"';&|)]+)""")
+
+
+def read_file(path, cwd, before):
+    """A body file of the command, resolved after its last cd. None when it is not there to read yet."""
+    base = cwd or "."
+    for d in CD.findall(before):
+        base = os.path.join(base, os.path.expanduser(d))
+    try:
+        with open(os.path.join(base, os.path.expanduser(path)), encoding="utf-8") as f:
+            return f.read(2_000_000)
+    except (OSError, UnicodeError):
+        return None
+
+
 def bash_bodies(cmd, cwd):
     """The mail_draft bodies a command sends through routine-db.sh. None in the list = a body that cannot be read."""
     out = []
     # a heredoc is text the command writes or feeds on, not a call of its own (security review: a test file was denied)
+    whole = cmd
     cmd = HEREDOC.sub(" ", cmd)
     for m in RUN.finditer(cmd):
         rest = cmd[m.end():]
@@ -131,14 +149,18 @@ def bash_bodies(cmd, cwd):
             arg = lex.get_token() or ""
         except ValueError:
             arg = ""
-        text = arg
-        if arg.startswith("@"):
-            path = os.path.join(cwd or ".", os.path.expanduser(arg[1:]))
-            try:
-                with open(path, encoding="utf-8") as f:
-                    text = f.read(2_000_000)
-            except (OSError, UnicodeError):
-                text = ""
+        var = VAR.match(arg)
+        if var:  # B="$(cat f.json)"; routine-db.sh "$B"
+            v = re.findall(r"""(?:^|[;&|\n(])[ \t]*%s="?(\$\([^)]*\))""" % var.group(1), cmd[:m.start() + 1])
+            arg = v[-1] if v else arg
+        text, unread = arg, arg == "-"  # from stdin: not read here
+        cat = CAT.match(arg)
+        if arg.startswith("@") or cat:
+            text = read_file(cat.group(1) if cat else arg[1:], cwd, cmd[:m.start() + 1])
+            # written by this same command: what is there now (nothing, or an older body) is not what gets sent
+            name = os.path.basename(cat.group(1) if cat else arg[1:])
+            if text is None or re.search(r"""(?:>|\btee\b)[ \t]*["']?[^\s"';&|]*%s(?![\w.])""" % re.escape(name), whole):
+                text, unread = "", True
         try:
             body = json.loads(text)
         except ValueError:
@@ -146,7 +168,7 @@ def bash_bodies(cmd, cwd):
         if isinstance(body, dict):
             if body.get("op") == "mail_draft":
                 out.append(body)
-        elif "mail_draft" in cmd:
+        elif "mail_draft" in (whole if unread else cmd):
             out.append(None)
     return out
 

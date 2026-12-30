@@ -18399,7 +18399,7 @@ window._annualISOReport=function(){
       med_pct:pctValid('med')
     },
     risk_register:{total:(DB.rsk||[]).length,high_12_to_16:(DB.rsk||[]).filter(function(r){return _rskLevel(r.p,r.sv).k==='high';}).length},
-    legal_register:{total:(DB.leg||[]).length,compliant:(DB.leg||[]).filter(function(l){return l.c==='\u05de\u05e6\u05d9\u05d9\u05ea';}).length},
+    legal_register:{total:(DB.leg||[]).filter(function(l){return !_legIsHr(l)&&l.c!=='\u05dc\u05d0 \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9';}).length,compliant:(DB.leg||[]).filter(function(l){return !_legIsHr(l)&&l.c==='\u05de\u05e6\u05d9\u05d9\u05ea';}).length},
     env_aspects:{total:(DB.env_aspects||[]).length,high_rpn:(DB.env_aspects||[]).filter(function(r){return ((r.p_curr||0)*(r.sv_curr||0))>=15;}).length}
   };
   var aiPrompt='\u05d0\u05ea\u05d4 \u05de\u05e0\u05d4\u05dc \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1\u05de\u05e4\u05e2\u05dc \u05ea\u05e2\u05e9\u05d9\u05d9\u05ea\u05d9 \u05d1\u05d9\u05e9\u05e8\u05d0\u05dc. \u05db\u05ea\u05d5\u05d1 **\u05d3\u05d5"\u05d7 \u05e9\u05e0\u05ea\u05d9 \u05dc\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e0\u05d4\u05dc\u05d4 / \u05de\u05d1\u05d3\u05e7 surveillance \u05e9\u05dc ISO 14001 + ISO 45001**, \u05d4\u05de\u05d1\u05d5\u05e1\u05e1 \u05d0\u05da \u05d5\u05e8\u05e7 \u05e2\u05dc \u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05e9\u05e6\u05d5\u05e8\u05e4\u05d5. \u05de\u05e1\u05de\u05da \u05e4\u05d5\u05e8\u05de\u05dc\u05d9 \u05d1\u05e2\u05d1\u05e8\u05d9\u05ea \u05ea\u05e7\u05e0\u05d9\u05ea, \u05e2\u05e8\u05d5\u05da \u05dc\u05e4\u05e8\u05d5\u05d8\u05d5\u05e7\u05d5\u05dc \u05d4\u05d1\u05d9\u05e7\u05d5\u05e8\u05ea.\n\n'+

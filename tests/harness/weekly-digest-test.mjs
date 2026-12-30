@@ -160,7 +160,7 @@ const ROWS = [
     drl: [{ id: 'a', ty: 'פינוי', d: plus(-365 - 10) }, { id: 'b', ty: 'פינוי', d: plus(-300) }, { id: 'c', ty: 'שריפה', d: plus(-360) }, { id: 'x', ty: 'דליפה', d: null }],
     auds: [{ id: 'u1', r: 'מחסן', d: plus(-370), s: 'בוצע' }, { id: 'u2', r: 'מחסן', d: plus(-10), s: 'מתוכנן' }],
     mgmt_reviews: [{ id: 'm1', ts: plus(-400) + 'T09:00:00Z' }, { id: 'm2', ts: plus(-350) + 'T09:00:00Z' }],
-    leg: [{ id: 'l1', s: 'חוק ארגון הפיקוח', c: 'עומד', c_date: plus(-366) }, { id: 'l2', s: 'טרם', c_date: null }],
+    leg: [{ id: 'l1', s: 'חוק ארגון הפיקוח', c: 'עומד', c_date: plus(-366) }, { id: 'l2', s: 'טרם', c_date: null }, { id: 'l3', s: 'חוק עבודת נשים', o: 'משאבי אנוש', c_date: plus(-400) }],
   }), TODAY);
   const nm = R.map((x) => x.label + '/' + x.name).join();
   check('per type the latest counts (פינוי done 300 days ago = not due); a planned audit does not reset the area; any review; per law; never done = no row', nm === 'ביקורת פנים/מחסן,הערכת ציות/חוק ארגון הפיקוח,תרגיל חירום/שריפה,סקירת הנהלה/סקירת הנהלה', R);
