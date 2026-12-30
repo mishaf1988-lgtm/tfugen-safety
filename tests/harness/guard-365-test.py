@@ -633,7 +633,12 @@ srv('the connector: fields with no body ask', '', 'ask', tool=CONN, ti=_j.loads(
 filing('a move into "not filed" asks (emptied after 30 days)', body(op='od_move', **{'from': 'a.pdf'}, to_dir=INB + '/\u05dc\u05d0 \u05dc\u05ea\u05d9\u05d5\u05e7', name='a.pdf'), 'ask')
 filing('a rename inside "not filed" asks', body(op='od_move', **{'from': '\u05dc\u05d0 \u05dc\u05ea\u05d9\u05d5\u05e7/a.pdf'}, to_dir='05', name='a.pdf'), 'ask')
 filing('a move between folders asks', body(op='od_move', from_dir='05', **{'from': 'a.pdf'}, to_dir='06', name='a.pdf'), 'ask')
-for op in ('od_put_pdf', 'od_trash', 'od_mkdir', 'od_pull', 'cal_move', 'ocr_cross', 'works_mail_now', 'od_dedupe', 'iso_up'):
+filing('a new file in the safety folder', body(op='od_put_pdf', dir='05', name='a.pdf', b64='QUJD'), 'pass')
+filing('a new folder in the safety folder', body(op='od_mkdir', parent='05', name='2027'), 'pass')
+filing('a folder name ending in a dot asks', body(op='od_put_pdf', dir='_x./y', name='a.pdf', b64='QUJD'), 'ask')
+filing('a hidden mark in a new folder asks', body(op='od_mkdir', parent='\u200f05', name='2027'), 'ask')
+filing('a new file on the desktop asks', body(op='od_put_pdf', dest='desktop', dir='05', name='a.pdf', b64='QUJD'), 'ask')
+for op in ('od_put_video', 'od_swap', 'od_trash', 'od_pull', 'cal_move', 'ocr_cross', 'works_mail_now', 'od_dedupe', 'iso_up'):
     filing('%s still asks' % op, body(op=op, path='a/b.pdf', replaced_by='c.pdf'), 'ask')
 filing('two ops in one body: the last one counts', '{"op":"od_move","op":"od_trash","path":"a"}', 'ask')
 srv('two calls in one command ask', CD + R + '@' + tfile('m.json', MOVE) + ' && ' + R + '@' + put, 'ask', cwd=ROOT)

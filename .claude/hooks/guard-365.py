@@ -40,7 +40,7 @@ stops a write made by habit, not one that is hidden on purpose (lesson 278).
 
 Test:  echo '{"tool_name":"mcp__Microsoft_365__outlook_send_mail","tool_input":{}}' | python3 .claude/hooks/guard-365.py
 """
-import json, os, re, sys
+import json, os, re, sys, unicodedata
 try:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _project import in_project
@@ -312,13 +312,20 @@ SERVER_DRAFTS = {"mail_draft", "mail_forward", "mail_bundle", "draft_trash"}
 # DECISIONS 30/12/2026, replaces that part of 29/12). Only the exact shape filing_call reads: one server call, its whole body
 # in sight. Anything else (a loop, two calls, a variable, a file written in the same command) asks as before.
 # The hook cannot tell whether a document is a familiar one: that judgement is the session's.
-FILING = {"mail_request", "od_move", "od_expire", "od_archive", "ocr_txt"}
+# od_put_pdf / od_mkdir (his card the same day): a new file or folder inside the safety folder only (never dest=desktop);
+# the server never replaces a name and refuses the flow folders.
+FILING = {"mail_request", "od_move", "od_expire", "od_archive", "ocr_txt", "od_put_pdf", "od_mkdir"}
 INBOX = "_\u05e0\u05db\u05e0\u05e1 \u05de\u05d4\u05de\u05d9\u05d9\u05dc"  # OD_INBOX of routine-db.js
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FILING_CMD = re.compile(
     r"\A[ \t]*(?:cd[ \t]+(?P<cd>[\w./~][\w./~-]*)[ \t]*&&[ \t]*)?bash[ \t]+(?P<sh>[\w./~-]*routine-db\.sh)[ \t]+"
     r"(?P<arg>@[\w./-]+\.json|'[^']*')(?:[ \t]+2>&1)?"
     r"(?:[ \t]*\|[ \t]*(?:cut[ \t]+-c[ \t]?[\d-]+|(?:head|tail)(?:[ \t]+-[cn]?[ \t]?\d+)?))*[ \t\n]*\Z")
+
+
+def plain_path(*paths):
+    """No hidden direction marks and no dot at a segment's end: such a name could pass for a flow folder (review 30/12/2026)."""
+    return all(not x.endswith(".") and not any(unicodedata.category(c) == "Cf" for c in x) for p in paths for x in p.split("/"))
 
 
 def filing_body(d):
@@ -329,6 +336,10 @@ def filing_body(d):
     text = lambda k: isinstance(d.get(k), str) and bool(d[k].strip())
     if op == "mail_request":
         return text("message_id")
+    if op == "od_put_pdf":
+        return "dest" not in d and text("dir") and text("name") and text("b64") and plain_path(d["dir"], d["name"])
+    if op == "od_mkdir":
+        return text("parent") and text("name") and plain_path(d["parent"], d["name"])
     if op == "ocr_txt":
         return isinstance(d.get("paths"), list)
     if op in ("od_expire", "od_archive"):
