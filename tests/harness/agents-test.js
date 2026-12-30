@@ -29,7 +29,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     goPage('agents');
     const box = document.getElementById('agents-cards');
     const cards = Array.from(box.querySelectorAll('.card')).map(c => ({
-      title: c.querySelector('div[style*="font-weight:700;font-size:15px"]').textContent.trim(),
+      title: c.querySelector('div[style*="font-weight:700;font-size:16px"]').textContent.trim(),
       actions: Array.from(c.querySelectorAll('button')).map(b => (b.getAttribute('onclick') || '').trim()),
       soon: /בבנייה/.test(c.textContent),
     }));
