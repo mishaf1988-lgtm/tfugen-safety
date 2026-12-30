@@ -1518,8 +1518,10 @@ export function partsOf(talk) {
   const by = { safety: [], env: [], quality: [] };
   topicsOf(talk.subjects).forEach((t) => by[TOPICS_QA.indexOf(t) >= 0 ? 'quality' : TOPICS_ENV.indexOf(t) >= 0 ? 'env' : 'safety'].push(t));
   const ps = Object.keys(by).filter((k) => by[k].length);
-  // The quality form is filed with the quality trainings.
-  return ps.length < 2 ? null : ps.map((k) => ({ part: k, name: F0801_PARTS[k], talk: Object.assign({}, talk, { part: k, fileTitle: talk.title, kind: k === 'quality' ? KIND_QA : KIND_ANN, subjects: by[k].join('\n'), title: String(talk.title || '').substring(0, 110) + ' - ' + F0801_PARTS[k] }) }));
+  // The quality form is filed with the quality trainings. Its own trainer signs it (30/12/2026, Michael on the card: the quality
+  // manager signs the quality form, he signs safety and environment): qa_tr {name, qual, sig_url, at}. None = the one trainer.
+  const q = talk.qa_tr && String(talk.qa_tr.name || '').trim() ? talk.qa_tr : null;
+  return ps.length < 2 ? null : ps.map((k) => ({ part: k, name: F0801_PARTS[k], talk: Object.assign({}, talk, { part: k, fileTitle: talk.title, kind: k === 'quality' ? KIND_QA : KIND_ANN, subjects: by[k].join('\n'), title: String(talk.title || '').substring(0, 110) + ' - ' + F0801_PARTS[k] }, k === 'quality' && q ? { own: true, trainer: q.name, trainer_qual: q.qual || '', eff_by: q.at ? q.name : null } : {}) }));
 }
 export function topicsOf(body) {
   return String(body || '').split(/\r?\n/).map((l) => l.replace(/^\s*(\d+[.)]|[-*])\s*/, '').trim()).filter((l) => l.length > 1);
@@ -1533,12 +1535,16 @@ export const F0801_MISS_HTML = '<span style="color:#c00000;font-size:10px;font-w
 // them in, and posts the finished HTML back. One builder, here.
 export const F0801_PH = 'data:tap-sig,';
 export const F0801_TAG = ['<img class="sig" alt="" src="', '">'];
+// A joint training whose quality form its own trainer has not signed yet does not open for signing, from the app or the
+// assistant (security review 30/12/2026).
+export const qaUnsigned = (talk) => (partsOf(talk) || []).some((p) => p.part === 'quality') && !(talk.qa_tr && String(talk.qa_tr.name || '').trim() && talk.qa_tr.sig_url && talk.qa_tr.at);
 // A joint annual training in one document: its forms one after the other, each complete (the preview, and a digital training).
-export function form0801Html(talk, reads, sigOf, trSig) {
+// qaSig: the signature of the quality form's own trainer.
+export function form0801Html(talk, reads, sigOf, trSig, qaSig) {
   const css = 'body{font-family:Arial,sans-serif;font-size:12px;direction:rtl;margin:0}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:3px 5px;vertical-align:middle}'
     + 'th{background:#d9d9d9;font-weight:normal}.pg{page-break-after:always;padding:8px 4px}.pg:last-child{page-break-after:auto}.h1{font-size:17px;font-weight:bold;text-align:center}'
     + '.sig{height:26px;max-width:120px}.lbl{font-weight:bold}.t2{color:#c00000;font-weight:bold;text-decoration:underline;margin:10px 0 4px}';
-  const out = (partsOf(talk) || [{ talk }]).map((p) => form0801Pages(p.talk, reads, sigOf, trSig)).join('');
+  const out = (partsOf(talk) || [{ talk }]).map((p) => form0801Pages(p.talk, reads, sigOf, p.talk.own ? qaSig : trSig)).join('');
   return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><title>08.01</title><style>' + css + '</style></head><body>' + out + '</body></html>';
 }
 function form0801Pages(talk, reads, sigOf, trSig) {
@@ -1745,12 +1751,14 @@ async function sigsOf(env, talk, reads, budget) {
   reads.forEach((x, i) => { sigs[x.id] = x.sig_url ? (all[i] || F0801_MISS) : null; if (x.sig_url && !all[i]) miss++; });
   let trSig = null;
   if (talk.trainer_sig_url) { trSig = await storageB64(env, talk.trainer_sig_url); if (!trSig) { trSig = F0801_MISS; miss++; } }
-  return { sigs, trSig, miss };
+  const own = (partsOf(talk) || []).some((p) => p.talk.own); let qaSig = null;
+  if (own && talk.qa_tr.sig_url) { qaSig = await storageB64(env, talk.qa_tr.sig_url); if (!qaSig) { qaSig = F0801_MISS; miss++; } }
+  return { sigs, trSig, qaSig, miss };
 }
 export async function file0801(env, talk, reads, nowMs, budget) {
   const s = await sigsOf(env, talk, reads, budget);
   if (s.over) throw new Error(F0801_WARM_MSG);
-  const page = (tk) => new TextEncoder().encode(form0801Html(tk, reads, (x) => s.sigs[x.id], s.trSig)), ps = partsOf(talk);
+  const page = (tk) => new TextEncoder().encode(form0801Html(tk, reads, (x) => s.sigs[x.id], s.trSig, s.qaSig)), ps = partsOf(talk);
   const out = ps ? await fileParts0801(env, talk, ps.map((p) => Object.assign({ bytes: page(p.talk) }, p)), reads.length, s.miss, nowMs)
     : await fileForm0801(env, talk, page(talk), reads.length, s.miss, nowMs, reads.map((x) => x.emp_name));
   await f0801SettleSafe(env, talk, reads.length, nowMs, out);
@@ -1791,7 +1799,7 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   if (isClosed(t) && !(opts && opts.closing)) return { error: 'closed' }; // closing: the assistant's close (talkCloseFile)
   const sg = await sigsOf(env, t, reads, F0801_DIGITAL_FETCH);
   if (sg.over) return { error: F0801_WARM_MSG };
-  const html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig);
+  const html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig, sg.qaSig);
   // 24/12/2026: defer writes the waiting note once the form is filed. When it could not be written nobody would mail the form:
   // false = mail it now, with the file at hand. An annual / quality training has no mail before its close (Michael,
   // 24/12/2026): there it stays an alert.
@@ -2142,7 +2150,7 @@ async function mail0801(od, talk, out, bytes, type, name, files) {
 }
 
 async function getTalk(env, id) {
-  const r = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(id) + '&select=id,d,title,body,body_ar,body_ru,body_am,body_th,th_ok,file_url,s,trainer,trainer_qual,trainer_signed_at,trainer_sig_url,video_url,quiz,kind,link_v,dept,dur,mail_cc,subjects,closed_at,first_closed_at', { headers: sbH(env) });
+  const r = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(id) + '&select=id,d,title,body,body_ar,body_ru,body_am,body_th,th_ok,file_url,s,trainer,trainer_qual,trainer_signed_at,trainer_sig_url,video_url,quiz,kind,link_v,dept,dur,mail_cc,subjects,closed_at,first_closed_at,qa_tr', { headers: sbH(env) });
   if (!r.ok) throw new Error('talk read ' + r.status);
   const rows = await r.json();
   return Array.isArray(rows) && rows[0] ? thaiGate(rows[0]) : null;
@@ -2769,10 +2777,12 @@ async function makeLink(env, request, ctx) {
     // src, and where each signature is. Nothing loaded here, so 600 signers cost this request two reads.
     if (b.shell === true) {
       const ph = (id) => F0801_PH + encodeURIComponent(id);
-      const page = (tk) => form0801Html(tk, reads, (x) => (x.sig_url ? ph(x.id) : null), t.trainer_sig_url ? ph('trainer') : null);
-      const html = page(t), ps = partsOf(t);
+      const ps = partsOf(t), qaUrl = (ps || []).some((p) => p.talk.own) ? t.qa_tr.sig_url : null;
+      const page = (tk) => form0801Html(tk, reads, (x) => (x.sig_url ? ph(x.id) : null), t.trainer_sig_url ? ph('trainer') : null, qaUrl ? ph('trainer-qa') : null);
+      const html = page(t);
       const sigs = reads.filter((x) => x.sig_url).map((x) => ({ ph: ph(x.id), url: x.sig_url }));
       if (t.trainer_sig_url) sigs.push({ ph: ph('trainer'), url: t.trainer_sig_url });
+      if (qaUrl) sigs.push({ ph: ph('trainer-qa'), url: qaUrl });
       return jsonResp({ ok: true, shell: true, n: reads.length, html, parts: ps ? ps.map((p) => ({ part: p.part, name: p.name, html: page(p.talk) })) : null, sigs, ph: F0801_PH, tag: F0801_TAG, missHtml: F0801_MISS_HTML }, 200, cors);
     }
     // The server fills the signatures itself only for a small training (A1); a signature it cannot load is
@@ -2780,7 +2790,7 @@ async function makeLink(env, request, ctx) {
     if (reads.length > F0801_SERVER_MAX) return jsonResp({ error: 'too many signatures for the server', max: F0801_SERVER_MAX, n: reads.length }, 413, cors);
     if (b.preview === true) {
       const s = await sigsOf(env, t, reads);
-      return jsonResp({ ok: true, preview: true, n: reads.length, miss: s.miss, html: form0801Html(t, reads, (x) => s.sigs[x.id], s.trSig) }, 200, cors);
+      return jsonResp({ ok: true, preview: true, n: reads.length, miss: s.miss, html: form0801Html(t, reads, (x) => s.sigs[x.id], s.trSig, s.qaSig) }, 200, cors);
     }
     if (!reads.length) return jsonResp({ error: 'no signatures yet' }, 409, cors);
     // form_at (14/10/2026): when the form was filed, so the training screen stops warning "open more than a week".
@@ -2837,7 +2847,7 @@ async function makeLink(env, request, ctx) {
   if (isClosed(talk)) return jsonResp({ error: 'closed' }, 409, cors);
   // Annual / quality (14/10/2026, Michael: "the trainer signs the training and the effectiveness check, and the
   // kinds of training are ticked, before the form opens"): no link until both are there.
-  if (TYPED_KINDS.indexOf(talk.kind) >= 0 && b.op !== 'revoke' && (!talk.trainer_signed_at || !String(talk.subjects || '').trim())) return jsonResp({ error: 'incomplete' }, 409, cors);
+  if (TYPED_KINDS.indexOf(talk.kind) >= 0 && b.op !== 'revoke' && (!talk.trainer_signed_at || !String(talk.subjects || '').trim() || qaUnsigned(talk))) return jsonResp({ error: 'incomplete' }, 409, cors);
   // Group: for the phone in the manager's hand, one day; the shared link's expiry (link_at) is untouched.
   if (b.op === 'group') {
     const gt = await makeGroupToken(env, talk.id);

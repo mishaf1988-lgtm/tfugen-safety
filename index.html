@@ -3148,7 +3148,7 @@ id="m-ncr" style="display:none">
       <option value="field">&#128119; עובד חדש בתחום: טופס 08.01 בתיקיית התחום</option></select></div>
     <div class="field" id="tbt-dur-f" style="display:none"><label>משך ההדרכה (לטופס 08.01)</label><input id="tbt-dur" maxlength="30" placeholder="שעה"></div>
     <div class="field fw" id="tbt-cc-f" style="display:none"><label>שלח את טופס 08.01 גם אל (מייל, לא חובה)</label><input id="tbt-cc" type="email" maxlength="200" dir="ltr" placeholder="quality@tapugan.co.il" data-site-placeholder="quality{mailDomain}"></div>
-    <div class="field fw" id="tbt-typed-f" style="display:none;border:2px solid var(--pr,#1d4ed8);border-radius:10px;padding:10px"><div style="font-weight:700;margin-bottom:6px">לפני פרסום (חובה): סוגי ההדרכה, בדיקת אפקטיביות וחתימת המדריך</div><label style="font-weight:600">סוגי ההדרכה שהועברו</label><div id="tbt-subj" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 6px"></div><input id="tbt-subj-o" maxlength="200" placeholder="אחר (מופרד בפסיק)" style="margin-bottom:10px"><label style="font-weight:600">בדיקת אפקטיביות (באותו יום של ההדרכה)</label><textarea id="tbt-eff-desc-f" rows="2" maxlength="300" style="margin:4px 0"></textarea><label style="font-weight:600">אפקטיבי?</label><select id="tbt-eff-ok-f" style="margin:4px 0 10px"><option value="">בחר</option><option value="1">כן</option><option value="0">לא</option></select><label style="font-weight:600">חתימת המדריך (על ההדרכה ועל בדיקת האפקטיביות)</label><div id="tbt-trsig-st" style="font-size:12px;color:var(--t2);margin:2px 0 4px"></div><button type="button" id="tbt-trsig-reset" class="btn btn-s btn-sm" style="display:none;margin:0 0 6px" onclick="_tbtSigReset()">&#8635; איפוס חתימת המדריך (אדמין)</button><canvas id="tbt-trsig" style="width:100%;height:140px;border:2px dashed var(--bd,#9ca3af);border-radius:8px;touch-action:none;background:var(--c-white,#fff)"></canvas><button type="button" class="btn btn-s btn-sm" style="margin-top:4px" onclick="_tbtSigClear()">נקה חתימה</button><button type="button" class="btn btn-s btn-sm" style="margin-top:4px;margin-inline-start:6px" onclick="_tbtPreviewFromForm()">&#128064; תצוגה מקדימה של טופס 08.01</button><div style="font-size:11px;color:var(--t3);margin-top:2px">התצוגה מראה את מה ששמור. אחרי שינוי: לשמור כטיוטה ואז לפתוח שוב.</div></div>
+    <div class="field fw" id="tbt-typed-f" style="display:none;border:2px solid var(--pr,#1d4ed8);border-radius:10px;padding:10px"><div style="font-weight:700;margin-bottom:6px">לפני פרסום (חובה): סוגי ההדרכה, בדיקת אפקטיביות וחתימת המדריך</div><label style="font-weight:600">סוגי ההדרכה שהועברו</label><div id="tbt-subj" onchange="_tbtQaUi()" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 6px"></div><input id="tbt-subj-o" oninput="_tbtQaUi()" maxlength="200" placeholder="אחר (מופרד בפסיק)" style="margin-bottom:10px"><label style="font-weight:600">בדיקת אפקטיביות (באותו יום של ההדרכה)</label><textarea id="tbt-eff-desc-f" rows="2" maxlength="300" style="margin:4px 0"></textarea><label style="font-weight:600">אפקטיבי?</label><select id="tbt-eff-ok-f" style="margin:4px 0 10px"><option value="">בחר</option><option value="1">כן</option><option value="0">לא</option></select><label style="font-weight:600">חתימת המדריך (על ההדרכה ועל בדיקת האפקטיביות)</label><div id="tbt-trsig-st" style="font-size:12px;color:var(--t2);margin:2px 0 4px"></div><button type="button" id="tbt-trsig-reset" class="btn btn-s btn-sm" style="display:none;margin:0 0 6px" onclick="_tbtSigReset()">&#8635; איפוס חתימת המדריך (אדמין)</button><canvas id="tbt-trsig" style="width:100%;height:140px;border:2px dashed var(--bd,#9ca3af);border-radius:8px;touch-action:none;background:var(--c-white,#fff)"></canvas><button type="button" class="btn btn-s btn-sm" style="margin-top:4px" onclick="_tbtSigClear()">נקה חתימה</button><div id="tbt-qa-f" style="display:none;border-top:1px solid var(--bd,#9ca3af);margin-top:10px;padding-top:8px"><div style="font-weight:700;margin-bottom:4px">מדריך טופס האיכות</div><input id="tbt-qa-n" maxlength="80" placeholder="שם המדריך לאיכות" style="margin-bottom:6px"><input id="tbt-qa-q" maxlength="120" placeholder="כשירות, למשל: מנהלת איכות" style="margin-bottom:6px"><div id="tbt-qasig-st" style="font-size:12px;color:var(--t2);margin:2px 0 4px"></div><canvas id="tbt-qasig" style="width:100%;height:140px;border:2px dashed var(--bd,#9ca3af);border-radius:8px;touch-action:none;background:var(--c-white,#fff)"></canvas><button type="button" class="btn btn-s btn-sm" style="margin-top:4px" onclick="_tbtQaClear()">נקה חתימה</button></div><button type="button" class="btn btn-s btn-sm" style="margin-top:4px;margin-inline-start:6px" onclick="_tbtPreviewFromForm()">&#128064; תצוגה מקדימה של טופס 08.01</button><div style="font-size:11px;color:var(--t3);margin-top:2px">התצוגה מראה את מה ששמור. אחרי שינוי: לשמור כטיוטה ואז לפתוח שוב.</div></div>
     <div class="field"><label>&#1502;&#1491;&#1512;&#1497;&#1498; (&#1513;&#1501;) *</label><input id="tbt-trainer" maxlength="60"></div>
     <div class="field"><label>&#1499;&#1513;&#1497;&#1512;&#1493;&#1514; &#1492;&#1502;&#1491;&#1512;&#1497;&#1498; *</label><input id="tbt-trainer-q" maxlength="80" placeholder="&#1502;&#1502;&#1493;&#1504;&#1492; &#1489;&#1496;&#1497;&#1495;&#1493;&#1514;"></div>
     <div class="field fw"><label>&#1514;&#1493;&#1499;&#1503; &#1492;&#1492;&#1491;&#1512;&#1499;&#1492; (&#1502;&#1492; &#1513;&#1492;&#1506;&#1493;&#1489;&#1491; &#1497;&#1511;&#1512;&#1488;)</label><textarea id="tbt-body" rows="10"></textarea><div style="font-size:11px;color:var(--t3);margin-top:4px">הדרכה שבועית לכל המחלקות: קטע לכל מחלקה מתחיל בשורה <b dir="ltr">## שם המחלקה</b>. העובד בוחר מחלקה ורואה רק את הקטע שלה. טקסט לפני הקטע הראשון מוצג לכולם.</div></div>
@@ -12735,7 +12735,7 @@ function svTbt(send){
   if(nSig&&old&&(old.title!==title||(old.body||null)!==body||(old.body_ar||null)!==tr.body_ar||(old.body_ru||null)!==tr.body_ru||(old.body_am||null)!==tr.body_am||(old.body_th||null)!==tr.body_th||(old.file_url||null)!==file||(old.video_url||null)!==video)&&!confirm('\u05db\u05d1\u05e8 \u05d7\u05ea\u05de\u05d5 \u05e2\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05d6\u05d5 '+nSig+' \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd, \u05e2\u05dc \u05d4\u05d8\u05e7\u05e1\u05d8 \u05d4\u05e7\u05d5\u05d3\u05dd. \u05e9\u05d9\u05e0\u05d5\u05d9 \u05d9\u05e6\u05d9\u05d2 \u05d0\u05ea \u05d4\u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05e9\u05dc\u05d4\u05dd \u05dc\u05d9\u05d3 \u05d8\u05e7\u05e1\u05d8 \u05e9\u05dc\u05d0 \u05e8\u05d0\u05d5. \u05e2\u05d3\u05d9\u05e3 \u05dc\u05d9\u05e6\u05d5\u05e8 \u05d4\u05d3\u05e8\u05db\u05d4 \u05d7\u05d3\u05e9\u05d4.\n\u05dc\u05e9\u05de\u05d5\u05e8 \u05d0\u05ea \u05d4\u05e9\u05d9\u05e0\u05d5\u05d9 \u05d1\u05db\u05dc \u05d6\u05d0\u05ea?'))return;
   var r={id:editId||gid(),d:gv('tbt-d')||null,title:title,body:body,body_ar:tr.body_ar,body_ru:tr.body_ru,body_am:tr.body_am,body_th:tr.body_th,th_ok:_tbtThOk(title,body,tr.body_th,quiz,old),file_url:file,trainer:trainer,trainer_qual:trainerQ,video_url:video,quiz:quiz,kind:(g('tbt-kind')&&g('tbt-kind').value)||null,dur:gv('tbt-dur')||null,mail_cc:gv('tbt-cc')||null,dept:gv('tbt-dept')||null,s:pub?_TBT_PUB:_TBT_DRAFT,ts:new Date().toISOString()};
   // Opened from the sign link: a complete draft is offered for publishing in the same save (the trainer just signed).
-  var _sgEff=gv('tbt-eff-ok-f'),_sgR=Object.assign({},r,{subjects:_tbtSubjects(),eff_ok:_sgEff==='1'?true:_sgEff==='0'?false:null,trainer_signed_at:old&&old.trainer_signed_at});
+  var _sgEff=gv('tbt-eff-ok-f'),_sgR=Object.assign({},r,{subjects:_tbtSubjects(),eff_ok:_sgEff==='1'?true:_sgEff==='0'?false:null,trainer_signed_at:old&&old.trainer_signed_at,qa_tr:_tbtQaRead(old)});
   var _sgOk=!pub&&editId&&_tbtSignId===editId&&trainer&&trainerQ&&(!_tbtTyped(r.kind)||!_tbtTypedMissing(_sgR,_tbtSigDrawn).length);
   if(_sgOk&&confirm('\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05de\u05dc\u05d0\u05d4 \u05d5\u05d7\u05ea\u05d5\u05de\u05d4. \u05dc\u05e4\u05e8\u05e1\u05dd \u05d0\u05d5\u05ea\u05d4 \u05e2\u05db\u05e9\u05d9\u05d5 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd?\n(\u05d1\u05d9\u05d8\u05d5\u05dc = \u05dc\u05e9\u05de\u05d5\u05e8 \u05db\u05d8\u05d9\u05d5\u05d8\u05d4)')){pub=true;send=1;r.s=_TBT_PUB;}
   if(!_svEditId('toolbox_talks'))r.created_by=(typeof _currentUser!=='undefined'&&_currentUser&&_currentUser.username)||null;
@@ -12743,11 +12743,16 @@ function svTbt(send){
     var effOk=gv('tbt-eff-ok-f');
     r.subjects=_tbtSubjects();r.eff_req=true;r.eff_d=r.d;r.eff_desc=gv('tbt-eff-desc-f')||_TBT_EFF_DEF;r.eff_ok=effOk==='1'?true:effOk==='0'?false:null;
     r.trainer_sig_url=old?old.trainer_sig_url||null:null;r.trainer_signed_at=old?old.trainer_signed_at||null:null;r.eff_by=r.trainer_signed_at||_tbtSigDrawn?trainer:null;
+    r.qa_tr=r.kind==='annual'?_tbtQaRead(old):null; // kept also when the quality topics are taken off for a while
+    _tbtQaUp=null;
     var miss=_tbtTypedMissing(r,_tbtSigDrawn);
     if(pub&&miss.length){toast('\u05dc\u05e4\u05e0\u05d9 \u05e4\u05e8\u05e1\u05d5\u05dd \u05d7\u05e1\u05e8: '+miss.join(', '));return;}
     if(_tbtSigDrawn){var rid=r.id;_tbtSigUpload(rid,function(url){var x=(DB.toolbox_talks||[]).filter(function(z){return z.id===rid;})[0];
       if(!url){toast('\u26a0\ufe0f \u05d7\u05ea\u05d9\u05de\u05ea \u05d4\u05de\u05d3\u05e8\u05d9\u05da \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d4. \u05dc\u05d7\u05ea\u05d5\u05dd \u05e9\u05d5\u05d1');if(x&&x.s===_TBT_PUB&&!x.trainer_signed_at){x.s=_TBT_DRAFT;sbUpd('toolbox_talks',x);sdb();rTbt();}return;}
       if(x){x.trainer_sig_url=url;x.trainer_signed_at=new Date().toISOString();x.eff_by=x.trainer;sbUpd('toolbox_talks',x);sdb();rTbt();}});}
+    if(r.qa_tr&&_tbtQaDrawn){var qid=r.id,qn=r.qa_tr.name,qdone;_tbtQaUp=new Promise(function(z){qdone=z;});_tbtSigUpload(qid,function(url){setTimeout(qdone,0);var x=(DB.toolbox_talks||[]).filter(function(z){return z.id===qid;})[0];
+      if(!url){toast('\u26a0\ufe0f \u05d7\u05ea\u05d9\u05de\u05ea \u05de\u05d3\u05e8\u05d9\u05da \u05d4\u05d0\u05d9\u05db\u05d5\u05ea \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d4. \u05dc\u05d7\u05ea\u05d5\u05dd \u05e9\u05d5\u05d1');if(x&&x.s===_TBT_PUB&&!(x.qa_tr&&x.qa_tr.at)){x.s=_TBT_DRAFT;sbUpd('toolbox_talks',x);sdb();rTbt();}return;}
+      if(x&&x.qa_tr&&x.qa_tr.name===qn){x.qa_tr=Object.assign({},x.qa_tr,{sig_url:url,at:new Date().toISOString()});sbUpd('toolbox_talks',x);sdb();rTbt();}},'tbt-qasig','trainer-qa');}
   }
   _svPut('toolbox_talks',r);
   addLog('\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05d1\u05d5\u05e2\u05d9\u05ea: '+title.substring(0,30));sdb();
@@ -12755,7 +12760,7 @@ function svTbt(send){
   ['tbt-title','tbt-body','tbt-d','tbt-ar','tbt-ru','tbt-am','tbt-th','tbt-th-by','tbt-trainer','tbt-trainer-q','tbt-video'].forEach(function(id){var el=g(id);if(el)el.value='';});_tbtTrSrc=null;_tbtQuizLoad(null);_tbtThLoad(null);
   if(typeof _attachClear==='function')_attachClear('tbt-attach-area');
   toast('\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e0\u05e9\u05de\u05e8\u05d4 \u2713');rTbt();
-  if(send)return _obIdle().then(function(){return tbtLink(r.id);});
+  if(send)return Promise.resolve(_tbtTyped(r.kind)?_tbtQaUp:null).then(_obIdle).then(function(){return tbtLink(r.id);});
 }
 // 05/10/2026: a weekly talk often repeats an earlier one. "Duplicate" opens the form as a
 // NEW record (lesson 23: one opener that sets every field) with the old talk's text,
@@ -12854,7 +12859,7 @@ function _tbtFieldUi(k,dl,dlb){
   if(dl){var dcur=dl.value;if(k==='field'&&!dl._fld){dl.innerHTML='<option value="">\u05d1\u05d7\u05e8 \u05ea\u05d7\u05d5\u05dd</option>'+_TBT_FIELDS.map(function(d){return '<option value="'+esc(d)+'">'+esc(d)+'</option>';}).join('');dl._fld=1;}
   else if(k!=='field'&&dl._fld)_tbtDeptFill();dl.value=dcur;if(dl.value!==dcur)dl.value='';}if(dlb)dlb.textContent=k==='field'?'\u05ea\u05d7\u05d5\u05dd (\u05d7\u05d5\u05d1\u05d4 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d1\u05ea\u05d7\u05d5\u05dd)':'\u05de\u05d7\u05dc\u05e7\u05d4';
 }
-function _tbtKindUi(){var k=gv('tbt-kind'),t=_tbtTyped(k),dl=g('tbt-dept'),dlb=dl&&dl.closest('.field')&&dl.closest('.field').querySelector('label'),a=g('tbt-dur-f'),b=g('tbt-cc-f'),c=g('tbt-typed-f');_tbtFieldUi(k,dl,dlb);if(a)a.style.display=t?'':'none';if(b)b.style.display=t?'':'none';if(c)c.style.display=t?'':'none';if(t){_tbtSubjRender(k);_tbtSigInit();}
+function _tbtKindUi(){var k=gv('tbt-kind'),t=_tbtTyped(k),dl=g('tbt-dept'),dlb=dl&&dl.closest('.field')&&dl.closest('.field').querySelector('label'),a=g('tbt-dur-f'),b=g('tbt-cc-f'),c=g('tbt-typed-f');_tbtFieldUi(k,dl,dlb);if(a)a.style.display=t?'':'none';if(b)b.style.display=t?'':'none';if(c)c.style.display=t?'':'none';if(t){_tbtSubjRender(k);_tbtSigInit();_tbtQaUi();}
   // Annual / quality = face to face, the worker only signs he took part (15/10/2026, Michael): no text to read
   // or read-aloud; the topics ticked in the box above are what the page and form 08.01 show. A video and up to 5
   // questions stay open (29/11/2026, Michael: "do it: a refresher training", the digital annual refresher for
@@ -12865,13 +12870,25 @@ function _tbtKindUi(){var k=gv('tbt-kind'),t=_tbtTyped(k),dl=g('tbt-dept'),dlb=d
 // questions were asked"; in the questionnaire: "a list to tick + other", "the trainer marks yes/no and signs").
 var _TBT_EFF_DEF='\u05e0\u05e9\u05d0\u05dc\u05d5 \u05e9\u05d0\u05dc\u05d5\u05ea \u05e2\u05dc \u05e0\u05d5\u05e9\u05d0\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d1\u05e1\u05d9\u05d5\u05dd \u05d4\u05d4\u05d3\u05e8\u05db\u05d4, \u05d5\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e2\u05e0\u05d5 \u05e0\u05db\u05d5\u05df.';
 var _tbtSigDrawn=false;
-function _tbtSigInit(){var c=g('tbt-trsig');if(!c||c._init)return;c._init=1;var x=c.getContext('2d'),down=false;
+function _tbtSigInit(){_tbtPad('tbt-trsig',function(){_tbtSigDrawn=true;});}
+function _tbtPad(pad,drew){var c=g(pad);if(!c||c._init)return;c._init=1;var x=c.getContext('2d'),down=false;
   var fit=function(){var r=c.getBoundingClientRect();if(!r.width)return;c.width=r.width;c.height=140;x.lineWidth=2.5;x.lineCap='round';x.strokeStyle='#111';};
   var pt=function(e){var r=c.getBoundingClientRect();return {x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};};
   c.addEventListener('pointerdown',function(e){if(!c.width||c.width===300)fit();down=true;var p=pt(e);x.beginPath();x.moveTo(p.x,p.y);e.preventDefault();});
-  c.addEventListener('pointermove',function(e){if(!down)return;var p=pt(e);x.lineTo(p.x,p.y);x.stroke();_tbtSigDrawn=true;e.preventDefault();});
+  c.addEventListener('pointermove',function(e){if(!down)return;var p=pt(e);x.lineTo(p.x,p.y);x.stroke();drew();e.preventDefault();});
   ['pointerup','pointerleave','pointercancel'].forEach(function(n){c.addEventListener(n,function(){down=false;});});
   setTimeout(fit,50);}
+// The quality form of a joint annual training has its own trainer (30/12/2026, Michael on the card: the quality manager signs
+// the quality form): qa_tr {name, qual, sig_url, at}. Shown when quality topics are ticked next to safety / environment ones.
+var _tbtQaDrawn=false,_tbtQaUp=null; // _tbtQaUp: the upload under way, the link waits for it
+function _tbtQaNeed(subjects){var a=String(subjects||'').split('\n').filter(Boolean),q=a.filter(function(v){return _TBT_SUBJ.quality.indexOf(v)>=0;}).length;return q>0&&q<a.length;}
+function _tbtQaUi(){var f=g('tbt-qa-f');if(!f)return;var on=gv('tbt-kind')==='annual'&&_tbtQaNeed(_tbtSubjects());f.style.display=on?'':'none';if(on)_tbtPad('tbt-qasig',function(){_tbtQaDrawn=true;});}
+function _tbtQaClear(){var c=g('tbt-qasig');if(c)c.getContext('2d').clearRect(0,0,c.width,c.height);_tbtQaDrawn=false;}
+function _tbtQaFill(r){var q=(r&&r.qa_tr)||{},n=g('tbt-qa-n'),k=g('tbt-qa-q'),st=g('tbt-qasig-st');if(n)n.value=q.name||'';if(k)k.value=q.qual||'';
+  if(st)st.textContent=q.at?'\u2705 \u05e0\u05d7\u05ea\u05dd \u05d1-'+fd(String(q.at).substring(0,10))+'. \u05d7\u05ea\u05d9\u05de\u05d4 \u05d7\u05d3\u05e9\u05d4 \u05ea\u05d7\u05dc\u05d9\u05e3 \u05d0\u05d5\u05ea\u05d4.':'\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05d7\u05ea\u05dd.';_tbtQaClear();_tbtQaUi();}
+// What is saved: a new name drops the signature of the one before (one trainer's signature never stands under another's name).
+function _tbtQaRead(old){var n=(gv('tbt-qa-n')||'').trim(),o=(old&&old.qa_tr)||{};if(!n)return null;var same=o.name===n;
+  return {name:n,qual:(gv('tbt-qa-q')||'').trim()||null,sig_url:same?o.sig_url||null:null,at:same?o.at||null:null};}
 function _tbtSigClear(){var c=g('tbt-trsig');if(c){var x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);}_tbtSigDrawn=false;}
 function _tbtTypedFill(r){r=r||{};var set=(r.subjects||'').split(/\n/).map(function(v){return v.trim();}).filter(Boolean),known=[];
   Array.prototype.forEach.call(document.querySelectorAll('.tbt-subj'),function(cb){cb.checked=set.indexOf(cb.value)>=0;known.push(cb.value);});
@@ -12879,7 +12896,7 @@ function _tbtTypedFill(r){r=r||{};var set=(r.subjects||'').split(/\n/).map(funct
   var d=g('tbt-eff-desc-f');if(d)d.value=r.eff_desc||_TBT_EFF_DEF;var k=g('tbt-eff-ok-f');if(k)k.value=r.eff_ok===true?'1':r.eff_ok===false?'0':'';
   var st=g('tbt-trsig-st');if(st)st.textContent=r.trainer_signed_at?'\u2705 \u05d4\u05de\u05d3\u05e8\u05d9\u05da \u05db\u05d1\u05e8 \u05d7\u05ea\u05dd \u05d1-'+fd(String(r.trainer_signed_at).substring(0,10))+'. \u05d7\u05ea\u05d9\u05de\u05d4 \u05d7\u05d3\u05e9\u05d4 \u05ea\u05d7\u05dc\u05d9\u05e3 \u05d0\u05d5\u05ea\u05d4.':'\u05d4\u05de\u05d3\u05e8\u05d9\u05da \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd.';
   var rb=g('tbt-trsig-reset');if(rb)rb.style.display=(r.trainer_signed_at&&!r.closed_at&&_isAdmin&&r.id)?'inline-block':'none';
-  _tbtSigClear();}
+  _tbtSigClear();_tbtQaFill(r);}
 // 05/11/2026 (Michael in the questionnaire: "do it: a reset button for the admin"; retro 14/10/2026): a trainer signature
 // saved by mistake (an empty box, a scribble, the black one on ann-2026) was locked for good. The admin clears it here:
 // the row loses trainer_sig_url and trainer_signed_at (the file stays in storage), the audit log keeps who, when and
@@ -12906,13 +12923,15 @@ function _tbtSubjects(){var a=Array.prototype.filter.call(document.querySelector
   String(gv('tbt-subj-o')||'').split(/[,\n]/).forEach(function(v){v=v.trim();if(v&&a.indexOf(v)<0)a.push(v);});return a.join('\n')||null;}
 // What an annual / quality training still lacks before it is published (empty = ready).
 function _tbtTypedMissing(r,signedNow){var m=[];if(!r.d)m.push('\u05ea\u05d0\u05e8\u05d9\u05da');if(r.kind==='field'&&_TBT_FIELDS.indexOf(r.dept||'')<0)m.push('\u05ea\u05d7\u05d5\u05dd');if(!r.trainer||!r.trainer_qual)m.push('\u05de\u05d3\u05e8\u05d9\u05da \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea');if(!r.dur)m.push('\u05de\u05e9\u05da');
-  if(!r.subjects)m.push('\u05e1\u05d5\u05d2\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4');if(r.eff_ok!==true&&r.eff_ok!==false)m.push('\u05d0\u05e4\u05e7\u05d8\u05d9\u05d1\u05d9 \u05db\u05df/\u05dc\u05d0');if(!r.trainer_signed_at&&!signedNow)m.push('\u05d7\u05ea\u05d9\u05de\u05ea \u05d4\u05de\u05d3\u05e8\u05d9\u05da');return m;}
+  if(!r.subjects)m.push('\u05e1\u05d5\u05d2\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4');if(r.eff_ok!==true&&r.eff_ok!==false)m.push('\u05d0\u05e4\u05e7\u05d8\u05d9\u05d1\u05d9 \u05db\u05df/\u05dc\u05d0');if(!r.trainer_signed_at&&!signedNow)m.push('\u05d7\u05ea\u05d9\u05de\u05ea \u05d4\u05de\u05d3\u05e8\u05d9\u05da');
+  if(r.kind==='annual'&&_tbtQaNeed(r.subjects)){var q=r.qa_tr||{};if(!q.name||!q.qual)m.push('\u05e9\u05dd \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea \u05e9\u05dc \u05de\u05d3\u05e8\u05d9\u05da \u05d4\u05d0\u05d9\u05db\u05d5\u05ea');if(!q.at&&!_tbtQaDrawn)m.push('\u05d7\u05ea\u05d9\u05de\u05ea \u05de\u05d3\u05e8\u05d9\u05da \u05d4\u05d0\u05d9\u05db\u05d5\u05ea');}
+  return m;}
 // The trainer's pad is transparent, and _fileUpload makes a JPEG: no transparency, so the background came out
 // black and the black strokes vanished into it (15/10/2026, Michael: "why is the form with a black box?").
 // The signature is drawn on white first, as the worker's page does.
-function _tbtSigUpload(id,cb){var c0=g('tbt-trsig');if(!c0||!_tbtSigDrawn)return cb(null);
+function _tbtSigUpload(id,cb,pad,who){var c0=g(pad||'tbt-trsig');if(!c0||!(pad?_tbtQaDrawn:_tbtSigDrawn))return cb(null);
   var c=document.createElement('canvas');c.width=c0.width;c.height=c0.height;var cx=c.getContext('2d');cx.fillStyle='#ffffff';cx.fillRect(0,0,c.width,c.height);cx.drawImage(c0,0,0);
-  c.toBlob(function(b){if(!b)return cb(null);var f;try{f=new File([b],'trainer.png',{type:'image/png'});}catch(e){f=b;f.name='trainer.png';}_fileUpload(f,'sig-'+id+'-trainer',function(url){cb(url||null);});},'image/png');}
+  c.toBlob(function(b){if(!b)return cb(null);var f;try{f=new File([b],'trainer.png',{type:'image/png'});}catch(e){f=b;f.name='trainer.png';}_fileUpload(f,'sig-'+id+'-'+(who||'trainer'),function(url){cb(url||null);});},'image/png');}
 function _tbtLinkShow(r,url,perm){
   _tbtLinkTxt=(_tbtTyped(r.kind)?'\u05d4\u05d3\u05e8\u05db\u05d4 '+_TBT_KINDS[r.kind]+': ':perm?'\u05d4\u05d3\u05e8\u05db\u05ea \u05e7\u05dc\u05d9\u05d8\u05d4 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9: ':'\u05d4\u05d3\u05e8\u05db\u05d4: ')+(r.title||'')+'\n\u05dc\u05e7\u05e8\u05d5\u05d0, \u05dc\u05e6\u05e4\u05d5\u05ea \u05d5\u05dc\u05d7\u05ea\u05d5\u05dd:\n'+url;
   g('tbt-link-title').textContent=r.title||'';

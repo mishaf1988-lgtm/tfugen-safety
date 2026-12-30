@@ -1230,3 +1230,9 @@
 הכלל: מה שמבדיל בין קבצים נוסף אחרי הקיצור, ובודקים עם כותרת ארוכה מהמגבלה.
 נאכף: `talk-parts-test.mjs` ("a long title: still three file names").
 חזר: 0.
+
+**438. תנאי חדש לפרסום הדרכה נבדק רק במסך (30/12/2026, PR זה).**
+מה קרה: חתימת מדריך האיכות נדרשה ב-`_tbtTypedMissing`, אבל הפרסום דרך העוזר (`talkPublishFields`), הקישור (`talk.js`) ודף המנהלים (`signers.js`) לא בדקו אותה. נתפס בסקירה.
+הכלל: תנאי לפרסום או לפתיחת חתימה נכנס לארבעת המקומות: המסך, הקישור בשרת, `signers.js`, ו-`talkPublishFields` עם `talkSignInfo`.
+נאכף: `talk-parts-test.mjs` ("no link and no group link", "the assistant does not publish it either").
+חזר: 0.
