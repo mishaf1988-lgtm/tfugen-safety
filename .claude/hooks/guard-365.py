@@ -31,7 +31,8 @@ denied. The ledger file is closed to Write, Edit and shell commands (a prompt-in
 Since 07/11/2026 every ledger line also names the transcript of the session that made the draft, and a delete
 needs that transcript to hold the create_draft call and its answer with the id (in_transcript).
 
-Writes through the server (29/12/2026, Michael on a card: "do it: stop in conversations"): routine-db ops that write
+Writes through the server (29/12/2026, Michael on a card: "do it: stop in conversations"; filing and scan reading pass
+since 30/12/2026, see FILING): routine-db ops that write
 OneDrive or the calendar, or mail somebody (SERVER_365), ask in a project session, where Michael answers the prompt. A mail
 draft and the removal of the draft it replaced pass (SERVER_DRAFTS, his message of the same day). A scheduled agent and the WhatsApp
 assistant run outside the project, with nobody to answer, and are not touched. This reads the text of the command: it
@@ -39,7 +40,7 @@ stops a write made by habit, not one that is hidden on purpose (lesson 278).
 
 Test:  echo '{"tool_name":"mcp__Microsoft_365__outlook_send_mail","tool_input":{}}' | python3 .claude/hooks/guard-365.py
 """
-import json, os, re, sys
+import json, os, re, sys, unicodedata
 try:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _project import in_project
@@ -307,6 +308,64 @@ works_try_mail works_mail_now works_approve_mail works_permit
 # Not stopped (29/12/2026, Michael: a draft that is made and not sent needs no approval, and the old one it replaced goes):
 # these only make a draft in his Outlook, or move to Deleted Items a draft this server made (draftTrashCheck). He sends.
 SERVER_DRAFTS = {"mail_draft", "mail_forward", "mail_bundle", "draft_trash"}
+# Filing known documents and reading scans do not ask (30/12/2026, Michael, after the question "also scan reading?": yes;
+# DECISIONS 30/12/2026, replaces that part of 29/12). Only the exact shape filing_call reads: one server call, its whole body
+# in sight. Anything else (a loop, two calls, a variable, a file written in the same command) asks as before.
+# The hook cannot tell whether a document is a familiar one: that judgement is the session's.
+# od_put_pdf / od_mkdir (his card the same day): a new file or folder inside the safety folder only (never dest=desktop);
+# the server never replaces a name and refuses the flow folders.
+FILING = {"mail_request", "od_move", "od_expire", "od_archive", "ocr_txt", "od_put_pdf", "od_mkdir"}
+INBOX = "_\u05e0\u05db\u05e0\u05e1 \u05de\u05d4\u05de\u05d9\u05d9\u05dc"  # OD_INBOX of routine-db.js
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+FILING_CMD = re.compile(
+    r"\A[ \t]*(?:cd[ \t]+(?P<cd>[\w./~][\w./~-]*)[ \t]*&&[ \t]*)?bash[ \t]+(?P<sh>[\w./~-]*routine-db\.sh)[ \t]+"
+    r"(?P<arg>@[\w./-]+\.json|'[^']*')(?:[ \t]+2>&1)?"
+    r"(?:[ \t]*\|[ \t]*(?:cut[ \t]+-c[ \t]?[\d-]+|(?:head|tail)(?:[ \t]+-[cn]?[ \t]?\d+)?))*[ \t\n]*\Z")
+
+
+def plain_path(*paths):
+    """No hidden direction marks and no dot at a segment's end: such a name could pass for a flow folder (review 30/12/2026)."""
+    return all(not x.endswith(".") and not any(unicodedata.category(c) == "Cf" for c in x) for p in paths for x in p.split("/"))
+
+
+def filing_body(d):
+    """True for a body that only files: from the mail inbox folder into the safety folder, an old version aside, or a scan read."""
+    if not isinstance(d, dict) or not isinstance(d.get("op"), str) or d["op"] not in FILING:
+        return False
+    op = d["op"]
+    text = lambda k: isinstance(d.get(k), str) and bool(d[k].strip())
+    if op == "mail_request":
+        return text("message_id")
+    if op == "od_put_pdf":
+        return "dest" not in d and text("dir") and text("name") and text("b64") and plain_path(d["dir"], d["name"])
+    if op == "od_mkdir":
+        return text("parent") and text("name") and plain_path(d["parent"], d["name"])
+    if op == "ocr_txt":
+        return isinstance(d.get("paths"), list)
+    if op in ("od_expire", "od_archive"):
+        return text("path") and text("replaced_by")
+    # od_move: only out of the inbox, never back into it: "not filed" inside it is emptied after 30 days, and a move
+    # between two folders that already exist (from_dir) is not the filing of a new document.
+    return ("from_dir" not in d and text("from") and "/" not in d["from"] and text("name") and text("to_dir")
+            and INBOX not in [x.strip() for x in d["to_dir"].split("/")])
+
+
+def filing_call(cmd, cwd=""):
+    m = FILING_CMD.match(cmd)
+    if not m:
+        return False
+    base = os.path.join(cwd or os.getcwd(), os.path.expanduser(m.group("cd") or "."))
+    script = os.path.realpath(os.path.join(base, os.path.expanduser(m.group("sh"))))
+    if script not in {os.path.realpath(os.path.join(REPO, d, "routine-db.sh")) for d in ("tools", "project-files")}:
+        return False  # another script of the same name
+    arg = m.group("arg")
+    body = read_text(arg[1:], base) if arg.startswith("@") else arg[1:-1]
+    try:
+        return filing_body(json.loads(body or ""))
+    except (ValueError, RecursionError):
+        return False
+
+
 # Repo scripts that send such an op themselves
 SERVER_365_TOOLS = ("deck-video-run.py", "ocr-second.py", "runops.py", "runops2.py")
 OP_KEY = re.compile(r"""(?<![\w-])\\{0,3}["']?op\\{0,3}["']?\s{0,9}:\s{0,9}\\{0,3}["']?([^\s"'\\,}]*)""")
@@ -739,7 +798,7 @@ def decide(name, ti, cwd=""):
                 return ("deny", why)
         if in_project():
             ops = server_write(cmd, cwd)
-            if ops:
+            if ops and not filing_call(cmd, cwd):
                 return ask_server(ops)
         return None
     short = name.split("__")[-1] if "__" in name else name
@@ -750,7 +809,8 @@ def decide(name, ti, cwd=""):
         return None
     if in_project() and re.search(r"(^|_)routine_db$", short):  # the same server through an MCP connector
         ops, any_op, dyn = ops_in(json.dumps(ti, ensure_ascii=False).replace('\\"', '"'))
-        if ops or dyn or not any_op:
+        # duet-mcp.js runs only arguments.body: fields beside it would be read here and never run (security review 30/12/2026)
+        if (ops or dyn or not any_op) and not (set(ti) == {"body"} and filing_body(ti["body"])):
             return ask_server(sorted(ops) or ["?"])
     if OTHER_MCP.search(name):  # the matcher is mcp__.* since 04/11/2026; Cloudflare's hyperdrive_* is not a drive
         return None

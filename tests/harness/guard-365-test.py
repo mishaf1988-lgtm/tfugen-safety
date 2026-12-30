@@ -611,5 +611,45 @@ for d, _, names in os.walk(os.path.join(ROOT, 'tools')):
                 tools.add(n)
 same('every repo script that sends a write op is known', tools - set(g365.SERVER_365_TOOLS))
 
+# Filing and scan reading (30/12/2026, Michael: known documents are filed without his tap)
+import json as _j
+INB = '_\u05e0\u05db\u05e0\u05e1 \u05de\u05d4\u05de\u05d9\u05d9\u05dc'
+def body(**k): return _j.dumps(dict(agent='x', why='filing', **k), ensure_ascii=False)
+MOVE = body(op='od_move', **{'from': 'a.pdf'}, to_dir='05/x', name='b.pdf')
+CD = 'cd ' + ROOT + ' && '
+def filing(label, b, want, name='f', pre=CD, post=''):
+    srv(label, pre + R + '@' + tfile(name + '.json', b) + post, want, cwd=ROOT)
+filing('filing: a move out of the inbox', MOVE, 'pass')
+filing('filing: the same with a cut after it', MOVE, 'pass', post=' | cut -c1-500')
+filing('filing: a relative script with no cd', MOVE, 'pass', pre='')
+srv('filing: a literal body', CD + R + "'" + body(op='mail_request', message_id='AAMk') + "'", 'pass', cwd=ROOT)
+filing('filing: the old certificate aside', body(op='od_expire', path='a/b/c.pdf', replaced_by='d.pdf'), 'pass')
+filing('filing: the old version aside', body(op='od_archive', path='a/c.pdf', replaced_by='d.pdf'), 'pass')
+filing('filing: a scan read', body(op='ocr_txt', paths=['a/c.pdf']), 'pass')
+CONN = 'mcp__tapugan-assistant__routine_db'
+srv('filing: the connector', '', 'pass', tool=CONN, ti={'body': _j.loads(MOVE)})
+srv('the connector: a filing shape beside a body that trashes asks', '', 'ask', tool=CONN, ti=dict(_j.loads(MOVE), body={'op': 'od_trash', 'path': '05/a.pdf'}))
+srv('the connector: fields with no body ask', '', 'ask', tool=CONN, ti=_j.loads(MOVE))
+filing('a move into "not filed" asks (emptied after 30 days)', body(op='od_move', **{'from': 'a.pdf'}, to_dir=INB + '/\u05dc\u05d0 \u05dc\u05ea\u05d9\u05d5\u05e7', name='a.pdf'), 'ask')
+filing('a rename inside "not filed" asks', body(op='od_move', **{'from': '\u05dc\u05d0 \u05dc\u05ea\u05d9\u05d5\u05e7/a.pdf'}, to_dir='05', name='a.pdf'), 'ask')
+filing('a move between folders asks', body(op='od_move', from_dir='05', **{'from': 'a.pdf'}, to_dir='06', name='a.pdf'), 'ask')
+filing('a new file in the safety folder', body(op='od_put_pdf', dir='05', name='a.pdf', b64='QUJD'), 'pass')
+filing('a new folder in the safety folder', body(op='od_mkdir', parent='05', name='2027'), 'pass')
+filing('a folder name ending in a dot asks', body(op='od_put_pdf', dir='_x./y', name='a.pdf', b64='QUJD'), 'ask')
+filing('a hidden mark in a new folder asks', body(op='od_mkdir', parent='\u200f05', name='2027'), 'ask')
+filing('a new file on the desktop asks', body(op='od_put_pdf', dest='desktop', dir='05', name='a.pdf', b64='QUJD'), 'ask')
+for op in ('od_put_video', 'od_swap', 'od_trash', 'od_pull', 'cal_move', 'ocr_cross', 'works_mail_now', 'od_dedupe', 'iso_up'):
+    filing('%s still asks' % op, body(op=op, path='a/b.pdf', replaced_by='c.pdf'), 'ask')
+filing('two ops in one body: the last one counts', '{"op":"od_move","op":"od_trash","path":"a"}', 'ask')
+srv('two calls in one command ask', CD + R + '@' + tfile('m.json', MOVE) + ' && ' + R + '@' + put, 'ask', cwd=ROOT)
+filing('a second command after it asks', MOVE, 'ask', post='; ' + R + '@' + put)
+filing('a second command on a new line asks', MOVE, 'ask', post='\n' + R + '@' + put)
+filing('a pipe into a shell asks', MOVE, 'ask', post=' | bash')
+srv('a file written in the same command asks', 'cp ' + put + ' ' + tmpd + '/f.json && ' + CD + R + '@' + tmpd + '/f.json', 'ask', cwd=ROOT)
+srv('another script of that name asks', 'cd ' + tmpd + ' && bash tools/routine-db.sh @' + tfile('f.json', MOVE), 'ask', cwd=ROOT)
+srv('an address set before the call asks', 'ROUTINE_DB_URL=http://x ' + R + '@' + tfile('f.json', MOVE), 'ask', cwd=ROOT)
+srv('cd with a flag goes elsewhere, so it asks', 'cd -- && bash ' + os.path.abspath(os.path.join(ROOT, 'tools', 'routine-db.sh')) + " '" + MOVE + "'", 'ask', cwd=ROOT)
+srv('a body file that is not there asks', CD + R + '@/tmp/no-such-filing.json', 'ask', cwd=ROOT)
+
 print('\n%d passed, %d failed' % (ok, bad))
 sys.exit(1 if bad else 0)

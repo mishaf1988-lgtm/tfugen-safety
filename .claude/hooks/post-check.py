@@ -7,6 +7,8 @@ rules run before the message is sent:
   1. A message in English, a long dash, or a date that is not DD/MM/YYYY: denied until it is written again.
   2. A list of what is open, expired or urgent, when no live source (database, mail, OneDrive, calendar) was read in this
      session in the last WINDOW seconds (lesson 423): denied once, then the next message passes, as on Stop.
+  3. (30/12/2026) "does not work / cannot" with no look in the last 10 minutes, a proposal for what the system map already
+     has, a question in the text and not on a card, and asking Michael to check: each denied once, then passes.
 There is no transcript to look back in, so the same file also runs on PostToolUse of the source tools and notes the time.
 PostToolUse comes only after a call that worked: a refused or failed query is not a look.
 A time window and not "this turn": a background notice opens a new prompt in the middle of a task.
@@ -38,9 +40,9 @@ def state(data, kind):
     return os.path.join(os.environ.get("POST_CHECK_STATE") or tempfile.gettempdir(), "post-check-" + kind + "-" + sess)
 
 
-def recent(path):
+def recent(path, window=WINDOW):
     try:
-        return 0 <= time.time() - os.path.getmtime(path) <= WINDOW
+        return 0 <= time.time() - os.path.getmtime(path) <= window
     except OSError:
         return False
 
@@ -64,20 +66,59 @@ def reason(data, text):
     why = hr.format_issue(text)
     if why:
         return "post-check: " + why
-    m = load("second-brain").open_list(text)
-    if m and not recent(state(data, "source")):
+    found = once_rules(data, text)
+    if found:
         mark = state(data, "asked")
+        keys = ",".join(k for k, _ in found)
         if recent(mark):
             try:
-                os.remove(mark)  # stopped once already; the next list is checked again
+                with open(mark, encoding="utf-8") as f:
+                    told = f.read().split(",")
+                os.remove(mark)  # stopped once already; the next message is checked again
+            except OSError:
+                told = []
+            if all(k in told for k, _ in found):
+                return ""
+        if touch(mark):
+            try:
+                with open(mark, "w", encoding="utf-8") as f:
+                    f.write(keys)
             except OSError:
                 pass
-            return ""
-        if touch(mark):
-            return ("post-check (לקח 423): רשימה של מה שפתוח, פג או דחוף ('" + m + "'), ובחצי השעה האחרונה לא נקרא בשיחה אף מקור חי. "
-                    "STATUS, handoff, משימה פתוחה וסטטוס משיחה אחרת הם לא הוכחה. לבדוק כל סעיף במסד, במייל וב-OneDrive, להוריד מה "
-                    "שבוצע, ולכתוב אצל מי כל סעיף שנשאר. אין גישה למקור: לכתוב בהודעה מה לא נבדק, ולשלוח שוב.")
+            return "\n".join(w for _, w in found)
     return ""
+
+
+# 30/12/2026 (Michael: "bring the checks back too"): the Stop checks of a reply never ran in a project (lesson 425).
+CHECK_ME = re.compile("(?<![\u05d0-\u05ea])(?:ש?תבדוק|תוכל לבדוק|אנא בדוק|בדוק בבקשה|תאמת|תוכל לאמת|תסתכל|תוכל להסתכל)(?![\u05d0-\u05ea])")
+LOOKED = 10 * 60  # a look this long ago still backs a claim; there is no "this turn" without a transcript
+
+
+def once_rules(data, text):
+    """[(key, why)] of the rules that stop a message once; sent again as it is, it passes."""
+    sb, out = load("second-brain"), []
+    m = sb.open_list(text)
+    if m and not recent(state(data, "source")):
+        out.append(("list", "post-check (לקח 423): רשימה של מה שפתוח, פג או דחוף ('" + m + "'), ובחצי השעה האחרונה לא נקרא בשיחה אף מקור חי. "
+                    "STATUS, handoff, משימה פתוחה וסטטוס משיחה אחרת הם לא הוכחה. לבדוק כל סעיף במסד, במייל וב-OneDrive, להוריד מה "
+                    "שבוצע, ולכתוב אצל מי כל סעיף שנשאר. אין גישה למקור: לכתוב בהודעה מה לא נבדק, ולשלוח שוב."))
+    m = sb.live_claim(text)
+    if m and not recent(state(data, "look"), LOOKED):
+        out.append(("claim", "post-check: ההודעה אומרת '" + m.group(0) + "' ובעשר הדקות האחרונות לא נבדק כלום (מסד, לוגים, קבצים, קוד). "
+                    "לבדוק עכשיו ולכתוב איך נבדק, או לכתוב מתי ובמה נבדק."))
+    hits = sb.map_like(text, sb.card_parts(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ".")) if sb.PROP.search(text) else []
+    if hits and not recent(state(data, "card")):
+        out.append(("exists", "post-check: ההצעה דומה למה שכבר קיים במערכת (" + "; ".join(hits) + "). לקרוא את השורות ב-"
+                    "project-files/system-map/card.md ולבדוק אם זה כבר עושה את מה שמוצע."))
+    q = load("ask-form").questions(text)
+    if q and "בלי שאלון:" not in text:
+        out.append(("question", "post-check (לקח 64): שאלה בטקסט (\"" + q[0] + "\"). שאלה למיכאל = כרטיס (request_decision), "
+                    "2 עד 4 אפשרויות, המומלצת ראשונה. אם ביקש תשובה בטקסט: לשלוח שוב כמו שזה."))
+    m = CHECK_ME.search(text)
+    if m:
+        out.append(("ask_check", "post-check: ההודעה מבקשת ממיכאל לבדוק ('" + m.group(0) + "'). מה שאפשר לבדוק מכאן בודקים לבד; "
+                    "ממנו רק טלפון אמיתי, מקום פיזי או המייל שלו. זה אחד מאלה: לשלוח שוב כמו שזה."))
+    return out
 
 
 def main():
@@ -88,9 +129,14 @@ def main():
     except Exception:
         return
     if data.get("hook_event_name") == "PostToolUse":
+        sb, raw = load("second-brain"), json.dumps(inp, ensure_ascii=False)
+        if sb.looked([(name, raw)]):
+            touch(state(data, "look"))
+        if "card.md" in raw:
+            touch(state(data, "card"))
         if name == "Bash" and not RUNS_DB.search(str(inp.get("command") or "")):
             return
-        if load("second-brain").sourced([(name, json.dumps(inp, ensure_ascii=False))]):
+        if sb.sourced([(name, raw)]):
             touch(state(data, "source"))
         return
     if name not in POSTS:
