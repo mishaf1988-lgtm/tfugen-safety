@@ -19,7 +19,7 @@ const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
 const ORIGIN = 'https://tapugan-safety.pages.dev';
 const GR = 'https://graph.microsoft.com/v1.0/';
 const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'srv', TRUSTEE_NOTIFY_SECRET: 'nsec' };
-const N = 600, BAD = 'r317';
+const N = 600, BAD = 'r317', SHEETS = N / 20; // the trainer signs every sheet (30/12/2026) and the effectiveness check
 const TALK = { id: 'an6', d: '2026-10-20', title: 'הדרכה שנתית לכל המפעל', body: '', subjects: 'כיבוי אש\nמלגזות', s: 'פורסמה', kind: 'annual', link_v: 0, trainer: 'מיכאל פרייליך', trainer_qual: 'ממונה בטיחות', dur: 'שעתיים', trainer_signed_at: '2026-10-20T06:00:00Z', trainer_sig_url: SB + '/storage/v1/object/public/incidents-photos/sig-an6-trainer.png', eff_req: true, eff_ok: true, eff_by: 'מיכאל פרייליך', mail_cc: '' };
 const READS = Array.from({ length: N }, (_, i) => ({ id: 'r' + i, emp_name: 'עובד ' + (i + 1), dept: 'אריזה', id_no: String(200000000 + i), sig_url: SB + '/storage/v1/object/public/incidents-photos/sig-an6-r' + i + '.png', read_at: '2026-10-20T07:' + String(i % 60).padStart(2, '0') + ':00Z' }));
 const png = new Uint8Array(1024); png.set([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], 0);
@@ -82,13 +82,13 @@ const srv = async (url, method, headers, body) => {
     return { res, asked, st, ms: Date.now() - t0, formAt: DB.toolbox_talks[0].form_at || null };
   }, { bad: BAD });
   const sh = seen.shell, po = seen.post || {};
-  check('the server sent the form with a placeholder per signature, loading none (' + N + ' signers + the trainer)', sh && sh.status === 200 && sh.j.sigs.length === N + 1 && (sh.j.html.match(/data:tap-sig,/g) || []).length === N + 2 && !/data:image\/png/.test(sh.j.html), sh && { st: sh.status, n: sh.j.sigs && sh.j.sigs.length });
+  check('the server sent the form with a placeholder per signature, loading none (' + N + ' signers + the trainer)', sh && sh.status === 200 && sh.j.sigs.length === N + 1 && (sh.j.html.match(/data:tap-sig,/g) || []).length === N + SHEETS + 1 && !/data:image\/png/.test(sh.j.html), sh && { st: sh.status, n: sh.j.sigs && sh.j.sigs.length });
   check('the browser loaded every signature from Storage with the manager\'s token, 8 at a time, the failed one tried twice', out.st.n === N + 1 + 1 && out.st.auth === out.st.n && out.st.bad === 2, out.st);
   check('the missing signature is reported before filing: "1 ... not loaded"', /^1 חתימות לא נטענו/.test(out.asked), out.asked);
   check('the finished HTML posted as text/html to /api/talk?op=form0801, with miss=1', /^text\/html/.test(po.ct || '') && /^\/api\/talk\?op=form0801&id=an6&miss=1$/.test(po.url || '') && po.status === 200, [po.ct, po.url, po.status]);
   const html = po.body || '';
   const imgs = html.match(/<img class="sig" alt="" src="data:image\/png;base64,[^"]+">/g) || [];
-  check('no placeholder left; ' + (N - 1) + ' workers and the trainer (twice) with their signature image', !/data:tap-sig/.test(html) && imgs.length === N - 1 + 2, imgs.length);
+  check('no placeholder left; ' + (N - 1) + ' workers and the trainer (on each sheet, and on the effectiveness check) with their signature image', !/data:tap-sig/.test(html) && imgs.length === N - 1 + SHEETS + 1, imgs.length);
   const rows = [...html.matchAll(/<tr><td style="text-align:center">(\d+)<\/td><td>[^<]*<\/td><td>[^<]*<\/td><td dir="ltr" style="text-align:right">[^<]*<\/td><td>(.*?)<\/td><\/tr>/g)];
   const blank = rows.filter((m) => !m[2]);
   check('every one of the ' + N + ' rows has its signature, or says it was not loaded: no blank cell', rows.length === N && blank.length === 0 && rows.filter((m) => m[2] === F0801_MISS_HTML).length === 1 && rows[318 - 1][2] === F0801_MISS_HTML, { rows: rows.length, blank: blank.length });

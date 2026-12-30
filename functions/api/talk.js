@@ -1502,6 +1502,25 @@ export function f0801Folder(talk, day) {
 }
 export const F0801_SRC = SITE.odRoot + '/\u05d8\u05e4\u05e1\u05d9 \u05d4\u05d3\u05e8\u05db\u05d4 - \u05de\u05e7\u05d5\u05e8';
 export const F0801_ROWS = 20;
+// 30/12/2026 (Michael: "not one form, several, and on each the subject of the training, the date, the stamp and all"): every
+// sheet stands alone, with the topics, date, trainer and his signature. A joint annual training (safety, environment, quality)
+// has many topics: they go in 3 columns, and a sheet takes 15 participants, so the last one with the effectiveness check fits one A4 page.
+export const F0801_ROWS_MANY = 15, F0801_TOPICS_MANY = 5;
+// 30/12/2026 (Michael: "the signature is in the app, in one place, but in the end there are different forms for quality,
+// environment and safety"): one annual training, signed once; its form 08.01 comes out per field, each with its own topics,
+// page numbers and everyone who signed. The field of a topic is by these lists (the same as _TBT_SUBJ in index.html, a test
+// compares them); a free topic goes to safety. A training of one field stays one form.
+export const TOPICS_QA = ['GMP \u05d5\u05d4\u05d9\u05d2\u05d9\u05d9\u05e0\u05d4 \u05d0\u05d9\u05e9\u05d9\u05ea','\u05d0\u05dc\u05e8\u05d2\u05e0\u05d9\u05dd','CCP','HACCP','\u05d4\u05d3\u05e8\u05db\u05ea \u05d1\u05d9\u05d8\u05d7\u05d5\u05df','\u05d4\u05d7\u05d6\u05e8\u05d4 \u05d9\u05d6\u05d5\u05de\u05d4','\u05d4\u05d2\u05e0\u05ea \u05de\u05d6\u05d5\u05df','\u05e9\u05d1\u05e8 \u05d6\u05db\u05d5\u05db\u05d9\u05ea \u05d5\u05e4\u05dc\u05e1\u05d8\u05d9\u05e7'];
+export const TOPICS_ENV = ['\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4','\u05d4\u05e4\u05e8\u05d3\u05ea \u05e4\u05e1\u05d5\u05dc\u05ea \u05d5\u05de\u05d9\u05d7\u05d6\u05d5\u05e8','\u05e4\u05e1\u05d5\u05dc\u05ea \u05de\u05e1\u05d5\u05db\u05e0\u05ea','\u05de\u05e0\u05d9\u05e2\u05ea \u05d3\u05dc\u05d9\u05e4\u05d5\u05ea \u05d5\u05e9\u05e4\u05da','\u05e9\u05e4\u05db\u05d9\u05dd','\u05d7\u05d9\u05e1\u05db\u05d5\u05df \u05d1\u05d0\u05e0\u05e8\u05d2\u05d9\u05d4 \u05d5\u05d1\u05de\u05d9\u05dd'];
+export const F0801_PARTS = { safety: '\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea', env: '\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4', quality: '\u05d0\u05d9\u05db\u05d5\u05ea' };
+export function partsOf(talk) {
+  if (!talk || talk.kind !== KIND_ANN) return null;
+  const by = { safety: [], env: [], quality: [] };
+  topicsOf(talk.subjects).forEach((t) => by[TOPICS_QA.indexOf(t) >= 0 ? 'quality' : TOPICS_ENV.indexOf(t) >= 0 ? 'env' : 'safety'].push(t));
+  const ps = Object.keys(by).filter((k) => by[k].length);
+  // The quality form is filed with the quality trainings.
+  return ps.length < 2 ? null : ps.map((k) => ({ part: k, name: F0801_PARTS[k], talk: Object.assign({}, talk, { part: k, fileTitle: talk.title, kind: k === 'quality' ? KIND_QA : KIND_ANN, subjects: by[k].join('\n'), title: String(talk.title || '').substring(0, 110) + ' - ' + F0801_PARTS[k] }) }));
+}
 export function topicsOf(body) {
   return String(body || '').split(/\r?\n/).map((l) => l.replace(/^\s*(\d+[.)]|[-*])\s*/, '').trim()).filter((l) => l.length > 1);
 }
@@ -1514,20 +1533,27 @@ export const F0801_MISS_HTML = '<span style="color:#c00000;font-size:10px;font-w
 // them in, and posts the finished HTML back. One builder, here.
 export const F0801_PH = 'data:tap-sig,';
 export const F0801_TAG = ['<img class="sig" alt="" src="', '">'];
+// A joint annual training in one document: its forms one after the other, each complete (the preview, and a digital training).
 export function form0801Html(talk, reads, sigOf, trSig) {
+  const css = 'body{font-family:Arial,sans-serif;font-size:12px;direction:rtl;margin:0}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:3px 5px;vertical-align:middle}'
+    + 'th{background:#d9d9d9;font-weight:normal}.pg{page-break-after:always;padding:8px 4px}.pg:last-child{page-break-after:auto}.h1{font-size:17px;font-weight:bold;text-align:center}'
+    + '.sig{height:26px;max-width:120px}.lbl{font-weight:bold}.t2{color:#c00000;font-weight:bold;text-decoration:underline;margin:10px 0 4px}';
+  const out = (partsOf(talk) || [{ talk }]).map((p) => form0801Pages(p.talk, reads, sigOf, trSig)).join('');
+  return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><title>08.01</title><style>' + css + '</style></head><body>' + out + '</body></html>';
+}
+function form0801Pages(talk, reads, sigOf, trSig) {
   const e = esc, dt = fdate(talk.d), yn = (v) => (v === true ? '\u05db\u05df' : v === false ? '\u05dc\u05d0' : '');
   // The kinds of training ticked before publishing (subjects, 14/10/2026), else the topics of the text.
   const topics = topicsOf(talk.subjects || talk.body); while (topics.length < 4) topics.push('');
   const img = (v) => (String(v).indexOf('data:') === 0 ? v : 'data:image/png;base64,' + v);
   const sigCell = (v) => (v === F0801_MISS ? F0801_MISS_HTML : v ? F0801_TAG[0] + img(v) + F0801_TAG[1] : '');
-  const css = 'body{font-family:Arial,sans-serif;font-size:12px;direction:rtl;margin:0}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:3px 5px;vertical-align:middle}'
-    + 'th{background:#d9d9d9;font-weight:normal}.pg{page-break-after:always;padding:8px 4px}.pg:last-child{page-break-after:auto}.h1{font-size:17px;font-weight:bold;text-align:center}'
-    + '.sig{height:26px;max-width:120px}.lbl{font-weight:bold}.t2{color:#c00000;font-weight:bold;text-decoration:underline;margin:10px 0 4px}';
-  const pages = Math.max(1, Math.ceil(reads.length / F0801_ROWS));
+  const many = topics.length >= F0801_TOPICS_MANY, per = many || talk.part ? F0801_ROWS_MANY : F0801_ROWS, cols = many ? 3 : 1;
+  const pages = Math.max(1, Math.ceil(reads.length / per));
   const head = (n) => '<table><tr><td rowspan="2" style="width:110px;text-align:center"><img alt="' + SITE.shortName + '" style="height:44px" src="data:image/jpeg;base64,' + LOGO_JPG + '"></td>'
     + '<td colspan="3" class="h1">\u05ea\u05d9\u05e2\u05d5\u05d3 \u05d1\u05d9\u05e6\u05d5\u05e2 \u05d4\u05d3\u05e8\u05db\u05d4</td></tr><tr><td style="font-size:11px">\u05d8\u05d5\u05e4\u05e1 08.01 \u05ea.\u05e2\u05d3\u05db\u05d5\u05df: 04/09/2012</td><td style="font-size:11px">\u05e2\u05de\u05d5\u05d3 ' + n + ' \u05de\u05ea\u05d5\u05da ' + pages + '</td><td style="font-size:11px">' + e(talk.title || '') + '</td></tr></table>';
-  const top = '<table style="margin-top:10px"><tr><td rowspan="' + topics.length + '" style="width:110px;text-align:center">\u05e0\u05d5\u05e9\u05d0\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4</td>'
-    + topics.map((t, i) => (i ? '<tr>' : '') + '<td style="width:24px;text-align:center">' + (i + 1) + '</td><td>' + e(t) + '</td></tr>').join('') + '</table>'
+  const lines = Math.ceil(topics.length / cols), topicTd = (i) => '<td style="width:24px;text-align:center">' + (i < topics.length ? i + 1 : '') + '</td><td>' + e(topics[i] || '') + '</td>';
+  const top = '<table style="margin-top:10px">' + Array.from({ length: lines }, (_, r) => '<tr>' + (r ? '' : '<td rowspan="' + lines + '" style="width:110px;text-align:center">\u05e0\u05d5\u05e9\u05d0\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4</td>')
+    + Array.from({ length: cols }, (_, c) => topicTd(r + c * lines)).join('') + '</tr>').join('') + '</table>'
     + '<table style="margin-top:10px"><tr><td class="lbl" style="width:22%">\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d4:</td><td>' + e(dt) + '</td><td class="lbl" style="width:22%">\u05de\u05e9\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d4:</td><td>' + e(talk.dur || '') + '</td></tr>'
     + '<tr><td class="lbl">\u05e9\u05dd \u05d4\u05de\u05d3\u05e8\u05d9\u05da:</td><td>' + e(talk.trainer || '') + (talk.trainer_qual ? ', ' + e(talk.trainer_qual) : '') + '</td><td class="lbl">\u05d7\u05ea\u05d9\u05de\u05ea \u05d4\u05de\u05d3\u05e8\u05d9\u05da:</td><td>' + sigCell(trSig) + '</td></tr></table>';
   const eff = '<div class="t2">\u05d1\u05d3\u05d9\u05e7\u05ea \u05d0\u05e4\u05e7\u05d8\u05d9\u05d1\u05d9\u05d5\u05ea</div><table><tr><td class="lbl">\u05e0\u05d3\u05e8\u05e9\u05ea: ' + yn(talk.eff_req) + '</td><td class="lbl">\u05d0\u05e4\u05e7\u05d8\u05d9\u05d1\u05d9: ' + yn(talk.eff_ok) + '</td></tr>'
@@ -1535,14 +1561,14 @@ export function form0801Html(talk, reads, sigOf, trSig) {
     + '<tr><td><span class="lbl">\u05ea\u05d0\u05d5\u05e8 \u05d4\u05d1\u05d3\u05d9\u05e7\u05d4:</span> ' + e(talk.eff_desc || '') + '</td><td><span class="lbl">\u05d7\u05ea\u05d9\u05de\u05d4:</span> ' + e(talk.eff_by || '') + (talk.eff_by && trSig ? ' ' + sigCell(trSig) : '') + '</td></tr></table>';
   let out = '';
   for (let p = 0; p < pages; p++) {
-    const part = reads.slice(p * F0801_ROWS, (p + 1) * F0801_ROWS);
-    const rows = part.map((x, i) => '<tr><td style="text-align:center">' + (p * F0801_ROWS + i + 1) + '</td><td>' + e(x.emp_name || '') + '</td><td>' + e(x.dept || '') + '</td><td dir="ltr" style="text-align:right">' + e(x.id_no || '') + '</td><td>' + sigCell(sigOf(x)) + '</td></tr>');
-    while (rows.length < F0801_ROWS && p === pages - 1) rows.push('<tr><td style="height:22px"></td><td></td><td></td><td></td><td></td></tr>');
-    out += '<div class="pg">' + head(p + 1) + (p === 0 ? top : '')
+    const part = reads.slice(p * per, (p + 1) * per);
+    const rows = part.map((x, i) => '<tr><td style="text-align:center">' + (p * per + i + 1) + '</td><td>' + e(x.emp_name || '') + '</td><td>' + e(x.dept || '') + '</td><td dir="ltr" style="text-align:right">' + e(x.id_no || '') + '</td><td>' + sigCell(sigOf(x)) + '</td></tr>');
+    while (rows.length < per && p === pages - 1) rows.push('<tr><td style="height:22px"></td><td></td><td></td><td></td><td></td></tr>');
+    out += '<div class="pg">' + head(p + 1) + top
       + '<div class="t2">\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05de\u05e9\u05ea\u05ea\u05e4\u05d9\u05dd</div><table><tr><th style="width:36px">\u05de\u05e1"\u05d3</th><th>\u05e9\u05dd \u05e2\u05d5\u05d1\u05d3</th><th>\u05de\u05d7\u05dc\u05e7\u05d4</th><th>\u05de\u05e1\' \u05d6\u05d4\u05d5\u05ea</th><th style="width:130px">\u05d7\u05ea\u05d9\u05de\u05d4</th></tr>' + rows.join('') + '</table>'
       + (p === pages - 1 ? eff : '') + '</div>';
   }
-  return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><title>08.01</title><style>' + css + '</style></head><body>' + out + '</body></html>';
+  return out;
 }
 // Security 24/12/2026: read with the service key from an address written in a row; one with ../ reached a table or the users
 // list and came back in the preview of form 08.01. Only one flat file of our photos bucket passes (storagePath).
@@ -1633,8 +1659,12 @@ export async function form0801Upload(env, request) {
   const reads = rr.ok ? await rr.json() : null;
   if (!Array.isArray(reads)) return jsonResp({ error: 'reads' }, 502, cors);
   if (!reads.length) return jsonResp({ error: 'no signatures yet' }, 409, cors);
+  // The forms of a joint annual training come in one body, their sizes in the address (parts=safety:<bytes>,env:<bytes>...).
+  const cut = q.get('parts') ? f0801Cut(t, q.get('parts'), hb) : null;
+  if (cut && cut.error) return jsonResp({ error: cut.error }, 400, cors);
   try {
-    const out = await fileForm0801(env, t, hb, reads.length, miss, undefined, reads.map((x) => x.emp_name));
+    const names = reads.map((x) => x.emp_name);
+    const out = cut ? await fileParts0801(env, t, cut.list, reads.length, miss) : await fileForm0801(env, t, hb, reads.length, miss, undefined, names);
     await f0801SettleSafe(env, t, reads.length, undefined, out);
     // Review 24/12/2026: this is now the only mail of the training, so a failed one is told on WhatsApp (it said only "filed").
     await f0801MailFailed(env, t, out);
@@ -1643,6 +1673,39 @@ export async function form0801Upload(env, request) {
     const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(t.id), { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: at }) }).catch(() => null);
     return jsonResp(Object.assign({ ok: true, form_at: p && p.ok ? at : null }, out), 200, cors);
   } catch (e) { return jsonResp({ ok: false, error: String((e && e.message) || e).substring(0, 160) }, 502, cors); }
+}
+// The body cut into the training's own parts: every part once, in order, each a form 08.01, and nothing left over.
+export function f0801Cut(talk, spec, hb) {
+  const ps = partsOf(talk) || [], want = String(spec).split(',').map((x) => /^([a-z]+):(\d{1,9})$/.exec(x));
+  if (!ps.length || want.length !== ps.length || want.some((m, i) => !m || m[1] !== ps[i].part)) return { error: 'parts' };
+  let at = 0; const list = [];
+  for (let i = 0; i < ps.length; i++) {
+    const b = hb.subarray(at, at + (+want[i][2])), head = new TextDecoder().decode(b.subarray(0, 2048));
+    if (b.length !== +want[i][2] || !/^<!doctype html>/i.test(head) || head.indexOf('<title>08.01</title>') < 0) return { error: 'parts' };
+    at += b.length; list.push(Object.assign({ bytes: b }, ps[i]));
+  }
+  return at === hb.length ? { list } : { error: 'parts' };
+}
+// Files each part on its own and mails them all once. One that fails stops here with its name: no mail, no form_at, and the
+// next try files them all again (the ones already filed go to the to-delete folder, as on any filing again).
+export async function fileParts0801(env, talk, list, n, miss, nowMs) {
+  const files = [];
+  for (const p of list) {
+    try {
+      const o = await fileForm0801(env, p.talk, p.bytes, n, miss, nowMs, undefined, { defer: async (out, bytes, type) => { files.push({ part: p.part, title: p.name, name: out.name, url: out.url, pdf: out.pdf, bytes, type }); return true; } });
+      if (o.prevErr) files[files.length - 1].prevErr = o.prevErr;
+    } catch (e) { throw new Error(p.name + ': ' + String((e && e.message) || e).substring(0, 120)); }
+  }
+  const out = { pdf: files.every((f) => f.pdf), url: files[0].url, name: files[0].name, mailed: false, n, miss: miss || 0 };
+  const od = await accessToken(env);
+  // The copy kept while a digital training was open held all the forms together: the separate ones replace it.
+  if (isDigital(talk)) {
+    const day = new Date(nowMs || Date.now()).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }), folder = f0801Folder(talk, day);
+    for (const ext of ['.pdf', '.html']) { const name = f0801Base(talk, day) + ext; await trashFile(od.token, folder + '/' + name, F0801_TRASH, folder.split('/').pop() + ' - ' + name).catch(() => null); }
+  }
+  await mail0801(od, talk, out, null, null, null, files);
+  out.parts = files.map((f) => ({ part: f.part, title: f.title, name: f.name, url: f.url, pdf: f.pdf, prevErr: f.prevErr }));
+  return out;
 }
 // The signatures in parallel; a signature that is not there is F0801_MISS, counted, never a blank cell.
 // 23/12/2026 (Michael: more than 12 signers, automatic): one subrequest per signature was the cap (Cloudflare allows
@@ -1687,8 +1750,9 @@ async function sigsOf(env, talk, reads, budget) {
 export async function file0801(env, talk, reads, nowMs, budget) {
   const s = await sigsOf(env, talk, reads, budget);
   if (s.over) throw new Error(F0801_WARM_MSG);
-  const html = form0801Html(talk, reads, (x) => s.sigs[x.id], s.trSig);
-  const out = await fileForm0801(env, talk, new TextEncoder().encode(html), reads.length, s.miss, nowMs, reads.map((x) => x.emp_name));
+  const page = (tk) => new TextEncoder().encode(form0801Html(tk, reads, (x) => s.sigs[x.id], s.trSig)), ps = partsOf(talk);
+  const out = ps ? await fileParts0801(env, talk, ps.map((p) => Object.assign({ bytes: page(p.talk) }, p)), reads.length, s.miss, nowMs)
+    : await fileForm0801(env, talk, page(talk), reads.length, s.miss, nowMs, reads.map((x) => x.emp_name));
   await f0801SettleSafe(env, talk, reads.length, nowMs, out);
   return out;
 }
@@ -2007,7 +2071,9 @@ export async function digital0801Alert(env, talk, res, nowMs, keyExtra) {
 // The file name of a filed form 08.01: <DD-MM-YYYY> - <title> - 08.01. A new worker's field training (01/12/2026, Michael in
 // the questionnaire: "do it: the worker's name in the file name") adds who signed: one or two names, or the first and how many more.
 export function f0801Base(talk, day, names) {
-  const head = (talk.d || day).split('-').reverse().join('-') + ' - ' + fileSafe(talk.title || '08.01');
+  const head = (talk.d || day).split('-').reverse().join('-') + ' - ' + fileSafe((talk.part ? talk.fileTitle : talk.title) || '08.01')
+    // review 30/12/2026: fileSafe cuts at 60, and a long title lost the field's name: two forms of one name, and the second moved the first to the to-delete folder
+    + (talk.part ? ' - ' + F0801_PARTS[talk.part] : '');
   const nm = talk.kind === KIND_FIELD && Array.isArray(names) ? names.map((x) => fileSafe(x)).filter(Boolean) : [];
   const who = !nm.length ? '' : nm.length <= 2 ? nm.join(' \u05d5') : nm[0] + ' \u05d5\u05e2\u05d5\u05d3 ' + (nm.length - 1);
   return (head + (who ? ' - ' + who : '')).substring(0, 150) + ' - 08.01';
@@ -2055,12 +2121,13 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names, opts) {
   if (filed.name) out.name = filed.name;
   // A digital training's signature: the mail waits for the five-minute watch (fileDigital0801, one mail per training).
   // defer writes the waiting note; false = it was not written, and the mail goes now.
-  if (opts && opts.defer && await opts.defer(out)) { out.deferred = true; return out; }
+  if (opts && opts.defer && await opts.defer(out, bytes, type)) { out.deferred = true; return out; }
   await mail0801(od, talk, out, bytes, type, name);
   return out;
 }
-// The mail of a filed form 08.01 (out: url, n, miss; sets mailed / mailErr).
-async function mail0801(od, talk, out, bytes, type, name) {
+// The mail of a filed form 08.01 (out: url, n, miss; sets mailed / mailErr). files: the forms of a joint training, one mail.
+async function mail0801(od, talk, out, bytes, type, name, files) {
+  const all = files || [{ bytes, type, name, url: out.url }];
   const n = out.n;
   // To the connected account, and to the address on the training (the quality department).
   const cc = String(talk.mail_cc || '').split(/[,;\s]+/).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).slice(0, 5);
@@ -2068,8 +2135,8 @@ async function mail0801(od, talk, out, bytes, type, name) {
   if (to.length) {
     const mail = '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px"><p>\u05d8\u05d5\u05e4\u05e1 08.01 \u05de\u05d5\u05dc\u05d0: <b>' + esc(talk.title || '') + '</b> (' + esc(fdate(talk.d)) + ')</p><p>\u05d7\u05ea\u05de\u05d5: ' + n + '</p>'
       + (out.miss ? '<p style="color:#b91c1c;font-weight:bold">\u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05e9\u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d5 \u05dc\u05d8\u05d5\u05e4\u05e1: ' + out.miss + ' (\u05de\u05e1\u05d5\u05de\u05e0\u05d5\u05ea \u05d1\u05d8\u05d5\u05e4\u05e1, \u05e9\u05de\u05d5\u05e8\u05d5\u05ea \u05d1\u05de\u05e2\u05e8\u05db\u05ea)</p>' : '')
-      + (out.url ? '<p><a href="' + esc(out.url) + '">\u05e4\u05ea\u05d7 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4</a></p>' : '') + SITE.signature + '</div>';
-    const att = bytes.length <= MAIL_ATTACH_MAX ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name, contentType: type, contentBytes: b64(bytes) }] : [];
+      + all.filter((f) => f.url).map((f) => '<p><a href="' + esc(f.url) + '">' + (f.title ? '\u05d8\u05d5\u05e4\u05e1 ' + esc(f.title) : '\u05e4\u05ea\u05d7 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4') + '</a></p>').join('') + SITE.signature + '</div>';
+    const att = all.reduce((a, f) => a + f.bytes.length, 0) <= MAIL_ATTACH_MAX ? all.map((f) => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: f.name, contentType: f.type, contentBytes: b64(f.bytes) })) : [];
     try { await sendMailTo(od.token, to, [], '\u05d8\u05d5\u05e4\u05e1 08.01: ' + String(talk.title || '').substring(0, 80), mail, att); out.mailed = true; } catch (e) { out.mailErr = String((e && e.message) || e).substring(0, 160); }
   }
 }
@@ -2702,10 +2769,11 @@ async function makeLink(env, request, ctx) {
     // src, and where each signature is. Nothing loaded here, so 600 signers cost this request two reads.
     if (b.shell === true) {
       const ph = (id) => F0801_PH + encodeURIComponent(id);
-      const html = form0801Html(t, reads, (x) => (x.sig_url ? ph(x.id) : null), t.trainer_sig_url ? ph('trainer') : null);
+      const page = (tk) => form0801Html(tk, reads, (x) => (x.sig_url ? ph(x.id) : null), t.trainer_sig_url ? ph('trainer') : null);
+      const html = page(t), ps = partsOf(t);
       const sigs = reads.filter((x) => x.sig_url).map((x) => ({ ph: ph(x.id), url: x.sig_url }));
       if (t.trainer_sig_url) sigs.push({ ph: ph('trainer'), url: t.trainer_sig_url });
-      return jsonResp({ ok: true, shell: true, n: reads.length, html, sigs, ph: F0801_PH, tag: F0801_TAG, missHtml: F0801_MISS_HTML }, 200, cors);
+      return jsonResp({ ok: true, shell: true, n: reads.length, html, parts: ps ? ps.map((p) => ({ part: p.part, name: p.name, html: page(p.talk) })) : null, sigs, ph: F0801_PH, tag: F0801_TAG, missHtml: F0801_MISS_HTML }, 200, cors);
     }
     // The server fills the signatures itself only for a small training (A1); a signature it cannot load is
     // marked in its cell and counted (miss), never a blank cell.

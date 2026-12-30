@@ -95,7 +95,7 @@ w.outs = 0;
 console.log('\n4. form 08.01');
 const reads = Array.from({ length: 23 }, (_, i) => ({ id: 'r' + i, emp_name: 'עובד ' + (i + 1), dept: 'אריזה', id_no: String(1000000 + i), sig_url: SB + '/storage/v1/object/public/incidents-photos/s' + i + '.png' }));
 const h = form0801Html(Object.assign({}, T.ann, { eff_req: true, eff_ok: false, eff_desc: 'שאלות', eff_by: 'מיכאל פרייליך' }), reads, (x) => (x.id === 'r0' ? 'QUJD' : null), 'data:image/jpeg;base64,VFJT');
-check('the trainer signature (a JPEG from the app) on the training and on the effectiveness check', (h.match(/data:image\/jpeg;base64,VFJT/g) || []).length === 2);
+check('the trainer signature (a JPEG from the app) on each of the 2 sheets and on the effectiveness check', (h.match(/data:image\/jpeg;base64,VFJT/g) || []).length === 3);
 check('the kinds ticked (subjects) are the topics on the form, before the text', h.includes('<td>כיבוי אש</td>') && h.includes('<td>מלגזות</td>') && !h.includes('<td>נהלי בטיחות</td>'));
 check('the topics, numbered, the list markers dropped', JSON.stringify(topicsOf(T.ann.body)) === JSON.stringify(['נהלי בטיחות', 'ציוד מגן אישי', 'חומרים מסוכנים', 'היערכות לחירום', 'עזרה ראשונה']));
 check('header: logo, "תיעוד ביצוע הדרכה", form 08.01, page 1 of 2 (20 per page)', h.includes('data:image/jpeg;base64,') && h.includes('תיעוד ביצוע הדרכה') && h.includes('טופס 08.01') && h.includes('עמוד 1 מתוך 2') && h.includes('עמוד 2 מתוך 2') && F0801_ROWS === 20);
