@@ -1530,7 +1530,7 @@ export function partsOf(talk) {
   // The quality form is filed with the quality trainings. Its own trainer signs it (30/12/2026, Michael on the card: the quality
   // manager signs the quality form, he signs safety and environment): qa_tr {name, qual, sig_url, at}. None = the one trainer.
   const q = talk.qa_tr && String(talk.qa_tr.name || '').trim() ? talk.qa_tr : null;
-  return ps.length < 2 ? null : ps.map((k) => ({ part: k, name: F0801_PARTS[k], talk: Object.assign({}, talk, { part: k, fileTitle: talk.title, kind: k === 'quality' ? KIND_QA : KIND_ANN, subjects: by[k].join('\n'), title: String(talk.title || '').substring(0, 110) + ' - ' + F0801_PARTS[k] }, k === 'quality' && q ? { own: true, trainer: q.name, trainer_qual: q.qual || '', eff_by: q.at ? q.name : null } : {}) }));
+  return ps.length < 2 ? null : ps.map((k) => ({ part: k, name: F0801_PARTS[k], talk: Object.assign({}, talk, { part: k, fileTitle: talk.title, kind: k === 'quality' ? KIND_QA : KIND_ANN, subjects: by[k].join('\n'), title: String(talk.title || '').substring(0, 110) + ' - ' + F0801_PARTS[k] }, k === 'quality' && q ? { own: true, trainer_note: null, trainer: q.name, trainer_qual: q.qual || '', eff_by: q.at ? q.name : null } : {}) }));
 }
 export function topicsOf(body) {
   return String(body || '').split(/\r?\n/).map((l) => l.replace(/^\s*(\d+[.)]|[-*])\s*/, '').trim()).filter((l) => l.length > 1);
@@ -1544,9 +1544,12 @@ export const F0801_MISS_HTML = '<span style="color:#c00000;font-size:10px;font-w
 // them in, and posts the finished HTML back. One builder, here.
 export const F0801_PH = 'data:tap-sig,';
 export const F0801_TAG = ['<img class="sig" alt="" src="', '">'];
-// A joint training whose quality form its own trainer has not signed yet does not open for signing, from the app or the
-// assistant (security review 30/12/2026).
+// A joint training: its quality form names its own trainer before it opens for signing (qaUnnamed), and she signs it before it
+// is closed and filed (qaUnsigned), in the app or on her own personal link (30/12/2026, Michael: "I do not want my name to
+// appear on the quality form"; the QR works also before she signed, and an unsigned quality form is never filed at a close).
 export const qaUnsigned = (talk) => (partsOf(talk) || []).some((p) => p.part === 'quality') && !(talk.qa_tr && String(talk.qa_tr.name || '').trim() && talk.qa_tr.sig_url && talk.qa_tr.at);
+export const qaUnnamed = (talk) => qaUnsigned(talk) && !(talk.qa_tr && String(talk.qa_tr.name || '').trim() && String(talk.qa_tr.qual || '').trim());
+export const QA_CLOSE_MSG = '\u05de\u05d3\u05e8\u05d9\u05db\u05ea \u05d4\u05d0\u05d9\u05db\u05d5\u05ea \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05de\u05d4 \u05e2\u05dc \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea. \u05e7\u05d5\u05d3\u05dd \u05d4\u05d9\u05d0 \u05d7\u05d5\u05ea\u05de\u05ea \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d0\u05d9\u05e9\u05d9 \u05e9\u05dc\u05d4, \u05d5\u05d0\u05d6 \u05e1\u05d5\u05d2\u05e8\u05d9\u05dd.';
 // A joint annual training in one document: its forms one after the other, each complete (the preview, and a digital training).
 // qaSig: the signature of the quality form's own trainer.
 export function form0801Html(talk, reads, sigOf, trSig, qaSig) {
@@ -1570,7 +1573,10 @@ function form0801Pages(talk, reads, sigOf, trSig) {
   const top = '<table style="margin-top:10px">' + Array.from({ length: lines }, (_, r) => '<tr>' + (r ? '' : '<td rowspan="' + lines + '" style="width:110px;text-align:center">\u05e0\u05d5\u05e9\u05d0\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4</td>')
     + Array.from({ length: cols }, (_, c) => topicTd(r + c * lines)).join('') + '</tr>').join('') + '</table>'
     + '<table style="margin-top:10px"><tr><td class="lbl" style="width:22%">\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d4:</td><td>' + e(dt) + '</td><td class="lbl" style="width:22%">\u05de\u05e9\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d4:</td><td>' + e(talk.dur || '') + '</td></tr>'
-    + '<tr><td class="lbl">\u05e9\u05dd \u05d4\u05de\u05d3\u05e8\u05d9\u05da:</td><td>' + e(talk.trainer || '') + (talk.trainer_qual ? ', ' + e(talk.trainer_qual) : '') + '</td><td class="lbl">\u05d7\u05ea\u05d9\u05de\u05ea \u05d4\u05de\u05d3\u05e8\u05d9\u05da:</td><td>' + sigCell(trSig) + '</td></tr></table>';
+    + '<tr><td class="lbl">\u05e9\u05dd \u05d4\u05de\u05d3\u05e8\u05d9\u05da:</td><td>' + e(talk.trainer || '') + (talk.trainer_qual ? ', ' + e(talk.trainer_qual) : '')
+    // 30/12/2026 (Michael: "write in the notes that I trained and also an outside trainer, but the signature is mine"): form 08.01 has
+    // no notes field, so the line sits in the trainer's cell and the controlled form does not change
+    + (talk.trainer_note ? '<div style="font-size:11px">' + e(talk.trainer_note) + '</div>' : '') + '</td><td class="lbl">\u05d7\u05ea\u05d9\u05de\u05ea \u05d4\u05de\u05d3\u05e8\u05d9\u05da:</td><td>' + sigCell(trSig) + '</td></tr></table>';
   const eff = '<div class="t2">\u05d1\u05d3\u05d9\u05e7\u05ea \u05d0\u05e4\u05e7\u05d8\u05d9\u05d1\u05d9\u05d5\u05ea</div><table><tr><td class="lbl">\u05e0\u05d3\u05e8\u05e9\u05ea: ' + yn(talk.eff_req) + '</td><td class="lbl">\u05d0\u05e4\u05e7\u05d8\u05d9\u05d1\u05d9: ' + yn(talk.eff_ok) + '</td></tr>'
     + '<tr><td><span class="lbl">\u05ea\u05d0\u05e8\u05d9\u05da:</span> ' + e(fdate(talk.eff_d)) + '</td><td><span class="lbl">\u05d4\u05de\u05e9\u05da \u05d8\u05d9\u05e4\u05d5\u05dc (\u05d0\u05dd \u05e0\u05d3\u05e8\u05e9):</span> ' + e(talk.eff_next || '') + '</td></tr>'
     + '<tr><td><span class="lbl">\u05ea\u05d0\u05d5\u05e8 \u05d4\u05d1\u05d3\u05d9\u05e7\u05d4:</span> ' + e(talk.eff_desc || '') + '</td><td><span class="lbl">\u05d7\u05ea\u05d9\u05de\u05d4:</span> ' + e(talk.eff_by || '') + (talk.eff_by && trSig ? ' ' + sigCell(trSig) : '') + '</td></tr></table>';
@@ -1951,11 +1957,12 @@ async function talkSignedStep(env, talk, pick, reads, now) {
 export async function talkCloseFile(env, talkId) {
   SB = sbFrom(env);
   const id = encodeURIComponent(String(talkId || ''));
-  const get = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&select=id,kind,s,video_url,closed_at,first_closed_at,form_at', { headers: sbH(env) });
+  const get = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&select=id,kind,s,video_url,closed_at,first_closed_at,form_at,subjects,qa_tr', { headers: sbH(env) });
   const t = get.ok ? ((await get.json()) || [])[0] : null;
   if (!t) return { error: get.ok ? 'no such training' : 'read ' + get.status };
   if (!f0801MailAtClose(t) || !isDigital(t) || t.s !== S_PUB) return { error: 'only a published annual / quality training with a video; another one is closed in the app' };
   if (t.closed_at && t.form_at) return { already: true, closed_at: t.closed_at };
+  if (!t.closed_at && qaUnsigned(t)) return { error: QA_CLOSE_MSG };
   // one close at a time (review 24/12/2026: a second call before the first ended mailed the form twice)
   const KEY = 'talk_0801_alert_close_run_' + t.id, SH = sbH(env, { 'Content-Type': 'application/json' });
   const run = await stateCas(SB, SH, KEY, (cur) => Date.now() - (Date.parse(cur || '') || 0) < TALK_CLOSE_LEASE_MS ? { write: false } : { value: new Date().toISOString() }).catch(() => ({ written: false }));
@@ -2159,7 +2166,7 @@ async function mail0801(od, talk, out, bytes, type, name, files) {
 }
 
 async function getTalk(env, id) {
-  const r = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(id) + '&select=id,d,title,body,body_ar,body_ru,body_am,body_th,th_ok,file_url,s,trainer,trainer_qual,trainer_signed_at,trainer_sig_url,video_url,quiz,kind,link_v,dept,dur,mail_cc,subjects,closed_at,first_closed_at,qa_tr', { headers: sbH(env) });
+  const r = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(id) + '&select=id,d,title,body,body_ar,body_ru,body_am,body_th,th_ok,file_url,s,trainer,trainer_qual,trainer_note,trainer_signed_at,trainer_sig_url,video_url,quiz,kind,link_v,dept,dur,mail_cc,subjects,closed_at,first_closed_at,qa_tr', { headers: sbH(env) });
   if (!r.ok) throw new Error('talk read ' + r.status);
   const rows = await r.json();
   return Array.isArray(rows) && rows[0] ? thaiGate(rows[0]) : null;
@@ -2517,6 +2524,7 @@ async function signTalk(env, request, ctx) {
   let form;
   try { form = await request.formData(); } catch (e) { return formErrPage(request); }
   if (form.has('icode')) return codeSubmit(env, form, request);
+  if (form.has('q')) return await qaSign(env, form);
   const tok = String(form.get('k') || '');
   const g = String(form.get('g') || '') === '1';
   const lang = langOf(String(form.get('l') || '')), L = LANGS[lang];
@@ -2802,6 +2810,7 @@ async function makeLink(env, request, ctx) {
       return jsonResp({ ok: true, preview: true, n: reads.length, miss: s.miss, html: form0801Html(t, reads, (x) => s.sigs[x.id], s.trSig, s.qaSig) }, 200, cors);
     }
     if (!reads.length) return jsonResp({ error: 'no signatures yet' }, 409, cors);
+    if (qaUnsigned(t)) return jsonResp({ error: 'qa_unsigned' }, 409, cors);
     // form_at (14/10/2026): when the form was filed, so the training screen stops warning "open more than a week".
     try {
       const out = await file0801(env, t, reads);
@@ -2813,9 +2822,15 @@ async function makeLink(env, request, ctx) {
     }
     catch (e) { return jsonResp({ ok: false, error: String((e && e.message) || e).substring(0, 160) }, 502, cors); }
   }
-  if (!b || (b.op !== 'link' && b.op !== 'group' && b.op !== 'revoke' && b.op !== 'close' && b.op !== 'reopen')) return jsonResp({ error: 'unknown op' }, 400, cors);
+  if (!b || (b.op !== 'link' && b.op !== 'group' && b.op !== 'revoke' && b.op !== 'close' && b.op !== 'reopen' && b.op !== 'qa_link')) return jsonResp({ error: 'unknown op' }, 400, cors);
   const talk = await getTalk(env, String(b.id || ''));
   if (!talk) return jsonResp({ error: 'not found' }, 404, cors);
+  if (b.op === 'qa_link') {
+    const w = qaLinkWhy(talk);
+    if (w) return jsonResp({ error: w }, 409, cors);
+    const u = await qaLink(env, talk);
+    return u ? jsonResp({ url: u, name: talk.qa_tr.name, days: QA_TTL_DAYS }, 200, cors) : jsonResp({ error: 'not configured' }, 503, cors);
+  }
   if (talk.s !== S_PUB) return jsonResp({ error: 'not published' }, 409, cors);
   // Close / reopen an annual or quality training (14/10/2026): closed_at, nothing else changes; who signed stays.
   // 05/11/2026 (DECISIONS "\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05e0\u05e4\u05ea\u05d7\u05d4 \u05de\u05d7\u05d3\u05e9"): reopen also clears form_at, so the next close files a new 08.01 with
@@ -2824,6 +2839,7 @@ async function makeLink(env, request, ctx) {
   if (b.op === 'close' || b.op === 'reopen') {
     if (TYPED_KINDS.indexOf(talk.kind) < 0) return jsonResp({ error: 'not an annual / quality training' }, 409, cors);
     if (b.op === 'close' && talk.closed_at) return jsonResp({ ok: true, closed_at: talk.closed_at, already: true, filed: null, fileErr: null }, 200, cors);
+    if (b.op === 'close' && qaUnsigned(talk)) return jsonResp({ error: 'qa_unsigned' }, 409, cors);
     const at = b.op === 'close' ? new Date().toISOString() : null;
     // A close only takes a training that is still open (closed_at=is.null): two clicks at once file one form (security review 05/11/2026).
     const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(talk.id) + (b.op === 'close' ? '&closed_at=is.null' : ''), { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: b.op === 'close' ? 'return=representation' : 'return=minimal' }), body: JSON.stringify(b.op === 'close' ? (talk.first_closed_at ? { closed_at: at } : { closed_at: at, first_closed_at: at }) : { closed_at: null, form_at: null }) });
@@ -2856,7 +2872,7 @@ async function makeLink(env, request, ctx) {
   if (isClosed(talk)) return jsonResp({ error: 'closed' }, 409, cors);
   // Annual / quality (14/10/2026, Michael: "the trainer signs the training and the effectiveness check, and the
   // kinds of training are ticked, before the form opens"): no link until both are there.
-  if (TYPED_KINDS.indexOf(talk.kind) >= 0 && b.op !== 'revoke' && (!talk.trainer_signed_at || !String(talk.subjects || '').trim() || qaUnsigned(talk))) return jsonResp({ error: 'incomplete' }, 409, cors);
+  if (TYPED_KINDS.indexOf(talk.kind) >= 0 && b.op !== 'revoke' && (!talk.trainer_signed_at || !String(talk.subjects || '').trim() || qaUnnamed(talk))) return jsonResp({ error: 'incomplete' }, 409, cors);
   // Group: for the phone in the manager's hand, one day; the shared link's expiry (link_at) is untouched.
   if (b.op === 'group') {
     const gt = await makeGroupToken(env, talk.id);
@@ -2960,6 +2976,77 @@ export async function refileInduction(env, id, force, ownerOnly) {
     // no WhatsApp here: Michael pressed the button and sees the answer (retro 09/11/2026); a resend must not use up the hour.
     return { status: ok ? 200 : 502, body: { ok, url: out.url, mailed: out.mailed, docs: kept.docs.length, original: !!out.original, error: out.err } };
 }
+// The quality form's own trainer signs on her own phone or computer (30/12/2026, Michael: "I want her to have the option to sign
+// on her own device or on the computer"): a personal link, without a user. It opens this one signature in this one training:
+// a prefix of its own, bound to the training and to the name Michael wrote there (another name = the old link stops). The name
+// and qualification are shown, not typed. The first signature stays; a closed training takes none.
+const QA_PREFIX = 'talk-qa:v1:';
+export const QA_TTL_DAYS = 30;
+const qaPrefix = (talk) => QA_PREFIX + String(talk.qa_tr.name).trim() + ':';
+export function qaLinkWhy(talk) {
+  if (!(partsOf(talk) || []).some((p) => p.part === 'quality')) return 'not a joint training';
+  if (qaUnnamed(talk)) return 'qa_unnamed';
+  if (isClosed(talk)) return 'closed';
+  return qaUnsigned(talk) ? '' : 'qa_signed';
+}
+export async function qaLink(env, talk) {
+  const t = await makeLinkToken(env, qaPrefix(talk), talk.id, QA_TTL_DAYS);
+  return t ? APP_URL + '/api/talk?q=' + encodeURIComponent(t) : null;
+}
+const qaPage = (msg, tone, status) => page('\u05d7\u05ea\u05d9\u05de\u05d4 \u05e2\u05dc \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea', '<p>' + esc(msg) + '</p>', tone, status, '', 'he');
+// {talk} for a link that is good now, else {res}
+async function qaOpen(env, tok) {
+  const bad = { res: qaPage('\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df \u05d0\u05d5 \u05e9\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e4\u05d5. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05e7\u05e9 \u05de\u05de\u05d9\u05db\u05d0\u05dc \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d7\u05d3\u05e9.', 'err', 403) };
+  const id = String(tok || '').split('.')[0];
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return bad;
+  const talk = await getTalk(env, id);
+  if (!talk || !talk.qa_tr || !String(talk.qa_tr.name || '').trim()) return bad;
+  const t = await readLinkToken(env, qaPrefix(talk), tok);
+  if (t.error || t.id !== talk.id) return bad;
+  const w = qaLinkWhy(talk);
+  if (w === 'qa_signed') return { res: qaPage('\u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05e9\u05dc\u05da \u05db\u05d1\u05e8 \u05e0\u05e9\u05de\u05e8\u05d4. \u05d0\u05d9\u05df \u05e6\u05d5\u05e8\u05da \u05dc\u05e2\u05e9\u05d5\u05ea \u05e2\u05d5\u05d3 \u05de\u05e9\u05d4\u05d5.', 'ok', 200) };
+  if (w === 'closed') return { res: qaPage('\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4 \u05dc\u05d7\u05ea\u05d9\u05de\u05d5\u05ea. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05e4\u05e0\u05d5\u05ea \u05dc\u05de\u05d9\u05db\u05d0\u05dc.', 'err', 410) };
+  return w ? bad : { talk };
+}
+export async function qaShow(env, tok) {
+  const o = await qaOpen(env, tok);
+  if (o.res) return o.res;
+  const t = o.talk, nonce = newId() + newId(), mine = partsOf(t).find((p) => p.part === 'quality').talk;
+  const row = (k, v) => '<div><b>' + k + ':</b> ' + esc(v || '-') + '</div>';
+  return page('\u05d7\u05ea\u05d9\u05de\u05d4 \u05e2\u05dc \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea', '<div style="max-width:640px;margin:0 auto"><h2 style="margin:4px 0 8px;font-size:20px">' + esc(t.title) + '</h2>'
+    + row('\u05ea\u05d0\u05e8\u05d9\u05da', fdate(t.d)) + row('\u05e9\u05dd', t.qa_tr.name) + row('\u05ea\u05e4\u05e7\u05d9\u05d3', t.qa_tr.qual)
+    + '<div style="margin-top:8px"><b>\u05e0\u05d5\u05e9\u05d0\u05d9 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea \u05e9\u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05d7\u05dc\u05d4 \u05e2\u05dc\u05d9\u05d4\u05dd:</b><ul style="margin:4px 0 12px">' + topicsOf(mine.subjects).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>'
+    + '<form id="f" method="POST" action="/api/talk"><input type="hidden" name="q" value="' + esc(tok) + '"><input type="hidden" name="sig" id="sig">'
+    + '<label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" name="ok" value="1" required style="width:22px;height:22px;flex:none">\u05d0\u05e0\u05d9 \u05d7\u05d5\u05ea\u05de\u05ea \u05db\u05de\u05d3\u05e8\u05d9\u05db\u05ea \u05d4\u05d0\u05d9\u05db\u05d5\u05ea \u05e2\u05dc \u05d4\u05e0\u05d5\u05e9\u05d0\u05d9\u05dd \u05d4\u05d0\u05dc\u05d4.</label>'
+    + '<div style="font-weight:700;margin-bottom:4px">\u05d7\u05ea\u05d9\u05de\u05d4, \u05d1\u05d0\u05e6\u05d1\u05e2 \u05d1\u05d8\u05dc\u05e4\u05d5\u05df \u05d0\u05d5 \u05d1\u05e2\u05db\u05d1\u05e8 \u05d1\u05de\u05d7\u05e9\u05d1</div>'
+    + '<canvas id="pad" style="display:block;box-sizing:border-box;width:100%;height:180px;border:2px dashed #9ca3af;border-radius:8px;touch-action:none;background:#fff"></canvas>'
+    + '<button type="button" id="clr" style="margin:6px 0 14px;padding:6px 14px;border:1px solid #d1d5db;border-radius:8px;background:#fff;font-size:14px">\u05e0\u05e7\u05d4</button>'
+    + '<button type="submit" id="go" style="display:block;width:100%;padding:14px;border:0;border-radius:10px;background:#15803d;color:#fff;font-size:18px;font-weight:700">\u05e9\u05de\u05d9\u05e8\u05ea \u05d4\u05d7\u05ea\u05d9\u05de\u05d4</button></form>'
+    + '<p style="font-size:13px;color:#6b7280">\u05d4\u05e9\u05dd \u05d0\u05d5 \u05d4\u05ea\u05e4\u05e7\u05d9\u05d3 \u05dc\u05d0 \u05e0\u05db\u05d5\u05e0\u05d9\u05dd? \u05dc\u05d0 \u05dc\u05d7\u05ea\u05d5\u05dd, \u05d5\u05dc\u05e4\u05e0\u05d5\u05ea \u05dc\u05de\u05d9\u05db\u05d0\u05dc.</p></div><script nonce="' + nonce + '">' + trScript + '</script>', 'info', 200, nonce, 'he');
+}
+async function qaSign(env, form) {
+  const tok = String(form.get('q') || ''), o = await qaOpen(env, tok);
+  if (o.res) return o.res;
+  const t = o.talk;
+  if (String(form.get('ok') || '') !== '1') return qaPage('\u05e6\u05e8\u05d9\u05da \u05dc\u05e1\u05de\u05df \u05d0\u05ea \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e4\u05e0\u05d9 \u05d4\u05e9\u05de\u05d9\u05e8\u05d4. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d7\u05d6\u05d5\u05e8 \u05d0\u05d7\u05d5\u05e8\u05d4 \u05d5\u05dc\u05e0\u05e1\u05d5\u05ea \u05e9\u05d5\u05d1.', 'err', 400);
+  const sig = sigBytes(form.get('sig'));
+  if (!sig) return qaPage('\u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05dc\u05d0 \u05e0\u05e7\u05dc\u05d8\u05d4. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d7\u05d6\u05d5\u05e8 \u05d0\u05d7\u05d5\u05e8\u05d4 \u05d5\u05dc\u05d7\u05ea\u05d5\u05dd \u05e9\u05d5\u05d1 \u05d1\u05ea\u05d5\u05da \u05d4\u05de\u05e1\u05d2\u05e8\u05ea.', 'err', 400);
+  const fail = () => qaPage('\u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d4. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d7\u05d6\u05d5\u05e8 \u05d0\u05d7\u05d5\u05e8\u05d4 \u05d5\u05dc\u05e0\u05e1\u05d5\u05ea \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.', 'err', 502);
+  const name = 'sig-' + t.id + '-trainer-qa-' + newId() + '.png';
+  const up = await fetch(SB + '/storage/v1/object/' + BUCKET + '/' + name, { method: 'POST', headers: sbH(env, { 'Content-Type': 'image/png', 'x-upsert': 'false' }), body: sig });
+  if (!up.ok) return fail();
+  // Written only over the same name, unsigned, in an open training. ts moves, so an app tab that still holds the row without
+  // her signature meets a conflict instead of writing over it.
+  const now = new Date().toISOString();
+  const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(t.id) + '&closed_at=is.null&qa_tr->>name=eq.' + encodeURIComponent(t.qa_tr.name) + '&qa_tr->>qual=eq.' + encodeURIComponent(t.qa_tr.qual) + '&qa_tr->>at=is.null',
+    { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' }), body: JSON.stringify({ qa_tr: { name: t.qa_tr.name, qual: t.qa_tr.qual, sig_url: SB + '/storage/v1/object/public/' + BUCKET + '/' + name, at: now }, ts: now }) });
+  if (!p.ok) return fail();
+  const rows = await p.json().catch(() => null);
+  if (!Array.isArray(rows)) return fail();
+  if (!rows.length) return (await qaOpen(env, tok)).res || fail();
+  return qaPage('\u05ea\u05d5\u05d3\u05d4, \u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05e0\u05e9\u05de\u05e8\u05d4 \u05d1\u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05d4\u05d3\u05e3.', 'ok', 200);
+}
+
 export async function onRequest(context) {
   SB = sbFrom(context.env); GUESS_SB = sbFrom(context.env);
   const { request, env } = context;
@@ -2971,6 +3058,7 @@ export async function onRequest(context) {
     if (!sbKey(env)) return errPage('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05de\u05d5\u05d2\u05d3\u05e8.', 500);
     if (request.method === 'GET') {
       const q = new URL(request.url).searchParams;
+      if (q.has('q')) return await qaShow(env, q.get('q'));
       if (q.get('op') === 'say') return await sayTalk(env, q.get('k') || '', q.get('l') || '', q.get('g') === '1', context, request.headers.get('cookie'), q.get('s'));
       if (q.get('op') === 'player') return new Response(PLAYER, { headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
       // A page that cannot load says so in the worker's language, with "try again" (B4).
