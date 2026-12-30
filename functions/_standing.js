@@ -111,9 +111,12 @@ export function standingSlot(o, day) {
   if (dw === 0) for (const back of [1, 2]) { const p = plus(day, -back); if (Number(p.slice(8, 10)) === s.dom) return p; }
   return '';
 }
+// The slot an order still owes on an Israel day ('' = none): the one test of standingDue, standingNext and the list, so what
+// Michael is told and what runs cannot differ.
+const owed = (o, day) => { const s = standingSlot(o, day); return s && !(DAY.test(String(o.last || '')) && o.last >= s) ? s : ''; };
 // The next day an order runs after `day` (for the answers to Michael). '' = none in 70 days (never, for a valid order).
 export function standingNext(o, day) {
-  for (let i = 1; i <= 70; i++) { const d = plus(day, i); if (standingSlot(o, d)) return d; }
+  for (let i = 1; i <= 70; i++) { const d = plus(day, i); if (owed(o, d)) return d; }
   return '';
 }
 const quote = (t) => '"' + String(t || '').slice(0, 300) + '"';
@@ -142,8 +145,11 @@ export function standingAdd(raw, p, nowMs) {
   if (list.some((x) => x.k === p.k)) return { error: 'dup' };
   if (active(list).length >= STANDING_MAX) return { error: 'full' };
   const n = list.reduce((a, x) => Math.max(a, Number(x.n) || 0), 0) + 1;
-  // last = today: the first run is the next slot after the day it was saved, never minutes after the "do it"
+  // last = today: the first run is the next day it falls on, never minutes after the "do it". A day of the month saved on the
+  // very Friday or Saturday it fell on still runs that Sunday (30/12/2026): there last = the day before the slot.
   const order = { id: 'so' + n, n, k: p.k, text: p.text, words: p.words, dow: p.dow, dom: p.dom, hour: p.hour, status: 'on', at: new Date(nowMs).toISOString(), last: now.day, runs: 0 };
+  const first = standingSlot(order, standingNext(Object.assign({}, order, { last: null }), now.day));
+  if (first && first <= now.day) order.last = plus(first, -1);
   const keep = list.filter((x) => x.status === 'on').concat(list.filter((x) => x.status !== 'on').slice(-(STANDING_KEEP - STANDING_MAX)));
   return { list: keep.concat([order]), order };
 }
@@ -162,10 +168,10 @@ export function standingCancel(raw, n, words, nowIso) {
   return { list, order: o };
 }
 export function standingListText(raw, nowMs) {
-  const on = active(standingList(raw)), day = standingNow(nowMs).day;
+  const on = active(standingList(raw)), { day, hour } = standingNow(nowMs);
   if (!on.length) return '\u05d0\u05d9\u05df \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05e7\u05d1\u05e2 \u05e4\u05e2\u05d9\u05dc\u05d5\u05ea. \u05db\u05d3\u05d9 \u05dc\u05e7\u05d1\u05d5\u05e2 \u05d0\u05d7\u05ea: \u05dc\u05db\u05ea\u05d5\u05d1 \u05dc\u05d9 \u05de\u05d4 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d5\u05de\u05ea\u05d9, \u05dc\u05de\u05e9\u05dc "\u05db\u05dc \u05d9\u05d5\u05dd \u05e8\u05d0\u05e9\u05d5\u05df \u05d1-08:00 \u05de\u05e6\u05d1 \u05d4\u05d4\u05d9\u05ea\u05e8\u05d9\u05dd".';
   return '\u05d4\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05e7\u05d1\u05d5\u05e2\u05d5\u05ea \u05e9\u05dc\u05da (' + on.length + ' \u05de\u05ea\u05d5\u05da ' + STANDING_MAX + '):\n' + on.map((o) => {
-    const next = standingNext(Object.assign({}, o), day), today = standingSlot(o, day) && o.last !== standingSlot(o, day) ? day : '';
+    const next = standingNext(Object.assign({}, o), day), today = owed(o, day) && hour < STANDING_TO ? day : '';
     return o.n + '. ' + standingWhen(o).replace(/ \(\u05d9\u05d5\u05dd \u05e9\u05e0\u05d5\u05e4\u05dc.*\)$/, '') + ': ' + quote(o.text) + ' (\u05d4\u05d1\u05d0\u05d4: ' + dmy(today || next) + (o.ran_at ? ', \u05e8\u05e6\u05d4 \u05dc\u05d0\u05d7\u05e8\u05d5\u05e0\u05d4 ' + dmy(standingNow(Date.parse(o.ran_at)).day) : '') + (o.fail ? ', \u05d4\u05d4\u05e4\u05e2\u05dc\u05d4 \u05d4\u05d0\u05d7\u05e8\u05d5\u05e0\u05d4 \u05e0\u05db\u05e9\u05dc\u05d4' : '') + ')';
   }).join('\n') + '\n\u05dc\u05d1\u05d9\u05d8\u05d5\u05dc: "\u05d1\u05d8\u05dc \u05d4\u05d5\u05e8\u05d0\u05d4 <\u05de\u05e1\u05e4\u05e8>".';
 }
@@ -173,8 +179,8 @@ export function standingListText(raw, nowMs) {
 export function standingDue(raw, nowMs) {
   const now = standingNow(nowMs);
   if (now.hour < STANDING_FROM || now.hour >= STANDING_TO) return null;
-  const due = active(standingList(raw)).map((o) => ({ o, slot: standingSlot(o, now.day) }))
-    .filter((x) => x.slot && x.o.last !== x.slot && !(DAY.test(String(x.o.last || '')) && x.o.last > x.slot) && now.hour >= x.o.hour)
+  const due = active(standingList(raw)).map((o) => ({ o, slot: owed(o, now.day) }))
+    .filter((x) => x.slot && now.hour >= x.o.hour)
     .sort((a, b) => a.o.hour - b.o.hour || a.o.n - b.o.n)[0];
   return due ? { order: due.o, slot: due.slot } : null;
 }

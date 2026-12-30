@@ -72,6 +72,7 @@ check('two due: the earlier hour first, one per tick', standingDue([mk(C({ hour:
 check('a broken list = nothing due, no throw', standingDue('x{', il('2026-12-27', '09:00')) === null && standingDue({ a: 1 }, il('2026-12-27', '09:00')) === null && standingDue([null, 5, { id: 7 }, { id: 'so9', status: 'on' }], il('2026-12-27', '09:00')) === null);
 
 console.log('\n5. the cap, the numbers, the question');
+const dmy = (d) => d.slice(8) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
 const NOW = il('2026-12-23', '10:00');
 const pend = (k, c) => Object.assign({ k, at: new Date(NOW - 60000).toISOString() }, c || wk);
 let raw = '[]';
@@ -443,6 +444,20 @@ console.log('\nhis tap on a question opens the action of that question only');
     check('the question he tapped on (' + ref + ') cannot be read = refused, nothing written, his approval not used', noGate(o7) && !store.ctr_remind_mode, o7);
   }
   delete store.ctr_remind_mode;
+}
+
+console.log('\n10. saved on the Friday or Saturday of its own day of the month (30/12/2026)');
+{
+  const save = (dom, at) => standingAdd('[]', Object.assign({ k: 'kweekend' }, C({ dow: undefined, dom })), at);
+  for (const [dom, day, sunday, next] of [[1, '2027-01-01', '2027-01-03', '2027-02-01'], [2, '2027-01-02', '2027-01-03', '2027-02-02']]) {
+    const at = il(day, '10:00'), a = save(dom, at), L = JSON.stringify(a.list), su = dmy(sunday);
+    check('saved on ' + day + ': the text says Sunday, and Sunday runs it', standingSavedText(a.order, at).includes('\u05e8\u05d0\u05e9\u05d5\u05e0\u05d4: ' + su) && (standingDue(L, il(sunday, '08:00')) || {}).slot === day, { text: standingSavedText(a.order, at), last: a.order.last });
+    check('saved on ' + day + ': nothing on the day itself, the list says Sunday', standingDue(L, at) === null && standingListText(L, at).includes(su));
+    const ran = JSON.stringify(standingMark(L, 'so1', day, il(sunday, '08:00')));
+    check('saved on ' + day + ': once, then the next month', standingDue(ran, il(sunday, '09:00')) === null && standingListText(ran, il(sunday, '09:00')).includes(dmy(next)));
+  }
+  const at = il('2027-01-03', '09:00'), a = save(1, at);
+  check('saved on the Sunday itself: next month, in the text and in the list', standingDue(a.list, at) === null && standingSavedText(a.order, at).includes('01/02/2027') && standingListText(JSON.stringify(a.list), at).includes('01/02/2027'), standingListText(JSON.stringify(a.list), at));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
