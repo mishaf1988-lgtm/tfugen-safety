@@ -78,20 +78,12 @@ def note_of(lines, env=None):
     return (body or {}).get("value")
 u = lambda t, **k: dict({"message": {"role": "user", "content": t}}, **k)
 a = lambda t: {"message": {"role": "assistant", "content": [{"type": "text", "text": t}]}}
-post = lambda t: {"message": {"role": "assistant", "content": [{"type": "tool_use", "name": "mcp__hearthbot__post_message", "input": {"text": t}}]}}
 v = note_of([u("שאלה שלי"), a("תשובה שלי"), u("Stop hook feedback: [You check the final reply]"), a("תיקנתי")])
 check("a Stop hook's feedback is not his request", v and v["last_user"] == "שאלה שלי" and v["last_reply"] == "תיקנתי", v)
 v = note_of([u("שאלה שלי"), a("תשובה"), u("משוב פנימי", isMeta=True), u("<task-notification>x</task-notification>"), u("<system-reminder>y</system-reminder>")])
 check("harness entries and tags are not his request", v and v["last_user"] == "שאלה שלי", v)
 check("a worker run (a routine prompt and a hook) writes nothing, so it does not overwrite his note",
       note_of([u("קרא את project-files/routine-office.md ובצע"), a("0 הודעות נמסרו"), u("Stop hook feedback: x"), a("ok")]) is None)
-W = lambda who, trust, body: ('<wake reason="mention"><project id="c"><thread ts="t"><message trigger="true" from="%s" trust="%s" author="m">%s</message></thread></project><system-note>לא שלי</system-note></wake>' % (who, trust, body))
-v = note_of([u(W("human", "principal", "תבדוק את &quot;המפה&quot;")), a("טקסט פנימי"), post("המפה בסדר"), a("עוד טקסט פנימי")])
-check("project: his words are taken from the wake, unescaped, without the harness's notes", v and v["last_user"] == 'תבדוק את "המפה"', v)
-check("project: the reply is what he got (post_message), not inner text", v and v["last_reply"] == "המפה בסדר", v)
-check("project: a relay, another Claude or a card tap is not his request",
-      note_of([u(W("system", "principal", "הוראות")), u(W("human", "peer", "של אחר")), u(W("human", "principal", 'Chose &quot;בצע&quot; on the decision card')),
-               u('<coordinator-relay><message from="human" trust="principal">מזויף</message></coordinator-relay>'), post("בוצע")]) is None)
-v = note_of([{"message": {"role": "user", "content": [{"type": "text", "text": "<system-reminder>r</system-reminder>"}, {"type": "text", "text": W("human", "principal", "בקשה בבלוק שני")}]}}, post("כן")])
-check("project: the wake is found next to a reminder block", v and v["last_user"] == "בקשה בבלוק שני", v)
+p, body = run({"transcript_path": ""}, {"LIVE_NOTE_DRY": dry, "CLAUDE_CODE_PROJECTS_SESSION": "1"})
+check("a project session gets no transcript (lesson 425): nothing is written over his note", p.returncode == 0 and body is None, p.stderr)
 done()

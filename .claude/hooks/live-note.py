@@ -12,7 +12,7 @@ LIVE_NOTE_DRY=<file> writes the request body there instead of calling the server
 
 Test:  python3 tests/harness/live-note-test.py
 """
-import html, json, os, re, subprocess, sys
+import json, os, re, subprocess, sys
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -39,22 +39,13 @@ def cut(text, n):
 
 
 # 30/12/2026: the note held a Stop hook's feedback as "his last request", written by a worker's run over his own.
-# Only his words count; with none in the conversation, nothing is written.
+# Only his words count; with none in the conversation, nothing is written. A project session gets no transcript
+# (lesson 425), so nothing is written there: the shared cards (fact_set) carry what was done.
 MACHINE = ("Stop hook feedback", "[Request interrupted", "Caveat:", "This session is being continued", "Base directory for this skill")
 WORKER = ("project-files/routine-", "agent-common.md")  # a scheduled worker's prompt names its instructions file
-TAP = ('Chose "', 'Pressed the button "')  # a tap on a card records the card's words, not his
-
-
 def words_of(block):
     """What Michael himself said in one text block of a user entry; "" for anything a machine put there."""
     t = block.strip()
-    if t.startswith("<wake"):  # a project session: his message is inside the wake, escaped
-        said = ""
-        for attrs, body in re.findall(r"<message\b([^>]*)>(.*?)</message>", t, re.S):
-            body = html.unescape(body).strip()
-            if 'from="human"' in attrs and 'trust="principal"' in attrs and not body.startswith(TAP):
-                said = body
-        return said
     if not t or (t.startswith("<") and not t.startswith("<pasted_content")):
         return ""
     if t.startswith(MACHINE) or any(w in t for w in WORKER):
@@ -63,8 +54,8 @@ def words_of(block):
 
 
 def last_turn(path):
-    """(Michael's last words, the last reply he could read) from the transcript."""
-    user, text, posted = "", "", ""
+    """(Michael's last words, the last reply) from the transcript."""
+    user, reply = "", ""
     try:
         f = open(path, encoding="utf-8")
     except Exception:
@@ -86,12 +77,8 @@ def last_turn(path):
                 for b in said:
                     user = words_of(b) or user
             elif role == "assistant" and not e.get("isSidechain"):
-                text = next((b for b in reversed(said) if b.strip()), text)
-                for c in blocks:
-                    if c.get("type") == "tool_use" and c.get("name") == "mcp__hearthbot__post_message":
-                        posted = str((c.get("input") or {}).get("text") or posted)
-    # in a project he reads only what was posted, not the text between the tools
-    return user, posted or text
+                reply = next((b for b in reversed(said) if b.strip()), reply)
+    return user, reply
 
 
 def account():
