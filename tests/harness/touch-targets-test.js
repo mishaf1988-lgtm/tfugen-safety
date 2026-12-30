@@ -89,6 +89,17 @@ const ALL_PAGES = 'dash ncr nm inc tasks eqi exp round docs rsk ptw ppe ctr ins 
       return { del: col('[onclick*="askDel"]'), edit: col('[onclick*="editInc"]'), view: col('[onclick*="showView"]') };
     });
     check('only the delete row action is red', tone.del && tone.edit && tone.view && tone.del !== tone.edit && tone.del !== tone.view, tone);
+    // 30/12/2026 design pass 2: a tap on the row itself opens the record; a tap on a row button does not.
+    const opened = await page.evaluate(() => {
+      const seen = []; const real = window.showView; window.showView = (t, i) => seen.push(t + ':' + i);
+      const tr = document.querySelector('#pg-inc .tbl-wrap tbody tr');
+      tr.querySelector('td').click();
+      const byRow = seen.length;
+      tr.querySelector('[onclick*="editInc"]').click();
+      window.showView = real;
+      return { byRow, afterEdit: seen.length };
+    });
+    check('a tap on a row opens the record, a tap on its edit button does not', opened.byRow === 1 && opened.afterEdit === 1, opened);
     await ctx.close();
   }
 

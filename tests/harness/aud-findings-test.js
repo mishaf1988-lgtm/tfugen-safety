@@ -104,7 +104,8 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     return { txt: tr.textContent, color: getComputedStyle(del).color, bg: getComputedStyle(del).backgroundColor };
   });
   check('a past discovery date shows 15/01/2026, not "expired"', r.txt.includes('15/01/2026') && !r.txt.includes('פג'), r.txt);
-  check('the delete mark is white on red, not red on red', r.color === 'rgb(255, 255, 255)' && r.color !== r.bg, r);
+  // 30/12/2026 design pass 2: every delete button is red on white, never red on red.
+  check('the delete mark is red on white, not red on red', r.color === 'rgb(167, 41, 32)' && r.bg === 'rgb(255, 255, 255)', r);
 
   console.log('\n7. the delete dialog on a phone');
   r = await page.evaluate(() => {

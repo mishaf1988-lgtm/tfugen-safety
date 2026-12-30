@@ -1,7 +1,7 @@
 // Redesign phase 3 (13/10/2026): the factory-sign language outside the home screen.
 // On a register page (PPE) and in a form: square corners, ink lines, no shadows,
 // blue primary action, red only for an expired badge, ink table header, and the
-// NCR import / AI buttons are readable blue actions (they were grey text on blue).
+// NCR import / AI buttons are readable (they were grey text on blue; secondary since 30/12/2026).
 // Phase 5 (13/10/2026): the same register row (name, badge, facts, buttons) on the phone.
 const path = require('path');
 let pw; try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); }
@@ -33,7 +33,8 @@ const BLUE = 'rgb(21, 72, 137)', INK = 'rgb(43, 43, 44)', RED = 'rgb(167, 41, 32
     const topbar = cs(document.querySelector('.topbar'));
     const inp = cs(document.querySelector('.modal input:not([type=checkbox]):not([type=radio]):not([type=hidden])'));
     const ncr = document.getElementById('pg-ncr');
-    const imp = cs(ncr.querySelector('[onclick="openXlModal()"]')), ai = cs(ncr.querySelector('[onclick="openNCRAgent()"]'));
+    const imp = cs(ncr.querySelector('[onclick="openXlModal()"]')), ai = cs(ncr.querySelector('[onclick="openNCRAgent()"]')), add = cs(ncr.querySelector('[onclick="openNewNcrModal()"]'));
+    window._add = add ? [add.backgroundColor, add.color] : null;
     // Phase 5: the same row in every register (PPE here, any register without its own rules).
     const tr = pg.querySelector('.tbl-wrap tbody tr');
     const tds = tr ? [...tr.children] : [];
@@ -64,7 +65,10 @@ const BLUE = 'rgb(21, 72, 137)', INK = 'rgb(43, 43, 44)', RED = 'rgb(167, 41, 32
   check('a table header is ink, not a red gradient', r.th === INK, r.th);
   check('the top bar is ruled in ink without a shadow', r.topbar && r.topbar[0] === INK && r.topbar[1] === 'none', r.topbar);
   check('a form input is square on white', r.inp && r.inp[0] === '0px' && r.inp[1] === PAPER, r.inp);
-  check('NCR import and AI buttons are blue with white text', r.imp && r.ai && r.imp[0] === BLUE && r.imp[1] === PAPER && r.ai[0] === BLUE && r.ai[1] === PAPER, [r.imp, r.ai]);
+  // 30/12/2026 design pass 2: one main button per screen; import and AI are secondary, still readable.
+  const add = await page.evaluate(() => window._add);
+  check('NCR new is the one blue button', add && add[0] === BLUE && add[1] === PAPER, add);
+  check('NCR import and AI buttons are ink on white', r.imp && r.ai && r.imp[0] === PAPER && r.imp[1] === INK && r.ai[0] === PAPER && r.ai[1] === INK, [r.imp, r.ai]);
   const w = r.row;
   check('register row: the first field is the bold name without its label', w.first && w.first[0] === '1' && w.first[1] === '700' && w.first[2] === 'none', w.first);
   check('register row: the expiry badge sits next to the name', w.badge === '2', w.badge);

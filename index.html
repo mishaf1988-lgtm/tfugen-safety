@@ -93,7 +93,7 @@ button{cursor:pointer;font-family:'Heebo',Arial,sans-serif;border:none;outline:n
 body.hc #scroll-top-btn:hover,body.hc #scroll-top-btn:active{transform:none!important}
 
 /* ---- LOGIN ---- */
-#login{display:flex;position:fixed;inset:0;background:linear-gradient(135deg,var(--c-red-550),var(--c-red-750));z-index:1000;align-items:center;justify-content:center;padding:20px}
+#login{display:flex;position:fixed;inset:0;background:var(--c-red-750);z-index:1000;align-items:center;justify-content:center;padding:20px}
 .login-box{background:var(--c-white);border-radius:18px;padding:32px 24px;width:100%;max-width:340px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.35),0 4px 12px rgba(0,0,0,.18);animation:login-pop .35s cubic-bezier(.34,1.2,.64,1)}
 @keyframes login-pop{from{transform:translateY(12px) scale(.98);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
 @media(prefers-reduced-motion:reduce){.login-box{animation:none}}
@@ -103,9 +103,9 @@ body.hc #scroll-top-btn:hover,body.hc #scroll-top-btn:active{transform:none!impo
 #pw{width:100%;padding:12px;text-align:center;font-size:18px;letter-spacing:4px;border:2px solid var(--border);border-radius:8px;font-family:'Heebo',Arial;margin-bottom:10px;-webkit-appearance:none}
 #pw:focus{outline:none;border-color:var(--red)}
 #pw-err{color:var(--bad);font-size:12px;min-height:18px;margin-bottom:8px}
-#login-btn{width:100%;padding:13px;background:var(--red);color:var(--c-white);border-radius:8px;font-size:16px;font-weight:900;box-shadow:0 4px 12px rgba(204,31,31,.4);transition:transform .15s ease,box-shadow .15s ease,background .15s ease;cursor:pointer}
-#login-btn:active{transform:translateY(1px);box-shadow:0 2px 8px rgba(204,31,31,.35);background:var(--red2)}
-@media(hover:hover){#login-btn:hover{box-shadow:0 6px 18px rgba(204,31,31,.5);transform:translateY(-1px)}}
+#login-btn{width:100%;padding:13px;background:var(--red);color:var(--c-white);border-radius:8px;font-size:16px;font-weight:900;box-shadow:none;transition:transform .15s ease,box-shadow .15s ease,background .15s ease;cursor:pointer}
+#login-btn:active{transform:translateY(1px);box-shadow:none;background:var(--red2)}
+@media(hover:hover){#login-btn:hover{background:var(--red2)}}
 body.hc #login-btn:hover,body.hc #login-btn:active{transform:none}
 .login-sep{display:flex;align-items:center;gap:10px;margin:16px 0 12px;color:var(--c-gray-400);font-size:11px;font-weight:700}
 .login-sep::before,.login-sep::after{content:'';flex:1;height:1px;background:var(--c-blue-100)}
@@ -517,7 +517,7 @@ tbody tr:nth-child(even) td{background:rgba(15,23,42,.015)}
 }
 body.hc th{background:var(--red)}
 body.hc tbody tr:nth-child(even) td{background:transparent}
-.et{text-align:center;padding:36px 20px;color:var(--t2);font-size:14px;background:linear-gradient(180deg,var(--c-blue-50-7) 0%,var(--c-white) 60%);border-radius:10px}
+.et{text-align:center;padding:36px 20px;color:var(--t2);font-size:14px}
 .et-ic{font-size:48px;display:block;margin-bottom:10px;opacity:.7;filter:saturate(.85)}
 .et-cta{display:inline-block;margin-top:14px;padding:11px 20px;background:var(--red);color:var(--c-white)!important;border-radius:10px;font-weight:800;text-decoration:none;min-height:44px;box-sizing:border-box;font-size:14px;box-shadow:0 2px 8px rgba(204,31,31,.25);transition:transform .15s ease,box-shadow .15s ease}
 .et-cta:hover{transform:translateY(-1px);box-shadow:0 4px 14px rgba(204,31,31,.32)}
@@ -560,7 +560,7 @@ body.hc .btn-p:hover,body.hc .btn-s:hover,body.hc .btn-d:hover{transform:none;bo
 @media(prefers-reduced-motion:reduce){[id$="-summary"]{animation:none}}
 
 /* ---- FAB ---- */
-.fab{position:fixed;bottom:70px;left:14px;width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg,var(--red),var(--c-red-650-4));color:var(--c-white);font-size:28px;display:flex;align-items:center;justify-content:center;z-index:49;box-shadow:0 6px 20px rgba(204,31,31,.45),0 2px 4px rgba(204,31,31,.2);display:none;transition:transform .18s ease,box-shadow .18s ease}
+.fab{position:fixed;bottom:70px;left:14px;width:54px;height:54px;border-radius:50%;background:var(--red);color:var(--c-white);font-size:28px;display:flex;align-items:center;justify-content:center;z-index:49;box-shadow:0 6px 20px rgba(204,31,31,.45),0 2px 4px rgba(204,31,31,.2);display:none;transition:transform .18s ease,box-shadow .18s ease}
 .fab:active{transform:scale(.94)}
 @media(hover:hover){.fab:hover{box-shadow:0 8px 24px rgba(204,31,31,.55),0 3px 6px rgba(204,31,31,.25);transform:translateY(-2px) scale(1.03)}}
 body.hc .fab{background:var(--red)!important;box-shadow:0 0 0 3px var(--c-gray-950)!important}
@@ -712,7 +712,7 @@ body.hc .chk-item:hover{background:var(--c-white);border-color:var(--c-gray-950)
 input[type=checkbox]{width:16px;height:16px;min-width:16px;-webkit-appearance:checkbox;cursor:pointer}
 
 /* ---- STREAK HERO ---- */
-.streak-hero{background:linear-gradient(135deg,var(--c-red-550),var(--c-red-750));color:var(--c-white);border-radius:16px;padding:18px 20px;margin-bottom:14px;box-shadow:0 6px 22px rgba(204,31,31,.28),0 1px 3px rgba(204,31,31,.18);position:relative;overflow:hidden;transition:box-shadow .2s ease,transform .2s ease}
+.streak-hero{background:var(--c-red-750);color:var(--c-white);border-radius:16px;padding:18px 20px;margin-bottom:14px;box-shadow:0 6px 22px rgba(204,31,31,.28),0 1px 3px rgba(204,31,31,.18);position:relative;overflow:hidden;transition:box-shadow .2s ease,transform .2s ease}
 @media(hover:hover){.streak-hero:hover{box-shadow:0 10px 30px rgba(204,31,31,.34),0 2px 5px rgba(204,31,31,.22);transform:translateY(-1px)}}
 body.hc .streak-hero:hover{transform:none;box-shadow:0 4px 16px rgba(204,31,31,.25)}
 .streak-hero::before{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.07)}
@@ -720,7 +720,7 @@ body.hc .streak-hero:hover{transform:none;box-shadow:0 4px 16px rgba(204,31,31,.
 .streak-hero .sk-num{font-size:48px;font-weight:900;line-height:1;letter-spacing:-1.5px;position:relative}
 .streak-hero .sk-lbl{font-size:16px;font-weight:700;opacity:.95;margin-top:6px;position:relative}
 .streak-hero .sk-sub{font-size:11px;opacity:.95;margin-top:10px;position:relative;color:var(--c-white)}
-.streak-hero.ok{background:linear-gradient(135deg,var(--c-green-650),var(--c-green-750-2));box-shadow:0 4px 16px rgba(22,163,74,.25)}
+.streak-hero.ok{background:var(--c-green-750-2);box-shadow:0 4px 16px rgba(22,163,74,.25)}
 
 /* ---- FOCUS RINGS (a11y) ---- */
 button:focus-visible,.btn:focus-visible,a:focus-visible,.bn:focus-visible,.bell:focus-visible,.kpi:focus-visible{outline:2px solid var(--red);outline-offset:2px;border-radius:4px}
@@ -738,9 +738,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 /* above #mf/#hzr/#mtg (9000) and the row menus (9999): a toast under the tour screen
    hid "choose a department" and "waiting for the photo" (29/09, upgrade review 3) */
 .toast{z-index:10050}
-.toast.ok{background:linear-gradient(135deg,var(--c-green-700),var(--c-green-550))}
-.toast.err{background:linear-gradient(135deg,var(--c-red-650),var(--c-red-500-2))}
-.toast.warn{background:linear-gradient(135deg,var(--c-orange-700),var(--c-orange-550));color:var(--c-white)}
+.toast.ok{background:var(--c-green-700)}
+.toast.err{background:var(--c-red-650)}
+.toast.warn{background:var(--c-orange-700);color:var(--c-white)}
 @keyframes toast-in{from{transform:translateX(-50%) translateY(30px) scale(.8);opacity:0}to{transform:translateX(-50%) translateY(0) scale(1);opacity:1}}
 @keyframes ta{from{opacity:0;transform:translateX(-50%) translateY(8px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
 
@@ -1006,6 +1006,11 @@ input,select,textarea,button{font-family:var(--f-plex)}
 .btn-d:is([onclick*="askDel"],[onclick*="Del("],[onclick*="delAll"],[onclick*="Remove"],[onclick*="Rm"],[onclick*="Clear"],[onclick*="clear"],[onclick*="Delete"],[onclick*="Disconnect"],[onclick*="Deny"],[onclick*="Reject"],[data-act="delete"]){color:var(--s-red);border:2px solid var(--s-red)}
 .btn-d:is([onclick*="askDel"],[onclick*="Del("],[onclick*="delAll"],[onclick*="Remove"],[onclick*="Rm"],[onclick*="Clear"],[onclick*="clear"],[onclick*="Delete"],[onclick*="Deny"],[onclick*="Reject"]):active{background:var(--s-red);color:var(--s-paper)}
 .btn-d[style*="background:var("]{color:var(--s-paper)}
+/* one look for every delete button, also the ones written with an inline red fill (30/12/2026, design pass 2) */
+.btn-d:is([onclick*="askDel"],[onclick*="Del("],[onclick*="delAll"],[onclick*="Remove"],[onclick*="Rm"],[onclick*="Delete"],[onclick*="_odDeleteItem"],[data-act="delete"])[style*="background"]{background:var(--s-paper)!important;color:var(--s-red)!important}
+/* an empty list is one box, not a box in a box */
+.tbl-wrap tr:has(>td.et){border:0;background:transparent;box-shadow:none;padding:0}
+@media(hover:hover){.tbl-wrap tbody tr:has([onclick*="showView("]){cursor:pointer}}
 @media(hover:hover){
   .btn-p:hover:not(:disabled),.btn-s:hover:not(:disabled),.btn-d:hover:not(:disabled){transform:none;box-shadow:none}
   .btn-s:hover:not(:disabled){background:var(--c-gray-50-3)}
@@ -1416,7 +1421,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-s" id="eqi-tab-ok" onclick="eqiFilter('ok')">&#1514;&#1511;&#1497;&#1504;&#1497;&#1501;</button>
     <select id="eqi-sv-select" onchange="svEqiApply(this.value)" style="padding:8px;max-width:180px"></select>
     <button class="btn btn-s" onclick="svEqiSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px">&#128190;</button>
-    <button class="btn btn-s" onclick="svEqiDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;background:var(--c-red-700,#7f1d1d)">&#128465;&#65039;</button>
+    <button class="btn btn-s" onclick="svEqiDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;color:var(--s-red);border-color:var(--s-red)">&#128465;&#65039;</button>
   </div>
   </details>
   <div id="eqi-active-chips" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"></div>
@@ -1460,7 +1465,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <select id="nm-sv-filter" onchange="nmSvFilter(this.value)" style="padding:8px;max-width:200px"><option value="">- &#1499;&#1500; &#1492;&#1495;&#1493;&#1502;&#1512;&#1493;&#1514; -</option><option value="קל">קל</option><option value="בינוני">בינוני</option><option value="חמור">חמור</option><option value="קריטי">קריטי</option></select>
     <select id="nm-sv-select" onchange="svNmApply(this.value)" style="padding:8px;max-width:200px"></select>
     <button class="btn btn-s" onclick="svNmSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px">&#128190;</button>
-    <button class="btn btn-s" onclick="svNmDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;background:var(--c-red-700,#7f1d1d)">&#128465;&#65039;</button>
+    <button class="btn btn-s" onclick="svNmDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;color:var(--s-red);border-color:var(--s-red)">&#128465;&#65039;</button>
     <button class="btn btn-s" onclick="nmClearAll()" title="&#1504;&#1511;&#1492; &#1499;&#1500; &#1492;&#1508;&#1497;&#1500;&#1496;&#1512;&#1497;&#1501;" style="padding:8px">&#9587; &#1504;&#1511;&#1492;</button>
   </div>
   <div id="nm-active-chips" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"></div>
@@ -1630,7 +1635,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div class="row">
     <div class="page-title">&#9989; &#1502;&#1513;&#1497;&#1502;&#1493;&#1514; &#1493;&#1502;&#1506;&#1511;&#1489; <span>CAPA</span></div>
     <button class="btn btn-p" onclick="openTskModal()">+ &#1502;&#1513;&#1497;&#1502;&#1492;</button>
-    <button class="btn btn-p" onclick="_tskBulkAI()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#129302; &#1497;&#1510;&#1497;&#1512;&#1514; &#1502;&#1513;&#1497;&#1502;&#1493;&#1514; AI</button>
+    <button class="btn btn-s" onclick="_tskBulkAI()">&#129302; &#1497;&#1510;&#1497;&#1512;&#1514; &#1502;&#1513;&#1497;&#1502;&#1493;&#1514; AI</button>
   </div>
   <div class="row" style="flex-wrap:wrap;gap:6px;margin:0 0 10px">
     <button class="btn btn-p" id="tsk-tab-all" onclick="tskFilter('all')">&#1492;&#1499;&#1500;</button>
@@ -1644,7 +1649,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <input id="tsk-search-q" type="search" placeholder="&#1495;&#1497;&#1508;&#1493;&#1513;..." oninput="_debTskSearch(this.value)" style="padding:8px;max-width:160px;border:1px solid var(--c-gray-150,#ddd);border-radius:6px;font-family:inherit">
     <select id="tsk-sv-select" onchange="svTskApply(this.value)" style="padding:8px;max-width:200px"></select>
     <button class="btn btn-s" onclick="svTskSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px">&#128190;</button>
-    <button class="btn btn-s" onclick="svTskDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;background:var(--c-red-700,#7f1d1d)">&#128465;&#65039;</button>
+    <button class="btn btn-s" onclick="svTskDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;color:var(--s-red);border-color:var(--s-red)">&#128465;&#65039;</button>
     <button class="btn btn-s" onclick="tskClearAll()" title="&#1504;&#1511;&#1492; &#1508;&#1497;&#1500;&#1496;&#1512;&#1497;&#1501;" style="padding:8px">&#9587; &#1504;&#1511;&#1492;</button>
   </div>
   <div id="tsk-active-chips" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"></div>
@@ -2003,8 +2008,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 
 <div id="pg-ncr" class="page">
   <div class="row"><div class="page-title">&#1488;&#1497;-<span>&#1492;&#1514;&#1488;&#1502;&#1493;&#1514;</span></div>
-    <button class="btn btn-p" style="margin-left:8px" onclick="openXlModal()">&#128196; &#1497;&#1497;&#1489;&#1493;&#1488; Excel</button>
-    <button class="btn btn-p" onclick="openNewNcrModal()">+ &#1495;&#1491;&#1513;</button><button class="btn btn-p" style="margin-left:8px" onclick="openNCRAgent()">&#129302; &#1505;&#1493;&#1499;&#1503; AI</button></div>
+    <button class="btn btn-s" style="margin-left:8px" onclick="openXlModal()">&#128196; &#1497;&#1497;&#1489;&#1493;&#1488; Excel</button>
+    <button class="btn btn-p" onclick="openNewNcrModal()">+ &#1495;&#1491;&#1513;</button><button class="btn btn-s" style="margin-left:8px" onclick="openNCRAgent()">&#129302; &#1505;&#1493;&#1499;&#1503; AI</button></div>
   <div style="display:flex;gap:8px;margin:8px 0 12px;direction:rtl;flex-wrap:wrap;align-items:center">
     <button id="ncr-tab-all" class="btn btn-p" onclick="ncrTab('all')" style="font-size:14px;padding:10px 16px;min-height:44px">&#1492;&#1499;&#1500;</button>
     <button id="ncr-tab-saf" class="btn btn-s" onclick="ncrTab('saf')" style="font-size:14px;padding:10px 16px;min-height:44px">&#128737; &#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</button>
@@ -2015,7 +2020,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <select id="ncr-itype-filter" onchange="ncrItypeFilter(this.value)" style="font-size:14px;padding:10px;min-height:44px;max-width:200px"></select>
     <select id="ncr-sv-select" onchange="svNcrApply(this.value)" style="font-size:14px;padding:10px;min-height:44px;max-width:200px"></select>
     <button class="btn btn-s" onclick="svNcrSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492; &#1504;&#1493;&#1499;&#1495;&#1497;&#1514;" style="padding:10px 12px;min-height:44px">&#128190;</button>
-    <button class="btn btn-s" onclick="svNcrDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492; &#1513;&#1504;&#1489;&#1495;&#1512;&#1492;" style="padding:10px 12px;min-height:44px;background:var(--c-red-700,#7f1d1d)">&#128465;&#65039;</button>
+    <button class="btn btn-s" onclick="svNcrDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492; &#1513;&#1504;&#1489;&#1495;&#1512;&#1492;" style="padding:10px 12px;min-height:44px;color:var(--s-red);border-color:var(--s-red)">&#128465;&#65039;</button>
     <button class="btn btn-s" onclick="ncrClearAll()" title="&#1504;&#1511;&#1492; &#1499;&#1500; &#1492;&#1508;&#1497;&#1500;&#1496;&#1512;&#1497;&#1501;" style="padding:10px 12px;min-height:44px">&#9587; &#1504;&#1511;&#1492;</button>
   </div>
   <div style="margin:0 0 8px;display:flex;gap:6px;flex-wrap:wrap;font-size:11px">
@@ -2094,7 +2099,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <button class="btn btn-s" id="ptw-wk-mail" style="display:none" onclick="_ptwWkMail()"
     title="&#1513;&#1500;&#1497;&#1495;&#1514; &#1492;&#1502;&#1497;&#1497;&#1500; &#1492;&#1513;&#1489;&#1493;&#1506;&#1497; &#1500;&#1488;&#1495;&#1494;&#1511;&#1492;: &#1489;&#1511;&#1513;&#1492; &#1500;&#1512;&#1513;&#1497;&#1502;&#1514; &#1492;&#1506;&#1489;&#1493;&#1491;&#1493;&#1514; &#1500;&#1497;&#1493;&#1501; &#1513;&#1497;&#1513;&#1497;">&#128231; &#1502;&#1497;&#1497;&#1500; &#1513;&#1489;&#1493;&#1506;&#1497; &#1500;&#1488;&#1495;&#1494;&#1511;&#1492;</button>
   <button class="btn btn-p" onclick="openModal('m-ptw')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
-  <div class="row" style="margin:0 0 8px;flex-wrap:wrap;gap:6px"><select id="ptw-loc-filter" onchange="ptwLocFilter(this.value)" style="padding:8px;max-width:220px"></select><select id="ptw-sv-select" onchange="svPtwApply(this.value)" style="padding:8px;max-width:180px"></select><button class="btn btn-s" onclick="svPtwSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px">&#128190;</button><button class="btn btn-s" onclick="svPtwDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;background:var(--c-red-700,#7f1d1d)">&#128465;&#65039;</button></div>
+  <div class="row" style="margin:0 0 8px;flex-wrap:wrap;gap:6px"><select id="ptw-loc-filter" onchange="ptwLocFilter(this.value)" style="padding:8px;max-width:220px"></select><select id="ptw-sv-select" onchange="svPtwApply(this.value)" style="padding:8px;max-width:180px"></select><button class="btn btn-s" onclick="svPtwSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px">&#128190;</button><button class="btn btn-s" onclick="svPtwDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;color:var(--s-red);border-color:var(--s-red)">&#128465;&#65039;</button></div>
   <div id="ptw-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1502;&#1505;&#1508;&#1512;</th><th scope="col">&#1511;&#1489;&#1500;&#1503;</th><th scope="col">&#1505;&#1493;&#1490; &#1506;&#1489;&#1493;&#1491;&#1492;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1513;&#1506;&#1493;&#1514;</th><th scope="col">&#1502;&#1511;&#1493;&#1501;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th></tr></thead><tbody id="tb-ptw"></tbody></table></div></div>
   <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
@@ -2189,7 +2194,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 
 <div id="pg-hzm" class="page">
   <div class="row"><div class="page-title">&#1495;&#1493;&#1502;&#1512;&#1497;&#1501; <span>&#1502;&#1505;&#1493;&#1499;&#1504;&#1497;&#1501;</span></div><button class="btn btn-p" onclick="openModal('m-hzm')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
-  <div class="row" style="margin:0 0 8px;flex-wrap:wrap;gap:6px"><select id="hzm-loc-filter" onchange="hzmLocFilter(this.value)" style="padding:8px;max-width:220px"></select><select id="hzm-sv-select" onchange="svHzmApply(this.value)" style="padding:8px;max-width:180px"></select><button class="btn btn-s" onclick="svHzmSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px">&#128190;</button><button class="btn btn-s" onclick="svHzmDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;background:var(--c-red-700,#7f1d1d)">&#128465;&#65039;</button></div>
+  <div class="row" style="margin:0 0 8px;flex-wrap:wrap;gap:6px"><select id="hzm-loc-filter" onchange="hzmLocFilter(this.value)" style="padding:8px;max-width:220px"></select><select id="hzm-sv-select" onchange="svHzmApply(this.value)" style="padding:8px;max-width:180px"></select><button class="btn btn-s" onclick="svHzmSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px">&#128190;</button><button class="btn btn-s" onclick="svHzmDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;color:var(--s-red);border-color:var(--s-red)">&#128465;&#65039;</button></div>
   <div id="hzm-active-chips" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"></div>
   <div id="hzm-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501; &#1495;&#1493;&#1502;&#1512;</th><th scope="col">UN</th><th scope="col">&#1505;&#1497;&#1499;&#1493;&#1503;</th><th scope="col">&#1499;&#1502;&#1493;&#1514;(&#1500;)</th><th scope="col">&#1502;&#1497;&#1511;&#1493;&#1501;</th><th scope="col">MSDS</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-hzm"></tbody></table></div></div>
@@ -7654,7 +7659,7 @@ function rDash(){
   var _lastInc=null;(inc||[]).forEach(function(i){var d=i.dt&&new Date(i.dt);if(d&&!isNaN(d)&&(!_lastInc||d>_lastInc))_lastInc=d;});
   var _skEl=g('safety-streak');
   if(_skEl){
-    if(!_lastInc){_skEl.innerHTML='<div class="sk-num">\u221e</div><div class="sk-lbl">\u05d0\u05d9\u05df \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05e8\u05e9\u05d5\u05de\u05d9\u05dd</div><div class="sk-sub">\u05db\u05dc \u05d4\u05db\u05d1\u05d5\u05d3 \u05dc\u05db\u05dd</div>';_skEl.className='streak-hero ok';_skEl.style.display='block';}
+    if(!_lastInc){_skEl.innerHTML='<div class="sk-lbl">\u05d0\u05d9\u05df \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05e8\u05e9\u05d5\u05de\u05d9\u05dd</div><div class="sk-sub">\u05db\u05dc \u05d4\u05db\u05d1\u05d5\u05d3 \u05dc\u05db\u05dd</div>';_skEl.className='streak-hero ok';_skEl.style.display='block';}
     else{var _skDays=Math.max(0,Math.floor((Date.now()-_lastInc)/86400000));var _lastStr=_lastInc.toISOString().split('T')[0];_skEl.innerHTML='<div class="sk-num">'+_skDays+'</div><div class="sk-lbl">\u05d9\u05de\u05d9\u05dd \u05dc\u05dc\u05d0 \u05d0\u05d9\u05e8\u05d5\u05e2 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea\u05d9</div><div class="sk-sub">\u05d0\u05d9\u05e8\u05d5\u05e2 \u05d0\u05d7\u05e8\u05d5\u05df: '+(typeof fd==='function'?fd(_lastStr):_lastStr)+'</div>';_skEl.className='streak-hero'+(_skDays>=30?' ok':'');_skEl.style.display='block';}
   }
   var kd=docs.filter(function(d){return d.s==='\u05d1\u05ea\u05d5\u05e7\u05e3';}).length;
@@ -24040,6 +24045,14 @@ window.addEventListener('focus',function(){if(typeof empIsOn==='function'&&empIs
   function bindLogin(){
     if(bound)return;bound=true;
     var lb=g('login-btn');if(lb)lb.addEventListener('click',doLogin);
+    // a tap anywhere on a table row opens the record, not only the eye button (30/12/2026, design pass 2)
+    document.addEventListener('click',function(e){
+      var tr=e.target.closest&&e.target.closest('.tbl-wrap tbody tr');if(!tr)return;
+      var own=e.target.closest('button,a,input,select,textarea,label,[onclick],[data-act]');
+      if(own&&tr.contains(own))return;
+      if(String(window.getSelection&&window.getSelection()||''))return;
+      var view=tr.querySelector('[onclick*="showView("]');if(view)view.click();
+    });
     var pw=g('pw');if(pw)pw.addEventListener('keydown',function(e){if(e.key==='Enter')doLogin();});
   }
   function start(){
