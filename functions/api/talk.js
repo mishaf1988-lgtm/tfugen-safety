@@ -677,7 +677,8 @@ export const HE_ONLY_PATTERN = ' *[\u05d0-\u05ea][\u05d0-\u05ea\u05f3\u05f4\'"' 
 const HE_ONLY_ATTR = (L) => ' dir="rtl" lang="he" pattern="' + esc(HE_ONLY_PATTERN) + '" title="' + esc(L.heOnly) + '"';
 // 30/12/2026 (Michael on the card: "do it: allow a name in English", for the Thai workers at the joint training day): the worker's own
 // name on an annual training is in Hebrew or in English letters, kept as typed; a dot only at the end of a word, so a name is never a web address in a mail or a message. Quality, a field training and a typed department: Hebrew only.
-export const NAME_EN_PATTERN = '(?:' + HE_ONLY_PATTERN + '| *[A-Za-z](?:[A-Za-z\'\u2018\u2019\u201b\u00b4 \\-]|\\.(?= |$)){1,60})';
+const CURLY_APOS = String.fromCharCode(0x2018, 0x2019, 0x201b, 0xb4);
+export const NAME_EN_PATTERN = '(?:' + HE_ONLY_PATTERN + '| *[A-Za-z](?:[A-Za-z\'' + CURLY_APOS + ' \\-]|\\.(?= |$)){1,60})';
 const NAME_EN_ATTR = (L) => ' dir="auto" pattern="' + esc(NAME_EN_PATTERN) + '" title="' + esc(L.heEn) + '"';
 export const typedName = (kind, raw) => { const s = plainQuotes(String(raw || '').replace(/\s+/g, ' ').trim()); return heName(raw) || (kind === KIND_ANN && /^[A-Za-z](?:[A-Za-z' -]|\.(?= |$)){1,59}$/.test(s) ? s : null); };
 export const DEP_OTHER_PH = '\u05e9\u05dd \u05d4\u05de\u05d7\u05dc\u05e7\u05d4';
