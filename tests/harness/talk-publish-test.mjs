@@ -153,7 +153,7 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
   check('the signature copied from the private bucket, no upsert, PNG', upC && calls.some((c) => c.url.endsWith('/storage/v1/object/backups/owner-signature/sig.png')));
   const au = calls.find((c) => c.url.includes('/rest/v1/audit_log'));
   check('audit_log: the assistant, on his ask, the training and the signature file', au && (() => { const b = JSON.parse(au.body); return b.table_name === 'toolbox_talks' && b.record_id === t.id && b.source === 'talk_publish_assistant' && b.title.includes('m1') && b.title.includes(t.trainer_sig_url.split('/').pop()); })(), au && au.body);
-  check('the answer: the workers\' link (a permanent link) and the text for Michael', /\/api\/talk\?k=/.test(r.json.url || '') && r.json.text.includes(r.json.url) && r.json.text.includes(TITLE), r.json);
+  check('the answer: the workers\' link (a permanent link) and the text for Michael', /\/go\/talk\//.test(r.json.url || '') && r.json.text.includes(r.json.url) && r.json.text.includes(TITLE), r.json);
   check('the success logged as owner_sign signed via talk_publish', calls.some((c) => c.method === 'POST' && c.url.includes('notifications_log') && JSON.parse(c.body)[0].payload.result === 'signed'));
   r = await call(GOOD);
   check('the same call again: refused (published), nothing written', !r.json.ok && wrote().length === 1, r.json);
@@ -420,7 +420,7 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
     reset({ owner: [], talks: [draft({ ts: TS, dur: 'שעה' })] });
     r = await callIn(TAP, true);
     check('his tap (internal, the same ts), with no message of his: published and signed', r.json.ok === true && wrote().length === 1 && talks[0].s === TALK_PUB, r.json);
-    check('the answer carries the workers link and the one-day group link', /^https:/.test(r.json.url || '') && /[?&]g=1/.test(r.json.group_url || ''), r.json);
+    check('the answer carries the workers link and the one-day group link', /^https:/.test(r.json.url || '') && /\/go\/group\//.test(r.json.group_url || ''), r.json);
     check('the audit line says it was his tap', calls.some((c) => c.method === 'POST' && c.url.includes('audit_log') && JSON.parse(c.body).source === 'talk_publish_tap'));
     reset({ owner: [], talks: [draft({ ts: '2026-12-01T10:10:00.000Z', dur: 'שעה' })] });
     r = await callIn(TAP, true);
@@ -443,7 +443,7 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
     check('the quality trainer changed between the question and the tap: the draft changed', talkPubFp(J()) !== talkPubFp(J({ qa_tr: { ...QT, name: 'אחר' } })));
     check('the note on an outside trainer is in the question, and a change of it is a changed draft', talkPubAskText(J({ trainer_note: 'גם מדריך חיצוני' }), { trainer: OWNER }, 'k').includes('הערה בטופס: גם מדריך חיצוני') && talkPubFp(J()) !== talkPubFp(J({ trainer_note: 'x' })));
     const sl = async (o) => { reset({ owner: [], talks: [J(o)] }); return (await call({ op: 'talk_sign_link', agent: 'claude-code', id: TAP.id })).json; };
-    r = await sl(); check('talk_sign_link gives her personal link, also for a draft, and not the workers\' link yet', r.ok && /\/api\/talk\?q=/.test(r.qa_url || '') && r.quality_signed === false && !r.worker_url, r);
+    r = await sl(); check('talk_sign_link gives her personal link, also for a draft, and not the workers\' link yet', r.ok && /\/go\/qa\//.test(r.qa_url || '') && r.quality_signed === false && !r.worker_url, r);
     r = await sl({ qa_tr: { ...QT, sig_url: 'u', at: 'z', subj: 'אלרגנים' } }); check('...and none after she signed', r.ok && r.qa_url === null && r.quality_signed === true, r);
   }
 

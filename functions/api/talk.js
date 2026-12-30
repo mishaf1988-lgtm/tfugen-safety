@@ -633,6 +633,7 @@ export function missMailHtml(talk, dept, list, url, noIdList) {
 }
 // A link for a mail or a draft (09/12/2026): Microsoft drops mails holding /api/...?..., so the token goes in the path (/go/talk).
 export const talkMailUrl = (tok) => goUrl(APP_URL, 'talk', tok);
+export const groupMailUrl = (tok) => goUrl(APP_URL, 'group', tok); // the one-day group link, the same way (30/12/2026)
 export function talkUrl(tok, lang, g, tr) { return APP_URL + '/api/talk?k=' + encodeURIComponent(tok) + (lang && lang !== 'he' ? '&l=' + lang : '') + (g ? '&g=1' : '') + (tr ? '&t=1' : ''); }
 export function makeTalkToken(env, id, nowMs) { return makeLinkToken(env, PREFIX, id, TALK_TTL_DAYS, nowMs); }
 export function readTalkToken(env, tok, nowMs) { return readLinkToken(env, PREFIX, tok, nowMs); }
@@ -2889,7 +2890,7 @@ async function makeLink(env, request, ctx) {
   if (b.op === 'group') {
     const gt = await makeGroupToken(env, talk.id);
     if (!gt) return jsonResp({ error: 'not configured' }, 503, cors);
-    return jsonResp({ url: talkUrl(gt, 'he', true), days: GROUP_TTL_DAYS }, 200, cors);
+    return jsonResp({ url: groupMailUrl(gt), days: GROUP_TTL_DAYS }, 200, cors);
   }
   // Induction: the permanent link; "revoke" raises link_v first, so the old link and QR stop.
   if (PERM_KINDS.indexOf(talk.kind) >= 0) {
@@ -2914,7 +2915,7 @@ async function makeLink(env, request, ctx) {
     const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(talk.id), { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ link_at: at }) });
     saved = p.ok;
   } catch (e) { saved = false; }
-  return jsonResp({ url: talkUrl(tok), days: TALK_TTL_DAYS, link_at: saved ? at : null }, 200, cors);
+  return jsonResp({ url: talkMailUrl(tok), days: TALK_TTL_DAYS, link_at: saved ? at : null }, 200, cors);
 }
 
 // Send an induction form again (15/10/2026): the row, its signature and the photos kept in Storage, filed and mailed as on the
@@ -3003,7 +3004,7 @@ export function qaLinkWhy(talk) {
 }
 export async function qaLink(env, talk) {
   const t = await makeLinkToken(env, qaPrefix(talk), talk.id, QA_TTL_DAYS);
-  return t ? APP_URL + '/api/talk?q=' + encodeURIComponent(t) : null;
+  return t ? goUrl(APP_URL, 'qa', t) : null;
 }
 const qaPage = (msg, tone, status) => page('\u05d7\u05ea\u05d9\u05de\u05d4 \u05e2\u05dc \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea', '<p>' + esc(msg) + '</p>', tone, status, '', 'he');
 // {talk} for a link that is good now, else {res}
