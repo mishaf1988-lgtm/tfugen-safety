@@ -327,7 +327,8 @@ import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
-import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear, qaUnsigned, qaUnnamed, qaLinkWhy, qaLink, partsOf } from './talk.js';
+import { mailSafeLinks } from '../_golink.js';
+import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkMailUrl, groupMailUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear, qaUnsigned, qaUnnamed, qaLinkWhy, qaLink, partsOf } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet, ctrWaSave, ctrWaMobileOk } from './ctr-req.js';
 import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
@@ -4452,7 +4453,20 @@ export function odPullCheck(b) {
 // kind and the minute, so each probe is found in the inbox by its subject.
 // 09/12/2026 (the induction mail with its correction link /api/talk?op=edit&e=<token> was swallowed like the close link the
 // day before): five more shapes tell apart what Microsoft drops: the /api path, a query, a long token, a token in the path or the hash.
-export const MAIL_PROBE_KINDS = ['plain', 'link', 'closelink', 'image', 'editlink', 'apinotok', 'shorttok', 'pathtok', 'hashtok'];
+export const MAIL_PROBE_KINDS = ['plain', 'link', 'closelink', 'image', 'editlink', 'apinotok', 'shorttok', 'pathtok', 'hashtok', 'pdfapi', 'pdfgo'];
+// pdfapi, pdfgo (30/12/2026, Michael: "find a solution so the guide arrives too"): the link only inside an attached PDF, as text
+// and as a clickable area, the body without a link: does Microsoft read the link in the file too? One page, no fonts embedded.
+export function probePdf(link) {
+  const draw = 'BT /F1 9 Tf 20 100 Td (' + link + ') Tj ET';
+  const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 200]/Resources<</Font<</F1 5 0 R>>>>/Contents 4 0 R/Annots[6 0 R]>>',
+    '<</Length ' + draw.length + '>>stream\n' + draw + '\nendstream', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>',
+    '<</Type/Annot/Subtype/Link/Rect[20 95 575 112]/Border[0 0 0]/A<</S/URI/URI(' + link + ')>>>>'];
+  let out = '%PDF-1.4\n';
+  const at = objs.map((o, i) => { const p = out.length; out += (i + 1) + ' 0 obj' + o + 'endobj\n'; return p; });
+  const x = out.length;
+  return btoa(out + 'xref\n0 7\n0000000000 65535 f \n' + at.map((p) => String(p).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer<</Size 7/Root 1 0 R>>\nstartxref\n' + x + '\n%%EOF');
+}
 const PROBE_JPEG = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
 export function mailProbe(kind, now) {
   if (MAIL_PROBE_KINDS.indexOf(kind) < 0) return { error: 'kind: one of ' + MAIL_PROBE_KINDS.join(', ') };
@@ -4468,9 +4482,12 @@ export function mailProbe(kind, now) {
     shorttok: '<p><a href="' + base + '/api/talk?op=edit&amp;e=ab12">\u05dc\u05d7\u05e6\u05d5 \u05db\u05d0\u05df</a></p>',
     pathtok: '<p><a href="' + base + '/r/probe.0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">\u05dc\u05d7\u05e6\u05d5 \u05db\u05d0\u05df</a></p>',
     hashtok: '<p><a href="' + base + '/#e=probe.0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">\u05dc\u05d7\u05e6\u05d5 \u05db\u05d0\u05df</a></p>',
+    pdfapi: '', pdfgo: '',
   };
   const html = '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif">\u05de\u05d9\u05d9\u05dc \u05d0\u05d1\u05d7\u05d5\u05df \u05de\u05d4\u05e9\u05e8\u05ea (' + kind + ', ' + stamp + '). \u05d0\u05e4\u05e9\u05e8 \u05dc\u05de\u05d7\u05d5\u05e7.' + parts[kind] + '</div>';
   const attachments = kind === 'image' ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name: 'probe.jpg', contentType: 'image/jpeg', contentBytes: PROBE_JPEG, isInline: true, contentId: cid }] : [];
+  if (kind === 'pdfapi' || kind === 'pdfgo') attachments.push({ '@odata.type': '#microsoft.graph.fileAttachment', name: 'probe.pdf', contentType: 'application/pdf',
+    contentBytes: probePdf(base + (kind === 'pdfapi' ? '/api/talk?k=' : '/go/talk/') + 'probe.0.' + 'A'.repeat(43)) });
   return { subject: SITE.name + ' probe ' + kind + ' ' + stamp, html, attachments };
 }
 // od_swap (31/10/2026, Michael in the questionnaire: "do it: widen my permission to copy files outside the safety folder too"):
@@ -7986,11 +8003,11 @@ async function routineDbHandle(context) {
       const info = talkSignInfo(rows[0], SITE.appUrl);
       if (info.error) return jsonResp({ ok: false, error: info.error }, 200, {});
       let worker_url = null, group_url = null;
-      if (info.can_link) { const pt = await makePermToken(env, rows[0].id, rows[0].link_v || 0); worker_url = pt ? talkUrl(pt) : null; }
+      if (info.can_link) { const pt = await makePermToken(env, rows[0].id, rows[0].link_v || 0); worker_url = pt ? talkMailUrl(pt) : null; }
       // 01/12/2026 (Michael: "in the same training more than one worker signs for me right away", "and so in all trainings"):
       // for an annual / quality training the one-day group link too (one phone, workers sign one after another; the same
       // link the app's group button opens). Not for the induction: its link is permanent and each new worker signs alone.
-      if (info.can_link && info.typed) { const gt = await makeGroupToken(env, rows[0].id); group_url = gt ? talkUrl(gt, 'he', true) : null; }
+      if (info.can_link && info.typed) { const gt = await makeGroupToken(env, rows[0].id); group_url = gt ? groupMailUrl(gt) : null; }
       // 30/12/2026: the quality trainer's personal link, until she signs; also for a draft
       const qa_url = info.typed && !qaLinkWhy(rows[0]) ? await qaLink(env, rows[0]) : null;
       return jsonResp({ ok: true, ...info, worker_url, qa_url, group_url, group_days: group_url ? 1 : null, qr: info.can_link ? '\u05d4-QR \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4: \u05de\u05e1\u05da \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea, \u05db\u05e4\u05ea\u05d5\u05e8 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4' : null }, 200, {});
@@ -8105,10 +8122,10 @@ async function routineDbHandle(context) {
       } catch (e) { /* the owner_sign line below still records it */ }
       await logOwner({ title: ('published and signed (' + (standing ? 'his training request' : 'his ask') + '): ' + row.title).slice(0, 120), result: 'signed', id: row.id, ask: w.ask.id, sig: obj, standing });
       let link = null;
-      try { const tok = await makePermToken(env, row.id, Number(row.link_v) || 0); link = tok ? talkUrl(tok) : null; } catch (e) { link = null; }
+      try { const tok = await makePermToken(env, row.id, Number(row.link_v) || 0); link = tok ? talkMailUrl(tok) : null; } catch (e) { link = null; }
       // 01/12/2026: the one-day group link too (one device, workers sign one after another), as talk_sign_link gives it
       let group_url = null;
-      try { const gt = await makeGroupToken(env, row.id); group_url = gt ? talkUrl(gt, 'he', true) : null; } catch (e) { group_url = null; }
+      try { const gt = await makeGroupToken(env, row.id); group_url = gt ? groupMailUrl(gt) : null; } catch (e) { group_url = null; }
       return jsonResp({ ok: true, published: true, id: row.id, title: row.title, trainer: pf.fields.trainer, trainer_qual: pf.fields.trainer_qual, dur: pf.fields.dur,
         sig: obj, url: link, group_url, text: talkPubText(row, pf.fields, link) }, 200, {});
     }
@@ -8458,6 +8475,11 @@ async function routineDbHandle(context) {
     if (body.op === 'mail_draft') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'to', 'cc', 'subject', 'body', 'attach', 'reply_to', 'checked', 'thread_checked', 'replaces', 'item', 'overlap_ok'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       if (mentionsQuoteValidity(body.body)) return jsonResp({ ok: false, error: 'the draft gives a quote validity date: drop it (Michael 26/10 and 27/10/2026)' }, 400, {});
+      // 30/12/2026: a mail with a link of ours to /api/...?... vanishes (lesson 355): turned into its /go form, or refused
+      // (a body over 20,000 characters is refused below by its length, so it is not scanned here)
+      const safe = String(body.body || '').length > 20000 ? { text: body.body } : mailSafeLinks(SITE.appUrl, body.body);
+      if (safe.error) return jsonResp({ ok: false, error: safe.error }, 400, {});
+      if (typeof body.body === 'string') body.body = safe.text;
       const attGate = draftAttachGate(body);
       if (attGate) return jsonResp({ ok: false, error: attGate }, 400, {});
       const sentGate = draftSentGate(body);
@@ -9065,11 +9087,22 @@ async function routineDbHandle(context) {
     // (any server mail, a link to the app, a close link with a token, an inline picture) can be told apart in the
     // inbox. Kept in Sent Items, and answers the status and request ids that a message trace or support can look up.
     if (body.op === 'mail_probe') {
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'kind'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'kind', 'attach'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const p = mailProbe(body.kind, new Date());
       if (p.error) return jsonResp({ ok: false, error: p.error }, 400, {});
       const at = await accessToken(env).catch(() => ({}));
       if (!at.email || !at.token) return jsonResp({ ok: false, error: 'no connected account' }, 200, {});
+      // attach (30/12/2026): one real file of the safety folder on a plain probe, to see that a mail with this very file arrives
+      if (body.attach !== undefined) {
+        const da = body.kind === 'plain' && Array.isArray(body.attach) && body.attach.length === 1 ? draftAttach(body.attach) : { error: 'attach: one file, with kind plain' };
+        if (da.error) return jsonResp({ ok: false, error: da.error }, 400, {});
+        const fr = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + (OD_ROOT + da.attach[0].rel).split('/').filter(Boolean).map(encodeURIComponent).join('/') + ':/content', { headers: { Authorization: 'Bearer ' + at.token }, signal: tmo(GRAPH_MS) }).catch(() => null);
+        if (!fr || !fr.ok) return jsonResp({ ok: false, error: 'attach missing: ' + da.attach[0].name }, 200, {});
+        const by = Number(fr.headers.get('content-length') || 0) > 2.5 * 1024 * 1024 ? new Uint8Array(0) : new Uint8Array(await fr.arrayBuffer());
+        if (!by.length || by.length > 2.5 * 1024 * 1024) return jsonResp({ ok: false, error: 'attach: up to 2.5MB' }, 200, {});
+        let bin = ''; for (let i = 0; i < by.length; i += 8192) bin += String.fromCharCode(...by.subarray(i, i + 8192));
+        p.attachments.push({ '@odata.type': '#microsoft.graph.fileAttachment', name: da.attach[0].name, contentType: 'application/octet-stream', contentBytes: btoa(bin) });
+      }
       const msg = Object.assign({ subject: p.subject, body: { contentType: 'HTML', content: p.html }, toRecipients: [{ emailAddress: { address: at.email } }] }, p.attachments.length ? { attachments: p.attachments } : {});
       const r = await fetch('https://graph.microsoft.com/v1.0/me/sendMail',{ method: 'POST', headers: { Authorization: 'Bearer ' + at.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg, saveToSentItems: true }), signal: tmo(GRAPH_MS) });
       const err = r.ok ? undefined : String(await r.text().catch(() => '')).substring(0, 300);

@@ -43,7 +43,7 @@ const W = (name, id, qa) => ({ l: 'he', emp: '__other__', oname: name, oid: id, 
 
 console.log('\n1. the group link of a digital training');
 const r0 = await link({ op: 'group', id: 'v1' }); const j0 = await r0.json();
-check('a manager gets a group link for a published, signed digital training', r0.status === 200 && /[?&]g=1/.test(j0.url) && j0.days === GROUP_TTL_DAYS, [r0.status, j0]);
+check('a manager gets a group link for a published, signed digital training', r0.status === 200 && /\/go\/group\//.test(j0.url) && j0.days === GROUP_TTL_DAYS, [r0.status, j0]);
 const gt = await makeGroupToken(ENV, 'v1'), lt = await makeTalkToken(ENV, 'v1');
 
 console.log('\n2. the group page: the video once, the questions, the name typed');
