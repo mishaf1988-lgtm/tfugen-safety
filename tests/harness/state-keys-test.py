@@ -41,6 +41,7 @@ STATE_PRIVATE = [
     'inc_arrival_seen',
     # whole deleted rows, signatures and questions waiting for Michael's tap (free text of people)
     'works_cond_ask', 'ctr_cond_ask',  # 25/12/2026: wa-hook takes them on his tap and puts them back on a passing failure (his own words)
+    'talk_close_ask', 'talk_close_job_*',  # 30/12/2026: the close question waiting for his tap, and the job of a training closed on request (form links, how many signed)
     'talk_pub_ask',  # 24/12/2026: the publish question waiting for his tap; wa-hook takes it and puts it back on a failure
     'undo_log', 'undo_ask', 'draft_trash_ask', 'msg_pref_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
     'sign_mail', 'claude_log_q',
@@ -112,6 +113,8 @@ DYNAMIC = {
     ('functions/api/talk.js', 'f0801MailKey(talk.id)'): ['talk_0801_mail_*'],
     ('functions/api/talk.js', 'f0801MailKey(talkId)'): ['talk_0801_mail_*'],  # f0801Settle: a mail at once settles the waiting note (09/12/2026)
     ('functions/api/talk.js', 'key'): ['talk_0801_mail_*'],
+    ('functions/api/talk.js', 'talkCloseKey(t.id)'): ['talk_close_job_*'],  # the close on request (30/12/2026)
+    ('functions/api/talk.js', 'row.key'): ['talk_close_job_*'],
     # runLeased(env, name): the lock and the "run again" mark of every leased job
     ('functions/_onedrive.js', 'lk'): ['*_lock'],
     ('functions/_onedrive.js', 'dk'): ['*_dirty'],

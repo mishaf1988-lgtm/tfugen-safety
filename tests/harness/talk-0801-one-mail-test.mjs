@@ -2,8 +2,7 @@
 // two workers signed one after the other on one phone, and two mails "form 08.01" came at 12:41 and 12:42).
 // After a signature the form is filed at once and a note is left in server_state; the five-minute watch
 // (wa-morning -> talk.js digital0801MailStep) mails it once nobody signed for F0801_MAIL_QUIET_MS.
-import { onRequest, makeTalkToken, fileDigital0801, file0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, f0801SettleValue, f0801QueueWrite, f0801MidWay, talkSignedText, f0801Told, talkCloseFile, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
-import { talkCloseAskWhy } from './_build/routine-db.mjs';
+import { onRequest, makeTalkToken, fileDigital0801, file0801, digital0801MailStep, f0801MailPick, f0801MailWait, f0801MailKey, digital0801AlertText, f0801SettleValue, f0801QueueWrite, f0801MidWay, talkSignedText, f0801Told, F0801_MAIL_QUIET_MS, F0801_MAIL_TRIES } from './_build/talk.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
@@ -85,26 +84,7 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
     const now1 = await fileDigital0801(ENV, 'a1');
     check(kind + ': on request: one mail with everyone (4)', now1.mailed && w.mails.length === 1 && /: 4</.test(w.mails[0].message.body.content), now1);
   }
-  for (const mode of ['ok', 'mail fails, then again']) {
-    w.talk = { ...T, kind: 'annual', dept: null, closed_at: null, form_at: null }; w.st.clear(); w.reads = []; w.mails = []; await post(); await post();
-    w.mailFail = mode !== 'ok'; let c = await talkCloseFile(ENV, 'a1'); w.mailFail = false;
-    if (mode !== 'ok') { check('close, the mail fails: closed, said so, form_at empty', c.closed_at && c.mailed === false && c.retry && w.talk.closed_at && !w.talk.form_at, c); c = await talkCloseFile(ENV, 'a1'); }
-    check('close (' + mode + '): closed, one mail with everyone, form_at written', c.mailed && c.n === 2 && w.talk.closed_at && w.talk.first_closed_at && w.talk.form_at && w.mails.length === 1, [c, w.mails.length]);
-    check('close again: already, no second mail', (await talkCloseFile(ENV, 'a1')).already === true && w.mails.length === 1);
-  }
-  { w.talk = { ...T, kind: 'annual', dept: null, closed_at: null, form_at: null }; w.st.clear(); w.reads = []; w.mails = []; await post();
-    const two = await Promise.all([talkCloseFile(ENV, 'a1'), talkCloseFile(ENV, 'a1')]);
-    check('two closes at once: one mail', w.mails.length === 1 && two.filter((x) => x.mailed).length === 1, two);
-    w.talk.closed_at = null; w.talk.form_at = null; w.st.clear(); w.mails = []; w.lateSign = true;
-    const l1 = await talkCloseFile(ENV, 'a1'); check('a signature saved while the form is mailed: retry, form_at empty', l1.retry && l1.n === 2 && l1.in_form === 1 && !w.talk.form_at, l1);
-    const l2 = await talkCloseFile(ENV, 'a1'); check('the same call again: the form with both', l2.mailed && l2.n === 2 && !l2.retry && w.talk.form_at, l2); }
-  w.talk = { ...T }; check('a field training is not closed this way', !!(await talkCloseFile(ENV, 'a1')).error && !w.talk.closed_at);
-  { const t = 'נהיגה בטוחה במלגזה: הכללים והחוק - הדרכה שנתית לשנת 2027', o = ['עבודה בגובה'], m = (...x) => x.map((text) => ({ text }));
-    check('his words that close (4)', [talkCloseAskWhy(m('תסגור את הדרכת המלגזה'), t, o), talkCloseAskWhy(m('סגור הדרכה'), t, []), talkCloseAskWhy(m('מלגזה', 'לסגור את ההדרכה'), t, o), talkCloseAskWhy(m('כן', 'סגור את המלגזה'), t, o)].every((x) => x === null));
-    check('and that do not (12)', [talkCloseAskWhy(m('סגור את ההדרכה של הגובה', 'כמה חתמו על נהיגה בטוחה במלגזה'), t, o), talkCloseAskWhy(m('אני אגיד לך מתי לסגור את הדרכת המלגזה'), t, []), talkCloseAskWhy(m('השער סגור'), t, []), talkCloseAskWhy(m('סגור את המפגע'), t, []), talkCloseAskWhy(m('לסגור את המלגזה?'), t, []), talkCloseAskWhy(m('סגור את ההדרכה', 'כמה חתמו על מלגזה'), t, o), talkCloseAskWhy([], t, []), talkCloseAskWhy(m('מה עם המלגזה'), t, []), talkCloseAskWhy(m('אל תסגור את המלגזה'), t, []), talkCloseAskWhy(m('לא, חכה', 'סגור את המלגזה'), t, []), talkCloseAskWhy(m('סגור את ההדרכה'), t, o), talkCloseAskWhy([{ text: 'סגור את המלגזה', forwarded: 'true' }], t, [])].every((x) => typeof x === 'string'));
-    // both columns: what must be asked back, and his plain wordings that must close (retro 24/12/2026)
-    check('asked back (13)', ['ואל תסגור את המלגזה', 'שלא תסגור את המלגזה', 'אסור לסגור את המלגזה', 'אין לסגור את המלגזה', 'טרם לסגור את המלגזה', 'תשלח לי את הטופס של המלגזה בלי לסגור את ההדרכה', 'תסגור את המלגזה בשבוע הבא', 'תסגור את המלגזה מחרתיים', 'תסגור את המלגזה בסוף השבוע', 'לסגור את המלגזה רק אחרי שיוסי חותם', 'סגור את הליקוי ברמפה של המלגזה', 'סגור את התקלות במלגזה', 'סגור את המשימות של המלגזה'].filter((x) => typeof talkCloseAskWhy(m(x), t, []) !== 'string').length === 0);
-    check('closes (4)', ['תסגור את הדרכת המלגזה', 'לסגור את ההדרכה של המלגזות ולשלוח את הטופס', 'תסגור את ההדרכה לשנה הבאה של המלגזה', 'בבקשה תסגור את הדרכת המלגזה עכשיו'].filter((x) => talkCloseAskWhy(m(x), t, []) !== null).length === 0, ['תסגור את הדרכת המלגזה', 'לסגור את ההדרכה של המלגזות ולשלוח את הטופס', 'תסגור את ההדרכה לשנה הבאה של המלגזה', 'בבקשה תסגור את הדרכת המלגזה עכשיו'].filter((x) => talkCloseAskWhy(m(x), t, []) !== null)); }
+  // the close on request moved to talk-close-ask-test.mjs (30/12/2026)
   check('text: 20 names are cut to 15 and "more 5"; a broken told note tells everyone', /ועוד 5/.test(talkSignedText({ title: 'x' }, Array.from({ length: 20 }, (_, i) => ({ emp_name: 'א' + i, read_at: '2026-12-24T08:00:00Z' })), null)) && Object.keys(f0801Told('{')).length === 0);
   { const V = { ...T, kind: 'annual' }, src = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
     check('a form produced while the training is open does not stop the "still open" warning; closed, field or no video: as before', f0801MidWay(V) === true && !f0801MidWay({ ...V, closed_at: 'x' }) && !f0801MidWay({ ...V, kind: 'field' }) && !f0801MidWay({ ...V, video_url: null }));
@@ -168,7 +148,7 @@ const age = (ms) => { for (const v of w.st.values()) v.at = new Date(Date.now() 
   const talk = fs.readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
   const wm = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');
   check('after a signature: filed with defer, the result still reaches the alert', /fileDigital0801\(env, talk\.id, undefined, \{ defer: true \}\)\.catch\(\(\) => null\)\.then\(\(res\) => digital0801Alert\(env, talk, res\)\)/.test(talk));
-  check('the five-minute watch runs the mail step', /export async function watch[\s\S]{0,3000}digital0801MailStep\(env, now\.getTime\(\)\)/.test(wm));
+  check('the five-minute watch runs the mail step', /export async function watch[\s\S]{0,3600}digital0801MailStep\(env, now\.getTime\(\)\)/.test(wm));
 
   console.log('\n6. a mail at once after a signature: the watch does not mail it again (deep review 09/12/2026)');
   check('settle: a note of n or fewer signers is marked sent', JSON.parse(f0801SettleValue(JSON.stringify({ id: 'a', n: 2 }), 2, 'X')).sent === 'X' && !!f0801SettleValue(JSON.stringify({ id: 'a', n: 1 }), 2, 'X'));

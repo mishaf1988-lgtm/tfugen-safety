@@ -5,7 +5,7 @@ import { createRequire } from 'module';
 import { talkSignInfo, talkPublishFields } from './_build/routine-db.mjs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { onRequest, fileDigital0801, form0801Html, partsOf, f0801Cut, f0801Base, qaUnsigned, TOPICS_ENV, TOPICS_QA } from './_build/talk.mjs';
+import { onRequest, fileDigital0801, talkCloseStart, form0801Html, partsOf, f0801Cut, f0801Base, qaUnsigned, TOPICS_ENV, TOPICS_QA } from './_build/talk.mjs';
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); }
 let pass = 0, fail = 0;
@@ -175,8 +175,8 @@ const WANT = ['הדרכה שנתית/2027/12-01-2027 - הדרכה שנתית ל�
     { const F = '<!doctype html><title>08.01</title>x', L = F.length, up = (x) => srv('/api/talk?op=form0801&id=jt1&parts=safety:' + L + ',env:' + L + ',quality:' + L + x, 'POST', { Authorization: 'Bearer good', 'Content-Type': 'text/html' }, F + F + F);
       start({ qa_tr: TALK.qa_tr }); const old = await up('&qa=2027-01-01'), none = await up(''), nof = !w.puts.length, good = await up('&qa=' + encodeURIComponent(TALK.qa_tr.at));
       check('she signed while the browser was building: the old forms are refused, the ones built after it are filed', old.text.includes('qa_changed') && none.text.includes('qa_changed') && nof && good.status === 200 && w.puts.length > 0, [old, none, good.status]);
-      start({ video_url: 'https://youtu.be/abcdefghijk' }); const c = await fileDigital0801(ENV, 'jt1', undefined, { closing: true });
-      check('the assistant\'s close never mails without the quality form', /לא חתמה/.test(c.error || '') && !w.puts.length && !w.mails.length, c); }
+      start({ video_url: 'https://youtu.be/abcdefghijk' }); const c = await talkCloseStart(ENV, { ...TALK, id: 'jt1', qa_tr: { name: 'x', qual: 'y' }, closed_at: null });
+      check('a close on request never starts without the quality trainer signature', /לא חתמה/.test(c.error || '') && !w.puts.length && !w.mails.length, c); }
     for (const x of [null, { ...QA }, { ...QA, sig_url: sig('qa'), at: 'z', subj: 'CCP' }]) { const h = form0801Html(partsOf({ ...TALK, qa_tr: x, trainer_note: 'חיצוני' })[2].talk, READS.slice(0, 2), () => null, 'data:image/png;base64,MAIN', 'data:image/png;base64,QUAL').replace(/data:image\/jpeg[^"]*/g, ''); check('the quality form never carries the main trainer, his signature or his note: ' + (x ? x.subj || 'not signed' : 'no name'), !h.includes('מדריך א') && !h.includes('MAIN') && !h.includes('חיצוני')); }
     { const vid = { video_url: 'https://youtu.be/abcdefghijk' }; start(vid); const a = await fileDigital0801(ENV, 'jt1'), h1 = w.puts.map((x) => x.txt).join(''); start({ ...vid, qa_tr: TALK.qa_tr }); const b = await fileDigital0801(ENV, 'jt1'), h2 = w.puts.map((x) => x.txt).join('');
       check('a training with a video: the running file has no quality form until she signs, then it has', !a.error && !!a.quality_form && !h1.includes('HACCP') && h1.includes('כיבוי אש') && !b.error && !b.quality_form && h2.includes('HACCP'), [a, b.error, h1.length, h2.length]); }

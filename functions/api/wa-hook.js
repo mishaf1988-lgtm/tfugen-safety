@@ -21,7 +21,7 @@ import { pmWaStatus } from '../_peoplemsg.js';
 import { TOPICS_KEY, topicsLine, ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
 import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
-import { TALK_PUB, TALK_PUB_KEY, TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
+import { TALK_PUB, TALK_PUB_KEY, TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, TALK_CLOSE_ASK_KEY, TALK_CLOSE_ASK_MS, talkCloseRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
 import { worksCondApprove } from './works.js';
 import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
 import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, MSG_PREF_ASK_MS, msgPrefRefOf, msgPrefCheck, msgPrefApply, msgPrefDoneText, MSG_PREF_NO, MSG_PREF_GONE } from '../_msgpref.js';
@@ -599,6 +599,9 @@ export function fastRoute(m, about, prev) {
   // 01/12/2026: an answer to "sign and publish this training?" (routine-db talk_publish_ask): a tap on that very question only
   const tpid = talkPubRefOf(about, prev);
   if (tpid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'talk_pub', id: tpid, yes }; }
+  // 30/12/2026: an answer to "close this training?" (routine-db talk_close_ask): a tap on that very question only
+  const tcid = talkCloseRefOf(about, prev);
+  if (tcid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'talk_close', id: tcid, yes }; }
   // 03/12/2026: an answer to "approve the work with your additions?" (routine-db works_cond_ask): a tap on that very question only
   const wcid = worksCondRefOf(about, prev);
   if (wcid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'works_cond', id: wcid, yes }; }
@@ -987,6 +990,30 @@ export async function fastTalkPub(env, r, deps) {
   const { busy, ...keep } = st;
   // the code opens the text, as in the question: in /chat a tap is matched by the start of the message
   return await askEnd(env, TALK_PUB_ASK_KEY, t.tok, keep) ? { text: '[' + r.id + '] ' + (s ? said + '\n' + ASK_AGAIN : TALK_PUB_UNSURE), ref: 'talkpub:' + r.id, choices: ASK_CHOICES } : s ? said : TALK_PUB_UNSURE.split(':')[0] + '.';
+}
+// 30/12/2026 (talk_close_ask): his tap closes the training; the forms and the mail follow by the five-minute watch (talk.js
+// talkCloseJobStep), which writes to him when they went out.
+export const TALK_CLOSE_NO = '\u05dc\u05d0 \u05e0\u05e1\u05d2\u05e8. \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d4 \u05d5\u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05de\u05e9\u05d9\u05da \u05dc\u05d7\u05ea\u05d5\u05dd.', TALK_CLOSE_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05dc\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3. \u05d1\u05e7\u05e9 \u05e9\u05d5\u05d1.';
+export const TALK_CLOSE_ALREADY = '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05db\u05d1\u05e8 \u05e1\u05d2\u05d5\u05e8\u05d4.', TALK_CLOSE_CHANGED = '\u05dc\u05d0 \u05e0\u05e1\u05d2\u05e8: \u05e4\u05e8\u05d8\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05e9\u05ea\u05e0\u05d5 \u05d0\u05d7\u05e8\u05d9 \u05d4\u05e9\u05d0\u05dc\u05d4. \u05d1\u05e7\u05e9 \u05e9\u05d5\u05d1, \u05d5\u05ea\u05e7\u05d1\u05dc \u05e9\u05d0\u05dc\u05d4 \u05de\u05e2\u05d5\u05d3\u05db\u05e0\u05ea.';
+export function talkCloseDone(j) {
+  return '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4 \u05dc\u05d7\u05ea\u05d9\u05de\u05d5\u05ea.\n' + (j.forms > 1 ? j.forms + ' \u05d8\u05e4\u05e1\u05d9\u05dd' : '\u05d8\u05d5\u05e4\u05e1 08.01') + ' \u05d1\u05d4\u05db\u05e0\u05d4, \u05d5\u05d4\u05de\u05d9\u05d9\u05dc \u05d9\u05e6\u05d0 \u05d0\u05dc: ' + ['\u05d0\u05dc\u05d9\u05da'].concat(j.to || []).join(', ') + '. \u05d0\u05db\u05ea\u05d5\u05d1 \u05dc\u05da \u05db\u05d0\u05df \u05db\u05e9\u05d4\u05d5\u05d0 \u05d9\u05e6\u05d0, \u05d1\u05d3\u05e8\u05da \u05db\u05dc\u05dc \u05e2\u05d3 15 \u05d3\u05e7\u05d5\u05ea.';
+}
+export async function fastTalkClose(env, r, deps) {
+  const op = (deps && deps.op) || askOp;
+  const t = await askTake(env, TALK_CLOSE_ASK_KEY, r.id, TALK_CLOSE_ASK_MS, Date.now());
+  if (t.gone) return TALK_CLOSE_GONE;
+  if (t.busy) return ASK_BUSY;
+  const st = t.st;
+  if (!r.yes) { await askEnd(env, TALK_CLOSE_ASK_KEY, t.tok, null); return TALK_CLOSE_NO; }
+  const j = await op(env, { op: 'talk_close', agent: 'wa-hook', id: st.id, fp: st.fp, closed: st.closed || undefined, why: String(st.why || 'close').slice(0, 200) });
+  if (j.ok || !askPassing(j)) {
+    await askEnd(env, TALK_CLOSE_ASK_KEY, t.tok, null);
+    return j.ok ? talkCloseDone(j) : j.why === 'closed' ? TALK_CLOSE_ALREADY : j.why === 'changed' ? TALK_CLOSE_CHANGED : '\u05dc\u05d0 \u05e0\u05e1\u05d2\u05e8: ' + String(j.error || j.status).slice(0, 120);
+  }
+  const { busy, ...keep } = st;
+  const said = '\u05dc\u05d0 \u05d1\u05e8\u05d5\u05e8 \u05d0\u05dd \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4: \u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05e2\u05e0\u05d4 \u05e2\u05d3 \u05d4\u05e1\u05d5\u05e3.';
+  // the code opens the text, as in the question: in /chat a tap is matched by the start of the message
+  return await askEnd(env, TALK_CLOSE_ASK_KEY, t.tok, keep) ? { text: '[' + r.id + '] ' + said + '\n' + ASK_AGAIN, ref: 'talkclose:' + r.id, choices: ASK_CHOICES } : said;
 }
 // 03/12/2026 (works_cond_ask): Michael's tap on "approve the work with your additions?" approves, signs and sends it
 // (works.js worksCondApprove: the row must be as it was when he was asked). Any other answer, or a stale question, does nothing.
@@ -1434,6 +1461,7 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'learn_check') { ans = await fastLearnCheck(env, fr0); ref = 'learnchk-done'; }
     else if (fr0.kind === 'open_sug') { ans = await fastOpenSug(env, fr0); ref = 'opensug-done'; }
     else if (fr0.kind === 'talk_pub') { const o = await fastTalkPub(env, fr0); if (o && o.text) { ans = o.text; ref = o.ref; choices = o.choices; } else { ans = o; ref = 'talkpub-done'; } }
+    else if (fr0.kind === 'talk_close') { const o = await fastTalkClose(env, fr0); if (o && o.text) { ans = o.text; ref = o.ref; choices = o.choices; } else { ans = o; ref = 'talkclose-done'; } }
     else if (fr0.kind === 'works_cond') { ans = await fastWorksCond(env, fr0); ref = 'workscond-done'; }
     else if (fr0.kind === 'ctr_reask') {
       // the question again; it could not be sent (approved meanwhile, a send error) = the assistant answers
@@ -1484,7 +1512,7 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
     else { const g = await gather(env, new Date()); ans = buildBrief(g.items, g.failed, g.today, false, [], null, null, null, true, g.waiting, g.disq, null, null, null, null, null, g.readFail); ref = 'brief'; }
   } catch (e) { ans = null; }
   const sr = ans ? await sendToOwner(env, owner, ans, Object.assign({ kind: 'reply', windowOpen: true, noTemplate: true }, choices ? { choices } : {})).catch(() => null) : null;
-  if (sr && (sr.ok || (chat && ans))) { seen.fast = fr0.kind; await noteLastOut(env, sbFrom(env), ans, ref); await logOut(env, ans, sr, /^(ctr[mqrw]:|calmove:|talkpub:|signmail$)/.test(String(ref || '')) ? ref : null); return true; }
+  if (sr && (sr.ok || (chat && ans))) { seen.fast = fr0.kind; await noteLastOut(env, sbFrom(env), ans, ref); await logOut(env, ans, sr, /^(ctr[mqrw]:|calmove:|talkpub:|talkclose:|signmail$)/.test(String(ref || '')) ? ref : null); return true; }
   seen.fast_fail = fr0.kind;
   return false;
 }

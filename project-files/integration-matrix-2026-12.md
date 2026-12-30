@@ -75,7 +75,7 @@
   "inc": {"read": true, "ops": ["inc_add", "inc_reported", "inc_action_done"], "expiry": false, "task": true, "morning": true, "weekly": true, "backup": true, "deck": true, "map": true},
   "near_miss": {"read": true, "ops": ["nm_add", "nm_sent"], "expiry": false, "task": true, "morning": true, "weekly": true, "backup": true, "deck": true, "map": true},
   "ncr": {"read": true, "ops": [], "expiry": false, "task": false, "morning": false, "weekly": false, "backup": true, "deck": false, "map": true},
-  "toolbox_talks": {"read": true, "ops": ["talk_publish", "talk_field", "talk_close", "talk_file0801", "talk_publish_ask", "talk_sign_link", "talk_video_draft", "talk_video_wide"], "expiry": false, "task": false, "morning": "via:digital0801MailStep", "weekly": true, "backup": false, "deck": false, "map": true},
+  "toolbox_talks": {"read": true, "ops": ["talk_publish", "talk_field", "talk_close", "talk_close_ask", "talk_file0801", "talk_publish_ask", "talk_sign_link", "talk_video_draft", "talk_video_wide"], "expiry": false, "task": false, "morning": "via:digital0801MailStep", "weekly": true, "backup": false, "deck": false, "map": true},
   "ptw": {"read": true, "ops": ["works_permit"], "expiry": false, "task": false, "morning": true, "weekly": false, "backup": true, "deck": false, "map": true},
   "hzm": {"read": true, "ops": [], "expiry": false, "task": true, "morning": false, "weekly": true, "backup": true, "deck": false, "map": true},
   "wst": {"read": true, "ops": ["wst_add"], "expiry": false, "task": false, "morning": false, "weekly": false, "backup": true, "deck": false, "map": true},
