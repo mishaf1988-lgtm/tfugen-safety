@@ -3,6 +3,7 @@
 // Rules per topic (server_state signer_rules): skip = not relevant (by Michael, later also by the manager),
 // add = workers Michael wants on the topic whatever their role. His add beats a skip.
 import { missingByDept, deptMatch, KIND_FIELD } from './api/talk.js';
+import { keyboardText } from './_wa.js';
 
 export const SG_KEY = 'signer_rules', SG_TEXT_MAX = 200, SG_ROLE_MAX = 30;
 const one = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -53,10 +54,13 @@ export function sgList(talk, emps, reads, rules, q, today) {
 }
 // The text of the message: as many names as fit in SG_TEXT_MAX, then "and N more". Workers with no ID on
 // the card cannot be checked, so they are named apart, not as "did not sign". '' = nobody to remind.
+// Keyboard characters only (people-text.md). Inside the quoted title, the " of a Hebrew abbreviation stays;
+// any other " becomes ', so it does not read as the end of the title.
+const typed = (s) => clean(keyboardText(s));
 export function sgText(talk, list) {
-  const a = list.names.map(clean), b = list.noId.map(clean), total = a.length + b.length;
+  const a = list.names.map(typed), b = list.noId.map(typed), total = a.length + b.length;
   if (!total) return '';
-  const title = '"' + clean(talk.title).replace(/"/g, '\u05f4').substring(0, 60) + '"';
+  const title = '"' + typed(talk.title).replace(/(?<![\u05d0-\u05ea])"|"(?![\u05d0-\u05ea])/g, "'").substring(0, 60) + '"';
   const make = (n) => {
     const x = a.slice(0, n), y = b.slice(0, Math.max(0, n - a.length));
     const parts = [];

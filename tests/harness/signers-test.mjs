@@ -3,6 +3,7 @@ import { PM_KEY, peopleMsgStep } from './_build/_peoplemsg.mjs';
 import { onRequest as page, sgLink, markLine, enc, dec } from './_build/signers.mjs';
 import { RESERVED_AGENTS } from './_build/routine-db.mjs';
 import { pmFresh } from './_build/_peoplemsg.mjs';
+import { keyboardText } from './_build/_wa.mjs';
 import { sgList, sgText, sgTopic, sgRules, sgEdit, sgFind, SG_TEXT_MAX } from './_build/_signers.mjs';
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.log('  ✗ ' + m); } };
@@ -45,6 +46,10 @@ ok(t.length <= SG_TEXT_MAX && shown + rest === 60, 'long list is cut inside 200 
 ok(!/[<>|{}]/.test(sgText({ title: 'a<b>{c}' }, { names: ['x|y'], noId: [] })), 'characters the message refuses are removed');
 ok(sgFind(emps, 'Avi A').id === '1' && /too short/.test(sgFind(emps, ' a ').error) && /no worker/.test(sgFind(emps, 'zzz').error), 'a name resolves to one worker or nothing');
 ok(/more than one/.test(sgFind(emps.concat([{ id: '9', n: 'Avi B' }]), 'Avi').error), 'two workers with the name: refused');
+// keyboard characters only: the text is a parameter of a message to people
+const kbt = sgText({ title: '\u05d4\u05d3\u05e8\u05db\u05ea "\u05de\u05dc\u05d2\u05d6\u05d4" \u05d7\u05d5\u05de"\u05e1 \u05de\u05dc\u05d2\u05f4\u05d6' }, { names: ['\u05d2\u05f3\u05d5\u05e8\u05d2\u05f3'], noId: ['A \u2013 B'] });
+ok(kbt === keyboardText(kbt), 'no geresh, gershayim or long dash in the text of the message');
+ok(kbt.includes('"\u05d4\u05d3\u05e8\u05db\u05ea \'\u05de\u05dc\u05d2\u05d6\u05d4\' \u05d7\u05d5\u05de"\u05e1 \u05de\u05dc\u05d2"\u05d6"'), 'an abbreviation keeps ", quotes around a name become \'');
 // the ops and the clock step, mocked network
 const store = {}, sent = [];
 let ver = 0, readFail = false;
