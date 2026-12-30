@@ -362,7 +362,7 @@ export function voiceAsked(rows, answers) {
   return hit ? String(hit.ts) : null;
 }
 import { PDFDocument } from '../_pdflib.js';
-import { GO_ACT_RE, GO_ACT_HIDDEN, hideActLinks, TOPICS_KEY, topicsLine, DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, hasStatusCode, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, doneInternal, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY, typingKeep } from '../_wa.js';
+import { GO_ACT_RE, GO_ACT_HIDDEN, hideActLinks, TOPICS_KEY, topicsLine, projectNow, DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, hasStatusCode, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, doneInternal, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY, typingKeep } from '../_wa.js';
 
 export const TABLES = ['docs', 'equip_inspections', 'tr', 'med', 'ppe', 'hearing_tests', 'ctr', 'tasks', 'leg',
   'tour_hazards', 'trustee_reports', 'inc', 'near_miss', 'ncr', 'toolbox_talks', 'toolbox_reads',
@@ -6352,10 +6352,10 @@ async function routineDbHandle(context) {
       // the conversation so far, read before this line is logged (so it is not in it)
       const rr = await fetch(url + '/rest/v1/notifications_log?select=ts,event_type,payload&event_type=in.(owner_in,assistant)&channel=neq.held&order=ts.desc&limit=12', { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null);
       const recent = rr ? recentLine(rr, '', Date.now()) : '';
-      const [lr, tr] = await Promise.all([fetch(url + '/rest/v1/server_state?key=eq.' + LEARN_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null),
-        fetch(url + '/rest/v1/server_state?key=eq.' + TOPICS_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null)]);
+      const [lr, tr, work] = await Promise.all([fetch(url + '/rest/v1/server_state?key=eq.' + LEARN_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null),
+        fetch(url + '/rest/v1/server_state?key=eq.' + TOPICS_KEY + '&select=value', { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null), projectNow(url, h)]);
       const learned = lr && lr[0] ? learnedLine(lr[0].value, LEARNED_MAX) : '';
-      const topics = tr && tr[0] ? topicsLine(tr[0].value) : '';
+      const topics = [tr && tr[0] ? topicsLine(tr[0].value) : '', work].filter(Boolean).join('\n');
       // a retry of a row that already fired: the same answer, no second run (retro 22/10/2026 (a))
       const od = await fetch(url + askDupQuery('owner_in', 'office', body.row), { headers: h, signal: tmo(SB_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null);
       const dupO = askDupOf(od);

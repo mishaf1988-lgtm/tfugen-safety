@@ -59,6 +59,12 @@ age("s4")
 check("and after the wait the full list comes", "רמפת ההעמסה" in run("UserPromptSubmit", [a], sid="s4"))
 many = [{"topic": "נושא %02d" % i, "at": "2026-12-01T00:%02d:00Z" % i, "facts": []} for i in range(30)]
 check("at most 15 names", run("SessionStart", many, sid="s5").count("\n- ") == 15)
+import datetime as _dt
+now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat().replace("+00:00", "Z")
+mark = lambda value, at, agent="routine-wa-assistant": {"topic": "מצגת ועדה", "at": at, "facts": [{"key": "בעבודה", "value": value, "at": at, "agent": agent}]}
+check("the assistant's work in progress is marked", "בעבודה עכשיו אצל העוזר" in run("SessionStart", [mark("בונה שקפים", now_iso)], sid="s6"))
+check("ended, old or not the assistant's: not marked", all("בעבודה עכשיו" not in run("SessionStart", [m], sid="s7") for m in
+      (mark("הסתיים: נשמר", now_iso), mark("בונה", "2026-01-01T00:00:00Z"), mark("בונה", now_iso, "main-chat"), mark("בונה", "bad"))))
 settings = json.load(open(os.path.join(ROOT, ".claude", "settings.json"), encoding="utf-8"))["hooks"]
 for ev in ("SessionStart", "UserPromptSubmit"):
     check("registered on " + ev, any("shared-facts.py" in h.get("command", "") for g in settings[ev] for h in g["hooks"]))

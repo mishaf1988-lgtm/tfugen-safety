@@ -8,7 +8,7 @@
 //   GET  ?f=<id>&e=<exp>&s=<sig>  a file the server sent him (25/10/2026): the link comes signed in GET's rows (24
 //                  hours), so the phone opens it in its own viewer without a login header; only files in the safety folder.
 import { jsonResp, requireRole, ADMIN_EMAIL, defaultAllowedOrigins, originPasses, corsHeaders, SB_LIVE, SB_TIMEOUT_MS, tmo, secretOk, sbKey, sbKeyH, sbHdr } from '../_shared.js';
-import { TOPICS_KEY, topicsLine, assistantFire, assistantFireNow, recentLine, lastOut, hmacHex, ownerWa, LEARN_KEY, learnedLine, learnedLabel, LEARNED_MAX, hideActLinks } from '../_wa.js';
+import { projectNow, TOPICS_KEY, topicsLine, assistantFire, assistantFireNow, recentLine, lastOut, hmacHex, ownerWa, LEARN_KEY, learnedLine, learnedLabel, LEARNED_MAX, hideActLinks } from '../_wa.js';
 import { fastRoute, runFast, rateOf, rateNote, RATE_CHOICES, mediaName } from './wa-hook.js';
 import { accessToken, putFile } from '../_onedrive.js';
 import { OD_ROOT, CHAT_DIR, UP_MAX, upKind, scrubPii, empNamesRows } from './routine-db.js';
@@ -277,10 +277,10 @@ async function chatSend(env, url, h, cors, text, media, choice, tapped) {
     .then((x) => x.ok ? x.json() : null).catch(() => null);
   const recent = rr ? recentLine(rr, '', Date.now()) : '';
   const prev = await lastOut(env, url).catch(() => null);
-  const [lr, tr] = await Promise.all([fetch(url + '/rest/v1/server_state?key=eq.' + LEARN_KEY + '&select=value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null),
-    fetch(url + '/rest/v1/server_state?key=eq.' + TOPICS_KEY + '&select=value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null)]);
+  const [lr, tr, work] = await Promise.all([fetch(url + '/rest/v1/server_state?key=eq.' + LEARN_KEY + '&select=value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null),
+    fetch(url + '/rest/v1/server_state?key=eq.' + TOPICS_KEY + '&select=value', { headers: h, signal: tmo(SB_TIMEOUT_MS) }).then((x) => x.ok ? x.json() : null).catch(() => null), projectNow(url, h)]);
   const learned = lr && lr[0] ? learnedLine(lr[0].value, LEARNED_MAX) : '';
-  const topics = tr && tr[0] ? topicsLine(tr[0].value) : '';
+  const topics = [tr && tr[0] ? topicsLine(tr[0].value) : '', work].filter(Boolean).join('\n');
   await fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_TIMEOUT_MS),
     body: JSON.stringify([{ id, user_email: 'server', ts: now, event_type: 'owner_in', channel: 'chat',
       payload: Object.assign({ title: shown.replace(/\s+/g, ' ').slice(0, 120), text: shown.slice(0, 1500) }, media ? { kind: 'document', file: media.file, name: media.name } : {}, chatTapOn(rr, choice, tapped)) }]) }).catch(() => null);
