@@ -7,10 +7,12 @@ const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); }
 
 const line = src.split('\n').find((l) => l.startsWith('function fdt('));
 ok(!!line, 'fdt exists');
-const fdt = vm.runInNewContext(line + ';fdt', {});
-ok(fdt('2026-12-31T22:30:00Z') === '01/01/2027 00:30', 'fdt: Israel day and time, got ' + fdt('2026-12-31T22:30:00Z'));
-ok(fdt('nonsense') === '-', 'fdt: invalid is -');
-ok(/^\d\d\/\d\d\/\d{4} \d\d:\d\d$/.test(fdt()), 'fdt: empty means now');
+if (line) {
+  const fdt = vm.runInNewContext(line + ';fdt', {});
+  ok(fdt('2026-12-31T22:30:00Z') === '01/01/2027 00:30', 'fdt: Israel day and time, got ' + fdt('2026-12-31T22:30:00Z'));
+  ok(fdt('nonsense') === '-', 'fdt: invalid is -');
+  ok(/^\d\d\/\d\d\/\d{4} \d\d:\d\d$/.test(fdt()), 'fdt: empty means now');
+}
 
 const bad = src.match(/toLocale(Date)?String\('he-IL'(?![^)]*month:'long')[^)]*\)/g) || [];
 ok(bad.length === 0, "no D.M.YYYY dates (he-IL): " + bad.slice(0, 3).join(' | '));
