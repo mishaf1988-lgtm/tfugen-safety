@@ -182,7 +182,7 @@ console.log('\n3b. the status written in steps (15/10/2026, A3), photos the serv
   check('the row is written after each step: the source filed, the PDF filed, the mail', seq.join() === 'put-src,patch,pdf,put-filed,patch,mail,patch' && /Apps/.test(decodeURIComponent(ps[0].doc_url)) && !('mailed_at' in ps[0]) && /\.pdf$/.test(decodeURIComponent(ps[1].doc_url)) && !('mailed_at' in ps[1]) && ps[2].mailed_at && ps[2].doc_err === null, { seq, ps });
   check('a run cut after the HTML: the row already links the signed form (not "being sent" forever)', seq.indexOf('patch') < seq.indexOf('pdf') && !!ps[0].doc_url);
   const srcT = (await import('fs')).readFileSync(new URL('../../functions/api/talk.js', import.meta.url), 'utf8');
-  check('the PDF conversion has its own, longer limit (25s here, 60s for 08.01), not the 20s of every call', /graphPdf\(od\.token, seg, PDF_MS_IND\)/.test(srcT) && /graphPdf\(od\.token, seg, PDF_MS_0801\)/.test(srcT) && /PDF_MS_IND = 25000, PDF_MS_0801 = 60000/.test(srcT));
+  check('the PDF conversion has its own, longer limit (25s here, 60s for 08.01), not the 20s of every call', /graphPdf\(od\.token, seg, PDF_MS_IND\)/.test(srcT) && /graphPdf\(od\.token, seg, \(opts && opts\.pdfMs\) \|\| PDF_MS_0801\)/.test(srcT) && /PDF_MS_IND = 25000, PDF_MS_0801 = 60000/.test(srcT));
   const jpg = (n, fill) => { const b = new Uint8Array(n).fill(fill || 7); b.set([0xFF, 0xD8, 0xFF], 0); return 'data:image/jpeg;base64,' + Buffer.from(b).toString('base64'); };
   reset();
   await sign('ind1', { doc: [jpg(950 * 1024, 3), jpg(6000, 4)] });

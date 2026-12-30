@@ -20,8 +20,10 @@
 //              deck, 28/10/2026). Trustees without phone or notes. COLUMNS.
 //   state_get  read server_state keys of STATE_READ.
 //   ind_refile  (24/11/2026, Michael) {id, force?, owner_only?}: owner_only (09/12/2026) = the original filed form to Michael only, nothing filed or marked; the signed induction mail again with a fresh correction link, to Michael and HR only (talk.js refileInduction)
-//   talk_close  (24/12/2026, Michael: "I will tell the assistant when to close") {agent, why, id, early_ok?}: an annual / quality
-//               video training is closed and one form 08.01 with everyone is filed and mailed; only on his own words of 30 minutes
+//   talk_close_ask  (30/12/2026, Michael: "when I tell you or the assistant to close the forms, it can do it") {agent, why, id}: any agent; an open
+//               annual / quality training: one question to Michael (how many signed, the trainers, who gets the mail), only his tap closes
+//   talk_close  {agent, why, id}: agent wa-hook = his tap (inside the server): closes and leaves the job (talk.js talkCloseJobStep files, mails
+//               and tells). The assistant: only a training closed already whose forms did not go out, on his words of 30 minutes
 //   talk_file0801 (01/12/2026, Michael: "I want the mail with the training now") {agent, why, id}: form 08.01 of a published
 //               digital training (video) built, filed and mailed now (after a signature the mail waits ten quiet minutes: talk.js digital0801MailStep)
 //   gemini_ask  (23/11/2026, Michael: "build, and start with procedures and regulations only") {agent, task: summarize|translate|second_check, kind, text (or question+answer), to?, source?}:
@@ -328,7 +330,7 @@ import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
 import { mailSafeLinks } from '../_golink.js';
-import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkMailUrl, groupMailUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear, qaUnsigned, qaUnnamed, qaLinkWhy, qaLink, partsOf } from './talk.js';
+import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkMailUrl, groupMailUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseStart, talkCloseWhy, talkCloseKey, talkCloseFp, talkMailTo, F0801_CLOSE_MAX, talkForYear, qaUnsigned, qaUnnamed, qaLinkWhy, qaLink, partsOf } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet, ctrWaSave, ctrWaMobileOk } from './ctr-req.js';
 import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
@@ -657,7 +659,7 @@ export const WA_ME_URGENT = ['hazard', 'incident', 'watchdog'];
 export function waMeKind(body) {
   const u = String((body && body.urgent) || '');
   if (WA_ME_URGENT.indexOf(u) >= 0) return u;
-  return body && body.askInternal === true && String(body.ref || '').startsWith('talkpub:') ? 'sign' : 'agent';
+  return body && body.askInternal === true && String(body.ref || '').match(/^talk(pub|close):/) ? 'sign' : 'agent';
 }
 export function overlapReply(answers, ref, rows) {
   if (!Array.isArray(rows) || !rows.length) return null;
@@ -1462,36 +1464,6 @@ export function ownerIsTrainer(trainer, owner) {
   return rest.length >= 2 && rest.indexOf(',') < 0 && rest.split(' ').length <= 4 && !/[<>]/.test(rest);
 }
 // Pure: the request. { id } or { title } (exactly one), dur? and subjects? only to fill what the draft lacks.
-// talk_close (24/12/2026): his newest message with a close word decides. Its other words must name this training better than any
-// other open one; only a message that names nothing ("close the training") takes the only open one, or a newer answer of his that
-// names it. "I will tell you when to close", a question, a "no" / "wait" are not an ask (review 24/12/2026). null, or why not.
-const CLOSE_WORD = /(?:^|[^\u05d0-\u05ea])[\u05d5\u05dc\u05ea]?(?:\u05e1\u05d2\u05d5\u05e8|\u05e1\u05d2\u05e8\u05d9|\u05e1\u05d2\u05d9\u05e8\u05ea|\u05e1\u05d2\u05d9\u05e8\u05d4)(?![\u05d0-\u05ea])/;
-const CLOSE_NO = /(?:^|[^\u05d0-\u05ea])[\u05d5\u05e9\u05db]{0,2}(?:\u05dc\u05d0|\u05d0\u05dc|\u05d7\u05db\u05d4|\u05ea\u05d7\u05db\u05d4|\u05e2\u05d6\u05d5\u05d1|\u05d1\u05d8\u05dc|\u05e2\u05d3\u05d9\u05d9\u05df|\u05d0\u05e1\u05d5\u05e8)(?![\u05d0-\u05ea])/;
-const CLOSE_LATER = /\?|(?:^|[^\u05d0-\u05ea])(?:\u05de\u05ea\u05d9|\u05d0\u05d2\u05d9\u05d3|\u05d0\u05d5\u05de\u05e8|\u05db\u05e9\u05d0\u05d2\u05d9\u05d3|\u05d4\u05d0\u05dd|\u05d0\u05dd|\u05dc\u05de\u05d4|\u05de\u05d7\u05e8)(?![\u05d0-\u05ea])/;
-// the close message may hold only these, the close word and words of the title: anything else (a "without", a later
-// time, a condition, another object) is a question back to him, never a close (retro 24/12/2026: a refusal list never ends)
-const CLOSE_OK = new Set('\u05d0\u05ea \u05dc\u05d9 \u05e0\u05d0 \u05d0\u05d6 \u05db\u05df \u05e9\u05dc \u05d6\u05d4 \u05d6\u05d5 \u05d8\u05d5\u05d1 \u05e2\u05dc \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05d3\u05e8\u05db\u05ea \u05dc\u05e9\u05e0\u05d4 \u05e9\u05e0\u05d4 \u05e9\u05e0\u05ea \u05d4\u05d1\u05d0\u05d4 \u05d0\u05e4\u05e9\u05e8 \u05d1\u05d1\u05e7\u05e9\u05d4 \u05ea\u05d5\u05d3\u05d4 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05d5\u05ea\u05d4 \u05d0\u05d5\u05ea\u05d5 \u05db\u05d1\u05e8 \u05db\u05d5\u05dc\u05dd \u05d4\u05d9\u05d5\u05dd \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d8\u05d5\u05e4\u05e1 \u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05d4\u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05dc\u05e9\u05dc\u05d5\u05d7 \u05d5\u05dc\u05e9\u05dc\u05d5\u05d7 \u05e9\u05dc\u05d7 \u05d5\u05e9\u05dc\u05d7 \u05ea\u05e9\u05dc\u05d7 \u05d5\u05ea\u05e9\u05dc\u05d7 \u05de\u05d9\u05d9\u05dc \u05d1\u05de\u05d9\u05d9\u05dc \u05d4\u05de\u05d9\u05d9\u05dc'.split(' '));
-const CLOSE_FILL = /^(?:\u05e2\u05db\u05e9\u05d9\u05d5|\u05d1\u05d1\u05e7\u05e9\u05d4|\u05ea\u05d5\u05d3\u05d4|\u05d0\u05d5\u05ea\u05d4|\u05d0\u05d5\u05ea\u05d5|\u05d4\u05d6\u05d0\u05ea|\u05d4\u05d6\u05d5|\u05db\u05d1\u05e8|\u05db\u05d5\u05dc\u05dd|\u05d0\u05e4\u05e9\u05e8|\u05d4\u05d9\u05d5\u05dd|\u05d8\u05d5\u05e4\u05e1|\u05d4\u05d8\u05d5\u05e4\u05e1|\u05d7\u05ea\u05d9\u05de\u05d5\u05ea|\u05d4\u05d7\u05ea\u05d9\u05de\u05d5\u05ea|\u05d5\u05dc\u05e9\u05dc\u05d5\u05d7|\u05d5\u05e9\u05dc\u05d7|\u05e9\u05dc\u05d7|\u05ea\u05e9\u05dc\u05d7|\u05d5\u05ea\u05e9\u05dc\u05d7|\u05de\u05d9\u05d9\u05dc|\u05d1\u05de\u05d9\u05d9\u05dc|\u05d4\u05de\u05d9\u05d9\u05dc)$/;
-export function talkCloseAskWhy(rows, title, others) {
-  const own = (Array.isArray(rows) ? rows : []).filter((r) => r && r.text && r.forwarded !== true && r.forwarded !== 'true').map((r) => String(r.text));
-  if (!own.length) return 'no message of Michael in the last 30 minutes';
-  if (CLOSE_NO.test(own[0])) return 'his last message says no or wait';
-  const k = own.findIndex((t) => CLOSE_WORD.test(t));
-  if (k < 0 || CLOSE_NO.test(own[k]) || CLOSE_LATER.test(own[k])) return 'he did not ask to close a training in the last 30 minutes';
-  // the words that may name a training: groups of a word with and without its prefix letter
-  const named = (t) => pubContent(t).filter((g) => !g.some((x) => CLOSE_WORD.test(x) || CLOSE_FILL.test(x)));
-  const rest = Array.isArray(others) ? others : [];
-  const fits = (groups) => {
-    const score = (t) => { const hay = new Set([].concat(...pubContent(t))); return groups.filter((g) => g.some((x) => hay.has(x) || [...hay].some((h) => x.length >= 4 && h.slice(0, 4) === x.slice(0, 4)))).length; };
-    const mine = score(title); return mine > 0 && rest.every((o) => score(o) < mine);
-  };
-  const known = [].concat(...pubContent(title));
-  const ok = (w) => (w.length >= 4 && /^[\u05d5\u05d4\u05dc\u05d1\u05de\u05e9]/.test(w) ? [w, w.slice(1)] : [w]).some((x) => CLOSE_OK.has(x) || known.some((h) => h === x || (x.length >= 4 && h.slice(0, 4) === x.slice(0, 4)))) || CLOSE_WORD.test(w) || /^[0-9]+$/.test(w);
-  if (!pubWords(own[k]).every(ok)) return 'his message says more than "close this training": ask him which one to close';
-  const g = named(own[k]);
-  if (g.length ? fits(g) : (!rest.length || own.slice(0, k).some((t) => fits(named(t))))) return null;
-  return 'his words do not single out this training: ask him which one to close';
-}
 export function talkPublishCheck(b) {
   for (const k of Object.keys(b || {})) if (['op', 'agent', 'why', 'id', 'title', 'dur', 'subjects', 'ts', 'fp'].indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   if (b.agent !== 'routine-wa-assistant' && b.agent !== 'wa-hook') return { error: 'talk_publish: the WhatsApp assistant only (or his tap, talk_publish_ask)' };
@@ -3719,6 +3691,32 @@ export function worksCondRefOf(about, prev) {
 export function talkPubFp(r) {
   return JSON.stringify(['title', 'kind', 'dept', 'subjects', 'dur', 'trainer', 'trainer_qual', 'video_url', 'quiz', 'eff_desc', 'eff_ok', 'ts', 'qa_tr', 'trainer_note'].map((k) => (r && r[k] !== undefined ? r[k] : null)));
 }
+// talk_close_ask (30/12/2026, Michael: "when I talk to you here or through the assistant and say close the forms, it can do it"):
+// any agent asks, he gets one question with how many signed, whose signatures are on the forms and who gets the mail, and only his
+// tap on that very message closes (wa-hook fastTalkClose -> talk_close as agent wa-hook, context.internal). What he saw must not
+// change meanwhile; more workers who sign until the tap are fine.
+export const TALK_CLOSE_ASK_KEY = 'talk_close_ask', TALK_CLOSE_ASK_MS = 12 * 3600e3;
+export { talkCloseFp };
+export function talkCloseRefOf(about, prev) {
+  const a = String(about || '');
+  if (a) { const m = /\| ref talkclose:([a-z0-9]{8}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
+  const r = /^talkclose:([a-z0-9]{8})$/.exec(String((prev && prev.ref) || ''));
+  return r ? r[1] : null;
+}
+// WhatsApp shows buttons only up to 1024 characters: a long note is shortened first, never the recipients.
+export function talkCloseAskText(row, n, k, nowYear) {
+  for (const m of [160, 60, 0]) { const s = talkCloseAskBody(row, n, k, nowYear, m); if (s.length <= 1000 || !m) return s; }
+}
+function talkCloseAskBody(row, n, k, nowYear, noteMax) {
+  const ps = partsOf(row) || [], qa = ps.find((p) => p.talk.own), rest = ps.filter((p) => !p.talk.own).map((p) => p.name).join(' \u05d5');
+  const fy = Number(talkForYear(row) || 0), one = (v, m) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, m);
+  return '[' + k + '] ' + (row.closed_at ? '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e1\u05d2\u05d5\u05e8\u05d4 \u05d5\u05d4\u05d8\u05e4\u05e1\u05d9\u05dd \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d9\u05e6\u05d0\u05d5. \u05dc\u05e9\u05dc\u05d5\u05d7 \u05d0\u05d5\u05ea\u05dd? "' : '\u05dc\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "') + one(row.title, 120) + '"' + (row.d ? ' (' + String(row.d).slice(0, 10).split('-').reverse().join('/') + ')' : '') + '?\n\u05d7\u05ea\u05de\u05d5 \u05e2\u05d3 \u05e2\u05db\u05e9\u05d9\u05d5: ' + n
+    + '.\n\u05de\u05d3\u05e8\u05d9\u05db\u05d9\u05dd: ' + (qa ? rest + ': ' + one(row.trainer, 60) + ', \u05d9\u05e9 \u05d7\u05ea\u05d9\u05de\u05d4. \u05d0\u05d9\u05db\u05d5\u05ea: ' + one(qa.talk.trainer, 60) + ', \u05d9\u05e9 \u05d7\u05ea\u05d9\u05de\u05d4' : one(row.trainer, 60) + (row.trainer_signed_at ? ', \u05d9\u05e9 \u05d7\u05ea\u05d9\u05de\u05d4' : ', \u05d0\u05d9\u05df \u05d7\u05ea\u05d9\u05de\u05d4'))
+    + (row.trainer_note ? '.\n\u05d4\u05e2\u05e8\u05d4 \u05d1' + (ps.length ? '\u05d8\u05d5\u05e4\u05e1\u05d9 ' + rest : '\u05d8\u05d5\u05e4\u05e1') + ': ' + (one(row.trainer_note, noteMax) || '\u05d0\u05e8\u05d5\u05db\u05d4, \u05db\u05ea\u05d5\u05d1\u05d4 \u05d1\u05d8\u05d5\u05e4\u05e1') : '')
+    + '.\n\u05d0\u05d7\u05e8\u05d9 "\u05d1\u05e6\u05e2" ' + (row.closed_at ? '' : '\u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05e0\u05e1\u05d2\u05e8\u05ea \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd, \u05d5') + (ps.length ? (row.closed_at ? '' : '-') + ps.length + ' \u05d8\u05e4\u05e1\u05d9\u05dd \u05e0\u05e4\u05e8\u05d3\u05d9\u05dd (' + ps.map((p) => p.name).join(', ') + ') \u05d9\u05ea\u05d5\u05d9\u05e7\u05d5 \u05d5\u05d9\u05d9\u05e9\u05dc\u05d7\u05d5' : '\u05d8\u05d5\u05e4\u05e1 08.01 \u05d9\u05ea\u05d5\u05d9\u05e7 \u05d5\u05d9\u05d9\u05e9\u05dc\u05d7') + ' \u05d1\u05de\u05d9\u05d9\u05dc \u05d0\u05dc: ' + ['\u05d0\u05dc\u05d9\u05da'].concat(talkMailTo(row)).join(', ')
+    + (qa ? '.\n"\u05d1\u05e6\u05e2" \u05d0\u05d5\u05de\u05e8 \u05d2\u05dd \u05e9\u05e7\u05d9\u05d1\u05dc\u05ea \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05dc \u05e1\u05d9\u05d5\u05dd \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05de' + one(qa.talk.trainer, 60) : '')
+    + (fy > nowYear ? '.\n\u05e9\u05d9\u05dd \u05dc\u05d1: \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05d9\u05d0 \u05dc\u05e9\u05e0\u05ea ' + fy + ', \u05d5\u05d1\u05ea\u05d5\u05db\u05e0\u05d9\u05ea \u05d4\u05e9\u05e0\u05ea\u05d9\u05ea \u05d4\u05d9\u05d0 \u05ea\u05d9\u05e1\u05e4\u05e8 \u05dc\u05e4\u05d9 \u05d9\u05d5\u05dd \u05d4\u05e1\u05d2\u05d9\u05e8\u05d4, ' + nowYear : '') + '.';
+}
 export function talkPubRefOf(about, prev) {
   const a = String(about || '');
   if (a) { const m = /\| ref talkpub:([a-z0-9]{8}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
@@ -5847,27 +5845,26 @@ async function routineDbHandle(context) {
       return jsonResp({ ok: x.status === 200, ...x.body }, 200, {});
     }
     if (body.op === 'talk_close') {
-      // 24/12/2026: only on Michael's own words of the last 30 minutes (whatsapp / chat); reversible in the app (reopen)
-      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'early_ok'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
-      if (body.agent !== 'routine-wa-assistant') return jsonResp({ ok: false, error: 'talk_close: the WhatsApp assistant only' }, 400, {});
-      if (String(body.why || '').trim().length < 5) return jsonResp({ ok: false, error: 'why required' }, 400, {});
+      // 30/12/2026: only by Michael's tap on the question of talk_close_ask (agent wa-hook, inside the server); no agent calls it
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'fp', 'closed'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (body.agent !== 'wa-hook' || context.internal !== true) return jsonResp({ ok: false, ask: true, error: 'talk_close runs only on Michael\'s tap: send talk_close_ask with this id' }, 403, {});
       const id = talkIdFix(body.id);
       if (!TALK_SIGN_ID.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
       const nowMs = Date.now();
-      const [or, tr] = await Promise.all([
-        fetch(url + '/rest/v1/notifications_log?select=ts,text:payload->>text,forwarded:payload->>forwarded&event_type=eq.owner_in&channel=in.(whatsapp,chat)&ts=gte.' + encodeURIComponent(new Date(nowMs - TALK_PUB_MS).toISOString()) + '&order=ts.desc&limit=50', { headers: h, signal: tmo(SB_MS) }),
-        fetch(url + '/rest/v1/toolbox_talks?select=id,title,d,kind,closed_at&s=eq.' + encodeURIComponent(TALK_PUB) + '&kind=in.(annual,quality)&or=(closed_at.is.null,id.eq.' + encodeURIComponent(id) + ')&limit=200', { headers: h, signal: tmo(SB_MS) }),
-      ]);
-      const said = or.ok ? await or.json().catch(() => null) : null, open = tr.ok ? await tr.json().catch(() => null) : null;
-      if (!Array.isArray(said) || !Array.isArray(open)) return jsonResp({ ok: false, error: 'read ' + or.status + ' / ' + tr.status }, 200, {});
-      const row = open.find((x) => x.id === id);
-      if (!row) return jsonResp({ ok: false, error: 'no published annual / quality training with that id' }, 200, {});
-      const w = talkCloseAskWhy(said, row.title, open.filter((x) => x.id !== id && !x.closed_at).map((x) => x.title));
-      if (w) return jsonResp({ ok: false, error: 'talk_close: ' + w }, 200, {});
-      const fy = Number(talkForYear(row) || 0), ny = Number(new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 4));
-      if (fy > ny && !row.closed_at && body.early_ok !== true) return jsonResp({ ok: false, early: true, error: 'this training is for ' + fy + ', and the yearly plan counts it by the day it is closed: closed now it counts for ' + ny + '. Tell Michael and ask: close now, or after 01/01/' + fy + ' (until then talk_file0801 mails the form with everyone, without closing). His yes to close now: send again with early_ok:true' }, 200, {});
-      const out = await talkCloseFile(env, id);
-      return jsonResp({ ok: !out.error, ...out }, 200, {});
+      const tr = await fetch(url + '/rest/v1/toolbox_talks?select=*&s=eq.' + encodeURIComponent(TALK_PUB) + '&kind=in.(annual,quality)&id=eq.' + encodeURIComponent(id), { headers: h, signal: tmo(SB_MS) });
+      const row = tr.ok ? ((await tr.json().catch(() => []))[0] || null) : null;
+      if (!tr.ok) return jsonResp({ ok: false, error: 'read ' + tr.status }, 200, {});
+      if (!row) return jsonResp({ ok: false, why: 'gone', error: 'no published annual / quality training with that id' }, 200, {});
+      if (row.closed_at && row.form_at) return jsonResp({ ok: false, why: 'closed', error: 'closed already' }, 200, {});
+      if (!body.fp || talkCloseFp(row) !== body.fp || (body.closed || null) !== (row.closed_at || null)) return jsonResp({ ok: false, why: row.closed_at && !body.closed ? 'closed' : 'changed', error: 'the training changed after Michael was asked; ask him again' }, 200, {});
+      const out = await talkCloseStart(env, row, nowMs);
+      if (!out.error && !out.already) {
+        try {
+          await fetch(url + '/rest/v1/audit_log', { method: 'POST', headers: { ...h, Prefer: 'return=minimal' }, signal: tmo(SB_MS),
+            body: JSON.stringify({ user_email: null, table_name: 'toolbox_talks', record_id: String(row.id), op: 'upd', source: 'talk_close_tap', title: 'talk_close on the tap of talk_close_ask' }) });
+        } catch (e) { /* the tap itself is in the log of messages */ }
+      }
+      return jsonResp({ ok: !out.error, ...out, title: row.title, forms: (partsOf(row) || [1]).length, to: talkMailTo(row) }, 200, {});
     }
     if (body.op === 'talk_file0801') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
@@ -9336,6 +9333,35 @@ async function routineDbHandle(context) {
       askPending = { key: TALK_PUB_ASK_KEY, value: JSON.stringify({ k, id: row.id, ts: row.ts, fp: talkPubFp(row), why, at: new Date(nowMs).toISOString() }) }; // written after the question went out
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: talkPubAskText(row, pf.fields, k), choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'talkpub:' + k };
     }
+    if (body.op === 'talk_close_ask') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'id', 'answers'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      const why = String(body.why || '').replace(/\s+/g, ' ').trim(), id = talkIdFix(body.id);
+      if (why.length < 5 || why.length > 300) return jsonResp({ ok: false, error: 'why: his ask, 5-300 characters' }, 400, {});
+      if (!TALK_SIGN_ID.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, {});
+      const eid = encodeURIComponent(id);
+      const [tr, rr, wr, jr] = await Promise.all([
+        fetch(url + '/rest/v1/toolbox_talks?select=*&id=eq.' + eid, { headers: h, signal: tmo(SB_MS) }),
+        fetch(url + '/rest/v1/toolbox_reads?select=id&talk_id=eq.' + eid + '&limit=1000', { headers: h, signal: tmo(SB_MS) }),
+        fetch(url + '/rest/v1/server_state?select=value&key=eq.' + TALK_CLOSE_ASK_KEY, { headers: h, signal: tmo(SB_MS) }).catch(() => null),
+        fetch(url + '/rest/v1/server_state?select=value&key=eq.' + encodeURIComponent(talkCloseKey(id)), { headers: h, signal: tmo(SB_MS) })]);
+      const row = tr.ok ? ((await tr.json().catch(() => []))[0] || null) : null, reads = rr.ok ? await rr.json().catch(() => null) : null;
+      if (!tr.ok || !jr.ok || !Array.isArray(reads)) return jsonResp({ ok: false, error: 'read ' + tr.status + ' / ' + rr.status }, 200, {});
+      if (!row) return jsonResp({ ok: false, error: 'no such training' }, 200, {});
+      const n = reads.length, cw = talkCloseWhy(row);
+      let live = null; try { live = JSON.parse(((await jr.json())[0] || {}).value || 'null'); } catch (e) { live = null; }
+      if (row.closed_at && (row.form_at || (live && !live.done))) return jsonResp({ ok: false, closed: true, form_at: row.form_at || null, n, error: 'this training is closed already' + (row.form_at ? ' and its forms went out' : '; the forms are on their way, Michael gets a message when they went out') }, 200, {});
+      if (cw) return jsonResp({ ok: false, n, waits_for: qaUnsigned(row) ? ((row.qa_tr && row.qa_tr.name) || 'the quality trainer') : undefined, error: cw + (qaUnsigned(row) ? ' Tell Michael who has not signed and how many workers did (n); no question was sent' : '') }, 200, {});
+      if (!n) return jsonResp({ ok: false, n, error: 'nobody signed yet: nothing to close; no question was sent' }, 200, {});
+      if (n > F0801_CLOSE_MAX) return jsonResp({ ok: false, n, error: 'more than ' + F0801_CLOSE_MAX + ' signers: closed in the app only' }, 200, {});
+      const nowMs = Date.now(), wv = wr && wr.ok ? ((await wr.json().catch(() => []))[0] || null) : null, fp = talkCloseFp(row);
+      if (wv && talkPubWaiting(wv.value, row.id, fp, nowMs)) return jsonResp({ ok: false, waiting: true, n, error: 'this question already waits for his tap on WhatsApp (asked in the last 30 minutes): do not send it again, tell him to tap it there' }, 200, {});
+      const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+      const text = talkCloseAskText(row, n, k, Number(new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 4)));
+      if (text.length > 1000) return jsonResp({ ok: false, n, error: 'the question is too long for WhatsApp buttons (title, trainers or recipients): close it in the app' }, 200, {});
+      askPending = { key: TALK_CLOSE_ASK_KEY, value: JSON.stringify({ k, id: row.id, fp, closed: row.closed_at || null, why, at: new Date(nowMs).toISOString() }) }; // written after the question went out
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text, choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'talkclose:' + k };
+    }
     // works_cond_ask (03/12/2026, Michael: "when maintenance did not fill it, the assistant fills it and sends the approved
     // permit with my notes"; DECISIONS "\u05ea\u05e0\u05d0\u05d9 \u05d4\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d4\u05e8\u05e9\u05d0\u05d4"): measures, the fire watch and conditions that Michael himself
     // said, on a work waiting for approval. Every value must be in one of his own messages of the last WORKS_COND_SAID_MS
@@ -9902,11 +9928,11 @@ async function routineDbHandle(context) {
       // 27/10/2026 retro: calmove:/calinvite:/tourclose: run a pending action on Michael's "\u05d1\u05e6\u05e2"; only the *_ask ops (askInternal) may carry them
       // 28/10/2026 security review: the reply's context line holds the start of the text, so a text that carries
       // "| ref del:<k> |" could pass for the real ask. The *RefOf readers take only the last field, and such a text is refused.
-      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing|pmsg):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
+      if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|talkclose|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing|pmsg):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
       // round 2 of the security review 25/12/2026 (the blocker): the assistant sent its own question ("save a draft?") with the ref
       // of the server's question, and his tap on it sent the mail. One list (SMALL_REF_OWNED), whatever the case or the spaces.
       if (body.askInternal !== true && (smallRefOwned(body.ref) || SMALL_REF_TEXT_RE.test(String(body.text || '')))) return jsonResp({ ok: false, error: 'ref ' + SMALL_REF_OWNED.join(' / ') + ': reserved for the questions the server itself sends (standing_ask, works_mail_ask, ctr_remind_ask, people_msg_ask); use that op, or another ref' }, 400, {});
-      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing|pmsg):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
+      if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|talkclose|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing|pmsg):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
       if (!serverText && mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
       // 15/11/2026 (DECISIONS "three assistant additions"): an equipment code or report number not in the register = check again
       if (body.askInternal !== true && body.names_ok !== true) {

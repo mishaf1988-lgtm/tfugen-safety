@@ -31,7 +31,7 @@ import { stateCas } from '../_cas.js';
 import { ctrMorning, ctrSay } from '../_ctrok.js';
 import { eventBoard, remindTick } from './ctr-req.js';
 import { formProbe } from '../_formprobe.js';
-import { digital0801MailStep, inductionArrivalStep, equipAlert } from './talk.js';
+import { digital0801MailStep, talkCloseJobStep, inductionArrivalStep, equipAlert } from './talk.js';
 import { incArrivalStep } from '../_incarrive.js';
 import { mailWakeStep } from '../_mailwake.js';
 import { standingStep } from '../_standing.js';
@@ -856,7 +856,7 @@ export const watchPart = (x) => (WATCH_PARTS.indexOf(Number(x)) >= 0 ? Number(x)
 const inPart = (part, n) => !part || part === n;
 const skip = () => Promise.resolve(null);
 export async function watch(env, now, partIn) {
-  const part = watchPart(partIn);
+  let part = watchPart(partIn);
   // part 1: the promises (the list is read and parsed several times) and the "no answer" alert
   const prefs = part === 3 ? {} : prefsOf(await stateGet(env, MSG_PREF_KEY).catch(() => null)); // 21/12/2026 _msgpref.js; failed read = none
   const remindOn = prefAllows(prefs, 'reminder', ilDay(now), ilDow(now));
@@ -870,6 +870,9 @@ export async function watch(env, now, partIn) {
   }
   // each step below runs in one part only: 1 = promises and the no-answer alert; 2 = OCR of a new scan, stuck dev requests,
   // the deck on the meeting day, the deferred mail of a digital form 08.01; 3 = the monthly steps, works, the form check, staging
+  // 30/12/2026: a training Michael closed on request: its forms filed, mailed and told (talk.js talkCloseJobStep). First, with the whole time of the call.
+  const tc = await (inPart(part, 2) ? talkCloseJobStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  if (tc && part === 2) part = 9; // the forms took this call's time: the other steps of part 2 run on the next tick
   const oc = await (inPart(part, 2) ? ocrAuto(env, now) : skip()).catch(() => null);
   const pc = await (inPart(part, 1) ? promiseCheck(env, now) : skip()).catch(() => null);
   // On purpose the day-old check waits too while reminders are paused (DECISIONS 21/12/2026); the promise is not marked, so
@@ -917,7 +920,7 @@ export async function watch(env, now, partIn) {
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: an outside guard as a backup"): part 1 stamps that the
   // watch ran, so /api/watch-health (and the tapugan-clock Worker outside the server) can tell when pg_cron stopped calling it.
   if (inPart(part, 1)) await stateSet(env, WATCH_RAN_KEY, now.toISOString()).catch(() => null);
-  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, mw ? { mailWake: mw } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {}, nw ? { notifyWhen: nw } : {}, so ? { standing: so } : {}, pm ? { people: pm } : {});
+  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, tc ? { talkClose: tc } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, mw ? { mailWake: mw } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {}, nw ? { notifyWhen: nw } : {}, so ? { standing: so } : {}, pm ? { people: pm } : {});
 }
 async function watchReply(env, now) {
   const rows = await sb(env, 'notifications_log?select=ts,payload&event_type=eq.owner_in&order=ts.desc&limit=1').catch(() => []);

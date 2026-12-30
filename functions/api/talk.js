@@ -1716,6 +1716,12 @@ export function f0801Cut(talk, spec, hb) {
   }
   return at === hb.length ? { list } : { error: 'parts' };
 }
+// The copy kept while a digital training was open held all the forms together: the separate ones replace it.
+async function dropJoint0801(od, talk, nowMs) {
+  if (!isDigital(talk) || !partsOf(talk)) return; // one form: the same name as the form just filed
+  const day = new Date(nowMs || Date.now()).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }), folder = f0801Folder(talk, day);
+  for (const ext of ['.pdf', '.html']) { const name = f0801Base(talk, day) + ext; await trashFile(od.token, folder + '/' + name, F0801_TRASH, folder.split('/').pop() + ' - ' + name).catch(() => null); }
+}
 // Files each part on its own and mails them all once. One that fails stops here with its name: no mail, no form_at, and the
 // next try files them all again (the ones already filed go to the to-delete folder, as on any filing again).
 export async function fileParts0801(env, talk, list, n, miss, nowMs) {
@@ -1728,11 +1734,7 @@ export async function fileParts0801(env, talk, list, n, miss, nowMs) {
   }
   const out = { pdf: files.every((f) => f.pdf), url: files[0].url, name: files[0].name, mailed: false, n, miss: miss || 0 };
   const od = await accessToken(env);
-  // The copy kept while a digital training was open held all the forms together: the separate ones replace it.
-  if (isDigital(talk)) {
-    const day = new Date(nowMs || Date.now()).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }), folder = f0801Folder(talk, day);
-    for (const ext of ['.pdf', '.html']) { const name = f0801Base(talk, day) + ext; await trashFile(od.token, folder + '/' + name, F0801_TRASH, folder.split('/').pop() + ' - ' + name).catch(() => null); }
-  }
+  await dropJoint0801(od, talk, nowMs);
   await mail0801(od, talk, out, null, null, null, files);
   out.parts = files.map((f) => ({ part: f.part, title: f.title, name: f.name, url: f.url, pdf: f.pdf, prevErr: f.prevErr }));
   return out;
@@ -1744,20 +1746,23 @@ export async function fileParts0801(env, talk, list, n, miss, nowMs) {
 // built: `budget` of them are kept for the next try and the caller is told (never a form with signatures left out).
 // Security review and refutation 23/12/2026: a time limit on both calls (a stuck write held the worker's own request),
 // and no copy of an oversized image (150 of them would not fit the Worker's memory; a real signature is 10-30K).
-export const F0801_SIG_KEEP_MAX = 120000;
+export const F0801_SIG_KEEP_MAX = 120000, SIGS_READ = 100;
 export function keepSigs(env, list) {
   const rows = list.filter((x) => x.b64.length <= F0801_SIG_KEEP_MAX);
   if (!rows.length) return Promise.resolve(null);
   return fetch(SB + '/rest/v1/toolbox_sigs?on_conflict=read_id', { method: 'POST', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(rows), signal: AbortSignal.timeout(4000) }).catch(() => null);
 }
 async function keptSigs(env, reads) {
-  const out = new Map(), ids = reads.filter((x) => x.sig_url).map((x) => encodeURIComponent(x.id));
-  if (!ids.length) return out;
-  try {
-    const r = await fetch(SB + '/rest/v1/toolbox_sigs?select=read_id,b64&read_id=in.(' + ids.join(',') + ')', { headers: sbH(env), signal: AbortSignal.timeout(8000) });
-    const rows = r.ok ? await r.json() : [];
-    (Array.isArray(rows) ? rows : []).forEach((x) => { if (x && /^data:image/.test(String(x.b64))) out.set(x.read_id, x.b64); });
-  } catch (e) { /* no copy: fetched from Storage */ }
+  const out = new Map(), ids = reads.filter((x) => x.sig_url).map((x) => encodeURIComponent(x.id)), some = [];
+  // 30/12/2026: in groups, so the address of the request stays short also with hundreds of signers
+  for (let i = 0; i < ids.length; i += SIGS_READ) some.push(ids.slice(i, i + SIGS_READ));
+  await Promise.all(some.map(async (g) => {
+    try {
+      const r = await fetch(SB + '/rest/v1/toolbox_sigs?select=read_id,b64&read_id=in.(' + g.join(',') + ')', { headers: sbH(env), signal: AbortSignal.timeout(8000) });
+      const rows = r.ok ? await r.json() : [];
+      (Array.isArray(rows) ? rows : []).forEach((x) => { if (x && /^data:image/.test(String(x.b64))) out.set(x.read_id, x.b64); });
+    } catch (e) { /* no copy: fetched from Storage */ }
+  }));
   return out;
 }
 async function sigsOf(env, talk, reads, budget) {
@@ -1769,7 +1774,7 @@ async function sigsOf(env, talk, reads, budget) {
   const fresh = [];
   now.forEach((x, i) => { if (got[i]) { kept.set(x.id, got[i]); fresh.push({ read_id: x.id, b64: got[i] }); } });
   await keepSigs(env, fresh);
-  if (now.length < need.length) return { over: true };
+  if (now.length < need.length) return { over: true, left: need.length - fresh.filter((x) => x.b64.length <= F0801_SIG_KEEP_MAX).length };
   const all = reads.map((x) => kept.get(x.id) || null);
   const sigs = {}; let miss = 0;
   reads.forEach((x, i) => { sigs[x.id] = x.sig_url ? (all[i] || F0801_MISS) : null; if (x.sig_url && !all[i]) miss++; });
@@ -1821,10 +1826,9 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   const full = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&select=*', { headers: sbH(env) });
   const t = full.ok ? ((await full.json()) || [])[0] : null;
   if (!t || !isDigital(t) || t.s !== S_PUB) return { error: 'not a published digital training' };
-  if (isClosed(t) && !(opts && opts.closing)) return { error: 'closed' }; // closing: the assistant's close (talkCloseFile)
+  if (isClosed(t)) return { error: 'closed' };
   const sg = await sigsOf(env, t, reads, F0801_DIGITAL_FETCH);
   if (sg.over) return { error: F0801_WARM_MSG };
-  if (opts && opts.closing && qaUnsigned(t)) return { error: QA_CLOSE_MSG };
   // the quality form waits for its own trainer's signature: until then the file holds the other forms only (security review 30/12/2026)
   const noQa = qaUnsigned(t), html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig, sg.qaSig, noQa);
   // 24/12/2026: defer writes the waiting note once the form is filed. When it could not be written nobody would mail the form:
@@ -1964,43 +1968,163 @@ async function talkSignedStep(env, talk, pick, reads, now) {
   }).catch(() => null);
   return { id: q.id, told: false, tries };
 }
-// The assistant's close (routine-db talk_close, 24/12/2026, Michael: "I will tell the assistant when to close, and then I get
-// the updated form"): closed first, so nobody signs meanwhile, then one form with everyone, filed and mailed. When the form or
-// the mail failed form_at stays empty, and the same call again only files and mails.
-export async function talkCloseFile(env, talkId) {
-  SB = sbFrom(env);
-  const id = encodeURIComponent(String(talkId || ''));
-  const get = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&select=id,kind,s,video_url,closed_at,first_closed_at,form_at,subjects,qa_tr', { headers: sbH(env) });
-  const t = get.ok ? ((await get.json()) || [])[0] : null;
-  if (!t) return { error: get.ok ? 'no such training' : 'read ' + get.status };
-  if (!f0801MailAtClose(t) || !isDigital(t) || t.s !== S_PUB) return { error: 'only a published annual / quality training with a video; another one is closed in the app' };
-  if (t.closed_at && t.form_at) return { already: true, closed_at: t.closed_at };
-  if (!t.closed_at && qaUnsigned(t)) return { error: QA_CLOSE_MSG };
-  // one close at a time (review 24/12/2026: a second call before the first ended mailed the form twice)
-  const KEY = 'talk_0801_alert_close_run_' + t.id, SH = sbH(env, { 'Content-Type': 'application/json' });
-  const run = await stateCas(SB, SH, KEY, (cur) => Date.now() - (Date.parse(cur || '') || 0) < TALK_CLOSE_LEASE_MS ? { write: false } : { value: new Date().toISOString() }).catch(() => ({ written: false }));
-  if (!run.written) return { error: 'this training is being closed right now: check again in three minutes' };
-  try { return await talkCloseRun(env, talkId, t); } finally { await stateCas(SB, SH, KEY, () => ({ value: '1970-01-01T00:00:00.000Z' })).catch(() => null); }
+// The close on request (24/12/2026, Michael: "I will tell the assistant when to close, and then I get the updated form";
+// 30/12/2026: "when I talk to you here or through the assistant and say close the forms, it can do it"). His tap (routine-db
+// talk_close_ask -> talk_close) only closes and leaves a job; the five-minute watch (wa-morning) files the forms one by one,
+// mails them and writes to him. One request has about 30 seconds, and three forms of 170 signers may need more: each form filed
+// is kept in the job, so a run that was cut goes on from there. The app's own close is not changed.
+export const TALK_CLOSE_JOB = 'talk_close_job_', TALK_CLOSE_TRIES = 6, F0801_CLOSE_MAX = 400, TALK_CLOSE_LEASE_MS = 3 * 60000;
+export const TALK_CLOSE_SETTLE_MS = 60000, TALK_CLOSE_STEP_MS = 9000, TALK_CLOSE_PDF_MS = 20000;
+export const talkCloseKey = (id) => TALK_CLOSE_JOB + String(id || '').replace(/[^A-Za-z0-9_-]/g, '').substring(0, 60);
+export const talkMailTo = (talk) => String((talk && talk.mail_cc) || '').split(/[,;\s]+/).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).slice(0, 5);
+// Pure: what Michael saw in the question. Any change until the forms went out stops it (security review 30/12/2026: a mail_cc
+// edited after the tap would have received every worker's ID number). closed_at is compared apart.
+export function talkCloseFp(r) {
+  return JSON.stringify(['title', 'd', 'kind', 'subjects', 'trainer', 'trainer_qual', 'trainer_note', 'trainer_signed_at', 'trainer_sig_url', 'dur', 'eff_desc', 'eff_ok', 'mail_cc', 'qa_tr'].map((k) => (r && r[k] !== undefined ? r[k] : null)));
 }
-export const TALK_CLOSE_LEASE_MS = 3 * 60000;
-async function talkCloseRun(env, talkId, t) {
-  const id = encodeURIComponent(String(talkId || '')), H = sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' });
-  let at = t.closed_at;
-  if (!at) {
-    at = new Date().toISOString();
-    const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&closed_at=is.null', { method: 'PATCH', headers: H, body: JSON.stringify(t.first_closed_at ? { closed_at: at } : { closed_at: at, first_closed_at: at }) });
-    const won = p.ok ? await p.json().catch(() => null) : null;
-    if (!Array.isArray(won) || !won.length) return { error: 'close ' + (p.ok ? 'conflict, try again' : p.status) };
+const closeParts = (talk) => partsOf(talk) || [{ part: 'all', name: null, talk }];
+// Why this training cannot be closed on request, or null.
+export function talkCloseWhy(t) {
+  if (!t || !f0801MailAtClose(t) || t.s !== S_PUB) return 'only a published annual / quality training';
+  if (qaUnsigned(t)) return QA_CLOSE_MSG;
+  return null;
+}
+export async function talkCloseStart(env, t, nowMs) {
+  SB = sbFrom(env);
+  const why = talkCloseWhy(t);
+  if (why) return { error: why };
+  if (t.closed_at && t.form_at) return { already: true, closed_at: t.closed_at };
+  const at = new Date(nowMs || Date.now()).toISOString(), H = sbH(env, { 'Content-Type': 'application/json' });
+  // the job first: a close whose job was not written would leave a closed training with no form
+  const w = await stateCas(SB, H, talkCloseKey(t.id), (cur) => {
+    let v = null; try { v = JSON.parse(cur || 'null'); } catch (e) { v = null; }
+    return v && !v.done && t.closed_at ? { write: false } : { value: JSON.stringify({ id: t.id, at, closed: t.closed_at || at, fp: talkCloseFp(t), tries: 0, files: [] }) };
+  }).catch(() => null);
+  if (!w || (!w.written && (w.status || w.conflict))) return { error: 'the job was not saved, nothing was closed' };
+  if (t.closed_at) return { closed_at: t.closed_at, queued: true };
+  const p = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + encodeURIComponent(t.id) + '&closed_at=is.null', { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' }), body: JSON.stringify(t.first_closed_at ? { closed_at: at } : { closed_at: at, first_closed_at: at }) }).catch(() => null);
+  const won = p && p.ok ? await p.json().catch(() => null) : null;
+  if (!Array.isArray(won)) return { error: 'close ' + (p ? p.status : 'no answer'), retry: true };
+  return won.length ? { closed_at: at, queued: true } : { error: 'close conflict, try again', retry: true };
+}
+export function talkCloseText(talk, job, err) {
+  const head = '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "' + waOneLine(keyboardText(talk.title || ''), 80) + '" ';
+  if (err) return head + '\u05e1\u05d2\u05d5\u05e8\u05d4, \u05d0\u05d1\u05dc ' + (job.sent ? '\u05e8\u05e7 ' + job.sent + ' \u05de\u05ea\u05d5\u05da ' + job.files.length + ' \u05d4\u05d8\u05e4\u05e1\u05d9\u05dd \u05e0\u05e9\u05dc\u05d7\u05d5' : '\u05d4\u05d8\u05e4\u05e1\u05d9\u05dd \u05dc\u05d0 \u05d9\u05e6\u05d0\u05d5') + ' (' + waOneLine(keyboardText(String(err)), 100) + ').\n\u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e4\u05d9\u05e7 \u05d0\u05d5\u05ea\u05dd \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4: \u05de\u05e1\u05da "\u05de\u05d9 \u05d7\u05ea\u05dd", \u05db\u05e4\u05ea\u05d5\u05e8 "\u05d8\u05d5\u05e4\u05e1 08.01 \u05e2\u05dd \u05db\u05dc \u05d4\u05d7\u05d5\u05ea\u05de\u05d9\u05dd".';
+  const names = job.files.map((f) => f.title).filter(Boolean);
+  return head + '\u05e0\u05e1\u05d2\u05e8\u05d4. \u05d7\u05ea\u05de\u05d5: ' + job.n + '.\n' + (names.length ? '\u05d4\u05d8\u05e4\u05e1\u05d9\u05dd \u05ea\u05d5\u05d9\u05e7\u05d5: ' + names.join(', ') : '\u05d4\u05d8\u05d5\u05e4\u05e1 \u05ea\u05d5\u05d9\u05e7') + '.\n\u05d4\u05de\u05d9\u05d9\u05dc \u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc: ' + ['\u05d0\u05dc\u05d9\u05da'].concat(talkMailTo(talk)).join(', ') + '.'
+    + (job.big && job.big.length ? '\n\u05d2\u05d3\u05d5\u05dc \u05de\u05d3\u05d9 \u05dc\u05e6\u05d9\u05e8\u05d5\u05e3, \u05d1\u05de\u05d9\u05d9\u05dc \u05e8\u05e7 \u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05e0\u05e4\u05ea\u05d7 \u05d0\u05e6\u05dc\u05da: ' + job.big.join(', ') : '') + (job.miss ? '\n\u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05e9\u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d5 \u05dc\u05d8\u05d5\u05e4\u05e1: ' + job.miss : '');
+}
+export const talkCloseStopText = (talk, why, job) => '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "' + waOneLine(keyboardText((talk && talk.title) || ''), 80) + '" \u05e1\u05d2\u05d5\u05e8\u05d4. ' + why + (job && job.sent ? ' (' + job.sent + ' \u05de\u05ea\u05d5\u05da ' + job.files.length + ' \u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7\u05d5)' : '') + '.\n\u05dc\u05e9\u05dc\u05d9\u05d7\u05d4 \u05d7\u05d5\u05d6\u05e8\u05ea: \u05dc\u05d1\u05e7\u05e9 \u05de\u05de\u05e0\u05d9 \u05e9\u05d5\u05d1 \u05dc\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05d4\u05d8\u05e4\u05e1\u05d9\u05dd.';
+export async function talkCloseJobStep(env, nowMs) {
+  SB = sbFrom(env);
+  const now = nowMs || Date.now(), t0 = Date.now(), H = sbH(env, { 'Content-Type': 'application/json' });
+  const r = await fetch(SB + '/rest/v1/server_state?select=key,value,updated_at&key=like.' + TALK_CLOSE_JOB + '*&value=not.like.' + encodeURIComponent('*"done"*') + '&order=updated_at.asc&limit=5', { headers: sbH(env) });
+  if (!r.ok) return { error: 'read ' + r.status };
+  const rows = await r.json();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    let job = null; try { job = JSON.parse(row.value || 'null'); } catch (e) { job = null; }
+    if (!job || !job.id || job.done || (job.busy && now - Date.parse(job.busy) < TALK_CLOSE_LEASE_MS) || now - Date.parse(job.at) < TALK_CLOSE_SETTLE_MS) continue;
+    return talkCloseJob(env, row, job, now, t0, H);
   }
-  const reads = await readsOf(env, id);
-  if (reads && !reads.length) return { closed_at: at, n: 0, mailed: false, note: 'nobody signed: no form' };
-  const out = await fileDigital0801(env, talkId, undefined, { closing: true }).catch((e) => ({ error: String((e && e.message) || e).substring(0, 160) }));
-  if (out.error || !out.mailed) return { closed_at: at, n: reads ? reads.length : null, mailed: false, name: out.name || null, url: out.url || null, form_error: out.error || out.mailErr || 'mail', retry: true };
-  // a worker who passed the "still open" check just before the close may be saved after the form was read
-  const after = await readsOf(env, id);
-  if (!after || after.length > out.n) return { closed_at: at, n: after ? after.length : out.n, in_form: out.n, mailed: true, name: out.name, url: out.url, retry: true, form_error: after ? 'a signature came in during the close: send the same call again for the full form' : 'the signers could not be read again' };
-  await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id, { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: new Date().toISOString() }) }).catch(() => null);
-  return { closed_at: at, n: out.n, miss: out.miss, mailed: true, name: out.name, url: out.url };
+  return null;
+}
+async function talkCloseJob(env, row, job, now, t0, H) {
+  let raw = row.value;
+  // written only while the job is still the one read: a second close, or another run, is never overwritten
+  const save = async (extra) => {
+    const next = JSON.stringify(Object.assign({}, job, extra));
+    const w = await stateCas(SB, H, row.key, (cur) => cur === raw ? { value: next } : { write: false }).catch(() => ({ written: false }));
+    if (!w.written) throw new Error('job changed');
+    raw = next; job = JSON.parse(next);
+  };
+  const tell = async (text) => {
+    try { const to = await ownerWa(env, SB); const s = to ? await sendToOwner(env, to, text, { kind: 'sign', ref: 'talkclose-done', windowOpen: await ownerWindowOpen(env, SB) }) : null; return !!(s && (s.ok || s.duplicate)); } catch (e) { return false; }
+  };
+  // stop: he is told once, and this job never runs again (his next tap makes a new one)
+  const stop = async (err, text) => {
+    const ok = await tell(text);
+    await save(ok ? { done: true, busy: null, failed: true, err } : { say: text, busy: null, tries: 0, err }).catch(() => null);
+    return { id: job.id, failed: true, error: err };
+  };
+  // counted before the work, so a run that was cut counts too; every form filed starts the count again
+  try { await save({ busy: new Date(now).toISOString(), tries: (job.tries || 0) + 1 }); } catch (e) { return { id: job.id, wait: true }; }
+  if (job.say) { const ok = await tell(job.say); await save(ok || now - Date.parse(job.at) > 3 * 86400000 ? { done: true, busy: null, told: ok } : { busy: null }).catch(() => null); return { id: job.id, told: ok }; }
+  const id = encodeURIComponent(job.id);
+  let talk = null;
+  try {
+    const g = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&select=*', { headers: sbH(env) });
+    if (!g.ok) throw new Error('read ' + g.status);
+    talk = ((await g.json()) || [])[0] || null;
+    // not closed: the close was not written (a tap may still do it), or it was opened again in the app. Never closed from here.
+    if (talk && !talk.closed_at && now - Date.parse(job.at) < 10 * 60000) { await save({ busy: null, tries: 0 }); return { id: job.id, wait: true }; }
+    // opened again, or opened and closed again in the app: that close files its own forms
+    const same = !!talk && !!talk.closed_at && Date.parse(talk.closed_at) === Date.parse(job.closed);
+    if (!same || (talk.form_at && !job.mailed)) { await save({ done: true, busy: null, skip: !talk ? 'gone' : !talk.closed_at ? 'open' : same ? 'filed' : 'other close' }); return { id: job.id, skip: true }; }
+    // a mail that was on its way when the run was cut: nobody knows if it went out, so it is never sent again by itself
+    if (job.sending !== undefined && job.sending !== null) return await stop('mail unknown', talkCloseStopText(talk, '\u05dc\u05d0 \u05d1\u05e8\u05d5\u05e8 \u05d0\u05dd \u05d4\u05de\u05d9\u05d9\u05dc \u05e2\u05dd \u05d4\u05d8\u05e4\u05e1\u05d9\u05dd \u05d9\u05e6\u05d0. \u05db\u05d3\u05d0\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05ea\u05d9\u05d1\u05d4', job));
+    if (!job.mailed && talkCloseFp(talk) !== job.fp) return await stop('changed', talkCloseStopText(talk, '\u05e4\u05e8\u05d8\u05d9 \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d4\u05e9\u05ea\u05e0\u05d5 \u05d0\u05d7\u05e8\u05d9 \u05d4\u05e1\u05d2\u05d9\u05e8\u05d4, \u05d5\u05dc\u05db\u05df \u05d4\u05e9\u05dc\u05d9\u05d7\u05d4 \u05e0\u05e2\u05e6\u05e8\u05d4', job));
+    if (job.tries > TALK_CLOSE_TRIES) return await stop(job.err || 'cut', talkCloseText(talk, job, job.err || '\u05d4\u05d1\u05e0\u05d9\u05d9\u05d4 \u05e0\u05e7\u05d8\u05e2\u05d4 \u05e9\u05d5\u05d1 \u05d5\u05e9\u05d5\u05d1'));
+    if (qaUnsigned(talk)) throw new Error(QA_CLOSE_MSG);
+    const reads = await readsOf(env, id);
+    if (!reads) throw new Error('reads');
+    if (!reads.length) { await save({ done: true, busy: null, skip: 'nobody' }); return { id: job.id, skip: true }; }
+    if (reads.length > F0801_CLOSE_MAX) throw new Error(f0801BigMsg(F0801_CLOSE_MAX));
+    const parts = closeParts(talk);
+    // a signature saved in the moment of the close, after a form was built: all the forms again, with everyone
+    if (!job.mailed && job.n && job.n !== reads.length) await save({ files: [], sent: 0 });
+    if (!job.mailed && job.files.length < parts.length) {
+      const s = await sigsOf(env, talk, reads, F0801_CLOSE_FETCH * (job.stall ? 4 : 1));
+      // some signatures had no copy: this run kept a few more, the next goes on. Fewer left = progress. The same number left
+      // (images that cannot be read or kept) = the next run reads more at once, and it counts as a try, so it ends (30/12/2026).
+      if (s.over) { const up = job.left === undefined || s.left < job.left; await save(Object.assign({ busy: null, left: s.left, stall: !up || !!job.stall, err: F0801_WARM_MSG }, up ? { tries: 0 } : {})); return { id: job.id, warm: true }; }
+      const od0 = await accessToken(env);
+      while (job.files.length < parts.length) {
+        const p = parts[job.files.length], hb = new TextEncoder().encode(form0801Html(p.talk, reads, (x) => s.sigs[x.id], s.trSig, s.qaSig));
+        const o = await fileForm0801(env, p.talk, hb, reads.length, s.miss, now, reads.map((x) => x.emp_name), { pdfMs: TALK_CLOSE_PDF_MS, defer: async () => true });
+        await save({ n: reads.length, miss: s.miss, tries: 0, files: job.files.concat([{ title: p.name, name: o.name, folder: o.folder, url: o.url }]) });
+        if (Date.now() - t0 > TALK_CLOSE_STEP_MS && job.files.length < parts.length) { await save({ busy: null }); return { id: job.id, filed: job.files.length, of: parts.length }; }
+      }
+      await dropJoint0801(od0, talk, now);
+      if (Date.now() - t0 > TALK_CLOSE_STEP_MS) { await save({ busy: null }); return { id: job.id, filed: job.files.length, of: parts.length }; }
+    }
+    if (!job.mailed) {
+      const od = await accessToken(env), files = await Promise.all(job.files.map(async (f) => {
+        const seg = (f.folder + '/' + f.name).split('/').filter(Boolean).map(encodeURIComponent).join('/');
+        const x = await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/' + seg + ':/content', { headers: { Authorization: 'Bearer ' + od.token }, signal: AbortSignal.timeout(15000) });
+        if (!x.ok) throw new Error('onedrive ' + x.status);
+        return { title: f.title, name: f.name, url: f.url, type: 'application/pdf', bytes: new Uint8Array(await x.arrayBuffer()) };
+      }));
+      const again = await readsOf(env, id), g2 = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&select=*', { headers: sbH(env) });
+      if (!again || !g2.ok) throw new Error('reads');
+      // opened again or changed while the forms were built: the next run sees it and stops, nothing is mailed
+      const t2 = ((await g2.json()) || [])[0] || null;
+      if (!t2 || t2.closed_at !== talk.closed_at || talkCloseFp(t2) !== job.fp) { await save({ busy: null, tries: 0 }); return { id: job.id, again: true }; }
+      if (again.length !== job.n) { await save({ files: [], sent: 0, busy: null, tries: 0 }); return { id: job.id, again: true }; }
+      // one mail with all the forms, or one for each when together they are too big. Claimed before it goes and marked after, so
+      // a form that went out is never mailed again; a refusal of the mail server gives the claim back.
+      const mails = files.reduce((x, f) => x + f.bytes.length, 0) <= MAIL_ATTACH_MAX ? [files] : files.map((f) => [f]), out = { mailed: true };
+      for (let i = job.sent || 0; i < mails.length; i++) {
+        await save({ sending: i });
+        const o = { url: mails[i][0].url, n: job.n, miss: job.miss || 0, mailed: false };
+        await mail0801(od, mails.length > 1 ? partMail(talk, mails[i][0]) : talk, o, null, null, null, mails[i]);
+        if (!o.mailed && !/^outlook (?!504)\d{3}/.test(o.mailErr || '')) return await stop('mail unknown', talkCloseStopText(talk, '\u05dc\u05d0 \u05d1\u05e8\u05d5\u05e8 \u05d0\u05dd \u05d4\u05de\u05d9\u05d9\u05dc \u05e2\u05dd \u05d4\u05d8\u05e4\u05e1\u05d9\u05dd \u05d9\u05e6\u05d0. \u05db\u05d3\u05d0\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05d1\u05ea\u05d9\u05d1\u05d4', job));
+        if (!o.mailed) { await save({ sending: null }); throw new Error(o.mailErr); }
+        await save({ sending: null, sent: i + 1 });
+      }
+      await save({ big: files.filter((f) => f.bytes.length > MAIL_ATTACH_MAX).map((f) => f.title || f.name) });
+      await save({ mailed: true });
+      await f0801SettleSafe(env, talk, job.n, now, out);
+    }
+    const pw = await fetch(SB + '/rest/v1/toolbox_talks?id=eq.' + id + '&closed_at=eq.' + encodeURIComponent(talk.closed_at), { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ form_at: new Date(now).toISOString() }) });
+    if (!pw.ok) throw new Error('form_at ' + pw.status);
+    const text = talkCloseText(talk, job), ok = await tell(text);
+    await save(ok ? { done: true, busy: null } : { say: text, busy: null, tries: 0 });
+    return { id: job.id, mailed: true, n: job.n, told: ok };
+  } catch (e) {
+    const err = String((e && e.message) || e).substring(0, 160);
+    if (job.tries < TALK_CLOSE_TRIES) { await save({ busy: null, err }).catch(() => null); return { id: job.id, error: err }; }
+    return stop(err, talkCloseText(talk || {}, job, job.mailed ? null : err)); // mailed: only the time of the form was not written
+  }
 }
 // 24/12/2026: a note that waited three days (F0801_MAIL_WINDOW_MS) used to leave the query with no word to anyone. Now one
 // WhatsApp says so, and only then the note is marked done. Not sent = the note stays for the next tick, and null lets the
@@ -2128,9 +2252,10 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names, opts) {
     const tmp = base + ' - ' + crypto.randomUUID().substring(0, 8) + '.html';
     await putFile(od.token, F0801_SRC, tmp, hb, 'text/html; charset=utf-8');
     const seg = (F0801_SRC + '/' + tmp).split('/').map(encodeURIComponent).join('/');
-    const pdf = await graphPdf(od.token, seg, PDF_MS_0801);
+    const pdf = await graphPdf(od.token, seg, (opts && opts.pdfMs) || PDF_MS_0801);
     if (pdf) { bytes = pdf; name = base + '.pdf'; type = 'application/pdf'; out.pdf = true; }
   } catch (e) { /* the HTML is filed instead */ }
+  if (opts && opts.pdfMs && !out.pdf) throw new Error('pdf'); // a close on request files a PDF or tries again, never an HTML
   out.name = name;
   // A newer signature came in while this form was built: its own job files the fuller form; this one stops here.
   if (opts && opts.gate && await opts.gate()) { out.skipped = true; return out; }
@@ -2163,16 +2288,23 @@ export async function fileForm0801(env, talk, hb, n, miss, nowMs, names, opts) {
   return out;
 }
 // The mail of a filed form 08.01 (out: url, n, miss; sets mailed / mailErr). files: the forms of a joint training, one mail.
+const partMail = (talk, f) => Object.assign({}, talk, { title: String(talk.title || '').substring(0, 60) + ' - ' + (f.title || f.name) });
 async function mail0801(od, talk, out, bytes, type, name, files) {
   const all = files || [{ bytes, type, name, url: out.url }];
   const n = out.n;
   // To the connected account, and to the address on the training (the quality department).
-  const cc = String(talk.mail_cc || '').split(/[,;\s]+/).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).slice(0, 5);
+  const cc = talkMailTo(talk);
   const to = [od.email].concat(cc).filter((v, i, a) => v && a.indexOf(v) === i);
   if (to.length) {
     const mail = '<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:14px"><p>\u05d8\u05d5\u05e4\u05e1 08.01 \u05de\u05d5\u05dc\u05d0: <b>' + esc(talk.title || '') + '</b> (' + esc(fdate(talk.d)) + ')</p><p>\u05d7\u05ea\u05de\u05d5: ' + n + '</p>'
       + (out.miss ? '<p style="color:#b91c1c;font-weight:bold">\u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05e9\u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d5 \u05dc\u05d8\u05d5\u05e4\u05e1: ' + out.miss + ' (\u05de\u05e1\u05d5\u05de\u05e0\u05d5\u05ea \u05d1\u05d8\u05d5\u05e4\u05e1, \u05e9\u05de\u05d5\u05e8\u05d5\u05ea \u05d1\u05de\u05e2\u05e8\u05db\u05ea)</p>' : '')
       + all.filter((f) => f.url).map((f) => '<p><a href="' + esc(f.url) + '">' + (f.title ? '\u05d8\u05d5\u05e4\u05e1 ' + esc(f.title) : '\u05e4\u05ea\u05d7 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1 \u05d1\u05ea\u05d9\u05e7\u05d9\u05d9\u05d4') + '</a></p>').join('') + SITE.signature + '</div>';
+    // 30/12/2026: with 170 signers the three forms together pass the size of one mail, and the quality department cannot open
+    // Michael's folder: then each form that fits goes in a mail of its own.
+    if (all.length > 1 && all.reduce((a, f) => a + f.bytes.length, 0) > MAIL_ATTACH_MAX) {
+      for (const f of all) { const o = { url: f.url, n, miss: out.miss }; await mail0801(od, partMail(talk, f), o, null, null, null, [f]); if (o.mailErr) { out.mailErr = o.mailErr; return; } }
+      out.mailed = true; return;
+    }
     const att = all.reduce((a, f) => a + f.bytes.length, 0) <= MAIL_ATTACH_MAX ? all.map((f) => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: f.name, contentType: f.type, contentBytes: b64(f.bytes) })) : [];
     try { await sendMailTo(od.token, to, [], '\u05d8\u05d5\u05e4\u05e1 08.01: ' + String(talk.title || '').substring(0, 80), mail, att); out.mailed = true; } catch (e) { out.mailErr = String((e && e.message) || e).substring(0, 160); }
   }
@@ -2702,7 +2834,7 @@ async function signCore(env, request, ctx, form, c) {
   if (ins.status === 409) return done(emp.n);
   if (!ins.ok) return bad('errSaveT', 'errSave', 502);
   // The copy the form is built from (sigsOf). A failure here only means it is fetched from Storage later.
-  if (!ind && isDigital(talk)) await keepSigs(env, [{ read_id: id, b64: 'data:image/png;base64,' + b64(sig) }]);
+  if (!ind && (isDigital(talk) || f0801MailAtClose(talk))) await keepSigs(env, [{ read_id: id, b64: 'data:image/png;base64,' + b64(sig) }]);
   // Induction: file the signed form and mail it, after the worker already sees "saved". Photos the server
   // could not take are counted and written next to the signature (A2), never dropped without a word.
   if (ind) {
