@@ -316,7 +316,7 @@ import { BUDGET_KEY, budgetRead, budgetStatus, budgetText, budgetYear } from '..
 import { calWarn } from '../_calwarn.js';
 import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, OPEN_SUG_KEY, openLoad, openWeek } from '../_open.js';
 import { STANDING_KEY, STANDING_ASK_KEY, STANDING_MAX, STANDING_FULL, standingCheck, standingList, standingRoom, standingAskText, standingPending, standingAdd, standingSavedText, standingCancel, standingUnread, STANDING_UNREAD, standingListText, standingWhen } from '../_standing.js';
-import { PM_KEY, PM_ASK_KEY, pmState, pmCheck, pmAskText, pmPending, pmListText, pmStop, pmDo, pmNow, pmTemplates } from '../_peoplemsg.js';
+import { PM_KEY, PM_ASK_KEY, pmState, pmCheck, pmAskText, pmPending, pmListText, pmStop, pmDo, pmNow, pmTemplates, pmLink, pmFormToken } from '../_peoplemsg.js';
 import { SG_KEY, SG_ROLE_MAX, sgLoad, sgList, sgText, sgTopic, sgRules, sgEdit, sgFind } from '../_signers.js';
 import { sgLink } from './signers.js';
 import { LC_KEY, learnCheckBatch, learnCheckDue } from '../_learncheck.js';
@@ -327,8 +327,10 @@ import { findSignSpot, pdfFirstText } from '../_pdftext.js';
 import { rowContradictions } from './wa-morning.js';
 import { respUnknown, RCPT_SHEET } from './hazard-report.js';
 import { FILES as HZ_FILES, folderFor as hzFolder, ilYear as hzYear } from './hazard-file.js';
+import { readCtrToken } from './ctr-link.js';
+import { canSend } from '../_ctr.js';
 import { mailSafeLinks } from '../_golink.js';
-import { ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkMailUrl, groupMailUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear, qaUnsigned, qaUnnamed, qaLinkWhy, qaLink, partsOf } from './talk.js';
+import { readTalkToken, readPermToken, permOk, ttsWav, speechText, refileInduction, makePermToken, makeGroupToken, talkMailUrl, groupMailUrl, TYPED_KINDS, fileDigital0801, FIELD_LIST, talkCloseFile, talkForYear, qaUnsigned, qaUnnamed, qaLinkWhy, qaLink, partsOf } from './talk.js';
 import { ctrLinkCheck, ctrLinkCreate } from './ctr-link.js';
 import { reqCheck, reqCreate, reqOff, batchCheck, batchCreate, remindModeCheck, REMIND_MODE, ctrTemplates, ctrProbe, reqReportNow, reqSetCc, remFromSet, ctrWaSave, ctrWaMobileOk } from './ctr-req.js';
 import { ctrExtend, ctrDocBad, ctrDocOk, ctrWorksDrop, ctrSay, ctrEntries, ctrCondCheck, CTR_COND_ASK_KEY, CTR_COND_SAID_MS } from '../_ctrok.js';
@@ -2237,7 +2239,26 @@ export const CTR_REMIND_ASK = {
 };
 // The fields of each people_msg op (26/12/2026)
 const PM_APPROVED = /^(1\. *)?\u05d1\u05e6\u05e2[.!]?$/;
-const PM_FIELDS = { people_msg_list: [], people_msg_stop: ['n', 'name', 'mode'], people_msg_ask: ['answers', 'kind', 'to', 'text', 'link', 'dates', 'hour', 'name', 'mobile', 'talk', 'dept', 'role'],
+// The name a form link opens (functions/_peoplemsg.js PM_FORMS), read now: { name } or { error }. Called when he is asked
+// and again when he taps, so a form filled or cancelled in between is not sent as "not filled yet".
+async function pmFormName(env, url, h, form, link) {
+  const l = pmLink(link), tok = l.error ? '' : pmFormToken(form, l.link);
+  if (!tok) return { error: 'form: ctr | sign with the whole link the server gave' };
+  if (form === 'ctr') {
+    const t = await readCtrToken(env, tok, Date.now());
+    let e = null;
+    if (!t.error) { try { e = (await ctrEntries(env)).find((x) => x.id === t.rid) || null; } catch (x) { return { error: 'could not read ctr_links' }; } }
+    if (!e || !canSend(e, Date.now())) return { error: 'this contractor link is expired, cancelled or already filled' };
+    return e.company ? { name: e.company } : { error: 'the record has no name to write' };
+  }
+  let t = await readTalkToken(env, tok, Date.now());
+  if (t.error === 'bad') t = await readPermToken(env, tok, Date.now());
+  if (t.error || !/^[A-Za-z0-9_-]{2,80}$/.test(String(t.id || ''))) return { error: 'this training link is expired or not a training link' };
+  const g = await fetch(url + '/rest/v1/toolbox_talks?select=title,s,kind,link_v,closed_at&id=eq.' + encodeURIComponent(t.id), { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  if (!Array.isArray(g) || !g[0] || g[0].closed_at || g[0].s !== '\u05e4\u05d5\u05e8\u05e1\u05de\u05d4' || !permOk(t, g[0])) return { error: 'the training is not published, is closed for signatures, or the link was revoked' };
+  return g[0].title ? { name: g[0].title } : { error: 'the record has no name to write' };
+}
+const PM_FIELDS = { people_msg_list: [], people_msg_stop: ['n', 'name', 'mode'], people_msg_ask: ['answers', 'kind', 'to', 'text', 'link', 'form', 'dates', 'hour', 'name', 'mobile', 'talk', 'dept', 'role'],
   people_msg_signers: ['talk', 'dept', 'role'], people_msg_edit: ['talk', 'dept', 'role', 'add', 'skip', 'reset'], people_msg_do: ['approved'] };
 export const SMALL_REF_OWNED = ['standing:', 'works_mail:', 'ctr_remind:', 'pmsg:'];
 // round 3: the ref of the works mail question names its Friday, so a tap after the week turned does not send the next week's mail
@@ -9651,6 +9672,10 @@ async function routineDbHandle(context) {
         // only the call that cleared it goes on: two taps on one question, or a failed write, never send twice
         const spent = await stateCas(url, h, PM_ASK_KEY, (raw) => (String(raw || '').indexOf('"k":"' + pend.k + '"') >= 0 ? { value: '' } : { write: false }), () => tmo(SB_MS)).catch(() => null);
         if (!spent || !spent.written) return jsonResp({ ok: false, error: 'this question was already used or could not be closed: nothing was sent. Send people_msg_ask again' }, 200, {});
+        if (pend.form) {
+          const x = await pmFormName(env, url, h, pend.form, pend.link);
+          if (x.error || String(x.name).replace(/\s+/g, ' ').trim().replace(/\.+$/, '') !== pend.text) return jsonResp({ ok: false, error: 'the record changed since he was asked: nothing was sent. ' + (x.error || 'the name changed') }, 200, {});
+        }
         const r = await pmDo(env, pend, Date.now()).catch(() => ({ ok: false, error: 'failed' }));
         return jsonResp(Object.assign(r, r.ok ? { note: 'send `text` to Michael as it is' } : {}), 200, {});
       }
@@ -9700,6 +9725,14 @@ async function routineDbHandle(context) {
         // the manager's page (signers.js): the server makes the link, only for a list narrowed by department or role
         const auto = body.link === undefined ? await sgLink(env, x.talk, body.dept, body.role) : '';
         ask = Object.assign({}, body, { text, signers: { talk: body.talk, dept: body.dept || '', role: body.role || '', topic: sgTopic(x.talk), auto: !!auto } }, auto ? { link: auto } : {});
+      }
+      // 30/12/2026 (security review): with a form the company or training name comes from the record the link opens, never
+      // from the caller, so the question cannot name one and send the link of another; a finished one is refused.
+      if (body.form !== undefined && body.form !== null) {
+        if (body.kind !== 'send' || body.text !== undefined || body.talk !== undefined) return jsonResp({ ok: false, error: 'with form: kind send, and no text and no talk (the server writes the name)' }, 400, {});
+        const x = await pmFormName(env, url, h, body.form, body.link);
+        if (x.error) return jsonResp({ ok: false, error: x.error }, 400, {});
+        ask = Object.assign({}, body, { text: x.name });
       }
       const c = pmCheck(ask, st, Date.now());
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
