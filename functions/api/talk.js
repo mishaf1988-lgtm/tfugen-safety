@@ -1685,6 +1685,8 @@ export async function form0801Upload(env, request) {
   if (!Array.isArray(reads)) return jsonResp({ error: 'reads' }, 502, cors);
   if (!reads.length) return jsonResp({ error: 'no signatures yet' }, 409, cors);
   if (qaUnsigned(t)) return jsonResp({ error: 'qa_unsigned' }, 409, cors);
+  // Built before she signed, or before she signed again on other topics (refutation 30/12/2026): the browser builds it again.
+  if (qaPart(t) && q.get('qa') !== String(t.qa_tr.at)) return jsonResp({ error: 'qa_changed' }, 409, cors);
   // The forms of a joint annual training come in one body, their sizes in the address (parts=safety:<bytes>,env:<bytes>...).
   const cut = q.get('parts') ? f0801Cut(t, q.get('parts'), hb) : null;
   if (cut && cut.error) return jsonResp({ error: cut.error }, 400, cors);
@@ -1776,6 +1778,7 @@ async function sigsOf(env, talk, reads, budget) {
   return { sigs, trSig, qaSig, miss };
 }
 export async function file0801(env, talk, reads, nowMs, budget) {
+  if (qaUnsigned(talk)) throw new Error(QA_CLOSE_MSG);
   const s = await sigsOf(env, talk, reads, budget);
   if (s.over) throw new Error(F0801_WARM_MSG);
   const page = (tk) => new TextEncoder().encode(form0801Html(tk, reads, (x) => s.sigs[x.id], s.trSig, s.qaSig)), ps = partsOf(talk);
@@ -1819,6 +1822,7 @@ export async function fileDigital0801(env, talkId, nowMs, opts) {
   if (isClosed(t) && !(opts && opts.closing)) return { error: 'closed' }; // closing: the assistant's close (talkCloseFile)
   const sg = await sigsOf(env, t, reads, F0801_DIGITAL_FETCH);
   if (sg.over) return { error: F0801_WARM_MSG };
+  if (opts && opts.closing && qaUnsigned(t)) return { error: QA_CLOSE_MSG };
   // the quality form waits for its own trainer's signature: until then the file holds the other forms only (security review 30/12/2026)
   const noQa = qaUnsigned(t), html = form0801Html(t, reads, (x) => sg.sigs[x.id], sg.trSig, sg.qaSig, noQa);
   // 24/12/2026: defer writes the waiting note once the form is filed. When it could not be written nobody would mail the form:
@@ -2807,7 +2811,7 @@ async function makeLink(env, request, ctx) {
       const sigs = reads.filter((x) => x.sig_url).map((x) => ({ ph: ph(x.id), url: x.sig_url }));
       if (t.trainer_sig_url) sigs.push({ ph: ph('trainer'), url: t.trainer_sig_url });
       if (qaUrl) sigs.push({ ph: ph('trainer-qa'), url: qaUrl });
-      return jsonResp({ ok: true, shell: true, n: reads.length, html, parts: ps ? ps.map((p) => ({ part: p.part, name: p.name, html: page(p.talk) })) : null, sigs, ph: F0801_PH, tag: F0801_TAG, missHtml: F0801_MISS_HTML }, 200, cors);
+      return jsonResp({ ok: true, shell: true, qa: qaUrl ? String(t.qa_tr.at) : null, n: reads.length, html, parts: ps ? ps.map((p) => ({ part: p.part, name: p.name, html: page(p.talk) })) : null, sigs, ph: F0801_PH, tag: F0801_TAG, missHtml: F0801_MISS_HTML }, 200, cors);
     }
     // The server fills the signatures itself only for a small training (A1); a signature it cannot load is
     // marked in its cell and counted (miss), never a blank cell.

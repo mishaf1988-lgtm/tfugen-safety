@@ -12806,6 +12806,7 @@ function _tbtLinkCopy(txt,fld){
 // The server answers in English codes (talk.js makeLink); Michael reads Hebrew (review 03/10/2026).
 function _tbtLinkErr(st,er){
   if(er==='qa_unsigned')return '\u05de\u05d3\u05e8\u05d9\u05da \u05d4\u05d0\u05d9\u05db\u05d5\u05ea \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd \u05e2\u05dc \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea. \u05dc\u05e4\u05ea\u05d5\u05d7 \u05d0\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d1\u05e2\u05e8\u05d9\u05db\u05d4 \u05d5\u05dc\u05e9\u05dc\u05d5\u05d7 \u05dc\u05d5 \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d0\u05d9\u05e9\u05d9, \u05d5\u05d0\u05d7\u05e8\u05d9 \u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05dc\u05e1\u05d2\u05d5\u05e8';
+  if(er==='qa_changed')return '\u05de\u05d3\u05e8\u05d9\u05da \u05d4\u05d0\u05d9\u05db\u05d5\u05ea \u05d7\u05ea\u05dd \u05d1\u05d6\u05de\u05df \u05e9\u05d4\u05d8\u05d5\u05e4\u05e1 \u05d4\u05d5\u05db\u05df. \u05dc\u05d4\u05e4\u05d9\u05e7 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1 \u05e9\u05d5\u05d1';
   if(er==='qa_signed')return '\u05de\u05d3\u05e8\u05d9\u05da \u05d4\u05d0\u05d9\u05db\u05d5\u05ea \u05db\u05d1\u05e8 \u05d7\u05ea\u05dd';
   if(er==='qa_unnamed')return '\u05d7\u05e1\u05e8\u05d9\u05dd \u05e9\u05dd \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea \u05e9\u05dc \u05de\u05d3\u05e8\u05d9\u05da \u05d4\u05d0\u05d9\u05db\u05d5\u05ea';
   if(er==='closed')return '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05e1\u05d2\u05d5\u05e8\u05d4 \u05dc\u05d7\u05ea\u05d9\u05de\u05d5\u05ea. \u05dc\u05e4\u05ea\u05d5\u05d7 \u05de\u05d7\u05d3\u05e9: "\u05e4\u05ea\u05d7 \u05de\u05d7\u05d3\u05e9" \u05d1\u05d8\u05d1\u05dc\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea';
@@ -13546,14 +13547,14 @@ function _tbt0801Build(id,prog){
       // One pass over the page (600 replacements one by one would scan megabytes 600 times).
       var fill=function(h){return h.replace(new RegExp(_tbtReEsc(A)+'('+_tbtReEsc(P)+'[^"]*)'+_tbtReEsc(B),'g'),function(all,ph){if(got[ph])return A+got[ph]+B;if(!miss[ph]){miss[ph]=1;n++;}return j.missHtml||'?';});};
       var html=fill(j.html),parts=(j.parts||[]).map(function(p){return {part:p.part,name:p.name,html:fill(p.html)};});
-      return {html:html,n:j.n,miss:n,parts:parts};
+      return {html:html,n:j.n,miss:n,parts:parts,qa:j.qa||''};
     });
   });
 }
 // A joint annual training: its forms go in one body, the size of each in the address (talk.js f0801Cut).
 function _tbt0801Send(id,f){
   var bl=(f.parts||[]).map(function(p){return new Blob([p.html]);}),sz=bl.map(function(b,i){return f.parts[i].part+':'+b.size;}).join(',');
-  return fetch('/api/talk?op=form0801&id='+encodeURIComponent(id)+'&miss='+(f.miss||0)+(sz?'&parts='+sz:''),{method:'POST',headers:{'Content-Type':'text/html; charset=utf-8','Authorization':'Bearer '+_sbToken},body:sz?new Blob(bl):f.html}).then(_tbtJson);
+  return fetch('/api/talk?op=form0801&id='+encodeURIComponent(id)+'&miss='+(f.miss||0)+(sz?'&parts='+sz:'')+(f.qa?'&qa='+encodeURIComponent(f.qa):''),{method:'POST',headers:{'Content-Type':'text/html; charset=utf-8','Authorization':'Bearer '+_sbToken},body:sz?new Blob(bl):f.html}).then(_tbtJson);
 }
 // Build, ask when signatures are missing, send. -> {st:'ok'|'kept'|'failed', j, miss, msg}
 function _tbt0801File(id,prog){
@@ -13561,7 +13562,7 @@ function _tbt0801File(id,prog){
     if(f.miss&&!confirm(f.miss+' \u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d5. \u05d1\u05d8\u05d5\u05e4\u05e1 \u05d9\u05d5\u05e4\u05d9\u05e2 \u05d1\u05de\u05e7\u05d5\u05de\u05df "\u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d4". \u05dc\u05e9\u05de\u05d5\u05e8 \u05d5\u05dc\u05e9\u05dc\u05d5\u05d7 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1 \u05d1\u05db\u05dc \u05d6\u05d0\u05ea?'))return {st:'kept',miss:f.miss};
     if(prog)prog(-1);
     return _tbt0801Send(id,f).then(function(x){
-      if(!x.ok||!x.j||!x.j.ok)return {st:'failed',msg:x.st===409&&!(x.j&&x.j.error==='qa_unsigned')?'\u05e2\u05d5\u05d3 \u05d0\u05e3 \u05d0\u05d7\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd':_tbtLinkErr(x.st,x.j&&x.j.error),miss:f.miss};
+      if(!x.ok||!x.j||!x.j.ok)return {st:'failed',msg:x.st===409&&!(x.j&&/^qa_/.test(x.j.error||''))?'\u05e2\u05d5\u05d3 \u05d0\u05e3 \u05d0\u05d7\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05dd':_tbtLinkErr(x.st,x.j&&x.j.error),miss:f.miss};
       var t0=(DB.toolbox_talks||[]).filter(function(q){return q.id===id;})[0];
       if(x.j.form_at&&t0){t0.form_at=x.j.form_at;try{rTbt();}catch(e){}}
       try{addLog('\u05d8\u05d5\u05e4\u05e1 08.01 \u05d4\u05d5\u05e4\u05e7: '+id+' ('+x.j.n+')');}catch(e){}
