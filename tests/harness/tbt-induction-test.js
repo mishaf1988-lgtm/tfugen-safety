@@ -71,7 +71,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('its count is signatures only, not "of all workers"; weekly keeps "x / all"', r.count === '3' && /\//.test(r.wcount), [r.count, r.wcount]);
   check('the link dialog says permanent and offers cancel', r.link === 'shown' && /קבוע/.test(r.days) && r.url.endsWith('perm0') && r.rvShown, r.days);
   check('cancel asks first; no answer = nothing sent', r.kept === 'kept' && r.keptCalls === 0);
-  check('cancel: the new link replaces the old in the dialog, and link_v is kept', r.rev === 'shown' && r.revUrl.endsWith('k=new') && r.linkV === 1 && /בוטל/.test(r.revToast || ''), r);
+  check('cancel: the new link replaces the old in the dialog, and link_v is kept', r.rev === 'shown' && r.revUrl.endsWith('/go/talk/new') && r.url.endsWith('/go/talk/perm0') && r.linkV === 1 && /בוטל/.test(r.revToast || ''), r);
   check('a weekly talk\'s link dialog has no cancel button', r.rvWk);
   check('who signed: no "did not sign" list on induction, the signer is there; weekly keeps it', !r.whoInd.miss && r.whoInd.signer && r.whoWk, r);
   check('who signed on induction: mailed and filed (with the link), the failure reason, or still sending', r.doc.mailed && r.doc.link && r.doc.err && r.doc.pending, r.doc);

@@ -71,7 +71,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('the button counts who did not sign (3, not the one who left or signed)', /תזכורת ל-3 שלא חתמו/.test(r.btn || ''), r.btn);
   check('the button and its box are not printed, the box starts hidden', r.noPrint && r.boxHidden, [r.noPrint, r.boxHidden]);
   check('it asks the server for a fresh link, with the session', r.call && r.call[0] === '/api/talk' && r.call[1].op === 'link' && r.call[1].id === 'p' && r.call[2] === 'Bearer tok', r.call);
-  check('the message: talk, date, names by department, link and its end', r.ok === 'ready' && /תזכורת: הדרכה שבועית "עבודה בגובה" \(04\/10\/2026\)/.test(r.txt) && /אחזקה: יוסי\nאריזה: אחמד, רות/.test(r.txt) && /בתוקף עד 19\/10\/2026\):\nhttps:\/\/tapugan-safety\.pages\.dev\/api\/talk\?k=abc$/.test(r.txt), r.txt);
+  check('the message: talk, date, names by department, link and its end', r.ok === 'ready' && /תזכורת: הדרכה שבועית "עבודה בגובה" \(04\/10\/2026\)/.test(r.txt) && /אחזקה: יוסי\nאריזה: אחמד, רות/.test(r.txt) && /בתוקף עד 19\/10\/2026\):\nhttps:\/\/tapugan-safety\.pages\.dev\/go\/talk\/abc$/.test(r.txt), r.txt);
   check('signed and left employees are not in the message', !/דנה|עזב/.test(r.txt), r.txt);
   check('the new link date is kept on the talk', r.linkAt === '2026-10-05T10:00:00Z', r.linkAt);
   check('the share waits for a tap, then shares the message', r.boxShown && r.sharedBefore === null && r.shared === r.txt, [r.sharedBefore, r.shared]);

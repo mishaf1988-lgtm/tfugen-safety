@@ -12958,7 +12958,10 @@ function _tbtTypedMissing(r,signedNow){var m=[];if(!r.d)m.push('\u05ea\u05d0\u05
 function _tbtSigUpload(id,cb,pad,who){var c0=g(pad||'tbt-trsig');if(!c0||!(pad?_tbtQaDrawn:_tbtSigDrawn))return cb(null);
   var c=document.createElement('canvas');c.width=c0.width;c.height=c0.height;var cx=c.getContext('2d');cx.fillStyle='#ffffff';cx.fillRect(0,0,c.width,c.height);cx.drawImage(c0,0,0);
   c.toBlob(function(b){if(!b)return cb(null);var f;try{f=new File([b],'trainer.png',{type:'image/png'});}catch(e){f=b;f.name='trainer.png';}_fileUpload(f,'sig-'+id+'-'+(who||'trainer'),function(url){cb(url||null);});},'image/png');}
+// 30/12/2026: a mail with a link to /api/...?... vanishes with no bounce, so what is copied from here is the /go form of the same link.
+function _tbtMailUrl(u){return String(u||'').replace('/api/talk?k=','/go/talk/');}
 function _tbtLinkShow(r,url,perm){
+  url=_tbtMailUrl(url);
   _tbtLinkTxt=(_tbtTyped(r.kind)?'\u05d4\u05d3\u05e8\u05db\u05d4 '+_TBT_KINDS[r.kind]+': ':perm?'\u05d4\u05d3\u05e8\u05db\u05ea \u05e7\u05dc\u05d9\u05d8\u05d4 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9: ':'\u05d4\u05d3\u05e8\u05db\u05d4: ')+(r.title||'')+'\n\u05dc\u05e7\u05e8\u05d5\u05d0, \u05dc\u05e6\u05e4\u05d5\u05ea \u05d5\u05dc\u05d7\u05ea\u05d5\u05dd:\n'+url;
   g('tbt-link-title').textContent=r.title||'';
   g('tbt-link-days').textContent='\u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e2, \u05dc\u05d0 \u05e4\u05d2. \u05dc\u05d4\u05d3\u05e4\u05d9\u05e1 \u05d0\u05ea \u05d4-QR \u05d5\u05dc\u05ea\u05dc\u05d5\u05ea \u05d1\u05db\u05e0\u05d9\u05e1\u05d4 \u05d0\u05d5 \u05d0\u05e6\u05dc \u05de\u05e9\u05d0\u05d1\u05d9 \u05d0\u05e0\u05d5\u05e9. \u05d0\u05dd \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d3\u05dc\u05e3: "\u05d1\u05d8\u05dc \u05d0\u05ea \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8".';
@@ -13421,7 +13424,7 @@ function tbtRemind(id){
     var end=x.j.link_at?fd(_tbtLinkEnd(r)):'';
     var txt='\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: '+({field:'\u05d4\u05d3\u05e8\u05db\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d1\u05ea\u05d7\u05d5\u05dd',annual:'\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05e0\u05ea\u05d9\u05ea',quality:'\u05d4\u05d3\u05e8\u05db\u05ea \u05d0\u05d9\u05db\u05d5\u05ea'}[r.kind]||'\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05d1\u05d5\u05e2\u05d9\u05ea')+' "'+(r.title||'')+'" ('+fd(r.d)+')\n\u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d7\u05ea\u05de\u05d5:\n'
       +Object.keys(_tbtRemMiss).sort(function(a,b){return a.localeCompare(b,'he');}).map(function(d){return d+': '+_tbtRemMiss[d].join(', ');}).join('\n')
-      +'\n\u05dc\u05e7\u05e8\u05d5\u05d0 \u05d5\u05dc\u05d7\u05ea\u05d5\u05dd'+(end?' (\u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 '+end+')':'')+':\n'+x.j.url;
+      +'\n\u05dc\u05e7\u05e8\u05d5\u05d0 \u05d5\u05dc\u05d7\u05ea\u05d5\u05dd'+(end?' (\u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 '+end+')':'')+':\n'+_tbtMailUrl(x.j.url);
     var t=g('tbt-rem-txt'),box=g('tbt-rem-box');if(!t||!box)return 'closed';
     t.value=txt;box.style.display='';
     return 'ready';
