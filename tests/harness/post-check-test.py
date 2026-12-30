@@ -61,6 +61,34 @@ for i, t in enumerate(("מה שלא בוצע ומחכה לך:", "אין אישו
     check("'" + t + "' over a list: still denied", deny(post(t + "\n- דוח\n- מנוף", "n%d" % i)))
 check("a list with no open items: passes", post("מה תוקן:\n1. שאלון.\n2. מיזוג.", "g") == "")
 
+print("\nthe checks of a reply that ran only on Stop (30/12/2026)")
+NEG = "השרת לא עובד כרגע."
+o = post(NEG, "k1")
+check("a negative claim with no look: denied once", deny(o) and "לא עובד" in o, o)
+check("...sent again: passes", post(NEG, "k1") == "")
+used("Read", {"file_path": "x"}, "k2")
+check("after a look: passes", post(NEG, "k2") == "", post(NEG, "k2"))
+used("Read", {"file_path": "x"}, "k3")
+old = time.time() - 11 * 60
+os.utime(os.path.join(st, "post-check-look-k3"), (old, old))
+check("a look 11 minutes ago: denied", deny(post(NEG, "k3")))
+check("a failed test reported is not a claim about live state", post("הבדיקה נכשלה פעם אחת ותוקנה.", "k4") == "")
+Q = "התיקון מוזג.\nרוצה שאמשיך גם לשלב הבא?"
+o = post(Q, "q")
+check("a question in the text: denied, sent to a card", deny(o) and "request_decision" in o, o)
+check("...sent again: passes", post(Q, "q") == "")
+check("a line that says why there is no card: passes", post(Q + "\nבלי שאלון: ביקש טקסט", "q2") == "")
+for i, t in enumerate(("תבדוק בבקשה שהקובץ הגיע.", "אשמח שתבדוק את המסד.", "תוכל לאמת את התאריך.")):
+    o = post(t, "c%d" % i)
+    check("asking him to check: denied once (" + t + ")", deny(o) and "לבדוק" in o and post(t, "c%d" % i) == "", o)
+check("saying I will check is fine", post("אבדוק את זה ואעדכן.", "c9") == "")
+both = "השרת לא עובד. רוצה שאבדוק?"
+o = post(both, "b")
+check("two breaches: one stop that names both, then passes", "לא עובד" in o and "request_decision" in o and post(both, "b") == "", o)
+post(NEG, "m")
+check("a different breach after a stop is still stopped", deny(post(Q, "m")))
+check("a language breach is never let through by the mark", deny(post(ENG, "m")))
+
 print("\nodd input")
 for bad in ({}, {"tool_name": POST}, {"tool_name": POST, "tool_input": "x"}, {"tool_name": POST, "tool_input": {"text": None}}, {"tool_name": POST, "tool_input": {"text": ["a"]}}):
     check("no crash, nothing printed: %r" % (bad,), run("post-check.py", bad, ENV) == "")

@@ -309,7 +309,7 @@
         ]
       },
       {
-        "matcher": "Bash|mcp__.*__(execute_sql|outlook_email_search|outlook_calendar_search|sharepoint_search|read_resource|routine_db)",
+        "matcher": "Bash|Read|Grep|ArtifactData|mcp__.*__(execute_sql|outlook_email_search|outlook_calendar_search|sharepoint_search|read_resource|routine_db|query_logs|list_triggers|get_trigger|get_job_logs|ArtifactData)",
         "hooks": [
           {
             "type": "command",
