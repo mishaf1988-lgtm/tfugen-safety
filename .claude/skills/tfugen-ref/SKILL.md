@@ -64,6 +64,7 @@ No line numbers here: they drift with every PR (on 18/12/2026 all 27 were wrong,
 | `gf(id)` | float input |
 | `gid()` | unique id generator |
 | `fd(d)` | date → `DD/MM/YYYY` (empty → `-`) |
+| `fdt(v)` | date and time as `DD/MM/YYYY HH:MM`, Israel (empty = now, invalid = `-`). Never `toLocaleString('he-IL')`. Screen font sizes come from one scale: 11,12,13,14,16,18,22,28,36,48 (`display-form-test.js`) |
 | `du(d)` | days until expiry (negative = past, empty → 9999) |
 | `eb(d)` | expiry badge HTML (green/yellow/red) |
 | `toast(msg,opts)` | fading toast |
