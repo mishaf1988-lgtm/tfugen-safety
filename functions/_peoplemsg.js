@@ -13,12 +13,16 @@ import { sbFrom, tmo, sbKey, sbKeyH } from './_shared.js';
 import { metaPost, waOneLine, ownerWa, sendToOwner, ownerWindowOpen, ilTimes } from './_wa.js';
 import { SITE } from './_site.js';
 import { SG_KEY, sgLoad, sgList, sgText } from './_signers.js';
+import { GO_TOKEN_RE } from './_golink.js';
 import { sgLink } from './api/signers.js';
 
 export const PM_KEY = 'people_msg', PM_ASK_KEY = 'people_msg_ask';
 export const PM_ASK_MS = 2 * 3600e3, PM_CONTACT_MAX = 20, PM_ORDER_MAX = 10, PM_DATES_MAX = 12, PM_TO_MAX = 5, PM_DAY_MAX = 20;
 export const PM_FROM = 7, PM_TO = 20, PM_ASK_LEN = 900;
 export const PM_TPL_LINK = 'safety_people_reminder', PM_TPL_NOTE = 'safety_people_note';
+// 30/12/2026 (Michael approved the two wordings on a card): transactional wordings for the two links he sends to people,
+// because Meta filed the general reminder with a link as MARKETING. {{2}} = the company (ctr) or the training (sign).
+export const PM_FORMS = { ctr: { tpl: 'safety_people_ctr_form', path: '/go/ctr/' }, sign: { tpl: 'safety_people_sign', path: '/go/talk/' } };
 const HEAD = '\u05e9\u05dc\u05d5\u05dd {{1}}, \u05d6\u05d5 \u05ea\u05d6\u05db\u05d5\u05e8\u05ea \u05de\u05d8\u05e2\u05dd \u05de\u05e0\u05d4\u05dc \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1' + SITE.company + ': {{2}}.';
 const FOOT = '\u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05e0\u05e9\u05dc\u05d7\u05d4 \u05de\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e9\u05dc \u05de\u05e0\u05d4\u05dc \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea.';
 export const PM_TEMPLATES = [
@@ -26,6 +30,10 @@ export const PM_TEMPLATES = [
     example: { body_text: [['\u05d3\u05e0\u05d9', '\u05d4\u05d3\u05e8\u05db\u05ea \u05de\u05dc\u05d2\u05d6\u05e0\u05d9\u05dd \u05e9\u05e0\u05ea\u05d9\u05ea', SITE.appUrl + '/go/talk/abc']] } }] },
   { name: PM_TPL_NOTE, category: 'UTILITY', language: 'he', components: [{ type: 'BODY', text: HEAD + '\n' + FOOT,
     example: { body_text: [['\u05d3\u05e0\u05d9', '\u05d4\u05d3\u05e8\u05db\u05ea \u05de\u05dc\u05d2\u05d6\u05e0\u05d9\u05dd \u05e9\u05e0\u05ea\u05d9\u05ea']] } }] },
+  { name: PM_FORMS.ctr.tpl, category: 'UTILITY', language: 'he', components: [{ type: 'BODY', text: '\u05e9\u05dc\u05d5\u05dd {{1}}, \u05e0\u05e4\u05ea\u05d7\u05d4 \u05e2\u05d1\u05d5\u05e8 {{2}} \u05d1\u05e7\u05e9\u05ea \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df \u05d1' + SITE.company + ', \u05d5\u05d4\u05d8\u05d5\u05e4\u05e1 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05de\u05d5\u05dc\u05d0.\n\u05dc\u05e4\u05e0\u05d9 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05dc\u05de\u05e4\u05e2\u05dc \u05e6\u05e8\u05d9\u05da \u05dc\u05de\u05dc\u05d0 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1, \u05dc\u05e6\u05e8\u05e3 \u05de\u05e1\u05de\u05db\u05d9\u05dd \u05d5\u05dc\u05d4\u05d7\u05ea\u05d9\u05dd \u05d0\u05ea \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea.\n\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d8\u05d5\u05e4\u05e1: {{3}}\n' + FOOT,
+    example: { body_text: [['\u05d3\u05e0\u05d9', '\u05d0\u05dc\u05e7\u05d8\u05e8\u05d5 \u05e9\u05d9\u05e8\u05d5\u05ea', SITE.appUrl + '/go/ctr/abc']] } }] },
+  { name: PM_FORMS.sign.tpl, category: 'UTILITY', language: 'he', components: [{ type: 'BODY', text: '\u05e9\u05dc\u05d5\u05dd {{1}}, \u05d4\u05d7\u05ea\u05d9\u05de\u05d4 \u05e2\u05dc \u05d4\u05d3\u05e8\u05db\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea "{{2}}" \u05d1' + SITE.company + ' \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d4\u05d5\u05e9\u05dc\u05de\u05d4.\n\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d7\u05ea\u05d9\u05de\u05d4: {{3}}\n' + FOOT,
+    example: { body_text: [['\u05d3\u05e0\u05d9', '\u05d4\u05d3\u05e8\u05db\u05ea \u05de\u05dc\u05d2\u05d6\u05e0\u05d9\u05dd \u05e9\u05e0\u05ea\u05d9\u05ea', SITE.appUrl + '/go/talk/abc']] } }] },
 ];
 
 const BAD = /[\u0000-\u001f\u007f\u0085\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}<>|{}]/u;
@@ -62,6 +70,24 @@ export function pmState(raw) {
 }
 
 // The link of a message: only a page of this system (never a relay for another site), https, no query tricks.
+// The token of a form link, only in the shapes the server gives out: /go/ctr/<token>, /go/talk/<token> or
+// /api/talk?k=<token>. Nothing percent-encoded, no other parameter, no fragment; '' = not one.
+export function pmFormToken(form, link) {
+  if (typeof form !== 'string' || !Object.prototype.hasOwnProperty.call(PM_FORMS, form) || !link) return '';
+  const u = new URL(link), path = PM_FORMS[form].path;
+  if (u.hash) return '';
+  let t = '';
+  if (!u.search && u.pathname.startsWith(path)) t = u.pathname.slice(path.length);
+  else if (form === 'sign' && u.pathname === '/api/talk' && /^\?k=[^&=%]+$/.test(u.search)) t = u.search.slice(3);
+  return GO_TOKEN_RE.test(t) ? t : '';
+}
+// A name from a record may have been typed by an outsider (a contractor fills their own form): no web address and no
+// phone number in it, also when spaced or separated.
+export function pmNameError(raw) {
+  const s = flat(raw), digits = s.replace(/(?<=\p{Nd})[^\p{L}\p{Nd}]+(?=\p{Nd})/gu, '');
+  if (DEST.test(s) || /[\p{L}\p{N}-](?:\.|\u3002|\s\.\s|\s*\[\s*\.\s*\]\s*)(?![\u0590-\u05ff])\p{L}{2,}/u.test(s) || /\p{Nd}{7,}|\*\s*\p{Nd}{3,}/u.test(digits)) return 'the name in the record holds what looks like a web address or a phone number: not sent. Fix the name in the record, or send from his phone';
+  return '';
+}
 export function pmLink(v) {
   const s = String(v == null ? '' : v).trim();
   if (!s) return { link: '' };
@@ -112,6 +138,15 @@ export function pmCheck(b, st, nowMs) {
   const l = pmLink(b.link);
   if (l.error) return { error: l.error };
   const q = { kind, to, text, link: l.link, mode: st.mode };
+  if (b.form !== undefined && b.form !== null) {
+    if (typeof b.form !== 'string' || !Object.prototype.hasOwnProperty.call(PM_FORMS, b.form) || b.signers) return { error: 'form: ctr | sign, and not together with talk' };
+    if (!pmFormToken(b.form, l.link)) return { error: 'form ' + b.form + ': the whole link of ' + PM_FORMS[b.form].path + ' is needed, as the server gave it' };
+    // "not filled yet" is checked when he is asked; a later date could say it to someone who already did
+    if (b.dates !== undefined && b.dates !== null) return { error: 'form: no dates, only now' };
+    const nameBad = pmNameError(text);
+    if (nameBad) return { error: nameBad };
+    q.form = b.form;
+  }
   if (b.dates !== undefined && b.dates !== null) {
     const today = pmNow(nowMs).day;
     if (!Array.isArray(b.dates) || !b.dates.length || b.dates.length > PM_DATES_MAX) return { error: 'dates: 1-' + PM_DATES_MAX + ' dates YYYY-MM-DD' };
@@ -134,8 +169,9 @@ export function pmCheck(b, st, nowMs) {
 }
 
 // What one person reads (exactly the template with its values).
-export function pmRender(name, text, link) {
-  const t = PM_TEMPLATES[link ? 0 : 1].components[0].text;
+const tplName = (link, form) => form ? PM_FORMS[form].tpl : link ? PM_TPL_LINK : PM_TPL_NOTE;
+export function pmRender(name, text, link, form) {
+  const t = PM_TEMPLATES.find((x) => x.name === tplName(link, form)).components[0].text;
   // functions, not strings: "$$" or "$&" in the text would be read as a pattern, and he would see another text than is sent
   return t.replace('{{1}}', () => name).replace('{{2}}', () => text).replace('{{3}}', () => link || '');
 }
@@ -143,11 +179,11 @@ const whenText = (q) => q.dates ? '\u05d1\u05ea\u05d0\u05e8\u05d9\u05db\u05d9\u0
 export function pmAskText(q) {
   if (q.kind === 'contact') return '\u05dc\u05d4\u05d5\u05e1\u05d9\u05e3 \u05dc\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e0\u05de\u05e2\u05e0\u05d9\u05dd \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8?\n' + q.name + ', ' + showMobile(q.mobile) + '\n\u05d4\u05d5\u05e1\u05e4\u05d4 \u05dc\u05d1\u05d3 \u05dc\u05d0 \u05e9\u05d5\u05dc\u05d7\u05ea \u05db\u05dc\u05d5\u05dd.';
   if (q.kind === 'on') return '\u05dc\u05d4\u05d3\u05dc\u05d9\u05e7 \u05e9\u05dc\u05d9\u05d7\u05ea \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05dc\u05d0\u05e0\u05e9\u05d9\u05dd \u05de\u05d4\u05de\u05e1\u05e4\u05e8 \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8?\n\u05d6\u05d5 \u05d7\u05e8\u05d9\u05d2\u05d4 \u05e7\u05d1\u05d5\u05e2\u05d4 \u05de\u05d4\u05db\u05dc\u05dc "\u05de\u05d7\u05db\u05d9\u05dd \u05dc\u05de\u05d9\u05db\u05d0\u05dc \u05dc\u05e4\u05e0\u05d9 \u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05d0\u05d3\u05dd": \u05e8\u05e7 \u05dc\u05e0\u05de\u05e2\u05e0\u05d9\u05dd \u05e9\u05d0\u05d9\u05e9\u05e8\u05ea, \u05e8\u05e7 \u05d1\u05e0\u05d5\u05e1\u05d7 \u05ea\u05d1\u05e0\u05d9\u05ea \u05e9\u05d0\u05d5\u05e9\u05e8\u05d4 \u05d1-Meta, \u05d5\u05db\u05dc \u05e9\u05dc\u05d9\u05d7\u05d4 \u05d5\u05ea\u05d6\u05de\u05d5\u05df \u05de\u05d0\u05d5\u05e9\u05e8\u05d9\u05dd \u05e2\u05dc \u05d9\u05d3\u05da \u05d1\u05e0\u05e4\u05e8\u05d3.';
-  if (q.kind === 'templates') return '\u05dc\u05d4\u05d2\u05d9\u05e9 \u05dc-Meta \u05d0\u05ea \u05e0\u05d5\u05e1\u05d7 \u05d4\u05ea\u05d1\u05e0\u05d9\u05d5\u05ea (\u05e2\u05dd \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d5\u05d1\u05dc\u05d9)? \u05d6\u05d4 \u05dc\u05d0 \u05e9\u05d5\u05dc\u05d7 \u05db\u05dc\u05d5\u05dd \u05dc\u05d0\u05e3 \u05d0\u05d7\u05d3.\n\n' + pmRender('<\u05e9\u05dd>', '<\u05d4\u05e0\u05d5\u05e9\u05d0>', '<\u05e7\u05d9\u05e9\u05d5\u05e8>');
+  if (q.kind === 'templates') return '\u05dc\u05d4\u05d2\u05d9\u05e9 \u05dc-Meta \u05d0\u05ea \u05e0\u05d5\u05e1\u05d7 \u05d4\u05ea\u05d1\u05e0\u05d9\u05d5\u05ea (\u05e2\u05dd \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d5\u05d1\u05dc\u05d9)? \u05d6\u05d4 \u05dc\u05d0 \u05e9\u05d5\u05dc\u05d7 \u05db\u05dc\u05d5\u05dd \u05dc\u05d0\u05e3 \u05d0\u05d7\u05d3.\n\n' + PM_TEMPLATES.map((t) => t.components[0].text.replace('{{1}}', '<\u05e9\u05dd>').replace('{{2}}', '<\u05e0\u05d5\u05e9\u05d0>').replace('{{3}}', '<\u05e7\u05d9\u05e9\u05d5\u05e8>')).join('\n\n');
   const trial = q.mode === 'test' ? '\n\u05de\u05e6\u05d1 \u05e0\u05d9\u05e1\u05d5\u05d9: \u05d4\u05db\u05dc \u05d9\u05d9\u05e9\u05dc\u05d7 \u05d0\u05dc\u05d9\u05da \u05d1\u05dc\u05d1\u05d3, \u05d2\u05dd \u05d0\u05d7\u05e8\u05d9 \u05e9\u05d9\u05d9\u05d3\u05dc\u05e7.' : '';
   const fresh = q.signers && q.dates ? '\n\u05d4\u05e9\u05de\u05d5\u05ea \u05de\u05ea\u05e2\u05d3\u05db\u05e0\u05d9\u05dd \u05d1\u05d9\u05d5\u05dd \u05d4\u05e9\u05dc\u05d9\u05d7\u05d4: \u05de\u05d9 \u05e9\u05d7\u05ea\u05dd \u05d9\u05d5\u05e8\u05d3 \u05de\u05d4\u05e8\u05e9\u05d9\u05de\u05d4.' : '';
   return '\u05dc\u05e9\u05dc\u05d5\u05d7 \u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05de\u05d4\u05de\u05e1\u05e4\u05e8 \u05e9\u05dc \u05d4\u05e2\u05d5\u05d6\u05e8?\n\u05d0\u05dc: ' + q.to.map((x) => x.name + ' (' + showMobile(x.mobile) + ')').join(', ') + '\n\u05de\u05ea\u05d9: ' + whenText(q) + '.' + fresh + trial
-    + '\n\n\u05db\u05da \u05d6\u05d4 \u05d9\u05d9\u05e8\u05d0\u05d4:\n' + pmRender(q.to[0].name, q.text, q.link);
+    + '\n\n\u05db\u05da \u05d6\u05d4 \u05d9\u05d9\u05e8\u05d0\u05d4:\n' + pmRender(q.to[0].name, q.text, q.link, q.form);
 }
 export function pmPending(raw, okTs, nowMs) {
   let p = raw;
@@ -223,10 +259,10 @@ export async function pmSend(env, q, nowMs, deps) {
     const c = st.contacts.find((x) => x.name === r.name && pmMobile(x.mobile) === r.mobile);
     if (!c) { out.push({ name: r.name, result: 'gone' }); continue; }
     if (!real) {
-      const t = owner ? await d.sendToOwner(env, owner, '\u05e0\u05d9\u05e1\u05d5\u05d9. \u05d4\u05d9\u05d4 \u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc ' + r.name + ':\n' + pmRender(r.name, q.text, q.link), { kind: 'reply', repeat: true, windowOpen: await d.ownerWindowOpen(env, url).catch(() => true) }).catch(() => null) : null;
+      const t = owner ? await d.sendToOwner(env, owner, '\u05e0\u05d9\u05e1\u05d5\u05d9. \u05d4\u05d9\u05d4 \u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc ' + r.name + ':\n' + pmRender(r.name, q.text, q.link, q.form), { kind: 'reply', repeat: true, windowOpen: await d.ownerWindowOpen(env, url).catch(() => true) }).catch(() => null) : null;
       out.push({ name: r.name, result: t && t.ok ? 'trial' : 'err' }); continue;
     }
-    const name = q.link ? PM_TPL_LINK : PM_TPL_NOTE;
+    const name = tplName(q.link, q.form);
     if (!tpl) tpl = await d.templates(env, false).catch(() => null);
     if (!(tpl || []).some((x) => x.name === name && x.status === 'APPROVED' && x.category === 'UTILITY')) { out.push({ name: r.name, result: 'pending' }); continue; }
     // the daily cap is taken before the send (compare and set), so two runs cannot pass it together
@@ -277,7 +313,7 @@ export async function pmDo(env, q, nowMs, deps) {
     const e = await write((s) => {
       if (s.orders.filter((o) => o.status === 'on').length >= PM_ORDER_MAX) return 'full';
       const n = s.orders.reduce((a, o) => Math.max(a, Number(o.n) || 0), 0) + 1;
-      order = { n, to: q.to, text: q.text, link: q.link, dates: q.dates, hour: q.hour, mode: q.mode, signers: q.signers, status: 'on', done: [], at: new Date(nowMs).toISOString() };
+      order = { n, to: q.to, text: q.text, link: q.link, form: q.form, dates: q.dates, hour: q.hour, mode: q.mode, signers: q.signers, status: 'on', done: [], at: new Date(nowMs).toISOString() };
       s.orders = s.orders.filter((o) => o.status === 'on').concat(s.orders.filter((o) => o.status !== 'on').slice(-20)).concat([order]);
       return '';
     });
