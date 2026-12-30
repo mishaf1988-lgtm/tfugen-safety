@@ -18,7 +18,7 @@ import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, META_OUT_KEY,
 import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../_voice.js';
 import { ctrWaStatus } from './ctr-req.js';
 import { pmWaStatus } from '../_peoplemsg.js';
-import { TOPICS_KEY, topicsLine, ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
+import { projectNow, TOPICS_KEY, topicsLine, ownerWa, sendDocToOwner, metaSigOk, inboundMessages, hasStatuses, STATUS_KEY, noteOwnerIn, lastOut, sendToOwner, noteLastOut, HAZARD_OPTIONS, HAZARD_NOTE_TABLE, hazardChoiceNote, assistantFire, assistantFireNow, pickFire, accountOf, ACCOUNT_KEY, forgetAccount, LEARN_KEY, learnedLine, recentLine, waDeliveryHandle } from '../_wa.js';
 import { gather, buildBrief } from './wa-morning.js';
 import { accessToken, sendMailTo } from '../_onedrive.js';
 import { TALK_PUB, TALK_PUB_KEY, TALK_PUB_ASK_KEY, TALK_PUB_ASK_MS, talkPubRefOf, TALK_CLOSE_ASK_KEY, TALK_CLOSE_ASK_MS, talkCloseRefOf, WORKS_COND_ASK_KEY, WORKS_COND_ASK_MS, worksCondRefOf } from './routine-db.js';
@@ -1310,11 +1310,12 @@ async function handle(env, raw) {
     // and the progress is noted before the fire, so a cut shows where it stopped.
     let snap = null, learned = '';
     const late = () => new Promise((res) => setTimeout(() => res(null), SNAP_MS));
-    const [g, lr, rr, tr] = await Promise.all([
+    const [g, lr, rr, tr, work] = await Promise.all([
       Promise.race([gather(env, new Date()), late()]).catch(() => null),
       Promise.race([sbJson(env, 'server_state?key=eq.' + LEARN_KEY + '&select=value'), late()]).catch(() => null),
       Promise.race([sbJson(env, 'notifications_log?select=ts,event_type,payload&event_type=in.(owner_in,assistant)&channel=neq.held&order=ts.desc&limit=12'), late()]).catch(() => null),
       Promise.race([sbJson(env, 'server_state?key=eq.' + TOPICS_KEY + '&select=value'), late()]).catch(() => null),
+      Promise.race([projectNow(sbFrom(env), sbHdr(sbKey(env))), late()]).catch(() => null),
     ]);
     const recent = rr ? recentLine(rr, m.id, Date.now()) : '';
     seen.recent = recent ? recent.split(' || ').length : 0;
@@ -1342,7 +1343,7 @@ async function handle(env, raw) {
     const devAns = await Promise.race([devP, late()]);
     if (devAns) seen.dev_answer = devAns.error || devAns.skipped || (devAns.fired ? 'fired' : devAns.created ? 'opened' : 'same');
     await note(env, Object.assign({ stage: 'firing' }, seen));
-    const text = fireText(m, about, prev, snap, learned, recent, joins.length ? joinedLine(joins) : '', tLog, devAnswerLine(devAns || (devAnswerRef(m, about, prev, Date.now()) ? { of: devAnswerRef(m, about, prev, Date.now()), pending: true } : null)), tr && tr[0] ? topicsLine(tr[0].value) : '');
+    const text = fireText(m, about, prev, snap, learned, recent, joins.length ? joinedLine(joins) : '', tLog, devAnswerLine(devAns || (devAnswerRef(m, about, prev, Date.now()) ? { of: devAnswerRef(m, about, prev, Date.now()), pending: true } : null)), [tr && tr[0] ? topicsLine(tr[0].value) : '', work].filter(Boolean).join('\n'));
     const af0 = await assistantFireNow(env);
     // 12/11/2026 (ideas-lab 30): a short read-only question to the fast Routine (Sonnet); its fire failing = Opus as before
     const ff = fastModel(m, about, joins.length) ? fastFire(env, af0) : null;
