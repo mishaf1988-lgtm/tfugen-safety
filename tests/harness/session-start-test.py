@@ -11,6 +11,7 @@ os.environ["HOME"] = tempfile.mkdtemp()
 # token_guard runs the real `claude plugin` commands in a cloud session: the tests must not (31/10/2026).
 os.environ.pop("CCR_AGENT_PROXY_ENABLED", None)
 os.environ.pop("SESSION_START_CLOUD", None)
+os.environ.pop("CLAUDE_CODE_PROJECTS_SESSION", None)  # the handoff is printed only outside a project
 d = tempfile.mkdtemp(); os.makedirs(os.path.join(d, "project-files"))
 open(os.path.join(d, "handoff-05-10-2026-10.00.md"), "w", encoding="utf-8").write("# handoff\nהבא בתור: בדיקה X\n")
 open(os.path.join(d, "STATUS.md"), "w", encoding="utf-8").write("## פתוח\n- [ ] משימה א\n- [x] סגורה\n  - [ ] משימה ב\n")
@@ -49,6 +50,9 @@ o4 = rd(json.dumps({"ok": True, "rows": [{"key": "dev_inbox", "value": dv}]}))
 check("open requests to development: counted, listed with id and agent, done ones left out", "בקשות לפיתוח: 1" in o4 and "dev-1 (routine-wa-assistant" in o4 and "dev-0" not in o4, o4)
 check("dev_inbox: a bad answer, no section", "בקשות לפיתוח" not in rd("ROUTINE_KEY missing"))
 check("prints the handoff", "handoff-05-10-2026-10.00.md" in o and "בדיקה X" in o, o)
+op = subprocess.run([sys.executable, hook("session-start.py")], input="{}", capture_output=True, text=True, encoding="utf-8", timeout=30,
+                    env=dict(os.environ, CLAUDE_PROJECT_DIR=d, CLAUDE_CODE_PROJECTS_SESSION="1")).stdout
+check("a project session: the old handoff is not shown, and it says where the state is", "handoff-05-10-2026-10.00.md" not in op and "בדיקה X" not in op and "fact_get" in op and "2 פריטים פתוחים" in op, op)
 check("open items: 2, the closed one left out", "2 פריטים פתוחים" in o and "משימה ב" in o and "סגורה" not in o, o)
 check("last METRICS row with its header", "10/2026 | 12%" in o and "| חודש" in o and "09/2026" not in o, o)
 open(os.path.join(d, "project-files", "chrome-queue.md"), "w", encoding="utf-8").write("## פתוח\n- [ ] **C1. זרימה ב-Power Automate** (12/10/2026)\n  ```\n  - [ ] לא משימה\n  ```\n## בוצע\n- [x] **C0. ישן**\n")

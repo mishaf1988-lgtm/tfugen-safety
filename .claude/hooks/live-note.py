@@ -38,13 +38,28 @@ def cut(text, n):
     return text if len(text) <= n else text[: n - 1].rstrip() + "…"
 
 
+# 30/12/2026: the note held a Stop hook's feedback as "his last request", written by a worker's run over his own.
+# Only his words count; with none in the conversation, nothing is written. A project session gets no transcript
+# (lesson 425), so nothing is written there: the shared cards (fact_set) carry what was done.
+MACHINE = ("Stop hook feedback", "[Request interrupted", "Caveat:", "This session is being continued", "Base directory for this skill")
+WORKER = ("project-files/routine-", "agent-common.md")  # a scheduled worker's prompt names its instructions file
+def words_of(block):
+    """What Michael himself said in one text block of a user entry; "" for anything a machine put there."""
+    t = block.strip()
+    if not t or (t.startswith("<") and not t.startswith("<pasted_content")):
+        return ""
+    if t.startswith(MACHINE) or any(w in t for w in WORKER):
+        return ""
+    return t
+
+
 def last_turn(path):
-    """(last real user text, last assistant text block) from the transcript."""
+    """(Michael's last words, the last reply) from the transcript."""
     user, reply = "", ""
     try:
         f = open(path, encoding="utf-8")
     except Exception:
-        return user, reply
+        return "", ""
     with f:
         for line in f:
             try:
@@ -54,22 +69,15 @@ def last_turn(path):
             msg = e.get("message") or {}
             role = msg.get("role") or e.get("type")
             content = msg.get("content")
+            blocks = [{"type": "text", "text": content}] if isinstance(content, str) else [c for c in (content or []) if isinstance(c, dict)]
+            said = [c.get("text", "") for c in blocks if c.get("type") == "text"]
             if role == "user":
-                if isinstance(content, str):
-                    txt = content
-                elif isinstance(content, list):
-                    if all(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
-                        continue
-                    txt = " ".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
-                else:
+                if e.get("isMeta") or e.get("isSidechain") or e.get("isCompactSummary"):
                     continue
-                if txt.strip() and not txt.lstrip().startswith("<system-reminder>"):
-                    user = txt
-            elif role == "assistant":
-                blocks = [content] if isinstance(content, str) else [c.get("text", "") for c in (content or []) if isinstance(c, dict) and c.get("type") == "text"]
-                blocks = [b for b in blocks if b and b.strip()]
-                if blocks:
-                    reply = blocks[-1]
+                for b in said:
+                    user = words_of(b) or user
+            elif role == "assistant" and not e.get("isSidechain"):
+                reply = next((b for b in reversed(said) if b.strip()), reply)
     return user, reply
 
 
@@ -100,7 +108,7 @@ def main():
         return
     cwd = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or "."
     user, reply = last_turn(data.get("transcript_path") or "")
-    if not user and not reply:
+    if not user:
         return
     note = {
         "session": str(data.get("session_id") or os.environ.get("CLAUDE_CODE_SESSION_ID") or "")[:60],
