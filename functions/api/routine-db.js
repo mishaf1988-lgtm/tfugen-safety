@@ -362,7 +362,7 @@ export function voiceAsked(rows, answers) {
   return hit ? String(hit.ts) : null;
 }
 import { PDFDocument } from '../_pdflib.js';
-import { GO_ACT_RE, GO_ACT_HIDDEN, hideActLinks, TOPICS_KEY, topicsLine, projectNow, DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, hasStatusCode, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, doneInternal, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY, typingKeep } from '../_wa.js';
+import { GO_ACT_RE, GO_ACT_HIDDEN, hideActLinks, TOPICS_KEY, topicsLine, projectNow, WORK_KEY, DOC_MAX, ownerWa, sendToOwner, sendDocToOwner, sendVoiceToOwner, ownerWindowOpen, ASSISTANT_TEMPLATE, hmacHex, HAZARD_OPTIONS, noteLastOut, HAZARD_NOTE_TABLE, hasInternalId, hasStatusCode, asksRepoSetup, stripInternalIds, LEARN_KEY, LEARN_KINDS, learnedLine, learnedLabel, LEARNED_MAX, PROMISE_KEY, promiseAdd, promiseDone, promiseDoneText, doneInternal, hazardChoiceNote, assistantFire, assistantFireNow, fireUrlOf, sameSession, recentLine, ilTimes , pickFire, ACCOUNT_KEY, typingKeep } from '../_wa.js';
 
 export const TABLES = ['docs', 'equip_inspections', 'tr', 'med', 'ppe', 'hearing_tests', 'ctr', 'tasks', 'leg',
   'tour_hazards', 'trustee_reports', 'inc', 'near_miss', 'ncr', 'toolbox_talks', 'toolbox_reads',
@@ -2491,6 +2491,9 @@ export function factsApply(raw, b, nowIso) {
   if (!t) { if (list.filter((x) => !x.closed).length >= FACTS_TOPICS) return { error: 'over ' + FACTS_TOPICS + ' open topics: close one (close: true)' }; t = { topic, at: nowIso, facts: [] }; list.unshift(t); }
   delete t.closed;
   const f = t.facts.find((x) => x.key === key);
+  // the "in work" mark (30/12/2026, security review): a state, not a fact with sources. Saying it again renews its time and a
+  // new one replaces the old, with no replace/why; else the mark ran out mid-work and another conversation built beside it.
+  if (f && key === WORK_KEY) { Object.assign(f, { value, src, at: nowIso, agent: factTxt(b.agent, 40) }); t.at = nowIso; return { value: JSON.stringify(list), result: { renewed: true, fact: f } }; }
   if (f && f.value === value) { if (f.src.indexOf(src) < 0) f.src = factTxt(f.src + '; ' + src, 200); return { value: JSON.stringify(list), result: { same: true, fact: f } }; }
   if (f && b.replace !== true) return { conflict: { key, known: f.value, known_src: f.src, known_at: f.at, new: value, new_src: src } };
   if (f) {

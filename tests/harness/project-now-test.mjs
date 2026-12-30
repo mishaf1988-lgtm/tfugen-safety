@@ -32,6 +32,11 @@ const many = projectLine(claims, null, feed(...Array.from({ length: 30 }, (_, i)
 check('the line is bounded', many.length < PROJECT_MAX + 400 && many.split('\n').length === 1, many.length);
 
 check('the feed is the app repo, on main', /\/tfugen-safety\/commits\/main\.atom$/.test(PROJECT_FEED), PROJECT_FEED);
+const { factsApply } = await import('../../functions/api/routine-db.js');
+const fs1 = factsApply('[]', { topic: 'deck work', key: WORK_KEY, value: 'building', src: 'his words' }, '2026-12-29T01:00:00Z');
+const fs2 = factsApply(fs1.value, { topic: 'deck work', key: WORK_KEY, value: 'building', src: 'his words' }, '2026-12-29T14:00:00Z');
+const fs3 = factsApply(fs2.value, { topic: 'deck work', key: WORK_KEY, value: WORK_END + ': saved', src: 'his words' }, '2026-12-29T14:10:00Z');
+check('the in-work mark is renewed by saying it again, and ended with no replace', workNow('{}', fs1.value, now).length === 0 && workNow('{}', fs2.value, now).length === 1 && !fs3.conflict && workNow('{}', fs3.value, now).length === 0, [fs2.result, fs3]);
 const seen = [];
 globalThis.fetch = async (u) => { seen.push(String(u)); return String(u) === PROJECT_FEED ? { ok: true, text: async () => feed(entry(SLIDE, new Date().toISOString())) }
   : { ok: true, json: async () => [{ key: 'work_claims', value: JSON.stringify({ a: { session: 's', at: new Date().toISOString(), note: 'now building' } }) }] }; };

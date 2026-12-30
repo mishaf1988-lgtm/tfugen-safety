@@ -1002,7 +1002,7 @@ function topicsLineRaw(raw) {
 // the app's own repo is the public one of SITE.codeRepos ([name, private]); project-now-test holds that it is the right one
 export const PROJECT_FEED = 'https://github.com/' + ((SITE.codeRepos || []).find((r) => r && !r[1]) || [''])[0] + '/commits/main.atom';
 export const WORK_KEY = '\u05d1\u05e2\u05d1\u05d5\u05d3\u05d4', WORK_END = '\u05d4\u05e1\u05ea\u05d9\u05d9\u05dd';
-export const WORK_H = 6, DONE_H = 36, DONE_N = 10, WORK_N = 8, PROJECT_MAX = 1400;
+export const WORK_H = 6, DONE_H = 36, DONE_N = 10, WORK_N = 8, PROJECT_MAX = 1400, FEED_MAX = 200000;
 const oneLine = (x, n) => Array.from(String(x == null ? '' : x).replace(/\|/g, '/').replace(/[\x00-\x1f\x7f-\x9f\xad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\ud800-\udfff\u{e0000}-\u{e007f}]/gu, ' ').replace(/\s+/g, ' ').trim()).slice(0, n).join('');
 const ilWhen = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms)).replace(',', '');
 const fresh = (at, nowMs, h) => { const t = Date.parse(String(at || '')); return Number.isFinite(t) && nowMs - t <= h * 3600e3; };
@@ -1011,7 +1011,7 @@ const xmlText = (s) => String(s).replace(/&#(\d{1,6});/g, (_, n) => String.fromC
 // the commits of the last DONE_H hours, newest first, "DD/MM/YYYY HH:MM title"
 export function feedDone(xml, nowMs) {
   const out = [];
-  String(xml || '').split('<entry>').slice(1).forEach((e) => {
+  String(xml || '').slice(0, FEED_MAX).split('<entry>').slice(1).forEach((e) => {
     const t = /<title>([\s\S]{0,600}?)<\/title>/.exec(e), u = /<updated>([^<]{10,40})<\/updated>/.exec(e);
     if (!t || !u || !fresh(u[1], nowMs, DONE_H)) return;
     const title = oneLine(xmlText(t[1]), 110);
