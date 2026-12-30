@@ -59,6 +59,17 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  \u2713 ' + l); } el
   });
   check('a title rendered later gets its icon, also after its text is rewritten', dyn.first === 1 && dyn.again === 1, dyn);
   check('a button with words keeps its emoji', dyn.button === 0, dyn);
+  // Text filter pairs: three lines that must get an icon, three that must stay as they are.
+  const pairs = await page.evaluate(async () => {
+    const run = async (lines) => {
+      const els = lines.map((t) => { const d = document.createElement('div'); d.className = 'card-title'; d.textContent = t; document.body.appendChild(d); return d; });
+      await new Promise((r) => setTimeout(r, 50));
+      return els.map((d) => [d.querySelectorAll('svg').length, d.textContent]);
+    };
+    return { yes: await run(['\u{1F4CA} a', '  \u{1F512} b', '\u26A0\uFE0F c']), no: await run(['a \u{1F4CA}', '12 \u{1F512}', '\u{1F984} d']) };
+  });
+  check('a title that starts with a listed emoji gets an icon', pairs.yes.every((x) => x[0] === 1), pairs.yes);
+  check('other titles stay as they are', pairs.no.every((x) => x[0] === 0), pairs.no);
   check('no page errors', errors.length === 0, errors.slice(0, 3));
 
   await browser.close();
