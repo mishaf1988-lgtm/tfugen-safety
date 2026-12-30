@@ -43,7 +43,7 @@ import { buildRegister, readAll, TASKS_Q, isFinding } from './hazard-file.js';
 import { meetingDate } from './hazard-deck.js';
 import { WATCH_KEY, ilTime } from '../_watchdog.js';
 import { UPLOAD_LOG } from './od-read.js';
-import { TBT_DEPTS, deptMatch, PERM_KINDS, TYPED_KINDS } from './talk.js';
+import { TBT_DEPTS, deptMatch, PERM_KINDS, TYPED_KINDS, isTrialTalk } from './talk.js';
 import { incOpen, incOpenLine, INC_OPEN_Q, nmOpen, nmOpenLine, NM_OPEN_Q } from './wa-morning.js';
 
 export const STATE_KEY = 'weekly_digest';
@@ -304,7 +304,8 @@ export function planDone(r, talks) {
   (Array.isArray(r.done) ? r.done : []).forEach((x) => { if (x && x.d && +String(x.d).slice(0, 4) === +r.yr) out.push(String(x.d).slice(0, 10)); });
   const a = PLAN_AUTO[r.n];
   if (a) (Array.isArray(talks) ? talks : []).forEach((t) => {
-    if (!t || t.kind !== a[0] || !t.closed_at) return;
+    // a named subject counts from an annual or a quality training alike: the joint annual training covers both (30/12/2026)
+    if (!t || !t.closed_at || isTrialTalk(t) || (a[1] ? t.kind !== 'annual' && t.kind !== 'quality' : t.kind !== a[0])) return;
     const d = String(t.first_closed_at || t.closed_at).slice(0, 10); if (+d.slice(0, 4) !== +r.yr) return; // the first close (05/11/2026)
     if (a[1] && String(t.subjects || '').split(/\n/).map((v) => v.trim()).indexOf(a[1]) < 0) return;
     out.push(d);
@@ -332,7 +333,7 @@ export function planLateLine(plan, talks, today) {
 export async function planData(env, today) {
   const [plan, talks] = await Promise.all([
     readAll(env, 'train_plan?select=yr,n,t,q,done&yr=eq.' + today.slice(0, 4)),
-    readAll(env, 'toolbox_talks?select=kind,subjects,closed_at,first_closed_at&closed_at=not.is.null&kind=in.(annual,quality)'),
+    readAll(env, 'toolbox_talks?select=title,kind,subjects,closed_at,first_closed_at&closed_at=not.is.null&kind=in.(annual,quality)'),
   ]);
   return planLateLine(plan, talks, today);
 }
