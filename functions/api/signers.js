@@ -14,7 +14,7 @@ import { sbFrom, SITE, sbKey, sbHdr, jsonResp } from '../_shared.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
 import { stateCas } from '../_cas.js';
 import { SG_KEY, sgLoad, sgList, sgTopic, sgRules, sgEdit, clean } from '../_signers.js';
-import { page, esc, talkUrl, makeGroupToken, KIND_IND, KIND_CTR, TYPED_KINDS, qaUnsigned } from './talk.js';
+import { page, esc, talkUrl, makeGroupToken, KIND_IND, KIND_CTR, TYPED_KINDS, qaUnnamed } from './talk.js';
 import { agentEntry, trimLog } from './routine-db.js';
 
 const PREFIX = 'talk-mgr:v1:';
@@ -24,7 +24,7 @@ const prefixOf = (d, r) => PREFIX + JSON.stringify([d, r]) + ':';
 // the same gate as the app's group link (talk.js): an annual / quality training opens only after the trainer signed
 // it and ticked the topics (security review 26/12/2026)
 const openTalk = (t) => !!t && t.s === PUB && !t.closed_at && t.kind !== KIND_IND && t.kind !== KIND_CTR
-  && (TYPED_KINDS.indexOf(t.kind) < 0 || (!!t.trainer_signed_at && !!String(t.subjects || '').trim() && !qaUnsigned(t)));
+  && (TYPED_KINDS.indexOf(t.kind) < 0 || (!!t.trainer_signed_at && !!String(t.subjects || '').trim() && !qaUnnamed(t)));
 
 export const enc = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 export function dec(s) {

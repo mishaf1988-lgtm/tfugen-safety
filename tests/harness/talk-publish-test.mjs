@@ -4,7 +4,7 @@
 // 30 minutes (whatsapp or chat) asks to publish. Never from an office line, a forwarded message or a mail; at most 3 in 30
 // minutes; one publication per message of his; every refusal logged (owner_sign, result refused, via talk_publish).
 import { onRequest, talkPubAskWhy, talkPublishCheck, talkPublishFields, talkPubRowWhy, talkPubState, ownerIsTrainer, PUB_ASK_RE,
-  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF, talkPubStanding, talkStandWhy, talkMadeList, talkPubFp, talkPubWaiting, TALK_PUB_ASK_MS } from './_build/routine-db.mjs';
+  TALK_DRAFT, TALK_PUB, TALK_PUB_KEY, TALK_PUB_MAX, TALK_EFF_DEF, talkPubStanding, talkStandWhy, talkMadeList, talkPubFp, talkPubAskText, talkPubWaiting, TALK_PUB_ASK_MS } from './_build/routine-db.mjs';
 import { SITE } from './_build/_site.mjs';
 import { fastTalkPub, TALK_PUB_ALREADY } from './_build/wa-hook.mjs';
 
@@ -431,6 +431,20 @@ const refusedLog = (why) => calls.some((c) => c.method === 'POST' && c.url.inclu
     reset({ owner: [], talks: [draft({ ts: TS, dur: 'שעה', trainer_signed_at: '2026-12-01T09:00:00Z' })] });
     r = await callIn(TAP, true);
     check('already signed: refused, nothing written', !r.json.ok && !wrote().length, r.json);
+    // 30/12/2026 (Michael: "I do not want my name to appear on the quality form"): his tap signs the main trainer only
+    const QT = { name: 'מדריכה ב', qual: 'מנהלת איכות', sig_url: null, at: null };
+    const J = (o) => draft({ ts: TS, dur: 'שעה', title: 'ניסיון - הדרכה שנתית משותפת', subjects: 'כיבוי אש\nאיכות סביבה\nאלרגנים', qa_tr: QT, ...o });
+    const go = async (o) => { reset({ owner: [], talks: [J(o)] }); return (await callIn({ ...TAP, fp: talkPubFp(talks[0]) }, true)).json; };
+    r = await go();
+    check('a joint training that names its quality trainer: published before she signed, and nothing of his is written on her form', r.ok && talks[0].s === TALK_PUB && !!talks[0].trainer_sig_url && JSON.stringify(talks[0].qa_tr) === JSON.stringify(QT) && !wrote().some((c) => /qa_tr/.test(String(c.body))), [r, talks[0].qa_tr]);
+    for (const q of [null, { name: '', qual: 'x' }, { name: 'מדריכה ב', qual: '' }]) { r = await go({ qa_tr: q }); check('no name or qualification of the quality trainer: refused, also in a trial', !r.ok && /quality trainer/.test(r.error) && !wrote().length, r); }
+    const askT = talkPubAskText(J(), { trainer: OWNER }, 'k');
+    check('the question says what his tap signs, and that the quality form is hers and still empty', askT.includes('החתימה שלך: רק על בטיחות ואיכות סביבה. טופס האיכות על שם מדריכה ב') && /ריק עד/.test(askT) && /וכבר חתום/.test(talkPubAskText(J({ qa_tr: { ...QT, sig_url: 'u', at: 'z', subj: 'אלרגנים' } }), { trainer: OWNER }, 'k')) && !/טופס האיכות/.test(talkPubAskText(draft(), { trainer: OWNER }, 'k')), askT);
+    check('the quality trainer changed between the question and the tap: the draft changed', talkPubFp(J()) !== talkPubFp(J({ qa_tr: { ...QT, name: 'אחר' } })));
+    check('the note on an outside trainer is in the question, and a change of it is a changed draft', talkPubAskText(J({ trainer_note: 'גם מדריך חיצוני' }), { trainer: OWNER }, 'k').includes('הערה בטופס: גם מדריך חיצוני') && talkPubFp(J()) !== talkPubFp(J({ trainer_note: 'x' })));
+    const sl = async (o) => { reset({ owner: [], talks: [J(o)] }); return (await call({ op: 'talk_sign_link', agent: 'claude-code', id: TAP.id })).json; };
+    r = await sl(); check('talk_sign_link gives her personal link, also for a draft, and not the workers\' link yet', r.ok && /\/api\/talk\?q=/.test(r.qa_url || '') && r.quality_signed === false && !r.worker_url, r);
+    r = await sl({ qa_tr: { ...QT, sig_url: 'u', at: 'z', subj: 'אלרגנים' } }); check('...and none after she signed', r.ok && r.qa_url === null && r.quality_signed === true, r);
   }
 
   console.log('\n10d. his tap through wa-hook and the real talk_publish, with the answer cut after the write (security review 24/12/2026)');

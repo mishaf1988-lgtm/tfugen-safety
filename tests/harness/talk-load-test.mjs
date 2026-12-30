@@ -68,7 +68,7 @@ check('every one of the 40 Hebrew names gets "thanks"', HEI.length === 40 && ok 
 check('40 rows saved, one per ID, 40 signature files', db.reads.length === 40 && new Set(db.reads.map((x) => x.id_no)).size === 40 && db.files.size === 40, { rows: db.reads.length, files: db.files.size });
 check('every Hebrew name\'s ID is on its row with its own signature file', HEI.every((i) => db.reads.some((x) => x.id_no === tz(i) && x.emp_name === NAMES[i] && x.sig_url.endsWith('.png'))));
 check('two workers with the same name and different IDs: both rows', [tz(1), tz(49)].every((id) => db.reads.some((x) => x.id_no === id && x.emp_name === NAMES[1])));
-check('names typed in Arabic and Russian: refused (422) with "Hebrew letters only", nothing saved', FOR.length === 10 && FOR.every((i) => res[i].st === 422 && /באותיות עבריות בלבד/.test(res[i].h)) && !db.reads.some((x) => FOR.some((i) => x.id_no === tz(i))), FOR.map((i) => res[i].st));
+check('names typed in Arabic and Russian: refused (422) with "Hebrew or English letters", nothing saved', FOR.length === 10 && FOR.every((i) => res[i].st === 422 && /באותיות עבריות או אנגליות/.test(res[i].h)) && !db.reads.some((x) => FOR.some((i) => x.id_no === tz(i))), FOR.map((i) => res[i].st));
 check('no name goes to the AI (no wait, no rate limit)', db.ai === 0, db.ai);
 console.log('    (' + db.requests + ' requests, at most ' + db.maxOpen + ' open at once, ' + (took / 1000).toFixed(1) + ' s for all 50)');
 check('all 50 done within 20 seconds on a slow server', took < 20000, took);
@@ -78,20 +78,24 @@ const before = db.reads.length;
 const twice = await Promise.all([sign('כפול', tz(77)), sign('כפול', tz(77))]);
 check('one row, and both presses end on a thanks page', db.reads.length === before + 1 && twice.every((x) => x.st === 200 && /תודה/.test(x.h)), { added: db.reads.length - before, st: twice.map((x) => x.st) });
 
-console.log('\n3. the page itself: Hebrew-only field, a typed department in Hebrew only');
+console.log('\n3. the page itself: a name in Hebrew or English, a typed department in Hebrew only');
 const pg = await (await onRequest({ request: new Request(URL0 + '?k=' + encodeURIComponent(k), { headers: { 'user-agent': 'iPhone Mobile' } }), env: ENV })).text();
 const pat = (pg.match(/id="oname"[^>]*pattern="([^"]*)"/) || [])[1];
 const re = pat && new RegExp('^(?:' + pat.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') + ')$', 'v');
-check('the name field accepts Hebrew only (the browser stops Arabic, Russian, digits before sending)', !!re && ['אבי כהן', "ג'ורג' בן-דוד", 'דנה '].every((t) => re.test(t)) && ['محمد علي', 'Иван', 'Avi', 'אבי1'].every((t) => !re.test(t)), pat);
-check('the page says so under the field', /id="heonly"[^>]*>את השם כותבים באותיות עבריות בלבד/.test(pg));
+check('the name field accepts Hebrew or English (30/12/2026; the browser stops Arabic, Russian, Thai, a mix and digits before sending)', !!re && ['אבי כהן', "ג'ורג' בן-דוד", 'דנה ', 'Somchai Jaidee', "Ann-Marie O'Neil", 'J. Smith Jr.', 'O’Neil Ann'].every((t) => re.test(t)) && ['محمد علي', 'Иван', 'สมชาย', 'Avi כהן', 'Avi1', 'אבי1', 'A', 'login.evil.com', 'Som “Lek” Jai'].every((t) => !re.test(t)), pat);
+check('the page says so under the field', /id="heonly"[^>]*>את השם כותבים באותיות עבריות או אנגליות/.test(pg));
 check('the "other" department field has the same rule', /id="idepo"[^>]*pattern="/.test(pg));
 const dep = async (d) => { const fd = new FormData(); for (const [a, b] of Object.entries({ k, l: 'he', emp: '__other', oname: 'רון לוי', oid: tz(88), idep: 'אחר', idepo: d, ok: '1', sig: SIG })) fd.append(a, b); const r = await onRequest({ request: new Request(URL0, { method: 'POST', body: fd, headers: { 'user-agent': 'iPhone Mobile', 'cf-connecting-ip': '81.218.1.1' } }), env: ENV }); return r.status; };
 check('a department typed in English is refused, in Hebrew it is kept', (await dep('Logistics')) === 422 && (await dep('לוגיסטיקה')) === 200 && db.reads.some((x) => x.id_no === tz(88)));
 
+// 30/12/2026, Michael on the card: "do it: allow a name in English" (the Thai workers at the joint training day)
+const en = [await sign('  Somchai   Jaidee ', tz(80)), await sign('Somchai <b>', tz(81)), await sign('Avi כהן', tz(82)), await sign('login.evil.com', tz(83))];
+check('annual: an English name is saved as typed, with his ID and department; a mix, markup or a web address is refused, nothing saved', en[0].st === 200 && en[1].st === 422 && en[2].st === 422 && en[3].st === 422 && db.reads.some((x) => x.id_no === tz(80) && x.emp_name === 'Somchai Jaidee' && x.dept === 'אריזה') && !db.reads.some((x) => [81, 82, 83].some((i) => x.id_no === tz(i))) && db.ai === 0, en.map((x) => x.st));
+
 console.log('\n4. the quality training: the same rule (15/10/2026, Michael: "everything I say applies to the quality training too")');
 TALK.kind = 'quality'; TALK.id = 'qa-load'; k = new URL(talkUrl(await makePermToken(ENV, TALK.id, 0))).searchParams.get('k');
-const qa = await Promise.all([sign('Иван Смирнов', tz(90)), sign('שרה כהן', tz(91))]);
-check('quality: a Russian name is refused with "Hebrew letters only", a Hebrew name is saved', qa[0].st === 422 && /באותיות עבריות בלבד/.test(qa[0].h) && qa[1].st === 200 && db.reads.some((x) => x.talk_id === 'qa-load' && x.emp_name === 'שרה כהן') && !db.reads.some((x) => x.id_no === tz(90)), qa.map((x) => x.st));
+const qa = await Promise.all([sign('Иван Смирнов', tz(90)), sign('שרה כהן', tz(91)), sign('Sara Cohen', tz(92))]);
+check('quality: a Russian name is refused with "Hebrew letters only", a Hebrew name is saved', qa[0].st === 422 && /באותיות עבריות בלבד/.test(qa[0].h) && qa[1].st === 200 && qa[2].st === 422 && /באותיות עבריות בלבד/.test(qa[2].h) && db.reads.some((x) => x.talk_id === 'qa-load' && x.emp_name === 'שרה כהן') && !db.reads.some((x) => x.id_no === tz(90)), qa.map((x) => x.st));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
