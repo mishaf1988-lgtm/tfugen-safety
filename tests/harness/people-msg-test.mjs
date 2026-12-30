@@ -3,6 +3,8 @@
 import { PM_KEY, PM_ASK_KEY, PM_TEMPLATES, pmState, pmCheck, pmAskText, pmRender, pmMobile, pmLink, pmStop, pmPending, pmDo, pmSend, pmWaStatus, peopleMsgStep, pmNow } from './_build/_peoplemsg.mjs';
 import { onRequest, SMALL_OK_KEY } from './_build/routine-db.mjs';
 import { SITE } from './_build/_site.mjs';
+import { makeCtrToken } from './_build/ctr-link.mjs';
+import { makeTalkToken, makePermToken } from './_build/talk.mjs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  \u2713 ' + l); } else { fail++; console.log('  \u2717 ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 500) : '')); } };
 const DO = 'בצע';
@@ -34,6 +36,16 @@ check('templates: UTILITY, the body does not start or end with a variable', PM_T
 check('a contact: name and Israeli mobile, no duplicates', !pmCheck({ kind: 'contact', name: 'דני', mobile: '0531234567' }, st('off'), T).error && !!pmCheck({ kind: 'contact', name: 'יגאל', mobile: '0531234567' }, st('off'), T).error && !!pmCheck({ kind: 'contact', name: 'דני', mobile: '12' }, st('off'), T).error);
 check('stop: never turns on', !!pmStop(st('off'), { mode: 'on' }).error && pmStop(st('on'), { mode: 'off' }).st.mode === 'off');
 
+console.log('\n1b. the two wordings for links (30/12/2026)');
+const ctrL = SITE.appUrl + '/go/ctr/abc-p0.tr1.abcdefghij12', signL = SITE.appUrl + '/go/talk/abc.tr1.abcdefghij12';
+check('form: a partial link, a query or a second segment is refused', [SITE.appUrl + '/go/ctr/', SITE.appUrl + '/go/ctr/abc', ctrL + '?x=1', ctrL + '/x'].every((link) => !!pmCheck(send({ form: 'ctr', link }), st('on'), T).error));
+check('form: no scheduled dates', !!pmCheck(send({ form: 'ctr', link: ctrL, dates: ['2026-12-28'], hour: 8 }), st('on'), T).error);
+const oneTo = { to: ['יגאל'] };
+const qc = pmCheck(send(Object.assign({ form: 'ctr', text: 'אלקטרו שירות', link: ctrL }, oneTo)), st('on'), T).q;
+check('form ctr: kept, and the question shows the contractor wording exactly', qc && qc.form === 'ctr' && /בקשת אישור קבלן/.test(pmAskText(qc)) && pmAskText(qc).indexOf(pmRender('יגאל', 'אלקטרו שירות', ctrL, 'ctr')) >= 0, qc);
+check('form: refused without its own link, unknown, or a prototype name (5 refused)', [{ form: 'ctr' }, { form: 'ctr', link: signL }, { form: 'sign', link: ctrL }, { form: 'x', link: ctrL }, { form: '__proto__', link: ctrL }].every((o) => !!pmCheck(send(o), st('on'), T).error));
+check('form: not together with a signers list', !!pmCheck(send({ form: 'sign', link: signL, signers: { talk: 'a' } }), st('on'), T).error);
+check('the templates question lists all four and fits in one message', (() => { const t = pmAskText({ kind: 'templates' }); return t.length <= 900 && /בקשת אישור קבלן/.test(t) && /החתימה על הדרכת/.test(t); })(), pmAskText({ kind: 'templates' }).length);
 console.log('\n2. sending and the clock');
 const world = (value) => {
   const w = { store: { [PM_KEY]: { value: JSON.stringify(value), updated_at: 'v1' } }, meta: [], owner: [], log: [], ver: 1 };
@@ -75,6 +87,9 @@ check('template not approved by Meta: nothing is sent', w.meta.length === 0 && r
 w = world(st('on'));
 r = await pmSend(env, real, T, w.deps());
 check('on: one template per person, with his name, the text and the link, and a log line with a masked number', w.meta.length === 2 && w.meta[0].to === '972501234567' && w.meta[0].type === 'template' && w.meta[0].template.components[0].parameters.map((p) => p.text).join('|') === 'יגאל|הדרכת מלגזנים|' + real.link && w.log.length === 2 && !/972501234567/.test(JSON.stringify(w.log)), w.meta);
+w = world(st('on'));
+r = await pmSend(env, Object.assign({}, real, { form: 'ctr', link: SITE.appUrl + '/go/ctr/abc' }), T, w.deps());
+check('on with form ctr: the contractor template goes, with name, company and link', w.meta.length === 2 && w.meta[0].template.name === 'safety_people_ctr_form' && w.meta[0].template.components[0].parameters.length === 3, w.meta);
 w = world(st('on', { contacts: [contacts[1]] }));
 r = await pmSend(env, real, T, w.deps());
 check('a removed contact gets nothing', w.meta.length === 1 && r[0].result === 'gone');
@@ -158,9 +173,11 @@ globalThis.fetch = async (u, init) => {
       return json(byId || logId ? r : r.slice(0, Number(g('limit')) || 1));
     }
   }
+  if (/toolbox_talks/.test(url)) return json(talks);
   return json([], 200);
 };
-const ENV = { ROUTINE_KEY: 'k-123', SUPABASE_SERVICE_ROLE_KEY: 'srv', SUPABASE_URL: 'https://sb.test' };
+let talks = [];
+const ENV = { ROUTINE_KEY: 'k-123', TRUSTEE_NOTIFY_SECRET: 'test-secret', SUPABASE_SERVICE_ROLE_KEY: 'srv', SUPABASE_URL: 'https://sb.test' };
 const call = async (body) => { const r = await onRequest({ request: new Request('https://x/api/routine-db', { method: 'POST', headers: { 'x-routine-key': 'k-123', 'content-type': 'application/json' }, body: JSON.stringify(body) }), env: ENV }); return { s: r.status, j: await r.json().catch(() => null) }; };
 const NOWISO = () => new Date().toISOString();
 const A = 'routine-wa-assistant', ago = (ms) => new Date(Date.now() - ms).toISOString();
@@ -212,6 +229,53 @@ check('stop: a contact is removed', x.j.ok && state().contacts.length === 0, x);
 fresh(); plant('a4a4a4a4', 300000, contact, 'wamid.Q4'); owner.push({ ts: ago(90000), text: DO, title: DO, choice: 1, ctx: 'wamid.Q4' }, { ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.Q4' });
 const both = await Promise.all([go(), go()]);
 check('two taps and two calls at once: one action', both.filter((r) => r.j && r.j.ok).length === 1 && state().contacts.length === 1, both.map((r) => r.j));
+
+console.log('\n3. with a form the server writes the name from the record (30/12/2026)');
+const ctrTok = await makeCtrToken(ENV, 'cmya4fgi5766a07-p0', 5, Date.now()), talkTok = await makeTalkToken(ENV, 't1');
+const askF = (more) => call(Object.assign({ op: 'people_msg_ask', agent: A, kind: 'send', to: ['דני'], form: 'ctr', link: SITE.appUrl + '/go/ctr/' + ctrTok }, more || {}));
+const row = (status) => { store.ctr_links = { value: JSON.stringify([{ id: 'cmya4fgi5766a07', company: 'חברה א', kind: 'perm', ins: false, status }]), updated_at: NOWISO() }; };
+fresh(); store[PM_KEY] = { value: JSON.stringify(st('test', { contacts: [{ name: 'דני', mobile: '972531234567' }] })), updated_at: NOWISO() };
+row('sent');
+x = await askF({ text: 'חברה ב' });
+check('form: a name from the caller is refused', x.s === 400 && /no text/.test(x.j.error), x);
+x = await askF();
+check('form: an open request passes up to the WhatsApp send', x.j && x.j.error === 'whatsapp not configured', x);
+row('closed');
+x = await askF();
+check('form: a cancelled or filled request is refused', x.s === 400 && /already filled/.test(x.j.error), x);
+talks = [{ title: 'הדרכה', s: 'פורסמה', closed_at: '2026-12-01T00:00:00Z' }];
+x = await askF({ form: 'sign', link: SITE.appUrl + '/go/talk/' + talkTok });
+check('form sign: a closed training is refused', x.s === 400 && /closed/.test(x.j.error), x);
+talks = [{ title: 'הדרכה', s: 'פורסמה', kind: 'annual', link_v: 1, closed_at: null }];
+x = await askF({ form: 'sign', link: SITE.appUrl + '/go/talk/' + talkTok });
+check('form sign: an open training passes', x.j && x.j.error === 'whatsapp not configured', x);
+x = await askF({ form: 'sign', link: SITE.appUrl + '/go/talk/' + ctrTok });
+check('form sign: a contractor token is not a training link', x.s === 400, x);
+
+const perm = await makePermToken(ENV, 't1', 1), oldPerm = await makePermToken(ENV, 't1', 0);
+for (const [l, link] of [['/api/talk?k=', SITE.appUrl + '/api/talk?k=' + perm], ['/go/talk permanent', SITE.appUrl + '/go/talk/' + perm], ['/api/talk?k= weekly', SITE.appUrl + '/api/talk?k=' + talkTok]]) {
+  x = await askF({ form: 'sign', link });
+  check('form sign: the server\'s own link passes: ' + l, x.j && x.j.error === 'whatsapp not configured', x);
+}
+x = await askF({ form: 'sign', link: SITE.appUrl + '/go/talk/' + oldPerm });
+check('form sign: a revoked link is refused', x.s === 400 && /revoked/.test(x.j.error), x);
+talks = [Object.assign({}, talks[0], { s: 'טיוטה' })];
+x = await askF({ form: 'sign', link: SITE.appUrl + '/go/talk/' + perm });
+check('form sign: a draft is refused', x.s === 400 && /not published/.test(x.j.error), x);
+row('sent');
+x = await askF({ form: ['ctr'], link: SITE.appUrl + '/go/ctr/' + talkTok });
+check('form: an array is not a form', x.s === 400, x);
+const okLink = SITE.appUrl + '/go/ctr/x.tr1.abcdefghij12';
+const nameOf = (t) => pmCheck({ kind: 'send', to: ['יגאל'], text: t, form: 'ctr', link: okLink }, st('on'), T);
+check('form: a name with a web address or a phone number is refused', ['חברה evil.xyz', 'evil . com', 'evil[.]com', 'evil。com', 'חברה 050/123/4567', 'חברה (050)1234567', 'חברה 050–1234567', '*2700'].every((t) => !!nameOf(t).error));
+check('form: ordinary company names pass', ['א.ב. שירותים בע"מ', 'S.A. Ltd', 'חשמל 2000', 'משה בודק מז"ח'].every((t) => !nameOf(t).error));
+for (const [l, change] of [['approved', () => row('approved')], ['cancelled', () => row('closed')], ['renamed', () => { store.ctr_links = { value: JSON.stringify([{ id: 'cmya4fgi5766a07', company: 'חברה ב', kind: 'perm', status: 'sent' }]), updated_at: NOWISO() }; }]]) {
+  fresh(); store[PM_KEY] = { value: JSON.stringify(st('test', { contacts: [{ name: 'דני', mobile: '972531234567' }] })), updated_at: NOWISO() }; row('sent');
+  plant('b1b1b1b1', 300000, { kind: 'send', to: [{ name: 'דני', mobile: '972531234567' }], text: 'חברה א', link: SITE.appUrl + '/go/ctr/' + ctrTok, form: 'ctr', mode: 'test' }, 'wamid.F1');
+  change(); owner.push({ ts: ago(60000), text: DO, title: DO, choice: 1, ctx: 'wamid.F1' });
+  x = await go();
+  check('form: ' + l + ' between the question and the tap = nothing is sent', x.j.ok === false && /record changed/.test(x.j.error), x);
+}
 
 console.log('\n' + 'people-msg-test: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
