@@ -98,6 +98,20 @@ check("a body in a variable is not readable: denied", "@<" in r, r)
 with open(os.path.join(TMP, "d.json"), "w", encoding="utf-8") as f:
     json.dump({"op": "mail_draft", "agent": "project-x", "to": TO, "subject": "x", "body": "y"}, f)
 check("a body from a file is read", "recipient=" in draft("s12", cmd="bash tools/routine-db.sh @d.json"))
+for name, c in [("cat substitution", 'bash tools/routine-db.sh "$(cat d.json)"'),
+                ("cat into a variable", 'B="$(cat d.json)"; bash tools/routine-db.sh "$B"'),
+                ("redirect substitution", 'bash tools/routine-db.sh "$(< d.json)"'),
+                ("timeout prefix", 'timeout 60 bash tools/routine-db.sh @d.json'),
+                ("if prefix", 'if bash tools/routine-db.sh @d.json; then echo; fi')]:
+    check("a body through %s is read" % name, "recipient=" in draft("s12", cmd=c))
+os.mkdir(os.path.join(TMP, "sub"))
+os.rename(os.path.join(TMP, "d.json"), os.path.join(TMP, "sub", "e.json"))
+check("a file relative to cd is read", "recipient=" in draft("s13", cmd="cd sub && bash ../tools/routine-db.sh @e.json"))
+heredoc = "cat > new.json <<'EOF'\n{\"op\":\"mail_draft\",\"to\":\"a@b.co\"}\nEOF\nbash tools/routine-db.sh @new.json"
+check("a file written by the same command is denied", "@<" in draft("s15", cmd=heredoc))
+check("and so when an older file has the name", "@<" in draft("s15", cmd=heredoc.replace("new.json", "sub/e.json")))
+check("stdin from a heredoc is denied", "@<" in draft("s15", cmd="bash tools/routine-db.sh - <<'EOF'\n{\"op\":\"mail_draft\"}\nEOF"))
+check("another op from a file not yet written passes", draft("s15", cmd="cat > o.json <<'EOF'\n{\"op\":\"state_get\"}\nEOF\nbash tools/routine-db.sh @o.json") == "")
 r = hook("s13", "PreToolUse", "mcp__abc__routine_db", {"body": json.dumps({"op": "mail_draft", "agent": "main-chat", "to": TO, "subject": "x"})})
 check("the connector tool is checked too", "recipient=" in r, r)
 
