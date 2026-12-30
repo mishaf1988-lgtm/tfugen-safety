@@ -3,7 +3,7 @@
 // talk-draft-test.mjs; form 08.01 in talk-0801-browser-test.mjs; the steps of the induction filing in
 // talk-induction-file-test.mjs; "cannot check" in talk-miss-mail-test.mjs.
 import fs from 'fs';
-import { onRequest, makeTalkToken, makePermToken, LANGS, idOf, idCmp, latinDigits, indFields, HE_ONLY_PATTERN, heText, ttsUpstream, FETCH_MS, PLAYER, FILE_LINK_SEC, SIGN_MS, langOfAccept, textHe } from './_build/talk.mjs';
+import { onRequest, makeTalkToken, makePermToken, LANGS, idOf, idCmp, latinDigits, indFields, NAME_EN_PATTERN, heText, ttsUpstream, FETCH_MS, PLAYER, FILE_LINK_SEC, SIGN_MS, langOfAccept, textHe } from './_build/talk.mjs';
 import { heName, hebrewName, hebrewText } from './_build/_ai.mjs';
 
 let pass = 0, fail = 0;
@@ -136,8 +136,8 @@ console.log('\n5. Arabic-Indic digits (B5), curly quotes (B6), text that is not 
   let r = await post({ k: k1, emp: 'e3', oid: '٩٨٧٦٥٤٣٢١' });
   check('a worker signs with his ID in Arabic-Indic digits', r.st === 200 && w.inserts[0] && w.inserts[0].id_no === '987654321', r.st);
   check('heName: curly quotes and the accent of an iPhone are plain quotes', heName('ג’ורג’ לוי') === "ג'ורג' לוי" && heName('צ´רלי') === "צ'רלי" && heText('כ„א 2') === 'כ"א 2');
-  const re = new RegExp('^(?:' + HE_ONLY_PATTERN + ')$', 'v');
-  check('the annual page\'s pattern (checked by the browser on the raw value) accepts them', re.test('ג’ורג’ לוי') && re.test('צ´רלי') && !re.test('George'));
+  const re = new RegExp('^(?:' + NAME_EN_PATTERN + ')$', 'v');
+  check('the annual page\'s pattern (checked by the browser on the raw value) accepts them', re.test('ג’ורג’ לוי') && re.test('צ´רלי') && re.test('O’Neil George') && !re.test('Иван'));
   reset();
   r = await post({ k: ka, emp: '__other', oname: 'ג’ורג’ לוי', oid: '333444555', idep: 'אריזה' });
   check('...and the server saves the name with plain quotes', r.st === 200 && w.inserts[0] && w.inserts[0].emp_name === "ג'ורג' לוי", [r.st, w.inserts[0] && w.inserts[0].emp_name]);
