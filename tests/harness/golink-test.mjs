@@ -1,11 +1,11 @@
 // /go/<kind>/<token> (09/12/2026): mails with a link to /api/...?... are dropped by Microsoft (mail_probe 09/12/2026),
 // so every link a mail carries goes through /go, which sends the browser on to the old handler. Here: the builders make
 // /go links, the route sends only to the fixed targets, refuses any other kind, a token of another shape, and POST.
-import { goTarget, goUrl, GO_TARGETS } from './_build/_golink.mjs';
+import { goTarget, goUrl, GO_TARGETS, mailSafeLinks } from './_build/_golink.mjs';
 import { editUrl } from './_build/_indedit.mjs';
 import { worksUrl, okUrl, sendUrl } from './_build/works.mjs';
 import { ctrUrl } from './_build/ctr-link.mjs';
-import { talkMailUrl } from './_build/talk.mjs';
+import { talkMailUrl, groupMailUrl, qaLink } from './_build/talk.mjs';
 import { onRequest } from './_build/go-route.mjs';
 import { publicPath } from './_build/_middleware.mjs';
 
@@ -34,5 +34,16 @@ check('unknown kind: 404, no Location', r3.status === 404 && !r3.headers.get('Lo
 // security review 09/12/2026: the site gate answered 404 to every path outside /api, so the route was never reached
 check('the site gate lets /go/<kind>/<token> through', publicPath('/go/edit/' + T) && publicPath('/go/works/' + T));
 check('...and nothing else under /go', !publicPath('/go/') && !publicPath('/go/edit') && !publicPath('/go/edit/a/b') && !publicPath('/gox/edit/a'));
+// 30/12/2026 (Michael: "I send mails and they are not received"): the group and personal links too, and every draft's text
+check('group: a /go link to the group page', groupMailUrl(T).indexOf('/go/group/') > 0 && goTarget('group', T) === '/api/talk?g=1&k=' + encodeURIComponent(T));
+const ql = await qaLink({ TRUSTEE_NOTIFY_SECRET: 's' }, { id: 'jt1', qa_tr: { name: 'x' } });
+check('qa: the personal link is a /go link, and the route opens it', !!ql && ql.indexOf('/api/') < 0 && goTarget('qa', ql.split('/go/qa/')[1]) === '/api/talk?q=' + ql.split('/go/qa/')[1], ql);
+const H = 'https://tapugan-safety.pages.dev', safe = (t) => mailSafeLinks(H, t);
+for (const [n, from, kind] of [['workers', '/api/talk?k=' + T, 'talk'], ['personal', '/api/talk?q=' + T, 'qa'], ['group as the app wrote it', '/api/talk?k=' + T + '&g=1', 'group'], ['contractor', '/api/ctr-link?k=' + T, 'ctr']]) {
+  check('draft text, ' + n + ': turned into /go, the rest of the text kept', safe('a ' + H + from + '.\nb').text === 'a ' + H + '/go/' + kind + '/' + T + '.\nb', safe('a ' + H + from + '.\nb'));
+}
+check('draft text: two links in one text', (safe(H + '/api/talk?k=' + T + '\n' + H + '/api/talk?q=' + T).text.match(/\/go\//g) || []).length === 2);
+check('draft text: a link with no /go form is refused', [H + '/api/close-hazard?k=' + T, H + '/api/talk?k=' + T + '&l=th', H + '/api/talk?op=edit', 'tapugan-safety.pages.dev/api/talk?k=x', H + '/api/talk?'].every((t) => !!safe(t).error));
+check('draft text: other text and other sites are not touched', ['', 'hello', H + '/', H + '/#x', H + '/go/talk/' + T, 'https://a.example/api/talk?k=' + T].every((t) => safe(t).text === t));
 console.log('\ngolink-test: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

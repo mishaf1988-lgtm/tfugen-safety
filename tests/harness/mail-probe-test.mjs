@@ -7,7 +7,7 @@ let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
 const now = new Date('2026-12-09T06:00:00Z');
 const href = (k) => { const m = /href="([^"]*)"/.exec(mailProbe(k, now).html || ''); return m ? m[1] : null; };
-check('nine kinds', MAIL_PROBE_KINDS.length === 9, MAIL_PROBE_KINDS);
+check('eleven kinds', MAIL_PROBE_KINDS.length === 11, MAIL_PROBE_KINDS);
 for (const k of MAIL_PROBE_KINDS) {
   const p = mailProbe(k, now);
   check(k + ': builds, subject names the kind', !p.error && p.subject.indexOf(' ' + k + ' ') > 0, p);
@@ -20,5 +20,9 @@ check('shorttok: a short token only', /&amp;e=ab12$/.test(href('shorttok')), hre
 check('pathtok: the token in the path, no /api, no query', /\/r\/probe\.0\.A{43}$/.test(href('pathtok')) && !/\/api\/|\?/.test(href('pathtok')), href('pathtok'));
 check('hashtok: the token after #, no /api, no query', /\/#e=probe\.0\.A{43}$/.test(href('hashtok')) && !/\/api\/|\?/.test(href('hashtok')), href('hashtok'));
 check('plain and image have no link', !href('plain') && !href('image'));
+const pdfOf = (k) => atob((mailProbe(k, now).attachments[0] || {}).contentBytes || '');
+check('pdfapi: the /api link only in the file, twice (text and clickable), none in the body', (pdfOf('pdfapi').match(/\/api\/talk\?k=probe\.0\.A{43}\)/g) || []).length === 2 && !href('pdfapi'));
+check('pdfgo: the /go link only in the file, no /api', (pdfOf('pdfgo').match(/\/go\/talk\/probe\.0\.A{43}\)/g) || []).length === 2 && !/\/api\//.test(pdfOf('pdfgo')) && !href('pdfgo'));
+check('the PDF is well formed: every xref offset points at its object', (() => { const t = pdfOf('pdfgo'), o = [...t.matchAll(/(\d{10}) 00000 n/g)].map((m) => +m[1]); return o.length === 6 && o.every((p, i) => t.startsWith((i + 1) + ' 0 obj', p)); })());
 console.log('\nmail-probe-test: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

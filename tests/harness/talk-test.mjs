@@ -175,8 +175,8 @@ console.log('\n5. the manager\'s link');
 {
   world();
   let r = await link({ op: 'link', id: 'tt1' }, 'good'); let j = await r.json();
-  check('manager gets a link for a published talk', r.status === 200 && /^https:\/\/tapugan-safety\.pages\.dev\/api\/talk\?k=tt1\./.test(j.url) && j.days === TALK_TTL_DAYS, j);
-  check('the link opens that talk', (await readTalkToken(ENV, decodeURIComponent(j.url.split('k=')[1]))).id === 'tt1');
+  check('manager gets a link for a published talk', r.status === 200 && /^https:\/\/tapugan-safety\.pages\.dev\/go\/talk\/tt1\./.test(j.url) && j.days === TALK_TTL_DAYS, j);
+  check('the link opens that talk', (await readTalkToken(ENV, decodeURIComponent(j.url.split('/go/talk/')[1]))).id === 'tt1');
   check('no session: 401', (await link({ op: 'link', id: 'tt1' })).status === 401);
   check('a reporter: 403', (await link({ op: 'link', id: 'tt1' }, 'rep')).status === 403);
   check('a draft: 409', (await link({ op: 'link', id: 'tt2' }, 'good')).status === 409);

@@ -154,7 +154,7 @@ const WANT = ['הדרכה שנתית/2027/12-01-2027 - הדרכה שנתית ל�
     const T = TOPICS_QA.join(' | '); const big = new Uint8Array(2000); big.set(png.slice(0, 8)); const SIG = 'data:image/png;base64,' + Buffer.from(big).toString('base64');
     const post = (q, x) => srv('/api/talk', 'POST', { 'Content-Type': 'application/x-www-form-urlencoded' }, new URLSearchParams({ q, sig: SIG, ok: '1', subj: T, ...x }).toString());
     const start = (x) => { reset(READS.slice(0, 3)); w.extra = { qa_tr: { ...QA }, ...x }; };
-    start(); const made = await op('qa_link'), url = JSON.parse(made.text).url || '', q = new URL(url).searchParams.get('q'), get = (t) => srv('/api/talk?q=' + encodeURIComponent(t), 'GET', {});
+    start(); const made = await op('qa_link'), url = JSON.parse(made.text).url || '', q = decodeURIComponent(url.split('/go/qa/')[1] || ''), get = (t) => srv('/api/talk?q=' + encodeURIComponent(t), 'GET', {});
     start(); check('the link is made by a signed-in manager only', made.status === 200 && (await op('qa_link', { 'Content-Type': 'application/json' })).status >= 401);
     const pg = await get(q);
     check('her page: her name and role, the quality topics only, not the main trainer', pg.status === 200 && pg.text.includes('מדריכה ב') && pg.text.includes('מנהלת איכות') && TOPICS_QA.every((t) => pg.text.includes(t)) && !pg.text.includes(TOPICS_ENV[1]) && !pg.text.includes('כיבוי אש') && !pg.text.includes('מדריך א'));

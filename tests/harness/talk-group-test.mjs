@@ -47,7 +47,7 @@ console.log('\n1. the group link');
 {
   const w = world();
   const r = await link({ op: 'group', id: 'tt1' }, 'good'); const j = await r.json();
-  check('a manager gets a group link with g=1', r.status === 200 && /[?&]g=1/.test(j.url) && j.days === GROUP_TTL_DAYS, j);
+  check('a manager gets a group link in the form a mail lets through', r.status === 200 && /\/go\/group\/[^?&]+$/.test(j.url) && j.days === GROUP_TTL_DAYS, j);
   check('it does not move the shared link expiry (link_at)', w.patches.length === 0, w.patches);
   check('a reporter is refused', (await link({ op: 'group', id: 'tt1' }, 'rep')).status === 403);
   const gt = await makeGroupToken(ENV, 'tt1'), lt = await makeTalkToken(ENV, 'tt1');
