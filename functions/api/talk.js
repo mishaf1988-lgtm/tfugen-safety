@@ -1494,7 +1494,11 @@ export function talkForYear(talk) {
   return m && own && (Number(m[1]) === own || Number(m[1]) === own + 1) ? m[1] : null;
 }
 // The folder of a filed form 08.01: <kind's folder>/<year>; a new worker's field training: <its folder>/<field>/<year>.
+// 30/12/2026 (Michael: "I want us to do our own internal trial"): a training whose title starts with the word trial goes through
+// everything, but its forms are filed in a folder of their own, and it does not count in the yearly plan (weekly-digest planDone, index.html _tpDone).
+export const isTrialTalk = (t) => /^\s*\u05e0\u05d9\u05e1\u05d9\u05d5\u05df(?![\u05d0-\u05ea])/.test(String((t && t.title) || ''));
 export function f0801Folder(talk, day) {
+  if (isTrialTalk(talk)) return F0801_ROOT + '/\u05e0\u05d9\u05e1\u05d9\u05d5\u05df';
   const year = talkForYear(talk) || String((talk && talk.d) || day).slice(0, 4);
   if (talk && talk.kind === KIND_FIELD) return F0801_ROOT + '/' + F0801_FIELD + '/' + // security review 01/12/2026: only a field from the list names a folder ('..' or free text would not)
     (FIELD_LIST.indexOf(talk.dept) >= 0 ? talk.dept : '\u05db\u05dc\u05dc\u05d9') + '/' + year;

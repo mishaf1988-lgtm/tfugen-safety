@@ -1236,3 +1236,9 @@
 הכלל: תנאי לפרסום או לפתיחת חתימה נכנס לארבעת המקומות: המסך, הקישור בשרת, `signers.js`, ו-`talkPublishFields` עם `talkSignInfo`.
 נאכף: `talk-parts-test.mjs` ("no link and no group link", "the assistant does not publish it either").
 חזר: 0.
+
+**439. סוג הדרכה חדש לא נבדק מול התוכנית השנתית (30/12/2026, PR זה).**
+מה קרה: ההדרכה המשותפת נשמרת כ"שנתית" וכוללת נושאי איכות, אבל התוכנית השנתית ספרה נושאי איכות רק מהדרכת "איכות". אחרי יום ההדרכות הם היו נשארים "באיחור". נמצא בהכנת הניסוי.
+הכלל: שינוי במה שהדרכה יכולה לכלול נבדק גם אצל מי שסופר אותה: `_tpDone` במסך, `planDone` במייל השבועי, וכרטיס העובד.
+נאכף: `weekly-digest-test.mjs` ("a quality topic of the joint annual training is done"), `train-plan-test.js`.
+חזר: 0.

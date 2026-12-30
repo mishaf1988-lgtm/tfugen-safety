@@ -49,6 +49,10 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     o.ins = ins.filter((x) => x[0] === 'train_plan').length;
     o.r28 = rows.find((x) => x.n === 28); o.r30 = rows.find((x) => x.n === 30);
     o.again = (_tpCreate(), _tpRows(2026).length);
+    // 1b. the joint annual training does its quality topics too; a trial counts nowhere, on the worker's card neither (30/12/2026)
+    { const row = { yr: 2027, n: 12, done: [] }, j = { id: 'j', kind: 'annual', s: '\u05e4\u05d5\u05e8\u05e1\u05de\u05d4', d: '2027-01-12', title: 'הדרכה שנתית', closed_at: '2027-01-12T12:00:00Z', subjects: 'HACCP' };
+      const n = (t) => { DB.toolbox_talks = [t]; return _tpDone(row).length; }, card2 = (t) => { DB.toolbox_talks = [t]; return _empTalksSection({ id: 'e1' }).includes(t.title); }, tr = { ...j, title: 'ניסיון - הדרכה שנתית' };
+      o.joint = [n(j), n(tr), card2(j), card2(tr)]; DB.toolbox_talks = []; }
     // 2. quarters, and talks in the app
     const by = (n) => _tpRows(2026).find((x) => x.n === n);
     by(28).q = '1,3'; by(1).q = '2'; by(5).q = '4'; by(12).q = '1';
@@ -89,6 +93,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     _tpYr = 2026; rTp(); o.viewer.edit = !!card().querySelector('[onclick^="_tpOpen"]');
     return o;
   });
+  check('joint annual training does its quality topic; a trial does nothing and is not on the card', JSON.stringify(r.joint) === '[1,0,true,false]', r.joint);
   check('the plan is a card on the training page; empty year offers to create it from the form', r.inPage && /אין עדיין תכנית לשנת 2026/.test(r.emptyText) && /מטופס 08.01/.test(r.emptyText), r.emptyText);
   check('created from the form: 30 items numbered 1-30, each sent to the server once', r.n === 30 && r.nums === Array.from({ length: 30 }, (_, i) => i + 1).join(',') && r.ins === 30, [r.n, r.ins]);
   check('item 28 is the safety training, item 30 the "as needed" line', /הדרכות בטיחות/.test(r.r28.t) && /ממונה בטיחות/.test(r.r28.who) && /לפי צרכים/.test(r.r30.t));

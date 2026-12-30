@@ -636,6 +636,13 @@ const ROWS = [
     check('plan: 28 (Q3 missed), 12 (Q1, its talk never closed) and 10 (the closed quality talk is not on its subject) late; 1 by a closed talk and 9 by hand done; last year and no-quarter items left out', p.late.map((r) => r.n).join() === '10,12,28' && p.done === 2 && p.planned === 6, [p.late.map((r) => r.n), p.done, p.planned]);
     const l = planLateLine(plan, talks, '2026-10-15');
     check('plan: one red line naming the late items and the count done', l && l.red && /08\.01/.test(l.text) && /3 סעיפים באיחור/.test(l.text) && /10 הדרכת ביטחון, 12 HACCP, 28 הדרכות בטיחות/.test(l.text) && /בוצעו 2 מתוך 6/.test(l.text), l);
+    { // 30/12/2026: the joint annual training holds quality topics too, and a trial counts nowhere
+      const pl = [{ yr: 2027, n: 12, t: 'HACCP', q: '1', done: [] }, { yr: 2027, n: 28, t: 'x', q: '1', done: [] }], j = { kind: 'annual', title: 'הדרכה שנתית לשנת 2027', closed_at: '2027-01-12T12:00:00Z', subjects: 'חשמל\nHACCP' };
+      const late = (tk) => planLate(pl, [tk], '2027-05-01').late.map((r) => r.n).join();
+      check('plan: a quality topic of the joint annual training is done, one it does not hold is not', late(j) === '' && late({ ...j, subjects: 'חשמל' }) === '12', [late(j)]);
+      check('plan: a quality training alone does not do the general safety training', late({ ...j, kind: 'quality' }) === '28');
+      check('plan: a trial training does nothing; a title that only holds the word later counts', late({ ...j, title: 'ניסיון - הדרכה שנתית לשנת 2027' }) === '12,28' && late({ ...j, title: 'הדרכה עם ניסיון' }) === '');
+    }
     check('plan: nothing late = no line', planLateLine(plan, talks, '2026-02-15') === null && planLateLine([], [], '2026-10-15') === null);
     const html = digestHtml(digestOf([], '2026-10-15'), '2026-10-15', { meeting: '2026-10-20', deckAt: '', watchOpen: [], plan: l });
     check('plan: the line is in the mail', html.includes('12 HACCP'));
