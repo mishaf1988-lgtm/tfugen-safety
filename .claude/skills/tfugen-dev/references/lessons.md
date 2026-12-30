@@ -1236,3 +1236,9 @@
 הכלל: תנאי לפרסום או לפתיחת חתימה נכנס לארבעת המקומות: המסך, הקישור בשרת, `signers.js`, ו-`talkPublishFields` עם `talkSignInfo`.
 נאכף: `talk-parts-test.mjs` ("no link and no group link", "the assistant does not publish it either").
 חזר: 0.
+
+**439. גרשיים שאינם במקלדת בטקסט שיוצא לאנשים (30/12/2026, PR זה).**
+מה קרה: `sgText` החליף `"` בכותרת ההדרכה בגרשיים U+05F4, והתזכורת לחתימות יצאה עם תו שאינו במקלדת; `pmTextError` ו-`waOneLine` לא עוצרים אותו.
+הכלל: טקסט שהשרת מרכיב לאדם עובר `keyboardText`, והבדיקה משווה את הפלט ל-`keyboardText` שלו.
+נאכף: `signers-test.mjs` ("no geresh, gershayim or long dash").
+חזר: 0.
