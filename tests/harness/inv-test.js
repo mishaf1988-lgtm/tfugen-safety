@@ -75,7 +75,7 @@ const FIVE_WHY = '1. למה זה קרה?\n   המלגזה נסעה מהר\n2. ל
   console.log('\n5. launchers');
   const launch = await page.evaluate(() => {
     goPage('agents');
-    const card = Array.from(document.querySelectorAll('#agents-cards .card')).find(c => /Incident Investigation/.test(c.textContent));
+    const card = Array.from(document.querySelectorAll('#agents-cards .card')).find(c => /\u05ea\u05d7\u05e7\u05d9\u05e8 \u05d0\u05d9\u05e8\u05d5\u05e2/.test(c.textContent));
     const hub = { soon: /בבנייה/.test(card.textContent), launcher: Array.from(card.querySelectorAll('button')).map(b => b.getAttribute('onclick')) };
     showView('inc', 'i2');
     const btn = Array.from(document.querySelectorAll('#view-body button')).find(b => /_invOpen\(/.test(b.getAttribute('onclick') || ''));
