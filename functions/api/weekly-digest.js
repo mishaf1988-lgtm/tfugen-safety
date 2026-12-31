@@ -689,7 +689,7 @@ export const NO_TASK_DAYS = 30;
 const TSK_CLOSED = ['\u05d4\u05d5\u05e9\u05dc\u05dd', '\u05d1\u05d5\u05d8\u05dc'];
 export function markNoTask(list, tasks) {
   if (!Array.isArray(tasks)) return list;
-  const open = new Set(tasks.filter((k) => k && TSK_CLOSED.indexOf(k.status) < 0 && !/^\u05ea\u05e0\u05d0\u05d9 \d[\d.]* /.test(String(k.title || '').trim())).map((k) => k.source_table + ':' + k.source_id));
+  const open = new Set(tasks.filter((k) => k && TSK_CLOSED.indexOf(k.status) < 0 && !/^\u05ea\u05e0\u05d0\u05d9[\s:.\-]*(\u05de\u05e1['\u05f3]?\s*)?\d/.test(String(k.title || '').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim())).map((k) => k.source_table + ':' + k.source_id));
   (list || []).forEach((x) => { if (x.src && x.days < -NO_TASK_DAYS && !open.has(x.src + ':' + x.id)) x.noTask = true; });
   return list;
 }

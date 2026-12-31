@@ -57,5 +57,15 @@ check('with no task the expired permit shows', virt([]).length === 1, virt([]));
 check('a condition task leaves it showing', virt([{ source_table: 'docs', source_id: 'd1', status: 'x', title: C + '3 A' }]).length === 1);
 check('a real task of the row hides it', virt([{ source_table: 'docs', source_id: 'd1', status: 'x', title: 'renew' }]).length === 0);
 
+console.log('\n7. which titles are a condition task');
+const { TASK_COND } = await import('./_build/routine-db.mjs');
+const W = '\u05ea\u05e0\u05d0\u05d9';
+const must = [C + '3 A', C + '3:', C + '3\u05d0 B', C + "\u05de\u05e1' 4 C", W + '  12 C'], mustNot = [C + 'A', W + '\u05dd 3 A', '\u05d1\u05d3\u05d9\u05e7\u05ea ' + C + '3 A'];
+check('titles that are', must.every((t) => TASK_COND.test(t)), must.filter((t) => !TASK_COND.test(t)));
+check('3 titles that are not', mustNot.every((t) => !TASK_COND.test(t)), mustNot.filter((t) => TASK_COND.test(t)));
+
+check('a direction mark before the word or the number does not hide the expired permit', virt([{ source_table: 'docs', source_id: 'd1', status: 'x', title: '\u200f' + C + '\u200f3 A' }]).length === 1);
+check('a standard number with a leading zero is the same standard', cleanStd('0129') === '129');
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

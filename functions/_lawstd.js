@@ -25,7 +25,7 @@ export function cleanName(raw) {
 // A standard number: 1..5 digits, taken from forms like "129", "\u05ea"\u05d9 129", "SI 129". null = refuse. Pure.
 export function cleanStd(raw) {
   const m = /^\s*(?:\u05ea["'\u05f4]\u05d9|SI)?\s*(\d{1,5})\s*$/i.exec(String(raw || ''));
-  return m ? m[1] : null;
+  return m ? String(Number(m[1])) : null;
 }
 
 const str = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 120);

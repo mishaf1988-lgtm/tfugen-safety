@@ -1658,7 +1658,7 @@ export function taskAddCheck(b, today) {
   const sid = String(b.source_id === undefined || b.source_id === null ? '' : b.source_id);
   if (!/^[A-Za-z0-9_.-]{1,80}$/.test(sid)) return { error: 'bad source_id' };
   if (b.source_table === 'committee' && !(isDay(sid) && sid <= today)) return { error: 'source_id: the meeting day, YYYY-MM-DD, not in the future' };
-  const title = String(b.title || '').trim();
+  const title = /[\r\n]/.test(String(b.title || '').trim()) ? '' : taskTitle(b.title);
   if (title.length < 5 || title.length > 200 || /[\u0000-\u001f<>]/.test(title)) return { error: 'title: 5-200 characters, one line' };
   let due = null;
   if (b.due !== undefined && b.due !== null) {
@@ -1819,12 +1819,14 @@ export function equipFolderMatch(eq, folders) {
 }
 // A permit has many conditions (31/12/2026), each its own task on the one permit row: a title "\u05ea\u05e0\u05d0\u05d9 <n> ..."
 // is matched by title on any table, and such a task never blocks another task of the row (its expiry task).
-export const TASK_COND = /^\u05ea\u05e0\u05d0\u05d9 \d[\d.]* /;
+export const TASK_COND = /^\u05ea\u05e0\u05d0\u05d9[\s:.\-]*(\u05de\u05e1['\u05f3]?\s*)?\d/;
+// direction marks and odd spaces must not turn a condition title into an expiry task (31/12/2026 refutation)
+export const taskTitle = (t) => String(t || '').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
 export function taskOpenDup(existing, row) {
   const open = (existing || []).filter((x) => x && ['\u05d4\u05d5\u05e9\u05dc\u05dd', '\u05d1\u05d5\u05d8\u05dc'].indexOf(x.status) < 0);
-  const same = (x) => String(x.title || '').trim() === row.title;
-  if (TASK_COND.test(row.title) || TASK_BY_TITLE[row.source_table]) return open.find(same) || null;
-  return open.find((x) => !TASK_COND.test(String(x.title || '').trim())) || null;
+  const same = (x) => taskTitle(x.title) === taskTitle(row.title);
+  if (TASK_COND.test(taskTitle(row.title)) || TASK_BY_TITLE[row.source_table]) return open.find(same) || null;
+  return open.find((x) => !TASK_COND.test(taskTitle(x.title))) || null;
 }
 // equipment: the one state a run may set (18/10/2026, Michael: "בצע: לעשות את הצעות 1 עד 5"): taking a row
 // out of tracking after HIS decision ("לא רלוונטי" with e null), the way Drager 8000/7000 went by hand.
