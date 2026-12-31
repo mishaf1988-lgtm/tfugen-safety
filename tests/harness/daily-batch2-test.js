@@ -50,7 +50,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     window.sbUpd = function (t, r) { window.__upd.push({ t: t, r: JSON.parse(JSON.stringify(r)) }); };
     window.sbDel = function () {}; window.sdb = function () {}; window.addLog = function () {};
     window.__toasts = []; window.toast = function (m) { window.__toasts.push(String(m)); };
-    window.__iso = (d) => new Date(Date.now() + d * 864e5).toISOString().split('T')[0];
+    window.__iso = (d) => new Date(Date.now() + d * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     window.__blank = function () {
       ['ncr', 'inc', 'near_miss', 'tasks', 'rounds', 'ppe', 'tr', 'docs', 'ctr',
        'equip_inspections', 'med', 'inspection_types', 'trustee_reports', 'trustees',
@@ -114,7 +114,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
         { id: 'old', title: 'איחור של חודשיים', status: 'פתוח', due: __iso(-60), ts: '2026-08-01' },
         { id: 'f', title: 'עתידי', status: 'פתוח', due: __iso(6), ts: '2026-09-19' },
       ];
-      DB.rounds = [{ id: 'r', d: new Date().toISOString().split('T')[0] }];   // silence the priority-0 morning round
+      DB.rounds = [{ id: 'r', d: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) }];   // silence the priority-0 morning round
       goPage('dash');
       return [...document.querySelectorAll('#today-items .today-item .ti-title')].map((e) => e.textContent);
     });
@@ -136,7 +136,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
 
     const stable = await page.evaluate(() => {
       __blank();
-      DB.rounds = [{ id: 'r', d: new Date().toISOString().split('T')[0] }];
+      DB.rounds = [{ id: 'r', d: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) }];
       DB.tasks = [
         { id: 'a', title: 'אלף', status: 'פתוח', due: __iso(-5) },
         { id: 'b', title: 'בית', status: 'פתוח', due: __iso(-5) },

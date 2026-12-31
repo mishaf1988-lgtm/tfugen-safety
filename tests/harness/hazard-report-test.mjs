@@ -143,7 +143,8 @@ const ROWS = [
   const pg = c.j && c.j.reports && c.j.reports.find((x) => x.dept === 'חומר גלם');
   check('preview: 6 departments (5 + אחזקה), recipients from the workbook, nothing sent', c.j.ok && c.j.reports.length === 6 && c.j.reports[5].dept === 'אחזקה' && pg.count === 2 && pg.to.join() === 'worker9@tapugan.co.il,Worker10@tapugan.co.il,worker12@tapugan.co.il,worker1@tapugan.co.il,tech_manager@tapugan.co.il' && !c.w.mails.length && c.j.canSend, c.j);
   check('the maintenance department with no row of its own in part 1: the maintenance team of part 2 (Vitaly, Slava, Shlomi)', c.j.reports[5].to.join() === 'worker12@tapugan.co.il,tech_manager@tapugan.co.il,worker1@tapugan.co.il', c.j.reports[5].to);
-  check('reads the folder-13 xlsm', /13_סיורי מפגעים\/2026\/ניהול סיורי מפגעים\.xlsm:\/content/.test(c.w.read || ''), c.w.read);
+  const YEAR = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).substring(0, 4); // a file per year: the server reads this year's folder
+  check('reads the folder-13 xlsm', new RegExp('13_סיורי מפגעים/' + YEAR + '/ניהול סיורי מפגעים\\.xlsm:/content').test(c.w.read || ''), c.w.read);
   c = await call({ email: 'admin@tfugen.local' }, { op: 'send', depts: ['חומר גלם', 'תוצג'] });
   const mail = c.w.mails[0] && c.w.mails[0].message;
   check('send: one mail per department asked, empty department skipped', c.j.ok && c.w.mails.length === 1 && c.j.sent[0].dept === 'חומר גלם' && c.j.skipped[0].dept === 'תוצג', c.j);

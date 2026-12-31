@@ -84,7 +84,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
 
   r = await page.evaluate(() => {
     document.querySelector('#tb-exp [data-li="L1"][onclick^="_legReconfirm"]').click();
-    const l = DB.leg[0], today = new Date().toISOString().substring(0, 10);
+    const l = DB.leg[0], today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     return { cd: l.c_date, by: l.c_by, c: l.c, today, upd: window.__upd.filter((x) => x.t === 'leg').map((x) => x.r.c_date), next: _legNext()[0].e };
   });
   check('"still holds" stamps today and the user, keeps the determination', r.cd === r.today && r.by === 'michael' && r.c === 'עומד', r);

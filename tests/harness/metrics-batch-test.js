@@ -49,7 +49,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     window.sbUpd = function (t, r) { window.__upd.push({ t: t, r: JSON.parse(JSON.stringify(r)) }); };
     window.sbDel = function () {}; window.sdb = function () {}; window.addLog = function () {};
     window.__toasts = []; window.toast = function (m) { window.__toasts.push(String(m)); };
-    window.__iso = (d) => new Date(Date.now() + d * 864e5).toISOString().split('T')[0];
+    window.__iso = (d) => new Date(Date.now() + d * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     window.__qStart = function (back) {
       // the first day of the quarter `back` quarters ago
       const d = new Date(); let qi = Math.floor(d.getMonth() / 3) - (back || 0); let y = d.getFullYear();

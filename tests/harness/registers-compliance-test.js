@@ -34,7 +34,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     window.sbIns = function () {}; window.sbDel = function () {};
     window.__upd = []; window.sbUpd = function (t, r) { window.__upd.push([t, JSON.parse(JSON.stringify(r))]); };
     window.__toasts = []; window.toast = function (m) { window.__toasts.push(String(m)); };
-    window.__in = (n) => new Date(Date.now() + n * 864e5).toISOString().split('T')[0];
+    window.__in = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   });
   const drive = async (a) => page.evaluate((x) => {
     window.__asked = []; let pi = 0, ci = 0;
@@ -167,7 +167,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       g('leg-last-review').value = '2025-01-01';
       svLeg();
       const rec = DB.leg[0] || {};
-      return { c: rec.c, date: rec.c_date, by: rec.c_by, id: rec.id, today: new Date().toISOString().substring(0, 10) };
+      return { c: rec.c, date: rec.c_date, by: rec.c_by, id: rec.id, today: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) };
     });
     check('the determination is stamped with today, without anyone typing it', r.date === r.today, r);
     check('...and with who made it', r.by === 'michael', r);
@@ -198,7 +198,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       g('leg-c').value = 'מציית';
       svLeg();
       const after = DB.leg.find((x) => x.id === id);
-      return { c: after.c, date: after.c_date, by: after.c_by, today: new Date().toISOString().substring(0, 10) };
+      return { c: after.c, date: after.c_date, by: after.c_by, today: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) };
     }, r.id);
     check('changing «אינו מציית» to «מציית» re-dates it to today', flipped.c === 'מציית' && flipped.date === flipped.today, flipped);
     check('...and records who changed it, not last year’s reviewer', flipped.by === 'michael', flipped);

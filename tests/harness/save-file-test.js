@@ -117,7 +117,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       window._saveFile = function (blob, name) { got = { name: name, size: blob.size, type: blob.type }; return true; };
       DB.trustees = [{ id: 't1', n: 'דני', active: true }];
       DB.trustee_tasks = [{ id: 'k5', n: 5, t: 'עמדות כיבוי אש', active: true }];
-      const m = new Date().toISOString().substring(0, 7);
+      const m = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7);
       DB.trustee_reports = [{ id: 'r1', u: 'דני', t: 5, m: m, d: m + '-04', loc: 'מחסן', f: 'מטף', ok: false, s: 'פתוח', ts: m + '-04T07:00:00Z' }];
       try { _truExportCsv(); } catch (e) { return { error: String(e && e.message) }; }
       return got;
