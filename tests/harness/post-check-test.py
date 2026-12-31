@@ -94,6 +94,13 @@ post(NEG, "m")
 check("a different breach after a stop is still stopped", deny(post(Q, "m")))
 check("a language breach is never let through by the mark", deny(post(ENG, "m")))
 
+print("\nreading a site: the browser of his computer first (31/12/2026)")
+for i, x in enumerate(["לא קראתי פורומים כי החיפוש כבוי.", "אי אפשר לקרוא את האתר הזה מכאן.", "האתר חסום מהענן.", "החיפוש ברשת כבוי כרגע."]):
+    o = post(x, "w%d" % i)
+    check("denied once, sent to the browser: " + x, deny(o) and "connect_device" in o and post(x, "w%d" % i) == "", o)
+for i, x in enumerate(["האתר חסום מהענן, אפשר לקרוא אותו בדפדפן שבמחשב שלך אם תאשר חיבור.", "קראתי את האתר ומצאתי את הנוסח.", "האתר נפתח והנוסח נקרא."]):
+    check("passes: " + x, post(x, "y%d" % i) == "", post(x, "y%d" % i))
+
 print("\nodd input")
 for bad in ({}, {"tool_name": POST}, {"tool_name": POST, "tool_input": "x"}, {"tool_name": POST, "tool_input": {"text": None}}, {"tool_name": POST, "tool_input": {"text": ["a"]}}):
     check("no crash, nothing printed: %r" % (bad,), run("post-check.py", bad, ENV) == "")
