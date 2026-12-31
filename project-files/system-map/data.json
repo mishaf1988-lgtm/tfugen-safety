@@ -819,7 +819,7 @@
     "state_get",
     "state_set"
    ],
-   "m365": true,
+   "m365": false,
    "reports": true
   },
   {
@@ -1004,8 +1004,10 @@
    "key": "inventor",
    "family": "למידה ומחקר",
    "ops": [
+    "agent_log_since",
     "agent_report",
-    "select"
+    "select",
+    "state_get"
    ],
    "m365": false,
    "reports": true
