@@ -56,7 +56,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   let s = await state();
   check('sheet opens with an empty search', s.open && s.q === '', { open: s.open, q: s.q });
   check('7 group titles: frequent + 6 groups', s.titles.length === 7 && /נפוצים/.test(s.titles[0].text), s.titles.map(t => t.text));
-  check('group names: בטיחות · איכות/NCR · HR · סביבה · ניהול · AI/הגדרות', ['בטיחות', 'איכות / NCR', 'HR', 'סביבה', 'ניהול', 'AI / הגדרות'].every((n, i) => s.titles[i + 1].text.includes(n)), s.titles.map(t => t.text));
+  check('group names: בטיחות · איכות ואי-התאמות · עובדים · סביבה · ניהול · כלים והגדרות', ['בטיחות', 'איכות ואי-התאמות', 'עובדים', 'סביבה', 'ניהול', 'כלים והגדרות'].every((n, i) => s.titles[i + 1].text.includes(n)), s.titles.map(t => t.text));
   check('frequent row: reports + 8 modules', s.freq.length === 9 && s.freq[0].key === null && s.freq.slice(1).map(f => f.key).join() === 'ncr,eqi,exp,tasks,nm,inc,round,docs', s.freq);
   const dup = s.modList.filter(m => m.n > 1).map(m => m.key + ':' + m.n).sort().join();
   check('_modList: unique keys; ncr/eqi/docs carry 2 buttons each', new Set(s.modList.map(m => m.key)).size === s.modList.length && dup === 'docs:2,eqi:2,ncr:2', dup);
