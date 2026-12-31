@@ -51,11 +51,22 @@ const HIDE = ['round', 'ptw', 'ppe', 'ctr', 'wst', 'prj', 'rsk', 'ncr', 'drl', '
     out.kpi2 = host ? host.textContent : '';
     const p = _appPrefs(); p.modulesShown = Object.assign({}, p.modulesShown || {}, { round: true }); p.modulesHidden = Object.assign({}, p.modulesHidden || {}, { round: false }); _appPrefsSet(p); _renderToday();
     out.todayRound2 = (document.getElementById('today-items') || {}).textContent || '';
+    // 31/12/2026: opened from a menu tab or after a search, the settings screen listed only what
+    // the sheet was showing, and saving from that partial list re-hid a module shown on purpose.
+    const listed = () => Array.from(document.querySelectorAll('#mvis-list input')).map((c) => c.dataset.modkey).sort().join();
+    _menuOpen(); _modVisOpen(); out.listAll = listed();
+    const sheet = document.getElementById('m-modules-sheet');
+    _menuOpen(); sheet.dataset.tab = 'mgmt'; _modulesSheetFilter(''); _modVisOpen(); out.listTab = listed(); _modVisSaveFromUI();
+    out.rskKept = !_modIsHidden('rsk');
+    _menuOpen(); _modulesSheetFilter('msds'); _modVisOpen(); out.listSearch = listed();
     return out;
   }, HIDE);
   check('all 11 modules found on the sheet', r.sheetHas.length === 11, r.sheetHas);
   check('all 11 hidden on the sheet by default', r.sheetHidden.length === 11, r.sheetHidden);
   check('other modules stay (docs)', r.docsVisible);
+  check('settings list is complete after a menu tab', r.listTab === r.listAll, [r.listTab, r.listAll]);
+  check('settings list is complete after a search', r.listSearch === r.listAll, r.listSearch);
+  check('saving after a tab keeps a module that was shown on purpose', r.rskKept);
   check('home quick action "סבב בוקר" hidden', r.roundQa.length && r.roundQa.every((v) => !v), r.roundQa);
   check('home quick action "NCR חדש" hidden', r.ncrQa.length && r.ncrQa.every((v) => !v), r.ncrQa);
   check('home quick action tasks stays', r.tasksQa.length && r.tasksQa.every(Boolean), r.tasksQa);
