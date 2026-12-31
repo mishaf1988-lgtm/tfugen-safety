@@ -1812,14 +1812,14 @@
   },
   {
    "id": "trig_015qVBFPMAu6NkeHTzWfUrww",
-   "zone": "routines",
+   "zone": "dev",
    "name": "תיקונים ובקשות פיתוח שנתקעו, בדיקה יומית",
    "what": "תיקונים ובקשות פיתוח שנתקעו, בדיקה יומית (22/12/2026; הועבר 28/12/2026 מ-`trig_01AkETJEPtTffUutyzJKf8jw`, שכובה ולא נמחק; מ-31/12/2026 כולל גם את השליחה החוזרת של רשת הביטחון השבועית `trig_01VVNZ6dJ3o",
    "when": "כל יום 12:41 שעון ישראל",
    "when_full": "כל יום 12:41 שעון ישראל",
-   "doc": "routine-stuck-fixes.md",
-   "key": "stuck-fixes",
-   "family": "תקשורת ומשרד",
+   "doc": "routine-dev-safety.md",
+   "key": "dev-safety",
+   "family": "בקרה ופיתוח",
    "ops": [
     "agent_report",
     "dev_done",
