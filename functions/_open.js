@@ -153,7 +153,8 @@ export function openSuggest(raw, b, nowIso) {
   const same = list.find((x) => x && (e.ref ? x.ref === e.ref : ((OPEN_LIVE.indexOf(x.state) >= 0 || x.state === 'sug') && x.what === e.what)));
   if (same) return { list, id: same.id, dup: true, state: same.state };
   const nowMs = Date.parse(nowIso);
-  const waiting = list.filter((x) => x && x.state === 'sug' && nowMs - Date.parse(x.at) < OPEN_SUG_DAYS * 86400000);
+  // a past-due one is never sent, so it does not take a place (security review 31/12/2026)
+  const waiting = list.filter((x) => sugWaiting(x, nowMs) && !sugPastDue(x, nowMs));
   if (waiting.length >= OPEN_SUG_MAX) return { error: 'too many suggestions waiting for Michael' };
   if (list.length >= OPEN_MAX && !list.some(gone)) return { error: 'too many open items' };
   e.id = e.id.replace(/^o-/, 's-');
@@ -166,12 +167,37 @@ export function openSuggest(raw, b, nowIso) {
 
 const KIND_HE = { mail: '\u05de\u05d9\u05d9\u05dc', sent: '\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5', protocol: '\u05e4\u05e8\u05d5\u05d8\u05d5\u05e7\u05d5\u05dc', wa: '\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4' };
 const dmy = (d) => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
-// The numbered message: the oldest waiting suggestions first, at most OPEN_SUG_SHOW. Older than OPEN_SUG_DAYS = not shown
-// (the source is stale by then). None = null. Pure.
+const sugWaiting = (x, nowMs) => !!x && x.state === 'sug' && !!x.what && nowMs - Date.parse(x.at) < OPEN_SUG_DAYS * 86400000;
+// 31/12/2026 (dev request: the list of 30/12 went out with items already handled): a suggestion whose due day has passed
+// (Israel day) is not sent; due today or no due = sent.
+const sugPastDue = (x, nowMs) => !!(x.due && dayOk(x.due) && x.due < new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }));
+
+// The suggestions still waiting for Michael, so the mail scan can check each in the source before the list goes out. Pure.
+export function openSugWaiting(raw, nowIso) {
+  const nowMs = Date.parse(nowIso);
+  return parse(raw).filter((x) => sugWaiting(x, nowMs) && !sugPastDue(x, nowMs)).slice(0, OPEN_SUG_MAX)
+    .map((x) => Object.assign({ id: x.id, what: x.what, want: x.want, src: x.src || '', since: x.at }, x.who ? { who: x.who } : {}, x.due ? { due: x.due } : {}, x.ref ? { ref: x.ref } : {}));
+}
+
+// A waiting suggestion that was already handled: closed as 'no' (never on a list, the same ref is not suggested again) with
+// where it was seen done. Only a suggestion: an item of Michael's lists is closed by open_set. Pure.
+export function openSugDrop(raw, b, nowIso) {
+  b = b || {};
+  const list = parse(raw), x = list.find((y) => y && y.id === String(b.id || ''));
+  if (!x || x.state !== 'sug') return { error: 'no waiting suggestion with this id' };
+  const seen = clean(b.seen, 160);
+  if (seen.length < 5) return { error: 'seen: where it was seen done in the source' };
+  x.state = 'no'; x.seen = seen; x.done_at = nowIso;
+  x.hist = (Array.isArray(x.hist) ? x.hist : []).concat([{ at: nowIso, from: 'sug', to: 'no', by: String(b.agent || '') }]).slice(-HIST_MAX);
+  return { list, id: x.id };
+}
+
+// The numbered message: the oldest waiting suggestions first, at most OPEN_SUG_SHOW. Older than OPEN_SUG_DAYS or past its
+// due day = not shown (stale by then). None = null. Pure.
 export function openSugBatch(raw, nowIso, asked) {
   const nowMs = Date.parse(nowIso);
   const seen = new Set(Array.isArray(asked) ? asked : []);
-  const s = parse(raw).filter((x) => x && x.state === 'sug' && x.what && nowMs - Date.parse(x.at) < OPEN_SUG_DAYS * 86400000)
+  const s = parse(raw).filter((x) => sugWaiting(x, nowMs) && !sugPastDue(x, nowMs))
     // 28/12/2026 (Michael: the same 7 items went out on 23, 24 and 27/12): sent only when one of them was never asked,
     // the never-asked ones first
     .sort((a, b) => (seen.has(a.id) - seen.has(b.id)) || (Date.parse(a.at) - Date.parse(b.at))).slice(0, OPEN_SUG_SHOW);
