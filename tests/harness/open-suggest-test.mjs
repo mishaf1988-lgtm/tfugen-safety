@@ -3,7 +3,7 @@
 // one numbered message (open_sug_ask); Michael's own answer ("1 3", "all", "none") is applied in wa-hook, never by the
 // assistant (openSet refuses a suggestion). Mocked network, nothing leaves.
 import { openAdd, openSet, openLists, openSuggest, openSugBatch, openSugWaiting, openSugDrop, openSugKeep, openSugUnchecked, openSugCards, openSugPick, openSugApply, openSugRefOf, openSugDoneText, OPEN_SUG_SHOW, OPEN_SUG_MAX, OPEN_SUG_GONE } from './_build/_open.mjs';
-import { fastRoute, aboutLine } from './_build/wa-hook.mjs';
+import { fastRoute, aboutLine, fastOpenSug } from './_build/wa-hook.mjs';
 import { onRequest } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -178,7 +178,8 @@ check('op open_set on a suggestion = 400', c2.s === 400, c2);
   const p2 = await call({ op: 'open_sug_pending', agent: A });
   check('op open_sug_drop: written, gone from pending', x1.s === 200 && x1.j.ok && !p2.j.items.some((x) => x.id === added.j.id), [x1, p2]); }
 // 31/12/2026: nothing goes out before each item of the batch was checked in the source
-{ const c4u = await call({ op: 'open_sug_ask', agent: A });
+{ { const l = JSON.parse(store.open_items.value); l[0].kind = 'mail'; store.open_items.value = JSON.stringify(l); }
+  const c4u = await call({ op: 'open_sug_ask', agent: A });
   check('proof: an unchecked item = not sent, its id returned', c4u.j && c4u.j.ok === false && c4u.j.unchecked && c4u.j.unchecked.length === 1 && !store.open_sug_ask, c4u);
   const id = c4u.j.unchecked[0];
   const k0 = await call({ op: 'open_sug_keep', agent: A, id, seen: 'checked, still open' });
@@ -197,7 +198,11 @@ check('op open_set on a suggestion = 400', c2.s === 400, c2);
   const it = pc.j.items.find((x) => x.id === id);
   check('cards: the card that names the same thing comes with the item, others do not', it && it.cards && it.cards.length === 1 && /כבר שלח/.test(it.cards[0].facts[0]), it);
   check('cards: a plain word alone does not match, broken data = none', openSugCards(JSON.stringify([{ topic: 'אישור קבלן', facts: [] }]), { what: 'אישור קבלן חסר' }).length === 0 && openSugCards('garbage', { what: 'x' }).length === 0);
-  delete store.topic_facts; }
+  delete store.topic_facts;
+  const proto = openSuggest('[]', { agent: A, kind: 'protocol', what: 'החלטה טרייה מהישיבה', src: 'פרוטוקול 31/12' }, now);
+  check('proof: a fresh protocol item needs no mail check, an old one does', openSugUnchecked(JSON.stringify(proto.list), [proto.id], now).length === 0 && openSugUnchecked(JSON.stringify(proto.list), [proto.id], new Date(Date.parse(now) + 4 * 3600e3).toISOString()).length === 1);
+  const five = JSON.stringify([{ topic: 'סטארפרו', facts: [1, 2, 3, 4, 5].map((n) => ({ key: 'k' + n, value: 'v', at: '2026-12-0' + n })) }]);
+  check('cards: the newest facts first', openSugCards(five, { what: 'אישור מסטארפרו' })[0].facts[0] === 'k5: v'); }
 const c3 = await call({ op: 'open_sug_ask', agent: A, ids: ['x'] });
 check('op open_sug_ask: no other field (ids are chosen by the server)', c3.s === 400 && /not allowed/.test(c3.j.error), c3);
 const c4 = await call({ op: 'open_sug_ask', agent: A });
@@ -213,6 +218,14 @@ const c5 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'ענ�
 check('op wa_me: the assistant cannot send its own message with an opensug: ref (reserved)', c5.s === 400 && /reserved/.test(c5.j.error), c5);
 const c6 = await call({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'ענה 1 | ref opensug:osabc123 | x' });
 check('op wa_me: nor with the ref inside the text', c6.s === 400 && /reserved/.test(c6.j.error), c6);
+// his answer closes the request but keeps what was asked
+{ store.open_items = { value: JSON.stringify(openSuggest('[]', { agent: A, kind: 'mail', what: 'פריט שנשאל ונענה', src: 'מייל' }, new Date().toISOString()).list), updated_at: NOW };
+  const id = JSON.parse(store.open_items.value)[0].id;
+  store.open_sug_ask = { value: JSON.stringify({ k: 'osq', ids: [id], asked: ['s-old', id], at: new Date().toISOString() }), updated_at: NOW };
+  const t = await fastOpenSug(ENV, { id: 'osq', text: 'אף אחד' });
+  const left = JSON.parse((store.open_sug_ask && store.open_sug_ask.value) || 'null');
+  check('answer: asked is kept after he answers', !!t && left && left.asked.length === 2 && !left.k && !left.ids, left);
+  check('answer: a second answer to the same list = gone', (await fastOpenSug(ENV, { id: 'osq', text: 'הכל' })) === OPEN_SUG_GONE); }
 check('gone text has no long dash', !/[–—]/.test(OPEN_SUG_GONE));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

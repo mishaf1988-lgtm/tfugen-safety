@@ -159,6 +159,7 @@ export function openSuggest(raw, b, nowIso) {
   // due, or none, so it can reach him (routine-mail-triage.md: still open after the day = suggest without due)
   if (same && same.state === 'sug' && sugPastDue(same, nowMs) && !sugPastDue(e, nowMs)) {
     Object.assign(same, { what: e.what, src: e.src, at: nowIso });
+    delete same.chk; // the new wording was not checked
     if (e.due) same.due = e.due; else delete same.due;
     return { list, id: same.id, state: 'sug' };
   }
@@ -217,7 +218,8 @@ export function openSugKeep(raw, b, nowIso) {
 // The ids of a batch that were not checked in the source lately. Pure.
 export function openSugUnchecked(raw, ids, nowIso) {
   const nowMs = Date.parse(nowIso), list = parse(raw);
-  return (ids || []).filter((id) => { const x = list.find((y) => y && y.id === id); return !x || !x.chk || !(nowMs - Date.parse(x.chk.at) < OPEN_SUG_FRESH_MS); });
+  // a fresh one from a meeting protocol has no mail to check: it counts as checked
+  return (ids || []).filter((id) => { const x = list.find((y) => y && y.id === id), at = x && (x.chk ? x.chk.at : x.kind === 'protocol' ? x.at : ''); return !(nowMs - Date.parse(at) < OPEN_SUG_FRESH_MS); });
 }
 
 // Topic cards (topic_facts) that name the same thing as a waiting suggestion, so what Michael already said or did elsewhere
@@ -228,7 +230,8 @@ export function openSugCards(topicsRaw, item) {
   let t = []; try { t = JSON.parse(topicsRaw || '[]'); } catch (e) { return []; }
   const hay = ' ' + telling([item.what, item.src, item.who, item.ref].join(' ')).join(' ') + ' ';
   return (Array.isArray(t) ? t : []).filter((c) => c && c.topic && telling(c.topic).some((w) => hay.indexOf(w) >= 0)).slice(0, 3)
-    .map((c) => ({ topic: String(c.topic).slice(0, 80), facts: (Array.isArray(c.facts) ? c.facts : []).slice(0, 4).map((f) => String((f && f.key) + ': ' + (f && f.value)).slice(0, 300)) }));
+    // the newest facts first: "handled" is usually the last thing written
+    .map((c) => Object.assign({ topic: String(c.topic).slice(0, 80), facts: (Array.isArray(c.facts) ? c.facts.slice() : []).sort((a, b) => String((b && b.at) || '').localeCompare(String((a && a.at) || ''))).slice(0, 4).map((f) => String((f && f.key) + ': ' + (f && f.value)).slice(0, 300)) }, c.closed ? { closed: c.closed } : {}));
 }
 
 // The numbered message: the oldest waiting suggestions first, at most OPEN_SUG_SHOW. Older than OPEN_SUG_DAYS or past its
