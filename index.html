@@ -793,7 +793,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
    page/section titles, kgrid) stay full width via column-span:all. */
 @media(min-width:1080px){
   #pg-dash{column-count:2;column-gap:14px}
-  #pg-dash > .streak-hero,#pg-dash > .today-list,#pg-dash > .dash-qa,#pg-dash > .more-accordion,#pg-dash > .monthly-strip,#pg-dash > .row,#pg-dash > .kgrid,#pg-dash > .dash-section-title,#pg-dash > .page-title{column-span:all;-webkit-column-span:all}
+  #pg-dash > .streak-hero,#pg-dash > .today-list,#pg-dash > .dash-qa,#pg-dash > #dash-utils,#pg-dash > .more-accordion,#pg-dash > .monthly-strip,#pg-dash > .row,#pg-dash > .kgrid,#pg-dash > .dash-section-title,#pg-dash > .page-title{column-span:all;-webkit-column-span:all}
   #pg-dash > .card{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid}
 }
 @media(min-width:1500px){#pg-dash{column-count:3}}
@@ -1316,12 +1316,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="qa-btn" data-qa-mgr="1" data-mod="ncr" onclick="openNewNcrModal()"><span class="qa-ic">&#9888;&#65039;</span><span>NCR חדש</span></button>
     <button class="qa-btn" onclick="openModal('m-nm')"><span class="qa-ic">&#9889;</span><span>כמעט ונפגע</span></button>
     <button class="qa-btn" data-qa-mgr="1" onclick="_auditPack()" title="&#1502;&#1505;&#1502;&#1498; &#1502;&#1488;&#1493;&#1495;&#1491; &#1500;&#1488;&#1493;&#1491;&#1497;&#1496; ISO - &#1510;&#1497;&#1493;&#1491; + NCR + &#1495;&#1514;&#1497;&#1502;&#1493;&#1514;"><span class="qa-ic">&#128230;</span><span>תיק ביקורת</span></button>
-    <div data-qa-mgr="1" style="grid-column:1/-1"><div id="dash-tru-log"></div></div>
-    <div data-qa-mgr="1" style="grid-column:1/-1"><div id="dash-vitre-sync"></div></div>
-    <div style="grid-column:1/-1"><div id="dash-weather"></div></div>
   </div>
   <div id="dash-today" onclick="rDash();toast('\u05e8\u05d5\u05e2\u05e0\u05df ✓')" title="\u05dc\u05d7\u05e5 \u05dc\u05e8\u05e2\u05e0\u05d5\u05df" style="min-height:40px;display:flex;align-items:center;padding:6px 12px;margin:0 0 8px;font-size:12px;color:var(--t3);text-align:left;direction:rtl;cursor:pointer"></div>
-  <div id="safety-streak" style="display:none;margin:0 0 10px"></div>
   <!-- Phase 2 Agent 2: pending password reset requests inbox.
        Visible only to admin AND only when there are pending rows.
        Populated by _pwReqLoad(); each row has a one-click approve. -->
@@ -1339,6 +1335,12 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
        tiles, and only tiles whose value is > 0. Replaces the old 4-tile monthly
        strip and the 6-tile "more metrics" accordion, which showed rows of zeros. -->
   <div id="dash-kpis" class="kgrid" style="display:none"></div>
+  <div id="safety-streak" style="display:none;margin:0 0 10px"></div>
+  <div id="dash-utils">
+    <div data-qa-mgr="1" style="margin:0 0 8px"><div id="dash-tru-log"></div></div>
+    <div data-qa-mgr="1" style="margin:0 0 8px"><div id="dash-vitre-sync"></div></div>
+    <div style="margin:0 0 8px"><div id="dash-weather"></div></div>
+  </div>
   <!-- Leading indicators: collapsed by default, hidden entirely until there is data behind at least one tile (P1#1). -->
   <details class="more-accordion" id="dash-kpi-acc" style="display:none"><summary>&#128202; &#1488;&#1497;&#1504;&#1491;&#1497;&#1511;&#1496;&#1493;&#1512;&#1497;&#1501; &#1502;&#1493;&#1489;&#1497;&#1500;&#1497;&#1501; (Leading Indicators)</summary><div id="dash-kpi" style="padding:4px 10px 12px"></div></details>
 
@@ -1700,7 +1702,6 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-s" onclick="tskClearAll()" title="&#1504;&#1511;&#1492; &#1508;&#1497;&#1500;&#1496;&#1512;&#1497;&#1501;" style="padding:8px">&#9587; &#1504;&#1511;&#1492;</button></div></details>
   </div>
   <div id="tsk-active-chips" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"></div>
-  <div id="tsk-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr>
     <th style="width:32px;text-align:center" scope="col"><input type="checkbox" id="tsk-bulk-all" onclick="_tskBulkSelectAll(this.checked)" title="בחר הכל" style="cursor:pointer"></th>
     <th scope="col">&#1499;&#1493;&#1514;&#1512;&#1514;</th>
@@ -5936,12 +5937,27 @@ document.addEventListener('pointerdown',_mSnapTake,true);
 // Windows with fields and nothing to save (search, ask, share link): closing them never asks.
 var _NO_SAVE={'m-gsearch':1,'m-ask':1,'m-tru-link':1,'m-tbt-link':1,'m-modules-sheet':1};
 function _formDirty(id){if(_NO_SAVE[id])return false;var s0=_mSnap[id];return typeof s0==='string'&&s0!==_formVals(id);}
+function _ynHide(){var w=g('yn-close');if(w)w.parentNode.removeChild(w);}
+function _ynAsk(id){
+  var w=document.createElement('div');w.id='yn-close';
+  w.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px';
+  w.innerHTML='<div role="alertdialog" aria-modal="true" aria-labelledby="yn-t" style="background:var(--c-white,#fff);border:2px solid var(--s-ink,#2b2b2c);padding:18px;width:100%;max-width:320px;text-align:center">'
+    +'<div id="yn-t" style="font-weight:700;margin-bottom:6px">\u05d9\u05e9 \u05e9\u05d9\u05e0\u05d5\u05d9\u05d9\u05dd \u05e9\u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d5</div>'
+    +'<div style="font-size:13px;margin-bottom:14px">\u05d0\u05dd \u05ea\u05e1\u05d2\u05d5\u05e8 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d4\u05dd \u05dc\u05d0 \u05d9\u05d9\u05e9\u05de\u05e8\u05d5.</div>'
+    +'<button type="button" class="btn btn-p" id="yn-stay" style="width:100%;margin-bottom:8px">\u05dc\u05d4\u05de\u05e9\u05d9\u05da \u05dc\u05e2\u05e8\u05d5\u05da</button>'
+    +'<button type="button" class="btn btn-s" id="yn-drop" style="width:100%">\u05dc\u05e1\u05d2\u05d5\u05e8 \u05d1\u05dc\u05d9 \u05dc\u05e9\u05de\u05d5\u05e8</button></div>';
+  document.body.appendChild(w);
+  g('yn-stay').onclick=_ynHide;
+  g('yn-drop').onclick=function(){_ynHide();closeModal(id);};
+  g('yn-stay').focus();
+}
 // X, a tap outside the form, Escape and the phone's back button come here; a save closes
 // through closeModal and never asks.
 function closeAsk(id){
   // The trustee's tour is kept as a draft whatever happens: close without asking (_truClose saves it).
   if(id==='m-tru'&&typeof _truClose==='function'){_truClose();return true;}
-  if(_formDirty(id)&&!confirm('\u05d9\u05e9 \u05d1\u05d8\u05d5\u05e4\u05e1 \u05e9\u05d9\u05e0\u05d5\u05d9\u05d9\u05dd \u05e9\u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d5. \u05dc\u05e1\u05d2\u05d5\u05e8 \u05d1\u05dc\u05d9 \u05dc\u05e9\u05de\u05d5\u05e8?'))return false;
+  if(g('yn-close')){_ynHide();return false;}   // Escape or back while asking = keep editing
+  if(_formDirty(id)){_ynAsk(id);return false;}
   closeModal(id);return true;
 }
 // Back button: an open form gets its own history entry, so back closes the form (asking first
@@ -6098,6 +6114,7 @@ function closeModal(id){
   if(id==='m-mfa-setup'&&_mfaMust)return;   // mandatory for admin/manager: stays open until a factor is verified
   _svClearEditFor(id);
   delete _mSnap[id];
+  _ynHide();
   if(typeof _attachDrop==='function')_attachDrop(id);
   var ov=g('ov-'+id.substr(2));
   var mo=g(id);
@@ -7390,7 +7407,7 @@ function _areaHeatHtml(hm){
     var fg=t>0.66?'#fff':(t>0.33?'#2b2b2c':'#92400e');
     return '<td style="padding:0 1px"><div title="'+v+'" style="height:22px;border-radius:3px;background:'+bg+';color:'+fg+';font-size:11px;font-weight:700;line-height:22px;text-align:center">'+v+'</div></td>';
   }
-  var head='<tr><th style="background:none;width:34%"></th>'+hm.months.map(function(m){return '<th style="font-size:11px;color:var(--t3);font-weight:400;padding:0 1px;background:none">'+m.lbl+'</th>';}).join('')+'<th style="background:none;width:50px"></th></tr>';
+  var head='<tr><th style="background:none;width:34%"></th>'+hm.months.map(function(m){return '<th style="font-size:11px;color:var(--t3);font-weight:400;padding:0 1px;background:none;text-align:center" title="'+m.lbl+'">'+String(m.lbl).split('/')[0]+'</th>';}).join('')+'<th style="background:none;width:50px"></th></tr>';
   var rows=hm.areas.map(function(a){
     return '<tr data-heat-area="'+esc(a.area)+'"><td style="font-size:11px;line-height:1.25;padding:3px 0 3px 6px;overflow-wrap:anywhere">'+esc(a.area)+'</td>'
       +a.months.map(function(v){return cell(v,hm.max);}).join('')
@@ -7661,7 +7678,13 @@ function rDash(){
       var emoji=score>=80?'✅':(score>=60?'⚠️':'🚨');
       var label=score>=80?'\u05ea\u05e7\u05d9\u05df':(score>=60?'\u05d3\u05d5\u05e8\u05e9 \u05ea\u05e9\u05d5\u05de\u05ea \u05dc\u05d1':'\u05d3\u05d5\u05e8\u05e9 \u05d8\u05d9\u05e4\u05d5\u05dc');
       var details='\u05e4\u05d9\u05e8\u05d5\u05d8 \u05e0\u05d9\u05e7\u05d5\u05d3: NCRs \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd: '+openNcr+' (-'+Math.min(openNcr*2,30)+'), \u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05d1\u05e4\u05d9\u05d2\u05d5\u05e8: '+overdueT2+' (-'+Math.min(overdueT2*3,20)+'), \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e4\u05d2\u05d9 \u05ea\u05d5\u05e7\u05e3: '+expSoon+' (-'+Math.min(expSoon*2,20)+'). '+(function(){var hN=(DB.tr||[]).filter(function(r){return _trNoScore(r)&&r.e&&new Date(r.e)<today3;}).length;return hN?'\u05d0\u05d9\u05e9\u05d5\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4 \u05e9\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e4\u05dd \u05de\u05d5\u05e6\u05d2\u05d9\u05dd \u05d1\u05de\u05e1\u05db\u05d9\u05dd \u05d5\u05dc\u05d0 \u05e0\u05d7\u05e9\u05d1\u05d9\u05dd \u05d1\u05e6\u05d9\u05d5\u05df: '+hN+'. ':'';})()+'\u05d4\u05e6\u05d9\u05d5\u05df \u05de\u05ea\u05d7\u05d9\u05dc \u05d1-100 \u05d5\u05de\u05ea\u05e7\u05d6\u05d6 \u05dc\u05e4\u05d9 \u05d4\u05e4\u05d7\u05ea\u05d5\u05ea \u05dc\u05e2\u05d9\u05dc.';
-      dh.innerHTML='<div title="'+esc(details)+'" style="background:'+color+';color:'+scoreTx+';padding:10px 14px;border-radius:0;border:2px solid var(--s-ink,#2b2b2c);display:flex;justify-content:space-between;align-items:center;font-weight:700;cursor:help"><span>'+emoji+' \u05e6\u05d9\u05d5\u05df \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea: '+score+'/100</span><span style="font-size:12px;font-weight:400">'+label+'</span></div>';
+      var why=[];
+      if(openNcr)why.push('\u05d0\u05d9 \u05d4\u05ea\u05d0\u05de\u05d5\u05ea \u05e4\u05ea\u05d5\u05d7\u05d5\u05ea: '+openNcr);
+      if(overdueT2)why.push('\u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05d1\u05e4\u05d9\u05d2\u05d5\u05e8: '+overdueT2);
+      if(expSoon)why.push('\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e4\u05dd: '+expSoon);
+      dh.innerHTML='<div title="'+esc(details)+'" style="background:'+color+';color:'+scoreTx+';padding:10px 14px;border-radius:0;border:2px solid var(--s-ink,#2b2b2c);font-weight:700">'
+        +'<div style="display:flex;justify-content:space-between;align-items:center"><span>'+emoji+' \u05e6\u05d9\u05d5\u05df \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea: '+score+'/100</span><span style="font-size:12px;font-weight:400">'+label+'</span></div>'
+        +(why.length?'<div id="dash-health-why" style="font-size:12px;font-weight:400;margin-top:4px">\u05de\u05d4 \u05de\u05d5\u05e8\u05d9\u05d3 \u05d0\u05ea \u05d4\u05e6\u05d9\u05d5\u05df: '+why.join(', ')+'</div>':'')+'</div>';
     }
   }catch(e){console.warn('health failed',e);}
 
@@ -15181,6 +15204,23 @@ function doRenameUser(){
 }
 // ---- END APP USERS ----
 
+// The count sits on each filter button; it follows the role, project, assignee and search filters.
+function _tskTabCounts(rows){
+  var t=_ilToday(),n={all:0,today:0,open:0,prog:0,over:0,done:0};
+  rows.forEach(function(r){
+    if(r.status===_TSK_DONE||r.status===_TSK_CANC){n.done++;return;}
+    n.all++;
+    if(r.status===_TSK_OPEN)n.open++;
+    if(r.status===_TSK_PROG)n.prog++;
+    if(r.due&&r.due<=t)n.today++;
+    if(r.due&&r.due<t)n.over++;
+  });
+  Object.keys(n).forEach(function(k){
+    var el=g('tsk-tab-'+k);if(!el)return;
+    if(!el.getAttribute('data-lbl'))el.setAttribute('data-lbl',el.textContent.trim());
+    el.textContent=el.getAttribute('data-lbl')+' ('+n[k]+')';
+  });
+}
 function rTasks(){
   var tb=g('tb-tasks');if(!tb)return;
   if(typeof _svRenderSelect==='function')_svRenderSelect('tsk-sv-select','tasks','');
@@ -15219,23 +15259,7 @@ function rTasks(){
   var tQ=window._tskSearchQ||'';
   if(tQ)rows=rows.filter(function(r){var hay=((r.title||'')+' '+(r.assignee||'')+' '+(r.notes||'')).toLowerCase();return hay.indexOf(tQ)>=0;});
   var _more=g('tsk-more');if(_more&&(tprjF||tassF))_more.open=true;
-  // Summary stats
-  try{
-    var tsm=g('tsk-summary');
-    if(tsm){
-      var todayS=_ilToday();
-      var openR=rows.filter(function(r){return r.status===_TSK_OPEN;}).length;
-      var progR=rows.filter(function(r){return r.status===_TSK_PROG;}).length;
-      var doneR=rows.filter(function(r){return r.status===_TSK_DONE||r.status===_TSK_CANC;}).length;
-      var overR=rows.filter(function(r){if(!r.due||r.status===_TSK_DONE||r.status===_TSK_CANC)return false;return r.due<todayS;}).length;
-      tsm.innerHTML=
-        '<span style="background:var(--c-white,#fff);border:1px solid var(--c-gray-150,#ddd);border-radius:14px;padding:3px 10px">\u05e1\u05d4\u05f4\u05db: <strong>'+rows.length+'</strong></span>'+
-        (openR?'<span style="background:var(--c-amber-100-2,#fef3c7);border:1px solid var(--c-orange-650,#b45309);border-radius:14px;padding:3px 10px;color:var(--c-orange-700,#92400e)">\u05e4\u05ea\u05d5\u05d7\u05d5\u05ea: <strong>'+openR+'</strong></span>':'')+
-        (progR?'<span style="background:var(--c-blue-50-4,#dbeafe);border:1px solid var(--c-blue-450,#2563eb);border-radius:14px;padding:3px 10px;color:var(--c-blue-600,#1e40af)">\u05d1\u05d4\u05ea\u05e7\u05d3\u05de\u05d5\u05ea: <strong>'+progR+'</strong></span>':'')+
-        (doneR?'<span style="background:var(--c-green-50-2,#dcfce7);border:1px solid var(--c-green-650,#16a34a);border-radius:14px;padding:3px 10px;color:var(--c-green-700,#15803d)">\u05d4\u05d5\u05e9\u05dc\u05de\u05d5: <strong>'+doneR+'</strong></span>':'')+
-        (overR?'<span style="background:var(--c-red-50-3,#fce4e4);border:1px solid var(--c-red-550,#cc1f1f);border-radius:14px;padding:3px 10px;color:var(--c-red-650-2,#991b1b)">\u05e4\u05d9\u05d2\u05d5\u05e8: <strong>'+overR+'</strong></span>':'');
-    }
-  }catch(e){}
+  _tskTabCounts(rows);
   var today=_ilToday();
   var f=window._tskFilter||'all';
   // Render active filter chips
@@ -21209,7 +21233,7 @@ function _applyRoleGates(){
   }
   // P1#1: the two AI cards now live on the agents page (admin-only), not on
   // the home screen. Home quick actions: manager-only tiles hide for reporters.
-  document.querySelectorAll('#dash-qa [data-qa-mgr]').forEach(function(b){b.style.display=(isManagerOrUp&&b.dataset.modUserHidden!=='1')?'':'none';});
+  document.querySelectorAll('#dash-qa [data-qa-mgr],#dash-utils [data-qa-mgr]').forEach(function(b){b.style.display=(isManagerOrUp&&b.dataset.modUserHidden!=='1')?'':'none';});
   // If a non-admin is somehow sitting on an admin-only page (stale session,
   // direct navigation, etc.) \u2014 kick them to dashboard.
   if(!isAdmin && _ADMIN_ONLY_PAGES[CUR]){

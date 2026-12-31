@@ -52,13 +52,13 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
         total: all.length,
         nodes: document.querySelectorAll('#pg-tasks *').length,
         note: (host.textContent.match(/מוצגות \d+ מתוך \d+/) || [''])[0],
-        summary: (g('tsk-summary') || {}).textContent || '',
+        summary: (g('tsk-tab-all') || {}).textContent || '',
       };
     });
     check('far more rows exist than are painted', r.total > 300, r.total);
     check('the DOM stays under 5,000 elements (was 16,548)', r.nodes < 5000, r.nodes);
     check('a footer states how many of how many are shown', /מוצגות 200 מתוך/.test(r.note), r.note);
-    check('the count pill above still shows the TRUE total, not 200', r.summary.indexOf('>' + r.total + '<') > 0 || r.summary.indexOf(String(r.total)) > 0, { summary: r.summary.slice(0, 120), total: r.total });
+    check('the count on the "all" button still shows the TRUE total, not 200', r.summary.indexOf('(' + r.total + ')') > 0, { summary: r.summary.slice(0, 120), total: r.total });
   }
 
   console.log('\n2. nothing urgent falls off the bottom');

@@ -30,10 +30,10 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     type('m-gsearch', 'gsearch-q'); const searchClosed = closeAsk('m-gsearch'); const afterSearch = n;
     openModal('m-ncr'); const f = document.querySelector('#m-ncr textarea, #m-ncr input[type="text"], #m-ncr input:not([type])');
     f.focus(); f.dispatchEvent(new Event('pointerdown', { bubbles: true })); f.value = 'x'; const formClosed = closeAsk('m-ncr');
-    return { searchClosed, afterSearch, formClosed, afterForm: n };
+    return { searchClosed, afterSearch, formClosed, afterForm: n, box: !!document.getElementById('yn-close') };
   });
   check('the search window closes without asking', asks.searchClosed === true && asks.afterSearch === 0, asks);
-  check('a changed form still asks, and stays open on "no"', asks.formClosed === false && asks.afterForm === 1, asks);
+  check('a changed form still asks, and stays open on "no"', asks.formClosed === false && asks.afterForm === 0 && asks.box === true, asks);
   console.log(pass + ' passed, ' + fail + ' failed');
   await browser.close();
   process.exit(fail ? 1 : 0);
