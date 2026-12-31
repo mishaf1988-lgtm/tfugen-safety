@@ -31,7 +31,7 @@ import { stateCas } from '../_cas.js';
 import { ctrMorning, ctrSay } from '../_ctrok.js';
 import { eventBoard, remindTick } from './ctr-req.js';
 import { formProbe } from '../_formprobe.js';
-import { digital0801MailStep, talkCloseJobStep, inductionArrivalStep, equipAlert } from './talk.js';
+import { digital0801MailStep, talkCloseJobStep, talkCloseTookCall, inductionArrivalStep, equipAlert } from './talk.js';
 import { incArrivalStep } from '../_incarrive.js';
 import { mailWakeStep } from '../_mailwake.js';
 import { standingStep } from '../_standing.js';
@@ -871,8 +871,9 @@ export async function watch(env, now, partIn) {
   // each step below runs in one part only: 1 = promises and the no-answer alert; 2 = OCR of a new scan, stuck dev requests,
   // the deck on the meeting day, the deferred mail of a digital form 08.01; 3 = the monthly steps, works, the form check, staging
   // 30/12/2026: a training Michael closed on request: its forms filed, mailed and told (talk.js talkCloseJobStep). First, with the whole time of the call.
+  const tcStart = Date.now();
   const tc = await (inPart(part, 2) ? talkCloseJobStep(env, now.getTime()) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
-  if (tc && part === 2) part = 9; // the forms took this call's time: the other steps of part 2 run on the next tick
+  if (part === 2 && talkCloseTookCall(tc, Date.now() - tcStart)) part = 9; // the forms took this call's time: the other steps of part 2 run on the next tick
   const oc = await (inPart(part, 2) ? ocrAuto(env, now) : skip()).catch(() => null);
   const pc = await (inPart(part, 1) ? promiseCheck(env, now) : skip()).catch(() => null);
   // On purpose the day-old check waits too while reminders are paused (DECISIONS 21/12/2026); the promise is not marked, so

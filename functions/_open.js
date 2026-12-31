@@ -151,8 +151,15 @@ export function openSuggest(raw, b, nowIso) {
   e.what = unnum(e.what); e.src = unnum(e.src); if (e.who) e.who = unnum(e.who);
   if (e.what.length < 5) return { error: 'what: the item in one sentence, 5-160 characters' };
   const same = list.find((x) => x && (e.ref ? x.ref === e.ref : ((OPEN_LIVE.indexOf(x.state) >= 0 || x.state === 'sug') && x.what === e.what)));
-  if (same) return { list, id: same.id, dup: true, state: same.state };
   const nowMs = Date.parse(nowIso);
+  // 31/12/2026: a waiting suggestion whose day passed is never sent; offered again (still owed), it takes the new wording and
+  // due, or none, so it can reach him (routine-mail-triage.md: still open after the day = suggest without due)
+  if (same && same.state === 'sug' && sugPastDue(same, nowMs) && !sugPastDue(e, nowMs)) {
+    Object.assign(same, { what: e.what, src: e.src, at: nowIso });
+    if (e.due) same.due = e.due; else delete same.due;
+    return { list, id: same.id, state: 'sug' };
+  }
+  if (same) return { list, id: same.id, dup: true, state: same.state };
   // a past-due one is never sent, so it does not take a place (security review 31/12/2026)
   const waiting = list.filter((x) => sugWaiting(x, nowMs) && !sugPastDue(x, nowMs));
   if (waiting.length >= OPEN_SUG_MAX) return { error: 'too many suggestions waiting for Michael' };

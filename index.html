@@ -12509,7 +12509,7 @@ function _tpRows(yr){return (DB.train_plan||[]).filter(function(r){return r&&+r.
 function _tpQ(d){var m=+String(d||'').substring(5,7);return m?Math.floor((m-1)/3)+1:0;}
 function _tpQs(r){var o=[];String((r&&r.q)||'').split(',').forEach(function(x){x=+x;if(x>=1&&x<=4&&o.indexOf(x)<0)o.push(x);});return o.sort();}
 // A trial training (title starts with the word trial, 30/12/2026) counts nowhere; same rule as isTrialTalk in talk.js.
-function _tbtTrial(t){return /^\s*\u05e0\u05d9\u05e1\u05d9\u05d5\u05df(?![\u05d0-\u05ea])/.test(String((t&&t.title)||''));}
+function _tbtTrial(t){return /^\s*\u05e0\u05d9?\u05e1\u05d9\u05d5\u05df(?![\u05d0-\u05ea])/.test(String((t&&t.title)||''));}
 // Every time the item was given in its year: by hand, and closed talks in the app that cover it (a named subject counts from
 // an annual or a quality training alike: the joint annual training covers both).
 function _tpDone(r){
