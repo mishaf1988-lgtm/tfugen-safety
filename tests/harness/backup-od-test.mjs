@@ -316,7 +316,7 @@ const daily = (n, from) => Array.from({ length: n }, (_, i) => nameAt(at3((from 
     check('a failed drill does not fail the backup itself', a.rec.drill.ok === false && !a.rec.errors.some((e) => /drill/.test(e)), a.rec.errors);
     ENV.SUBREQ_LIMIT = '50';
     const b = await call({ backups: BK }, 'nsec');
-    check('no budget: no drill', !b.rec.drill, b.rec.drill); }
+    check('no budget: no drill, and it says so', !b.rec.drill && !!b.rec.drill_skipped, b.rec.drill); }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
 })();

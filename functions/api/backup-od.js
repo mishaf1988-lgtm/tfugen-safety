@@ -362,19 +362,6 @@ async function run(env) {
     }
   } catch (e) { err('code', e); }
 
-  // 7. the monthly restore drill (_restore-drill.js). Its verdict is rec.drill, not rec.errors: a
-  // backup that ran is not "failed" because the drill found something. Carried over between months
-  // from the state read of step 4 (unread = the drill runs again).
-  if (lastDrill) rec.drill = lastDrill;
-  if (rec.newest && drillDue(lastDrill, today) && left() >= DRILL_NEEDS) {
-    const read = async (n) => {
-      const r = await f(GRAPH + '/root:/' + seg(DAILY) + '/' + encodeURIComponent(n) + ':/content', { headers: gh });
-      if (!r.ok) throw new Error('onedrive read ' + r.status);
-      return r.text();
-    };
-    rec.drill = await restoreDrill({ f, sbUrl, sbh, name: rec.newest, read, today });
-  }
-
   if (!rec.newest) rec.errors.push('no complete backup in the bucket');
   else {
     const m = /(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})/.exec(rec.newest);
@@ -383,6 +370,26 @@ async function run(env) {
   }
   rec.subrequests = used;
   rec.ok = !rec.errors.length;
+
+  // 7. the monthly restore drill (_restore-drill.js), after the verdict of the backup itself. Its
+  // result is rec.drill, not rec.errors: a backup that ran is not "failed" because the drill found
+  // something. Carried over between months from the state read of step 4 (unread = runs again).
+  if (lastDrill) rec.drill = lastDrill;
+  if (rec.newest && drillDue(lastDrill, today)) {
+    if (left() < DRILL_NEEDS) rec.drill_skipped = today;
+    else {
+      // Saved first: a drill that is cut off must not take the record of the backup with it.
+      used++;
+      await stateSet(env, { [STATE_KEY]: JSON.stringify(rec) }).catch(() => {});
+      const read = async (n) => {
+        const r = await f(GRAPH + '/root:/' + seg(DAILY) + '/' + encodeURIComponent(n) + ':/content', { headers: gh });
+        if (!r.ok) throw new Error('onedrive read ' + r.status);
+        return r.text();
+      };
+      rec.drill = await restoreDrill({ f, sbUrl, sbh, name: rec.newest, read, today });
+      rec.subrequests = used;
+    }
+  }
   return rec;
 }
 

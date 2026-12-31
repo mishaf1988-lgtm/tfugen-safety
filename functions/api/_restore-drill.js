@@ -17,6 +17,10 @@ export const DRILL_TABLES = [
 ];
 export const DRILL_NEEDS = DRILL_TABLES.length + 12; // subrequests: counts, schema, file, slack
 const PARALLEL = 6;
+// A column name comes from the backup file, which a person can edit in OneDrive, and the verdict is
+// read by the assistant and the weekly mail: only a plain identifier is quoted, the rest are counted.
+const PLAIN = /^[a-z_][a-z0-9_]{0,40}$/;
+const names = (set) => { const ok = [...set].filter((k) => PLAIN.test(k)).slice(0, 4); const n = set.size - ok.length; return ok.concat(n ? ['+' + n] : []).join(', '); };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NUM = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i;
@@ -40,15 +44,15 @@ export function checkTable(name, rows, def, live) {
   else {
     const gone = new Set(), bad = new Set();
     for (const row of rows) {
-      if (!row || typeof row !== 'object') { bad.add('\u05e9\u05d5\u05e8\u05d4'); continue; }
+      if (!row || typeof row !== 'object') { bad.add('row'); continue; }
       for (const k of Object.keys(row)) {
         const col = def.properties[k];
         if (!col) gone.add(k);
         else if (!fits(row[k], col.format) || (row[k] === null && (def.required || []).includes(k))) bad.add(k);
       }
     }
-    if (gone.size) out.push(name + ': \u05e2\u05de\u05d5\u05d3\u05d5\u05ea \u05e9\u05d0\u05d9\u05e0\u05df \u05d1\u05de\u05e1\u05d3 (' + [...gone].slice(0, 4).join(', ') + ')');
-    if (bad.size) out.push(name + ': \u05e2\u05e8\u05db\u05d9\u05dd \u05e9\u05d4\u05de\u05e1\u05d3 \u05dc\u05d0 \u05d9\u05e7\u05d1\u05dc (' + [...bad].slice(0, 4).join(', ') + ')');
+    if (gone.size) out.push(name + ': \u05e2\u05de\u05d5\u05d3\u05d5\u05ea \u05e9\u05d0\u05d9\u05e0\u05df \u05d1\u05de\u05e1\u05d3 (' + names(gone) + ')');
+    if (bad.size) out.push(name + ': \u05e2\u05e8\u05db\u05d9\u05dd \u05e9\u05d4\u05de\u05e1\u05d3 \u05dc\u05d0 \u05d9\u05e7\u05d1\u05dc (' + names(bad) + ')');
   }
   // The backup is from 03:00 and the count from now: a few rows of difference are normal.
   if (live === null) out.push(name + ': \u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05e1\u05e4\u05d5\u05e8 \u05d1\u05de\u05e1\u05d3');
