@@ -25,6 +25,8 @@
 //                     Michael: OneDrive rather than Workers Paid; the nightly worker
 //                     has no room left, backup-cron-budget-test). The signatures are
 //                     images in incidents-photos, copied with the photos.
+//   restore drill     once a month the newest backup is read back from OneDrive and checked against the
+//                     live tables (31/12/2026, _restore-drill.js). Writes nothing.
 //   _Backups/code     once a week, the code of the repos as a zip from GitHub (17/10/2026, Michael:
 //                     "the code and everything I did with the agents, to a backup"): the app, the
 //                     server, the Routine prompts (project-files/routine-*.md), the skills and the
@@ -38,6 +40,7 @@
 // the photos take what is left, PHOTO_MAX per run at most, and the rest wait
 // for tomorrow (photos_left says how many).
 import { odConfigured, accessToken, stateGet, stateSet } from '../_onedrive.js';
+import { restoreDrill, drillDue, DRILL_NEEDS } from '../_restore-drill.js';
 import { corsHeaders, defaultAllowedOrigins, jsonResp, requireRole, FILE_TIMEOUT_MS as FILE_MS, tmo, SITE, SB_LIVE, secretOk, sbHdr, sbKey } from '../_shared.js';
 
 export const STATE_KEY = 'backup_od';
@@ -288,13 +291,13 @@ async function run(env) {
   // 4. photos: whatever the budget leaves, never pruned. A file that fails is skipped and tried
   // again tomorrow, so one bad file does not hold back all those after it (24/12/2026).
   const bad = [];
-  let todo = null, tried = 0, prev = null, walk = null;
+  let todo = null, tried = 0, prev = null, walk = null, lastDrill = null;
   try {
     const root = await bucketDir('incidents-photos', '');
     const od = await odList(PHOTOS);
     if (root.dirs.includes(WORKS_DIR)) {
       used++;
-      try { const st = await stateGet(env, [STATE_KEY]); prev = (JSON.parse((st[STATE_KEY] && st[STATE_KEY].value) || '{}').photos || {}).cursor || null; } catch (e) { prev = null; } // unread = from the newest again
+      try { const st = await stateGet(env, [STATE_KEY]); const was = JSON.parse((st[STATE_KEY] && st[STATE_KEY].value) || '{}'); lastDrill = was.drill || null; prev = (was.photos || {}).cursor || null; } catch (e) { prev = null; } // unread = from the newest again
       try { walk = await worksFiles(prev); } catch (e) { err('photos', e); }
     }
     const src = root.files.concat(walk ? walk.files : []);
@@ -367,6 +370,26 @@ async function run(env) {
   }
   rec.subrequests = used;
   rec.ok = !rec.errors.length;
+
+  // 7. the monthly restore drill (_restore-drill.js), after the verdict of the backup itself. Its
+  // result is rec.drill, not rec.errors: a backup that ran is not "failed" because the drill found
+  // something. Carried over between months from the state read of step 4 (unread = runs again).
+  if (lastDrill) rec.drill = lastDrill;
+  if (rec.newest && drillDue(lastDrill, today)) {
+    if (left() < DRILL_NEEDS) rec.drill_skipped = today;
+    else {
+      // Saved first: a drill that is cut off must not take the record of the backup with it.
+      used++;
+      await stateSet(env, { [STATE_KEY]: JSON.stringify(rec) }).catch(() => {});
+      const read = async (n) => {
+        const r = await f(GRAPH + '/root:/' + seg(DAILY) + '/' + encodeURIComponent(n) + ':/content', { headers: gh });
+        if (!r.ok) throw new Error('onedrive read ' + r.status);
+        return r.text();
+      };
+      rec.drill = await restoreDrill({ f, sbUrl, sbh, name: rec.newest, read, today });
+      rec.subrequests = used;
+    }
+  }
   return rec;
 }
 
