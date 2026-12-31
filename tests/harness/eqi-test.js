@@ -42,7 +42,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   await page.evaluate(() => { DB.equip_inspections = []; eqiFilter('all'); goPage('eqi'); });
   let s = await strip();
   check('"expired: 0" is shown, not hidden', /פג תוקף: 0/.test(s.text), s.text);
-  check('≤30 / ok / total pills present with 0', /≤30 יום: 0/.test(s.text) && /תקינים: 0/.test(s.text) && /סה״כ: 0/.test(s.text), s.text);
+  check('עד 30 יום / ok / total pills present with 0', /עד 30 יום: 0/.test(s.text) && /תקינים: 0/.test(s.text) && /סה״כ: 0/.test(s.text), s.text);
   check('export-expired button present with (0)', s.btns.some(t => /ייצוא פגי תוקף \(0\)/.test(t)), s.btns);
   check('clear empty text for no equipment', /אין רשומות ציוד/.test(s.text) && /אין רשומות ציוד/.test(s.emptyText), { strip: s.text, table: s.emptyText });
   const emptyExport = await page.evaluate(() => { const t = []; const o = window.toast; window.toast = (m) => t.push(m); try { _eqiExportExpiredCsv(); } catch (e) { t.push('THREW ' + e); } window.toast = o; return t; });
@@ -59,7 +59,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     { id: 'E-FAR', n: 'אוטוקלאב', code: 'AC-1', e: shift(200), s: 'תקין' },
   ]);
   s = await strip();
-  check('expired: 2 · ≤30: 1 · ok(status): 4 · total: 5', /פג תוקף: 2/.test(s.text) && /≤30 יום: 1/.test(s.text) && /תקינים: 4/.test(s.text) && /סה״כ: 5/.test(s.text), s.text);
+  check('expired: 2 · עד 30 יום: 1 · ok(status): 4 · total: 5', /פג תוקף: 2/.test(s.text) && /עד 30 יום: 1/.test(s.text) && /תקינים: 4/.test(s.text) && /סה״כ: 5/.test(s.text), s.text);
   check('export button shows (2)', s.btns.some(t => /ייצוא פגי תוקף \(2\)/.test(t)), s.btns);
 
   console.log('\n3. pill → filter wiring');
@@ -68,10 +68,10 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   const expRows = await page.evaluate(() => Array.from(document.querySelectorAll('#tb-eqi tr')).map(tr => tr.textContent).filter(t => /FL-OLD|BOIL-1|BASK-1|X-1|AC-1/.test(t)).map(t => (t.match(/FL-OLD|BOIL-1|BASK-1|X-1|AC-1/) || [])[0]));
   check('expired pill → filter=exp, list has exactly the 2 expired, oldest first', s.filter === 'exp' && expRows.join(',') === 'FL-OLD,BOIL-1', { filter: s.filter, expRows });
   check('item due in 10 days and item without e are NOT in the expired list', !expRows.includes('BASK-1') && !expRows.includes('X-1'), expRows);
-  await page.evaluate(() => { Array.from(document.querySelectorAll('#eqi-summary button')).find(b => /≤30/.test(b.textContent)).click(); });
+  await page.evaluate(() => { Array.from(document.querySelectorAll('#eqi-summary button')).find(b => /עד 30 יום/.test(b.textContent)).click(); });
   s = await strip();
   const soonRows = await page.evaluate(() => Array.from(document.querySelectorAll('#tb-eqi tr')).map(tr => tr.textContent).filter(t => /FL-OLD|BOIL-1|BASK-1|X-1|AC-1/.test(t)).map(t => (t.match(/FL-OLD|BOIL-1|BASK-1|X-1|AC-1/) || [])[0]));
-  check('≤30 pill → only the item due in 10 days', s.filter === '30' && soonRows.join(',') === 'BASK-1', { filter: s.filter, soonRows });
+  check('עד 30 יום pill → only the item due in 10 days', s.filter === '30' && soonRows.join(',') === 'BASK-1', { filter: s.filter, soonRows });
   await page.evaluate(() => { Array.from(document.querySelectorAll('#eqi-summary button')).find(b => /תקינים/.test(b.textContent)).click(); });
   s = await strip();
   check('ok pill → filter=ok, 4 rows (same rule as the tab)', s.filter === 'ok' && s.rows === 4, { filter: s.filter, rows: s.rows });

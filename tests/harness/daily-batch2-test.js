@@ -227,7 +227,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
         // the source keeps its Hebrew as \\uXXXX escapes (project rule 1), so
         // match on the code around APP_VER rather than on the label.
         menuUsesIt: /\(v'\+APP_VER\+'\)/.test(src),
-        aboutUsesIt: src.indexOf("'+APP_VER+'") >= 0 && /alert\(SITE\.name\+' Management System[^\n]*APP_VER/.test(src),
+        aboutUsesIt: src.indexOf("'+APP_VER+'") >= 0 && /alert\(SITE\.name\+[^\n]*APP_VER/.test(src),
         backupUsesIt: /version:APP_VER/.test(src),
       };
     });
@@ -252,8 +252,9 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     });
     check('the about box names the owner (SITE.owner, spelt right since 17/10/2026)', /מיכאל פרייליך/.test(about || ''), about);
     check('...and credits nobody else as its developer', !/Claude/.test(about || ''), about);
-    check('...and still carries the version and the date',
-      about && about.indexOf(r.ver) > 0 && /\d{4}-\d{2}-\d{2}/.test(about), about);
+    // 31/12/2026: the "updated" date was simply today's date, so it went; the version stays.
+    check('...and still carries the version, without a made up update date',
+      about && about.indexOf(r.ver) > 0 && !/\d{4}-\d{2}-\d{2}/.test(about), about);
 
     const inBackup = await page.evaluate(() => {
       return window.__b ? window.__b.text().then((t) => { try { return JSON.parse(t).version; } catch (e) { return 'unparsed'; } }) : null;

@@ -1231,10 +1231,9 @@
    "key": "anthropic-news",
    "family": "למידה ומחקר",
    "ops": [
+    "agent_log_since",
     "agent_report",
     "claim",
-    "fact_get",
-    "fact_set",
     "wa_me"
    ],
    "m365": false,
