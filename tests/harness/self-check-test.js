@@ -26,13 +26,13 @@ const DASH = /\u2014|\u2015|\u05be|\u00ab|\u00bb|\u2026|[\u201c\u201d\u2018\u201
     window.__ins = []; window.sbIns = function (t, r) { window.__ins.push({ t, r: JSON.parse(JSON.stringify(r)) }); };
     window.sbUpd = function () {}; window.sdb = function () {}; window.addLog = function () {}; window.toast = function () {};
     window._currentUser = { username: 'admin' }; _isAdmin = true; } , DSRC); await page.evaluate(() => {
-    var iso = function (d) { var x = new Date(); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
+    var iso = function (d) { var x = new Date(); x.setDate(x.getDate() + d); return x.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }); };
     DB.ncr = []; DB.auds = []; DB.drl = []; DB.tasks = []; DB.leg = DB.leg || []; DB.inc = [];
     // 8 high hazards closed from 02/09 on (recheck rows), + 27/38 on-time for the objectives card
     DB.tour_hazards = [];
     for (var i = 0; i < 38; i++) { var closed = i < 27; DB.tour_hazards.push({ id: 'h' + i, n: i + 1, descr: 'מפגע ' + (i + 1) + ' מעקה חסר', sev: i < 8 ? 'גבוהה' : 'בינונית', s: 'סגור', dept: 'ייצור', due: '2026-09-20', closed_d: closed ? '2026-09-' + String(3 + (i % 17)).padStart(2, '0') : '2026-09-28', recheck_d: null }); }
-    // incidents 2026 without investigation
-    for (var j = 0; j < 3; j++) DB.inc.push({ id: 'inc' + j, d: 'נפילה במדרגות ' + j, dt: '2026-0' + (j + 3) + '-10', ty: 'תאונת עבודה', sv: j === 0 ? 'קל' : '', l: 'ייצור', w: 'עובד ' + j, dy: '', s: 'פתוח', r: 'נפילה', p: '' });
+    // incidents of this year without investigation
+    for (var j = 0; j < 3; j++) DB.inc.push({ id: 'inc' + j, d: 'נפילה במדרגות ' + j, dt: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).substring(0, 4) + '-0' + (j + 3) + '-10', ty: 'תאונת עבודה', sv: j === 0 ? 'קל' : '', l: 'ייצור', w: 'עובד ' + j, dy: '', s: 'פתוח', r: 'נפילה', p: '' });
   });
 
   // ---- א. modal title vs X (Chromium only: measure room) ----
@@ -70,7 +70,7 @@ const DASH = /\u2014|\u2015|\u05be|\u00ab|\u00bb|\u2026|[\u201c\u201d\u2018\u201
   await page.evaluate(() => { g('ov-del-confirm').style.display = 'none'; g('m-del-confirm').style.display = 'none'; });
 
   // ---- NCR: due by priority, textarea 3 rows, table date plain, delete ✕ ----
-  r = await page.evaluate(() => { openNewNcrModal(); const today = new Date(); const iso = (d) => { const x = new Date(today); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); }; const u30 = gv('ncr-u'); g('ncr-p').value = 'קריטי'; _ncrAutoDue(); const u1 = gv('ncr-u'); const sd = gv('ncr-sd'); const from = (b, d) => { const x = new Date(b + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); }; return { u30, u1, exp30: from(typeof _ilToday === 'function' ? _ilToday() : new Date().toISOString().slice(0, 10), 30), exp1: sd ? from(sd, 1) : iso(1), rcRows: +g('ncr-rc').rows, cRows: +g('ncr-c').rows, rcW: g('ncr-rc').getBoundingClientRect().width, mdW: g('m-ncr').getBoundingClientRect().width }; });
+  r = await page.evaluate(() => { openNewNcrModal(); const today = new Date(); const iso = (d) => { const x = new Date(today); x.setDate(x.getDate() + d); return x.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }); }; const u30 = gv('ncr-u'); g('ncr-p').value = 'קריטי'; _ncrAutoDue(); const u1 = gv('ncr-u'); const sd = gv('ncr-sd'); const from = (b, d) => { const x = new Date(b + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); }; return { u30, u1, exp30: from(typeof _ilToday === 'function' ? _ilToday() : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }), 30), exp1: sd ? from(sd, 1) : iso(1), rcRows: +g('ncr-rc').rows, cRows: +g('ncr-c').rows, rcW: g('ncr-rc').getBoundingClientRect().width, mdW: g('m-ncr').getBoundingClientRect().width }; });
   await shot('NCR-form');
   say('NCR due: 30d default, 1d on critical', r.u30 === r.exp30 && r.u1 === r.exp1, r);
   say('NCR root cause / action are 3-row textareas, full width', r.rcRows >= 3 && r.cRows >= 3 && r.rcW > r.mdW * 0.8, r);
@@ -120,14 +120,14 @@ const DASH = /\u2014|\u2015|\u05be|\u00ab|\u00bb|\u2026|[\u201c\u201d\u2018\u201
   // visual-audit 02/10/2026: clickable widget rows were 27-33px tall, a finger needs 40.
   r = await page.evaluate(() => { const rows = [...document.querySelectorAll('#pg-dash div[onclick][style*="border-bottom"]')].filter(el => el.offsetParent); return { n: rows.length, low: rows.map(el => Math.round(el.getBoundingClientRect().height)).filter(h => h < 40) }; });
   say('dashboard: clickable rows are at least 40px tall', r.n > 0 && r.low.length === 0, r);
-  r = await page.evaluate(() => { const l = DB.leg[DB.leg.length - 1]; _svEditing = {}; _genEdit('leg', l.id); g('leg-c').value = 'מציית'; svLeg(); const l2 = DB.leg[DB.leg.length - 1]; return { u: l2.c_date, by: l2.c_by, today: new Date().toISOString().slice(0, 10) }; }).catch(e => ({ err: e.message }));
+  r = await page.evaluate(() => { const l = DB.leg[DB.leg.length - 1]; _svEditing = {}; _genEdit('leg', l.id); g('leg-c').value = 'מציית'; svLeg(); const l2 = DB.leg[DB.leg.length - 1]; return { u: l2.c_date, by: l2.c_by, today: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) }; }).catch(e => ({ err: e.message }));
   say('7 switching to "מציית" fills today\'s date', r.u === r.today, r);
   await page.evaluate(() => closeModal('m-leg'));
 
   // ---- 8. incidents without investigation ----
-  r = await page.evaluate(() => { goPage('inc'); rInc(); const t = g('pg-inc').textContent; const m = t.match(/2026 בלי חקירה:\s*(\d+)/); return { line: m ? m[0] : null }; });
+  r = await page.evaluate(() => { goPage('inc'); rInc(); const t = g('pg-inc').textContent; const m = t.match(new RegExp(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).substring(0, 4) + ' בלי חקירה:\\s*(\\d+)')); return { line: m ? m[0] : null }; });
   await page.waitForTimeout(300); await shot('8-inc');
-  say('8 incidents card "2026 בלי חקירה: N" (3 seeded; 2 without severity, all without days)', !!r.line, r);
+  say('8 incidents card "<this year> בלי חקירה: N" (3 seeded; 2 without severity, all without days)', !!r.line, r);
 
   // BACKLOG 10.1 / 03/10/2026: a key the DB has no column for is dropped by the PGRST204 self-heal
   // (ncr.src_date lost the discovery date of every Excel import). Compare every captured payload

@@ -193,7 +193,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   console.log('\n4.5 a closed finding says whether anyone checked it');
   {
     const r = await page.evaluate(() => {
-      const m = new Date().toISOString().substring(0, 7);
+      const m = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7);
       DB.trustee_reports = [
         { id: 'r1', u: 'דני', m: m, t: 1, d: m + '-05', loc: 'ייצור', f: 'מגן הוסר', ok: false, s: 'נסגר' },
         { id: 'r2', u: 'רונית', m: m, t: 1, d: m + '-06', loc: 'מעבדה', f: 'שמן על הרצפה', ok: false, s: 'נסגר', verified_by: 'admin', verified_at: m + '-07T08:00:00Z' },
@@ -248,7 +248,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     // Michael's decision stands: the trustee still closes their own finding,
     // and the points still ride on the close, not on the verification.
     const scoring = await page.evaluate(() => {
-      const m = new Date().toISOString().substring(0, 7);
+      const m = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7);
       DB.trustee_reports = [
         { id: 'a', u: 'דני', m: m, t: 1, d: m + '-05', loc: 'x', f: 'a', ok: false, s: 'נסגר' },
         { id: 'b', u: 'רונית', m: m, t: 1, d: m + '-05', loc: 'x', f: 'b', ok: false, s: 'נסגר', verified_by: 'admin' },

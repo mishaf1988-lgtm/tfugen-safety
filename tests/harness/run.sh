@@ -6,6 +6,9 @@
 #        bash tests/harness/run.sh trustee    (only files matching a substring)
 set -u
 cd "$(dirname "$0")"
+# The users are in Israel, so the browsers and node of the tests are too (01/01/2027: with a UTC browser
+# every night from 00:00 to 02:00 Israel, and the first hours of each year, turned the suite red).
+export TZ=Asia/Jerusalem
 # One run at a time (lesson 29, 02/10/2026): the end removes the shared _build, and a
 # second run.sh beside a full one crashed 30 mjs suites in it. A lock left by a dead run is taken over.
 if ! mkdir .run.lock 2>/dev/null; then

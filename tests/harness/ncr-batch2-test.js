@@ -57,7 +57,7 @@ let ACCEPT = true, DIALOGS = [];
     window.sbDel = function () {}; window.sdb = function () {}; window.addLog = function () {};
     window.__toasts = []; window.toast = function (m) { window.__toasts.push(String(m)); };
     window.__events = []; window._notifyEvent = function (ev, p) { window.__events.push({ ev: ev, p: p }); };
-    window.__iso = (d) => new Date(Date.now() + d * 864e5).toISOString().split('T')[0];
+    window.__iso = (d) => new Date(Date.now() + d * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     window.__blank = function () {
       ['ncr', 'inc', 'near_miss', 'tasks', 'rounds', 'ppe', 'tr', 'docs', 'ctr',
        'equip_inspections', 'med', 'inspection_types'].forEach((t) => { DB[t] = []; });
@@ -331,7 +331,7 @@ let ACCEPT = true, DIALOGS = [];
   {
     const r = await page.evaluate(() => {
       __blank();
-      const day = new Date().toISOString().substring(0, 10);
+      const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       try { localStorage.removeItem('tfgn_notif_' + day); localStorage.removeItem('tfgn_round_missed_' + day); } catch (e) {}
       DB.ncr = [{ id: 'n1', num: 'NCR-0044', d: 'מעקה חסר', a: 'בטיחות', s: 'פתוח', o: 'דני', u: __iso(-12), sd: __iso(-40) }];
       DB.tasks = [];
@@ -353,7 +353,7 @@ let ACCEPT = true, DIALOGS = [];
     check('...with the NCR name and how many days late', wa && /NCR-0044/.test(wa.params[0]) && Number(wa.params[1]) >= 12, wa && wa.params);
 
     const real = await page.evaluate(() => {
-      const day = new Date().toISOString().substring(0, 10);
+      const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       try { localStorage.removeItem('tfgn_notif_' + day); } catch (e) {}
       DB.ncr = [];
       DB.tasks = [{ id: 'rt', title: 'משימה אמיתית', status: 'פתוח', due: __iso(-9), assignee: 'דני' }];

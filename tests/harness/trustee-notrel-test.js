@@ -28,7 +28,7 @@ const SERVER_NOT_RELEVANT = /^\s*לא רלוונטי/;
   page.on('dialog', (d) => { dialogs.push({ type: d.type(), msg: d.message(), def: d.defaultValue() }); if (d.type() === 'prompt' && answer === null) return d.dismiss(); return d.accept(d.type() === 'prompt' ? answer : undefined); });
   await page.goto(HTML, { waitUntil: 'load' });
   await page.waitForTimeout(800);
-  const M = new Date().toISOString().substring(0, 7), D = new Date().toISOString().substring(0, 10);
+  const M = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7), D = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
 
   console.log('\n1. before: the doubtful report earns the task and would earn the closing');
   const s1 = await page.evaluate(({ M, D }) => {

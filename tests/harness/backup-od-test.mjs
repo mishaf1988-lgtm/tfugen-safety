@@ -136,13 +136,14 @@ const daily = (n, from) => Array.from({ length: n }, (_, i) => nameAt(at3((from 
   check('cron: the newest 15 copied, nothing older', c.j.ok && c.w.od[DAILY].size === 15 && newest15.every((n) => c.w.od[DAILY].has(n)), [c.j.errors, c.w.od[DAILY].size]);
   const ym = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).substring(0, 7);
   const firstOfMonth = BK.filter((n) => n.includes('-backup-' + ym)).sort()[0];
-  check('monthly: the first backup of this month', c.w.od[MONTHLY].size === 1 && c.w.od[MONTHLY].has(firstOfMonth) && c.rec.monthly.copied === firstOfMonth, [...c.w.od[MONTHLY].keys()]);
+  // in the first hours of a month the bucket has no backup of it yet, and nothing is copied
+  check('monthly: the first backup of this month', firstOfMonth ? c.w.od[MONTHLY].size === 1 && c.w.od[MONTHLY].has(firstOfMonth) && c.rec.monthly.copied === firstOfMonth : c.w.od[MONTHLY].size === 0 && c.rec.monthly.copied === null, [...c.w.od[MONTHLY].keys()]);
   check('photos: some copied, the rest counted for tomorrow, within the budget', c.rec.photos.copied > 0 && c.rec.photos.copied + c.rec.photos.left === 30 && c.rec.photos.total === 30 && c.rec.subrequests <= 44, c.rec.photos);
   check('recorded in server_state: ok, newest, when', c.rec && c.rec.ok && c.rec.newest === BK[0] && !!c.rec.at, c.rec);
 
   console.log('\n4. the next runs');
   const before = c.rec.photos.copied;
-  c = await call({ backups: BK, photos: PH, od: { [DAILY]: newest15, [MONTHLY]: [firstOfMonth], [PHOTOS]: PH.slice(0, before) } }, 'nsec');
+  c = await call({ backups: BK, photos: PH, od: { [DAILY]: newest15, [MONTHLY]: firstOfMonth ? [firstOfMonth] : [], [PHOTOS]: PH.slice(0, before) } }, 'nsec');
   check('nothing new in the bucket: no daily or monthly copy', c.j.ok && !c.rec.daily.copied.length && c.rec.monthly.copied === null && !c.w.puts.some((p) => !p.startsWith(PHOTOS) && !p.startsWith(TALKS)), c.w.puts);
   check('photos: up to 15 more, none twice', c.rec.photos.copied === Math.min(15, 30 - before) && new Set(c.w.puts).size === c.w.puts.length && c.w.puts.every((p) => !PH.slice(0, before).includes(p.split('|')[1])), c.rec.photos);
   const OLD = daily(18, 1); // OneDrive has 18 from earlier days, the bucket a new one today
@@ -150,7 +151,7 @@ const daily = (n, from) => Array.from({ length: n }, (_, i) => nameAt(at3((from 
   check('a new day: today copied, the oldest pruned so 15 stay', c.j.ok && c.rec.daily.copied.length === 1 && c.w.od[DAILY].size === 15 && c.rec.daily.pruned === 4 && c.w.dels.every((n) => OLD.slice(-4).includes(n)), [c.rec.daily, c.w.dels]);
   const MON = Array.from({ length: 12 }, (_, i) => 'tapugan-backup-20' + (24 + Math.floor(i / 12)) + '-' + pad(i + 1) + '-01_03-00-29.json');
   c = await call({ backups: BK, photos: [], od: { [DAILY]: newest15, [MONTHLY]: MON } }, 'nsec');
-  check('monthly: the 13th month pushes out the oldest, 12 stay', c.w.od[MONTHLY].size === 12 && c.w.od[MONTHLY].has(firstOfMonth) && !c.w.od[MONTHLY].has(MON[0]) && c.rec.monthly.pruned === 1, [...c.w.od[MONTHLY].keys()]);
+  check('monthly: the 13th month pushes out the oldest, 12 stay', c.w.od[MONTHLY].size === 12 && (firstOfMonth ? c.w.od[MONTHLY].has(firstOfMonth) && !c.w.od[MONTHLY].has(MON[0]) && c.rec.monthly.pruned === 1 : c.w.od[MONTHLY].has(MON[0]) && c.rec.monthly.pruned === 0), [...c.w.od[MONTHLY].keys()]);
   c = await call({ backups: BK, photos: PH, od: { [PHOTOS]: PH.slice(0, 5) } }, 'nsec');
   check('photos are never pruned (a photo removed in the app stays in OneDrive)', c.w.dels.every((n) => !/\.jpg$/.test(n)));
 

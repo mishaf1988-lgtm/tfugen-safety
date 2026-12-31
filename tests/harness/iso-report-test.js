@@ -35,7 +35,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
         'drl', 'ins', 'rounds', 'med', 'hearing_tests', 'auds', 'env_aspects', 'wst', 'hzm',
         'trustees', 'trustee_reports'].forEach((t) => { DB[t] = []; });
     };
-    window.__iso = (d) => new Date(Date.now() + d * 864e5).toISOString().split('T')[0];
+    window.__iso = (d) => new Date(Date.now() + d * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     window.__by = (cl, std) => _isoClauses().filter((c) => c.cl === cl && (!std || c.std.indexOf(std) >= 0))[0];
   });
 
@@ -141,10 +141,10 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       DB.trustees = [{ id: 't1', n: 'דני', active: true }];
       const noTour = { st: __by('5.4').st, gap: __by('5.4').gap };
       // a report saved WITHOUT the m column — _truRowMonth falls back to its date
-      DB.trustee_reports = [{ id: 'r1', u: 'דני', t: 1, d: new Date().toISOString().substring(0, 10), ok: true }];
+      DB.trustee_reports = [{ id: 'r1', u: 'דני', t: 1, d: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }), ok: true }];
       const withTour = __by('5.4').st, ev = __by('5.4').ev;
       // upgrade review 26: participation is out of the active trustees
-      const today = new Date().toISOString().substring(0, 10);
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       DB.trustees = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח'].map((n, i) => ({ id: 't' + i, n: n, active: true })).concat([{ id: 'tx', n: 'ט', active: false }]);
       DB.trustee_reports = [{ id: 'q1', u: 'א', t: 1, d: today }, { id: 'q2', u: 'א', t: 2, d: today }, { id: 'q3', u: 'ב', t: 1, d: today }, { id: 'q4', u: 'ג', t: 1, d: today }, { id: 'q6', u: 'שימי', t: 8, d: today, ok: true }, { id: 'q7', u: 'ט', t: 1, d: today }];
       const three = { st: __by('5.4').st, ev: __by('5.4').ev, gap: __by('5.4').gap };
@@ -293,7 +293,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       window.open = realOpen;
       const text = written.replace(/<style[\s\S]*?<\/style>/, '').replace(/<[^>]+>/g, ' ');
       const src = [...document.querySelectorAll('script')].map((s) => s.textContent).join('');
-      DB.tour_hazards = [{ id: 'h1', d: new Date().toISOString().substring(0, 10), dept: 'A', tour_no: 1, s: 'פתוח' }];
+      DB.tour_hazards = [{ id: 'h1', d: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }), dept: 'A', tour_no: 1, s: 'פתוח' }];
       let mr = null;
       try { rMr(); mr = g('mr-hz-q') && g('mr-hz-q').textContent; } catch (e) { mr = 'ERR ' + e.message; }
       return {
@@ -332,7 +332,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       DB.docs = []; DB.ctr = []; DB.mgmt_reviews = [];
       const empty = ['4.1/4.2', '8.1.3', '8.1.4', '10.3'].map((cl) => { const c = __by(cl); return c ? c.st + '|' + c.gap : null; });
       DB.docs = [{ id: 'k', n: 'ניתוח בעלי עניין 2026', c: 'הקשר ובעלי עניין', e: null }];
-      DB.ctr = [{ id: 'c1', n: 'קבלן א', e: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) }, { id: 'c2', n: 'קבלן ב', e: '2025-01-01' }];
+      DB.ctr = [{ id: 'c1', n: 'קבלן א', e: new Date(Date.now() + 30 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) }, { id: 'c2', n: 'קבלן ב', e: '2025-01-01' }];
       const ctx = __by('4.1/4.2'), con = __by('8.1.4');
       Object.assign(DB, keep);
       return { empty, ctx: ctx.st, con: con.st + '|' + con.ev + '|' + con.gap, moc: __by('8.1.3').st };

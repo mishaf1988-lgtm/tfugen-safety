@@ -170,7 +170,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   {
     const r = await page.evaluate(() => {
       try { localStorage.setItem(TRU_ME_KEY, 'דני כהן'); } catch (e) {}
-      const m = new Date().toISOString().substring(0, 7);
+      const m = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7);
       DB.trustee_reports = [];
       DB.near_miss = [
         { id: 'm1', rep: 'דני כהן', descr: 'כבל חשמל חשוף', s: 'בטיפול', d: m + '-05', notes: 'נפתח NCR-1000 מהדיווח הזה', ts: m + '-05T06:00:00Z' },

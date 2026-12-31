@@ -8,7 +8,7 @@ const HTML = 'file://' + path.resolve(__dirname, '../../index.html');
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d) : '')); } };
 const DAY = 86400000;
-const ymd = (daysAgo) => new Date(Date.now() - daysAgo * DAY).toISOString().substring(0, 10);
+const ymd = (daysAgo) => new Date(Date.now() - daysAgo * DAY).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
 
 (async () => {
   const browser = await pw.chromium.launch();
@@ -150,9 +150,9 @@ const ymd = (daysAgo) => new Date(Date.now() - daysAgo * DAY).toISOString().subs
 
   console.log('\n6. overdue hazards in "היום", escalation, "חסר יעד" (upgrade review 2, 29/09)');
   const od = await page.evaluate(() => {
-    const ago = (n) => new Date(Date.now() - n * 864e5).toISOString().substring(0, 10);
+    const ago = (n) => new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     window._currentUser = { username: 'admin' }; if (typeof _applyRoleGates === 'function') _applyRoleGates();
-    DB.tasks = []; DB.rounds = [{ id: 'rd', d: new Date().toISOString().split('T')[0] }];
+    DB.tasks = []; DB.rounds = [{ id: 'rd', d: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) }];
     DB.tour_hazards = [
       { id: 'a', n: 1, dept: 'תוצג', descr: 'גבוהה 10 ימים', sev: 'גבוהה', resp: 'אחזקה', due: ago(10), s: 'פתוח' },
       { id: 'b', n: 2, dept: 'תוצג', descr: 'בינונית 10 ימים', sev: 'בינונית', resp: 'אחזקה', due: ago(10), s: 'פתוח' },

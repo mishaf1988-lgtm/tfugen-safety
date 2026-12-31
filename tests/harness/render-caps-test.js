@@ -29,7 +29,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     window._tskShowAll = false; window._expShowAll = false;
     window._tskFilter = 'all'; window._expFilter = 'all';
     window._tskPrjFilter = ''; window._tskAssFilter = ''; window._tskSearchQ = '';
-    const iso = (d) => new Date(Date.now() + d * 864e5).toISOString().split('T')[0];
+    const iso = (d) => new Date(Date.now() + d * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     // 300 ordinary tasks, then five that are badly overdue and critical. They
     // are LAST in insertion order on purpose: if the cap were applied before
     // the sort, these are exactly what would be lost.
@@ -218,7 +218,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   {
     // Measured in the deep review of 15/10/2026: 1000 NCRs painted in 2.7s, 500 employees in 1.9s.
     const r = await page.evaluate(() => {
-      const iso = (d) => new Date(Date.now() + d * 864e5).toISOString().split('T')[0];
+      const iso = (d) => new Date(Date.now() + d * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       window._ncrShowAll = false; window._empShowAll = false; window._thzShowAll = false; window._truShowAll = false;
       window._ncrQF = ''; window._ncrCauseFilter = null;
       DB.ncr = Array.from({ length: 1000 }, (_, i) => ({ id: 'n' + i, num: 'NCR-' + i, d: 'ליקוי ' + i, a: 'בטיחות', s: 'פתוח', p: 'נמוכה', sd: iso(-i) }))

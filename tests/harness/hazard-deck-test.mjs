@@ -362,9 +362,10 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
   }
   let w = world({ file: src });
   let r = await runDeck(ENV, false);
-  check('first run: the deck as it was is copied to ארכיון/מצגות, then the updated deck replaces it in folder 13', r.ok && r.pushed && w.puts.length === 2 && /13_סיורי מפגעים\/2026\/ארכיון\/מצגות\/מצגת שבועית\.חודשית - 22-09-2026 09\.23\.pptx/.test(w.puts[0].path) && /13_סיורי מפגעים\/2026\/מצגת שבועית\.חודשית\.pptx:\/content/.test(w.puts[1].path), w.puts.map((p) => p.path));
+  check('first run: the deck as it was is copied to ארכיון/מצגות, then the updated deck replaces it in folder 13', r.ok && r.pushed && w.puts.length === 2 && new RegExp('13_סיורי מפגעים/' + new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).substring(0, 4) + '/ארכיון/מצגות/מצגת שבועית\\.חודשית - 22-09-2026 09\\.23\\.pptx').test(w.puts[0].path) && new RegExp('13_סיורי מפגעים/' + new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).substring(0, 4) + '/מצגת שבועית\\.חודשית\\.pptx:/content').test(w.puts[1].path), w.puts.map((p) => p.path));
   const s1st = Object.assign({}, w.state);
-  const prevM = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 0)).toISOString().substring(0, 7);
+  const [ilY, ilM] = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).split('-').map(Number); // the month before the Israel month, as the server
+  const prevM = new Date(Date.UTC(ilY, ilM - 1, 0)).toISOString().substring(0, 7);
   check('the first run of a month writes slide 3 for the month that ended, and remembers it', w.state.deck_s3_month === prevM && (await partText(w.puts[1].body, 'ppt/slides/slide3.xml')) !== slide3, w.state.deck_s3_month);
   const written = w.puts[1].body;
   // 13/10/2026: slide 3 is a month-end snapshot; its title said "up-to-date data".
@@ -471,7 +472,7 @@ const partText = async (bytes, n) => entryText(readZip(bytes).find((e) => e.name
       { name: 'ppt/media/image1.png', method: 0, crc: 0, csize: IMG.length, usize: IMG.length, raw: IMG, time: 0, date: 0x21 },
     ]);
     const src5 = await real(REL);
-    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().substring(0, 10);
+    const day = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     const com = [{ n: 62, dept: 'אחזקה', resp: 'הנדסה', action: 'לתקן מעקה', due: day(10), s: 'פתוח' },
       { n: 61, dept: 'ייצור טוגנים', resp: null, action: 'להחליף חיבור', due: day(-3), s: 'פתוח' }, { n: 63, dept: 'מעבדות', action: 'ללא יעד', due: null, s: 'פתוח' }];
     const o1 = await patchDeck(src5, deckContent(m, ROWS, ref, { committee: com }));
