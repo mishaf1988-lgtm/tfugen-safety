@@ -95,7 +95,7 @@ FAMILY = {
     "talk-publish": "דוחות ותוכן", "additions-log": "דוחות ותוכן", "marketing": "דוחות ותוכן",
     "office": "תקשורת ומשרד", "chat-relay": "תקשורת ומשרד", "cowork-queue": "תקשורת ומשרד", "cowork-check": "תקשורת ומשרד",
     "rotation": "תקשורת ומשרד", "wa-assistant": "תקשורת ומשרד", "worker-now": "תקשורת ומשרד",
-    "quality": "בקרה ופיתוח", "staging-e2e": "בקרה ופיתוח", "dev-runner": "בקרה ופיתוח", "dev-fire": "בקרה ופיתוח", "map-lights": "בקרה ופיתוח",
+    "quality": "בקרה ופיתוח", "staging-e2e": "בקרה ופיתוח", "dev-runner": "בקרה ופיתוח", "dev-fire": "בקרה ופיתוח", "map-lights": "בקרה ופיתוח", "main-chat": "בקרה ופיתוח",
 }
 # 25/12/2026 (integration matrix, gap 14): tables that are not in TABLES of routine-db.js on purpose and still belong on the
 # map. emp: the agents get names and department only (emp_names); IDs, phones and mails never leave the server.
@@ -134,12 +134,17 @@ def card_short(text, limit=1600):
     t = "\n".join(lines)
     return t if len(t) <= limit else t[:limit - 3] + "..."
 
+# 31/12/2026: an agent whose log name is not its file's name; without this its light reads "no report" while it reports daily.
+REPORTS_AS = {"quota": "main-chat"}
+
+
 def doc_key(doc, name):
     """The name an agent reports under in agent_log, normalised: routine-mail-filing.md -> mail-filing, retro-prompt.md -> retro.
     The page normalises the log's names the same way (key() in template.html)."""
     m = re.search(r"([\w-]+)\.md", doc)
     if m:
-        return re.sub(r"^routine-", "", re.sub(r"-prompt$", "", m.group(1)))
+        k = re.sub(r"^routine-", "", re.sub(r"-prompt$", "", m.group(1)))
+        return REPORTS_AS.get(k, k)
     if "cowork-queue" in doc:
         return "cowork-queue"
     return "radar" if "רדאר" in name else ""
