@@ -309,5 +309,14 @@ const daily = (n, from) => Array.from({ length: n }, (_, i) => nameAt(at3((from 
   check('schema: a long list is cut at 6 with +N', /נוספו 8 \(a\.1, a\.2, a\.3, a\.4, a\.5, a\.6 \+2\)/.test(many || ''), many);
   check('keyboard characters only', !/[—–־«»“”…•→←]/.test(failed));
 
+  console.log('\nthe monthly restore drill is wired (31/12/2026)');
+  { const BK = daily(3); ENV.SUBREQ_LIMIT = '200';
+    const a = await call({ backups: BK }, 'nsec');
+    check('a run with budget drills the newest backup', !!a.rec.drill && a.rec.drill.file === a.rec.newest, a.rec.drill);
+    check('a failed drill does not fail the backup itself', a.rec.drill.ok === false && !a.rec.errors.some((e) => /drill/.test(e)), a.rec.errors);
+    ENV.SUBREQ_LIMIT = '50';
+    const b = await call({ backups: BK }, 'nsec');
+    check('no budget: no drill', !b.rec.drill, b.rec.drill); }
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
 })();

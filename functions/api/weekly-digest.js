@@ -712,6 +712,8 @@ export function backupProblem(raw, nowMs) {
   if (!r || !r.at) return t + '\u05dc\u05d0 \u05e8\u05e5 \u05e2\u05d3\u05d9\u05d9\u05df';
   if (nowMs - Date.parse(r.at) > 48 * 3600 * 1000) return t + '\u05dc\u05d0 \u05e8\u05e5 \u05de\u05d0\u05d6 ' + ilTime(r.at);
   if (!r.ok) return t + '\u05e0\u05db\u05e9\u05dc \u05d1-' + ilTime(r.at) + ' (' + String((r.errors || []).join('; ')).substring(0, 120) + ')';
+  // The monthly restore drill (31/12/2026, _restore-drill.js).
+  if (r.drill && !r.drill.ok) return t + '\u05ea\u05e8\u05d2\u05d9\u05dc \u05d4\u05e9\u05d7\u05d6\u05d5\u05e8 \u05e0\u05db\u05e9\u05dc (' + String((r.drill.problems || []).join('; ')).substring(0, 160) + ')';
   return null;
 }
 
