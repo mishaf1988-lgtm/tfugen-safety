@@ -1221,6 +1221,25 @@
    "reports": true
   },
   {
+   "id": "trig_01HXQGT2rwwdJ5WtWtrReVQQ",
+   "zone": "routines",
+   "name": "חידושי אנתרופיק",
+   "what": "חידושי אנתרופיק: בדיקה יומית (31/12/2026, מיכאל ביקש). נוצר מתוך הפרויקט, רץ על המודל של הפרויקט",
+   "when": "כל יום 08:17",
+   "when_full": "כל יום 08:17",
+   "doc": "routine-anthropic-news.md",
+   "key": "anthropic-news",
+   "family": "למידה ומחקר",
+   "ops": [
+    "agent_log_since",
+    "agent_report",
+    "claim",
+    "wa_me"
+   ],
+   "m365": false,
+   "reports": true
+  },
+  {
    "id": "trig_01U1D97Q4AveiR2t4LVXHKiA",
    "zone": "routines",
    "name": "משימות מהעוזר לפרויקט",
