@@ -1847,6 +1847,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 
 <!-- ISSUE TYPES PAGE (hierarchy: category → subtype → variant) -->
 <div id="pg-itype" class="page">
+  <div class="pg-sw" style="display:flex;gap:6px;margin-bottom:10px"><button type="button" class="btn btn-p btn-sm" data-sw="itype">סוגי אי-התאמות</button><button type="button" class="btn btn-s btn-sm" data-sw="itp" onclick="goPage('itp')">סוגי בדיקות חוזרות</button></div>
   <div class="row">
     <div class="page-title">&#127919; <span>&#1505;&#1493;&#1490;&#1497; &#1488;&#1497;-&#1492;&#1514;&#1488;&#1502;&#1493;&#1514;</span></div>
     <button class="btn btn-p" onclick="_itypeOpenAdd(1,null)">+ &#1511;&#1496;&#1490;&#1493;&#1512;&#1497;&#1492; &#1512;&#1488;&#1513;&#1497;&#1514;</button>
@@ -1875,6 +1876,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 
 <!-- INSPECTION TYPES PAGE -->
 <div id="pg-itp" class="page">
+  <div class="pg-sw" style="display:flex;gap:6px;margin-bottom:10px"><button type="button" class="btn btn-s btn-sm" data-sw="itype" onclick="goPage('itype')">סוגי אי-התאמות</button><button type="button" class="btn btn-p btn-sm" data-sw="itp">סוגי בדיקות חוזרות</button></div>
   <div class="row">
     <div class="page-title">&#128270; <span>&#1505;&#1493;&#1490;&#1497; &#1489;&#1497;&#1511;&#1493;&#1512;&#1514; &#1495;&#1493;&#1494;&#1512;&#1497;&#1501;</span></div>
     <button class="btn btn-p" onclick="_itpOpenAdd()">+ &#1505;&#1493;&#1490; &#1495;&#1491;&#1513;</button>
@@ -2003,6 +2005,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 
 <!-- AUDIT LOG PAGE -->
 <div id="pg-audit" class="page">
+  <div class="pg-sw" style="display:flex;gap:6px;margin-bottom:10px"><button type="button" class="btn btn-s btn-sm" data-sw="lg" onclick="goPage('lg')">יומן פעולות</button><button type="button" class="btn btn-p btn-sm" data-sw="audit" data-admin-sw="1" style="display:none">יומן ביקורת</button></div>
   <div class="row">
     <div class="page-title">&#128279; &#1497;&#1493;&#1502;&#1503; <span>&#1489;&#1497;&#1511;&#1493;&#1512;&#1514;</span></div>
     <button class="btn btn-s" onclick="rAudit()">&#8635; &#1512;&#1506;&#1504;&#1503;</button>
@@ -2244,6 +2247,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 </div>
 
 <div id="pg-lg" class="page">
+  <div class="pg-sw" style="display:flex;gap:6px;margin-bottom:10px"><button type="button" class="btn btn-p btn-sm" data-sw="lg">יומן פעולות</button><button type="button" class="btn btn-s btn-sm" data-sw="audit" data-admin-sw="1" style="display:none" onclick="goPage('audit')">יומן ביקורת</button></div>
   <div class="row"><div class="page-title">&#1497;&#1493;&#1502;&#1503; <span>&#1508;&#1506;&#1493;&#1500;&#1493;&#1514;</span></div><button class="btn btn-d btn-sm" onclick="clearLog()">&#1504;&#1511;&#1492;</button></div>
   <div class="card"><div id="log-list"><p class="et">&#1488;&#1497;&#1503; &#1508;&#1506;&#1493;&#1500;&#1493;&#1514;</p></div></div>
   <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
@@ -2406,8 +2410,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','ncr')" data-kw="ncr capa אי-התאמה"><span class="sic">&#128295;</span>אי התאמות</button>
     <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','aud')" data-kw="audit מבדק"><span class="sic">&#128269;</span>ביקורות</button>
     <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','docs')" data-kw="נהלים iso"><span class="sic">&#128196;</span>מסמכים</button>
-    <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','itype')" data-kw="קטגוריות"><span class="sic">&#127919;</span>סוגי אי-התאמות</button>
-    <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','itp')" data-kw="תדירות"><span class="sic">&#128270;</span>סוגי בדיקות חוזרות</button>
+    <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','itype')" data-kw="קטגוריות תדירות אי-התאמות בדיקות חוזרות"><span class="sic">&#127919;</span>סוגים</button>
     <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','leg')" data-kw="רגולציה legal"><span class="sic">&#9878;</span>חוקים<br>ותקנות</button>
 
     <div class="sheet-group-title">&#128101; HR</div>
@@ -2425,15 +2428,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','cal')" data-kw="יומן תאריכים"><span class="sic">&#128197;</span>לוח שנה</button>
     <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','loc')" data-kw="אזורים"><span class="sic">&#128205;</span>מיקומים</button>
     <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','prj')"><span class="sic">&#127959;&#65039;</span>פרויקטים</button>
-    <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','lg')" data-kw="log"><span class="sic">&#128203;</span>יומן פעולות</button>
+    <button class="sheet-btn" onclick="_goFromSheet('m-modules-sheet','lg')" data-kw="log audit יומן פעולות ביקורת"><span class="sic">&#128203;</span>יומן</button>
     <button class="sheet-btn" id="sheet-btn-users" onclick="_pwHubOpen()" data-kw="&#1502;&#1513;&#1514;&#1502;&#1513;&#1497;&#1501; &#1492;&#1512;&#1513;&#1488;&#1493;&#1514; &#1505;&#1497;&#1505;&#1502;&#1492; &#1505;&#1497;&#1505;&#1502;&#1488;&#1493;&#1514; 2fa &#1511;&#1493;&#1491; &#1488;&#1497;&#1502;&#1493;&#1514;"><span class="sic">&#128272;</span>&#1502;&#1513;&#1514;&#1502;&#1513;&#1497;&#1501; &#1493;&#1505;&#1497;&#1505;&#1502;&#1488;&#1493;&#1514;</button>
-    <button class="sheet-btn" id="sheet-btn-audit" data-role-gated="1" style="display:none" onclick="_goFromSheet('m-modules-sheet','audit')" data-kw="audit log"><span class="sic">&#128279;</span>יומן ביקורת</button>
 
     <div class="sheet-group-title">&#129302; AI / הגדרות</div>
     <button class="sheet-btn" id="sheet-btn-agents" data-role-gated="1" style="display:none" onclick="_goFromSheet('m-modules-sheet','agents')" data-kw="סוכנים"><span class="sic">&#129302;</span>כלי AI</button>
     <button class="sheet-btn" onclick="closeModal('m-modules-sheet');openGlobalSearch()" data-kw="חיפוש search"><span class="sic">&#128269;</span>חיפוש בכל הרשומות</button>
     <button class="sheet-btn" onclick="closeModal('m-modules-sheet');openNotifSettings()" data-kw="whatsapp מייל"><span class="sic">&#128276;</span>הגדרות התראות</button>
-    <button class="sheet-btn" id="sheet-btn-modhidden" style="display:none" onclick="_modVisOpen()" data-kw="מוסתר הסתרה להחזיר"><span class="sic">&#128065;&#65039;</span>מודולים מוסתרים<span class="mh-n"></span></button>
     <button class="sheet-btn" onclick="_modVisOpen()" data-kw="מודולים ניגודיות"><span class="sic">&#9881;&#65039;</span>הגדרות תצוגה</button>
     <button class="sheet-btn" id="sheet-btn-passkey" data-role-gated="1" style="display:none" onclick="closeModal('m-modules-sheet');_pkRegister()" data-kw="face id passkey &#1496;&#1489;&#1497;&#1506;&#1514; &#1488;&#1510;&#1489;&#1506;"><span class="sic">&#128273;</span>Face ID / &#1496;&#1489;&#1497;&#1506;&#1514; &#1488;&#1510;&#1489;&#1506; (&#1508;&#1497;&#1497;&#1500;&#1493;&#1496;)</button>
   </div>
@@ -5366,11 +5367,13 @@ window._appPrefsSet=function(p){
 // empty modules out of sight; data stays, "hidden modules" brings each back).
 // 14/11/2026 (Michael in the questionnaire after the usage check: "do it: hide from the menu"): drl, env and mr too,
 // 0 rows since they were built (counted in the database 14/11/2026).
-window._MOD_DEFAULT_HIDDEN={round:1,ptw:1,ppe:1,ctr:1,wst:1,prj:1,rsk:1,ncr:1,drl:1,env:1,mr:1};
+window._MOD_DEFAULT_HIDDEN={round:1,ppe:1,wst:1,prj:1,rsk:1,ncr:1,drl:1,env:1,mr:1};
 window._modHiddenSet=function(){
   var p=_appPrefs(),h={},sh=p.modulesShown||{},uh=p.modulesHidden||{},k;
   for(k in _MOD_DEFAULT_HIDDEN)if(!sh[k])h[k]=true;
-  for(k in uh)if(uh[k])h[k]=true;
+  // 31/12/2026: contractors and permits have data now and are back. A save made before that day
+  // holds them as hidden, so it is ignored for these two until the next save.
+  for(k in uh)if(uh[k]&&!((k==='ctr'||k==='ptw')&&!p.back3112))h[k]=true;
   return h;
 };
 window._modIsHidden=function(k){return !!_modHiddenSet()[k];};
@@ -5407,8 +5410,6 @@ window._appPrefsApply=function(){
     if(hidden[k]){b.dataset.modUserHidden='1';b.style.display='none';}
     else if(b.dataset.modUserHidden==='1'){b.dataset.modUserHidden='';var bc=document.body.classList;b.style.display=(b.hasAttribute('data-qa-mgr')&&!bc.contains('role-manager')&&!bc.contains('role-admin'))?'none':'';}
   });
-  var hb=document.getElementById('sheet-btn-modhidden');
-  if(hb){var hn=Object.keys(hidden).length;var hl=hb.querySelector('.mh-n');if(hl)hl.textContent=hn?' ('+hn+')':'';}
   _modList().forEach(function(it){
     it.btns.forEach(function(b){
       if(hidden[it.key]){
@@ -5461,6 +5462,7 @@ window._modVisSaveFromUI=function(){
     if(c.checked&&_MOD_DEFAULT_HIDDEN[c.dataset.modkey])shown[c.dataset.modkey]=true;
   });
   p.modulesShown=shown;
+  p.back3112=true;
   // Default page
   var dp=document.getElementById('mvis-default-page');if(dp)p.defaultPage=dp.value||'dash';
   // High contrast
@@ -21087,10 +21089,8 @@ function _applyRoleGates(){
   // One entry for users and passwords, for everyone (10/10/2026): an admin lands on the users page,
   // anyone else on their own password and two-step sign-in (_pwHubOpen).
   if(usersBtn) usersBtn.style.display = '';
-  var auditBtn=g('sheet-btn-audit');
-  if(auditBtn) auditBtn.style.display = isAdmin ? '' : 'none';
-  var mhBtn=g('sheet-btn-modhidden');
-  if(mhBtn) mhBtn.style.display = isAdmin ? '' : 'none';
+  // The server audit log has no sheet button of its own: admins switch to it from the activity log.
+  document.querySelectorAll('[data-admin-sw]').forEach(function(b){b.style.display=isAdmin?'':'none';});
   var mrBtn=g('sheet-btn-mr');
   if(mrBtn) mrBtn.style.display = isAdmin ? '' : 'none';
   // Face ID pilot parked (Michael, 25/09: «נוותר בינתיים, אולי נחזור»): the
