@@ -1,7 +1,7 @@
 // Close a training on request (30/12/2026, Michael: "when I talk to you here or through the assistant and I say close the
 // forms, it can do it"): one question on WhatsApp, only his tap closes, and the five-minute watch files the separate
 // forms, mails them and writes to him. Also a training with no video, and more than 150 signers.
-import { talkCloseJobStep, talkCloseStart, talkCloseKey, talkMailTo, F0801_CLOSE_MAX, TALK_CLOSE_TRIES, SIGS_READ, makeTalkToken, onRequest as talkReq } from './_build/talk.mjs';
+import { talkCloseTookCall, talkCloseJobStep, talkCloseStart, talkCloseKey, talkMailTo, F0801_CLOSE_MAX, TALK_CLOSE_TRIES, SIGS_READ, makeTalkToken, onRequest as talkReq } from './_build/talk.mjs';
 import { onRequest, talkCloseAskText, talkCloseFp, talkCloseRefOf, TALK_CLOSE_ASK_KEY, TALK_PUB, waMeKind } from './_build/routine-db.mjs';
 import { fastRoute, fastTalkClose, TALK_CLOSE_NO, TALK_CLOSE_GONE, TALK_CLOSE_ALREADY, TALK_CLOSE_CHANGED } from './_build/wa-hook.mjs';
 
@@ -195,6 +195,9 @@ const step = (ms) => talkCloseJobStep(ENV, ms || Date.now() + 60000);
   reset(0); { const kk = await makeTalkToken(ENV, T.id), fd = new FormData(); for (const [a, b] of Object.entries({ k: kk, l: 'he', emp: 'e1', oname: 'דני חדש', oid: '3333333', idep: 'אריזה', ok: '1', sig: SIG })) fd.append(a, b);
     const x = await talkReq({ request: new Request('https://tapugan-safety.pages.dev/api/talk', { method: 'POST', body: fd, headers: { 'user-agent': 'Mozilla/5.0 (iPhone) Mobile' } }), env: ENV });
     check('kept', x.status === 200 && w.kept.size === 1, [x.status, w.kept.size]); }
+
+  console.log('\n6. which step results leave the rest of the clock waiting');
+  for (const [r, ms, k] of [[{ mailed: true }, 0, true], [{ filed: 1 }, 0, true], [{ warm: true }, 0, true], [{ error: 'pdf' }, 9000, true], [{ error: 'read 500' }, 10, false], [{ wait: true }, 10, false], [{ told: false }, 800, false], [null, 9000, false]]) check(JSON.stringify(r) + ' after ' + ms + 'ms: ' + k, talkCloseTookCall(r, ms) === k);
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })();

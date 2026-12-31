@@ -52,9 +52,17 @@ def commit_diff(repo, h):
     keep = [n for n in names if os.path.basename(n) not in BIG_FILES]
     big = [n for n in names if os.path.basename(n) in BIG_FILES]
     parts = []
-    if keep:
-        d = git(repo, 'show', '--format=', '--unified=3', h, '--', *keep)
-        parts.append(d if len(d) <= HUNK_CAP else d[:HUNK_CAP] + '\n[cut: diff longer than %d characters]\n' % HUNK_CAP)
+    # code first, then tests, then text, so the cap cuts text before code; a cut names the files to open with git show
+    keep.sort(key=lambda n: 2 if n.endswith('.md') else 1 if n.startswith('tests/') else 0)
+    used, cut = 0, []
+    for n in keep:
+        d = git(repo, 'show', '--format=', '--unified=3', h, '--', n)
+        if used + len(d) > HUNK_CAP:
+            cut.append(n)
+        parts.append(d[:max(0, HUNK_CAP - used)])
+        used += len(d)
+    if cut:
+        parts.append('\n[cut: diff longer than %d characters; see git show %s -- %s]\n' % (HUNK_CAP, h[:9], ' '.join(cut)))
     for n in big:
         parts.append('[%s changed: %s]\n' % (n, git(repo, 'show', '--format=', '--shortstat', h, '--', n).strip()))
     return ''.join(parts)

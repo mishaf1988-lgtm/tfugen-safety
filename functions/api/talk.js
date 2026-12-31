@@ -1503,7 +1503,7 @@ export function talkForYear(talk) {
 // The folder of a filed form 08.01: <kind's folder>/<year>; a new worker's field training: <its folder>/<field>/<year>.
 // 30/12/2026 (Michael: "I want us to do our own internal trial"): a training whose title starts with the word trial goes through
 // everything, but its forms are filed in a folder of their own, and it does not count in the yearly plan (weekly-digest planDone, index.html _tpDone).
-export const isTrialTalk = (t) => /^\s*\u05e0\u05d9\u05e1\u05d9\u05d5\u05df(?![\u05d0-\u05ea])/.test(String((t && t.title) || ''));
+export const isTrialTalk = (t) => /^\s*\u05e0\u05d9?\u05e1\u05d9\u05d5\u05df(?![\u05d0-\u05ea])/.test(String((t && t.title) || ''));
 export function f0801Folder(talk, day) {
   if (isTrialTalk(talk)) return F0801_ROOT + '/\u05e0\u05d9\u05e1\u05d9\u05d5\u05df';
   const year = talkForYear(talk) || String((talk && talk.d) || day).slice(0, 4);
@@ -2015,6 +2015,9 @@ export function talkCloseText(talk, job, err) {
     + (job.big && job.big.length ? '\n\u05d2\u05d3\u05d5\u05dc \u05de\u05d3\u05d9 \u05dc\u05e6\u05d9\u05e8\u05d5\u05e3, \u05d1\u05de\u05d9\u05d9\u05dc \u05e8\u05e7 \u05e7\u05d9\u05e9\u05d5\u05e8 \u05e9\u05e0\u05e4\u05ea\u05d7 \u05d0\u05e6\u05dc\u05da: ' + job.big.join(', ') : '') + (job.miss ? '\n\u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05e9\u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d5 \u05dc\u05d8\u05d5\u05e4\u05e1: ' + job.miss : '');
 }
 export const talkCloseStopText = (talk, why, job) => '\u05d4\u05d4\u05d3\u05e8\u05db\u05d4 "' + waOneLine(keyboardText((talk && talk.title) || ''), 80) + '" \u05e1\u05d2\u05d5\u05e8\u05d4. ' + why + (job && job.sent ? ' (' + job.sent + ' \u05de\u05ea\u05d5\u05da ' + job.files.length + ' \u05db\u05d1\u05e8 \u05e0\u05e9\u05dc\u05d7\u05d5)' : '') + '.\n\u05dc\u05e9\u05dc\u05d9\u05d7\u05d4 \u05d7\u05d5\u05d6\u05e8\u05ea: \u05dc\u05d1\u05e7\u05e9 \u05de\u05de\u05e0\u05d9 \u05e9\u05d5\u05d1 \u05dc\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05d4\u05d8\u05e4\u05e1\u05d9\u05dd.';
+// 31/12/2026: did this step use the call's time? Forms built or mail sent (by the result, or by the clock for a failure after
+// the heavy work). A failed read, a wait or a message retry leaves the rest of the clock's steps to run on the same tick.
+export const talkCloseTookCall = (tc, ms) => !!tc && (ms > 5000 || !!(tc.mailed || tc.filed || tc.warm || tc.again));
 export async function talkCloseJobStep(env, nowMs) {
   SB = sbFrom(env);
   const now = nowMs || Date.now(), t0 = Date.now(), H = sbH(env, { 'Content-Type': 'application/json' });

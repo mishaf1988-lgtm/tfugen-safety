@@ -49,6 +49,10 @@ check('batch: a suggestion older than 14 days is not shown', openSugBatch(JSON.s
   const b = openSugBatch(P1, NOW);
   check('due: today and no due are sent, the past one is not', !!b && b.ids.length === 2 && !/d-past/.test(b.text) && /d-today/.test(b.text) && /d-none/.test(b.text), b);
   check('due: the day is the Israel day (22:30Z is already tomorrow)', openSugBatch(P1, '2026-12-14T22:30:00.000Z').ids.length === 1);
+  const again = S(JSON.stringify(S('[]', mk('2026-12-13', 'd-late')).list), mk('', 'd-late'));
+  const ab = openSugBatch(JSON.stringify(again.list), NOW);
+  check('due: offered again without the past day = one row, sent', !again.dup && again.list.length === 1 && !!ab && /d-late/.test(ab.text), again);
+  check('due: offered again with a day still past = nothing new', S(JSON.stringify(S('[]', mk('2026-12-13', 'd-late2')).list), mk('2026-12-12', 'd-late2')).dup === true);
   // pending + drop
   const w = openSugWaiting(P1, NOW);
   check('pending: the waiting ones, without the past due', w.length === 2 && w.every((x) => x.id && x.what && x.since), w);
