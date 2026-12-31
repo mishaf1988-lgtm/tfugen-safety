@@ -231,7 +231,7 @@ export function openSugCards(topicsRaw, item) {
   const hay = ' ' + telling([item.what, item.src, item.who, item.ref].join(' ')).join(' ') + ' ';
   return (Array.isArray(t) ? t : []).filter((c) => c && c.topic && telling(c.topic).some((w) => hay.indexOf(w) >= 0)).slice(0, 3)
     // the newest facts first: "handled" is usually the last thing written
-    .map((c) => Object.assign({ topic: String(c.topic).slice(0, 80), facts: (Array.isArray(c.facts) ? c.facts.slice() : []).sort((a, b) => String((b && b.at) || '').localeCompare(String((a && a.at) || ''))).slice(0, 4).map((f) => String((f && f.key) + ': ' + (f && f.value)).slice(0, 300)) }, c.closed ? { closed: c.closed } : {}));
+    .map((c) => Object.assign({ topic: String(c.topic).slice(0, 80), facts: (Array.isArray(c.facts) ? c.facts.slice() : []).sort((a, b) => String((b && b.at) || '').localeCompare(String((a && a.at) || ''))).slice(0, 4).map((f) => String((f && f.key) + ': ' + (f && f.value)).slice(0, 300)) }, c.closed && !c.auto ? { closed: c.closed } : {}));
 }
 
 // The numbered message: the oldest waiting suggestions first, at most OPEN_SUG_SHOW. Older than OPEN_SUG_DAYS or past its
