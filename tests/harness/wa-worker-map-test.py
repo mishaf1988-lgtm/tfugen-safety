@@ -23,6 +23,7 @@ NOT_WORKER = {
     'routine-deep-review.md': 'weekly deep code review on Fable, read-only, sends proven findings to the immediate developer, takes no tasks (11/11/2026)',
     'routine-project-tasks.md': 'the queue of the tfugen project: the assistant sends a task there with dev_request to:project, not worker_now (29/12/2026)',
     'routine-dev-safety.md': 'daily safety net, re-sends a stuck dev request to the immediate developer, no code (01/11/2026)',
+    'routine-stop-goal.md': 'daily work on the January 2027 plant stop, runs inside the project, takes no worker tasks (31/12/2026)',
     'routine-chat-quality.md': 'daily check of voice calls and the project chat for mistakes, runs inside the project, takes no worker tasks (31/12/2026)',
     'routine-anthropic-news.md':'daily watch of Anthropic news in the tfugen project, takes no worker tasks; the assistant reads its result with fact_get (31/12/2026)',
     'routine-quota.md': 'the daily quota measurement, a copy of the trigger\'s own prompt, takes no worker tasks (31/12/2026)',
