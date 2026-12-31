@@ -723,7 +723,7 @@ body.hc input:focus,body.hc select:focus,body.hc textarea:focus{box-shadow:0 0 0
 .chk-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px}
 .chk-item{display:flex;align-items:center;gap:6px;background:var(--c-white);border:1px solid var(--border);border-radius:8px;padding:9px 10px;font-size:12px;font-weight:500;cursor:pointer;transition:border-color .15s ease,background .15s ease}
 .chk-item:hover{border-color:var(--c-gray-250);background:var(--c-blue-50-7)}
-.chk-item:has(input:checked){border-color:var(--red);background:rgba(204,31,31,.05);font-weight:700}
+.chk-item:has(input:checked){border-color:var(--s-blue);background:var(--c-blue-50-7);font-weight:700}
 body.hc .chk-item:hover{background:var(--c-white);border-color:var(--c-gray-950)}
 input[type=checkbox]{width:16px;height:16px;min-width:16px;-webkit-appearance:checkbox;cursor:pointer}
 
@@ -1095,6 +1095,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   #m-ask .ask-chips{display:grid!important;grid-template-columns:1fr 1fr}
   #m-ask #ask-history{height:calc(100vh - 340px);height:calc(100dvh - 340px);max-height:none!important;min-height:120px}
 }
+@media (max-width:700px){#tb-emp td.emp-na{display:none}}
 </style>
 </head>
 <body>
@@ -1173,7 +1174,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
       <input id="fpc-new" type="password" placeholder="&#1500;&#1508;&#1495;&#1493;&#1514; 10 &#1514;&#1493;&#1493;&#1497;&#1501;" autocomplete="new-password" minlength="10">
     </div>
     <div class="field fw"><label>&#1488;&#1497;&#1502;&#1493;&#1514; &#1505;&#1497;&#1505;&#1502;&#1492; *</label>
-      <input id="fpc-confirm" type="password" placeholder="&#1492;&#1511;&#1500;&#1497;&#1491;&#1497; &#1488;&#1493;&#1514;&#1492; &#1513;&#1493;&#1489;" autocomplete="new-password" minlength="10">
+      <input id="fpc-confirm" type="password" placeholder="&#1492;&#1511;&#1500;&#1491; &#1488;&#1493;&#1514;&#1492; &#1513;&#1493;&#1489;" autocomplete="new-password" minlength="10">
     </div>
   </div>
   <div id="fpc-err" style="font-size:12px;color:var(--bad);margin-top:6px;min-height:18px"></div>
@@ -1690,13 +1691,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-s" id="tsk-tab-prog" onclick="tskFilter('prog')">&#1489;&#1492;&#1514;&#1511;&#1491;&#1502;&#1493;&#1514;</button>
     <button class="btn btn-s" id="tsk-tab-over" onclick="tskFilter('over')">&#1508;&#1497;&#1490;&#1493;&#1512; &#1497;&#1506;&#1491;</button>
     <button class="btn btn-s" id="tsk-tab-done" onclick="tskFilter('done')">&#1492;&#1493;&#1513;&#1500;&#1502;&#1493;</button>
-    <select id="tsk-prj-filter" onchange="tskPrjFilter(this.value)" style="padding:8px;max-width:200px"></select>
-    <select id="tsk-assignee-filter" onchange="tskAssigneeFilter(this.value)" style="padding:8px;max-width:160px"></select>
     <input id="tsk-search-q" type="search" placeholder="&#1495;&#1497;&#1508;&#1493;&#1513;..." oninput="_debTskSearch(this.value)" style="padding:8px;max-width:160px;border:1px solid var(--c-gray-150,#ddd);border-radius:6px;font-family:inherit">
+    <details id="tsk-more" style="flex:1 1 100%"><summary style="cursor:pointer;padding:6px 0;font-size:13px;font-weight:700">סינון נוסף</summary><div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:4px"><select id="tsk-prj-filter" onchange="tskPrjFilter(this.value)" style="padding:8px;max-width:200px"></select>
+    <select id="tsk-assignee-filter" onchange="tskAssigneeFilter(this.value)" style="padding:8px;max-width:160px"></select>
     <select id="tsk-sv-select" onchange="svTskApply(this.value)" style="padding:8px;max-width:200px"></select>
     <button class="btn btn-s" onclick="svTskSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px">&#128190;</button>
-    <button class="btn btn-s" onclick="svTskDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;color:var(--s-red);border-color:var(--s-red)">&#128465;&#65039;</button>
-    <button class="btn btn-s" onclick="tskClearAll()" title="&#1504;&#1511;&#1492; &#1508;&#1497;&#1500;&#1496;&#1512;&#1497;&#1501;" style="padding:8px">&#9587; &#1504;&#1511;&#1492;</button>
+    <button class="btn btn-s" id="tsk-sv-del" onclick="svTskDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;color:var(--s-red);border-color:var(--s-red)">&#128465;&#65039;</button>
+    <button class="btn btn-s" onclick="tskClearAll()" title="&#1504;&#1511;&#1492; &#1508;&#1497;&#1500;&#1496;&#1512;&#1497;&#1501;" style="padding:8px">&#9587; &#1504;&#1511;&#1492;</button></div></details>
   </div>
   <div id="tsk-active-chips" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"></div>
   <div id="tsk-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
@@ -1910,7 +1911,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-p" onclick="_itpOpenAdd()">+ &#1505;&#1493;&#1490; &#1495;&#1491;&#1513;</button>
   </div>
   <div class="card">
-    <div class="card-title" style="font-size:11px;color:var(--t3);font-weight:400;line-height:1.5">&#1492;&#1490;&#1491;&#1512; &#1502;&#1492; &#1504;&#1493;&#1513;&#1488; &#1502;&#1493;&#1495;&#1494;&#1512; &#1500;&#1493;&#1493;&#1497;&#1491;&#1488;&#1493;&#1514; &#1488;&#1497;&#1500;&#1493; (&#1500;&#1502;&#1513;&#1500; &#1489;&#1491;&#1497;&#1511;&#1492; &#1513;&#1504;&#1514;&#1497;&#1514; &#1500;&#1502;&#1500;&#1490;&#1494;&#1493;&#1514;) &#1493;&#1499;&#1500; &#1499;&#1502;&#1492; &#1494;&#1502;&#1503;.</div>
+    <div class="card-title" style="font-size:11px;color:var(--t3);font-weight:400;line-height:1.5">&#1499;&#1488;&#1503; &#1502;&#1490;&#1491;&#1497;&#1512;&#1497;&#1501; &#1488;&#1497;&#1500;&#1493; &#1489;&#1491;&#1497;&#1511;&#1493;&#1514; &#1495;&#1493;&#1494;&#1512;&#1493;&#1514;, &#1493;&#1499;&#1500; &#1499;&#1502;&#1492; &#1494;&#1502;&#1503; (&#1500;&#1502;&#1513;&#1500; &#1489;&#1491;&#1497;&#1511;&#1492; &#1513;&#1504;&#1514;&#1497;&#1514; &#1500;&#1502;&#1500;&#1490;&#1494;&#1493;&#1514;).</div>
     <div id="itp-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
     <div id="itp-list"></div>
   </div>
@@ -1970,8 +1971,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <div class="kgrid">
       <div class="kpi kpi-r"><div class="kpi-label">NCR &#1508;&#1514;&#1493;&#1495;&#1497;&#1501;</div><div class="kpi-val" id="mr-ncr-open">0</div><div class="kpi-sub" id="mr-ncr-sub">-</div></div>
       <div class="kpi kpi-o"><div class="kpi-label">&#1502;&#1513;&#1497;&#1502;&#1493;&#1514; &#1489;&#1508;&#1497;&#1490;&#1493;&#1512;</div><div class="kpi-val" id="mr-tasks-over">0</div><div class="kpi-sub">&#1499;&#1493;&#1500;&#1500; וירטואליות</div></div>
-      <div class="kpi kpi-y"><div class="kpi-label">&#1508;&#1490;י תוקף 30 &#1497;&#1493;&#1501;</div><div class="kpi-val" id="mr-exp-soon">0</div><div class="kpi-sub">PPE/הדרכה/מסמכים</div></div>
-      <div class="kpi kpi-g"><div class="kpi-label">&#1505;&#1489;&#1489;י בוקר החודש</div><div class="kpi-val" id="mr-rounds">0</div><div class="kpi-sub">/30</div></div>
+      <div class="kpi kpi-y"><div class="kpi-label">&#1508;&#1490;י תוקף 30 &#1497;&#1493;&#1501;</div><div class="kpi-val" id="mr-exp-soon">0</div><div class="kpi-sub">עומדים לפוג (מה שכבר פג לא נספר)</div><div class="kpi-sub" id="mr-exp-hear"></div></div>
+      <div class="kpi kpi-g"><div class="kpi-label">&#1505;&#1489;&#1489;י בוקר החודש</div><div class="kpi-val" id="mr-rounds">0</div><div class="kpi-sub" id="mr-rounds-sub">-</div></div>
     </div>
   </div>
   <div class="card"><div class="card-title">&#128197; רבעון נוכחי (אירועים בתקופה)</div>
@@ -2130,7 +2131,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 </div>
 
 <div id="pg-emp" class="page">
-  <div class="row"><div class="page-title">&#1506;&#1493;&#1489;&#1491;&#1497;&#1501;</div><button class="btn btn-p" onclick="openModal('m-emp')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
+  <div class="row"><div class="page-title">&#1506;&#1493;&#1489;&#1491;&#1497;&#1501;</div><button class="btn btn-p" onclick="openModal('m-emp')">+ עובד</button></div>
+  <input type="search" id="emp-q" placeholder="חיפוש לפי שם, תפקיד או מחלקה" aria-label="חיפוש עובד" oninput="empSearch()" style="width:100%;max-width:360px;margin:0 0 6px">
+  <div id="emp-count" style="font-size:12px;color:var(--t3);margin:0 0 8px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501;</th><th scope="col">&#1514;&#1508;&#1511;&#1497;&#1491;</th><th scope="col">&#1502;&#1495;&#1500;&#1511;&#1492;</th><th scope="col">&#1496;&#1500;&#1508;&#1493;&#1503;</th><th scope="col">&#1502;&#1497;&#1497;&#1500;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-emp"></tbody></table></div></div>
   <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
 </div>
@@ -2380,11 +2383,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div class="modal sheet-modal" id="m-reports-sheet" style="display:none">
   <button aria-label="סגירה" class="close-btn" onclick="closeAsk('m-reports-sheet')">&#10005;</button>
   <div class="modal-title">&#9888; &#1491;&#1497;&#1493;&#1493;&#1495;&#1497;&#1501;</div>
-  <!-- Banner: clarifies that the reports modules are entry points for creating/editing records — for the unified open-items list, send the user to the Tasks page. -->
-  <div style="background:var(--c-amber-100-2,#fef3c7);border:1px solid var(--c-amber-350,#fcd34d);border-radius:8px;padding:10px 12px;margin:6px 0 10px;font-size:12px;color:var(--c-orange-700,#92400e);line-height:1.5">
-    &#128161; <strong>&#1500;&#1512;&#1513;&#1497;&#1502;&#1492; &#1502;&#1488;&#1493;&#1495;&#1491;&#1514; &#1513;&#1500; &#1499;&#1500; &#1492;&#1508;&#1512;&#1497;&#1496;&#1497;&#1501; &#1492;&#1508;&#1514;&#1493;&#1495;&#1497;&#1501;</strong> (NCR, &#1488;&#1497;&#1512;&#1493;&#1506;&#1497;&#1501;, &#1499;&#1502;&#1506;&#1496; &#1493;&#1504;&#1508;&#1490;&#1506;, &#1514;&#1493;&#1511;&#1508;&#1497;&#1501;) -
-    <a onclick="closeModal('m-reports-sheet');goPage('tasks');" style="color:var(--c-orange-700,#92400e);font-weight:700;cursor:pointer;text-decoration:underline">&#1506;&#1489;&#1512;&#1497; &#1500;&#1506;&#1502;&#1493;&#1491; &#1502;&#1513;&#1497;&#1502;&#1493;&#1514;</a>.
-    &#1492;&#1499;&#1508;&#1514;&#1493;&#1512;&#1497;&#1501; &#1499;&#1488;&#1503; &#1492;&#1501; &#1500;&#1497;&#1510;&#1497;&#1512;&#1492; &#1493;&#1506;&#1512;&#1497;&#1499;&#1492; &#1513;&#1500; &#1512;&#1513;&#1493;&#1502;&#1493;&#1514; &#1495;&#1491;&#1513;&#1493;&#1514;.
+  <div style="background:var(--c-amber-100-2,#fef3c7);border:1px solid var(--c-amber-350,#fcd34d);border-radius:8px;padding:8px 12px;margin:6px 0 10px;font-size:12px;color:var(--c-orange-700,#92400e);line-height:1.5">
+    כאן יוצרים ועורכים רשומות. כל הפריטים הפתוחים יחד: <a onclick="closeModal('m-reports-sheet');goPage('tasks');" style="color:var(--c-orange-700,#92400e);font-weight:700;cursor:pointer;text-decoration:underline">לעמוד משימות</a>.
   </div>
   <div class="sheet-grid">
     <button class="sheet-btn" onclick="_goFromSheet('m-reports-sheet','nm')"><span class="sic">&#9940;</span>&#1499;&#1502;&#1506;&#1496; &#1493;&#1504;&#1508;&#1490;&#1506;</button>
@@ -2393,7 +2393,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="sheet-btn" onclick="_goFromSheet('m-reports-sheet','toolbox')"><span class="sic">&#128483;&#65039;</span>&#1513;&#1497;&#1495;&#1493;&#1514; &#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</button>
     <button class="sheet-btn" onclick="_goFromSheet('m-reports-sheet','ncr')"><span class="sic">&#128295;</span>&#1488;&#1497; &#1492;&#1514;&#1488;&#1502;&#1493;&#1514;</button>
     <button class="sheet-btn" onclick="_goFromSheet('m-reports-sheet','exp')"><span class="sic">&#9200;</span>&#1514;&#1493;&#1511;&#1508;&#1497;&#1501;</button>
-    <button class="sheet-btn" onclick="_goFromSheet('m-reports-sheet','eqi')"><span class="sic">&#128295;</span>&#1489;&#1491;&#1497;&#1511;&#1493;&#1514; &#1510;&#1497;&#1493;&#1491;</button>
+    <button class="sheet-btn" onclick="_goFromSheet('m-reports-sheet','eqi')"><span class="sic">&#129520;</span>&#1489;&#1491;&#1497;&#1511;&#1493;&#1514; &#1510;&#1497;&#1493;&#1491;</button>
     <button class="sheet-btn" onclick="closeModal('m-reports-sheet');openGlobalSearch()" data-kw="חיפוש search"><span class="sic">&#128269;</span>חיפוש בכל הרשומות</button>
   </div>
 </div>
@@ -2499,7 +2499,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div id="mvis-list" class="chk-grid" style="grid-template-columns:1fr 1fr;max-height:42vh;overflow-y:auto;padding:2px"></div>
 
   <div class="modal-footer">
-    <button class="btn btn-s" onclick="_modVisAll(true)" style="font-size:12px">&#10003; &#1499;&#1493;&#1500;</button>
+    <button class="btn btn-s" onclick="_modVisAll(true)" style="font-size:12px">סמן הכול</button>
     <button class="btn btn-s" onclick="closeModal('m-modules-vis')">&#1489;&#1497;&#1496;&#1493;&#1500;</button>
     <button class="btn btn-p" onclick="_modVisSaveFromUI()">&#128190; &#1513;&#1502;&#1493;&#1512;</button>
   </div>
@@ -2736,7 +2736,7 @@ id="m-ncr" style="display:none">
           2. &#1495;&#1497;&#1508;&#1493;&#1513;: <strong>App registrations</strong> &rarr; <strong>+ New registration</strong><br>
           3. Name: <code data-site="{name}">Tapugan Safety</code>, Supported accounts: <strong>Personal Microsoft accounts only</strong><br>
           4. Redirect URI: <strong>Single-page application (SPA)</strong> + URL: <code data-site="{appUrl}">https://tapugan-safety.pages.dev</code><br>
-          5. &#1500;&#1495;&#1510;&#1497; <strong>Register</strong><br>
+          5. &#1500;&#1495;&#1509; <strong>Register</strong><br>
           6. &#1489;&#1491;&#1507; &#1492;&#1488;&#1508;&#1500;&#1497;&#1511;&#1510;&#1497;&#1492; &#1492;&#1495;&#1491;&#1513;&#1492; &#1497;&#1493;&#1508;&#1497;&#1506; <strong>Application (client) ID</strong> - &#1492;&#1506;&#1514;&#1497;&#1511;&#1497; &#1493;&#1492;&#1491;&#1489;&#1497;&#1511;&#1497; &#1500;&#1502;&#1506;&#1500;&#1492;<br>
           7. API permissions: &#1499;&#1489;&#1512; &#1502;&#1493;&#1490;&#1491;&#1512; &#1488;&#1493;&#1496;&#1493;&#1502;&#1496;&#1497;&#1514; (User.Read). &#1488;&#1505; &#1500;&#1492;&#1493;&#1505;&#1497;&#1507; &#1502;&#1497;&#1491;&#1497;: <strong>Add permission</strong> &rarr; Microsoft Graph &rarr; Delegated &rarr; <code>Files.ReadWrite.AppFolder</code>
         </div>
@@ -2963,7 +2963,7 @@ id="m-ncr" style="display:none">
     <div class="field"><label>&#1514;&#1493;&#1511;&#1507; &#1489;&#1491;&#1497;&#1511;&#1492; &#1492;&#1489;&#1488;&#1492;</label><input type="date" id="eqi-e" data-nodefault></div>
     <div class="field"><label>&#1505;&#1496;&#1496;&#1493;&#1505;</label><select id="eqi-s"><option>&#1514;&#1511;&#1497;&#1503;</option><option>&#1495;&#1497;&#1497;&#1489; &#1489;&#1491;&#1497;&#1511;&#1492;</option><option>&#1500;&#1488; &#1514;&#1511;&#1497;&#1503;</option></select></div>
     <div class="field fw"><label>&#1492;&#1506;&#1512;&#1493;&#1514;</label><textarea id="eqi-notes"></textarea></div>
-    <div class="field fw"><label>📎 קבצים מצורפים <span style="font-size:11px;color:var(--t3);font-weight:400">(גררי או בחרי כמה)</span></label><div id="eqi-photo-area" ondragover="event.preventDefault();this.style.background='#f0f9ff'" ondragleave="this.style.background=''" ondrop="event.preventDefault();this.style.background='';_eqiHandleDrop(event)" style="border:2px dashed var(--c-blue-150,#cbd5e1);border-radius:10px;padding:10px;transition:background 0.2s"></div></div>
+    <div class="field fw"><label>📎 קבצים מצורפים <span style="font-size:11px;color:var(--t3);font-weight:400">(גרור או בחר כמה)</span></label><div id="eqi-photo-area" ondragover="event.preventDefault();this.style.background='#f0f9ff'" ondragleave="this.style.background=''" ondrop="event.preventDefault();this.style.background='';_eqiHandleDrop(event)" style="border:2px dashed var(--c-blue-150,#cbd5e1);border-radius:10px;padding:10px;transition:background 0.2s"></div></div>
   </div>
   <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-eqi')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" onclick="svEqi()">&#1513;&#1502;&#1493;&#1512;</button></div>
 </div>
@@ -7659,7 +7659,7 @@ function rDash(){
       var color=score>=80?'var(--s-green,#237f52)':(score>=60?'var(--s-yellow,#f9a800)':'var(--s-red,#a72920)');
       var scoreTx=score>=60&&score<80?'var(--s-ink,#2b2b2c)':'var(--c-white,#fff)';
       var emoji=score>=80?'✅':(score>=60?'⚠️':'🚨');
-      var label=score>=80?'\u05ea\u05e7\u05d9\u05df':(score>=60?'\u05e9\u05de\u05d5\u05e8 \u05d2\u05d5\u05e8\u05dd':'\u05d3\u05d5\u05e8\u05e9 \u05d8\u05d9\u05e4\u05d5\u05dc');
+      var label=score>=80?'\u05ea\u05e7\u05d9\u05df':(score>=60?'\u05d3\u05d5\u05e8\u05e9 \u05ea\u05e9\u05d5\u05de\u05ea \u05dc\u05d1':'\u05d3\u05d5\u05e8\u05e9 \u05d8\u05d9\u05e4\u05d5\u05dc');
       var details='\u05e4\u05d9\u05e8\u05d5\u05d8 \u05e0\u05d9\u05e7\u05d5\u05d3: NCRs \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd: '+openNcr+' (-'+Math.min(openNcr*2,30)+'), \u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05d1\u05e4\u05d9\u05d2\u05d5\u05e8: '+overdueT2+' (-'+Math.min(overdueT2*3,20)+'), \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e4\u05d2\u05d9 \u05ea\u05d5\u05e7\u05e3: '+expSoon+' (-'+Math.min(expSoon*2,20)+'). '+(function(){var hN=(DB.tr||[]).filter(function(r){return _trNoScore(r)&&r.e&&new Date(r.e)<today3;}).length;return hN?'\u05d0\u05d9\u05e9\u05d5\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05d2\u05d5\u05d1\u05d4 \u05e9\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e4\u05dd \u05de\u05d5\u05e6\u05d2\u05d9\u05dd \u05d1\u05de\u05e1\u05db\u05d9\u05dd \u05d5\u05dc\u05d0 \u05e0\u05d7\u05e9\u05d1\u05d9\u05dd \u05d1\u05e6\u05d9\u05d5\u05df: '+hN+'. ':'';})()+'\u05d4\u05e6\u05d9\u05d5\u05df \u05de\u05ea\u05d7\u05d9\u05dc \u05d1-100 \u05d5\u05de\u05ea\u05e7\u05d6\u05d6 \u05dc\u05e4\u05d9 \u05d4\u05e4\u05d7\u05ea\u05d5\u05ea \u05dc\u05e2\u05d9\u05dc.';
       dh.innerHTML='<div title="'+esc(details)+'" style="background:'+color+';color:'+scoreTx+';padding:10px 14px;border-radius:0;border:2px solid var(--s-ink,#2b2b2c);display:flex;justify-content:space-between;align-items:center;font-weight:700;cursor:help"><span>'+emoji+' \u05e6\u05d9\u05d5\u05df \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea: '+score+'/100</span><span style="font-size:12px;font-weight:400">'+label+'</span></div>';
     }
@@ -7690,7 +7690,7 @@ function rDash(){
       if(incThisWeek>incLastWeek&&incThisWeek>=2)ins.push('📈 \u05d4\u05e9\u05d1\u05d5\u05e2 \u05e0\u05e4\u05ea\u05d7\u05d5 '+incThisWeek+' \u05ea\u05e7\u05e8\u05d9\u05d5\u05ea - \u05e2\u05dc\u05d9\u05d9\u05d4 \u05de-'+incLastWeek+' \u05e9\u05d1\u05d5\u05e2 \u05e9\u05e2\u05d1\u05e8.');
       // Insight 3: overdue tasks
       var overdueT=(DB.tasks||[]).filter(function(t){if(!t.due||t.status==='\u05d4\u05d5\u05e9\u05dc\u05dd'||t.status==='\u05d1\u05d5\u05d8\u05dc')return false;return new Date(t.due)<today2;}).length;
-      if(overdueT>=3)ins.push('⏰ '+overdueT+' \u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05d1\u05e4\u05d9\u05d2\u05d5\u05e8 \u05d9\u05e2\u05d3 - \u05de\u05e6\u05e8\u05d9\u05da \u05d8\u05d9\u05e4\u05d5\u05dc.');
+      if(overdueT>=3)ins.push('⏰ '+overdueT+' \u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05e9\u05e0\u05e8\u05e9\u05de\u05d5 \u05d9\u05d3\u05e0\u05d9\u05ea \u05d1\u05e4\u05d9\u05d2\u05d5\u05e8 - \u05de\u05e6\u05e8\u05d9\u05db\u05d5\u05ea \u05d8\u05d9\u05e4\u05d5\u05dc.');
       if(ins.length){
         di2.innerHTML='<div style="background:var(--c-amber-50-4,#fef9e7);border:1px solid var(--c-amber-500,#f59e0b);padding:10px 12px;border-radius:8px;font-size:12px;line-height:1.7">'+ins.map(function(s){return esc(s);}).join('<br>')+'</div>';
       }else{di2.innerHTML='';}
@@ -8803,6 +8803,7 @@ function expShowAll(){window._expShowAll=true;rExp();}
 // 500 employees 1.9s. All four are sorted most-relevant-first before the cap.
 function ncrShowAll(){window._ncrShowAll=true;rNcr();}
 function empShowAll(){window._empShowAll=true;rEmp();}
+function empSearch(){rEmp();}
 function thzShowAll(){window._thzShowAll=true;rThz();}
 function truShowAll(){window._truShowAll=true;rTrustees();}
 // This page aggregates six registers, and every empty tab said the same
@@ -13952,8 +13953,13 @@ function rMr(){
   }
   var expSoon=expIn('ppe',30)+expIn('tr',30)+expIn('docs',30)+expIn('ctr',30)+expIn('equip_inspections',30)+expIn('med',30);
   g('mr-exp-soon').textContent=expSoon;
+  var hearSoon=expIn('hearing_tests',30);
+  var mh=g('mr-exp-hear');if(mh)mh.textContent='\u05d1\u05e0\u05e4\u05e8\u05d3, \u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05e9\u05de\u05d9\u05e2\u05d4: '+hearSoon;
   var roundsM=(DB.rounds||[]).filter(function(r){return r.d&&String(r.d).substring(0,7)===thisMonth;}).length;
-  g('mr-rounds').textContent=roundsM;
+  var roundsOff=typeof _modIsHidden==='function'&&_modIsHidden('round');
+  var roundsDim=new Date(+thisMonth.substring(0,4),+thisMonth.substring(5,7),0).getDate();
+  g('mr-rounds').textContent=roundsOff?'-':roundsM;
+  var rsub=g('mr-rounds-sub');if(rsub)rsub.textContent=roundsOff?'\u05d4\u05de\u05d5\u05d3\u05d5\u05dc \u05db\u05d1\u05d5\u05d9':'\u05de\u05ea\u05d5\u05da '+roundsDim+' \u05d9\u05de\u05d9\u05dd';
   // ---- 6.4 ----
   // The AI prompt asked the model whether the trend is better \u05d1\u05d9\u05d7\u05e1 \u05dc\u05e8\u05d1\u05e2\u05d5\u05df
   // \u05e7\u05d5\u05d3\u05dd, under a hard rule saying \u05d0\u05dc \u05ea\u05de\u05e6\u05d9\u05d0 \u05de\u05e1\u05e4\u05e8\u05d9\u05dd, from a data object
@@ -14683,7 +14689,7 @@ function _codesRender(){
       +'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'
       +(c.value?'<span id="code-v-'+esc(c.key)+'" style="font:700 16px monospace;letter-spacing:1px;direction:ltr">\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022</span><button type="button" class="btn btn-s btn-sm" data-k="'+esc(c.key)+'" onclick="_codeShow(this.dataset.k)">\ud83d\udc41\ufe0f \u05d4\u05e6\u05d2</button>':'')
       +'<button type="button" class="btn btn-s btn-sm" data-k="'+esc(c.key)+'" onclick="_codeSet(this.dataset.k,0)">\ud83c\udfb2 \u05e1\u05d9\u05e1\u05de\u05d4 \u05d7\u05d3\u05e9\u05d4 \u05d0\u05e7\u05e8\u05d0\u05d9\u05ea</button>'
-      +'<button type="button" class="btn btn-s btn-sm" data-k="'+esc(c.key)+'" onclick="_codeSet(this.dataset.k,1)">\u270f\ufe0f \u05e1\u05d9\u05e1\u05de\u05d4 \u05e9\u05dc\u05d9</button>'
+      +'<button type="button" class="btn btn-s btn-sm" data-k="'+esc(c.key)+'" onclick="_codeSet(this.dataset.k,1)">\u270f\ufe0f \u05dc\u05d1\u05d7\u05d5\u05e8 \u05e1\u05d9\u05e1\u05de\u05d4</button>'
       +'</div></div>';
   }).join('');
   h+='<div style="border-top:1px solid var(--border);padding:8px 0"><div style="font-weight:700">\u05e1\u05d9\u05e1\u05de\u05ea \u05d4\u05de\u05d7\u05d9\u05e7\u05d4</div>'
@@ -14845,7 +14851,7 @@ window._credSyncWaButton=function(){
   var wa=_phoneToWa(phone);
   if(wa){
     btn.style.display='';
-    if(hint)hint.textContent='\u05d9\u05d9\u05e4\u05ea\u05d7 WhatsApp \u05e2\u05dd \u05d4\u05d5\u05d3\u05e2\u05d4 \u05de\u05d5\u05db\u05e0\u05d4 - \u05dc\u05d7\u05e6\u05d9 \u05e9\u05dc\u05d7';
+    if(hint)hint.textContent='\u05d9\u05d9\u05e4\u05ea\u05d7 WhatsApp \u05e2\u05dd \u05d4\u05d5\u05d3\u05e2\u05d4 \u05de\u05d5\u05db\u05e0\u05d4 - \u05dc\u05d7\u05e5 \u05e9\u05dc\u05d7';
   }else{
     btn.style.display='none';
     if(hint)hint.textContent='\u05dc\u05d0 \u05d4\u05d5\u05d6\u05df \u05d8\u05dc\u05e4\u05d5\u05df - \u05d4\u05e2\u05ea\u05d9\u05e7\u05d9 \u05d9\u05d3\u05e0\u05d9\u05ea \u05d0\u05d5 \u05d4\u05d5\u05e1\u05d9\u05e4\u05d9 \u05d8\u05dc\u05e4\u05d5\u05df \u05dc\u05e4\u05e8\u05d5\u05e4\u05d9\u05dc';
@@ -15177,11 +15183,12 @@ function doRenameUser(){
 function rTasks(){
   var tb=g('tb-tasks');if(!tb)return;
   if(typeof _svRenderSelect==='function')_svRenderSelect('tsk-sv-select','tasks','');
+  var _svS=g('tsk-sv-select'),_svD=g('tsk-sv-del');if(_svS&&_svD)_svD.style.display=_svS.options.length>1?'':'none';
   // populate project filter dropdown
   var tprjF=window._tskPrjFilter||'';
   var tprjSel=g('tsk-prj-filter');
   if(tprjSel){
-    var opts='<option value="">- \u05db\u05dc \u05d4\u05e4\u05e8\u05d5\u05d9\u05e7\u05d8\u05d9\u05dd -</option>';
+    var opts='<option value="">\u05db\u05dc \u05d4\u05e4\u05e8\u05d5\u05d9\u05e7\u05d8\u05d9\u05dd</option>';
     (DB.projects||[]).slice().filter(function(p){return p.status!=='\u05d1\u05d5\u05d8\u05dc';}).sort(function(a,b){return (a.name||'').localeCompare(b.name||'','he');}).forEach(function(p){opts+='<option value="'+esc(p.id)+'"'+(p.id===tprjF?' selected':'')+'>'+esc(p.name)+'</option>';});
     tprjSel.innerHTML=opts;
   }
@@ -15191,7 +15198,7 @@ function rTasks(){
   if(tassSel){
     var assignees={};
     (DB.tasks||[]).forEach(function(t){if(t.assignee)assignees[t.assignee]=1;});
-    var aopts='<option value="">- \u05db\u05dc \u05d4\u05d0\u05d7\u05e8\u05d0\u05d9\u05dd -</option>';
+    var aopts='<option value="">\u05db\u05dc \u05d4\u05d0\u05d7\u05e8\u05d0\u05d9\u05dd</option>';
     Object.keys(assignees).sort(function(a,b){return a.localeCompare(b,'he');}).forEach(function(a){aopts+='<option value="'+esc(a)+'"'+(a===tassF?' selected':'')+'>'+esc(a)+'</option>';});
     tassSel.innerHTML=aopts;
   }
@@ -15210,6 +15217,7 @@ function rTasks(){
   if(tassF)rows=rows.filter(function(r){return r.assignee===tassF;});
   var tQ=window._tskSearchQ||'';
   if(tQ)rows=rows.filter(function(r){var hay=((r.title||'')+' '+(r.assignee||'')+' '+(r.notes||'')).toLowerCase();return hay.indexOf(tQ)>=0;});
+  var _more=g('tsk-more');if(_more&&(tprjF||tassF))_more.open=true;
   // Summary stats
   try{
     var tsm=g('tsk-summary');
@@ -16899,7 +16907,7 @@ function rItp(){
       var soonN=allItp.filter(function(r){if(!r.active||!r.next_due)return false;var d=(new Date(r.next_due)-todayI)/86400000;return d>=0&&d<=30;}).length;
       iSe.innerHTML=
         '<span style="background:var(--c-white,#fff);border:1px solid var(--c-gray-150,#ddd);border-radius:14px;padding:3px 10px">\u05e1\u05d4\u05f4\u05db: <strong>'+allItp.length+'</strong></span>'+
-        (actN?'<span style="background:var(--c-green-50-2,#dcfce7);border:1px solid var(--c-green-650,#16a34a);border-radius:14px;padding:3px 10px;color:var(--c-green-700,#15803d)">\u05e4\u05e2\u05d9\u05dc\u05d9\u05dd: <strong>'+actN+'</strong></span>':'')+
+        (actN<allItp.length?'<span style="background:var(--c-green-50-2,#dcfce7);border:1px solid var(--c-green-650,#16a34a);border-radius:14px;padding:3px 10px;color:var(--c-green-700,#15803d)">\u05e4\u05e2\u05d9\u05dc\u05d9\u05dd: <strong>'+actN+'</strong></span>':'')+
         (soonN?'<span style="background:var(--c-amber-100-2,#fef3c7);border:1px solid var(--c-orange-650,#b45309);border-radius:14px;padding:3px 10px;color:var(--c-orange-700,#92400e)">≤30\u05d9: <strong>'+soonN+'</strong></span>':'')+
         (pastN?'<span style="background:var(--c-red-50-3,#fce4e4);border:1px solid var(--c-red-550,#cc1f1f);border-radius:14px;padding:3px 10px;color:var(--c-red-650-2,#991b1b)">\u05e4\u05d2: <strong>'+pastN+'</strong></span>':'');
     }
@@ -16912,9 +16920,10 @@ function rItp(){
     var due=r.next_due?fd(r.next_due):'\u05d8\u05e8\u05dd \u05e0\u05e7\u05d1\u05e2'; // 29/11/2026: '?' on all 15 types read as a defect; the dates are empty in inspection_types, so say so
     var dueCol='var(--t3)';
     if(r.next_due){var dd=du(r.next_due);if(dd<0)dueCol='var(--bad)';else if(dd<=30)dueCol='var(--warn)';}
-    var bg=r.active?'#dcfce7':'#fce4e4';
-    var act=r.active?'\u05e4\u05e2\u05d9\u05dc':'\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc';
-    return '<div style="padding:8px 10px;background:'+bg+';border-radius:6px;margin-bottom:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong style="flex:1">'+esc(r.name)+'</strong><span style="font-size:11px;color:var(--t3)">\u05db\u05dc '+esc(String(r.recur_count||1))+' '+esc(unitLbl[r.recur_unit]||r.recur_unit)+'</span><span style="font-size:11px;color:'+dueCol+';font-weight:600">📅 '+esc(due)+'</span><span class="b bX" style="font-size:11px">'+esc(act)+'</span><button class="btn btn-d btn-sm" style="background:var(--c-green-650,#16a34a)" onclick="_itpDone(\''+_escJ(r.id)+'\')" title="\u05d1\u05d5\u05e6\u05e2 - \u05e7\u05d3\u05dd \u05dc\u05de\u05d5\u05e2\u05d3 \u05d4\u05d1\u05d0">✓</button><button class="btn btn-d btn-sm" onclick="editItp(\''+_escJ(r.id)+'\')" title="\u05e2\u05e8\u05d5\u05da">✏️</button><button class="btn btn-d btn-sm" style="background:var(--c-red-550,#cc1f1f);color:var(--c-white,#fff)" onclick="askDel(\'inspection_types\',\''+_escJ(r.id)+'\')" title="\u05de\u05d7\u05e7">🗑\ufe0f</button></div>';
+    var bg=r.active!==false?'var(--c-white,#fff)':'var(--c-red-50-3,#fce4e4)';
+    var one={day:'\u05db\u05dc \u05d9\u05d5\u05dd',week:'\u05db\u05dc \u05e9\u05d1\u05d5\u05e2',month:'\u05db\u05dc \u05d7\u05d5\u05d3\u05e9',year:'\u05db\u05dc \u05e9\u05e0\u05d4'},two={week:'\u05db\u05dc \u05e9\u05d1\u05d5\u05e2\u05d9\u05d9\u05dd',month:'\u05db\u05dc \u05d7\u05d5\u05d3\u05e9\u05d9\u05d9\u05dd',year:'\u05db\u05dc \u05e9\u05e0\u05ea\u05d9\u05d9\u05dd'};
+    var cnt=r.recur_count||1,every=(cnt==1&&one[r.recur_unit])||(cnt==2&&two[r.recur_unit])||('\u05db\u05dc '+cnt+' '+(unitLbl[r.recur_unit]||r.recur_unit));
+    return '<div style="padding:8px 10px;background:'+bg+';border:1px solid var(--border);border-radius:6px;margin-bottom:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong style="flex:1 1 100%">'+esc(r.name)+'</strong><span style="font-size:11px;color:var(--t3)">'+esc(every)+'</span><span style="font-size:11px;color:'+dueCol+';font-weight:600;margin-inline-end:auto">\u05d4\u05d1\u05d0\u05d4: '+esc(due)+'</span>'+(r.active!==false?'':'<span class="b bX" style="font-size:11px">\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc</span>')+'<span style="display:flex;gap:8px;flex:1 1 100%"><button class="btn btn-d btn-sm" style="background:var(--c-green-650,#16a34a)" onclick="_itpDone(\''+_escJ(r.id)+'\')" title="\u05d1\u05d5\u05e6\u05e2 - \u05e7\u05d3\u05dd \u05dc\u05de\u05d5\u05e2\u05d3 \u05d4\u05d1\u05d0">✓ \u05d1\u05d5\u05e6\u05e2</button><button class="btn btn-d btn-sm" onclick="editItp(\''+_escJ(r.id)+'\')" title="\u05e2\u05e8\u05d5\u05da">✏️</button><button class="btn btn-d btn-sm" style="background:var(--c-red-550,#cc1f1f);color:var(--c-white,#fff)" onclick="askDel(\'inspection_types\',\''+_escJ(r.id)+'\')" title="\u05de\u05d7\u05e7">🗑\ufe0f</button></span></div>';
   }).join('');
 }
 // recur_count / recur_unit were decoration: written, read back into the form,
@@ -17497,8 +17506,12 @@ function _empToday(){var n=Date.now();if(n-_empTodayC.t>60000||!_empTodayC.d){_e
 function rEmp(){
   var tb=g('tb-emp');if(!tb)return;
   if(!DB.emp.length){tb.innerHTML='<tr><td colspan="7" class="et" data-label=""><span class="et-ic">\ud83d\udc65</span>\u05d0\u05d9\u05df \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd<br><button class="et-cta" onclick="openModal(\'m-emp\')">+ \u05e2\u05d5\u05d1\u05d3 \u05e8\u05d0\u05e9\u05d5\u05df</button></td></tr>';return;}
-  var _empAll=DB.emp.slice().sort(function(a,b){return (_empLeft(a)?1:0)-(_empLeft(b)?1:0);}),_empShown=_capRows(_empAll,'_empShowAll');
-  tb.innerHTML=_empShown.map(function(e){return '<tr'+(_empLeft(e)?' style="opacity:.6"':'')+'><td><strong>'+esc(e.n)+'</strong>'+(_empLeft(e)?' <span class="b bX">\u05e2\u05d6\u05d1 '+fd(e.left_d)+'</span>':'')+'</td><td>'+(e.r?esc(e.r):'-')+'</td><td>'+(e.dep?esc(e.dep):'-')+'</td><td>'+(e.ph?esc(e.ph):'-')+'</td><td>'+(e.em?esc(e.em):'-')+'</td><td><button class="btn btn-d btn-sm" data-vtbl="emp" data-vid="'+esc(e.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="emp" data-did="'+esc(e.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';}).join('')+_capNote(_empAll.length,_empShown.length,'empShowAll()',7);
+  var _q=((g('emp-q')||{}).value||'').trim();
+  var _empAll=DB.emp.filter(function(e){return !_q||_heMatch(_q,[e.n,e.r,e.dep]);}).sort(function(a,b){return (_empLeft(a)?1:0)-(_empLeft(b)?1:0);}),_empShown=_q?_empAll:_capRows(_empAll,'_empShowAll');
+  var _td=function(v){return v?'<td>'+esc(v)+'</td>':'<td class="emp-na">-</td>';};
+  var _ct=g('emp-count');if(_ct)_ct.textContent=_q?('\u05e0\u05de\u05e6\u05d0\u05d5 '+_empAll.length+' \u05de\u05ea\u05d5\u05da '+DB.emp.length):(DB.emp.length+' \u05e2\u05d5\u05d1\u05d3\u05d9\u05dd');
+  if(!_empAll.length){tb.innerHTML='<tr><td colspan="7" class="et" data-label="">\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05e2\u05d5\u05d1\u05d3</td></tr>';return;}
+  tb.innerHTML=_empShown.map(function(e){return '<tr'+(_empLeft(e)?' style="opacity:.6"':'')+'><td><strong>'+esc(e.n)+'</strong>'+(_empLeft(e)?' <span class="b bX">\u05e2\u05d6\u05d1 '+fd(e.left_d)+'</span>':'')+'</td>'+_td(e.r)+_td(e.dep)+_td(e.ph)+_td(e.em)+'<td><button class="btn btn-d btn-sm" data-vtbl="emp" data-vid="'+esc(e.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="emp" data-did="'+esc(e.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';}).join('')+_capNote(_empAll.length,_empShown.length,'empShowAll()',7);
 }
 
 // Every task spawned from one record, newest first. The link has always been
@@ -18595,6 +18608,7 @@ window._mrAINarrative=function(){
     tasksOver:txt('mr-tasks-over'),
     expSoon:txt('mr-exp-soon'),
     rounds:txt('mr-rounds'),
+    hearing:txt('mr-exp-hear'),
     ncrQNew:txt('mr-ncr-q-new'),
     ncrQClosed:txt('mr-ncr-q-closed'),
     incQ:txt('mr-inc-q'),
@@ -18614,7 +18628,8 @@ window._mrAINarrative=function(){
     '- NCR \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd: '+kpis.ncrOpen+' ('+kpis.ncrSub+')\n'+
     '- \u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05d1\u05e4\u05d9\u05d2\u05d5\u05e8: '+kpis.tasksOver+'\n'+
     '- \u05e4\u05d2 \u05ea\u05d5\u05e7\u05e3 30 \u05d9\u05d5\u05dd: '+kpis.expSoon+'\n'+
-    '- \u05e1\u05d1\u05d1\u05d9 \u05d1\u05d5\u05e7\u05e8 \u05d4\u05d7\u05d5\u05d3\u05e9: '+kpis.rounds+'/30\n\n'+
+    '- \u05e1\u05d1\u05d1\u05d9 \u05d1\u05d5\u05e7\u05e8 \u05d4\u05d7\u05d5\u05d3\u05e9: '+kpis.rounds+'\n'+
+    '- '+kpis.hearing+'\n\n'+
     '\u05d0\u05d9\u05e8\u05d5\u05e2\u05d9 \u05ea\u05e7\u05d5\u05e4\u05d4:\n'+
     '- NCR \u05e9\u05e0\u05e4\u05ea\u05d7\u05d5: '+kpis.ncrQNew+'\n'+
     '- NCR \u05e9\u05e0\u05e1\u05d2\u05e8\u05d5: '+kpis.ncrQClosed+'\n'+
@@ -26397,7 +26412,7 @@ function _attachShowErr(areaId,status,bodyText){
   try{console.error('[upload]',status,bodyText,'bucket=',_PHOTO_BUCKET);}catch(e){}
   var area=g(areaId);if(!area)return;
   var msg=_uploadErrMsg(status);
-  area.innerHTML='<div style="padding:10px;background:var(--c-red-50-3,#fce4e4);border:1px solid var(--c-red-550,#cc1f1f);border-radius:8px;color:var(--c-red-550,#cc1f1f);font-size:12px;line-height:1.5;margin-bottom:6px"><b>\u26a0 '+msg+'</b><div style="margin-top:4px;color:var(--c-red-700-2,#7a2222);font-size:11px">\u05d4\u05d3\u05d9\u05d5\u05d5\u05d7 \u05d9\u05d9\u05e9\u05de\u05e8 \u05dc\u05dc\u05d0 \u05ea\u05de\u05d5\u05e0\u05d4. \u05ea\u05e7\u05e0\u05d9 \u05d0\u05ea \u05d4\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d1-Supabase \u05d5\u05e0\u05e1\u05d9 \u05e9\u05d5\u05d1.</div></div>'+
+  area.innerHTML='<div style="padding:10px;background:var(--c-red-50-3,#fce4e4);border:1px solid var(--c-red-550,#cc1f1f);border-radius:8px;color:var(--c-red-550,#cc1f1f);font-size:12px;line-height:1.5;margin-bottom:6px"><b>\u26a0 '+msg+'</b><div style="margin-top:4px;color:var(--c-red-700-2,#7a2222);font-size:11px">\u05d4\u05d3\u05d9\u05d5\u05d5\u05d7 \u05d9\u05d9\u05e9\u05de\u05e8 \u05dc\u05dc\u05d0 \u05ea\u05de\u05d5\u05e0\u05d4. \u05ea\u05e7\u05e0\u05d9 \u05d0\u05ea \u05d4\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d1-Supabase \u05d5\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1.</div></div>'+
     '<button type="button" class="btn btn-s" style="width:100%" onclick="_attachPick(\''+areaId+'\',\''+areaId+'\')">&#128247; \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
 }
 
@@ -27352,7 +27367,7 @@ window._mailPrefsAddRole=function(){
   var inp=g('mail-new-role-label');
   if(!inp)return;
   var label=String(inp.value||'').trim();
-  if(!label){toast('\u05d4\u05d6\u05d9\u05e0\u05d9 \u05e9\u05dd \u05ea\u05e4\u05e7\u05d9\u05d3');return;}
+  if(!label){toast('\u05d4\u05d6\u05df \u05e9\u05dd \u05ea\u05e4\u05e7\u05d9\u05d3');return;}
   _mailPrefsCollect();
   var p=_mailPrefs();
   var id='custom_'+Date.now().toString(36);
@@ -27481,7 +27496,7 @@ window._odLoadInbox=function(){
     }
     if(reviewItems.length){
       html+='<div style="margin-top:14px;padding:10px;background:var(--c-amber-100-2,#fef3c7);border:1px solid var(--c-amber-500,#f59e0b);border-radius:10px"><strong style="font-size:13px;color:var(--c-orange-700,#92400e)">⚠️ \u05de\u05de\u05ea\u05d9\u05e0\u05d9\u05dd \u05dc\u05e1\u05d9\u05d5\u05d5\u05d2 \u05d9\u05d3\u05e0\u05d9 ('+reviewItems.length+')</strong>'+
-        '<div style="font-size:11px;color:var(--c-orange-700,#92400e);margin-top:4px">\u05e7\u05d1\u05e6\u05d9\u05dd \u05e9\u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05d0 \u05d4\u05e6\u05dc\u05d9\u05d7 \u05dc\u05e1\u05d5\u05d5\u05d2. \u05d1\u05d7\u05e8\u05d9 \u05d8\u05d1\u05dc\u05d4 \u05d9\u05d3\u05e0\u05d9\u05ea \u05dc\u05db\u05dc \u05d0\u05d7\u05d3.</div></div>';
+        '<div style="font-size:11px;color:var(--c-orange-700,#92400e);margin-top:4px">\u05e7\u05d1\u05e6\u05d9\u05dd \u05e9\u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05d0 \u05d4\u05e6\u05dc\u05d9\u05d7 \u05dc\u05e1\u05d5\u05d5\u05d2. \u05d1\u05d7\u05e8 \u05d8\u05d1\u05dc\u05d4 \u05d9\u05d3\u05e0\u05d9\u05ea \u05dc\u05db\u05dc \u05d0\u05d7\u05d3.</div></div>';
       var targets=[
         {v:'tr',t:'\u05ea\u05e2\u05d5\u05d3\u05ea \u05d4\u05d3\u05e8\u05db\u05d4'},
         {v:'ppe',t:'\u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df \u05d0\u05d9\u05e9\u05d9 (PPE)'},
@@ -27490,7 +27505,7 @@ window._odLoadInbox=function(){
         {v:'ncr',t:'\u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4 (NCR)'},
         {v:'equip_inspections',t:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3'}
       ];
-      var optsHtml='<option value="">- \u05d1\u05d7\u05e8\u05d9 \u05d8\u05d1\u05dc\u05d4 -</option>'+targets.map(function(t){return '<option value="'+t.v+'">'+t.t+'</option>';}).join('');
+      var optsHtml='<option value="">- \u05d1\u05d7\u05e8 \u05d8\u05d1\u05dc\u05d4 -</option>'+targets.map(function(t){return '<option value="'+t.v+'">'+t.t+'</option>';}).join('');
       html+=reviewItems.map(function(it){
         var safeId=esc(it.id),safeName=esc(it.name);
         return '<div style="background:var(--c-amber-50,#fffbeb);border:1px solid var(--c-amber-350,#fcd34d);border-radius:10px;padding:10px;margin-bottom:8px">'+
@@ -27514,7 +27529,7 @@ window._odLoadInbox=function(){
 // record + uploads to per-equipment subfolder + deletes from /_review/.
 window._odManualClassify=function(itemId,name){
   var sel=document.getElementById('rev-sel-'+itemId);
-  if(!sel||!sel.value){toast('\u05d1\u05d7\u05e8\u05d9 \u05d8\u05d1\u05dc\u05d4 \u05e8\u05d0\u05e9\u05d5\u05e0\u05d4');return;}
+  if(!sel||!sel.value){toast('\u05d1\u05d7\u05e8 \u05d8\u05d1\u05dc\u05d4 \u05e8\u05d0\u05e9\u05d5\u05e0\u05d4');return;}
   var target=sel.value;
   var labels={tr:'\u05ea\u05e2\u05d5\u05d3\u05ea \u05d4\u05d3\u05e8\u05db\u05d4',ppe:'PPE',med:'\u05d1\u05d3\u05d9\u05e7\u05d4 \u05e8\u05e4\u05d5\u05d0\u05d9\u05ea',docs:'\u05de\u05e1\u05de\u05da',ncr:'NCR',equip_inspections:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3'};
   var btn=sel.parentElement.querySelector('.btn-p');
@@ -27796,7 +27811,7 @@ function _odAutoImport(opts){
   if(_odPolling&&!force){
     if(force===false)return; // legacy path
     dlog('[od] auto-import already running');
-    if(opts&&opts.toastOnBusy)try{toast('⚠ \u05e1\u05e8\u05d9\u05e7\u05d4 \u05db\u05d1\u05e8 \u05e8\u05e6\u05d4 - \u05e0\u05e1\u05d9 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05db\u05de\u05d4 \u05e9\u05e0\u05d9\u05d5\u05ea');}catch(_){}
+    if(opts&&opts.toastOnBusy)try{toast('⚠ \u05e1\u05e8\u05d9\u05e7\u05d4 \u05db\u05d1\u05e8 \u05e8\u05e6\u05d4 - \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05db\u05de\u05d4 \u05e9\u05e0\u05d9\u05d5\u05ea');}catch(_){}
     return;
   }
   _odPolling=true;
