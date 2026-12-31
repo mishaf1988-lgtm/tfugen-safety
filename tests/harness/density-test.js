@@ -54,7 +54,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   await page.keyboard.press('Escape');
 
   console.log('\n2. NCR-types tree (admin)');
-  const tree = await page.evaluate(() => { window.__calls = []; goPage('itype'); rItype(); return Array.from(document.querySelectorAll('#itype-tree > div')).map(d => Array.from(d.querySelectorAll('button')).map(b => b.textContent.trim())); });
+  const tree = await page.evaluate(() => { window.__calls = []; goPage('itype'); rItype(); return Array.from(document.querySelectorAll('#itype-tree .it-arr')).map(s => Array.from(s.parentElement.querySelectorAll('button')).map(b => b.textContent.trim())); });
   check('each node has exactly 1 button: ⋯', tree.length === 3 && tree.every(r => r.length === 1 && r[0] === '⋯'), tree);
   const openNode = (i) => page.evaluate((i) => { document.querySelectorAll('#itype-tree button[onclick^="_itypeRowMenu("]')[i].click(); }, i);
   await openNode(0); await page.waitForTimeout(80);

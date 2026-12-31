@@ -33,7 +33,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       return { cur: window.CUR, bnav: b && b.display, askFab: a && a.display, capFab: c && c.display, capBottom: c && c.bottom, mainPadBottom: m.paddingBottom, menuBtn: !!document.getElementById('menu-btn') && getComputedStyle(document.getElementById('menu-btn')).display !== 'none' };
     }, p);
     check(p + ': bottom nav hidden', r.bnav === 'none', r);
-    check(p + ': chat FAB hidden, report FAB visible at bottom 24px', r.askFab === 'none' && r.capFab !== 'none' && r.capBottom === '24px', r);
+    check(p + ': chat FAB hidden, report button is a bar at the bottom of the phone', r.askFab === 'none' && r.capFab !== 'none' && r.capBottom === '0px', r);
     check(p + ': main padding-bottom 112px (was 170)', r.mainPadBottom === '112px', r);
     check(p + ': ☰ present in top bar', r.menuBtn === true, r);
   }

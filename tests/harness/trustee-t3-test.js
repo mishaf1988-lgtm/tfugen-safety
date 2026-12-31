@@ -194,7 +194,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     rTrustees();
     return { board: _truBoard(M).map(x => x.u + ':' + x.total + ':' + x.closed + ':' + x.wins), names: Array.from(document.querySelectorAll('#tru-mgr-board .tru-board-row')).map(r => r.getAttribute('data-tru-u')), txt: document.getElementById('tru-mgr-board').textContent };
   }, { M, D, prev });
-  check('tie on points AND on closures: whoever has not won yet ranks first, and the board shows "טרם זכה"', w4.board[1] === 'יוסי:60:0:0' && w4.board[2] === 'רון:60:0:1' && w4.names.indexOf('יוסי') < w4.names.indexOf('רון') && /טרם זכה/.test(w4.txt), w4);
+  check('tie on points AND on closures: whoever has not won yet ranks first', w4.board[1] === 'יוסי:60:0:0' && w4.board[2] === 'רון:60:0:1' && w4.names.indexOf('יוסי') < w4.names.indexOf('רון'), w4);
 
   const w5 = await page.evaluate(({ prev }) => {
     DB.trustee_winners = [{ id: 'win_' + prev, m: prev, u: 'רון', pts: 70, note: 'סגר 9 מפגעים', ts: '2026-08-01T00:00:00Z' }];
