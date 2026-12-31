@@ -68,10 +68,16 @@ check('a direction mark before the word or the number does not hide the expired 
 check('a standard number with a leading zero is the same standard', cleanStd('0129') === '129');
 
 console.log('\n8. what Cloudflare accepts');
-const { readdirSync, readFileSync } = await import('node:fs');
+const { readdirSync } = await import('node:fs');
 const root = new URL('../../functions/', import.meta.url);
 const bad = readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.js') && /redirect\s*:\s*['"`]error/.test(readFileSync(new URL(f, root), 'utf8')));
 check('no server file asks for a redirect mode Cloudflare refuses', bad.length === 0, bad);
+const keep = globalThis.fetch;
+const seen = [];
+globalThis.fetch = async (u, o) => { seen.push(o.redirect); return new Response('', { status: 302, headers: { Location: 'https://elsewhere.example/' } }); };
+const moved = await stdCheck('129').catch((e) => ({ ok: false, error: e.message }));
+globalThis.fetch = keep;
+check('a redirect answer is a failure, not an empty list, and it is not followed', moved.ok === false && seen.length === 1 && seen[0] === 'manual', { moved, seen });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
