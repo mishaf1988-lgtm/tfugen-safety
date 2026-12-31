@@ -91,6 +91,7 @@ const ROWS = [
   const nt = markNoTask(NT(), [{ source_table: 'equip_inspections', source_id: 'e37', status: 'פתוח' }, { source_table: 'equip_inspections', source_id: 'e1', status: 'הושלם' }, { source_table: 'docs', source_id: 'e67', status: 'פתוח' }]);
   const ntOf = (l) => l.filter((x) => x.noTask).map((x) => x.id).sort().join();
   check('no task: 95 days with no task, 31 days with only a done task; an open task, another table task id, and exactly 30 days do not count', ntOf(nt) === 'e1,e67', nt);
+  check('a task for a permit condition (31/12/2026) does not count as handling the expired permit', ntOf(markNoTask(NT(), [{ source_table: 'docs', source_id: 'e67', status: '\u05e4\u05ea\u05d5\u05d7', title: '\u05ea\u05e0\u05d0\u05d9 3 A' }])) === ntOf(markNoTask(NT(), [])), ntOf(markNoTask(NT(), [])));
   check('tasks not read (null): no mark at all, never a false "no task"', ntOf(markNoTask(NT(), null)) === '', markNoTask(NT(), null));
   const hnt = digestHtml(g, TODAY, { meeting: '2026-10-06', deckAt: '', watchOpen: [], emptyRegs: [], expiring: nt, expFail: [] });
   check('the mail: "בלי משימה" in red under the expiry date, once per such row', (hnt.match(/color:#b91c1c;font-weight:bold">בלי משימה</g) || []).length === 2, hnt.length);
