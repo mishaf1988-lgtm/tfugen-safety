@@ -296,6 +296,7 @@ import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, msgPrefCheck, msgPrefAskText, msgPrefsT
 import { allowedCard } from '../_allowed.js';
 import { cardsFor, CARDS } from '../_cards.js';
 import { transcribe } from '../_stt.js';
+import { lawCheck, stdCheck } from '../_lawstd.js';
 import { voiceText, VOICE_RETRY_MS } from '../_voice.js';
 import { chatExport, CHAT_MAX_BYTES } from '../_chatexport.js';
 import { jsonResp, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS, tmo, SITE, SB_LIVE, sbHdr, sbKey } from '../_shared.js';
@@ -1816,8 +1817,14 @@ export function equipFolderMatch(eq, folders) {
   }
   return { no_row: out.slice(0, EQUIP_FOLDERS_MAX), no_row_n: out.length, hint };
 }
+// A permit has many conditions (31/12/2026), each its own task on the one permit row: a title "\u05ea\u05e0\u05d0\u05d9 <n> ..."
+// is matched by title on any table, and such a task never blocks another task of the row (its expiry task).
+export const TASK_COND = /^\u05ea\u05e0\u05d0\u05d9 \d[\d.]* /;
 export function taskOpenDup(existing, row) {
-  return (existing || []).find((x) => x && ['\u05d4\u05d5\u05e9\u05dc\u05dd', '\u05d1\u05d5\u05d8\u05dc'].indexOf(x.status) < 0 && (!TASK_BY_TITLE[row.source_table] || String(x.title || '').trim() === row.title)) || null;
+  const open = (existing || []).filter((x) => x && ['\u05d4\u05d5\u05e9\u05dc\u05dd', '\u05d1\u05d5\u05d8\u05dc'].indexOf(x.status) < 0);
+  const same = (x) => String(x.title || '').trim() === row.title;
+  if (TASK_COND.test(row.title) || TASK_BY_TITLE[row.source_table]) return open.find(same) || null;
+  return open.find((x) => !TASK_COND.test(String(x.title || '').trim())) || null;
 }
 // equipment: the one state a run may set (18/10/2026, Michael: "בצע: לעשות את הצעות 1 עד 5"): taking a row
 // out of tracking after HIS decision ("לא רלוונטי" with e null), the way Drager 8000/7000 went by hand.
@@ -6645,6 +6652,14 @@ async function routineDbHandle(context) {
       if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
       let bytes; try { bytes = Uint8Array.from(atob(String(body.b64 || '')), (c) => c.charCodeAt(0)); } catch (e) { return jsonResp({ ok: false, error: 'b64' }, 400, {}); }
       return jsonResp(await transcribe(env, bytes), 200, {});
+    }
+    // law_check / std_check (31/12/2026): is a law in force (Knesset database), is a standard official (data.gov.il).
+    // Read only; nothing is stored. _lawstd.js holds the sources and what they do not cover.
+    if (body.op === 'law_check' || body.op === 'std_check') {
+      const field = body.op === 'law_check' ? 'name' : 'number';
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', field].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      if (!/^[a-z0-9-]{2,40}$/.test(String(body.agent || ''))) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
+      return jsonResp(await (body.op === 'law_check' ? lawCheck(body.name) : stdCheck(body.number)), 200, {});
     }
     if (body.op === 'ocr_txt') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'paths', 'from'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

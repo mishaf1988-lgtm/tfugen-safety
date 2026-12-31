@@ -663,7 +663,7 @@ export async function expiries(env, today) {
   } catch (e) { eqf = null; }
   let links = null;
   try {
-    const r = await fetch(base + 'tasks?select=source_table,source_id,status&source_id=not.is.null&limit=5000', { headers: sbHdr(key), signal: tmo(SB_MS) });
+    const r = await fetch(base + 'tasks?select=source_table,source_id,status,title&source_id=not.is.null&limit=5000', { headers: sbHdr(key), signal: tmo(SB_MS) });
     if (r.ok) links = await r.json();
   } catch (e) { links = null; }
   const qs = await stateGet(env, [QUOTE_KEY, VENDOR_KEY]).catch(() => ({}));
@@ -689,7 +689,7 @@ export const NO_TASK_DAYS = 30;
 const TSK_CLOSED = ['\u05d4\u05d5\u05e9\u05dc\u05dd', '\u05d1\u05d5\u05d8\u05dc'];
 export function markNoTask(list, tasks) {
   if (!Array.isArray(tasks)) return list;
-  const open = new Set(tasks.filter((k) => k && TSK_CLOSED.indexOf(k.status) < 0).map((k) => k.source_table + ':' + k.source_id));
+  const open = new Set(tasks.filter((k) => k && TSK_CLOSED.indexOf(k.status) < 0 && !/^\u05ea\u05e0\u05d0\u05d9 \d[\d.]* /.test(String(k.title || '').trim())).map((k) => k.source_table + ':' + k.source_id));
   (list || []).forEach((x) => { if (x.src && x.days < -NO_TASK_DAYS && !open.has(x.src + ':' + x.id)) x.noTask = true; });
   return list;
 }
