@@ -42,6 +42,18 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('open is amber, closed is plain, expired stays red', r.badges.join() === 'b bY,b bN,b bR', r.badges);
   check('the empty state draws a line icon', r.empty);
   check('tool cards have no filled or coloured buttons, and the page keeps its sections', r.agentsBlue === 0 && r.agentsInPage, r);
+  const r2 = await page.evaluate(async () => {
+    const light = (e) => { const c = getComputedStyle(e).backgroundColor.match(/\d+/g).map(Number); return c[0] > 200 && c[1] > 200 && c[2] > 200; };
+    const filled = (id) => Array.from(document.querySelectorAll('#pg-' + id + ' .btn, #pg-' + id + ' .et-cta')).filter((e) => e.offsetParent && !light(e)).length;
+    DB.docs = []; goPage('docs'); rDocs(); const docs = filled('docs');
+    goPage('loc'); const loc = filled('loc');
+    goPage('tasks'); const tasks = filled('tasks');
+    goPage('agents'); await new Promise((res) => setTimeout(res, 100));
+    const words = Array.from(document.querySelectorAll('#pg-agents button, #pg-agents .page-title, #pg-agents .card-title')).map((e) => e.textContent).filter((s) => /\bAI\b/.test(s) && !/Suggest/.test(s));
+    return { docs, loc, tasks, words, ic: document.querySelectorAll('#agents-cards .emi .ui-ic').length };
+  });
+  check('one filled button on an empty list, and on the task screen', r2.docs === 1 && r2.loc === 1 && r2.tasks === 1, r2);
+  check('the tools screen says no "AI" on headings and buttons, and draws line icons', r2.words.length === 0 && r2.ic >= 5, r2);
   check('no page errors', errors.length === 0, errors.slice(0, 3));
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
