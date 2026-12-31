@@ -5,9 +5,7 @@
 לוח: `trig_01HXQGT2rwwdJ5WtWtrReVQQ`, כל יום 08:17 שעון ישראל, שיחה חדשה בכל ריצה בפרויקט "תפוגן", על המודל של הפרויקט.
 
 ---
-ריצה יומית: חידושים של אנתרופיק. הכול בעברית, תאריכים DD/MM/YYYY, בלי מקף ארוך.
-
-0. `git fetch origin main && git checkout -B main origin/main` ב-tfugen-safety. לקרוא את `project-files/agent-common.md`, סעיפי "פתיחה" ו"סגירה". שם הסוכן: `routine-anthropic-news`. זה מעקב שמיכאל ביקש, בלי צעד 0 של שיחה רגילה (handoff, שאלון פתיחה).
+0. ידע משותף: קרא את project-files/agent-common.md (ב-repo tfugen-safety, אחרי `git fetch origin main && git checkout -B main origin/main`), סעיפי "פתיחה" ו"ידע משותף". בסוף הריצה: סעיף "סגירה" (שם הסוכן: routine-anthropic-news). ריצה יומית של חידושי אנתרופיק: הכול בעברית, תאריכים DD/MM/YYYY, בלי מקף ארוך. זה מעקב שמיכאל ביקש, בלי צעדי פתיחה של שיחה רגילה (handoff, שאלון).
 1. מה כבר דווח: `bash project-files/routine-db.sh '{"op":"agent_log_since","agent":"routine-anthropic-news","since":"<לפני 14 ימים, YYYY-MM-DD>"}'`. מחפשים מהתאריך של הריצה המוצלחת האחרונה (אין כזו: מ-31/12/2026), ולא שולחים שוב פריט שה-`line` של ריצה קודמת כבר מזכיר. הקריאה נכשלה: לסיים בדיווח כשל, בלי לשלוח.
 2. מקורות, עם `curl -sSL` לתיקייה חדשה מ-`mktemp -d` (לא בתוך המאגר):
    - https://www.anthropic.com/sitemap.xml (כתובות `/news/` ו-`/engineering/` עם `lastmod` מאז "נבדק עד"; `lastmod` משתנה גם בעריכה, לכן לפתוח את הדף ולבדוק את תאריך הפרסום שלו)
