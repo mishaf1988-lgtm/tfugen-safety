@@ -270,12 +270,12 @@ export function logDay(raw, dayIso) {
   const rows = q.filter((x) => String(x.row[0] || '').substring(0, 10) === dmy).map((x) => x.row);
   const key = (s) => { const d = String(s || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/); return d ? d[3] + '-' + d[2] + '-' + d[1] : ''; };
   const partial = q.length >= LOG_Q_MAX && !!rows.length && key(q[0].row[0]) >= dayIso.substring(0, 10);
-  return { n: rows.length, rows, partial };
+  return { n: rows.length, rows, partial, date: dmy };
 }
 // The morning line: how many writes yesterday, and the word that brings the list. Nothing written = no line.
 export function logBriefLine(d) {
   if (!d || !Number.isInteger(d.n) || d.n < 1) return '';
-  return '\u05e4\u05e2\u05d5\u05dc\u05d5\u05ea \u05db\u05ea\u05d9\u05d1\u05d4 \u05d0\u05ea\u05de\u05d5\u05dc: ' + (d.partial ? '\u05dc\u05e4\u05d7\u05d5\u05ea ' : '') + d.n
+  return '\u05e4\u05e2\u05d5\u05dc\u05d5\u05ea \u05db\u05ea\u05d9\u05d1\u05d4 \u05d0\u05ea\u05de\u05d5\u05dc' + (d.date ? ' ' + d.date : '') + ': ' + (d.partial ? '\u05dc\u05e4\u05d7\u05d5\u05ea ' : '') + d.n
     + '. \u05dc\u05e4\u05d9\u05e8\u05d5\u05d8 \u05db\u05ea\u05d5\u05d1 "\u05d9\u05d5\u05de\u05df".';
 }
 // The numbered list the assistant sends for the word "log": time, who, what, details, outcome.
