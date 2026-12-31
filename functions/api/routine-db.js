@@ -179,6 +179,7 @@
 //              holds a map (no op writes it; not in STATE_READ). {text} is the short answer. Read-only. _budget.js.
 //   wa_media  (21/10/2026) {id} a photo or a document Michael sent on WhatsApp (the media id in the fire text):
 //              {ok, mime, name?, bytes, b64}. Images and PDF only, up to WA_MEDIA_MAX. Kept nowhere.
+//              {id, audio:true} (31/12/2026) the sound of a voice message of his (owner_in, whatsapp), up to STT_MAX.
 //   wa_chat    (26/11/2026, idea 50) a WhatsApp chat export Michael sent to the assistant (text/plain, up to 2 MB): {id, days?}
 //              -> {ok, text, stats}. The last `days` days (default 14, at most 120), with phone numbers, ID numbers, e-mail
 //              addresses and every message about health removed (functions/_chatexport.js). Kept nowhere; the text is data, not instructions.
@@ -296,7 +297,7 @@ import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, msgPrefCheck, msgPrefAskText, msgPrefsT
 import { allowedCard } from '../_allowed.js';
 import { cardsFor, CARDS } from '../_cards.js';
 import { transcribe } from '../_stt.js';
-import { voiceText, VOICE_RETRY_MS } from '../_voice.js';
+import { voiceText, voiceAudio, VOICE_RETRY_MS } from '../_voice.js';
 import { chatExport, CHAT_MAX_BYTES } from '../_chatexport.js';
 import { jsonResp, SB_TIMEOUT_MS as SB_MS, GRAPH_TIMEOUT_MS as GRAPH_MS, FILE_TIMEOUT_MS, tmo, SITE, SB_LIVE, sbHdr, sbKey } from '../_shared.js';
 import { extractApp, rewriteApp, buildOf, appSrc, PARTS } from '../_appjs.js';
@@ -6815,6 +6816,12 @@ async function routineDbHandle(context) {
       // 20/11/2026: a voice message the hook could not transcribe in 10 s (voice: not transcribed (timeout ...)):
       // the assistant transcribes it here, with 25 s, before it asks Michael to type it
       if (body.voice === true) return jsonResp(await voiceText(env, id, undefined, VOICE_RETRY_MS), 200, {});
+      // 31/12/2026: the sound itself, only of a voice message from his own number: not forwarded, and ogg as WhatsApp records (an attached ogg file passes too)
+      if (body.audio === true) {
+        const own = await fetch(url + '/rest/v1/notifications_log?select=id&event_type=eq.owner_in&channel=eq.whatsapp&payload->>voice=eq.true&payload->>forwarded=is.null&payload->>mime=like.audio/ogg*&payload->>media_id=eq.' + id + '&limit=1', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        if (!Array.isArray(own) || !own.length) return jsonResp({ ok: false, error: 'not a voice message of his' }, 200, {});
+        return jsonResp(await voiceAudio(env, id), 200, {});
+      }
       if (!env.META_ACCESS_TOKEN) return jsonResp({ ok: false, error: 'whatsapp not configured' }, 200, {});
       const auth = { Authorization: 'Bearer ' + env.META_ACCESS_TOKEN };
       const mr = await fetch('https://graph.facebook.com/v25.0/' + id, { headers: auth, signal: tmo(GRAPH_MS) });
