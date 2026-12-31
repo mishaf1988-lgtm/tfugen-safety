@@ -28,6 +28,11 @@ check("a code block longer than the cut: still passes", post("זה הפלט של
 check("a long dash: denied", deny(post("התיקון נכנס \u2014 אפשר להמשיך.")))
 check("a date as YYYY-MM-DD: denied", deny(post("הבדיקה נקבעה ל-2027-01-04.")) and "DD/MM/YYYY" in post("הבדיקה נקבעה ל-2027-01-04."))
 check("DD/MM/YYYY: passes", post("הבדיקה נקבעה ל-04/01/2027.") == "")
+# lesson 450: a relative time word without a date
+for t in ("יש על זה בדיקה מחר ב-12:00.", "ללחוץ בצע תוך שעתיים.", "ומאתמול אין תשובה מהקבלן.", "זה ייסגר בעוד 3 שעות."):
+    check("relative time, denied: " + t, deny(post(t)) and "450" in post(t), post(t))
+for t in ("הבדיקה מחר, 01/01/2027, ב-12:00.", "ללחוץ בצע תוך שעתיים, עד 17:45.", "רשימת מחר נשלחה אליך.", 'נאמר לך "מחר" מהודעה ישנה.', "למחרת נשלח שוב."):
+    check("relative time, passes: " + t, post(t) == "", post(t))
 
 print("\na list of open items (lesson 423)")
 LIST = "מה מחכה לך, מהדחוף לפחות דחוף:\n1. דוח ועדה 8.\n2. מנוף לתאריך 12/01/2027."
