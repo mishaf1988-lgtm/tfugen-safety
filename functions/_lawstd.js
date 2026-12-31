@@ -45,7 +45,7 @@ export function stdRows(records, num) {
 }
 
 async function getJson(u, who) {
-  const r = await fetch(u, { headers: { Accept: 'application/json', 'User-Agent': 'safety-app' }, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
+  const r = await fetch(u, { headers: { Accept: 'application/json', 'User-Agent': 'safety-app' }, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (r.status !== 200) throw new Error(who + ' HTTP ' + r.status);
   try { return await r.json(); } catch (e) { throw new Error(who + ': not JSON'); }
 }

@@ -146,7 +146,7 @@ export async function pushNew(env, now) {
     if (ph) t.photo_url = ph;
     tried[row.id] = stamp;
     try {
-      const w = await fetch(MAINT_URL, { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json', 'X-Api-Key': env.MAINT_API_KEY }, body: JSON.stringify(t), signal: tmo(PUSH_MS) });
+      const w = await fetch(MAINT_URL, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/json', 'X-Api-Key': env.MAINT_API_KEY }, body: JSON.stringify(t), signal: tmo(PUSH_MS) });
       if (!w.ok) {
         failed++;
         if (REFUSED.indexOf(w.status) >= 0) { refused++; ref[row.id] = { n: (+(ref[row.id] || {}).n || 0) + 1, told: !!(ref[row.id] || {}).told, no: row.n != null ? row.n : null, st: w.status }; }
