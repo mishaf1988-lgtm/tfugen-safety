@@ -11,8 +11,14 @@ def check(label, cond, detail=None):
     if cond: passed += 1; print('  ✓ ' + label)
     else: failed += 1; print('  ✗ ' + label + ('  -> ' + str(detail) if detail is not None else ''))
 
+# 31/12/2026: a word-for-word copy of a prompt that lives only inside its trigger (Michael asked to keep it in a file). The
+# trigger does not read the file, so adding step 0 here would only make the copy untrue. By name, and only while it says so.
+COPIES = {'routine-quota.md'}
+COPY_MARK = '**זה עותק.**'
+
 def problems(name, text):
     if 'הוחלף, לא נחוץ' in text: return []
+    if name in COPIES and COPY_MARK in text: return []
     lines = text.split('\n')
     marks = [i for i, l in enumerate(lines) if l == '---']
     if len(marks) < 2: return [name + ': the prompt needs an opening and a closing ---']
@@ -31,6 +37,9 @@ check('a prompt without step 0 fails', len(problems('a', 'x\n---\n1. צעד\n---
 check('step 0 that is not the first line fails', len(problems('a', 'x\n---\n1. צעד\n0. agent-common.md\n---\n')) == 1)
 check('a prompt with no closing --- fails', len(problems('a', 'x\n---\n0. agent-common.md\n')) == 1)
 check('a replaced Routine is skipped', problems('a', '**הוחלף, לא נחוץ**\n---\n1. צעד\n---\n') == [])
+no0 = '---\n1. צעד\n---\n'
+check('a named copy passes only while it says it is a copy', problems('routine-quota.md', COPY_MARK + '\n' + no0) == [] and len(problems('routine-quota.md', no0)) == 1)
+check('another file that calls itself a copy still fails', len(problems('routine-x.md', COPY_MARK + '\n' + no0)) == 1)
 # Completeness check (12/11/2026, Michael in a questionnaire in the assistant chat: "בצע: בדיקת שלמות בסוף כל
 # עבודה (מומלץ)"): every agent that works in batches or on a list reports todo/done/left (and left_what), and
 # starts from the previous run's left_what. partial_check (quality checker) only sees what is reported.
