@@ -10,6 +10,8 @@ rules run before the message is sent:
   3. (30/12/2026) "does not work / cannot" with no look in the last 10 minutes, a proposal for what the system map already
      has, a question in the text and not on a card, and asking Michael to check: each denied once, then passes.
 There is no transcript to look back in, so the same file also runs on PostToolUse of the source tools and notes the time.
+  4. (31/12/2026) the message, or a question card (request_decision), asks Michael to look at or approve a screen, and does
+     not say it was already checked in a browser at phone size: denied once, then passes (only a real phone is his).
 PostToolUse comes only after a call that worked: a refused or failed query is not a look.
 A time window and not "this turn": a background notice opens a new prompt in the middle of a task.
 
@@ -21,6 +23,7 @@ sys.stdout.reconfigure(encoding="utf-8")  # the reason is Hebrew
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 POSTS = ("mcp__hearthbot__post_message", "mcp__hearthbot__edit_message")
+CARD = "mcp__hearthbot__request_decision"
 WINDOW = 30 * 60
 MAX_TEXT = 20000
 LONG_WORD = re.compile(r"\S{400,}")  # a link or encoded data; the regexes of strip() are slow on it
@@ -54,6 +57,40 @@ def touch(path):
         return True
     except OSError:
         return False
+
+
+# 31/12/2026: twice in one day he was sent "does the menu look as you wanted?" and answered "can't you check it yourself?"
+PHONE = re.compile("(?<![\u05d0-\u05ea])[\u05d5\u05e9]?[\u05d1\u05dc\u05de]?\u05d4?(?:\u05d8\u05dc\u05e4\u05d5\u05df|\u05e0\u05d9\u05d9\u05d3)(?![\u05d0-\u05ea])")
+# open, see, look, approve, check: said to him
+SEE = re.compile("(?<![\u05d0-\u05ea])[\u05d5\u05e9]?(?:\u05ea\u05e4\u05ea\u05d7|\u05e4\u05ea\u05d7|\u05ea\u05e8\u05d0\u05d4|\u05ea\u05e1\u05ea\u05db\u05dc|\u05ea\u05d0\u05e9\u05e8|\u05d0\u05ea\u05d4 \u05de\u05d0\u05e9\u05e8|\u05ea\u05d1\u05d3\u05d5\u05e7|\u05d1\u05d3\u05e7\u05ea|\u05e8\u05d0\u05d9\u05ea|\u05ea\u05d5\u05db\u05dc (?:\u05dc\u05e8\u05d0\u05d5\u05ea|\u05dc\u05e4\u05ea\u05d5\u05d7|\u05dc\u05d0\u05e9\u05e8|\u05dc\u05d1\u05d3\u05d5\u05e7|\u05dc\u05d4\u05e1\u05ea\u05db\u05dc))(?![\u05d0-\u05ea])")
+# "looks as you wanted", "how does it look", "looks good / fine?"
+LOOKS = re.compile("\u05e0\u05e8\u05d0(?:\u05d4|\u05d9\u05ea|\u05d9\u05dd|\u05d5\u05ea) (?:\u05dc\u05da )?\u05db(?:\u05de\u05d5 )?\u05e9(?:\u05e8\u05e6\u05d9\u05ea|\u05d1\u05d9\u05e7\u05e9\u05ea)|\u05d0\u05d9\u05da [^.?!\n]{0,30}\u05e0\u05e8\u05d0(?:\u05d4|\u05d9\u05ea)[^.!\n]{0,30}\\?|\u05e0\u05e8\u05d0(?:\u05d4|\u05d9\u05ea|\u05d9\u05dd) (?:\u05dc\u05da )?(?:\u05d8\u05d5\u05d1|\u05d1\u05e1\u05d3\u05e8|\u05ea\u05e7\u05d9\u05df)[^.!\n]{0,20}\\?")
+# "checked / a screenshot ... browser ... phone" in one sentence, and not "not checked"
+CHECKED = re.compile("(?<!\u05dc\u05d0 )(?:\u05e0\u05d1\u05d3\u05e7|\u05d1\u05d3\u05e7\u05ea\u05d9|\u05d1\u05d3\u05d9\u05e7\u05d4|\u05e6\u05d9\u05dc\u05d5\u05dd)[^.!?\n]{0,40}\u05d3\u05e4\u05d3\u05e4\u05df[^.!?\n]{0,30}\u05d8\u05dc\u05e4\u05d5\u05df")
+SCREEN_WHY = ("post-check: \u05de\u05d1\u05e7\u05e9\u05d9\u05dd \u05de\u05de\u05d9\u05db\u05d0\u05dc \u05dc\u05e8\u05d0\u05d5\u05ea \u05d0\u05d5 \u05dc\u05d0\u05e9\u05e8 \u05de\u05e1\u05da, \u05d5\u05dc\u05d0 \u05db\u05ea\u05d5\u05d1 \u05e9\u05e0\u05e2\u05e9\u05ea\u05d4 \u05d1\u05d3\u05d9\u05e7\u05d4 \u05d1\u05d3\u05e4\u05d3\u05e4\u05df \u05d1\u05d2\u05d5\u05d3\u05dc \u05d8\u05dc\u05e4\u05d5\u05df. \u05e7\u05d5\u05d3\u05dd \u05dc\u05d1\u05d3\u05d5\u05e7 \u05dc\u05d1\u05d3 (Playwright \u05e2\u05dd "
+              "devices['iPhone 13'], \u05d5\u05dc\u05d4\u05e1\u05ea\u05db\u05dc \u05d1\u05e6\u05d9\u05dc\u05d5\u05dd), \u05d5\u05dc\u05db\u05ea\u05d5\u05d1: '\u05e0\u05d1\u05d3\u05e7 \u05d1\u05d3\u05e4\u05d3\u05e4\u05df \u05d1\u05d2\u05d5\u05d3\u05dc \u05d8\u05dc\u05e4\u05d5\u05df'. \u05e8\u05e7 \u05de\u05d4 \u05e9\u05d8\u05dc\u05e4\u05d5\u05df \u05d0\u05de\u05d9\u05ea\u05d9 \u05d1\u05dc\u05d1\u05d3 \u05d9\u05e8\u05d0\u05d4: \u05dc\u05e9\u05dc\u05d5\u05d7 \u05e9\u05d5\u05d1 \u05db\u05de\u05d5 \u05e9\u05d6\u05d4.")
+
+
+def screen_ask(text):
+    """True when the text asks him to see or approve a screen and no browser check at phone size is written in it."""
+    return bool((LOOKS.search(text) or (PHONE.search(text) and SEE.search(text))) and not CHECKED.search(text))
+
+
+def card_reason(data):
+    """'' when the question card may go out, else why not; stopped once, like once_rules."""
+    qs = load("_project").questions_of(data).get("questions") or []
+    parts = [x for q in qs for x in [q.get("question"), q.get("note")]
+             + [o.get(k) for o in q.get("options") or [] for k in ("label", "description")]]
+    if not screen_ask(LONG_WORD.sub(" ", "\n".join(str(x) for x in parts if x))[:MAX_TEXT]):
+        return ""
+    mark = state(data, "screen")
+    if recent(mark):
+        try:
+            os.remove(mark)
+            return ""
+        except OSError:
+            pass
+    return SCREEN_WHY if touch(mark) else ""
 
 
 def reason(data, text):
@@ -130,6 +167,8 @@ def once_rules(data, text):
     if m:
         out.append(("ask_check", "post-check: ההודעה מבקשת ממיכאל לבדוק ('" + m.group(0) + "'). מה שאפשר לבדוק מכאן בודקים לבד; "
                     "ממנו רק טלפון אמיתי, מקום פיזי או המייל שלו. זה אחד מאלה: לשלוח שוב כמו שזה."))
+    if screen_ask(text):
+        out.append(("screen", SCREEN_WHY))
     return out
 
 
@@ -151,10 +190,13 @@ def main():
         if sb.sourced([(name, raw)]):
             touch(state(data, "source"))
         return
-    if name not in POSTS:
+    if name == CARD:
+        why = card_reason(data)
+    elif name in POSTS:
+        # code goes out before the cut: a block cut in the middle would be read as English
+        why = reason(data, LONG_WORD.sub(" ", CODE.sub(" ", str(inp.get("text") or "")))[:MAX_TEXT])
+    else:
         return
-    # code goes out before the cut: a block cut in the middle would be read as English
-    why = reason(data, LONG_WORD.sub(" ", CODE.sub(" ", str(inp.get("text") or "")))[:MAX_TEXT])
     if why:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": why}}, ensure_ascii=False))
