@@ -2506,6 +2506,8 @@ export function factsApply(raw, b, nowIso) {
     if (open.length >= FACTS_TOPICS) { autoClosed = open[0]; Object.assign(autoClosed, { closed: nowIso, auto: true }); }
   }
   if (made) list.unshift(t);
+  // back from closed = written now, else the next new topic closes it again (security review 31/12/2026)
+  if (t.closed) t.at = nowIso;
   delete t.closed;
   delete t.auto;
   const done = (result) => ({ value: JSON.stringify(list), result: autoClosed ? Object.assign(result, { auto_closed: autoClosed.topic }) : result });
@@ -2513,7 +2515,7 @@ export function factsApply(raw, b, nowIso) {
   // the "in work" mark (30/12/2026, security review): a state, not a fact with sources. Saying it again renews its time and a
   // new one replaces the old, with no replace/why; else the mark ran out mid-work and another conversation built beside it.
   if (f && key === WORK_KEY) { Object.assign(f, { value, src, at: nowIso, agent: factTxt(b.agent, 40) }); t.at = nowIso; return done({ renewed: true, fact: f }); }
-  if (f && f.value === value) { if (f.src.indexOf(src) < 0) f.src = factTxt(f.src + '; ' + src, 200); return done({ same: true, fact: f }); }
+  if (f && f.value === value) { t.at = nowIso; if (f.src.indexOf(src) < 0) f.src = factTxt(f.src + '; ' + src, 200); return done({ same: true, fact: f }); }
   if (f && b.replace !== true) return { conflict: { key, known: f.value, known_src: f.src, known_at: f.at, new: value, new_src: src } };
   if (f) {
     const why = factTxt(b.why, 200);
