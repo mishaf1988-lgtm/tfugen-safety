@@ -94,8 +94,35 @@ post(NEG, "m")
 check("a different breach after a stop is still stopped", deny(post(Q, "m")))
 check("a language breach is never let through by the mark", deny(post(ENG, "m")))
 
+print("\na screen on the phone (31/12/2026)")
+CARD = "mcp__hearthbot__request_decision"
+
+
+def card(q, sid, opts=("כן", "לא"), **kw):
+    return run("post-check.py", {"hook_event_name": "PreToolUse", "tool_name": CARD, "session_id": sid,
+                                 "tool_input": dict(question=q, options=[{"label": o, "consequence": ""} for o in opts], **kw)}, ENV)
+
+
+MENU = "התפריט נראה כמו שרצית?"
+o = card(MENU, "s1")
+check("the card of that day: denied, with the way to check", deny(o) and "Playwright" in o, o)
+check("...sent again: passes (only he has a real phone)", card(MENU, "s1") == "")
+check("...and the next card is stopped again", deny(card(MENU, "s1")))
+for i, t in enumerate(("תפתח בטלפון ותאשר שהכפתור במקום?", "ראית בנייד את המסך החדש?", "איך זה נראה אצלך?", "המסך נראה טוב?")):
+    check("card, denied: " + t, deny(card(t, "s2%d" % i)))
+check("the ask only in an option: denied", deny(card("מה הלאה?", "s3", opts=("תפתח בטלפון", "לא"))))
+check("checked in a browser at phone size: passes", card(MENU, "s4", context="נבדק בדפדפן בגודל טלפון, הצילום מצורף.") == "")
+check("'not checked' is not a check: denied", deny(card(MENU, "s5", context="לא נבדק בדפדפן בגודל טלפון.")))
+for i, t in enumerate(("לשלוח את ההודעה לטלפון של הקבלן?", "נראה לך שכדאי לחכות?", "איזה ספק לבחור?")):
+    check("card, passes: " + t, card(t, "s6%d" % i) == "", card(t, "s6%d" % i))
+MSG = "התיקון מוזג. תפתח בטלפון ותראה את התפריט."
+o = post(MSG, "s7")
+check("a message that asks him to look on the phone: denied once", deny(o) and "Playwright" in o and post(MSG, "s7") == "", o)
+check("...with the browser check written: passes", post("בדקתי בדפדפן בגודל טלפון והתפריט תקין. " + MSG, "s8") == "")
+check("a report that a screen looks fine, no question: passes", post("המסך נראה תקין אחרי התיקון.", "s9") == "")
+
 print("\nodd input")
-for bad in ({}, {"tool_name": POST}, {"tool_name": POST, "tool_input": "x"}, {"tool_name": POST, "tool_input": {"text": None}}, {"tool_name": POST, "tool_input": {"text": ["a"]}}):
+for bad in ({}, {"tool_name": "mcp__hearthbot__request_decision", "tool_input": {"options": 5}}, {"tool_name": POST}, {"tool_name": POST, "tool_input": "x"}, {"tool_name": POST, "tool_input": {"text": None}}, {"tool_name": POST, "tool_input": {"text": ["a"]}}):
     check("no crash, nothing printed: %r" % (bad,), run("post-check.py", bad, ENV) == "")
 check("a session id with a path in it stays in the state folder", deny(post(LIST, "../../x")) and os.path.exists(os.path.join(st, "post-check-asked-x")), os.listdir(st))
 victim = os.path.join(st, "victim"); open(victim, "w").write("keep")
@@ -108,7 +135,7 @@ check("one 200,000 letter word: under 3 seconds", t < 3, t)
 print("\nwired")
 S = json.load(open(os.path.join(os.path.dirname(hook("post-check.py")), "..", "settings.json"), encoding="utf-8"))["hooks"]
 def matchers(ev): return [g["matcher"] for g in S[ev] if any("post-check.py" in h.get("command", "") for h in g["hooks"])]
-check("PreToolUse on the two message tools, by full name", matchers("PreToolUse") == [POST + "|mcp__hearthbot__edit_message"], matchers("PreToolUse"))
+check("PreToolUse on the two message tools and the question card, by full name", matchers("PreToolUse") == [POST + "|mcp__hearthbot__edit_message|mcp__hearthbot__request_decision"], matchers("PreToolUse"))
 sys.path.insert(0, os.path.dirname(hook("post-check.py")))
 import importlib
 src = importlib.import_module("second-brain").SOURCE_TOOLS
