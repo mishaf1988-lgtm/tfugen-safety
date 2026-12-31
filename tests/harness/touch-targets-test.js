@@ -100,6 +100,19 @@ const ALL_PAGES = 'dash ncr nm inc tasks eqi exp round docs rsk ptw ppe ctr ins 
       return { byRow, afterEdit: seen.length };
     });
     check('a tap on a row opens the record, a tap on its edit button does not', opened.byRow === 1 && opened.afterEdit === 1, opened);
+    // 31/12/2026 phone check: filters and morning-round marks are finger size, and the install bar does not cover the report button.
+    const phone = await page.evaluate(() => {
+      goPage('nm');
+      const sel = [...document.querySelectorAll('#pg-nm select')].filter((s) => s.offsetParent).map((s) => Math.round(s.getBoundingClientRect().height));
+      const fab = document.querySelector('.cap-fab');
+      const before = parseFloat(getComputedStyle(fab).marginBottom) || 0;
+      document.body.classList.add('pwa-bar-on'); document.body.style.setProperty('--pwa-bar-h', '60px');
+      const lifted = parseFloat(getComputedStyle(fab).marginBottom) || 0;
+      document.body.classList.remove('pwa-bar-on'); document.body.style.removeProperty('--pwa-bar-h');
+      return { sel, lift: lifted - before };
+    });
+    check('list filters are 44px high on a phone', phone.sel.length > 0 && phone.sel.every((h) => h >= 44), phone);
+    check('the report button stands above the install bar', phone.lift === 60, phone);
     await ctx.close();
   }
 
