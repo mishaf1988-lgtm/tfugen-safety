@@ -5,6 +5,8 @@ import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, prefAllows, prefOf, msgPrefCheck, msgPr
 import { eveningAdd, EVENING_HOUR, WEEK_DOW } from './_build/_wa.mjs';
 import { fastRoute } from './_build/wa-hook.mjs';
 import { onRequest } from './_build/routine-db.mjs';
+import { pinClock } from './lib/pin-clock.mjs';
+pinClock('2027-01-15T10:00:00Z'); // the day the fixtures were written for
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const TODAY = '2026-12-21';

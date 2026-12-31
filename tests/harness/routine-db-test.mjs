@@ -16,6 +16,8 @@ import { incPDone, incActionOf, incPDoneWrite, incPDoneArgs } from './_build/rou
 import { draftStatusCheck, draftStatusPick, draftStatusRow, DRAFT_STATUS_MAX } from './_build/routine-db.mjs';
 import { docReadCheck, docReadSensitive, docReadText, docReadPage, docReadGuard, docReadMed, DOC_READ_CUT, DOC_READ_CHARS, DOC_READ_OFFSET_MAX } from './_build/routine-db.mjs';
 import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
+import { pinClock } from './lib/pin-clock.mjs';
+pinClock('2027-01-15T10:00:00Z'); // the day the fixtures were written for
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';

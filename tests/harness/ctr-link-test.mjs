@@ -127,7 +127,7 @@ console.log('\n1. the link id and its life');
   const de3 = addD(today, 3), ttl3 = linkTtlDays('temp', de3, NOW);
   check('temp job ending in 3 days: the link ends the day after the job (3-5 days, not 14)', ttl3 > 3 && ttl3 < 5.1, ttl3);
   check('temp job ending in 40 days: 14 days', linkTtlDays('temp', addD(today, 40), NOW) === 14);
-  check('a job that ended two days ago: no link', linkTtlDays('temp', addD(today, -2), NOW) <= 0);
+  check('a job that ended two days ago: no link', linkTtlDays('temp', addD(today, -2), Date.parse(today + 'T12:00:00+03:00')) <= 0);
   check('the new-worker link: a year for a permanent contractor, until the day after the job for a temp one', workerTtlDays('perm', null, NOW) === 365 && workerTtlDays('temp', de3, NOW) < 5.1);
   const tok = await makeCtrToken(ENV, ctrLinkId('cabc1234', 'temp', true, today, de3), ttl3, NOW);
   const r = await readCtrToken(ENV, tok, NOW);

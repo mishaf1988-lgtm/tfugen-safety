@@ -17,6 +17,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   const errs = [];
   page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   page.on('dialog', (d) => d.accept().catch(() => {}));
+  await page.clock.setFixedTime(new Date('2026-10-02T09:00:00Z')); // the day of the fixtures (they expire 01/01/2027)
   await page.goto(HTML, { waitUntil: 'load' });
   await page.waitForTimeout(800);
   await page.evaluate(() => {
