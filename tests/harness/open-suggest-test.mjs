@@ -2,7 +2,7 @@
 // sources"): the mail scan, the protocol and Sent Items suggest (open_suggest, state 'sug', on no list); the server sends
 // one numbered message (open_sug_ask); Michael's own answer ("1 3", "all", "none") is applied in wa-hook, never by the
 // assistant (openSet refuses a suggestion). Mocked network, nothing leaves.
-import { openAdd, openSet, openLists, openSuggest, openSugBatch, openSugPick, openSugApply, openSugRefOf, openSugDoneText, OPEN_SUG_SHOW, OPEN_SUG_MAX, OPEN_SUG_GONE } from './_build/_open.mjs';
+import { openAdd, openSet, openLists, openSuggest, openSugBatch, openSugWaiting, openSugDrop, openSugPick, openSugApply, openSugRefOf, openSugDoneText, OPEN_SUG_SHOW, OPEN_SUG_MAX, OPEN_SUG_GONE } from './_build/_open.mjs';
 import { fastRoute, aboutLine } from './_build/wa-hook.mjs';
 import { onRequest } from './_build/routine-db.mjs';
 let pass = 0, fail = 0;
@@ -39,6 +39,30 @@ const bo = openSugBatch(JSON.stringify(S('[]', { what: 'להחזיר לחברת 
 check('batch: "waits for" who, the due in DD/MM/YYYY, the kind of source', /מחכה לחברת הגלאים, עד 20\/12\/2026; פריטים שנשלחו: /.test(bo.text), bo.text);
 check('batch: nothing waiting = null', openSugBatch('[]', NOW) === null && openSugBatch('garbage', NOW) === null);
 check('batch: a suggestion older than 14 days is not shown', openSugBatch(JSON.stringify(S('[]', { what: 'הצעה ישנה מאוד כאן', src: 'מייל' }, D(15)).list), NOW) === null);
+
+// ---- past due (31/12/2026: the list of 30/12 carried items whose day had passed)
+{ const mk = (due, ref) => ({ what: 'פריט עם מועד ' + ref, src: 'מייל', ref, due });
+  let P1 = JSON.stringify(S('[]', mk('2026-12-13', 'd-past')).list);
+  check('due: only a past one = nothing to send', openSugBatch(P1, NOW) === null);
+  P1 = JSON.stringify(S(P1, mk('2026-12-14', 'd-today')).list);
+  P1 = JSON.stringify(S(P1, mk('', 'd-none')).list);
+  const b = openSugBatch(P1, NOW);
+  check('due: today and no due are sent, the past one is not', !!b && b.ids.length === 2 && !/d-past/.test(b.text) && /d-today/.test(b.text) && /d-none/.test(b.text), b);
+  check('due: the day is the Israel day (22:30Z is already tomorrow)', openSugBatch(P1, '2026-12-14T22:30:00.000Z').ids.length === 1);
+  // pending + drop
+  const w = openSugWaiting(P1, NOW);
+  check('pending: the waiting ones, without the past due', w.length === 2 && w.every((x) => x.id && x.what && x.since), w);
+  const id = w[0].id;
+  check('drop: no "seen" = refused', !!openSugDrop(P1, { id, agent: A }, NOW).error);
+  check('drop: unknown id = refused', !!openSugDrop(P1, { id: 's-none', seen: 'Sent Items 13/12', agent: A }, NOW).error);
+  const d = openSugDrop(P1, { id, seen: 'Sent Items 13/12 08:00', agent: A }, NOW), gone = d.list.find((x) => x.id === id);
+  check('drop: state no, where it was seen, not in the batch, not suggested again', gone.state === 'no' && gone.seen === 'Sent Items 13/12 08:00' && openSugBatch(JSON.stringify(d.list), NOW).ids.indexOf(id) < 0 && S(JSON.stringify(d.list), mk('', gone.ref)).dup === true, gone);
+  let C = '[]';
+  for (let i = 0; i < OPEN_SUG_MAX; i++) C = JSON.stringify(S(C, mk('2026-12-13', 'c-' + i)).list);
+  check('cap: past-due ones do not take a place', !S(C, mk('', 'c-new')).error);
+  const live = openAdd('[]', { what: 'פריט שכבר ברשימה', src: 'מייל', state: 'me', agent: A }, NOW).list;
+  check('drop: an item on his list is not touched', !!openSugDrop(JSON.stringify(live), { id: live[0].id, seen: 'Sent Items 13/12', agent: A }, NOW).error);
+}
 
 // ---- his answer
 const P = (t, n) => JSON.stringify(openSugPick(t, n));
@@ -137,6 +161,18 @@ check('op open_list: the suggestion is on no list', (await call({ op: 'open_list
   delete store.open_sug_ask; }
 const c2 = await call({ op: 'open_set', agent: 'routine-wa-assistant', id: c1.j.id, state: 'me' });
 check('op open_set on a suggestion = 400', c2.s === 400, c2);
+{ const p0 = await call({ op: 'open_sug_pending', agent: 'routine-wa-assistant' });
+  check('op open_sug_pending: only the mail scan', p0.s === 400, p0);
+  const added = await call({ op: 'open_suggest', agent: A, kind: 'sent', what: 'לשלוח הזמנה לבית הספר לנהיגה', src: 'מייל 29/12', ref: 'mt-drive' });
+  const p1 = await call({ op: 'open_sug_pending', agent: A });
+  check('op open_sug_pending: the new one is listed', p1.s === 200 && p1.j.items.some((x) => x.id === added.j.id), p1);
+  const x0 = await call({ op: 'open_sug_drop', agent: 'routine-wa-assistant', id: added.j.id, seen: 'Sent Items 29/12' });
+  check('op open_sug_drop: the assistant cannot', x0.s === 400, x0);
+  const xi = await call({ op: 'open_sug_drop', agent: A, id: added.j.id, seen: 'Sent Items ת.ז 123456782' });
+  check('op open_sug_drop: no ID number in seen', xi.s === 400, xi);
+  const x1 = await call({ op: 'open_sug_drop', agent: A, id: added.j.id, seen: 'Sent Items 29/12 08:00' });
+  const p2 = await call({ op: 'open_sug_pending', agent: A });
+  check('op open_sug_drop: written, gone from pending', x1.s === 200 && x1.j.ok && !p2.j.items.some((x) => x.id === added.j.id), [x1, p2]); }
 const c3 = await call({ op: 'open_sug_ask', agent: A, ids: ['x'] });
 check('op open_sug_ask: no other field (ids are chosen by the server)', c3.s === 400 && /not allowed/.test(c3.j.error), c3);
 const c4 = await call({ op: 'open_sug_ask', agent: A });

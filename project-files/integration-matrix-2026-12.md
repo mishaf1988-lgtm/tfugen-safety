@@ -103,7 +103,7 @@
   "notify_when", "ocr_cross", "ocr_probe", "ocr_txt", "od_archive", "od_dedupe",
   "od_expire", "od_mkdir", "od_move", "od_pdf", "od_pull", "od_put_pdf",
   "od_put_video", "od_swap", "od_trash", "office_ask", "open_add", "open_list",
-  "open_load", "open_set", "open_sug_ask", "open_suggest", "out_log", "partial_check",
+  "open_load", "open_set", "open_sug_ask", "open_sug_drop", "open_sug_pending", "open_suggest", "out_log", "partial_check",
   "pdf_read", "promise", "promise_done", "quota_set", "resp_check", "select",
   "sign_now", "sign_offer", "sign_request", "skill_read", "source_read", "staging_pw",
   "people_msg_ask", "people_msg_do", "people_msg_list", "people_msg_stop", "people_msg_signers", "people_msg_edit",
