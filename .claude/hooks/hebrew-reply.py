@@ -45,6 +45,26 @@ ISO_DATE = re.compile(r"(?<![\w/])(?<![A-Za-z0-9]-)20\d\d-[01]\d-[0-3]\d(?![\w/-
 EN_MONTH = re.compile(r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}\b")
 
 
+# 31/12/2026 (lesson 450): yesterday's "tomorrow" and "within two hours" were read out to Michael as current.
+HEB = "\u05d0-\u05ea"
+REL_DAY = re.compile("(?<![" + HEB + "])[\u05d5\u05e9\u05db\u05de]{0,2}(?<!\u05e8\u05e9\u05d9\u05de\u05ea )(?:\u05de\u05d7\u05e8|\u05de\u05d7\u05e8\u05ea\u05d9\u05d9\u05dd|\u05d0\u05ea\u05de\u05d5\u05dc|\u05e9\u05dc\u05e9\u05d5\u05dd)(?![" + HEB + "])")
+REL_HOURS = re.compile("(?:\u05ea\u05d5\u05da|\u05d1\u05e2\u05d5\u05d3) (?:\u05e9\u05e2\u05d4|\u05e9\u05e2\u05ea\u05d9\u05d9\u05dd|\d+ \u05e9\u05e2\u05d5\u05ea)(?![" + HEB + "])")
+QUOTED = re.compile('(?<![' + HEB + '])"[^"\n]{0,300}"')
+FULL_DATE = re.compile(r"\d{1,2}/\d{1,2}/\d{4}")
+CLOCK = re.compile(r"\d{1,2}/\d{1,2}/\d{4}|\d{1,2}:\d{2}")
+
+
+def relative_time(t):
+    """The first relative time word with no date (hours: no date or clock) within 30 characters, else ''."""
+    t = re.sub(r"(?s)```.*?```|`[^`]*`|https?://\S+", " ", t)
+    t = QUOTED.sub(" ", re.sub(r"(?m)^\s*>.*$", " ", t))
+    for words, anchor in ((REL_DAY, FULL_DATE), (REL_HOURS, CLOCK)):
+        for m in words.finditer(t):
+            if not anchor.search(t[max(0, m.start() - 30):m.end() + 30]):
+                return m.group(0)
+    return ""
+
+
 def format_issue(text):
     """'' when fine, else the Hebrew reason: a long dash, or a date in the text written as YYYY-MM-DD or "October 27".
     Code, `spans`, URLs, paths and file names are skipped (dates there are fine, CLAUDE.md rule 7)."""
@@ -59,6 +79,9 @@ def format_issue(text):
     if m:
         return ("\u05ea\u05d0\u05e8\u05d9\u05da \u05d1\u05d8\u05e7\u05e1\u05d8 \u05dc\u05de\u05d9\u05db\u05d0\u05dc \u05dc\u05d0 \u05d1-DD/MM/YYYY: '" + m.group(0) +
                 "'. \u05dc\u05db\u05ea\u05d5\u05d1 \u05e9\u05d5\u05d1 (CLAUDE.md \u05d7\u05d5\u05e7 7). \u05d1\u05e7\u05d5\u05d3, \u05e9\u05dd \u05e7\u05d5\u05d1\u05e5 \u05d0\u05d5 branch \u05d6\u05d4 \u05d1\u05e1\u05d3\u05e8: \u05d1\u05ea\u05d5\u05da `...`.")
+    w = relative_time(text)  # the whole text: the path filter above drops dates
+    if w:
+        return "(לקח 450) '" + w + "' בלי תאריך: הודעה נקראת ומצוטטת גם אחר כך. לכתוב תאריך DD/MM/YYYY (ולשעות גם שעה) במקום המילה או לידה, אחרי בדיקה מה התאריך היום."
     return ""
 
 

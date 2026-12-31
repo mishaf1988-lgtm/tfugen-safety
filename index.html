@@ -1063,6 +1063,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 .b.bN{background:none;border-color:transparent;color:var(--c-green-700);padding-inline:0}
 .ic-only .ui-ic,.et-ic .ui-ic{margin:0}
 .ic-only .ui-ic{width:1.25em;height:1.25em;vertical-align:middle}
+/* Design tips, second pass (31/12/2026): a selected filter is a state and an empty-list action is secondary, so each screen has one filled button; page titles line up the same way on a phone */
+.btn.btn-p[id*="-tab-"]{background:var(--c-blue-50)!important;color:var(--c-blue-500)!important;border-color:var(--c-blue-500)!important;box-shadow:none!important}
+.et-cta,#app .et-cta{background:var(--c-white)!important;color:var(--c-gray-950)!important;border:2px solid var(--c-gray-950);box-shadow:none!important;border-radius:0}
+.emi .ui-ic{margin:0;width:1em;height:1em}
+@media(max-width:599px){.page>.row:first-child{justify-content:flex-start}.page>.row:first-child>.page-title{flex:1 1 100%}}
 </style>
 </head>
 <body>
@@ -1649,7 +1654,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div class="row">
     <div class="page-title">&#9989; &#1502;&#1513;&#1497;&#1502;&#1493;&#1514; &#1493;&#1502;&#1506;&#1511;&#1489; <span>CAPA</span></div>
     <button class="btn btn-p" onclick="openTskModal()">+ &#1502;&#1513;&#1497;&#1502;&#1492;</button>
-    <button class="btn btn-s" onclick="_tskBulkAI()">&#129302; &#1497;&#1510;&#1497;&#1512;&#1514; &#1502;&#1513;&#1497;&#1502;&#1493;&#1514; AI</button>
+    <button class="btn btn-s" onclick="_tskBulkAI()">&#129302; &#1492;&#1510;&#1506;&#1514; &#1502;&#1513;&#1497;&#1502;&#1493;&#1514;</button>
   </div>
   <div class="row" style="flex-wrap:wrap;gap:6px;margin:0 0 10px">
     <button class="btn btn-p" id="tsk-tab-all" onclick="tskFilter('all')">&#1492;&#1499;&#1500;</button>
@@ -1785,7 +1790,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div class="row">
     <div class="page-title">&#127891; <span>&#1492;&#1491;&#1512;&#1499;&#1493;&#1514;</span></div>
   </div>
-  <div class="row" style="gap:6px;margin:0 0 10px;flex-wrap:wrap"><button type="button" class="btn btn-p btn-sm" onclick="goPage('training')">&#128221; הדרכות וחתימות</button><button type="button" class="btn btn-s btn-sm" onclick="goPage('tr')">&#128220; קורסים והסמכות</button></div>
+  <div class="row" style="gap:6px;margin:0 0 10px;flex-wrap:wrap"><button type="button" class="btn btn-s btn-sm" onclick="goPage('training')">&#128221; הדרכות וחתימות</button><button type="button" class="btn btn-s btn-sm" onclick="goPage('tr')">&#128220; קורסים והסמכות</button></div>
   <div id="tbt-stale"></div>
   <div class="card" id="tp-card"></div>
   <div class="card" id="tbt-card"><div class="row" style="margin-bottom:6px"><div class="card-title" style="margin:0">&#128214; &#1492;&#1491;&#1512;&#1499;&#1493;&#1514; &#1500;&#1511;&#1512;&#1497;&#1488;&#1492; &#1493;&#1495;&#1514;&#1497;&#1502;&#1492; &#1488;&#1497;&#1513;&#1497;&#1514;</div><button class="btn btn-p btn-sm" onclick="openModal('m-tbt')">+ &#1492;&#1491;&#1512;&#1499;&#1492; &#1495;&#1491;&#1513;&#1492;</button></div><div style="font-size:12px;color:var(--t3);margin-bottom:6px">&#1499;&#1500; &#1506;&#1493;&#1489;&#1491; &#1511;&#1493;&#1512;&#1488; &#1493;&#1495;&#1493;&#1514;&#1501; &#1489;&#1506;&#1510;&#1502;&#1493;. &#1488;&#1495;&#1512;&#1497; "&#1508;&#1512;&#1505;&#1501;": &#128279; &#1511;&#1497;&#1513;&#1493;&#1512;, &#1493;&#1500;&#1513;&#1500;&#1493;&#1495; &#1500;&#1506;&#1493;&#1489;&#1491;&#1497;&#1501; &#1489;&#1493;&#1493;&#1488;&#1496;&#1505;&#1488;&#1508; &#1488;&#1493; &#1500;&#1508;&#1514;&#1493;&#1495; &#1489;&#1496;&#1488;&#1489;&#1500;&#1496;. &#1492;&#1511;&#1497;&#1513;&#1493;&#1512; &#1513;&#1500; &#1492;&#1491;&#1512;&#1499;&#1514; &#1511;&#1512;&#1497;&#1488;&#1492; &#1493;&#1495;&#1514;&#1497;&#1502;&#1492; &#1489;&#1514;&#1493;&#1511;&#1507; 14 &#1497;&#1502;&#1497;&#1501;.</div><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1504;&#1493;&#1513;&#1488;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col">&#1495;&#1514;&#1502;&#1493;</th><th scope="col"></th></tr></thead><tbody id="tb-tbt"></tbody></table></div></div>
@@ -1911,14 +1916,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <!-- AGENT DASHBOARD — central hub for all AI capabilities (admin only) -->
 <div id="pg-agents" class="page">
   <div class="row">
-    <div class="page-title">&#129302; &#1499;&#1500;&#1497; <span>&#1489;&#1497;&#1504;&#1492; &#1502;&#1500;&#1488;&#1499;&#1493;&#1514;ית</span></div>
+    <div class="page-title">&#129302; &#1499;&#1500;&#1497;&#1501; <span>&#1495;&#1499;&#1502;&#1497;&#1501;</span></div>
   </div>
   <div id="agents-cards" style="display:flex;flex-direction:column;gap:10px"></div>
   <!-- On-demand AI summaries. Moved here from the home screen (P1#1) — the
        host ids are unchanged so _aiWeeklySummary / _aiTodayPlan keep working. -->
-  <div style="font-weight:700;font-size:13px;color:var(--t3);margin:14px 0 4px">&#128203; &#1505;&#1497;&#1499;&#1493;&#1502;&#1497; AI &#1500;&#1508;&#1497; &#1491;&#1512;&#1497;&#1513;&#1492;</div>
-  <div class="card" id="dash-ai-weekly-card"><div class="card-title">&#128221; &#1505;&#1497;&#1499;&#1493;&#1501; AI &#1513;&#1489;&#1493;&#1506;&#1497; <span style="font-size:11px;color:var(--t3);font-weight:600">(7 &#1497;&#1502;&#1497;&#1501; &#1488;&#1495;&#1512;&#1493;&#1504;&#1497;&#1501;)</span></div><div id="dash-ai-weekly"><button class="btn btn-p btn-sm" onclick="_aiWeeklySummary()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#129302; &#1510;&#1493;&#1512; &#1505;&#1497;&#1499;&#1493;&#1501; AI &#1513;&#1489;&#1493;&#1506;&#1497;</button><div style="font-size:11px;color:var(--t3);margin-top:6px">&#1502;&#1505;&#1499;&#1501; &#1488;&#1514; &#1492;&#1488;&#1497;&#1512;&#1493;&#1506;&#1497;&#1501; &#1502;&#1492;&#1513;&#1489;&#1493;&#1506; &#1492;&#1488;&#1495;&#1512;&#1493;&#1503; - NCR, &#1514;&#1511;&#1512;&#1497;&#1493;&#1514;, &#1505;&#1497;&#1493;&#1512;&#1497;&#1501;, &#1502;&#1513;&#1497;&#1502;&#1493;&#1514; &#1493;&#1514;&#1508;&#1493;&#1490;&#1493;&#1514;</div></div></div>
-  <div class="card" id="dash-ai-today-card"><div class="card-title">&#9728;&#65039; &#1514;&#1493;&#1499;&#1504;&#1497;&#1514; &#1492;&#1497;&#1493;&#1501; - AI <span style="font-size:11px;color:var(--t3);font-weight:600">(3 &#1492;&#1502;&#1500;&#1510;&#1493;&#1514; &#1500;&#1492;&#1497;&#1493;&#1501;)</span></div><div id="dash-ai-today"><button class="btn btn-p btn-sm" onclick="_aiTodayPlan()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#129302; &#1502;&#1492; &#1500;&#1506;&#1513;&#1493;&#1514; &#1492;&#1497;&#1493;&#1501;?</button><div style="font-size:11px;color:var(--t3);margin-top:6px">&#1488;&#1497;&#1495;&#1493;&#1491; &#1502;&#1513;&#1497;&#1502;&#1493;&#1514; &#1489;&#1508;&#1497;&#1490;&#1493;&#1512;, NCR &#1495;&#1502;&#1493;&#1512;&#1497;&#1501;, &#1514;&#1511;&#1512;&#1497;&#1493;&#1514; &#1508;&#1514;&#1493;&#1495;&#1493;&#1514; &#1493;&#1502;&#1493;&#1510;&#1493;&#1514; 3 &#1508;&#1506;&#1493;&#1500;&#1493;&#1514; &#1500;&#1489;&#1510;&#1506; &#1492;&#1497;&#1493;&#1501;</div></div></div>
+  <div style="font-weight:700;font-size:13px;color:var(--t3);margin:14px 0 4px">&#128203; &#1505;&#1497;&#1499;&#1493;&#1502;&#1497;&#1501; &#1500;&#1508;&#1497; &#1491;&#1512;&#1497;&#1513;&#1492;</div>
+  <div class="card" id="dash-ai-weekly-card"><div class="card-title">&#128221; &#1505;&#1497;&#1499;&#1493;&#1501; &#1513;&#1489;&#1493;&#1506;&#1497; <span style="font-size:11px;color:var(--t3);font-weight:600">(7 &#1497;&#1502;&#1497;&#1501; &#1488;&#1495;&#1512;&#1493;&#1504;&#1497;&#1501;)</span></div><div id="dash-ai-weekly"><button class="btn btn-s btn-sm" onclick="_aiWeeklySummary()">&#129302; &#1510;&#1493;&#1512; &#1505;&#1497;&#1499;&#1493;&#1501; &#1513;&#1489;&#1493;&#1506;&#1497;</button><div style="font-size:11px;color:var(--t3);margin-top:6px">&#1502;&#1505;&#1499;&#1501; &#1488;&#1514; &#1492;&#1488;&#1497;&#1512;&#1493;&#1506;&#1497;&#1501; &#1502;&#1492;&#1513;&#1489;&#1493;&#1506; &#1492;&#1488;&#1495;&#1512;&#1493;&#1503; - NCR, &#1514;&#1511;&#1512;&#1497;&#1493;&#1514;, &#1505;&#1497;&#1493;&#1512;&#1497;&#1501;, &#1502;&#1513;&#1497;&#1502;&#1493;&#1514; &#1493;&#1514;&#1508;&#1493;&#1490;&#1493;&#1514;</div></div></div>
+  <div class="card" id="dash-ai-today-card"><div class="card-title">&#9728;&#65039; &#1514;&#1493;&#1499;&#1504;&#1497;&#1514; &#1492;&#1497;&#1493;&#1501; <span style="font-size:11px;color:var(--t3);font-weight:600">(3 &#1492;&#1502;&#1500;&#1510;&#1493;&#1514; &#1500;&#1492;&#1497;&#1493;&#1501;)</span></div><div id="dash-ai-today"><button class="btn btn-s btn-sm" onclick="_aiTodayPlan()">&#129302; &#1502;&#1492; &#1500;&#1506;&#1513;&#1493;&#1514; &#1492;&#1497;&#1493;&#1501;?</button><div style="font-size:11px;color:var(--t3);margin-top:6px">&#1488;&#1497;&#1495;&#1493;&#1491; &#1502;&#1513;&#1497;&#1502;&#1493;&#1514; &#1489;&#1508;&#1497;&#1490;&#1493;&#1512;, NCR &#1495;&#1502;&#1493;&#1512;&#1497;&#1501;, &#1514;&#1511;&#1512;&#1497;&#1493;&#1514; &#1508;&#1514;&#1493;&#1495;&#1493;&#1514; &#1493;&#1502;&#1493;&#1510;&#1493;&#1514; 3 &#1508;&#1506;&#1493;&#1500;&#1493;&#1514; &#1500;&#1489;&#1510;&#1506; &#1492;&#1497;&#1493;&#1501;</div></div></div>
   <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | AI &#1488;&#1495;&#1512;&#1488;&#1497; (admin)</div>
 </div>
 
@@ -1977,8 +1982,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
       <div class="kpi kpi-b"><div class="kpi-label">ליקויי נאמנים (תקופה)</div><div class="kpi-val" id="mr-tru-q">0</div><div class="kpi-sub" id="mr-tru-sub">-</div></div>
     </div>
   </div>
-  <div class="card"><div class="card-title">&#128221; &#1504;&#1512;&#1496;&#1497;&#1489; &#1505;&#1511;&#1497;&#1512;&#1492; AI <span style="font-size:11px;color:var(--t3);font-weight:600">(&#1502;&#1493;&#1499;&#1503; &#1500;&#1492;&#1506;&#1514;&#1511;&#1492; &#1500;&#1508;&#1512;&#1493;&#1496;&#1493;&#1511;&#1493;&#1500;)</span></div>
-    <div id="mr-ai-narrative"><button class="btn btn-p btn-sm" onclick="_mrAINarrative()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#129302; &#1510;&#1493;&#1512; &#1504;&#1512;&#1496;&#1497;&#1489; &#1505;&#1511;&#1497;&#1512;&#1492;</button>
+  <div class="card"><div class="card-title">&#128221; &#1504;&#1512;&#1496;&#1497;&#1489; &#1505;&#1511;&#1497;&#1512;&#1492; <span style="font-size:11px;color:var(--t3);font-weight:600">(&#1502;&#1493;&#1499;&#1503; &#1500;&#1492;&#1506;&#1514;&#1511;&#1492; &#1500;&#1508;&#1512;&#1493;&#1496;&#1493;&#1511;&#1493;&#1500;)</span></div>
+    <div id="mr-ai-narrative"><button class="btn btn-p btn-sm" onclick="_mrAINarrative()">&#129302; &#1510;&#1493;&#1512; &#1504;&#1512;&#1496;&#1497;&#1489; &#1505;&#1511;&#1497;&#1512;&#1492;</button>
       <div style="font-size:11px;color:var(--t3);margin-top:6px">&#1502;&#1497;&#1497;&#1510;&#1512; &#1502;&#1505;&#1502;&#1498; &#1502;&#1493;&#1499;&#1503; &#1500;&#1505;&#1511;&#1497;&#1512;&#1514; &#1492;&#1504;&#1492;&#1500;&#1492; (ISO 45001:9.3 / 14001:9.3) &#1506;&#1500; &#1489;&#1505;&#1497;&#1505; &#1499;&#1500; &#1492;-KPIs &#1513;&#1500;&#1502;&#1506;&#1500;&#1492;</div>
     </div>
   </div>
@@ -1989,7 +1994,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <div id="mr-prev-dec" style="font-size:13px"></div>
   </div>
   <div class="card"><div class="card-title">&#128202; &#1491;&#1493;&#1495; &#1513;&#1504;&#1514;&#1497; &#1500;&#1505;&#1511;&#1497;&#1512;&#1514; &#1492;&#1505;&#1502;&#1499;&#1492; <span style="font-size:11px;color:var(--t3);font-weight:600">(ISO 14001 / 45001 surveillance)</span></div>
-    <div id="mr-ai-annual"><button class="btn btn-p btn-sm" onclick="_annualISOReport()" style="background:var(--c-teal-700-2,#0d9488);border-color:var(--c-teal-700-2,#0d9488)">&#129302; &#1510;&#1493;&#1512; &#1491;&#1493;&#1495; &#1513;&#1504;&#1514;&#1497;</button>
+    <div id="mr-ai-annual"><button class="btn btn-s btn-sm" onclick="_annualISOReport()">&#129302; &#1510;&#1493;&#1512; &#1491;&#1493;&#1495; &#1513;&#1504;&#1514;&#1497;</button>
       <div style="font-size:11px;color:var(--t3);margin-top:6px">12 &#1495;&#1493;&#1491;&#1513;&#1497;&#1501; &#1488;&#1495;&#1512;&#1493;&#1504;&#1497;&#1501; - &#1502;&#1492;&#1493;&#1493;&#1492; &#1492;&#1499;&#1504;&#1492; &#1500;&#1488;&#1493;&#1491;&#1497;&#1496; &#1504;&#1497;&#1496;&#1493;&#1512; ISO &#1513;&#1504;&#1514;&#1497;</div>
     </div>
   </div>
@@ -2016,7 +2021,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div id="pg-ncr" class="page">
   <div class="row"><div class="page-title">&#1488;&#1497;-<span>&#1492;&#1514;&#1488;&#1502;&#1493;&#1514;</span></div>
     <button class="btn btn-s" style="margin-left:8px" onclick="openXlModal()">&#128196; &#1497;&#1497;&#1489;&#1493;&#1488; Excel</button>
-    <button class="btn btn-p" onclick="openNewNcrModal()">+ &#1495;&#1491;&#1513;</button><button class="btn btn-s" style="margin-left:8px" onclick="openNCRAgent()">&#129302; &#1505;&#1493;&#1499;&#1503; AI</button></div>
+    <button class="btn btn-p" onclick="openNewNcrModal()">+ &#1495;&#1491;&#1513;</button><button class="btn btn-s" style="margin-left:8px" onclick="openNCRAgent()">&#129302; &#1506;&#1493;&#1494;&#1512; &#1488;&#1497;-&#1492;&#1514;&#1488;&#1502;&#1493;&#1514;</button></div>
   <div style="display:flex;gap:8px;margin:8px 0 12px;direction:rtl;flex-wrap:wrap;align-items:center">
     <button id="ncr-tab-all" class="btn btn-p" onclick="ncrTab('all')" style="font-size:14px;padding:10px 16px;min-height:44px">&#1492;&#1499;&#1500;</button>
     <button id="ncr-tab-saf" class="btn btn-s" onclick="ncrTab('saf')" style="font-size:14px;padding:10px 16px;min-height:44px">&#128737; &#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</button>
@@ -2063,7 +2068,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 
 <div id="pg-tr" class="page">
   <!-- 14/10/2026 (Michael: "one tile, two tabs"): the course and certification register is the second tab of "הדרכות". -->
-  <div class="row" style="gap:6px;margin:0 0 10px;flex-wrap:wrap"><button type="button" class="btn btn-s btn-sm" onclick="goPage('training')">&#128221; הדרכות וחתימות</button><button type="button" class="btn btn-p btn-sm" onclick="goPage('tr')">&#128220; קורסים והסמכות</button></div>
+  <div class="row" style="gap:6px;margin:0 0 10px;flex-wrap:wrap"><button type="button" class="btn btn-s btn-sm" onclick="goPage('training')">&#128221; הדרכות וחתימות</button><button type="button" class="btn btn-s btn-sm" onclick="goPage('tr')">&#128220; קורסים והסמכות</button></div>
   <div class="row"><div class="page-title">&#127891; &#1492;&#1491;&#1512;&#1499;&#1493;&#1514; <span>&#1511;&#1493;&#1512;&#1505;&#1497;&#1501; &#1493;&#1492;&#1505;&#1502;&#1499;&#1493;&#1514;</span></div><button class="btn btn-p" onclick="openModal('m-tr')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card" id="tr-dept-card" style="display:none"><div class="card-title">&#127891; &#1499;&#1513;&#1497;&#1512;&#1493;&#1514; &#1500;&#1508;&#1497; &#1502;&#1495;&#1500;&#1511;&#1492; <span style="font-weight:400;font-size:11px;color:var(--t2)">ISO 45001 &#167;7.2 - &#1492;&#1490;&#1512;&#1493;&#1506; &#1489;&#1512;&#1488;&#1513;</span></div>
     <div id="tr-dept"></div>
@@ -2126,7 +2131,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-s" id="view-pdf" style="font-size:13px;display:none" onclick="printReport(this.dataset.vtbl,this.dataset.vid)">&#128424;&#65039; PDF</button>
     <button class="btn btn-s" id="view-copy" style="font-size:13px;display:none" onclick="_viewCopy(this.dataset.vtbl,this.dataset.vid)" title="&#1492;&#1506;&#1514;&#1511; &#1505;&#1497;&#1499;&#1493;&#1501; &#1500;&#1511;&#1500;&#1497;&#1508;&#1489;&#1493;&#1512;&#1491;">&#128203;</button>
     <button class="btn btn-s" id="view-link" style="font-size:13px;display:none" onclick="_copyDeepLink(this.dataset.vtbl,this.dataset.vid)" title="&#1492;&#1506;&#1514;&#1511; &#1511;&#1497;&#1513;&#1493;&#1512; &#1497;&#1513;&#1497;&#1512;">&#128279;</button>
-    <button class="btn btn-s" id="view-qr" style="font-size:13px;display:none;background:var(--c-teal-700-2,#0d9488)" onclick="_viewShowQr(this.dataset.vtbl,this.dataset.vid)" title="&#1492;&#1510;&#1490; QR (&#1500;&#1499;&#1500; &#1505;&#1493;&#1490;&#1497; &#1510;&#1497;&#1493;&#1491;)">&#128290;</button>
+    <button class="btn btn-s" id="view-qr" style="font-size:13px;display:none" onclick="_viewShowQr(this.dataset.vtbl,this.dataset.vid)" title="&#1492;&#1510;&#1490; QR (&#1500;&#1499;&#1500; &#1505;&#1493;&#1490;&#1497; &#1510;&#1497;&#1493;&#1491;)">&#128290;</button>
   </div>
   <div class="card" id="view-body" style="font-size:13px;line-height:2.2"></div>
   <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
@@ -2217,11 +2222,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div id="pg-leg" class="page">
   <div class="row"><div class="page-title">&#1495;&#1493;&#1511;&#1497;&#1501; &#1493;&#1514;&#1511;&#1504;&#1493;&#1514; <span>&#1512;&#1490;&#1493;&#1500;&#1510;&#1497;&#1492; &#1493;&#1510;&#1497;&#1493;&#1514;</span></div><div style="display:flex;gap:6px"><button class="btn btn-s" onclick="openLegStarterModal()" title="&#1512;&#1513;&#1497;&#1502;&#1514; &#1495;&#1493;&#1511;&#1497;&#1501; &#1502;&#1493;&#1502;&#1500;&#1510;&#1497;&#1501;">&#127793; &#1502;&#1493;&#1502;&#1500;&#1510;&#1497;&#1501;</button><button class="btn btn-p" onclick="openNewLegModal()">+ &#1492;&#1493;&#1505;&#1507;</button></div></div>
   <div class="card" style="border:1px solid var(--c-violet-400,#7c3aed);margin-bottom:12px">
-    <div class="card-title">&#129302; &#1513;&#1488;&#1500; &#1488;&#1514; &#1492;-AI <span style="font-size:11px;color:var(--t3);font-weight:600">(&#1502;&#1493;&#1490;&#1489;&#1500; &#1500;&#1495;&#1493;&#1511;&#1497;&#1501; &#1513;&#1489;&#1502;&#1488;&#1490;&#1512;)</span></div>
+    <div class="card-title">&#129302; &#1513;&#1488;&#1500; &#1506;&#1500; &#1492;&#1495;&#1493;&#1511; <span style="font-size:11px;color:var(--t3);font-weight:600">(&#1502;&#1493;&#1490;&#1489;&#1500; &#1500;&#1495;&#1493;&#1511;&#1497;&#1501; &#1513;&#1489;&#1502;&#1488;&#1490;&#1512;)</span></div>
     <div style="display:flex;flex-direction:column;gap:8px">
       <textarea id="leg-q-input" rows="2" placeholder="&#1500;&#1502;&#1513;&#1500;: &#1502;&#1492; &#1492;&#1495;&#1493;&#1489;&#1492; &#1500;&#1491;&#1493;&#1493;&#1495; &#1514;&#1511;&#1512;&#1497;&#1514; &#1500;&#1502;&#1508;&#1511;&#1495;? &#1502;&#1492; &#1491;&#1512;&#1497;&#1513;&#1493;&#1514; &#1492;-PPE &#1489;&#1506;&#1489;&#1493;&#1491;&#1492; &#1489;&#1490;&#1493;&#1489;&#1492;?" style="width:100%;font-size:14px;resize:vertical"></textarea>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <button class="btn btn-p" style="background:var(--c-violet-400,#7c3aed)" onclick="legAskAI()">&#129302; &#1513;&#1488;&#1500;</button>
+        <button class="btn btn-s" onclick="legAskAI()">&#129302; &#1513;&#1488;&#1500;</button>
         <span style="font-size:11px;color:var(--t3)">&#1492;-AI &#1502;&#1490;&#1497;&#1489; &#1512;&#1511; &#1502;&#1514;&#1493;&#1498; &#1492;&#1495;&#1493;&#1511;&#1497;&#1501; &#1513;&#1492;&#1494;&#1504;&#1514; - &#1500;&#1488; &#1502;&#1497;&#1491;&#1506; &#1495;&#1497;&#1510;&#1493;&#1504;&#1497;. &#1500;&#1488;&#1497;&#1502;&#1493;&#1514; &#1502;&#1500;&#1488; &#1489;&#1491;&#1493;&#1511; &#1489;&#1504;&#1489;&#1493;.</span>
       </div>
       <div id="leg-q-result"></div>
@@ -2253,7 +2258,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div class="overlay" id="ov-ask" onclick="closeAsk('m-ask')"></div>
 <div class="modal" id="m-ask" style="display:none;max-width:600px">
   <button aria-label="סגירה" class="close-btn" onclick="closeAsk('m-ask')">&#10005;</button>
-  <div class="modal-title">&#128172; &#1513;&#1488;&#1500; &#1488;&#1514; &#1492;&#1506;&#1493;&#1494;&#1512; (AI)</div>
+  <div class="modal-title">&#128172; &#1513;&#1488;&#1500; &#1488;&#1514; &#1492;&#1506;&#1493;&#1494;&#1512;</div>
   <div style="font-size:11px;color:var(--t3);line-height:1.6;margin-bottom:8px">&#1513;&#1488;&#1500; &#1513;&#1488;&#1500;&#1493;&#1514; &#1506;&#1500; &#1492;&#1504;&#1514;&#1493;&#1504;&#1497;&#1501; &#1513;&#1500;&#1498;. &#1500;&#1491;&#1493;&#1490;&#1502;&#1492;: "&#1499;&#1502;&#1492; NCR &#1511;&#1512;&#1497;&#1496;&#1497;&#1497;&#1501; &#1508;&#1514;&#1493;&#1495;&#1497;&#1501;?", "&#1502;&#1497; &#1488;&#1495;&#1512;&#1488;&#1497; &#1500;&#1499;&#1502;&#1492; &#1502;&#1513;&#1497;&#1502;&#1493;&#1514;?", "&#1502;&#1492; &#1493;&#1499;&#1502;&#1492; &#1512;&#1497;&#1513;&#1497;&#1493;&#1504;&#1493;&#1514; &#1497;&#1508;&#1493;&#1490; &#1492;&#1495;&#1493;&#1491;&#1513;?"</div>
   <div id="ask-history" style="max-height:50vh;overflow-y:auto;background:var(--c-blue-50-6,#f8fafc);border:1px solid var(--c-blue-100-3,#e2e8f0);border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px;line-height:1.6"></div>
   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">
@@ -2482,7 +2487,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div id="inv-facts" style="font-size:12px;line-height:1.7;background:var(--c-blue-50-6,#f8fafc);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin:6px 0 10px"></div>
   <div class="field"><label>ניתוח 5-Why</label><textarea id="inv-fw" rows="9" style="width:100%;font-family:inherit;font-size:13px;line-height:1.5;box-sizing:border-box" placeholder="1. למה זה קרה?&#10;   ...&#10;2. למה ...?&#10;   ..."></textarea></div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px">
-    <button class="btn btn-s" id="inv-ai-btn" onclick="_invAI()" style="background:var(--c-violet-400,#7c3aed);color:var(--c-white,#fff)">&#129302; הצע 5-Why (AI)</button>
+    <button class="btn btn-s" id="inv-ai-btn" onclick="_invAI()" style="color:var(--c-white,#fff)">&#129302; הצע 5 למה</button>
   </div>
   <div class="field"><label>סיבת שורש - סיכום <span style="color:var(--t3);font-weight:400">(נשמר בשדה "גורם שורש" של התקרית)</span></label><input id="inv-rc" class="inp" placeholder="השורש המערכתי - שורה אחת"></div>
   <div id="inv-err" style="color:var(--c-red-550,#cc1f1f);font-size:12px;min-height:18px;margin-top:6px"></div>
@@ -2549,7 +2554,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <div class="field fw"><label>&#1492;&#1506;&#1512;&#1493;&#1514;</label><textarea id="d-nt"></textarea></div>
     <div class="field fw"><label>&#128247;&#128196; &#1492;&#1502;&#1505;&#1502;&#1498; &#1506;&#1510;&#1502;&#1493;</label><div id="doc-attach-area"><button type="button" class="btn btn-s" style="width:100%" onclick="_attachPick('doc-attach-area','doc')">&#128247; &#128196; &#1492;&#1502;&#1505;&#1502;&#1498; &#1506;&#1510;&#1502;&#1493; / &#1505;&#1512;&#1497;&#1511;&#1492;</button></div></div>
   </div>
-  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-doc')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="doc-ocr-btn" onclick="_docOcrCert()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#128270; &#1511;&#1512;&#1488; &#1502;&#1505;&#1502;&#1498; (OCR)</button><button class="btn btn-p" onclick="svDoc()">&#1513;&#1502;&#1493;&#1512;</button></div>
+  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-doc')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="doc-ocr-btn" onclick="_docOcrCert()">&#128270; &#1511;&#1512;&#1488; &#1502;&#1505;&#1502;&#1498; (OCR)</button><button class="btn btn-p" onclick="svDoc()">&#1513;&#1502;&#1493;&#1512;</button></div>
 </div>
 
 <!-- AUD MODAL -->
@@ -2619,7 +2624,7 @@ id="m-ncr" style="display:none">
 4. &#1500;&#1502;&#1492;? ...
 5. &#1500;&#1502;&#1492;? (&#1505;&#1497;&#1489;&#1514; &#1492;&#1513;&#1493;&#1512;&#1513; &#1492;&#1488;&#1502;&#1497;&#1514;&#1497;&#1514; - &#1502;&#1492;&#1503; &#1497;&#1497;&#1490;&#1494;&#1512;&#1493; &#1492;-CAPA)"></textarea>
           <div style="display:flex;justify-content:flex-end;margin-top:6px">
-            <button type="button" id="ncr-five-why-ai-btn" onclick="_ncrFiveWhyAI()" style="padding:5px 12px;background:var(--c-violet-400,#7c3aed);border:none;border-radius:6px;color:var(--c-white,#fff);font-weight:700;cursor:pointer;font-family:inherit;font-size:11px" title="&#1489;&#1511;&#1513; &#1502;-AI &#1492;&#1510;&#1506;&#1492; &#1506;&#1500; &#1489;&#1505;&#1497;&#1505; &#1492;&#1514;&#1497;&#1488;&#1493;&#1512;">&#129302; &#1492;&#1510;&#1506; &#1504;&#1497;&#1514;&#1493;&#1495; AI</button>
+            <button type="button" id="ncr-five-why-ai-btn" onclick="_ncrFiveWhyAI()" style="padding:5px 12px;background:var(--c-violet-400,#7c3aed);border:none;border-radius:6px;color:var(--c-white,#fff);font-weight:700;cursor:pointer;font-family:inherit;font-size:11px" title="&#1489;&#1511;&#1513; &#1502;-AI &#1492;&#1510;&#1506;&#1492; &#1506;&#1500; &#1489;&#1505;&#1497;&#1505; &#1492;&#1514;&#1497;&#1488;&#1493;&#1512;">&#129302; &#1492;&#1510;&#1506; &#1504;&#1497;&#1514;&#1493;&#1495;</button>
           </div>
         </div>
       </details>
@@ -2652,7 +2657,7 @@ id="m-ncr" style="display:none">
     <div class="field fw"><label>&#1492;&#1506;&#1512;&#1493;&#1514;</label><textarea id="i-r"></textarea></div>
     <div class="field fw"><label>&#128247;&#128196; &#1510;&#1500;&#1501; / &#1511;&#1493;&#1489;&#1509;</label><div id="inc-attach-area"><button type="button" class="btn btn-s" style="width:100%" onclick="_attachPick('inc-attach-area','inc')">&#128247; &#128196; &#1510;&#1500;&#1501; / &#1511;&#1493;&#1489;&#1509;</button></div></div>
   </div>
-  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-inc')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="inc-ai-btn" onclick="_incAI()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#129302; &#1505;&#1493;&#1493;&#1490;/&#1495;&#1493;&#1502;&#1512;&#1492; AI</button><button class="btn btn-p" onclick="svInc()">&#1513;&#1502;&#1493;&#1512;</button></div>
+  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-inc')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="inc-ai-btn" onclick="_incAI()">&#129302; &#1492;&#1510;&#1506; &#1505;&#1497;&#1493;&#1493;&#1490; &#1493;&#1495;&#1493;&#1502;&#1512;&#1492;</button><button class="btn btn-p" onclick="svInc()">&#1513;&#1502;&#1493;&#1512;</button></div>
 </div>
 
 <!-- TR MODAL -->
@@ -2674,7 +2679,7 @@ id="m-ncr" style="display:none">
     <div class="field"><label>&#1505;&#1496;&#1496;&#1493;&#1505;</label><select id="t-st"><option>&#1492;&#1493;&#1513;&#1500;&#1501;</option><option>&#1489;&#1514;&#1492;&#1500;&#1497;&#1498;</option><option>&#1508;&#1490; &#1514;&#1493;&#1511;&#1507;</option></select></div>
     <div class="field fw"><label>&#128247;&#128196; &#1514;&#1506;&#1493;&#1491;&#1492; / &#1510;&#1500;&#1501;</label><div id="tr-attach-area"><button type="button" class="btn btn-s" style="width:100%" onclick="_attachPick('tr-attach-area','tr')">&#128247; &#128196; &#1514;&#1506;&#1493;&#1491;&#1492; / &#1510;&#1500;&#1501;</button></div></div>
   </div>
-  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-tr')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="tr-ocr-btn" onclick="_trOcrCert()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#128270; &#1511;&#1512;&#1488; &#1514;&#1506;&#1493;&#1491;&#1492; (OCR)</button><button class="btn btn-p" onclick="svTr()">&#1513;&#1502;&#1493;&#1512;</button></div>
+  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-tr')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="tr-ocr-btn" onclick="_trOcrCert()">&#128270; &#1511;&#1512;&#1488; &#1514;&#1506;&#1493;&#1491;&#1492; (OCR)</button><button class="btn btn-p" onclick="svTr()">&#1513;&#1502;&#1493;&#1512;</button></div>
 </div>
 
 <!-- ONEDRIVE SETTINGS MODAL -->
@@ -2714,7 +2719,7 @@ id="m-ncr" style="display:none">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
       <div style="font-weight:700;font-size:14px">&#128229; &#1514;&#1497;&#1489;&#1514; &#1491;&#1493;&#1488;&#1512; (Inbox)</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button class="btn btn-p btn-sm" onclick="_odLoadInbox()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#128260; &#1489;&#1491;&#1493;&#1511; &#1511;&#1489;&#1510;&#1497;&#1501; &#1495;&#1491;&#1513;&#1497;&#1501;</button>
+        <button class="btn btn-p btn-sm" onclick="_odLoadInbox()">&#128260; &#1489;&#1491;&#1493;&#1511; &#1511;&#1489;&#1510;&#1497;&#1501; &#1495;&#1491;&#1513;&#1497;&#1501;</button>
         <button class="btn btn-s btn-sm" onclick="_odRunAutoImportNow()" title="&#1505;&#1512;&#1493;&#1511; &#1493;&#1497;&#1497;&#1489;&#1488; &#1488;&#1493;&#1496;&#1493;&#1502;&#1496;&#1497; &#1502;&#1497;&#1497;&#1491;&#1497;">&#129302; &#1497;&#1497;&#1489;&#1493;&#1488; &#1488;&#1493;&#1496;&#1493;&#1502;&#1496;&#1497; &#1506;&#1499;&#1513;&#1497;&#1493;</button>
       </div>
     </div>
@@ -2734,7 +2739,7 @@ id="m-ncr" style="display:none">
       <strong>&#1492;&#1499;&#1504;&#1492;:</strong> &#1497;&#1513; &#1500;&#1492;&#1493;&#1505;&#1497;&#1507; <code style="font-size:11px">Mail.Send</code> &#1489;-Azure Portal &#1493;&#1500;&#1492;&#1514;&#1495;&#1489;&#1512; &#1502;&#1495;&#1491;&#1513; &#1488;&#1495;&#1512;&#1497; &#1494;&#1492;.
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button class="btn btn-p btn-sm" onclick="_sendOpenTasksToSelf()" style="background:var(--c-teal-700-2,#0d9488);border-color:var(--c-teal-700-2,#0d9488)">&#128231; &#1513;&#1500;&#1495; &#1491;&#1493;&#1495; &#1500;&#1506;&#1510;&#1502;&#1497; &#1506;&#1499;&#1513;&#1497;&#1493;</button>
+      <button class="btn btn-p btn-sm" onclick="_sendOpenTasksToSelf()">&#128231; &#1513;&#1500;&#1495; &#1491;&#1493;&#1495; &#1500;&#1506;&#1510;&#1502;&#1497; &#1506;&#1499;&#1513;&#1497;&#1493;</button>
       <button class="btn btn-d btn-sm" onclick="_mailPrefsOpen()" style="background:var(--c-blue-650,#475569);border-color:var(--c-blue-650,#475569)">&#9881;&#65039; &#1492;&#1490;&#1491;&#1512;&#1493;&#1514; &#1502;&#1497;&#1497;&#1500;&#1497;&#1501;</button>
     </div>
   </div>
@@ -2746,8 +2751,8 @@ id="m-ncr" style="display:none">
     </div>
     <div id="od-backup-status" style="font-size:11px;color:var(--t3);margin-bottom:8px"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button class="btn btn-p btn-sm" onclick="_backupRunNow().catch(function(){})" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#128190; &#1490;&#1489;&#1493;&#1497; &#1506;&#1499;&#1513;&#1497;&#1493;</button>
-      <button class="btn btn-d btn-sm" onclick="_backupSyncNow()" style="background:var(--c-teal-700-2,#0d9488);border-color:var(--c-teal-700-2,#0d9488)" title="&#1502;&#1506;&#1514;&#1497;&#1511; &#1490;&#1497;&#1489;&#1493;&#1497;&#1497;&#1501; &#1497;&#1493;&#1502;&#1497;&#1497;&#1501; &#1502;&#1492;&#1506;&#1504;&#1503; &#1500;-OneDrive">&#128257; &#1505;&#1504;&#1499;&#1512;&#1503; &#1502;&#1492;&#1506;&#1504;&#1503;</button>
+      <button class="btn btn-p btn-sm" onclick="_backupRunNow().catch(function(){})">&#128190; &#1490;&#1489;&#1493;&#1497; &#1506;&#1499;&#1513;&#1497;&#1493;</button>
+      <button class="btn btn-d btn-sm" onclick="_backupSyncNow()" title="&#1502;&#1506;&#1514;&#1497;&#1511; &#1490;&#1497;&#1489;&#1493;&#1497;&#1497;&#1501; &#1497;&#1493;&#1502;&#1497;&#1497;&#1501; &#1502;&#1492;&#1506;&#1504;&#1503; &#1500;-OneDrive">&#128257; &#1505;&#1504;&#1499;&#1512;&#1503; &#1502;&#1492;&#1506;&#1504;&#1503;</button>
     </div>
   </div>
   <div class="modal-footer" style="flex-wrap:wrap;gap:6px">
@@ -2986,7 +2991,7 @@ id="m-ncr" style="display:none">
     <div class="field fw nm-mgr-only"><label>&#1492;&#1506;&#1512;&#1493;&#1514;</label><textarea id="nm-notes" rows="2"></textarea></div>
     <div class="field fw"><label>&#128247; &#1510;&#1497;&#1500;&#1493;&#1501;</label><div id="nm-photo-area"><button type="button" class="btn btn-s" style="width:100%" onclick="_nmPickPhoto()">&#128247; &#1510;&#1500;&#1501; / &#1489;&#1495;&#1512; &#1514;&#1502;&#1493;&#1504;&#1492;</button></div></div>
   </div>
-  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-nm')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p nm-mgr-only" id="nm-ai-btn" onclick="_nmAI()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#129302; &#1492;&#1510;&#1506; &#1505;&#1497;&#1493;&#1493;&#1490; &#1493;&#1492;&#1502;&#1500;&#1510;&#1493;&#1514;</button><button class="btn btn-p" onclick="svNm()">&#1513;&#1502;&#1493;&#1512;</button></div>
+  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-nm')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p nm-mgr-only" id="nm-ai-btn" onclick="_nmAI()">&#129302; &#1492;&#1510;&#1506; &#1505;&#1497;&#1493;&#1493;&#1490; &#1493;&#1492;&#1502;&#1500;&#1510;&#1493;&#1514;</button><button class="btn btn-p" onclick="svNm()">&#1513;&#1502;&#1493;&#1512;</button></div>
 </div>
 
 <!-- TRUSTEE REPORT MODAL — one tour: several tasks, several findings (point 2) -->
@@ -3224,7 +3229,7 @@ id="m-ncr" style="display:none">
       <div id="tb-attach-area"><button type="button" class="btn btn-s" style="width:100%" onclick="_attachPick('tb-attach-area','toolbox')">&#128247; &#128196; &#1510;&#1500;&#1501; / &#1511;&#1493;&#1489;&#1509;</button></div>
     </div>
   </div>
-  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-toolbox')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="tb-ai-btn" onclick="_toolboxAI()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#129302; &#1492;&#1510;&#1506; &#1514;&#1493;&#1499;&#1503;</button><button class="btn btn-p" onclick="svToolbox()">&#1513;&#1502;&#1493;&#1512;</button></div>
+  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-toolbox')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="tb-ai-btn" onclick="_toolboxAI()">&#129302; &#1492;&#1510;&#1506; &#1514;&#1493;&#1499;&#1503;</button><button class="btn btn-p" onclick="svToolbox()">&#1513;&#1502;&#1493;&#1512;</button></div>
 </div>
 
 <!-- TASK MODAL -->
@@ -3246,7 +3251,7 @@ id="m-ncr" style="display:none">
     <div class="field fw"><label>&#127959;&#65039; &#1508;&#1512;&#1493;&#1497;&#1497;&#1511;&#1496;</label><select id="tsk-project-id" class="inp"></select></div>
     <div class="field fw" id="tsk-src-label" style="display:none"><label>&#1502;&#1511;&#1493;&#1512;</label><div id="tsk-src-view" style="padding:6px 8px;background:var(--c-gray-50,#f5f5f5);border-radius:6px;font-size:12px;color:var(--t2)">-</div></div>
   </div>
-  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-tsk')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="tsk-ai-btn" onclick="_tskAI()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#129302; &#1492;&#1510;&#1506; &#1506;&#1491;&#1497;&#1508;&#1493;&#1514;/&#1497;&#1506;&#1491;</button><button class="btn btn-p" onclick="svTsk()">&#1513;&#1502;&#1493;&#1512;</button></div>
+  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-tsk')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="tsk-ai-btn" onclick="_tskAI()">&#129302; &#1492;&#1510;&#1506; &#1506;&#1491;&#1497;&#1508;&#1493;&#1514;/&#1497;&#1506;&#1491;</button><button class="btn btn-p" onclick="svTsk()">&#1513;&#1502;&#1493;&#1512;</button></div>
 </div>
 
 <!-- ENV ASPECT MODAL (full ISO 14001:6.1.2 methodology) -->
@@ -3404,7 +3409,7 @@ id="m-ncr" style="display:none">
     </details>
   </div>
   <div id="wa-tpl-status" style="font-size:11px;color:var(--t2);margin:8px 0 0;line-height:1.5"></div>
-  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-notif')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-s" onclick="testNotif()" title="&#1513;&#1500;&#1495; &#1492;&#1514;&#1512;&#1488;&#1492; &#1500;&#1491;&#1493;&#1490;&#1502;&#1492; (hello_world)">&#129514; &#1489;&#1491;&#1497;&#1511;&#1492;</button><button class="btn btn-s" id="wa-tpl-btn" onclick="_waTemplateSubmit(this)" title="&#1502;&#1490;&#1497;&#1513; &#1500;-Meta &#1514;&#1489;&#1504;&#1497;&#1514; &#1493;&#1493;&#1488;&#1496;&#1505;&#1488;&#1508; &#1502;&#1504;&#1493;&#1505;&#1495;&#1514; &#1512;&#1490;&#1493;&#1506;, &#1489;&#1502;&#1511;&#1493;&#1501; &#1494;&#1493; &#1513;&#1499;&#1514;&#1493;&#1489; &#1489;&#1492; &quot;&#1514;&#1511;&#1512;&#1497;&#1514; &#1489;&#1496;&#1497;&#1495;&#1493;&#1514;&quot;" style="background:var(--c-teal-700-2,#0d9488);color:var(--c-white,#fff)">&#128228; &#1492;&#1490;&#1513; &#1514;&#1489;&#1504;&#1497;&#1514;</button><button class="btn btn-s" onclick="testAllTriggers()" title="&#1513;&#1500;&#1495; &#1492;&#1514;&#1512;&#1488;&#1492; &#1502;&#1499;&#1500; 5 &#1492;-templates &#1488;&#1495;&#1491; &#1488;&#1495;&#1512;&#1497; &#1492;&#1513;&#1504;&#1497;" style="background:var(--c-blue-500,#1d4ed8);color:var(--c-white,#fff)">&#127919; &#1489;&#1491;&#1493;&#1511; &#1499;&#1493;&#1500;&#1501;</button><button class="btn btn-p" onclick="saveNotifSettings()">&#1513;&#1502;&#1493;&#1512;</button></div>
+  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-notif')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-s" onclick="testNotif()" title="&#1513;&#1500;&#1495; &#1492;&#1514;&#1512;&#1488;&#1492; &#1500;&#1491;&#1493;&#1490;&#1502;&#1492; (hello_world)">&#129514; &#1489;&#1491;&#1497;&#1511;&#1492;</button><button class="btn btn-s" id="wa-tpl-btn" onclick="_waTemplateSubmit(this)" title="&#1502;&#1490;&#1497;&#1513; &#1500;-Meta &#1514;&#1489;&#1504;&#1497;&#1514; &#1493;&#1493;&#1488;&#1496;&#1505;&#1488;&#1508; &#1502;&#1504;&#1493;&#1505;&#1495;&#1514; &#1512;&#1490;&#1493;&#1506;, &#1489;&#1502;&#1511;&#1493;&#1501; &#1494;&#1493; &#1513;&#1499;&#1514;&#1493;&#1489; &#1489;&#1492; &quot;&#1514;&#1511;&#1512;&#1497;&#1514; &#1489;&#1496;&#1497;&#1495;&#1493;&#1514;&quot;" style="color:var(--c-white,#fff)">&#128228; &#1492;&#1490;&#1513; &#1514;&#1489;&#1504;&#1497;&#1514;</button><button class="btn btn-s" onclick="testAllTriggers()" title="&#1513;&#1500;&#1495; &#1492;&#1514;&#1512;&#1488;&#1492; &#1502;&#1499;&#1500; 5 &#1492;-templates &#1488;&#1495;&#1491; &#1488;&#1495;&#1512;&#1497; &#1492;&#1513;&#1504;&#1497;" style="background:var(--c-blue-500,#1d4ed8);color:var(--c-white,#fff)">&#127919; &#1489;&#1491;&#1493;&#1511; &#1499;&#1493;&#1500;&#1501;</button><button class="btn btn-p" onclick="saveNotifSettings()">&#1513;&#1502;&#1493;&#1512;</button></div>
 </div>
 
 <!-- KEYBOARD SHORTCUTS HELP -->
@@ -3593,7 +3598,7 @@ id="m-ncr" style="display:none">
     <div class="field fw"><label>&#128206; &#1512;&#1488;&#1497;&#1492; &#1500;&#1506;&#1502;&#1497;&#1491;&#1492;</label><div id="leg-evidence-area"><button type="button" class="btn btn-s" style="width:100%" onclick="_attachPick('leg-evidence-area','leg')">&#128247; &#128196; &#1510;&#1512;&#1507; &#1488;&#1497;&#1513;&#1493;&#1512; / &#1514;&#1505;&#1511;&#1497;&#1512; / &#1502;&#1491;&#1497;&#1491;&#1492;</button></div></div>
     <div class="field"><label>&#1488;&#1495;&#1512;&#1488;&#1497;</label><input id="leg-o"></div>
   </div>
-  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-leg')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="leg-ai-btn" onclick="_legAI()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">&#129302; &#1504;&#1514;&#1495; &#1493;&#1505;&#1499;&#1501; AI</button><button class="btn btn-p" onclick="svLeg()">&#1513;&#1502;&#1493;&#1512;</button></div>
+  <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-leg')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="leg-ai-btn" onclick="_legAI()">&#129302; &#1504;&#1514;&#1495; &#1493;&#1505;&#1499;&#1501;</button><button class="btn btn-p" onclick="svLeg()">&#1513;&#1502;&#1493;&#1512;</button></div>
 </div>
 
 <script id="site-config">var SITE={"name":"Tapugan Safety","brand":"Tapugan","slug":"tapugan-safety","shortName":"\u05ea\u05e4\u05d5\u05d2\u05df","owner":"\u05de\u05d9\u05db\u05d0\u05dc \u05e4\u05e8\u05d9\u05d9\u05dc\u05d9\u05da","company":"\u05ea\u05e2\u05e9\u05d9\u05d5\u05ea \u05ea\u05e4\u05d5\u05d2\u05df","companyEn":"Tfugen Industries","filePrefix":"tapugan","host":"tapugan-safety.pages.dev","appUrl":"https://tapugan-safety.pages.dev","supabaseUrl":"https://znhjtpcltrxxyfjczgvw.supabase.co","supabaseKey":"sb_publishable_N2ihyyjK_qZEyB0vqunNtQ_oi4roa0M","stagingSupabaseUrl":"https://ldzbjbsumzqjyvtpiwqo.supabase.co","stagingSupabaseKey":"sb_publishable_zITtcP-mcfm8Jv6nBmqFjg_zXpCFdL1","loginDomain":"tfugen.local","adminEmail":"admin@tfugen.local","managerEmail":"sviva@tapugan.co.il","mailDomain":"@tapugan.co.il","odRoot":"Apps/Tapugan Safety","backupPrefix":"tapugan-backup","waTemplates":{"dedicated":"tfugen_safety_report","fallback":"tfugen_incident_alert","ncrCritical":"tfugen_ncr_critical","taskOverdue":"tfugen_task_overdue_v2","expiryWarning":"tfugen_expiry_warning","roundMissed":"tfugen_round_missed","assistant":"safety_assistant_update"},"depts":["\u05de\u05e2\u05e6\u05d1\u05d9\u05dd","\u05d9\u05d9\u05e6\u05d5\u05e8 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd","\u05d7\u05d5\u05de\u05e8 \u05d2\u05dc\u05dd","\u05ea\u05d5\u05e6\u05d2","\u05de\u05e2\u05d1\u05d3\u05d5\u05ea"],"areaDept":{"\u05de\u05e2\u05d5\u05e6\u05d1\u05d9\u05dd":"\u05de\u05e2\u05e6\u05d1\u05d9\u05dd","\u05ea\u05d5\u05e6\"\u05d2":"\u05ea\u05d5\u05e6\u05d2","\u05de\u05e2\u05d1\u05d3\u05d4":"\u05de\u05e2\u05d1\u05d3\u05d5\u05ea","\u05d0\u05e8\u05d9\u05d6\u05d4":"\u05d9\u05d9\u05e6\u05d5\u05e8 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd","\u05e7\u05d9\u05dc\u05d5\u05e4\u05d9\u05dd":"\u05d9\u05d9\u05e6\u05d5\u05e8 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd","\u05d7\u05e6\u05e8":"\u05d0\u05d7\u05d6\u05e7\u05d4","\u05e9\u05e4\u05db\u05d9\u05dd":"\u05d0\u05d7\u05d6\u05e7\u05d4","\u05ea\u05e9\u05ea\u05d9\u05d5\u05ea":"\u05d0\u05d7\u05d6\u05e7\u05d4","\u05de\u05d7\u05e1\u05df \u05d8\u05db\u05e0\u05d9":"\u05d0\u05d7\u05d6\u05e7\u05d4","\u05d1\u05db\u05e0\u05d9\u05e1\u05d4 \u05dc\u05e7\u05d9\u05dc\u05d5\u05e4\u05d9\u05dd":"\u05d9\u05d9\u05e6\u05d5\u05e8 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd"},"equipAreas":{"\u05ea\u05e9\u05ea\u05d9\u05d5\u05ea":"\u05e9\u05dc\u05d5\u05de\u05d9 (\u05de\u05d4\u05e0\u05d3\u05e1 \u05d4\u05de\u05e4\u05e2\u05dc)","\u05e7\u05d9\u05e8\u05d5\u05e8 \u05d5\u05d0\u05de\u05d5\u05e0\u05d9\u05d4":"\u05d9\u05d5\u05e8\u05d9, \u05d5\u05e9\u05dc\u05d5\u05de\u05d9 \u05de\u05e2\u05dc\u05d9\u05d5"},"tbtDepts":[["\u05d8\u05d5\u05d2\u05e0\u05d9\u05dd",["\u05d9\u05e6\u05d5\u05e8"]],["\u05de\u05e2\u05d5\u05e6\u05d1\u05d9\u05dd",["\u05d8\u05d1\u05e2 (\u05de\u05e2\u05e6\u05d1\u05d9\u05dd)"]],["\u05d0\u05e8\u05d9\u05d6\u05d4",["\u05d0\u05e8\u05d9\u05d6\u05d4"]],["\u05d7\u05d5\u05de\u05e8 \u05d2\u05dc\u05dd",["\u05d7\u05d5\u05de\u05e8\u05d9 \u05d2\u05dc\u05dd"]],["\u05ea\u05d5\u05e6\"\u05d2 \u05d5\u05de\u05d7\u05e1\u05e0\u05d9\u05dd",["\u05ea\u05d5\u05e6\u05d2"]],["\u05de\u05e2\u05d1\u05d3\u05d4",["\u05de\u05e2\u05d1\u05d3\u05d4"]],["\u05d0\u05d7\u05d6\u05e7\u05d4 \u05d5\u05d7\u05e9\u05de\u05dc",["\u05d0\u05d7\u05d6\u05e7\u05d4, \u05d0\u05e0\u05e8\u05d2\u05d9\u05d4 \u05d5\u05d7\u05e9\u05de\u05dc"]]],"trainPlan":[[1,"GMP \u05d5\u05d4\u05d2\u05d9\u05d9\u05e0\u05d4 \u05d0\u05d9\u05e9\u05d9\u05ea","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05db\u05dc \u05e2\u05d5\u05d1\u05d3\u05d9 \u05d4\u05de\u05e4\u05e2\u05dc"],[2,"CCP1","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e4\u05e7\u05d7\u05d9\u05dd, \u05de\u05e0\u05d4\u05dc \u05d4\u05d9\u05d9\u05e6\u05d5\u05e8, \u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05e7\u05d5 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc"],[3,"CCP2","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e4\u05e7\u05d7\u05d9\u05dd, \u05d0\u05d7\u05e8\u05d0\u05d9 \u05de\u05d7' \u05de\u05e2\u05d5\u05e6\u05d1\u05d9\u05dd, \u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05e7\u05d5 \u05de\u05e2\u05d5\u05e6\u05d1\u05d9\u05dd, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc"],[4,"CCP3","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e4\u05e7\u05d7\u05d9\u05dd, \u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05d4\u05d0\u05e8\u05d9\u05d6\u05d4, \u05de\u05e0\u05d4\u05dc \u05d4\u05d0\u05e8\u05d9\u05d6\u05d4, \u05de\u05e0\u05d4\u05dc \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc"],[5,"OPRP1 \u05e0\u05d9\u05e7\u05d5\u05d9 \u05d5\u05d7\u05d9\u05d8\u05d5\u05d9 \u05de\u05e1\u05d5\u05e2\u05d9\u05dd","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e4\u05e7\u05d7\u05d9\u05dd, \u05de\u05e0\u05d4\u05dc\u05d9 \u05de\u05d7\u05dc\u05e7\u05d5\u05ea, \u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05e7\u05d5, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc"],[6,"OPRP3 \u05e0\u05d9\u05e7\u05d9\u05d5\u05df \u05d3\u05d5\u05dc\u05d1\u05d9\u05dd","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e4\u05e7\u05d7\u05d9\u05dd, \u05de\u05e0\u05d4\u05dc \u05d4\u05d9\u05d9\u05e6\u05d5\u05e8, \u05d0\u05d7\u05e8\u05d0\u05d9 \u05de\u05d7' \u05de\u05e2\u05d5\u05e6\u05d1\u05d9\u05dd, \u05de\u05e0\u05d4\u05dc \u05d4\u05dc\u05d5\u05d2\u05d9\u05e1\u05d8\u05d9\u05e7\u05d4"],[7,"OPRP4 \u05d1\u05d9\u05e7\u05d5\u05e8\u05ea \u05d6\u05db\u05d5\u05db\u05d9\u05ea \u05d5\u05e4\u05dc\u05e1\u05d8\u05d9\u05e7 \u05d1\u05d0\u05e8\u05d9\u05d6\u05ea \u05de\u05e2\u05d5\u05e6\u05d1\u05d9\u05dd","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e4\u05e7\u05d7\u05d9\u05dd, \u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05d0\u05e8\u05d9\u05d6\u05ea \u05de\u05e2\u05d5\u05e6\u05d1\u05d9\u05dd, \u05d0\u05d7\u05e8\u05d0\u05d9 \u05de\u05d7' \u05de\u05e2\u05d5\u05e6\u05d1\u05d9\u05dd"],[8,"OPRP5 \u05e7\u05d1\u05dc\u05ea \u05ea\u05d5\u05d5\u05d9\u05ea \u05d7\u05d3\u05e9\u05d4","\u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05e2\u05d5\u05d1\u05d3\u05ea \u05e4\u05d9\u05ea\u05d5\u05d7, \u05d4\u05d9\u05d9\u05d2'\u05e0\u05d9\u05e1\u05d8"],[9,"\u05db\u05d9\u05d5\u05dc\u05d9\u05dd","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05d0\u05d7\u05e8\u05d0\u05d9 \u05d4\u05db\u05d9\u05d5\u05dc\u05d9\u05dd"],[10,"\u05d4\u05d3\u05e8\u05db\u05ea \u05d1\u05d9\u05d8\u05d7\u05d5\u05df","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05db\u05dc \u05e2\u05d5\u05d1\u05d3\u05d9 \u05d4\u05de\u05e4\u05e2\u05dc"],[11,"\u05d0\u05dc\u05e8\u05d2\u05e0\u05d9\u05dd","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05db\u05dc \u05e2\u05d5\u05d1\u05d3\u05d9 \u05d4\u05de\u05e4\u05e2\u05dc"],[12,"HACCP","\u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e6\u05d5\u05d5\u05ea HACCP"],[13,"\u05d4\u05d7\u05d6\u05e8\u05d4 \u05d9\u05d6\u05d5\u05de\u05d4","\u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e6\u05d5\u05d5\u05ea \u05d1\u05ea\u05e4\u05d5\u05d2\u05df \u05dc\u05d4\u05d7\u05d6\u05e8\u05d4 \u05d9\u05d6\u05d5\u05de\u05d4"],[14,"\u05d4\u05d3\u05e8\u05db\u05d4 \u05e2\u05dc \u05e1\u05d9\u05db\u05d5\u05e0\u05d9 \u05d4\u05de\u05d5\u05e6\u05e8 \u05d1\u05d4\u05ea\u05d9\u05d9\u05d7\u05e1 \u05dc\u05e4\u05e2\u05d5\u05dc\u05d5\u05ea \u05d0\u05d7\u05d6\u05e7\u05d4","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e2\u05d5\u05d1\u05d3\u05d9 \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4, \u05de\u05e0\u05d4\u05dc \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4, \u05ea\u05d5\u05de\u05da \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4, \u05d0\u05d7\u05e8\u05d0\u05d9 \u05d7\u05e9\u05de\u05dc \u05d5\u05d1\u05e7\u05e8\u05d4"],[15,"\u05e8\u05e2\u05e0\u05d5\u05df \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea","\u05de\u05e0\u05d4\u05dc \u05e7\u05d5 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd, \u05d8\u05db\u05e0\u05d5\u05dc\u05d5\u05d2 \u05e8\u05d0\u05e9\u05d9, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc","\u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05e7\u05d5 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd"],[16,"\u05e8\u05e2\u05e0\u05d5\u05df \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea","\u05de\u05e0\u05d4\u05dc \u05e7\u05d5 \u05de\u05e2\u05d5\u05e6\u05d1\u05d9\u05dd, \u05d8\u05db\u05e0\u05d5\u05dc\u05d5\u05d2 \u05e8\u05d0\u05e9\u05d9, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc","\u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05e7\u05d5 \u05de\u05e2\u05d5\u05e6\u05d1\u05d9\u05dd"],[17,"\u05e8\u05e2\u05e0\u05d5\u05df \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea","\u05de\u05e0\u05d4\u05dc \u05e7\u05d5 \u05d0\u05e8\u05d9\u05d6\u05d4, \u05d8\u05db\u05e0\u05d5\u05dc\u05d5\u05d2 \u05e8\u05d0\u05e9\u05d9, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc","\u05de\u05e4\u05e2\u05d9\u05dc\u05d9 \u05e7\u05d5 \u05d0\u05e8\u05d9\u05d6\u05d4"],[18,"\u05e8\u05e2\u05e0\u05d5\u05df \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e4\u05e7\u05d7\u05d9\u05dd"],[19,"\u05e8\u05e2\u05e0\u05d5\u05df \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea","\u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e2\u05d5\u05d1\u05d3\u05ea \u05de\u05d9\u05e7\u05e8\u05d5\u05d1\u05d9\u05d5\u05dc\u05d5\u05d2\u05d9\u05d4"],[20,"\u05e8\u05e2\u05e0\u05d5\u05df \u05d5\u05db\u05e9\u05d9\u05e8\u05d5\u05ea","\u05de\u05e0\u05d4\u05dc \u05de\u05d7' \u05d7\u05d5\"\u05d2, \u05d8\u05db\u05e0\u05d5\u05dc\u05d5\u05d2 \u05e8\u05d0\u05e9\u05d9, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc","\u05e2\u05d5\u05d1\u05d3\u05d9 \u05de\u05d7\u05dc\u05e7\u05ea \u05d7\u05d5\"\u05d2"],[21,"\u05d4\u05d3\u05e8\u05db\u05d4 \u05d9\u05d9\u05e2\u05d5\u05d3\u05d9\u05ea \u05dc\u05de\u05d2\u05d3\u05dc\u05d9\u05dd \u05d1\u05e0\u05d5\u05e9\u05d0 \u05d0\u05dc\u05e8\u05d2\u05e0\u05d9\u05dd \u05d5\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05de\u05d6\u05d5\u05df","\u05de\u05e0\u05d4\u05dc \u05de\u05d7' \u05d7\u05d5\"\u05d2, \u05d8\u05db\u05e0\u05d5\u05dc\u05d5\u05d2 \u05e8\u05d0\u05e9\u05d9","\u05de\u05d2\u05d3\u05dc\u05d9\u05dd"],[22,"\u05e1\u05d3\u05e8 \u05e4\u05e2\u05d5\u05dc\u05d5\u05ea \u05d1\u05d0\u05d9\u05e8\u05d5\u05e2 \u05e9\u05dc \u05e9\u05d1\u05e8 \u05d6\u05db\u05d5\u05db\u05d9\u05ea","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05e4\u05e7\u05d7\u05d9\u05dd, \u05de\u05e4\u05e2\u05d9\u05dc\u05d9\u05dd, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc, \u05de\u05e0\u05d4\u05dc\u05d9 \u05de\u05d7\u05dc\u05e7\u05d5\u05ea"],[23,"\u05e1\u05d3\u05e8 \u05e4\u05e2\u05d5\u05dc\u05d5\u05ea \u05db\u05e9\u05d9\u05e9 \u05ea\u05e7\u05dc\u05d4 \u05d1\u05e8\u05db\u05d1 \u05e7\u05d9\u05e8\u05d5\u05e8","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05de\u05e0\u05d4\u05dc \u05d4\u05dc\u05d5\u05d2\u05d9\u05e1\u05d8\u05d9\u05e7\u05d4, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc"],[24,"\u05d8\u05d9\u05e4\u05d5\u05dc \u05d1\u05d3\u05d5\u05d0\u05e8 \u05d7\u05e9\u05d5\u05d3","\u05d0\u05d7\u05e8\u05d0\u05d9 GMP, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05de\u05d6\u05db\u05d9\u05e8\u05d4, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e9\u05d9\u05e8\u05d5\u05ea \u05dc\u05e7\u05d5\u05d7\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d4\u05d7\u05e9\u05d1\u05d5\u05e0\u05d5\u05ea, \u05d0\u05d7\u05e8\u05d0\u05d9 \u05db\u05d5\u05d7 \u05d0\u05d3\u05dd"],[25,"\u05e0\u05d4\u05dc\u05d9 \u05d4\u05e1\u05e4\u05e7\u05d4 \u05dc\u05de\u05e9\u05e8\u05d3 \u05d4\u05d1\u05d9\u05d8\u05d7\u05d5\u05df","\u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea","\u05de\u05e0\u05d4\u05dc \u05d4\u05dc\u05d5\u05d2\u05d9\u05e1\u05d8\u05d9\u05e7\u05d4"],[26,"\u05d4\u05d2\u05e0\u05ea \u05d4\u05de\u05d6\u05d5\u05df \u05d5\u05d4\u05d5\u05e0\u05d0\u05ea \u05d4\u05de\u05d6\u05d5\u05df","\u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05d0\u05d5 \u05d7\u05d1\u05e8\u05d4 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\u05ea","\u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea, \u05d0\u05d7\u05e8\u05d0\u05d9\u05ea \u05e8\u05e9\u05d5\u05de\u05d5\u05ea, \u05d0\u05d7\u05e8\u05d0\u05d9 \u05ea\u05e4\"\u05d9, \u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d9\u05d8\u05d7\u05d5\u05df"],[27,"\u05d1\u05d3\u05d9\u05e7\u05ea \u05e0\u05d9\u05e7\u05d9\u05d5\u05df \u05de\u05e9\u05d0\u05d9\u05ea - \u05d5\u05d9\u05d6\u05d5\u05d0\u05dc\u05d9\u05ea \u05d1\u05d4\u05e2\u05de\u05e1\u05d4","\u05de\u05e0\u05d4\u05dc \u05de\u05d7' \u05dc\u05d5\u05d2\u05d9\u05e1\u05d8\u05d9\u05e7\u05d4, \u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05e4\u05e2\u05dc \u05d0\u05d5 \u05de\u05e0\u05d4\u05dc\u05ea \u05d0\u05d9\u05db\u05d5\u05ea","\u05de\u05dc\u05d2\u05d6\u05e0\u05d9\u05dd"],[28,"\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea (\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1\u05e2\u05d1\u05d5\u05d3\u05d4, \u05d7\u05d9\u05e8\u05d5\u05dd, \u05e6\u05d9\u05d5\u05d3 \u05de\u05d2\u05df, \u05de\u05d9\u05d2\u05d5\u05df \u05de\u05db\u05d5\u05e0\u05d5\u05ea, \u05d4\u05e8\u05e9\u05d0\u05d5\u05ea \u05d5\u05d4\u05e1\u05de\u05db\u05d5\u05ea, \u05e1\u05e7\u05e8\u05d9 \u05e1\u05d9\u05db\u05d5\u05e0\u05d9\u05dd, \u05e0\u05d4\u05dc\u05d9\u05dd, \u05e1\u05d9\u05d5\u05e8 \u05d1\u05de\u05d7\u05dc\u05e7\u05d4, \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e2\u05dd \u05de\u05db\u05d5\u05e0\u05d5\u05ea)","\u05de\u05de\u05d5\u05e0\u05d4 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea","\u05db\u05dc \u05e2\u05d5\u05d1\u05d3\u05d9 \u05d4\u05de\u05e4\u05e2\u05dc, \u05dc\u05e4\u05d9 \u05ea\u05db\u05e0\u05d9\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05e9\u05dc \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea"],[29,"\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4 (\u05d4\u05d9\u05d1\u05d8\u05d9\u05dd \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9\u05d9\u05dd, \u05e1\u05e7\u05e8\u05d9\u05dd, \u05de\u05e4\u05d2\u05e2\u05d9\u05dd, \u05d3\u05d9\u05d5\u05d5\u05d7 \u05d7\u05e8\u05d9\u05d2\u05d5\u05ea, \u05d7\u05d9\u05e1\u05db\u05d5\u05df \u05d1\u05de\u05e9\u05d0\u05d1\u05d9\u05dd, \u05de\u05d9\u05d7\u05d6\u05d5\u05e8)","\u05de\u05de\u05d5\u05e0\u05d4 \u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4","\u05db\u05dc \u05e2\u05d5\u05d1\u05d3\u05d9 \u05d4\u05de\u05e4\u05e2\u05dc, \u05dc\u05e4\u05d9 \u05ea\u05db\u05e0\u05d9\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05e9\u05dc \u05d0\u05d9\u05db\u05d5\u05ea \u05d4\u05e1\u05d1\u05d9\u05d1\u05d4"],[30,"\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05e0\u05d5\u05e1\u05e4\u05d5\u05ea \u05dc\u05e4\u05d9 \u05e6\u05e8\u05db\u05d9\u05dd \u05e9\u05d9\u05d6\u05d5\u05d4\u05d5","",""]],"trainPlanAuto":{"1":["quality","GMP \u05d5\u05d4\u05d9\u05d2\u05d9\u05d9\u05e0\u05d4 \u05d0\u05d9\u05e9\u05d9\u05ea"],"10":["quality","\u05d4\u05d3\u05e8\u05db\u05ea \u05d1\u05d9\u05d8\u05d7\u05d5\u05df"],"11":["quality","\u05d0\u05dc\u05e8\u05d2\u05e0\u05d9\u05dd"],"12":["quality","HACCP"],"13":["quality","\u05d4\u05d7\u05d6\u05e8\u05d4 \u05d9\u05d6\u05d5\u05de\u05d4"],"22":["quality","\u05e9\u05d1\u05e8 \u05d6\u05db\u05d5\u05db\u05d9\u05ea \u05d5\u05e4\u05dc\u05e1\u05d8\u05d9\u05e7"],"26":["quality","\u05d4\u05d2\u05e0\u05ea \u05de\u05d6\u05d5\u05df"],"28":["annual",null],"29":["annual","\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4"]}};</script>
@@ -5635,7 +5640,7 @@ function rAgents(){
   var nmTotal=(DB.near_miss||[]).filter(function(n){return n.descr;}).length;
   function card(opts){
     return '<div class="card" style="display:flex;gap:14px;align-items:flex-start;padding:14px">'+
-      '<div style="font-size:36px;line-height:1;flex-shrink:0">'+opts.icon+'</div>'+
+      '<div class="emi" style="font-size:32px;line-height:1;flex-shrink:0">'+opts.icon+'</div>'+
       '<div style="flex:1;min-width:0">'+
         '<div style="font-weight:700;font-size:16px;margin-bottom:4px">'+esc(opts.title)+'</div>'+
         '<div style="font-size:12px;color:var(--t3);line-height:1.6;margin-bottom:8px">'+opts.desc+'</div>'+
@@ -5646,7 +5651,7 @@ function rAgents(){
   }
   var html='';
   // Section 1: AI Agents (open dedicated UIs)
-  html+='<div style="font-weight:700;font-size:13px;color:var(--t3);margin:6px 0 4px">🤖 \u05db\u05dc\u05d9 AI \u05e2\u05dd \u05de\u05de\u05e9\u05e7 \u05d9\u05d9\u05e2\u05d5\u05d3\u05d9</div>';
+  html+='<div style="font-weight:700;font-size:13px;color:var(--t3);margin:6px 0 4px">🤖 \u05db\u05dc\u05d9\u05dd \u05e2\u05dd \u05de\u05e1\u05da \u05de\u05e9\u05dc\u05d4\u05dd</div>';
   html+=card({
     icon:'🔥',color:'#cc1f1f',title:'\u05e2\u05d5\u05d6\u05e8 \u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d5\u05ea',
     desc:'\u05e0\u05d9\u05ea\u05d5\u05d7 \u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d5\u05ea: \u05d3\u05e4\u05d5\u05e1\u05d9\u05dd, \u05e1\u05d9\u05d1\u05d5\u05ea \u05e9\u05d5\u05e8\u05e9 \u05d5\u05e1\u05d3\u05e8 \u05d8\u05d9\u05e4\u05d5\u05dc.',
@@ -5657,7 +5662,7 @@ function rAgents(){
     icon:'✨',color:'#7c3aed',title:'\u05d3\u05d9\u05d5\u05d5\u05d7 \u05d7\u05db\u05dd',
     desc:'\u05de\u05d3\u05d1\u05e8\u05d9\u05dd, \u05de\u05e6\u05dc\u05de\u05d9\u05dd \u05d0\u05d5 \u05db\u05d5\u05ea\u05d1\u05d9\u05dd, \u05d5\u05d4\u05d8\u05d5\u05e4\u05e1 \u05d4\u05de\u05ea\u05d0\u05d9\u05dd \u05e0\u05e4\u05ea\u05d7 \u05de\u05dc\u05d0.',
     metric:nmTotal+' \u05d3\u05d9\u05d5\u05d5\u05d7\u05d9 NM \u05d1\u05de\u05d0\u05d2\u05e8',
-    actions:'<button class="btn btn-p btn-sm" onclick="capOpen()" style="background:var(--c-violet-400,#7c3aed)">\u05e4\u05ea\u05d7</button>'
+    actions:'<button class="btn btn-p btn-sm" onclick="capOpen()">\u05e4\u05ea\u05d7</button>'
   });
   html+=card({
     icon:'⚖️',color:'#1d4ed8',title:'\u05e9\u05d0\u05dc\u05d5\u05ea \u05e2\u05dc \u05d4\u05d7\u05d5\u05e7',
@@ -5672,7 +5677,7 @@ function rAgents(){
     icon:'🕵️',color:'#0f766e',title:'\u05ea\u05d7\u05e7\u05d9\u05e8 \u05d0\u05d9\u05e8\u05d5\u05e2',
     desc:'\u05ea\u05d7\u05e7\u05d9\u05e8 \u05dc\u05e4\u05d9 5 \u05dc\u05de\u05d4, \u05e2\u05dd \u05e4\u05e2\u05d5\u05dc\u05d4 \u05de\u05ea\u05e7\u05e0\u05ea \u05d5\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4 \u05d0\u05d5 \u05dc\u05de\u05e9\u05d9\u05de\u05d4.',
     metric:incFW+' \u05ea\u05e7\u05e8\u05d9\u05d5\u05ea \u05e2\u05dd 5-Why',
-    actions:'<button class="btn btn-p btn-sm" onclick="_invOpen()" style="background:var(--c-teal-750,#0f766e)">\u05e4\u05ea\u05d7 \u05d7\u05e7\u05d9\u05e8\u05d4</button> <button class="btn btn-s btn-sm" onclick="goPage(\'inc\')">\u05ea\u05e7\u05e8\u05d9\u05d5\u05ea</button>'
+    actions:'<button class="btn btn-p btn-sm" onclick="_invOpen()">\u05e4\u05ea\u05d7 \u05d7\u05e7\u05d9\u05e8\u05d4</button> <button class="btn btn-s btn-sm" onclick="goPage(\'inc\')">\u05ea\u05e7\u05e8\u05d9\u05d5\u05ea</button>'
   });
   html+=card({
     icon:'💬',color:'#237f52',title:'\u05e9\u05d0\u05dc \u05d0\u05ea \u05d4\u05e2\u05d5\u05d6\u05e8',
@@ -5680,16 +5685,16 @@ function rAgents(){
     actions:'<button class="btn btn-p btn-sm" onclick="openModal(\'m-ask\');if(typeof _askInit===\'function\')_askInit();" style="background:var(--c-green-650,#16a34a)">\u05e4\u05ea\u05d7</button>'
   });
   // Section: AI reports that live on other pages (the hub only points there).
-  html+='<div style="font-weight:700;font-size:13px;color:var(--t3);margin:14px 0 4px">📊 \u05d3\u05d5\u05d7\u05d5\u05ea AI</div>';
+  html+='<div style="font-weight:700;font-size:13px;color:var(--t3);margin:14px 0 4px">📊 \u05d3\u05d5\u05d7\u05d5\u05ea</div>';
   html+=card({
     icon:'📋',color:'#154889',title:'\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e0\u05d4\u05dc\u05d4 - \u05e0\u05e8\u05d8\u05d9\u05d1 AI + \u05d3\u05d5\u05d7 ISO \u05e9\u05e0\u05ea\u05d9',
     desc:'\u05d1\u05d3\u05e3 \u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e0\u05d4\u05dc\u05d4: \u05e0\u05e8\u05d8\u05d9\u05d1 \u05dc\u05ea\u05e7\u05d5\u05e4\u05d4 \u05d5\u05d3\u05d5\u05d7 ISO 14001/45001 \u05e9\u05e0\u05ea\u05d9 \u05de\u05d5\u05e4\u05e7\u05d9\u05dd \u05e2\u05dc \u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05d4\u05d7\u05d9\u05d9\u05dd.',
     actions:'<button class="btn btn-p btn-sm" onclick="goPage(\'mr\')">\u05e2\u05d1\u05d5\u05e8 \u05dc\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e0\u05d4\u05dc\u05d4</button>'
   });
   html+=card({
-    icon:'✅',color:'#7c3aed',title:'\u05d9\u05e6\u05d9\u05e8\u05ea \u05de\u05e9\u05d9\u05de\u05d5\u05ea AI',
+    icon:'✅',color:'#7c3aed',title:'\u05d4\u05e6\u05e2\u05ea \u05de\u05e9\u05d9\u05de\u05d5\u05ea',
     desc:'\u05d1\u05d3\u05e3 \u05d4\u05de\u05e9\u05d9\u05de\u05d5\u05ea: \u05d4-AI \u05de\u05e6\u05d9\u05e2 \u05de\u05e9\u05d9\u05de\u05d5\u05ea CAPA \u05de\u05ea\u05d5\u05da NCR \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd, \u05ea\u05e7\u05e8\u05d9\u05d5\u05ea \u05d5\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea.',
-    actions:'<button class="btn btn-p btn-sm" onclick="goPage(\'tasks\')" style="background:var(--c-violet-400,#7c3aed)">\u05e2\u05d1\u05d5\u05e8 \u05dc\u05de\u05e9\u05d9\u05de\u05d5\u05ea</button>'
+    actions:'<button class="btn btn-p btn-sm" onclick="goPage(\'tasks\')">\u05e2\u05d1\u05d5\u05e8 \u05dc\u05de\u05e9\u05d9\u05de\u05d5\u05ea</button>'
   });
   // Section 2: AI helpers embedded in modals (Suggest-and-edit pattern)
   html+='<div style="font-weight:700;font-size:13px;color:var(--t3);margin:14px 0 4px">⚡ AI Suggest \u05d1\u05de\u05d5\u05d3\u05d0\u05dc\u05d9\u05dd (\u05db\u05e4\u05ea\u05d5\u05e8 🤖 \u05e4\u05e8-\u05e9\u05d3\u05d4)</div>';
@@ -5708,7 +5713,7 @@ function rAgents(){
     icon:'🌳',color:'#2d6a4f',title:'Environmental Aspects Suggest',
     desc:'\u05d1\u05de\u05d5\u05d3\u05d0\u05dc \u05d4\u05d9\u05d1\u05d8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9, \u05db\u05e4\u05ea\u05d5\u05e8 🤖 \u05de\u05de\u05dc\u05d0 "\u05de\u05e9\u05de\u05e2\u05d5\u05ea", "\u05d1\u05e7\u05e8\u05d5\u05ea \u05e7\u05d9\u05d9\u05de\u05d5\u05ea" \u05d5-"\u05d1\u05e7\u05e8\u05d5\u05ea \u05e0\u05d5\u05e1\u05e4\u05d5\u05ea" \u05e2\u05dc \u05d1\u05e1\u05d9\u05e1 \u05e9\u05dd \u05d4\u05d4\u05d9\u05d1\u05d8. ISO 14001:6.1.2.',
     metric:easpTotal+' \u05d4\u05d9\u05d1\u05d8\u05d9\u05dd \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9\u05d9\u05dd',
-    actions:'<button class="btn btn-p btn-sm" onclick="goPage(\'easp\')" style="background:var(--c-teal-700,#2d6a4f)">\u05e2\u05d1\u05d5\u05e8 \u05dc\u05d3\u05e3</button>'
+    actions:'<button class="btn btn-p btn-sm" onclick="goPage(\'easp\')">\u05e2\u05d1\u05d5\u05e8 \u05dc\u05d3\u05e3</button>'
   });
   html+=card({
     icon:'⚠️',color:'#a16207',title:'Risk Register Suggest',
@@ -11204,7 +11209,7 @@ function rRound(){
       stEl.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">'+checks.map(function(c){var ok=todayRound[c.k];return '<span class="b '+(ok?'bG':'bR')+'">'+(ok?'\u2713 ':'\u2717 ')+c.l+'</span>';}).join('')+'</div><div style="font-size:11px;color:var(--t3)">\u05de\u05e4\u05e7\u05d7: '+(todayRound.inspector?esc(todayRound.inspector):'\u05dc\u05d0 \u05e6\u05d5\u05d9\u05df')+'</div>'+(todayRound.notes?'<div style="font-size:12px;margin-top:6px;color:var(--t2)">'+esc(todayRound.notes)+'</div>':'');
       var tc=g('round-today-card');if(tc)tc.style.borderColor='var(--ok)';
     }else{
-      stEl.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between"><span style="color:var(--warn);font-size:13px">\u05e1\u05d9\u05d5\u05e8 \u05d4\u05d1\u05d5\u05e7\u05e8 \u05d8\u05e8\u05dd \u05d1\u05d5\u05e6\u05e2</span><button class="btn btn-p" onclick="_roundOpenNew()" style="font-size:12px">+ \u05d1\u05e6\u05e2 \u05e1\u05d9\u05d5\u05e8</button></div>';
+      stEl.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between"><span style="color:var(--warn);font-size:13px">\u05e1\u05d9\u05d5\u05e8 \u05d4\u05d1\u05d5\u05e7\u05e8 \u05d8\u05e8\u05dd \u05d1\u05d5\u05e6\u05e2</span><button class="btn btn-s" onclick="_roundOpenNew()" style="font-size:12px">+ \u05d1\u05e6\u05e2 \u05e1\u05d9\u05d5\u05e8</button></div>';
       var tc=g('round-today-card');if(tc)tc.style.borderColor='var(--warn)';
     }
   }
@@ -12551,7 +12556,7 @@ function rTp(){
   if(!rows.length){
     var prev=_tpRows(yr-1).length;
     h+='<div style="padding:10px 0;color:var(--t2)">\u05d0\u05d9\u05df \u05e2\u05d3\u05d9\u05d9\u05df \u05ea\u05db\u05e0\u05d9\u05ea \u05dc\u05e9\u05e0\u05ea '+yr+'.</div>';
-    if(ed)h+='<button class="btn btn-p btn-sm" onclick="_tpCreate()">'+(prev?'+ \u05e6\u05d5\u05e8 \u05d0\u05ea '+yr+' \u05de\u05d4\u05ea\u05db\u05e0\u05d9\u05ea \u05e9\u05dc '+(yr-1):'+ \u05e6\u05d5\u05e8 \u05d0\u05ea '+yr+' \u05de\u05d8\u05d5\u05e4\u05e1 08.01 (30 \u05e1\u05e2\u05d9\u05e4\u05d9\u05dd)')+'</button>';
+    if(ed)h+='<button class="btn btn-s btn-sm" onclick="_tpCreate()">'+(prev?'+ \u05e6\u05d5\u05e8 \u05d0\u05ea '+yr+' \u05de\u05d4\u05ea\u05db\u05e0\u05d9\u05ea \u05e9\u05dc '+(yr-1):'+ \u05e6\u05d5\u05e8 \u05d0\u05ea '+yr+' \u05de\u05d8\u05d5\u05e4\u05e1 08.01 (30 \u05e1\u05e2\u05d9\u05e4\u05d9\u05dd)')+'</button>';
     box.innerHTML=h;return;
   }
   var sm=_tpSum(rows);
@@ -14176,7 +14181,7 @@ window._topMoreMenu=function(anchor){
   item('\ud83e\uddba','\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05d0\u05de\u05e0\u05d9 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',function(){if(typeof empToggle==='function')empToggle(true);});
   sep();
   // AI entry from the header (P1#1) \u2014 the floating button is hidden on home.
-  item('\ud83e\udd16','\u05e9\u05d0\u05dc \u05d0\u05ea \u05d4\u05e2\u05d5\u05d6\u05e8 (AI)',function(){openModal('m-ask');if(typeof _askInit==='function')_askInit();});
+  item('\ud83e\udd16','\u05e9\u05d0\u05dc \u05d0\u05ea \u05d4\u05e2\u05d5\u05d6\u05e8',function(){openModal('m-ask');if(typeof _askInit==='function')_askInit();});
   if(typeof _isAdminUser==='function'&&_isAdminUser())item('\ud83e\udde0','\u05db\u05dc\u05d9 AI (Agents)',function(){goPage('agents');});
   sep();
   if(typeof _role==='function'&&_role()!=='reporter')item('\ud83c\udfdb','\u05d3\u05d5\u05d7 \u05de\u05d5\u05db\u05e0\u05d5\u05ea \u05dc\u05d1\u05d9\u05e7\u05d5\u05e8\u05ea ISO',function(){if(typeof isoAuditReport==='function')isoAuditReport();});
@@ -15223,7 +15228,7 @@ function rTasks(){
   if(!rows.length){
     tb.innerHTML='';
     var _emp=g('tb-tasks-cards');
-    if(_emp)_emp.innerHTML='<div style="text-align:center;padding:36px 20px;color:var(--c-blue-550,#64748b);font-size:14px;background:var(--c-blue-50-7,#fafbfc);border:1px dashed var(--c-blue-150,#cbd5e1);border-radius:10px;margin-top:8px">✅<br>\u05d0\u05d9\u05df \u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05e4\u05ea\u05d5\u05d7\u05d5\u05ea<br><button onclick="openTskModal()" style="margin-top:10px;min-height:44px;padding:8px 16px;background:var(--c-red-550,#cc1f1f);color:var(--c-white,#fff);border:none;border-radius:8px;cursor:pointer;font-family:inherit;font-weight:700">+ \u05de\u05e9\u05d9\u05de\u05d4 \u05d7\u05d3\u05e9\u05d4</button></div>';
+    if(_emp)_emp.innerHTML='<div style="text-align:center;padding:36px 20px;color:var(--c-blue-550,#64748b);font-size:14px;background:var(--c-blue-50-7,#fafbfc);border:1px dashed var(--c-blue-150,#cbd5e1);border-radius:10px;margin-top:8px">✅<br>\u05d0\u05d9\u05df \u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05e4\u05ea\u05d5\u05d7\u05d5\u05ea<br><button class="btn btn-s" onclick="openTskModal()" >+ \u05de\u05e9\u05d9\u05de\u05d4 \u05d7\u05d3\u05e9\u05d4</button></div>';
     if(typeof _tskBulkClear==='function')_tskBulkClear();
     return;
   }
@@ -15483,7 +15488,7 @@ tb.innerHTML=_ncrShown.map(function(n){
   var capaBtn='';
   if(isAdm&&n.s==='\u05e1\u05d2\u05d5\u05e8'&&!n.verified_by){
     var _cAge=_capaAge(n);
-    if(_cAge!==null&&_cAge>=CAPA_VERIFY_DAYS)capaBtn='<button class="btn btn-d btn-sm" style="background:var(--c-teal-800,#065f46)" data-cid="'+esc(n.id)+'" onclick="_capaVerify(this.dataset.cid)" title="\u05d0\u05de\u05ea \u05d0\u05e4\u05e7\u05d8\u05d9\u05d1\u05d9\u05d5\u05ea - \u05e1\u05d2\u05d5\u05e8 '+_cAge+' \u05d9\u05de\u05d9\u05dd">&#9989;</button> ';
+    if(_cAge!==null&&_cAge>=CAPA_VERIFY_DAYS)capaBtn='<button class="btn btn-d btn-sm" data-cid="'+esc(n.id)+'" onclick="_capaVerify(this.dataset.cid)" title="\u05d0\u05de\u05ea \u05d0\u05e4\u05e7\u05d8\u05d9\u05d1\u05d9\u05d5\u05ea - \u05e1\u05d2\u05d5\u05e8 '+_cAge+' \u05d9\u05de\u05d9\u05dd">&#9989;</button> ';
   }
   return '<tr>'+
     '<td><span class="b bX" title="\u05dc\u05d7\u05e5 \u05dc\u05d4\u05e2\u05ea\u05e7\u05d4" style="cursor:pointer" onclick="event.stopPropagation();navigator.clipboard&&navigator.clipboard.writeText(this.textContent);toast(\'\u05d4\u05d5\u05e2\u05ea\u05e7\')">'+esc(n.num||'-')+'</span>'+priBadge+sensBadge+staleBadge+'</td>'+
@@ -15912,7 +15917,7 @@ function rLoc(){
   var box=g('loc-tree');if(!box)return;
   var rows=DB.locations||[];
   if(!rows.length){
-    box.innerHTML='<div style="padding:30px;text-align:center;color:var(--t3)"><div style="font-size:36px;margin-bottom:10px">📍</div><div style="margin-bottom:14px">\u05d0\u05d9\u05df \u05de\u05d9\u05e7\u05d5\u05de\u05d9\u05dd \u05de\u05d5\u05d2\u05d3\u05e8\u05d9\u05dd</div><button class="btn btn-p" onclick="_locOpenAdd(1,null)">+ \u05d4\u05d5\u05e1\u05e3 \u05d0\u05d6\u05d5\u05e8 \u05e8\u05d0\u05e9\u05d5\u05df</button></div>';
+    box.innerHTML='<div style="padding:30px;text-align:center;color:var(--t3)"><div style="font-size:36px;margin-bottom:10px">📍</div><div style="margin-bottom:14px">\u05d0\u05d9\u05df \u05de\u05d9\u05e7\u05d5\u05de\u05d9\u05dd \u05de\u05d5\u05d2\u05d3\u05e8\u05d9\u05dd</div><button class="btn btn-s" onclick="_locOpenAdd(1,null)">+ \u05d4\u05d5\u05e1\u05e3 \u05d0\u05d6\u05d5\u05e8 \u05e8\u05d0\u05e9\u05d5\u05df</button></div>';
     return;
   }
   var areas=rows.filter(function(r){return r.level===1;}).sort(function(a,b){return (a.name||'').localeCompare(b.name||'','he');});
@@ -16852,7 +16857,7 @@ function rItp(){
     }
   }catch(e){}
   var rows=allItp.slice().sort(function(a,b){return (a.next_due||'9999')<(b.next_due||'9999')?-1:1;});
-  if(!rows.length){box.innerHTML='<div style="padding:30px;text-align:center;color:var(--t3)"><div style="font-size:36px;margin-bottom:10px">🔍</div><div style="margin-bottom:14px">\u05d0\u05d9\u05df \u05e1\u05d5\u05d2\u05d9 \u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05de\u05d5\u05d2\u05d3\u05e8\u05d9\u05dd</div><button class="btn btn-p" onclick="_itpOpenAdd()">+ \u05e1\u05d5\u05d2 \u05e8\u05d0\u05e9\u05d5\u05df</button></div>';return;}
+  if(!rows.length){box.innerHTML='<div style="padding:30px;text-align:center;color:var(--t3)"><div style="font-size:36px;margin-bottom:10px">🔍</div><div style="margin-bottom:14px">\u05d0\u05d9\u05df \u05e1\u05d5\u05d2\u05d9 \u05d1\u05d3\u05d9\u05e7\u05d5\u05ea \u05de\u05d5\u05d2\u05d3\u05e8\u05d9\u05dd</div><button class="btn btn-s" onclick="_itpOpenAdd()">+ \u05e1\u05d5\u05d2 \u05e8\u05d0\u05e9\u05d5\u05df</button></div>';return;}
   var unitLbl={day:'\u05d9\u05de\u05d9\u05dd',week:'\u05e9\u05d1\u05d5\u05e2\u05d5\u05ea',month:'\u05d7\u05d5\u05d3\u05e9\u05d9\u05dd',year:'\u05e9\u05e0\u05d9\u05dd'};
   box.innerHTML=rows.map(function(r){
     var safeId=esc(r.id);
@@ -16946,7 +16951,7 @@ function rItype(){
   var box=g('itype-tree');if(!box)return;
   var rows=DB.issue_types||[];
   if(!rows.length){
-    box.innerHTML='<div style="padding:30px;text-align:center;color:var(--t3)"><div style="font-size:36px;margin-bottom:10px">🎯</div><div style="margin-bottom:14px">\u05d0\u05d9\u05df \u05e1\u05d5\u05d2\u05d9 \u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d5\u05ea</div><button class="btn btn-p" onclick="_itypeOpenAdd(1,null)">+ \u05e7\u05d8\u05d2\u05d5\u05e8\u05d9\u05d4 \u05e8\u05d0\u05e9\u05d9\u05ea \u05e8\u05d0\u05e9\u05d5\u05e0\u05d4</button></div>';
+    box.innerHTML='<div style="padding:30px;text-align:center;color:var(--t3)"><div style="font-size:36px;margin-bottom:10px">🎯</div><div style="margin-bottom:14px">\u05d0\u05d9\u05df \u05e1\u05d5\u05d2\u05d9 \u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d5\u05ea</div><button class="btn btn-s" onclick="_itypeOpenAdd(1,null)">+ \u05e7\u05d8\u05d2\u05d5\u05e8\u05d9\u05d4 \u05e8\u05d0\u05e9\u05d9\u05ea \u05e8\u05d0\u05e9\u05d5\u05e0\u05d4</button></div>';
     return;
   }
   var roots=rows.filter(function(r){return r.level===1;}).sort(function(a,b){return (a.name||'').localeCompare(b.name||'','he');});
@@ -17101,7 +17106,7 @@ function rPrj(){
   }catch(e){}
   var f=window._prjFilter||'all';
   var rows=allP.slice().filter(function(p){return f==='all'||p.status===f;}).sort(function(a,b){return (a.name||'').localeCompare(b.name||'','he');});
-  if(!rows.length){box.innerHTML='<div style="padding:30px;text-align:center;color:var(--t3)"><div style="font-size:36px;margin-bottom:10px">🏗️</div><div style="margin-bottom:14px">\u05d0\u05d9\u05df \u05e4\u05e8\u05d5\u05d9\u05e7\u05d8\u05d9\u05dd \u05de\u05d5\u05d2\u05d3\u05e8\u05d9\u05dd</div><button class="btn btn-p" onclick="_prjOpenAdd()">+ \u05e4\u05e8\u05d5\u05d9\u05e7\u05d8 \u05e8\u05d0\u05e9\u05d5\u05df</button></div>';return;}
+  if(!rows.length){box.innerHTML='<div style="padding:30px;text-align:center;color:var(--t3)"><div style="font-size:36px;margin-bottom:10px">🏗️</div><div style="margin-bottom:14px">\u05d0\u05d9\u05df \u05e4\u05e8\u05d5\u05d9\u05e7\u05d8\u05d9\u05dd \u05de\u05d5\u05d2\u05d3\u05e8\u05d9\u05dd</div><button class="btn btn-s" onclick="_prjOpenAdd()">+ \u05e4\u05e8\u05d5\u05d9\u05e7\u05d8 \u05e8\u05d0\u05e9\u05d5\u05df</button></div>';return;}
   var statusBg={'\u05e4\u05e2\u05d9\u05dc':'#dcfce7','\u05d4\u05d5\u05e9\u05dc\u05dd':'#dcecff','\u05de\u05d5\u05e9\u05d4\u05d4':'#fef3c7','\u05d1\u05d5\u05d8\u05dc':'#fce4e4'};
   box.innerHTML=rows.map(function(p){
     var bg=statusBg[p.status]||'#f0f1f3';
@@ -17819,7 +17824,7 @@ function showView(tbl,id){
     html+='<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px;background:var(--c-amber-100-2,#fef3c7);border-radius:8px;padding:12px;border:1px solid var(--c-amber-350,#fcd34d)">';
     html+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px"><div style="font-weight:700;font-size:13px;color:var(--c-orange-700,#92400e)">\ud83d\udd0d \u05e0\u05d9\u05ea\u05d5\u05d7 5-Why - \u05e9\u05d5\u05e8\u05e9 \u05ea\u05e7\u05e8\u05d9\u05ea</div>';
     html+='<div style="display:flex;gap:6px;flex-wrap:wrap">';
-    html+='<button data-incfiveai="'+esc(id)+'" onclick="_incFiveWhyAI(this.dataset.incfiveai)" style="padding:5px 12px;background:var(--c-violet-400,#7c3aed);border:none;border-radius:6px;color:var(--c-white,#fff);font-weight:700;cursor:pointer;font-family:inherit;font-size:11px" title="\u05d1\u05e7\u05e9 \u05de-AI \u05dc\u05d4\u05e6\u05d9\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7 \u05e2\u05dc \u05d1\u05e1\u05d9\u05e1 \u05d4\u05ea\u05d9\u05d0\u05d5\u05e8">\ud83e\udd16 \u05d4\u05e6\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7 AI</button>';
+    html+='<button data-incfiveai="'+esc(id)+'" onclick="_incFiveWhyAI(this.dataset.incfiveai)" style="padding:5px 12px;background:var(--c-violet-400,#7c3aed);border:none;border-radius:6px;color:var(--c-white,#fff);font-weight:700;cursor:pointer;font-family:inherit;font-size:11px" title="\u05d1\u05e7\u05e9 \u05de-AI \u05dc\u05d4\u05e6\u05d9\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7 \u05e2\u05dc \u05d1\u05e1\u05d9\u05e1 \u05d4\u05ea\u05d9\u05d0\u05d5\u05e8">\ud83e\udd16 \u05d4\u05e6\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7</button>';
     html+='<button data-iid="'+esc(id)+'" onclick="_incFiveWhyEdit(this.dataset.iid)" style="padding:5px 12px;background:var(--c-orange-700,#92400e);border:none;border-radius:6px;color:var(--c-white,#fff);font-weight:700;cursor:pointer;font-family:inherit;font-size:11px">'+(hasFw?'\u270f\ufe0f \u05e2\u05e8\u05d5\u05da':'+ \u05d4\u05d5\u05e1\u05e3 \u05e0\u05d9\u05ea\u05d5\u05d7')+'</button>';
     html+='<button data-iid="'+esc(id)+'" onclick="_invOpen(this.dataset.iid)" style="padding:5px 12px;background:var(--c-teal-750,#0f766e);border:none;border-radius:6px;color:var(--c-white,#fff);font-weight:700;cursor:pointer;font-family:inherit;font-size:12px" title="intake → 5-Why → CAPA / NCR">🕵️ \u05d7\u05e7\u05d9\u05e8\u05d4 \u05de\u05dc\u05d0\u05d4</button>';
     html+='</div></div>';
@@ -18061,7 +18066,7 @@ window._incFiveWhyAI=function(id){
   if(!rec){toast('\u05ea\u05e7\u05e8\u05d9\u05ea \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4');return;}
   var btn=document.querySelector('[data-incfiveai="'+id+'"]');
   if(btn){btn.disabled=true;btn.textContent='⏳ \u05de\u05d7\u05e9\u05d1...';}
-  var restore=function(){if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7 AI';}};
+  var restore=function(){if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7';}};
   _incFiveWhyGenerate(rec).then(function(content){
     restore();
     var v=prompt('\u05e0\u05d9\u05ea\u05d5\u05d7 5-Why \u05de-AI - \u05e2\u05e8\u05d5\u05da \u05dc\u05e4\u05e0\u05d9 \u05e9\u05de\u05d9\u05e8\u05d4:',content);
@@ -18113,7 +18118,7 @@ window._invAI=function(){
     }
     toast('AI \u05d4\u05e6\u05d9\u05e2 5-Why - \u05e2\u05e8\u05d5\u05da \u05d5\u05e9\u05de\u05d5\u05e8');
   }).catch(function(e){if(err)err.textContent=e&&e.thin?e.message:'\u05e9\u05d2\u05d9\u05d0\u05ea AI: '+(e&&e.message||e);})
-  .then(function(){if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 5-Why (AI)';}});
+  .then(function(){if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 5 \u05dc\u05de\u05d4';}});
 };
 window._invSave=function(){
   var rec=window._invCur;
@@ -18326,7 +18331,7 @@ window._ncrFiveWhyAI=function(){
     body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:600,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
-      if(btn){btn.disabled=false;btn.textContent='\ud83e\udd16 \u05d4\u05e6\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7 AI';}
+      if(btn){btn.disabled=false;btn.textContent='\ud83e\udd16 \u05d4\u05e6\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7';}
       if(!res.ok){toast('\u05e9\u05d2\u05d9\u05d0\u05ea AI ('+res.status+')');console.warn('NCR AI 5-Why:',res.txt);return;}
       var dj;try{dj=JSON.parse(res.txt);}catch(e){toast('\u05e9\u05d2\u05d9\u05d0\u05ea JSON \u05de-AI');return;}
       var content=dj.content&&dj.content[0]?dj.content[0].text:'';
@@ -18338,7 +18343,7 @@ window._ncrFiveWhyAI=function(){
       toast('AI \u05d4\u05d7\u05d6\u05d9\u05e8 \u05e0\u05d9\u05ea\u05d5\u05d7 - \u05e2\u05d9\u05d9\u05df \u05d5\u05e2\u05e8\u05d5\u05da \u05dc\u05e4\u05e0\u05d9 \u05e9\u05de\u05d9\u05e8\u05d4');
     })
     .catch(function(e){
-      if(btn){btn.disabled=false;btn.textContent='\ud83e\udd16 \u05d4\u05e6\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7 AI';}
+      if(btn){btn.disabled=false;btn.textContent='\ud83e\udd16 \u05d4\u05e6\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7';}
       toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05e8\u05e9\u05ea: '+(e&&e.message||e));
     });
 };
@@ -18381,7 +18386,7 @@ window._aiWeeklySummary=function(){
   var totalEvents=ncrLast.length+incLast.length+nmLast.length+rndLast+tskClosed;
   if(totalEvents===0 && expSoon===0 && tskOver===0){
     host.innerHTML='<p class="et">\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05d1\u05e9\u05d1\u05d5\u05e2 \u05d4\u05d0\u05d7\u05e8\u05d5\u05df - \u05d0\u05d9\u05df \u05de\u05d4 \u05dc\u05e1\u05db\u05dd</p>'+
-      '<button class="btn btn-p btn-sm" onclick="_aiWeeklySummary()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed);margin-top:6px">\u29ee \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
+      '<button class="btn btn-p btn-sm" onclick="_aiWeeklySummary()" style="margin-top:6px">\u29ee \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
     return;
   }
   var ctx='\u05e1\u05d8\u05d8\u05d9\u05e1\u05d8\u05d9\u05e7\u05d4 \u05dc-7 \u05d9\u05de\u05d9\u05dd \u05d0\u05d7\u05e8\u05d5\u05e0\u05d9\u05dd ('+(_ilToday())+'):\n'+
@@ -18407,7 +18412,7 @@ window._aiWeeklySummary=function(){
     .then(function(res){
       if(!res.ok){
         host.innerHTML='<p style="color:var(--bad);font-size:12px">\u05e9\u05d2\u05d9\u05d0\u05ea AI ('+res.status+')</p>'+
-          '<button class="btn btn-p btn-sm" onclick="_aiWeeklySummary()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">\u29ee \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
+          '<button class="btn btn-p btn-sm" onclick="_aiWeeklySummary()">\u29ee \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
         console.warn('Weekly AI:',res.txt);return;
       }
       var dj;try{dj=JSON.parse(res.txt);}catch(e){host.innerHTML='<p style="color:var(--bad);font-size:12px">\u05e9\u05d2\u05d9\u05d0\u05ea JSON</p>';return;}
@@ -18418,7 +18423,7 @@ window._aiWeeklySummary=function(){
       var generatedAt=fdt();
       host.innerHTML='<div style="background:var(--c-violet-50-3,#faf5ff);border:1px solid var(--c-violet-100,#e9d5ff);border-radius:8px;padding:12px;font-size:13px;line-height:1.7;white-space:pre-wrap;color:var(--t1);max-height:480px;overflow-y:auto" id="ai-weekly-text">'+safeContent+'</div>'+
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">'+
-          '<button class="btn btn-p btn-sm" onclick="_aiWeeklySummary()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">\u29ee \u05e6\u05d5\u05e8 \u05de\u05d7\u05d3\u05e9</button>'+
+          '<button class="btn btn-p btn-sm" onclick="_aiWeeklySummary()">\u29ee \u05e6\u05d5\u05e8 \u05de\u05d7\u05d3\u05e9</button>'+
           '<button class="btn btn-sm" onclick="_aiWeeklyCopy()" style="background:var(--c-white,#fff);border:1px solid var(--c-gray-150-4,#d4d4d8)">\ud83d\udccb \u05d4\u05e2\u05ea\u05e7</button>'+
           '<span style="font-size:11px;color:var(--t3);margin-right:auto">\u05e0\u05d5\u05e6\u05e8: '+esc(generatedAt)+'</span>'+
         '</div>';
@@ -18427,7 +18432,7 @@ window._aiWeeklySummary=function(){
     })
     .catch(function(e){
       host.innerHTML='<p style="color:var(--bad);font-size:12px">\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05e8\u05e9\u05ea: '+esc(String((e&&e.message)||e))+'</p>'+
-        '<button class="btn btn-p btn-sm" onclick="_aiWeeklySummary()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">\u29ee \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
+        '<button class="btn btn-p btn-sm" onclick="_aiWeeklySummary()">\u29ee \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
     });
 };
 // MR (Management Review) AI narrative — generates a paste-ready 4-section
@@ -18506,7 +18511,7 @@ window._annualISOReport=function(){
     messages:[{role:'user',content:aiPrompt}]
   })}).then(function(r){return r.text().then(function(t){return{ok:r.ok,status:r.status,txt:t};});})
     .then(function(res){
-      if(!res.ok){host.innerHTML='<p style="color:var(--bad);font-size:12px">\u05e9\u05d2\u05d9\u05d0\u05ea AI ('+res.status+')</p><button class="btn btn-p btn-sm" onclick="_annualISOReport()" style="background:var(--c-teal-700-2,#0d9488);border-color:var(--c-teal-700-2,#0d9488)">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';return;}
+      if(!res.ok){host.innerHTML='<p style="color:var(--bad);font-size:12px">\u05e9\u05d2\u05d9\u05d0\u05ea AI ('+res.status+')</p><button class="btn btn-p btn-sm" onclick="_annualISOReport()">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';return;}
       var dj;try{dj=JSON.parse(res.txt);}catch(e){host.innerHTML='<p style="color:var(--bad)">\u05e9\u05d2\u05d9\u05d0\u05ea JSON</p>';return;}
       var content=dj.content&&dj.content[0]?dj.content[0].text:'';
       if(!content){host.innerHTML='<p class="et">AI \u05dc\u05d0 \u05d4\u05d7\u05d6\u05d9\u05e8 \u05ea\u05d5\u05db\u05df</p>';return;}
@@ -18514,7 +18519,7 @@ window._annualISOReport=function(){
       var when=fdt();
       host.innerHTML='<div style="background:var(--c-teal-50-2,#f0fdfa);border:1px solid var(--c-teal-600-2,#14b8a6);border-radius:8px;padding:14px;font-size:13px;line-height:1.8;white-space:pre-wrap;color:var(--t1);max-height:600px;overflow-y:auto">'+safe+'</div>'+
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">'+
-        '<button class="btn btn-p btn-sm" onclick="_annualISOReport()" style="background:var(--c-teal-700-2,#0d9488);border-color:var(--c-teal-700-2,#0d9488)">⧮ \u05e6\u05d5\u05e8 \u05de\u05d7\u05d3\u05e9</button>'+
+        '<button class="btn btn-p btn-sm" onclick="_annualISOReport()">⧮ \u05e6\u05d5\u05e8 \u05de\u05d7\u05d3\u05e9</button>'+
         '<button class="btn btn-sm" onclick="_annualISOCopy()" style="background:var(--c-white,#fff);border:1px solid var(--c-gray-150-4,#d4d4d8)">📋 \u05d4\u05e2\u05ea\u05e7</button>'+
           '<button class="btn btn-sm" onclick="_mrSaveReview(\'annual\')" style="background:var(--c-white,#fff);border:1px solid var(--c-green-650,#16a34a);color:var(--c-green-700,#15803d)">\ud83d\udcbe \u05e9\u05de\u05d5\u05e8 \u05dc\u05ea\u05d9\u05e7</button>'+
         '<span style="font-size:11px;color:var(--t3);margin-right:auto">\u05e0\u05d5\u05e6\u05e8: '+esc(when)+'</span>'+
@@ -18628,7 +18633,7 @@ window._mrAINarrative=function(){
     .then(function(res){
       if(!res.ok){
         host.innerHTML='<p style="color:var(--bad);font-size:12px">\u05e9\u05d2\u05d9\u05d0\u05ea AI ('+res.status+')</p>'+
-          '<button class="btn btn-p btn-sm" onclick="_mrAINarrative()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
+          '<button class="btn btn-p btn-sm" onclick="_mrAINarrative()">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
         console.warn('MR AI:',res.txt);return;
       }
       var dj;try{dj=JSON.parse(res.txt);}catch(e){host.innerHTML='<p style="color:var(--bad);font-size:12px">\u05e9\u05d2\u05d9\u05d0\u05ea JSON</p>';return;}
@@ -18638,7 +18643,7 @@ window._mrAINarrative=function(){
       var generatedAt=fdt();
       host.innerHTML='<div style="background:var(--c-violet-50-3,#faf5ff);border:1px solid var(--c-violet-100,#e9d5ff);border-radius:8px;padding:14px;font-size:13px;line-height:1.8;white-space:pre-wrap;color:var(--t1);max-height:600px;overflow-y:auto" id="mr-ai-text">'+safeContent+'</div>'+
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">'+
-          '<button class="btn btn-p btn-sm" onclick="_mrAINarrative()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">⧮ \u05e6\u05d5\u05e8 \u05de\u05d7\u05d3\u05e9</button>'+
+          '<button class="btn btn-p btn-sm" onclick="_mrAINarrative()">⧮ \u05e6\u05d5\u05e8 \u05de\u05d7\u05d3\u05e9</button>'+
           '<button class="btn btn-sm" onclick="_mrAICopy()" style="background:var(--c-white,#fff);border:1px solid var(--c-gray-150-4,#d4d4d8)">📋 \u05d4\u05e2\u05ea\u05e7</button>'+
           '<button class="btn btn-sm" onclick="_mrSaveReview(\'review\')" style="background:var(--c-white,#fff);border:1px solid var(--c-green-650,#16a34a);color:var(--c-green-700,#15803d)">\ud83d\udcbe \u05e9\u05de\u05d5\u05e8 \u05dc\u05ea\u05d9\u05e7</button>'+
           '<span style="font-size:11px;color:var(--t3);margin-right:auto">\u05e0\u05d5\u05e6\u05e8: '+esc(generatedAt)+'</span>'+
@@ -18647,7 +18652,7 @@ window._mrAINarrative=function(){
     })
     .catch(function(e){
       host.innerHTML='<p style="color:var(--bad);font-size:12px">\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05e8\u05e9\u05ea: '+esc(String((e&&e.message)||e))+'</p>'+
-        '<button class="btn btn-p btn-sm" onclick="_mrAINarrative()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
+        '<button class="btn btn-p btn-sm" onclick="_mrAINarrative()">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
     });
 };
 // ---- 6.11 ----
@@ -18819,7 +18824,7 @@ window._aiTodayPlan=function(){
   expSoon=expSoon.slice(0,10);
   if(overdueTasks.length===0 && openCritNcr.length===0 && openInc.length===0 && expSoon.length===0){
     host.innerHTML='<p class="et">🎉 \u05d0\u05d9\u05df \u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea \u05e4\u05ea\u05d5\u05d7\u05d5\u05ea! \u05d9\u05d5\u05dd \u05d8\u05d5\u05d1 \u05dc\u05d4\u05e9\u05e7\u05e2\u05d4 \u05d1\u05de\u05e0\u05d9\u05e2\u05d4.</p>'+
-      '<button class="btn btn-p btn-sm" onclick="_aiTodayPlan()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed);margin-top:6px">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
+      '<button class="btn btn-p btn-sm" onclick="_aiTodayPlan()" style="margin-top:6px">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
     return;
   }
   var ctx='\u05d4\u05d9\u05d5\u05dd: '+today+'\n\n';
@@ -18869,7 +18874,7 @@ window._aiTodayPlan=function(){
     .then(function(res){
       if(!res.ok){
         host.innerHTML='<p style="color:var(--bad);font-size:12px">\u05e9\u05d2\u05d9\u05d0\u05ea AI ('+res.status+')</p>'+
-          '<button class="btn btn-p btn-sm" onclick="_aiTodayPlan()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
+          '<button class="btn btn-p btn-sm" onclick="_aiTodayPlan()">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
         console.warn('Today AI:',res.txt);return;
       }
       var dj;try{dj=JSON.parse(res.txt);}catch(e){host.innerHTML='<p style="color:var(--bad);font-size:12px">\u05e9\u05d2\u05d9\u05d0\u05ea JSON</p>';return;}
@@ -18879,7 +18884,7 @@ window._aiTodayPlan=function(){
       var generatedAt=new Date().toLocaleTimeString('he-IL');
       host.innerHTML='<div style="background:var(--c-orange-50,#fff7ed);border:1px solid var(--c-orange-300,#fdba74);border-radius:8px;padding:12px;font-size:13px;line-height:1.7;white-space:pre-wrap;color:var(--t1);max-height:480px;overflow-y:auto">'+safeContent+'</div>'+
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">'+
-          '<button class="btn btn-p btn-sm" onclick="_aiTodayPlan()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">⧮ \u05e2\u05d3\u05db\u05df</button>'+
+          '<button class="btn btn-p btn-sm" onclick="_aiTodayPlan()">⧮ \u05e2\u05d3\u05db\u05df</button>'+
           '<button class="btn btn-sm" onclick="_aiTodayCopy()" style="background:var(--c-white,#fff);border:1px solid var(--c-gray-150-4,#d4d4d8)">📋 \u05d4\u05e2\u05ea\u05e7</button>'+
           '<span style="font-size:11px;color:var(--t3);margin-right:auto">\u05e2\u05d5\u05d3\u05db\u05df: '+esc(generatedAt)+'</span>'+
         '</div>';
@@ -18887,7 +18892,7 @@ window._aiTodayPlan=function(){
     })
     .catch(function(e){
       host.innerHTML='<p style="color:var(--bad);font-size:12px">\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05e8\u05e9\u05ea: '+esc(String((e&&e.message)||e))+'</p>'+
-        '<button class="btn btn-p btn-sm" onclick="_aiTodayPlan()" style="background:var(--c-violet-400,#7c3aed);border-color:var(--c-violet-400,#7c3aed)">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
+        '<button class="btn btn-p btn-sm" onclick="_aiTodayPlan()">⧮ \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
     });
 };
 window._aiTodayCopy=function(){
@@ -19273,7 +19278,7 @@ window._incAI=function(){
     body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:300,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
-      if(btn){btn.disabled=false;btn.textContent='🤖 \u05e1\u05d5\u05d5\u05d2/\u05d7\u05d5\u05de\u05e8\u05d4 AI';}
+      if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 \u05e1\u05d9\u05d5\u05d5\u05d2 \u05d5\u05d7\u05d5\u05de\u05e8\u05d4';}
       if(!res.ok){toast('\u05e9\u05d2\u05d9\u05d0\u05ea AI ('+res.status+')');console.warn('Inc AI:',res.txt);return;}
       var dj;try{dj=JSON.parse(res.txt);}catch(e){toast('\u05e9\u05d2\u05d9\u05d0\u05ea JSON \u05de-AI');return;}
       var content=dj.content&&dj.content[0]?dj.content[0].text:'';
@@ -19292,7 +19297,7 @@ window._incAI=function(){
       else toast('\u05e9\u05d3\u05d5\u05ea \u05de\u05dc\u05d0\u05d9\u05dd - \u05dc\u05d0 \u05d4\u05d5\u05d7\u05dc\u05e3 \u05db\u05dc\u05d5\u05dd');
     })
     .catch(function(e){
-      if(btn){btn.disabled=false;btn.textContent='🤖 \u05e1\u05d5\u05d5\u05d2/\u05d7\u05d5\u05de\u05e8\u05d4 AI';}
+      if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 \u05e1\u05d9\u05d5\u05d5\u05d2 \u05d5\u05d7\u05d5\u05de\u05e8\u05d4';}
       toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05e8\u05e9\u05ea: '+(e&&e.message||e));
     });
 };
@@ -19321,7 +19326,7 @@ window._legAI=function(){
     body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:600,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
-      if(btn){btn.disabled=false;btn.textContent='🤖 \u05e0\u05ea\u05d7 \u05d5\u05e1\u05db\u05dd AI';}
+      if(btn){btn.disabled=false;btn.textContent='🤖 \u05e0\u05ea\u05d7 \u05d5\u05e1\u05db\u05dd';}
       if(!res.ok){toast('\u05e9\u05d2\u05d9\u05d0\u05ea AI ('+res.status+')');console.warn('Leg AI:',res.txt);return;}
       var dj;try{dj=JSON.parse(res.txt);}catch(e){toast('\u05e9\u05d2\u05d9\u05d0\u05ea JSON \u05de-AI');return;}
       var content=dj.content&&dj.content[0]?dj.content[0].text:'';
@@ -19342,7 +19347,7 @@ window._legAI=function(){
       else toast('\u05e9\u05d3\u05d5\u05ea \u05de\u05dc\u05d0\u05d9\u05dd - \u05dc\u05d0 \u05e0\u05d3\u05e8\u05e1');
     })
     .catch(function(e){
-      if(btn){btn.disabled=false;btn.textContent='🤖 \u05e0\u05ea\u05d7 \u05d5\u05e1\u05db\u05dd AI';}
+      if(btn){btn.disabled=false;btn.textContent='🤖 \u05e0\u05ea\u05d7 \u05d5\u05e1\u05db\u05dd';}
       toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05e8\u05e9\u05ea: '+(e&&e.message||e));
     });
 };
@@ -25161,7 +25166,7 @@ function _ncrRender(){
     var on=(f===key);
     return '<button onclick="window._naSetFilter(\''+key+'\')" style="background:'+(on?'#1a3a5a':'#0d1014')+';border:1px solid '+(on?'#4a9adf':'#1e3a5f')+';border-radius:18px;color:'+(on?'#aaccee':'#5a7a9a')+';padding:5px 12px;font-size:11px;font-weight:700;cursor:pointer;margin-left:6px;font-family:inherit">'+label+' <span style="opacity:.7">('+count+')</span></button>';
   }
-  var bar='<div style="padding:4px 4px 10px 4px;border-bottom:1px solid var(--c-blue-750-3,#1e3a5f);margin-bottom:8px"><div style="font-size:11px;color:var(--c-blue-400-4,#7a9ab8);margin-bottom:6px;line-height:1.5">\u05dc\u05d7\u05e5 \u05e2\u05dc \u05e9\u05d5\u05e8\u05d4 \u2192 \u05ea\u05e8\u05d0\u05d4 \u05e4\u05e8\u05d8\u05d9\u05dd + \u05db\u05e4\u05ea\u05d5\u05e8 "Analyze with Claude" \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7 \u05de\u05e4\u05d5\u05e8\u05d8. \u05d0\u05d5 "\u05e0\u05d9\u05ea\u05d5\u05d7 \u05db\u05dc\u05dc\u05d9" \u05dc\u05de\u05e2\u05dc\u05d4 \u05dc\u05e1\u05d9\u05db\u05d5\u05dd \u05e9\u05dc \u05db\u05dc \u05d4-NCR \u05d4\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd.</div><div style="display:flex;flex-wrap:wrap">'
+  var bar='<div style="padding:4px 4px 10px 4px;border-bottom:1px solid var(--c-blue-750-3,#1e3a5f);margin-bottom:8px"><div style="font-size:11px;color:var(--c-blue-400-4,#7a9ab8);margin-bottom:6px;line-height:1.5">\u05dc\u05d7\u05e5 \u05e2\u05dc \u05e9\u05d5\u05e8\u05d4 \u2192 \u05ea\u05e8\u05d0\u05d4 \u05e4\u05e8\u05d8\u05d9\u05dd + \u05db\u05e4\u05ea\u05d5\u05e8 "\u05e0\u05ea\u05d7" \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7 \u05de\u05e4\u05d5\u05e8\u05d8. \u05d0\u05d5 "\u05e0\u05d9\u05ea\u05d5\u05d7 \u05db\u05dc\u05dc\u05d9" \u05dc\u05de\u05e2\u05dc\u05d4 \u05dc\u05e1\u05d9\u05db\u05d5\u05dd \u05e9\u05dc \u05db\u05dc \u05d4-NCR \u05d4\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd.</div><div style="display:flex;flex-wrap:wrap">'
     +chip('open','\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd',nOpen)
     +chip('closed','\u05e1\u05d2\u05d5\u05e8\u05d9\u05dd',nClosed)
     +chip('all','\u05d4\u05db\u05dc',_nad.length)
@@ -25194,7 +25199,7 @@ window._ncrSel=function(id){
   h+='</div>'+(n.c?'<div style="font-size:11px;color:var(--c-green-450-2,#7aaa7a);margin-top:5px">'+esc(n.c)+'</div>':'')+'</div>';
   var an=_naf[id];
   if(an&&!an.err)h+=_ncrFmt(an,pc,n);
-  else if(!an)h+='<button data-nid="'+esc(id)+'" onclick="_ncrAI(this.dataset.nid)" style="width:100%;background:var(--c-blue-750-5,#1a3a5a);border:1px solid var(--c-blue-600-6,#2a6aaa);border-radius:8px;color:var(--c-blue-400-2,#4a9adf);padding:10px;font-size:13px;font-weight:700;cursor:pointer">&#129302; Analyze with Claude</button>';
+  else if(!an)h+='<button data-nid="'+esc(id)+'" onclick="_ncrAI(this.dataset.nid)" style="width:100%;background:var(--c-blue-750-5,#1a3a5a);border:1px solid var(--c-blue-600-6,#2a6aaa);border-radius:8px;color:var(--c-blue-400-2,#4a9adf);padding:10px;font-size:13px;font-weight:700;cursor:pointer">&#129302; \u05e0\u05ea\u05d7</button>';
   else h+='<div style="color:var(--c-red-350-2,#ff4444);padding:12px;font-size:11px;word-break:break-word'+(an&&an.thin?';color:var(--c-orange-650,#b45309)':'')+'">'+(an&&an.thin?'':'AI Error:<br>')+esc((an&&an.msg)||'unknown')+'</div>'+
     '<button data-nid="'+esc(id)+'" onclick="_ncrAI(this.dataset.nid)" style="width:100%;background:var(--c-blue-750-5,#1a3a5a);border:1px solid var(--c-blue-600-6,#2a6aaa);border-radius:8px;color:var(--c-blue-400-2,#4a9adf);padding:10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">\u21bb \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1</button>';
   P.innerHTML=h;
@@ -25515,7 +25520,7 @@ window._ncrPatternShow=function(idx){
 };
 // ---- 6.5 + 6.6 : the only twelve-month view was buried in a modal ----
 // The formal trend \u2014 the thing an ISO auditor asks for as evidence \u2014 lived in
-// _ncrTrendSvg, reachable only through NCR \u2190 \ud83e\udd16 \u05e1\u05d5\u05db\u05df AI \u2190 \ud83d\udcc8 \u05de\u05d2\u05de\u05d5\u05ea, drawn
+// _ncrTrendSvg, reachable only through NCR \u2190 \ud83e\udd16 \u05e2\u05d5\u05d6\u05e8 \u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d5\u05ea \u2190 \ud83d\udcc8 \u05de\u05d2\u05de\u05d5\u05ea, drawn
 // 360px wide on a dark panel, fed by a fetch that only runs inside the agent,
 // and invisible to print (_printPage prints .page.on, and a modal is not one).
 // The home page did have a trend, but four weeks of it, and only opened vs
@@ -25787,7 +25792,7 @@ function capStartVoice(){
   _capRec.onend=function(){
     _capRecActive=false;
     var mb=g('cap-m-voice'); if(mb)mb.className='cap-mode-btn'+(_capTranscript?' done':'');
-    g('cap-status').textContent=_capTranscript?'\u05de\u05d5\u05db\u05df \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7 - \u05dc\u05d7\u05e5 "\u05e9\u05dc\u05d7 \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7 AI"':'\u05dc\u05d0 \u05d6\u05d5\u05d4\u05d4 \u05d8\u05e7\u05e1\u05d8. \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1.';
+    g('cap-status').textContent=_capTranscript?'\u05de\u05d5\u05db\u05df \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7 - \u05dc\u05d7\u05e5 "\u05e9\u05dc\u05d7 \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7"':'\u05dc\u05d0 \u05d6\u05d5\u05d4\u05d4 \u05d8\u05e7\u05e1\u05d8. \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1.';
   };
   try{
     _capRec.start();
@@ -25817,7 +25822,7 @@ function capStartPhoto(){
       _fileUpload(blob,'cap-'+Date.now(),function(url,status,errBody){
         if(url){
           _capPhotoUrl=url;
-          g('cap-status').textContent='\u05de\u05d5\u05db\u05df \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7 - \u05dc\u05d7\u05e5 "\u05e9\u05dc\u05d7 \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7 AI"';
+          g('cap-status').textContent='\u05de\u05d5\u05db\u05df \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7 - \u05dc\u05d7\u05e5 "\u05e9\u05dc\u05d7 \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7"';
         }else{
           g('cap-status').textContent='\u05e9\u05d2\u05d9\u05d0\u05ea \u05d4\u05e2\u05dc\u05d0\u05d4 ('+status+'): '+((errBody||'').substring(0,80))+' - \u05e0\u05d9\u05ea\u05df \u05e2\u05d3\u05d9\u05d9\u05df \u05dc\u05e0\u05ea\u05d7';
         }
@@ -25902,7 +25907,7 @@ function capShowText(){
   if(!ta)return;
   ta.style.display=''; ta.focus();
   var mb=g('cap-m-text'); if(mb)mb.className='cap-mode-btn recording';
-  g('cap-status').textContent='\u05d4\u05e7\u05dc\u05d3 \u05ea\u05d9\u05d0\u05d5\u05e8 \u05d5\u05dc\u05d7\u05e5 "\u05e9\u05dc\u05d7 \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7 AI"';
+  g('cap-status').textContent='\u05d4\u05e7\u05dc\u05d3 \u05ea\u05d9\u05d0\u05d5\u05e8 \u05d5\u05dc\u05d7\u05e5 "\u05e9\u05dc\u05d7 \u05dc\u05e0\u05d9\u05ea\u05d5\u05d7"';
   ta.oninput=function(){
     _capTranscript=(ta.value||'').trim();
     g('cap-submit').disabled=!(_capTranscript||_capPhotoB64||(_capVideoFrames&&_capVideoFrames.length));
@@ -27290,7 +27295,7 @@ function _mailPrefsRender(){
         '<select id="mail-prefs-test-rule" style="padding:6px;border:1px solid var(--c-gray-200-2,#ccc);border-radius:6px;font-size:12px">'+
           p.rules.map(function(r){return '<option value="'+r.id+'">'+esc(r.label)+'</option>';}).join('')+
         '</select>'+
-        '<button class="btn btn-p btn-sm" onclick="_mailPrefsTestSend()" style="background:var(--c-teal-700-2,#0d9488);border-color:var(--c-teal-700-2,#0d9488)">📤 \u05e9\u05dc\u05d7\u05d9 \u05e2\u05db\u05e9\u05d9\u05d5</button>'+
+        '<button class="btn btn-p btn-sm" onclick="_mailPrefsTestSend()">📤 \u05e9\u05dc\u05d7\u05d9 \u05e2\u05db\u05e9\u05d9\u05d5</button>'+
       '</div>'+
     '</div>';
 }
@@ -27511,7 +27516,7 @@ function _odClassifyOne(item){
     classifyEl.innerHTML='<span style="display:inline-block;padding:3px 10px;background:'+color+';color:var(--c-white,#fff);border-radius:8px;font-size:11px;font-weight:700">🤖 '+esc(label)+'</span>'+(suggestion.summary?'<div style="margin-top:4px;color:var(--t1);font-size:11px">'+esc(suggestion.summary)+'</div>':'')+details;
     actionsEl.style.display='';
     actionsEl.innerHTML='<button class="btn btn-p btn-sm" data-act="import" style="background:var(--c-green-650,#16a34a);border-color:var(--c-green-650,#16a34a)">✓ \u05d9\u05d9\u05d1\u05d0</button>'+
-      '<button class="btn btn-d btn-sm" data-act="reclassify" style="background:var(--c-violet-400,#7c3aed)">⧮ \u05e1\u05d5\u05d5\u05d2 \u05de\u05d7\u05d3\u05e9</button>'+
+      '<button class="btn btn-d btn-sm" data-act="reclassify">⧮ \u05e1\u05d5\u05d5\u05d2 \u05de\u05d7\u05d3\u05e9</button>'+
       '<button class="btn btn-d btn-sm" data-act="delete" style="background:var(--c-red-700,#7f1d1d)">🗑\ufe0f \u05de\u05d7\u05e7 \u05de-OneDrive</button>';
     actionsEl.querySelector('[data-act="import"]').onclick=function(){_odImportItem(item,suggestion,card);};
     actionsEl.querySelector('[data-act="reclassify"]').onclick=function(){classifyEl.innerHTML='⏳ \u05de\u05e1\u05d5\u05d5\u05d2 \u05de\u05d7\u05d3\u05e9...';_odClassifyOne(item);};
@@ -29139,7 +29144,7 @@ function _uiIconInit(){
     '\ud83d\udcac':'message-circle','\u2b50':'star','\u26d3':'link-2','\ud83e\udd1d':'handshake','\ud83d\udea8':'siren','\ud83d\udc42':'ear','\u267b':'recycle','\u2622':'radiation',
     '\ud83c\udfe2':'building-2','\ud83d\udc41\ufe0f':'eye','\ud83d\udd75':'user-search','\u2601':'cloud','\u2b07':'download','\ud83d\udcbe':'save','\ud83e\ude7a':'stethoscope','\ud83d\udce7':'mail',
     '\ud83e\uddee':'calculator',
-    '\ud83d\uddd1\ufe0f':'trash-2','\ud83d\udda8\ufe0f':'printer','\u270e':'pen-line','\u270f':'pen-line','\ud83c\udf33':'sprout'};
+    '\ud83d\uddd1\ufe0f':'trash-2','\ud83d\udda8\ufe0f':'printer','\u270e':'pen-line','\u270f':'pen-line','\ud83c\udf33':'sprout','\u2728':'zap'};
   var NAME={'eye':'\u05e6\u05e4\u05d4','pen-line':'\u05e2\u05e8\u05d5\u05da','trash-2':'\u05de\u05d7\u05e7','printer':'\u05d4\u05d3\u05e4\u05e1','save':'\u05e9\u05de\u05d5\u05e8'};
   // A button is swapped only when the whole of it is one emoji; with words it keeps the emoji.
   function iconOnly(b){
