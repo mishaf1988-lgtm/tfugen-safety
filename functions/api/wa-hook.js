@@ -819,7 +819,7 @@ export function calInviteSentText(j) { if (j.draft) return '\u05d4\u05e4\u05d2\u
 // 14/12/2026: Michael's pick on the numbered message of suggested open items. Only the batch that message named, for
 // OPEN_SUG_MS; the numbers are checked against its size; the request is removed only after open_items was written.
 export const OPEN_SUG_RANGE = (n) => '\u05d4\u05de\u05e1\u05e4\u05e8\u05d9\u05dd \u05d1\u05e8\u05e9\u05d9\u05de\u05d4 \u05d4\u05dd 1 \u05e2\u05d3 ' + n + '. \u05db\u05ea\u05d5\u05d1 \u05e9\u05d5\u05d1, \u05dc\u05de\u05e9\u05dc "1 3", \u05d0\u05d5 "\u05d4\u05db\u05dc" / "\u05d0\u05e3 \u05d0\u05d7\u05d3". \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05e0\u05e8\u05e9\u05dd.';
-async function fastOpenSug(env, r) {
+export async function fastOpenSug(env, r) {
   const rows = await sbJson(env, 'server_state?key=eq.' + OPEN_SUG_KEY + '&select=value');
   let st = null; try { st = JSON.parse(rows && rows[0] ? rows[0].value : 'null'); } catch (x) { st = null; }
   if (!st || st.k !== r.id || !Array.isArray(st.ids) || !st.ids.length || Date.now() - Date.parse(st.at) > OPEN_SUG_MS) return OPEN_SUG_GONE;
@@ -831,7 +831,12 @@ async function fastOpenSug(env, r) {
     return out.added.length || out.dropped ? { value: JSON.stringify(out.list) } : { write: false };
   });
   if (!out || ((out.added.length || out.dropped) && !(w && w.written))) return null;
-  await sbJson(env, 'server_state?key=eq.' + OPEN_SUG_KEY, { method: 'DELETE' });
+  // 31/12/2026: the request is closed but what was asked stays, so an asked item is never asked again
+  await stateCasEnv(env, OPEN_SUG_KEY, (raw) => {
+    let cur = null; try { cur = JSON.parse(raw || 'null'); } catch (x) { cur = null; }
+    if (!cur || cur.k !== r.id) return { write: false };
+    return { value: JSON.stringify({ asked: cur.asked || cur.ids, at: cur.at }) };
+  });
   return openSugDoneText(out);
 }
 // 14/12/2026: Michael's answer to "did I understand right?". The batch stays stored (marked answered), so the weekly
