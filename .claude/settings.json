@@ -199,7 +199,7 @@
         ]
       },
       {
-        "matcher": "mcp__hearthbot__post_message|mcp__hearthbot__edit_message",
+        "matcher": "mcp__hearthbot__post_message|mcp__hearthbot__edit_message|mcp__hearthbot__request_decision",
         "hooks": [
           {
             "type": "command",
