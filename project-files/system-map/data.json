@@ -1244,6 +1244,25 @@
    "reports": true
   },
   {
+   "id": "trig_01XUgWvZDEmryqUANnmDxV5J",
+   "zone": "routines",
+   "name": "עבודה יומית על עצירת ינואר 2027",
+   "what": "עבודה יומית על עצירת ינואר 2027 (31/12/2026, מיכאל: \"לשדרג הכל\"). נוצר מתוך הפרויקט, רץ על המודל של הפרויקט; נכבה לבד אחרי 31/01/2027",
+   "when": "א'-ה' 05:41",
+   "when_full": "א'-ה' 05:41",
+   "doc": "routine-stop-goal.md",
+   "key": "stop-goal",
+   "family": "למידה ומחקר",
+   "ops": [
+    "agent_report",
+    "fact_get",
+    "fact_set",
+    "state_get"
+   ],
+   "m365": false,
+   "reports": true
+  },
+  {
    "id": "trig_011et6MwJkESYArijdNbRyg9",
    "zone": "routines",
    "name": "בדיקת טעויות יומית בשיחות",

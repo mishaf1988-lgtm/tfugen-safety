@@ -90,7 +90,7 @@ FAMILY = {
     "mail-filing": "תיוק ותוקף", "validity": "תיוק ותוקף", "od-scan": "תיוק ותוקף", "coa": "תיוק ותוקף",
     "supplier-followup": "תיוק ותוקף", "quotes": "תיוק ותוקף", "mail-triage": "תיוק ותוקף",
     "researcher": "למידה ומחקר", "radar-learn": "למידה ומחקר", "inventor": "למידה ומחקר", "retro": "למידה ומחקר",
-    "preferences": "למידה ומחקר", "anthropic-news": "למידה ומחקר", "chat-quality": "למידה ומחקר", "nevo-versions": "למידה ומחקר", "radar": "למידה ומחקר",
+    "preferences": "למידה ומחקר", "anthropic-news": "למידה ומחקר", "chat-quality": "למידה ומחקר", "stop-goal": "למידה ומחקר", "nevo-versions": "למידה ומחקר", "radar": "למידה ומחקר",
     "compliance": "דוחות ותוכן", "factory-trends": "דוחות ותוכן", "inspector": "דוחות ותוכן", "talk-field": "דוחות ותוכן",
     "talk-publish": "דוחות ותוכן", "additions-log": "דוחות ותוכן", "marketing": "דוחות ותוכן",
     "office": "תקשורת ומשרד", "chat-relay": "תקשורת ומשרד", "cowork-queue": "תקשורת ומשרד", "cowork-check": "תקשורת ומשרד",
