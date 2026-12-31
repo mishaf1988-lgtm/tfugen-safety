@@ -134,6 +134,9 @@ export function openLists(raw, nowMs, todayIso) {
 // The assistant cannot pick for him: openSet refuses a suggestion, and there is no op that applies a pick.
 export const OPEN_SUG_KEY = 'open_sug_ask', OPEN_SUG_MS = 48 * 3600e3, OPEN_SUG_SHOW = 7, OPEN_SUG_MAX = 30, OPEN_SUG_DAYS = 14;
 export const OPEN_SUG_KINDS = ['mail', 'sent', 'protocol', 'wa'];
+// 31/12/2026 (Michael: "you ask about things that were already handled"): a suggestion goes out only after it was checked in
+// the source (open_sug_keep) within this time. The mail scan runs once a day, so yesterday's check never counts.
+export const OPEN_SUG_FRESH_MS = 3 * 3600e3;
 
 // Adds one suggestion. The same ref already anywhere in the record (open, suggested, not picked, closed), or the same text
 // open or suggested = nothing new. Pure.
@@ -199,16 +202,46 @@ export function openSugDrop(raw, b, nowIso) {
   return { list, id: x.id };
 }
 
+// A waiting suggestion that was looked for in the source and is still open: what was searched and the latest mail seen
+// there, with its date. The server cannot read mail, so it cannot verify the words; it makes the check a step per item. Pure.
+export function openSugKeep(raw, b, nowIso) {
+  b = b || {};
+  const list = parse(raw), x = list.find((y) => y && y.id === String(b.id || ''));
+  if (!x || x.state !== 'sug') return { error: 'no waiting suggestion with this id' };
+  const seen = clean(b.seen, 200);
+  if (seen.length < 15 || !/\d{1,2}[\/.]\d{1,2}/.test(seen)) return { error: 'seen: what was searched and the latest mail in the thread with its date, e.g. "Sent Items + thread: last mail 28/12 from the supplier, no answer yet"' };
+  x.chk = { at: nowIso, seen };
+  return { list, id: x.id };
+}
+
+// The ids of a batch that were not checked in the source lately. Pure.
+export function openSugUnchecked(raw, ids, nowIso) {
+  const nowMs = Date.parse(nowIso), list = parse(raw);
+  return (ids || []).filter((id) => { const x = list.find((y) => y && y.id === id); return !x || !x.chk || !(nowMs - Date.parse(x.chk.at) < OPEN_SUG_FRESH_MS); });
+}
+
+// Topic cards (topic_facts) that name the same thing as a waiting suggestion, so what Michael already said or did elsewhere
+// is in front of the check. A card matches when a telling word of its topic is in the item. Pure.
+const PLAIN = new Set(['\u05d0\u05d9\u05e9\u05d5\u05e8', '\u05d1\u05d3\u05d9\u05e7\u05d4', '\u05d1\u05d3\u05d9\u05e7\u05ea', '\u05e7\u05d1\u05dc\u05df', '\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd', '\u05de\u05d9\u05d9\u05dc', '\u05d4\u05d3\u05e8\u05db\u05d4', '\u05e2\u05d1\u05d5\u05d3\u05d4', '\u05e2\u05d1\u05d5\u05d3\u05ea', '\u05e9\u05e0\u05ea\u05d9', '\u05e9\u05e0\u05ea\u05d9\u05ea', '\u05d8\u05d5\u05e4\u05e1', '\u05ea\u05e2\u05d5\u05d3\u05d5\u05ea', '\u05e9\u05dc\u05d9\u05d7\u05d4', '\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd']);
+const telling = (t) => String(t || '').split(/[^\u0590-\u05ffA-Za-z0-9]+/).filter((w) => (/^[A-Za-z]{3,}$/.test(w) || /^[\u0590-\u05ff]{4,}$/.test(w)) && !PLAIN.has(w)).map((w) => w.toLowerCase());
+export function openSugCards(topicsRaw, item) {
+  let t = []; try { t = JSON.parse(topicsRaw || '[]'); } catch (e) { return []; }
+  const hay = ' ' + telling([item.what, item.src, item.who, item.ref].join(' ')).join(' ') + ' ';
+  return (Array.isArray(t) ? t : []).filter((c) => c && c.topic && telling(c.topic).some((w) => hay.indexOf(w) >= 0)).slice(0, 3)
+    .map((c) => ({ topic: String(c.topic).slice(0, 80), facts: (Array.isArray(c.facts) ? c.facts : []).slice(0, 4).map((f) => String((f && f.key) + ': ' + (f && f.value)).slice(0, 300)) }));
+}
+
 // The numbered message: the oldest waiting suggestions first, at most OPEN_SUG_SHOW. Older than OPEN_SUG_DAYS or past its
 // due day = not shown (stale by then). None = null. Pure.
 export function openSugBatch(raw, nowIso, asked) {
   const nowMs = Date.parse(nowIso);
   const seen = new Set(Array.isArray(asked) ? asked : []);
   const s = parse(raw).filter((x) => sugWaiting(x, nowMs) && !sugPastDue(x, nowMs))
-    // 28/12/2026 (Michael: the same 7 items went out on 23, 24 and 27/12): sent only when one of them was never asked,
-    // the never-asked ones first
-    .sort((a, b) => (seen.has(a.id) - seen.has(b.id)) || (Date.parse(a.at) - Date.parse(b.at))).slice(0, OPEN_SUG_SHOW);
-  if (!s.length || seen.has(s[0].id)) return null;
+    // 28/12/2026 (Michael: the same 7 items went out on 23, 24 and 27/12) and 31/12/2026 ("do not ask again"): an item
+    // that was asked once is not asked again, also not to fill places next to new ones
+    .filter((x) => !seen.has(x.id))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, OPEN_SUG_SHOW);
+  if (!s.length) return null;
   const lines = s.map((x, i) => (i + 1) + '. ' + x.what + ' (' + (x.want === 'other' ? '\u05de\u05d7\u05db\u05d4 \u05dc' + (x.who || '\u05d0\u05d7\u05e8') : '\u05de\u05d7\u05db\u05d4 \u05dc\u05da')
     + (x.due && dayOk(x.due) ? ', \u05e2\u05d3 ' + dmy(x.due) : '') + '; ' + (KIND_HE[x.kind] || '\u05de\u05e7\u05d5\u05e8') + ': ' + x.src + ')');
   const text = '\u05de\u05e6\u05d0\u05ea\u05d9 ' + (s.length === 1 ? '\u05e4\u05e8\u05d9\u05d8 \u05d0\u05d7\u05d3 \u05e9\u05d0\u05d5\u05dc\u05d9 \u05db\u05d3\u05d0\u05d9 \u05dc\u05e8\u05e9\u05d5\u05dd' : s.length + ' \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e9\u05d0\u05d5\u05dc\u05d9 \u05db\u05d3\u05d0\u05d9 \u05dc\u05e8\u05e9\u05d5\u05dd') + ' \u05d1\u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd:\n' + lines.join('\n')
