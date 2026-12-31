@@ -2474,27 +2474,46 @@ export function nameKnown(rows) {
 // accident of 20/10/2026 wrote "the number of days is not recorded" and "absent over 3 days" while the row says 0. A fact with a
 // key already there and another value is NOT overwritten: the answer is a conflict with both sources, and only "replace" with a
 // "why" changes it (the old value is kept in prev). One server_state row, through stateCas. Pure: factsApply / factsFind.
-export const FACTS_KEY = 'topic_facts', FACTS_TOPICS = 60, FACTS_PER = 30, FACTS_PREV = 3, FACTS_CLOSED_DAYS = 30;
+export const FACTS_KEY = 'topic_facts', FACTS_TOPICS = 100, FACTS_PER = 30, FACTS_PREV = 3, FACTS_CLOSED_DAYS = 30, FACTS_AUTO_DAYS = 180, FACTS_AUTO_MAX = 200;
 const factTxt = (x, n) => Array.from(scrubPii(String(x == null ? '' : x)).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, n).join('');
 export function factsList(raw) { let v = raw; if (typeof v === 'string') { try { v = JSON.parse(v || '[]'); } catch (e) { return []; } } return Array.isArray(v) ? v.filter((t) => t && typeof t.topic === 'string' && Array.isArray(t.facts)) : []; }
+// A full list never refuses a new topic (31/12/2026: 60 open, nobody closes topics, fact_set answered "over 60 open topics"):
+// the open topic that was not written for the longest is closed with auto:true. Such a topic leaves the lists of open names,
+// but fact_get still finds it by name, it is kept FACTS_AUTO_DAYS (the newest FACTS_AUTO_MAX), and a new fact opens it again.
+function factsKeep(list, nowMs) {
+  const age = (t) => nowMs - Date.parse(t.closed);
+  const auto = list.filter((t) => t.closed && t.auto && !(age(t) > FACTS_AUTO_DAYS * 864e5)).sort((a, b) => String(b.closed).localeCompare(String(a.closed))).slice(0, FACTS_AUTO_MAX);
+  return list.filter((t) => !t.closed || (t.auto ? auto.indexOf(t) >= 0 : !(age(t) > FACTS_CLOSED_DAYS * 864e5)));
+}
 export function factsApply(raw, b, nowIso) {
   const topic = factTxt(b.topic, 80), key = factTxt(b.key, 40), value = factTxt(b.value, 300), src = factTxt(b.src, 200);
   if (topic.length < 3) return { error: 'topic: 3-80 characters, e.g. accident YYYY-MM-DD and the department' };
-  const list = factsList(raw).filter((t) => !(t.closed && Date.parse(nowIso) - Date.parse(t.closed) > FACTS_CLOSED_DAYS * 864e5));
+  const list = factsKeep(factsList(raw), Date.parse(nowIso));
   let t = list.find((x) => x.topic === topic);
   if (b.close === true) {
     if (!t) return { error: 'no such topic: ' + topic };
     t.closed = nowIso;
+    delete t.auto;
     return { value: JSON.stringify(list), result: { closed: topic } };
   }
   if (key.length < 2 || !value || src.length < 5) return { error: 'key (2-40), value (1-300) and src (where it is written: a row, a mail, Michael\'s words; 5-200) required' };
-  if (!t) { if (list.filter((x) => !x.closed).length >= FACTS_TOPICS) return { error: 'over ' + FACTS_TOPICS + ' open topics: close one (close: true)' }; t = { topic, at: nowIso, facts: [] }; list.unshift(t); }
+  const made = !t;
+  if (made) t = { topic, at: nowIso, facts: [] };
+  // a new topic, and also one that comes back from closed, takes a place among the open ones
+  let autoClosed = null;
+  if (made || t.closed) {
+    const open = list.filter((x) => !x.closed).sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+    if (open.length >= FACTS_TOPICS) { autoClosed = open[0]; Object.assign(autoClosed, { closed: nowIso, auto: true }); }
+  }
+  if (made) list.unshift(t);
   delete t.closed;
+  delete t.auto;
+  const done = (result) => ({ value: JSON.stringify(list), result: autoClosed ? Object.assign(result, { auto_closed: autoClosed.topic }) : result });
   const f = t.facts.find((x) => x.key === key);
   // the "in work" mark (30/12/2026, security review): a state, not a fact with sources. Saying it again renews its time and a
   // new one replaces the old, with no replace/why; else the mark ran out mid-work and another conversation built beside it.
-  if (f && key === WORK_KEY) { Object.assign(f, { value, src, at: nowIso, agent: factTxt(b.agent, 40) }); t.at = nowIso; return { value: JSON.stringify(list), result: { renewed: true, fact: f } }; }
-  if (f && f.value === value) { if (f.src.indexOf(src) < 0) f.src = factTxt(f.src + '; ' + src, 200); return { value: JSON.stringify(list), result: { same: true, fact: f } }; }
+  if (f && key === WORK_KEY) { Object.assign(f, { value, src, at: nowIso, agent: factTxt(b.agent, 40) }); t.at = nowIso; return done({ renewed: true, fact: f }); }
+  if (f && f.value === value) { if (f.src.indexOf(src) < 0) f.src = factTxt(f.src + '; ' + src, 200); return done({ same: true, fact: f }); }
   if (f && b.replace !== true) return { conflict: { key, known: f.value, known_src: f.src, known_at: f.at, new: value, new_src: src } };
   if (f) {
     const why = factTxt(b.why, 200);
@@ -2502,17 +2521,17 @@ export function factsApply(raw, b, nowIso) {
     f.prev = [{ value: f.value, src: f.src, at: f.at }].concat(Array.isArray(f.prev) ? f.prev : []).slice(0, FACTS_PREV);
     Object.assign(f, { value, src, at: nowIso, why, agent: factTxt(b.agent, 40) });
     t.at = nowIso;
-    return { value: JSON.stringify(list), result: { replaced: true, fact: f } };
+    return done({ replaced: true, fact: f });
   }
   if (t.facts.length >= FACTS_PER) return { error: 'over ' + FACTS_PER + ' facts on this topic' };
   const nf = { key, value, src, at: nowIso, agent: factTxt(b.agent, 40) };
   t.facts.push(nf); t.at = nowIso;
-  return { value: JSON.stringify(list), result: { added: true, fact: nf } };
+  return done({ added: true, fact: nf });
 }
-// the topics whose name holds q (or all open ones when q is empty), newest first
+// the open topics whose name holds q (or all open ones when q is empty), newest first; with q, also the auto-closed ones after them
 export function factsFind(raw, q) {
   const k = String(q || '').trim();
-  return factsList(raw).filter((t) => !t.closed && (!k || t.topic.indexOf(k) >= 0)).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 10);
+  return factsList(raw).filter((t) => (!t.closed || (k && t.auto)) && (!k || t.topic.indexOf(k) >= 0)).sort((a, b) => !!a.closed - !!b.closed || String(b.at).localeCompare(String(a.at))).slice(0, 10);
 }
 // thz_add (29/10/2026, Michael: "keep connecting it automatically to the investigation and the assistant"; the rule: anything
 // decided in the committee or an investigation, and every corrective action opened, goes into the hazards of his weekly tours).

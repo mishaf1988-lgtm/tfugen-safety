@@ -4836,6 +4836,17 @@ const callIn = async (body) => {
     const cl = factsApply(r.value, { topic: '\u05ea\u05d0\u05d5\u05e0\u05d4 2026-10-20 \u05d9\u05d9\u05e6\u05d5\u05e8 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd', close: true }, N);
     check('pure: a closed topic is not found; it is dropped 30 days after closing', factsFind(cl.value, '\u05ea\u05d0\u05d5\u05e0\u05d4').length === 0 && factsFind(r.value, '\u05d9\u05d9\u05e6\u05d5\u05e8').length === 1
       && ((v) => JSON.parse(v).length)(factsApply(cl.value, { topic: 'other topic', key: 'k1', value: 'v', src: 'src 1' }, '2026-12-20T10:00:00.000Z').value) === 1);
+    {
+      const src = 'src 1', day = (n) => new Date(Date.parse(N) + n * 864e5).toISOString();
+      const full = JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ topic: 'topic ' + i, at: day(-100 + i), facts: [{ key: 'k1', value: 'v', src }] })));
+      const r1 = factsApply(full, { topic: 'brand new', key: 'k1', value: 'v', src }, N), l1 = JSON.parse(r1.value || '[]');
+      check('pure: a full list takes a new topic and closes the one not written the longest (31/12/2026)', !r1.error && r1.result.auto_closed === 'topic 0' && l1.filter((t) => !t.closed).length === 100 && l1.length === 101, r1.error || r1.result);
+      check('pure: an auto-closed topic is still found by name, not in the open list', factsFind(r1.value, 'topic 0').some((t) => t.topic === 'topic 0' && t.auto) && !factsFind(r1.value, '').some((t) => t.topic === 'topic 0'));
+      const r2 = factsApply(r1.value, { topic: 'topic 0', key: 'k2', value: 'w', src }, day(60)), l2 = JSON.parse(r2.value || '[]');
+      check('pure: kept past 30 days; a new fact opens it again and another one makes room', r2.result.auto_closed === 'topic 1' && l2.some((t) => t.topic === 'topic 0' && !t.closed && !t.auto && t.facts.length === 2) && l2.filter((t) => !t.closed).length === 100, r2.result);
+      const r3 = factsApply(r1.value, { topic: 'brand new', key: 'k2', value: 'w', src }, day(200));
+      check('pure: an auto-closed topic is dropped after 180 days', !JSON.parse(r3.value).some((t) => t.topic === 'topic 0'));
+    }
     delete state[FACTS_KEY]; delete stateVer[FACTS_KEY];
     let x = await call({ op: 'fact_set', agent: 'routine-wa-assistant', topic: '\u05ea\u05d0\u05d5\u05e0\u05d4 2026-10-20 \u05d9\u05d9\u05e6\u05d5\u05e8 \u05d8\u05d5\u05d2\u05e0\u05d9\u05dd', key: '\u05d9\u05de\u05d9 \u05d4\u05d9\u05e2\u05d3\u05e8\u05d5\u05ea', value: '0', src: '\u05e9\u05d5\u05e8\u05d4 m281026-inc2010 \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4, dy=0' });
     check('fact_set: saved; fact_get by part of the topic returns it', x.json.ok && x.json.added && (await call({ op: 'fact_get', agent: 'a1', topic: '2026-10-20' })).json.topics[0].facts[0].value === '0', x.json);
