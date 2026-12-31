@@ -14544,6 +14544,8 @@ function _collectVirtualTasks(){
   var openOnly={tr:1,ctr:1,near_miss:1};
   (DB.tasks||[]).forEach(function(t){
     if(!t.source_table||!t.source_id)return;
+    // 31/12/2026: a task for one condition of a permit ("\u05ea\u05e0\u05d0\u05d9 <n> ...") is not the task of the row's expiry
+    if(/^\u05ea\u05e0\u05d0\u05d9[\s:.\-]*(\u05de\u05e1['\u05f3]?\s*)?\d/.test(String(t.title||'').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim()))return;
     if(openOnly[t.source_table]&&(t.status===_TSK_DONE||t.status===_TSK_CANC))return;
     manual[t.source_table+':'+t.source_id]=true;
   });
