@@ -5423,6 +5423,8 @@ window._appPrefsApply=function(){
 };
 window._modVisOpen=function(){
   closeModal('m-modules-sheet');
+  // The list below is read off the sheet: a tab or a search left on it would drop modules (31/12/2026).
+  _modulesSheetReset();
   var box=document.getElementById('mvis-list');if(!box)return;
   var p=_appPrefs();
   var hidden=_modHiddenSet();
