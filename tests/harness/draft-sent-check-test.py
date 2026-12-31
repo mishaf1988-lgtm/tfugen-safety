@@ -10,7 +10,7 @@ FAILS, N = [], 0
 TO = "someone@example.com"
 with open(os.path.join(ROOT, "functions", "_site.js"), encoding="utf-8") as f:
     ME = re.search(r"MANAGER_EMAIL = '([^']+)'", f.read()).group(1)
-AFTER = (NOW - datetime.timedelta(days=7)).date().isoformat()
+AFTER = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()  # local day, as the hook counts it
 
 
 def check(name, ok, extra=""):

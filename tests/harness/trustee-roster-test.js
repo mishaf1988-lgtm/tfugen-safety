@@ -12,7 +12,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   await page.route('**/*', (r) => r.request().url().startsWith('file://') ? r.continue() : r.abort());
   const errs = []; page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   await page.goto(HTML, { waitUntil: 'load' }); await page.waitForTimeout(800);
-  const M = new Date().toISOString().substring(0, 7);
+  const M = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7);
 
   console.log('\n1. wiring + manager roster editor');
   const w = await page.evaluate(async () => {
@@ -24,9 +24,9 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     localStorage.setItem('tfgn2', JSON.stringify({ trustees: [{ id: 'c1', n: 'x', active: true }] })); DB.trustees = undefined; ldb(); const cached = DB.trustees.length === 1; localStorage.removeItem('tfgn2');
     const asked = []; const og = window.sbGet; window.sbGet = (t) => { asked.push(t); return Promise.resolve(null); }; sbSync(true); await new Promise((r) => setTimeout(r, 80)); window.sbGet = og; // the queue (_SB_POOL) asks the rest after the first answers
     DB.trustees = [{ id: 'tru_01', n: 'לב', dep: 'ייצור ואריזה', active: true }, { id: 'tru_02', n: 'גלינה', dep: 'מעבדה', active: true }, { id: 'tru_09', n: 'עזב', dep: 'אחזקה', active: false }];
-    DB.trustee_reports = [{ id: 'r1', u: 'גלינה', t: 1, ok: true, s: 'תקין', d: new Date().toISOString().substring(0, 10), m: new Date().toISOString().substring(0, 7) }];
+    DB.trustee_reports = [{ id: 'r1', u: 'גלינה', t: 1, ok: true, s: 'תקין', d: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }), m: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7) }];
     window._currentUser = { username: 'admin' }; _applyRoleGates(); goPage('trustees');
-    const board = _truBoard(new Date().toISOString().substring(0, 7)).map(x => x.u + ':' + x.total);
+    const board = _truBoard(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7)).map(x => x.u + ':' + x.total);
     _truRosterOpen();
     // the row now leads with ✎ (rename, which also renames the reports) — the
     // enable/disable button is the second one.
@@ -44,7 +44,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     const added = DB.trustees.find(t => t.n === 'מוסא');
     _truRosterToggle('tru_01'); const lev = DB.trustees.find(t => t.id === 'tru_01');
     const rows = Array.from(document.querySelectorAll('#tru-roster-list [data-tru-roster]')).map(r => r.dataset.truRoster);
-    const board = _truBoard(new Date().toISOString().substring(0, 7)).map(x => x.u + ':' + x.total);
+    const board = _truBoard(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7)).map(x => x.u + ':' + x.total);
     return { t1, t2, added: added && added.dep === 'חומר גלם' && added.active === true, ops: window.__ops, lev: lev.active, rows, board, cleared: document.getElementById('tru-roster-n').value === '' };
   });
   check('add: empty name refused, duplicate refused, new trustee saved (sbIns) with department, inputs cleared', /חובה/.test(a.t1) && /כבר/.test(a.t2) && a.added && a.ops.some(o => o[0] === 'ins' && o[1] === 'trustees' && o[2] === 'מוסא') && a.cleared, a);

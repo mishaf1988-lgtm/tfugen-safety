@@ -8468,7 +8468,7 @@ function rDash(){
   var nmMonth=(DB.near_miss||[]).filter(function(r){return (r.d||'').startsWith(ym);}).length;
   var elNm=g('k-nm');if(elNm)elNm.textContent=nmMonth;
   // Morning Round KPI — was today's round done?
-  var today=now.toISOString().split('T')[0];
+  var today=_ilToday(); // the Israel day: by UTC, 00:00-02:00 missed yesterday's overdue tasks (01/01/2027)
   var todayRound=(DB.rounds||[]).find(function(r){return r.d===today;});
   var elRound=g('k-round');var elRoundS=g('k-round-s');
   if(elRound){elRound.textContent=todayRound?'\u2713':'\u2717';}
@@ -8716,7 +8716,7 @@ function _expCollect(){
   (DB.equip_inspections||[]).forEach(function(r){
     if(_expOff(r))return;
     var f=_eqiFail(r.s);if(!r.e&&!f)return;
-    var ed=f?(r.d&&du(r.d)<0?r.d:new Date(Date.now()-864e5).toISOString().substring(0,10)):r.e;
+    var ed=f?(r.d&&du(r.d)<0?r.d:new Date(Date.parse(_ilToday()+'T12:00:00Z')-864e5).toISOString().substring(0,10)):r.e;
     // resp_area (20/10/2026): equipment of another area names that area and who runs it, and is
     // marked as not the safety manager's (Michael: "only marked").
     var ar=_eqiAreaLabel(r.resp_area);

@@ -91,7 +91,7 @@ async function renderHome(page, seed) {
   // ---------- Scenario B: busy plant — verify cap of 6 and ordering ----------
   console.log('\nB. busy data — cap 6, urgent first, empty-hiding stays correct');
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const iso = (d) => d.toISOString().split('T')[0];
+  const iso = (d) => d.toLocaleDateString('en-CA'); // the local day (run.sh: Israel)
   const ago = (n) => { const d = new Date(today); d.setDate(d.getDate() - n); return iso(d); };
   const ahead = (n) => { const d = new Date(today); d.setDate(d.getDate() + n); return iso(d); };
   const B = await renderHome(page, {
@@ -99,7 +99,7 @@ async function renderHome(page, seed) {
     tasks: [{ id: 't1', title: 'late 1', status: 'פתוח', due: ago(5), ts: ago(9) }, { id: 't2', title: 'late 2', status: 'פתוח', due: ago(1), ts: ago(3) }],
     equip_inspections: [{ id: 'e1', n: 'מלגזה', code: 'FL-1', e: ago(10) }, { id: 'e2', n: 'אוטוקלאב', code: 'AC-1', e: ahead(200) }],
     rsk: [{ id: 'r1', d: 'סיכון', p: 4, sv: 4 }],
-    inc: [{ id: 'i1', d: 'תקרית', dt: ago(20) + 'T08:00', sv: 'קל' }, { id: 'i2', d: 'תקרית 2', dt: ago(40) + 'T08:00', sv: 'קל' }],
+    inc: [{ id: 'i1', d: 'תקרית', dt: iso(today) + 'T08:00', sv: 'קל' }, { id: 'i2', d: 'תקרית 2', dt: iso(today) + 'T08:00', sv: 'קל' }],
     near_miss: [{ id: 'm1', descr: 'כמעט', d: iso(today), s: 'פתוח' }],
     ptw: [{ id: 'p1', s: 'פתוח' }],
     docs: [{ id: 'd1', n: 'נוהל', s: 'בתוקף', e: ahead(100) }],

@@ -40,7 +40,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     window.__toasts = []; window.toast = function (m) { window.__toasts.push(String(m)); };
     window.__events = [];
     window._notifyEvent = function (ev, p) { window.__events.push({ ev: ev, p: p }); };
-    window.__iso = (d) => new Date(Date.now() + d * 864e5).toISOString().split('T')[0];
+    window.__iso = (d) => new Date(Date.now() + d * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     // the user-email element _svUser reads
     const ue = document.getElementById('user-email');
     if (ue) ue.textContent = 'admin@tfugen.local';
@@ -128,7 +128,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   console.log('\n2.4 the daily scan runs once a day, not once per cold open');
   {
     const r = await page.evaluate(() => {
-      const day = new Date().toISOString().substring(0, 10);
+      const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       try { localStorage.removeItem('tfgn_notif_' + day); localStorage.removeItem('tfgn_round_missed_' + day); } catch (e) {}
       try { sessionStorage.clear(); } catch (e) {}
       DB.tasks = [{ id: 'x', title: 'באיחור', status: 'פתוח', due: __iso(-30), assignee: 'דני' }];
@@ -149,7 +149,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     check('a second cold open the same day fires nothing — it used to repeat every time', r.second === 0, r);
 
     const rm = await page.evaluate(() => {
-      const day = new Date().toISOString().substring(0, 10);
+      const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       try { localStorage.removeItem('tfgn_notif_' + day); localStorage.removeItem('tfgn_round_missed_' + day); } catch (e) {}
       DB.rounds = [];
       // the app was opened early: the main scan marks itself done before 11:00

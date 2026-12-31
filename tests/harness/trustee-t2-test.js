@@ -16,7 +16,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   await page.goto(HTML, { waitUntil: 'load' });
   await page.waitForTimeout(800);
-  const month = new Date().toISOString().substring(0, 7);
+  const month = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7);
   const disp = (sel) => page.evaluate((sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).display : 'missing'; }, sel);
 
   console.log('\n1. employee mode lands on the trustee screen; intro first');
@@ -25,7 +25,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     window.__toasts = []; window.toast = function (m) { window.__toasts.push(String(m)); };
     window.__empToasts = []; window.empToast = function (m) { window.__empToasts.push(String(m)); };
     window.__ins = []; const oi = window.sbIns; window.sbIns = function (t, r) { window.__ins.push({ t, r }); return oi(t, r); };
-    window.__server = [{ id: 'srv1', u: 'יוסי', m: new Date().toISOString().substring(0, 7), t: 5, d: new Date().toISOString().substring(0, 10), ok: true, s: 'תקין', ts: '2026-09-01T08:00:00Z' }];
+    window.__server = [{ id: 'srv1', u: 'יוסי', m: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7), t: 5, d: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }), ok: true, s: 'תקין', ts: '2026-09-01T08:00:00Z' }];
     window.__roster = [{ id: 'tru_01', n: 'לב', dep: 'ייצור ואריזה', active: true }, { id: 'tru_09', n: 'ישן', active: false }];
     window.__pulls = 0; window.sbGet = function (t) { if (t === 'trustee_reports') window.__pulls++; return Promise.resolve(t === 'trustee_reports' ? JSON.parse(JSON.stringify(window.__server)) : (t === 'trustees' ? JSON.parse(JSON.stringify(window.__roster)) : null)); };
     // A phone that already knows the shared code (2026-09-21). Entry is async
@@ -144,7 +144,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     _truBack(); out.closed = !home.classList.contains('tru-open') && getComputedStyle(home.querySelector('.emp-grid')).display !== 'none';
     EMP_HOME_TRUSTEES_ONLY = true; _truEmpHome(false);
     out.onlyOn = home.classList.contains('tru-only') && getComputedStyle(home.querySelector('.emp-grid')).display === 'none';
-    out.board = _truBoard(new Date().toISOString().substring(0, 7)).map(x => x.u + ':' + x.total).join(' ');
+    out.board = _truBoard(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7)).map(x => x.u + ':' + x.total).join(' ');
     return out;
   });
   check('flag off restores the tile grid + 🦺 button + swap/back; flag on hides the tiles again; board: דנה 52, יוסי 10, לב 0', b1.onlyOff && b1.grid !== 'none' && b1.btn !== 'none' && b1.opened && b1.closed && b1.onlyOn && b1.board === 'דנה:52 יוסי:10 לב:0', b1);
@@ -162,7 +162,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   const qw = await page.evaluate(() => {
     try { closeModal('m-tru'); } catch (e) {}
     const me = _truMe() || 'לב'; _truSetMe(me);
-    const M = _truThisMonth(), D = new Date().toISOString().substring(0, 10);
+    const M = _truThisMonth(), D = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     DB.trustee_reports = (DB.trustee_reports || []).filter(r => r.id !== 'qw1');
     DB.trustee_reports.push({ id: 'qw1', u: me, t: 3, d: D, m: M, loc: 'מחסן', ok: false, f: 'דלת חירום נעולה', s: 'פתוח', mgr_note: 'הועבר לאחזקה, יטופל עד יום ה׳', ts: new Date().toISOString() });
     _truRender();

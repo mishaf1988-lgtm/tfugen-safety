@@ -9,6 +9,10 @@ import { onRequest, runFile, buildRows, trusteeDept, diffEdits, buildRegister, r
 import { cleanAction } from './_build/_ai.mjs';
 import { readZip, writeZip, entryText, serial, patchSheetRows, readSheetRows, rowHeight } from './_build/_xlsxpatch.mjs';
 
+// The fixture below is September 2026 and the server keeps a file per year, so the clock of this
+// suite stands there (it still ticks). The roll-over to 2027 is tested with explicit dates.
+const RealDate = Date, SHIFT = Date.parse('2026-09-29T09:00:00Z') - Date.now();
+globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [RealDate.now() + SHIFT])); } static now() { return RealDate.now() + SHIFT; } };
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co';
