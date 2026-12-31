@@ -168,7 +168,7 @@ check('op open_set on a suggestion = 400', c2.s === 400, c2);
   check('op open_sug_pending: the new one is listed', p1.s === 200 && p1.j.items.some((x) => x.id === added.j.id), p1);
   const x0 = await call({ op: 'open_sug_drop', agent: 'routine-wa-assistant', id: added.j.id, seen: 'Sent Items 29/12' });
   check('op open_sug_drop: the assistant cannot', x0.s === 400, x0);
-  const xi = await call({ op: 'open_sug_drop', agent: A, id: added.j.id, seen: 'Sent Items 123456782' });
+  const xi = await call({ op: 'open_sug_drop', agent: A, id: added.j.id, seen: 'Sent Items ת.ז 123456782' });
   check('op open_sug_drop: no ID number in seen', xi.s === 400, xi);
   const x1 = await call({ op: 'open_sug_drop', agent: A, id: added.j.id, seen: 'Sent Items 29/12 08:00' });
   const p2 = await call({ op: 'open_sug_pending', agent: A });
