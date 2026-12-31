@@ -226,6 +226,13 @@ check('op wa_me: nor with the ref inside the text', c6.s === 400 && /reserved/.t
   const left = JSON.parse((store.open_sug_ask && store.open_sug_ask.value) || 'null');
   check('answer: asked is kept after he answers', !!t && left && left.asked.length === 2 && !left.k && !left.ids, left);
   check('answer: a second answer to the same list = gone', (await fastOpenSug(ENV, { id: 'osq', text: 'הכל' })) === OPEN_SUG_GONE); }
+// pairs: the date a keep needs, and the words a card matches by
+{ const L = JSON.stringify(openSuggest('[]', { agent: A, kind: 'mail', what: 'פריט לבדיקת זוגות', src: 'מייל' }, NOW).list), id = JSON.parse(L)[0].id;
+  for (const seen of ['Sent Items: last mail 28/12 from supplier', 'פריטים שנשלחו ושרשור: אחרון 3/1, בלי תשובה', 'searched thread, latest 28.12 08:38 no answer']) check('pair: a check with a date is taken: ' + seen, !openSugKeep(L, { id, seen }, NOW).error);
+  for (const seen of ['checked the thread, still open', 'בדקתי הכל ואין תשובה עדיין', 'searched 2026 mails, nothing']) check('pair: a check without a date is refused: ' + seen, !!openSugKeep(L, { id, seen }, NOW).error);
+  const hit = (topic, what) => openSugCards(JSON.stringify([{ topic, facts: [] }]), { what }).length;
+  check('pair: telling words match', hit('חומרי YWT', 'להעביר ניירת ל-YWT') === 1 && hit('סטארפרו', 'אישור מסטארפרו') === 1 && hit('גלאי הגפמ', 'מועד כיול גלאי גז') === 1);
+  check('pair: plain or short words do not', hit('אישור קבלן', 'אישור קבלן חדש') === 0 && hit('טופס 16', 'לקבל טופס 16') === 0 && hit('על גג', 'לעלות על גג') === 0); }
 check('gone text has no long dash', !/[–—]/.test(OPEN_SUG_GONE));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
