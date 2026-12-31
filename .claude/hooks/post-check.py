@@ -128,6 +128,14 @@ def reason(data, text):
 
 # 30/12/2026 (Michael: "bring the checks back too"): the Stop checks of a reply never ran in a project (lesson 425).
 CHECK_ME = re.compile("(?<![\u05d0-\u05ea])(?:ש?תבדוק|תוכל לבדוק|אנא בדוק|בדוק בבקשה|תאמת|תוכל לאמת|תסתכל|תוכל להסתכל)(?![\u05d0-\u05ea])")
+# 31/12/2026: one chat read forums through the browser of Michael's computer, another told him it could not because
+# search was off. "cannot read a site" with no word about the browser is stopped once.
+_P = "(?<![\u05d0-\u05ea])[\u05d5\u05d4\u05db\u05dc\u05d1\u05de\u05e9\u05d3]{0,3}"
+_SITE = _P + "(?:\u05d0\u05ea\u05e8(?:\u05d9\u05dd)?|\u05e4\u05d5\u05e8\u05d5\u05dd|\u05e4\u05d5\u05e8\u05d5\u05de\u05d9\u05dd)(?![\u05d0-\u05ea])"
+_NO = "(?:\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8|\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df|\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9|\u05d0\u05d9\u05df \u05dc\u05d9 \u05d2\u05d9\u05e9\u05d4|\u05dc\u05d0 \u05e7\u05e8\u05d0\u05ea\u05d9)"
+NO_SITE = re.compile(_NO + "[^.!?\n]{0,60}?" + _SITE + "|" + _SITE + "[^.!?\n]{0,30}?(?:\u05d7\u05e1\u05d5\u05de?\u05d9?\u05dd?|\u05dc\u05d0 \u05e0\u05d8\u05e2\u05df)(?![\u05d0-\u05ea])"
+                     "|\u05d4\u05d7\u05d9\u05e4\u05d5\u05e9(?: \u05d1\u05e8\u05e9\u05ea)? (?:\u05db\u05d1\u05d5\u05d9|\u05d7\u05e1\u05d5\u05dd|\u05dc\u05d0 \u05d6\u05de\u05d9\u05df)")
+BROWSER = "\u05d3\u05e4\u05d3\u05e4\u05df"  # the message already speaks of the browser
 LOOKED = 10 * 60  # a look this long ago still backs a claim; there is no "this turn" without a transcript
 
 
@@ -151,6 +159,10 @@ def once_rules(data, text):
     if q and "בלי שאלון:" not in text:
         out.append(("question", "post-check (לקח 64): שאלה בטקסט (\"" + q[0] + "\"). שאלה למיכאל = כרטיס (request_decision), "
                     "2 עד 4 אפשרויות, המומלצת ראשונה. אם ביקש תשובה בטקסט: לשלוח שוב כמו שזה."))
+    m = NO_SITE.search(text)
+    if m and BROWSER not in text:
+        out.append(("browser", "post-check: ההודעה אומרת '" + m.group(0) + "'. לפני זה מציעים למיכאל חיבור לדפדפן המובנה במחשב שלו "
+                    "(connect_device, קריאה בלבד, בלי לעקוף חסימה). אין מחשב מחובר או שגם שם לא נפתח: לכתוב את זה במפורש ולשלוח שוב."))
     m = CHECK_ME.search(text)
     if m:
         out.append(("ask_check", "post-check: ההודעה מבקשת ממיכאל לבדוק ('" + m.group(0) + "'). מה שאפשר לבדוק מכאן בודקים לבד; "
