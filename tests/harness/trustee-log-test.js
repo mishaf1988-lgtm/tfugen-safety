@@ -73,7 +73,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     window._currentUser = { username: 'admin' }; try { _applyRoleGates(); } catch (e) {}
     try { goPage('dash'); } catch (e) {}
     try { rDash(); } catch (e) { r.dashErr = String(e); }
-    const tile = document.querySelector('#dash-qa #dash-tru-log button');
+    const tile = document.querySelector('#dash-utils #dash-tru-log button');
     r.tileText = tile ? tile.textContent.replace(/\s+/g, ' ') : null;
     r.tileVisible = !!(tile && tile.offsetParent);
     r.tileWired = !!(tile && /_truLogExportXlsx/.test(tile.getAttribute('onclick') || ''));
