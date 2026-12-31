@@ -11,6 +11,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
+import { pinClock } from './lib/pin-clock.mjs';
+pinClock('2027-01-27T08:30:00Z'); // the day the fixtures were written for
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  \u2713 ' + l); } else { fail++; console.log('  \u2717 ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');

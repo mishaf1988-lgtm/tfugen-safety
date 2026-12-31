@@ -4,6 +4,8 @@
 import { calWarn, warnNorm, warnHas, ctrKey, equipKey, WARN_MAX_EVENTS, WARN_MAX_LINES } from './_build/_calwarn.mjs';
 import { onRequest } from './_build/routine-db.mjs';
 import { EVENING_CHECK } from './_build/_wa.mjs';
+import { pinClock } from './lib/pin-clock.mjs';
+pinClock('2027-01-15T10:00:00Z'); // the day the fixtures were written for
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  \u2713 ' + l); } else { fail++; console.log('  \u2717 ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 500) : '')); } };
 const Z = 'Israel Standard Time', T = (d) => ({ dateTime: d + ':00.0000000', timeZone: Z });

@@ -5,6 +5,8 @@ import { createRequire } from 'module';
 import { meetLivePrompt, factLines, meetFacts, meetRoute, meetIsAction, meetPii, meetGateFacts, meetPrompt, speakable, latestReports, meetPrepare, meetWaText, MEET_KEY, MEET_ACT_ANSWER, MEET_PII_ANSWER, SEAT_KEYS } from './_build/_meet.mjs';
 import { onRequest } from './_build/chat.mjs';
 import { CHAT_PAGE } from './_build/chat-page.mjs';
+import { pinClock } from './lib/pin-clock.mjs';
+pinClock('2026-12-11T06:00:00Z'); // the day the fixtures were written for
 
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); }
