@@ -1315,3 +1315,9 @@
 הכלל: שינוי סגנון כפתור = לחפש צבעים בתוך התגית. "הוסר מכל מקום" נאמר רק אחרי `grep` על כל הקוד. ספירת ימים לתאריך בלי שעה היא לפי לוח השנה (`du`), לא לפי הפרש אלפיות.
 נאכף: `tests/harness/button-contrast-test.js`, `tests/harness/du-calendar-test.js`.
 חזר: 0
+
+**457. "error" כמצב הפניה עבר ב-node ונכשל בשרת (31/12/2026).**
+מה קרה: `law_check` ו-`std_check` עברו את כל הבדיקות, ובאתר החי כל קריאה נכשלה: `Invalid redirect value`. אותה שורה הייתה גם ב-`maint-hook.js`.
+הכלל: ב-Cloudflare `fetch` מקבל רק `follow` או `manual`. חסימת הפניה = `manual` ובדיקת `ok` / `status`. פעולה חדשה בשרת נקראת פעם אחת מהאתר החי לפני שאומרים "עובד".
+נאכף: `tests/harness/lawstd-test.mjs` (סעיף 8).
+חזר: 0
