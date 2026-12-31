@@ -5033,6 +5033,26 @@ const callIn = async (body) => {
     check('wa_media voice: goes to the transcriber, not to the file reader (these bytes are not audio, so it says so)', x.json.ok === false && /not audio/.test(x.json.error), x.json);
     x = await call({ op: 'wa_media', id: 'abc', voice: true }, 'k-123', 'POST', E);
     check('wa_media voice: a bad id is still refused', x.status === 400);
+    // 31/12/2026: the sound of a voice message, only of one he sent from his own number
+    mediaMeta = { url: 'https://lookaside.fbsbx.com/x', mime_type: 'audio/ogg; codecs=opus', file_size: 4 }; mediaBody = 'OggS';
+    const keepOwn = ownerIn; ownerIn = [{ id: 1 }]; calls = [];
+    x = await call({ op: 'wa_media', id: '90000001', audio: true }, 'k-123', 'POST', E);
+    const q = String((calls.find((c) => /notifications_log/.test(c.url) && /media_id/.test(c.url)) || {}).url || '');
+    check('wa_media audio: the recording as base64 with its type', x.json.ok && x.json.mime === 'audio/ogg; codecs=opus' && x.json.bytes === 4 && x.json.b64 === btoa('OggS'), x.json);
+    check('wa_media audio: asks for that id among his own WhatsApp voice messages only', /event_type=eq\.owner_in/.test(q) && /channel=eq\.whatsapp/.test(q) && /payload->>voice=eq\.true/.test(q) && /payload->>forwarded=is\.null/.test(q) && /payload->>mime=like\.audio\/ogg\*/.test(q) && /media_id=eq\.90000001&/.test(q), q);
+    ownerIn = [];
+    x = await call({ op: 'wa_media', id: '90000001', audio: true }, 'k-123', 'POST', E);
+    check('wa_media audio: an id that is not a voice message of his is refused, no sound returned', x.json.ok === false && /not a voice message/.test(x.json.error) && x.json.b64 === undefined, x.json);
+    ownerIn = [{ id: 1 }]; mediaMeta = { url: 'https://lookaside.fbsbx.com/x', mime_type: 'image/jpeg', file_size: 4 };
+    x = await call({ op: 'wa_media', id: '90000001', audio: true }, 'k-123', 'POST', E);
+    check('wa_media audio: only audio types', x.json.ok === false && /type not read/.test(x.json.error) && x.json.b64 === undefined, x.json);
+    mediaMeta = { url: 'https://lookaside.fbsbx.com/x', mime_type: 'audio/ogg', file_size: 4 }; mediaBody = '<html>login</html>';
+    x = await call({ op: 'wa_media', id: '90000001', audio: true }, 'k-123', 'POST', E);
+    check('wa_media audio: a body that is not ogg is not handed out as a recording', x.json.ok === false && /not ogg/.test(x.json.error) && x.json.b64 === undefined, x.json);
+    mediaMeta = { url: 'https://evil.example/x', mime_type: 'audio/ogg', file_size: 4 };
+    x = await call({ op: 'wa_media', id: '90000001', audio: true }, 'k-123', 'POST', E);
+    check('wa_media audio: a host that is not Meta gets no token', x.json.ok === false && /host/.test(x.json.error), x.json);
+    ownerIn = keepOwn; mediaBody = null;
     mediaMeta = { url: 'https://evil.example/a', mime_type: 'image/png', file_size: 4 };
     x = await call({ op: 'wa_media', id: '90000001' }, 'k-123', 'POST', E);
     check('wa_media: a download host that is not Meta is refused (the token is not sent there)', x.json.ok === false && /host/.test(x.json.error));
