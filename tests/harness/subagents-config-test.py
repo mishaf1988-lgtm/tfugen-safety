@@ -15,7 +15,7 @@ def front(text):
     return dict(l.split(':', 1) for l in m.group(1).split('\n') if ':' in l) if m else None
 
 ALLOWED = {'haiku', 'sonnet', 'opus', 'fable'}
-EXPECT = {'scout': 'haiku', 'ci-reader': 'haiku', 'security-reviewer': 'opus'}
+EXPECT = {'scout': 'haiku', 'ci-reader': 'haiku', 'security-reviewer': 'opus', 'doc-checker': 'sonnet'}
 check('the broken file is caught', front('no front matter') is None)
 for name, model in EXPECT.items():
     p = os.path.join(D, name + '.md')

@@ -17,6 +17,9 @@ spec.json (every key optional):
   "rows":        {"header_contains": "...", "count": N, "number_col": 0, "data": [[...], ...]}  (or a list of those)
                  extends (or trims) the table whose header row holds that text to N data rows, numbered 1..N.
   "replace_text": [{"find": "...", "value": "..."}]  in body, tables, headers and footers.
+  "need":        ["DD/MM/YYYY", "<name>"]  texts that must be in the file (the update date and the name of a form
+                 that was updated). The file is also checked by tools/docx-he-check.py against the template (bold and
+                 size as Word reads Hebrew, RTL); a new problem = exit 1.
   "fit_one_page": true  if the PDF has more pages than the template, the extended rows get an exact height,
                  lowered step by step down to 220 twips, until it fits; else a failure.
 
@@ -25,7 +28,7 @@ to FILE is Microsoft's: upload the .docx with od_put_pdf, then routine-db op od_
 Verifies the template's marks survived and exits 1 with a message when not: fewer images (logo lost), the form number
 (\\d{2}.\\d{2} in the header) missing, the page-of text missing, or more pages than the template with fit_one_page.
 Prints one JSON line: {ok, docx, pdf, pages, images, form_no, ...}."""
-import argparse, copy, json, os, re, shutil, subprocess, sys, tempfile, zipfile
+import argparse, copy, importlib.util, json, os, re, shutil, subprocess, sys, tempfile, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pydeps  # noqa: E402
@@ -612,6 +615,19 @@ def polish(src, px, log):
     return extra
 
 
+_he = None
+
+
+def he_gate(template, docx, need):
+    """tools/docx-he-check.py on the built file against its template: bold/size Word would ignore, RTL, missing texts."""
+    global _he
+    if _he is None:
+        spec = importlib.util.spec_from_file_location('docx_he_check', os.path.join(HERE, 'docx-he-check.py'))
+        _he = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_he)
+    return _he.gate(template, docx, need or ())
+
+
 def visual_check(pdf, expect):
     """tools/pdf-visual-check.py on the PDF; returns the problems (Hebrew lines), [] when clean or not checkable here."""
     tool = os.path.join(HERE, 'pdf-visual-check.py')
@@ -680,6 +696,10 @@ def main(argv=None):
         if before['form_no'] and before['form_no'] not in after['text']:
             errs.append('form number %s missing / \u05de\u05e1\u05e4\u05e8 \u05d4\u05d8\u05d5\u05e4\u05e1 \u05d7\u05e1\u05e8' % before['form_no'])
         errs += lint(parts_xml(acc), parts_xml(docx))
+        he_errs, he_warns = he_gate(acc, docx, spec.get('need'))
+        errs += ['word / \u05d1\u05d3\u05d9\u05e7\u05ea Word: ' + e for e in he_errs]
+        if he_warns:
+            summary['word_warnings'] = he_warns[:5]
         if before['page_word'] and PAGE_WORD not in after['text']:
             errs.append('page header text missing / \u05d4\u05db\u05d5\u05ea\u05e8\u05ea "\u05e2\u05de\u05d5\u05d3" \u05d7\u05e1\u05e8\u05d4')
         if soffice():
