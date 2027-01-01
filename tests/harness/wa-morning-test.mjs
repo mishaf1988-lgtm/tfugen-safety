@@ -274,6 +274,10 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
       check('task: the wake names what was done and what is open, in words wa-boot routes', /\u05e6\u05e2\u05d3\u05d9 \u05d4\u05de\u05e9\u05d9\u05de\u05d4/.test(txt) && /1\. collect the visas \[\u05e0\u05e2\u05e9\u05d4: 4 folders opened\]/.test(txt) && /2\. one PDF \[\u05e4\u05ea\u05d5\u05d7\]/.test(txt), txt);
       const near = promiseAdd(JSON.stringify(t.list), Object.assign({ id: t.id, mark: [{ n: 1, seen: 'folders [done] opened\u202e' }] }, who), '2026-10-21T08:25:00.000Z');
       check('task: a mark pushes a near check on by 30 minutes; brackets and direction marks are cut', near.list[0].check_at === '2026-10-21T08:55:00.000Z' && near.list[0].steps[0].seen === 'folders done opened', near.list[0]);
+      { const { promiseSteps } = await import('./_build/_wa.mjs');
+        const keeps = ['4 folders opened', 'Drafts 10:42', 'row 75 read back (closed)'], cuts = [['see [done] now', 'see done now'], ['a\u202eb folder', 'ab folder'], ['page\u0085count ok', 'pagecount ok']];
+        const got = (x) => { const p = { steps: [{ t: 'one' }] }; promiseSteps(p, { mark: [{ n: 1, seen: x }] }); return p.steps[0].seen; };
+        check('task: the text filter keeps 3 real lines as they are and cuts 3 forged ones', keeps.every((x) => got(x) === x) && cuts.every((c) => got(c[0]) === c[1]), cuts.map((c) => got(c[0]))); }
       const all = promiseAdd(JSON.stringify(m.list), Object.assign({ id: t.id, mark: [{ n: 2, seen: 'file read back' }, { n: 3, left: 'one visa is not in any folder' }] }, who), N);
       const done = promiseDone(JSON.stringify(all.list), { id: t.id }, '', N);
       check('task: every step done or left = closes', !all.error && !done.error && done.closed.length === 1, done);
