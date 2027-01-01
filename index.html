@@ -9815,7 +9815,7 @@ window._eqiExportCsv=function(forceFilter){
   // Empty set is a clear message, never a failure.
   if(!rows.length){toast(f==='exp'?'\u05d0\u05d9\u05df \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e4\u05d2\u05d9 \u05ea\u05d5\u05e7\u05e3 - \u05d0\u05d9\u05df \u05de\u05d4 \u05dc\u05d9\u05d9\u05e6\u05d0':'\u05d0\u05d9\u05df \u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05dc\u05d9\u05d9\u05e6\u05d5\u05d0');return;}
   // Quote a single CSV field — wrap in "..." and escape internal quotes.
-  function q2(v){if(v===null||v===undefined)return '';var s=String(v);return '"'+s.replace(/"/g,'""').replace(/\n/g,' ')+'"';}
+  function q2(v){if(v===null||v===undefined)return '';var s=_csvSafe(v);return '"'+s.replace(/"/g,'""').replace(/\n/g,' ')+'"';}
   var headers=[
     '\u05e7\u05d8\u05d2\u05d5\u05e8\u05d9\u05d4','\u05e7\u05d5\u05d3','\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d4\u05e6\u05d9\u05d5\u05d3',
     '\u05d9\u05e6\u05e8\u05df','\u05d3\u05d2\u05dd','\u05de\u05e1\u05f3 \u05e1\u05d9\u05d3\u05d5\u05e8\u05d9','\u05e9\u05e0\u05ea \u05d9\u05d9\u05e6\u05d5\u05e8',
@@ -16960,7 +16960,7 @@ function _notifLogWriteCsv(serverRows){
     var csv='﻿\u05ea\u05d0\u05e8\u05d9\u05da,\u05de\u05e9\u05ea\u05de\u05e9,\u05d0\u05d9\u05e8\u05d5\u05e2,\u05e2\u05e8\u05d5\u05e5,\u05e4\u05e8\u05d8\u05d9\u05dd\n';
     rows.forEach(function(r){
       var fields=[r.ts||'',r.user_email||'',r.event_type||'',r.channel||'',(r.payload&&r.payload.title)||''];
-      csv+=fields.map(function(f){return '"'+String(f).replace(/"/g,'""')+'"';}).join(',')+'\n';
+      csv+=fields.map(function(f){return '"'+_csvSafe(f).replace(/"/g,'""')+'"';}).join(',')+'\n';
     });
     var blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
     _saveFile(blob,'notifications-'+_ilToday()+'.csv');
@@ -20257,7 +20257,7 @@ function _exportCSVDo(on){
   var rows=_expRows(table);
   if(rows.length<=1){toast('\u05d0\u05d9\u05df \u05e9\u05d5\u05e8\u05d5\u05ea \u05dc\u05d9\u05d9\u05e6\u05d5\u05d0');return;}
   // A cell that starts like a formula (a report typed by anyone) must open as text in Excel.
-  function quote(s){s=String(s||'');if(/^[=@]|^[+\-].*[(!|]/.test(s))s="'"+s;return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
+  function quote(s){s=_csvSafe(s||'');return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
   var csv=rows.map(function(r){return r.map(quote).join(',');}).join('\r\n');
   var blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
   _saveFile(blob,_expFileName(on,'csv'));
@@ -20864,7 +20864,7 @@ var _HEAR_COLS=[
 ];
 function _hearingBackupCsv(rows){
   var hdr=_HEAR_COLS.map(function(c){return c[0];});
-  var q=function(v){v=(v===null||v===undefined)?'':String(v);return '"'+v.replace(/"/g,'""')+'"';};
+  var q=function(v){v=(v===null||v===undefined)?'':_csvSafe(v);return '"'+v.replace(/"/g,'""')+'"';};
   var lines=[hdr.map(q).join(',')];
   rows.forEach(function(r){lines.push(_HEAR_COLS.map(function(c){return q(r[c[1]]);}).join(','));});
   var blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
@@ -23374,7 +23374,7 @@ function _truExportCsv(){
   var m=_truMgrMonth();
   var rows=_truRows(m).slice().sort(function(a,b){return (a.u||'').localeCompare(b.u||'','he')||String(a.d||'').localeCompare(String(b.d||''));});
   if(!rows.length){toast('\u05d0\u05d9\u05df \u05d3\u05d9\u05d5\u05d5\u05d7\u05d9\u05dd \u05d1\u05d7\u05d5\u05d3\u05e9 \u05d6\u05d4 - \u05d0\u05d9\u05df \u05de\u05d4 \u05dc\u05d9\u05d9\u05e6\u05d0');return;}
-  function q2(v){if(v===null||v===undefined)return '';var x=String(v);return '"'+x.replace(/"/g,'""').replace(/\n/g,' ')+'"';}
+  function q2(v){if(v===null||v===undefined)return '';var x=_csvSafe(v);return '"'+x.replace(/"/g,'""').replace(/\n/g,' ')+'"';}
   var lines=[];
   lines.push(['\u05dc\u05d5\u05d7 \u05e0\u05d9\u05e7\u05d5\u05d3 '+m].map(q2).join(','));
   lines.push(['\u05e0\u05d0\u05de\u05df','\u05de\u05e9\u05d9\u05de\u05d5\u05ea (\u05de\u05ea\u05d5\u05da '+_truTasksActive().length+')','\u05e0\u05e7\u05f3 \u05de\u05e9\u05d9\u05de\u05d5\u05ea','\u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e9\u05e0\u05e1\u05d2\u05e8\u05d5','\u05e0\u05e7\u05f3 \u05de\u05e4\u05d2\u05e2\u05d9\u05dd','\u05e1\u05d4\u05f4\u05db','\u05d6\u05db\u05d0\u05d5\u05ea (\u2265'+_truMinTasks()+')','\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd'].map(q2).join(','));
@@ -29529,6 +29529,8 @@ document.addEventListener('keydown',function(e){
 // One builder for both files (Excel button under a table, CSV from the menu): the painted rows with the
 // screen's filters, every row past the render cap, full text where the screen cuts it (data-xt), and no
 // button columns.
+// A value that starts like a spreadsheet formula (text typed by anyone) opens as text.
+function _csvSafe(s){s=String(s);return /^[=@]|^[+\-].*[(!|]/.test(s)?"'"+s:s;}
 function _expCellText(td){
   var c=td.cloneNode(true);
   Array.prototype.forEach.call(c.querySelectorAll('[data-xt]'),function(e){e.textContent=e.getAttribute('data-xt');});

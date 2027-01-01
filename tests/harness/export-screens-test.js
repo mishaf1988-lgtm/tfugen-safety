@@ -64,6 +64,16 @@ const LONG = 'מעקה בטיחות חסר בקצה משטח העמסה ליד �
   const u = await csv('emp');
   check('no emoji in the file name', u.name.replace(/[A-Za-z0-9֐-׿_.'-]/g, '') === '', u.name);
 
+  const f = await page.evaluate(() => ({
+    bad: ['=1+1', '@SUM(A1)', "+cmd|'x'!A1"].map(_csvSafe), ok: ['+972-50-1234567', '-', '-5'].map(_csvSafe),
+    kept: (() => { const d = document.createElement('table'); d.innerHTML = '<thead><tr>' + ['תאריך', 'P', 'תוקף הבא ↑', '📷', '', 'פעולות'].map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody></tbody>'; return _expRows(d)[0]; })(),
+    tru: (() => { DB.trustee_reports = [{ id: 't1', u: '=HYPERLINK("x")', t: 1, d: _ilToday(), f: 'ממצא', s: 'פתוח', ts: new Date().toISOString() }]; window.__saved = null; _truExportCsv(); return !!window.__saved; })(),
+  }));
+  check('formula-like values get a quote mark, three of three', f.bad.every((v) => v[0] === "'"), f.bad);
+  check('a phone number, a dash and a negative number stay as they are', f.ok.join('|') === '+972-50-1234567|-|-5', f.ok);
+  check('headings kept: date, P and the sorted one; dropped: photo, empty, actions', f.kept.join('|') === 'תאריך|P|תוקף הבא', f.kept);
+  check('the trustees CSV guards a name that looks like a formula', (await page.evaluate(() => window.__saved.blob.text())).includes("'=HYPERLINK"));
+
   console.log('\n3. the window of an existing record says edit, a new one says add');
   const t = await page.evaluate(() => {
     const out = {};
