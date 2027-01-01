@@ -87,6 +87,8 @@ done
 cp ../../functions/_aigw.js _build/_aigw.mjs; sed -i -e "s#'\.\./_aigw\.js'#'./_aigw.mjs'#" -e "s#'\./_aigw\.js'#'./_aigw.mjs'#" _build/*.mjs  # AI Gateway helper (27/11/2026): every copy imports it
 # _recall (01/01/2027): the assistant's related facts and recall, pure
 cp ../../functions/_recall.js _build/_recall.mjs; sed -i -e "s#'\.\./_recall\.js'#'./_recall.mjs'#" _build/*.mjs
+# _lesson (01/01/2027): what he declined and corrected, carried to the next run
+cp ../../functions/_lesson.js _build/_lesson.mjs; sed -i -e "s#'./_recall.js'#'./_recall.mjs'#" -e "s#'./_cas.js'#'./_cas.mjs'#" _build/_lesson.mjs; sed -i -e "s#'\.\./_lesson\.js'#'./_lesson.mjs'#" _build/*.mjs
 cp ../../functions/_today.js _build/_today.mjs; sed -i -e "s#'\.\./_today\.js'#'./_today.mjs'#" -e "s#'\./_today\.js'#'./_today.mjs'#" _build/*.mjs; sed -i "s#'./_wa.js'#'./_wa.mjs'#" _build/_today.mjs  # the today tab's lines (06/12/2026)
 cp ../../functions/_calclash.js _build/_calclash.mjs; sed -i -e "s#'\.\./_calclash\.js'#'./_calclash.mjs'#" _build/*.mjs  # calendar clashes (14/12/2026)
 cp ../../functions/_budget.js _build/_budget.mjs; sed -i -e "s#'\.\./_budget\.js'#'./_budget.mjs'#" _build/*.mjs  # spending by supplier and category (25/12/2026, ideas-lab 41)
