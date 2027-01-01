@@ -83,6 +83,8 @@
 //              the WABA's subscribed apps, and with fire_probe the fire token (status only). subscribe: true
 //              adds the "messages" field and the WABA subscription when missing.
 //   client_errors (27/10/2026) {agent, since}: errors from users' browsers, grouped, no user name
+//   thz_photo_add (01/01/2027) {agent, why, approved, media_id, dept, descr, action, loc?, sev?, resp?, due?}: one tour
+//             finding with the photo Michael sent on WhatsApp, after his "do it" (smallBase). See thzPhotoRow.
 //   docs_add    (22/11/2026) one new docs expiry row Michael approved, see docsAddRow
 //   expiry_set  (11/10/2026, Michael in the questionnaire: "בצע: תיוק מייל + תוקף")
 //              update one row of docs / equip_inspections after a document was read:
@@ -1982,7 +1984,7 @@ export function docsAddRow(b, today, rand) {
 // change, never `ncr`. Each one needs Michael's "בצע" (smallBase): his words in `approved`, AND a real non-voice "בצע" of his
 // in owner_in in the last SMALL_OK_MS (smallOwnerOk), the same proof mail_draft asks for "a new mail". No exception.
 export const SMALL_OK_MS = 2 * 60 * 60 * 1000;
-export const SMALL_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set'];
+export const SMALL_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'thz_photo_add'];
 // 25/12/2026 (security review of gaps 10-12): the C1 controls, the grapheme joiner, the Arabic number signs, the deprecated
 // format characters, the Hangul filler and the variation selectors too: none of them is seen in a register row.
 const SMALL_BAD = /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u0600-\u0605\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\u{e0000}-\u{e007f}<>]/u; // soft hyphen, word joiner, NEL, ALM, the tag block too (security review 11/12/2026)
@@ -2657,6 +2659,41 @@ export function thzAddRow(b, today, rand, maxN, depts) {
     descr: b.descr === undefined ? action : short(b.descr, 1000) || action, sev, resp: b.resp === undefined ? null : short(b.resp, 80) || null, resp2: null, action, due,
     s: '\u05e4\u05ea\u05d5\u05d7', closed_d: null, notes: b.notes === undefined ? null : short(b.notes, 600) || null, photo_url: null, ts: new Date().toISOString(), src: b.src, src_ref: key };
   return { row, key };
+}
+// thz_photo_add (01/01/2027, Michael: "upgrade the assistant to a high level"): a photo Michael sent from the field becomes
+// ONE tour finding with that photo, after he saw every value and wrote "do it" (smallBase). src stays empty, so the app, the
+// deck and the Excel treat it as a finding of his own tour; src_ref "photo|<media id>" makes the same photo a dup.
+export const THZ_PHOTO_DAYS = 7;
+export function thzPhotoRow(b, today, rand, depts) {
+  const base = smallBase(b, ['media_id', 'dept', 'loc', 'descr', 'action', 'sev', 'resp', 'due']); if (base.error) return base;
+  if (!/^[0-9]{5,30}$/.test(String(b.media_id || ''))) return { error: 'media_id: the id of a photo Michael sent on WhatsApp (digits)' };
+  const row = { id: 'th-' + rand };
+  const er = smallFields(b, row, [['dept', 'p', depts || [], 0, 1], ['loc', 's', 2, 150], ['descr', 's', 10, 600, 1], ['action', 's', 3, 300, 1],
+    ['sev', 'p', Object.keys(THZ_SEV_DAYS)], ['resp', 's', 2, 80], ['due', 'd', today, smallPlus(today, 1)]]);
+  if (er) return { error: er };
+  if (THZ_TRAINING_RE.test(row.action + ' ' + row.descr)) return { error: 'training or certificate: not a tour hazard (lesson 202); it stays in the training register' };
+  const sev = row.sev || '\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea';
+  const due = row.due || new Date(Date.parse(today + 'T12:00:00Z') + THZ_SEV_DAYS[sev] * 86400000).toISOString().slice(0, 10);
+  const full = { id: row.id, n: 0, d: today, tour_no: null, dept: row.dept, loc: row.loc || null, descr: row.descr, sev, resp: row.resp || null, resp2: null,
+    action: row.action, due, s: '\u05e4\u05ea\u05d5\u05d7', closed_d: null, notes: smallNote(b, today, '\u05de\u05e6\u05d9\u05dc\u05d5\u05dd \u05de\u05d4\u05e9\u05d8\u05d7'), photo_url: null, ts: new Date().toISOString(), src: null, src_ref: 'photo|' + b.media_id };
+  return { row: full, key: full.src_ref, media: String(b.media_id) };
+}
+// A photo or a PDF of WhatsApp by its media id: { mime, buf } or { error }. Used by wa_media and thz_photo_add.
+export async function waFile(env, id) {
+  if (!env.META_ACCESS_TOKEN) return { error: 'whatsapp not configured' };
+  const auth = { Authorization: 'Bearer ' + env.META_ACCESS_TOKEN };
+  const mr = await fetch('https://graph.facebook.com/v25.0/' + id, { headers: auth, signal: tmo(GRAPH_MS) });
+  const meta = await mr.json().catch(() => null);
+  if (!mr.ok || !meta || !meta.url) return { error: 'media ' + mr.status };
+  if (!waMediaMimeOk(meta.mime_type)) return { error: 'type not read: ' + meta.mime_type };
+  if (Number(meta.file_size) > WA_MEDIA_MAX) return { error: 'too big: ' + meta.file_size };
+  // the download url is Meta's own; only lookaside / fbcdn hosts are fetched with the token
+  if (!/^https:\/\/[a-z0-9.-]+\.(fbsbx|fbcdn|whatsapp)\.(com|net)\//.test(String(meta.url))) return { error: 'unexpected media host' };
+  const fr = await fetch(meta.url, { headers: auth, signal: tmo(GRAPH_MS) });
+  if (!fr.ok) return { error: 'download ' + fr.status };
+  const buf = new Uint8Array(await fr.arrayBuffer());
+  if (buf.length > WA_MEDIA_MAX) return { error: 'too big' };
+  return { mime: meta.mime_type, buf };
 }
 // The PATCH for one row, or { error }. row = the row as it is now; today = YYYY-MM-DD.
 export function expiryPatch(b, row, today) {
@@ -6896,21 +6933,11 @@ async function routineDbHandle(context) {
         if (!Array.isArray(own) || !own.length) return jsonResp({ ok: false, error: 'not a voice message of his' }, 200, {});
         return jsonResp(await voiceAudio(env, id), 200, {});
       }
-      if (!env.META_ACCESS_TOKEN) return jsonResp({ ok: false, error: 'whatsapp not configured' }, 200, {});
-      const auth = { Authorization: 'Bearer ' + env.META_ACCESS_TOKEN };
-      const mr = await fetch('https://graph.facebook.com/v25.0/' + id, { headers: auth, signal: tmo(GRAPH_MS) });
-      const meta = await mr.json().catch(() => null);
-      if (!mr.ok || !meta || !meta.url) return jsonResp({ ok: false, error: 'media ' + mr.status }, 200, {});
-      if (!waMediaMimeOk(meta.mime_type)) return jsonResp({ ok: false, error: 'type not read: ' + meta.mime_type }, 200, {});
-      if (Number(meta.file_size) > WA_MEDIA_MAX) return jsonResp({ ok: false, error: 'too big: ' + meta.file_size }, 200, {});
-      // the download url is Meta's own; only lookaside / fbcdn hosts are fetched with the token
-      if (!/^https:\/\/[a-z0-9.-]+\.(fbsbx|fbcdn|whatsapp)\.(com|net)\//.test(String(meta.url))) return jsonResp({ ok: false, error: 'unexpected media host' }, 200, {});
-      const fr = await fetch(meta.url, { headers: auth, signal: tmo(GRAPH_MS) });
-      if (!fr.ok) return jsonResp({ ok: false, error: 'download ' + fr.status }, 200, {});
-      const buf = new Uint8Array(await fr.arrayBuffer());
-      if (buf.length > WA_MEDIA_MAX) return jsonResp({ ok: false, error: 'too big' }, 200, {});
+      const f = await waFile(env, id);
+      if (f.error) return jsonResp({ ok: false, error: f.error }, 200, {});
+      const buf = f.buf;
       let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-      return jsonResp({ ok: true, mime: meta.mime_type, bytes: buf.length, b64: btoa(bin) }, 200, {});
+      return jsonResp({ ok: true, mime: f.mime, bytes: buf.length, b64: btoa(bin) }, 200, {});
     }
     if (body.op === 'wa_chat') {
       for (const k of Object.keys(body)) if (['op', 'id', 'days'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
@@ -7741,6 +7768,50 @@ async function routineDbHandle(context) {
       if (!lw.ok) return jsonResp({ ok: false, changed, error: 'link write ' + lw.status + ' (reported is ' + (changed ? 'now' : 'already') + ' true; send again for the link)' }, 200, {});
       const got = await lw.json().catch(() => []);
       return jsonResp({ ok: true, changed, linked: Array.isArray(got) && got.length === 1 }, 200, {});
+    }
+    // thz_photo_add (01/01/2027): see thzPhotoRow. The order is fixed: the pure check (400), Michael's real "do it" (400), the
+    // photo is really his (a line of the last THZ_PHOTO_DAYS days), not added yet, downloaded, then the approval is used and
+    // one photo and one row are written. A refusal writes nothing.
+    if (body.op === 'thz_photo_add') {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const rand = Array.from(crypto.getRandomValues(new Uint8Array(4))).map((x) => x.toString(16).padStart(2, '0')).join('');
+      const c = thzPhotoRow(body, today, rand, SITE.depts);
+      if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
+      const okTs = await smallOwnerOk(url, h, body.approved);
+      if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      const since = new Date(Date.now() - THZ_PHOTO_DAYS * 86400000).toISOString();
+      const mine = await fetch(url + '/rest/v1/notifications_log?select=ts&event_type=eq.owner_in&channel=eq.whatsapp&payload->>media_id=eq.' + c.media + '&ts=gte.' + since + '&limit=1', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (!Array.isArray(mine)) return jsonResp({ ok: false, error: 'could not read the messages' }, 200, {});
+      if (!mine.length) return jsonResp({ ok: false, error: 'media_id: not a photo Michael sent in the last ' + THZ_PHOTO_DAYS + ' days' }, 200, {});
+      c.row.d = new Date(mine[0].ts).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      const dr = await fetch(url + '/rest/v1/tour_hazards?select=id,n,s&src_ref=eq.' + encodeURIComponent(c.key), { headers: h, signal: tmo(SB_MS) });
+      if (!dr.ok) return jsonResp({ ok: false, error: 'read ' + dr.status }, 200, {});
+      const there = await dr.json();
+      if (there.length) return jsonResp({ ok: true, dup: true, id: there[0].id, n: there[0].n, s: there[0].s }, 200, {});
+      const f = await waFile(env, c.media);
+      if (f.error) return jsonResp({ ok: false, error: f.error }, 200, {});
+      const kind = upKind(f.buf);
+      if (!kind || kind.type !== 'image') return jsonResp({ ok: false, error: 'not a photo: only a jpg or png picture is attached to a finding' }, 200, {});
+      const mr = await fetch(url + '/rest/v1/tour_hazards?select=n&order=n.desc&limit=1', { headers: h, signal: tmo(SB_MS) });
+      if (!mr.ok) return jsonResp({ ok: false, error: 'read ' + mr.status }, 200, {});
+      const top = await mr.json();
+      const n = (top.length ? +top[0].n || 0 : 0) + 1;
+      if (!(await smallOwnerUse(url, h, okTs))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      // the same number and ref reservation as thz_add, so two calls at once get neither one number nor two rows
+      let cl = null;
+      const cw = await stateCas(url, h, THZ_CLAIM_KEY, (raw) => { cl = thzClaim(raw, c.key, n, Date.now()); return cl.busy ? { write: false } : { value: cl.value }; }, () => tmo(SB_MS)).catch(() => null);
+      if (!cw || !cw.written) return jsonResp({ ok: false, error: 'number not reserved, nothing written: ask him to write the word again' }, 200, {});
+      c.row.n = cl.n;
+      const obj = 'thz-' + rand + '-' + Date.now() + '.' + kind.ext;
+      const sbk = sbHdr(sbKey(env));
+      const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: f.buf, headers: { ...sbk, 'Content-Type': kind.mime }, signal: tmo(60000) }).catch(() => null);
+      if (!up || !up.ok) return jsonResp({ ok: false, error: 'photo not saved (' + (up ? up.status : 'network') + '), no finding written' }, 200, {});
+      c.row.photo_url = url + '/storage/v1/object/public/incidents-photos/' + obj;
+      const w = await fetch(url + '/rest/v1/tour_hazards', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(c.row), signal: tmo(SB_MS) });
+      if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
+      const after = await w.json();
+      if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
+      return jsonResp({ ok: true, id: after[0].id, n: after[0].n, table: 'tour_hazards', row: after[0] }, 200, {});
     }
     if (body.op === 'thz_add') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'src', 'ref', 'action', 'descr', 'dept', 'loc', 'sev', 'resp', 'due', 'opened', 'notes'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
