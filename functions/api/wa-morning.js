@@ -802,7 +802,9 @@ export async function promiseCheck(env, now) {
     e = list.find((x) => x && x.id === p.id && x.status === 'open' && x.check_at && Date.parse(x.check_at) <= now.getTime()) || null; // a check the assistant moved ahead meanwhile waits for its time
     if (!e) return null;
     // 02/11/2026 (security review): a check counts as the day-old reminder too, or promiseDue woke the assistant again minutes later
-    e.checks = (e.checks || 0) + 1; e.checked_at = now.toISOString(); delete e.check_at; if (!e.reminded_at) e.reminded_at = now.toISOString();
+    e.checks = (e.checks || 0) + 1; e.checked_at = now.toISOString(); delete e.check_at;
+    // a task with steps keeps its day-old check: runs that died (a usage limit) must not leave it asleep for good (review 01/01/2027)
+    if (!e.reminded_at && !e.steps) e.reminded_at = now.toISOString();
     return list;
   });
   if (!marked || !e) return null;
