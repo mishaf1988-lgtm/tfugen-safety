@@ -49,7 +49,7 @@ const NOT_ITEM = [['אין צורך במטף', 'מטף כיבוי באתר'], ['
 NOT_ITEM.forEach(([said, l]) => check('refutation: "' + said + '" is not the measure "' + l + '"', !itemSaid([said], l)));
 check('refutation: "בצד המזרחי של הגג" is not a fire watch "מזרחי"', !fwSaid(['הריתוך בצד המזרחי של הגג, בלי מטף ובלי שום דבר'], 'מזרחי'));
 check('a fire watch he named', fwSaid(MICHAEL, 'יוסי כהן') && fwSaid(['שומר אש: אבי מזרחי'], 'אבי מזרחי'));
-check('measures he did name still count', itemSaid(['להרחיק חומרים דליקים ולשים מטף'], HOT.items[iHot('הרחקת חומרים דליקים')]) && itemSaid(['עם רתמה'], 'רתמת בטיחות') || itemSaid(['עם רתמת בטיחות'], 'רתמת בטיחות'));
+check('measures he did name still count', itemSaid(['להרחיק חומרים דליקים ולשים מטף'], HOT.items[iHot('הרחקת חומרים דליקים לרדיוס 10 מטר או כיסוי בשמיכת ריתוך')]) && itemSaid(['עם רתמה'], 'רתמת בטיחות') || itemSaid(['עם רתמת בטיחות'], 'רתמת בטיחות'));
 
 // 24/12/2026: a double negation, or a cancelled energy source next to an ask, is his ask; two columns (lesson 327)
 const ASK_YES = [['תאשר, יש לבטל את החשמל ולהציב מטף', 'מטף'], ['אל תשכח מטף', 'מטף'], ['אין לוותר על מטף', 'מטף'], ['יש לבטל חשמל ולהציב מטף', 'מטף'], ['יש לבטל חשמל ולהציב מטף', 'להציב מטף'],
@@ -75,7 +75,7 @@ check('a contractor\'s worker of this work counts', fwMatch('מוחמד', EMP, '
 
 console.log('\n3. the work with his additions');
 const w = rowToWork(ROW(), FRI);
-const A = { items: { hot: [iHot('מטף כיבוי באתר'), iHot('הרחקת חומרים דליקים')], rof: [iRof('קו חיים תקין')] }, fw: 'יוסי כהן', cond: ['לנתק את הקיטור בקו לפני הריתוך'] };
+const A = { items: { hot: [iHot('מטף כיבוי באתר'), iHot('הרחקת חומרים דליקים לרדיוס 10 מטר או כיסוי בשמיכת ריתוך')], rof: [iRof('קו חיים תקין')] }, fw: 'יוסי כהן', cond: ['לנתק את הקיטור בקו לפני הריתוך'] };
 const b = condBuild(w, A);
 check('built', !b.error, b);
 check('no gate any more (the fire watch is in)', b.st && !b.st.gate.length, b.st && b.st.gate);

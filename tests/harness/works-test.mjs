@@ -209,8 +209,10 @@ check('two ptw rows, stable ids wk-<friday>-1/2, one insert', ids.join() === 'wk
 let a = db.ptw['wk-2026-11-06-1'], b = db.ptw['wk-2026-11-06-2'];
 check('pending approval, dates = the Friday, times, contractor, responsible', a.s === S_PEND && a.ds === FRI && a.de === FRI && a.ts === '07:00' && a.te === '13:00' && a.con === 'ט.ס פרויקטים' && a.sup === 'נחום' && a.ph === '050-1234567', a);
 check('types in the app\'s names, in the form\'s order', a.types === 'עבודות חמות, עבודה בגובה', a.types);
-check('the ticked measures are kept per kind, with the fire watch', a.safety.includes('עבודה בגובה: רתמת בטיחות; קסדה; פיגום עם אישור') && a.safety.includes('עבודות חמות: היתר עבודה בחום; הרחקת חומרים דליקים; מטף כיבוי באתר; צופה האש (שם): משה'), a.safety);
+check('the ticked measures are kept per kind, with the fire watch', a.safety.includes('עבודה בגובה: רתמת בטיחות; קסדה; פיגום עם אישור') && a.safety.includes('עבודות חמות: היתר עבודה בחום; הרחקת חומרים דליקים לרדיוס 10 מטר או כיסוי בשמיכת ריתוך; מטף כיבוי באתר; צופה האש (שם): משה'), a.safety);
 const pa = parseSafety(a.safety);
+// 01/01/2027: the hot-work measure got its 10 metres; a permit saved with the old wording keeps the tick
+check('a permit saved with the old wording of a measure keeps its tick', JSON.stringify(parseSafety('עבודות חמות: היתר עבודה בחום; הרחקת חומרים דליקים; מטף כיבוי באתר').chk.hot.items) === '[0,1,2]' && a.safety.includes('לרדיוס 10 מטר'), parseSafety('עבודות חמות: היתר עבודה בחום; הרחקת חומרים דליקים; מטף כיבוי באתר').chk.hot);
 check('...and read back the same (the page that opens again)', JSON.stringify(pa.chk.hgt.items) === '[0,1,4]' && JSON.stringify(pa.chk.hot.items) === '[0,1,2]' && pa.chk.hot.fw === 'משה', pa);
 check('the Friday\'s representative and phone are on every work (no first-aider, Michael 05/11/2026)', pa.chk.week && pa.chk.week.rep === 'יוסי לוי' && pa.chk.week.rph === '050-7654321' && !pa.chk.week.aid && !parseSafety(b.safety).chk.week.aid);
 // 24/12/2026: W1 replaces a steam trap and nobody ticked isolation: that is the one red flag, and it does not block.
