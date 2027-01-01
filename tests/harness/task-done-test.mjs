@@ -20,11 +20,15 @@ function world(o = {}) {
     if (u.startsWith(SB + '/rest/v1/tasks')) {
       if (m === 'PATCH') {
         w.patches.push({ u, body: JSON.parse(init.body) });
-        const ts = decodeURIComponent((u.match(/ts=eq\.([^&]+)/) || [])[1] || '');
-        if (o.changed || !w.task || (ts && ts !== w.task.ts)) return json([]);
+        const q = new URL(u).searchParams;
+        const same = (c) => { const v = q.get(c); return v === null || (v === 'is.null' ? w.task[c] === null : v === 'eq.' + w.task[c]); };
+        if (o.changed || !w.task || !['ts', 'notes', 'status'].every(same)) return json([]);
         Object.assign(w.task, JSON.parse(init.body)); return json([w.task]);
       }
-      return json(w.task ? [w.task] : []);
+      const out = w.task ? [{ ...w.task }] : [];
+      // another writer changes the notes after the read, without moving ts
+      if (o.edit && w.task) w.task.notes += ' EDIT';
+      return json(out);
     }
     if (u.startsWith(SB + '/storage/')) { w.uploads.push(u); return json({}); }
     if (u.startsWith(SB + '/auth/v1/user')) return o.user ? json(o.user) : json({}, 401);
@@ -87,6 +91,15 @@ w = world({ user: { email: 'x@tfugen.local' }, role: 'מנהל' });
 r = await link({ id: T.id }); const j = await r.json();
 check('a manager gets a link that opens the task', r.status === 200 && (await get(new URL(j.url).searchParams.get('k'))).status === 200, j);
 check('a bad id is refused', (await link({ id: 'a&select=*' })).status === 400);
+
+w = world({ edit: true }); await post(tok, { photo: new File([JPG], 'a.jpg') });
+check('notes edited by another writer (ts unmoved) are not overwritten, and no photo is stored', w.task.notes === 'SECRET-NOTE EDIT' && !w.uploads.length);
+w = world({ task: { status: 'בוטל' } }); await post(tok, { photo: new File([JPG], 'a.jpg') });
+check('a cancelled task takes no report and no photo', !w.patches.length && !w.uploads.length);
+w = world({ task: { notes: 'x'.repeat(3900) } }); await post(tok, { photo: new File([JPG], 'a.jpg') });
+check('full notes: no photo is stored', !w.patches.length && !w.uploads.length);
+w = world(); await post(tok, { note: '[task_done] fixed', who: '[a]' });
+check('typed brackets are removed', !/[\[\]]/.test(w.task.notes), w.task.notes);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

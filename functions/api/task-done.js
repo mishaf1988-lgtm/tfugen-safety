@@ -13,6 +13,7 @@
 import { SB_TIMEOUT_MS as SB_MS, FILE_TIMEOUT_MS as FILE_MS, tmo, sbFrom, SITE, SB_LIVE, sbKey, sbHdr, requireRole, corsHeaders, defaultAllowedOrigins, jsonResp } from '../_shared.js';
 import { imageInfo } from '../_xlsx.js';
 import { makeLinkToken, readLinkToken } from '../_closelink.js';
+import { asRead } from '../_cas.js';
 
 let SB = SB_LIVE; // set from env in onRequest (sbFrom)
 export const PREFIX = 'task-done:v1:';
@@ -25,11 +26,14 @@ const MAX_BODY = MAX_PHOTO + 64 * 1024;
 const S_OPEN = '\u05e4\u05ea\u05d5\u05d7';
 const S_PROGRESS = '\u05d1\u05d4\u05ea\u05e7\u05d3\u05de\u05d5\u05ea';
 const S_DONE = '\u05d4\u05d5\u05e9\u05dc\u05dd';
+const CLOSED = [S_DONE, '\u05d1\u05d5\u05d8\u05dc'];
+// room kept for the photo's address, added after the line is saved
+const PHOTO_ROOM = 250;
 export const MARK = '\u05d3\u05d5\u05d5\u05d7 \u05db\u05d1\u05d5\u05e6\u05e2 \u05de\u05e7\u05d9\u05e9\u05d5\u05e8';
 
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 // one line: a note cannot forge a second report line in tasks.notes
-function clean(s, max) { return String(s == null ? '' : s).replace(/[\s\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').trim().substring(0, max); }
+function clean(s, max) { return String(s == null ? '' : s).replace(/[\[\]]/g, ' ').replace(/[\s\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').trim().substring(0, max); }
 function sbH(env, extra) { return { ...sbHdr(sbKey(env)), ...(extra || {}) }; }
 const todayIL = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
 const dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
@@ -82,7 +86,7 @@ async function openTask(env, id) {
   let t;
   try { t = await loadTask(env, id); } catch (e) { return { stop: msg('\u05ea\u05e7\u05dc\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea', '\u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.', 'err', 502) }; }
   if (!t) return { stop: msg('\u05d4\u05de\u05e9\u05d9\u05de\u05d4 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4', '\u05dc\u05d0 \u05e0\u05e9\u05de\u05e8 \u05d3\u05d1\u05e8.', 'err', 404) };
-  if (t.status === S_DONE) return { stop: page('\u05d4\u05de\u05e9\u05d9\u05de\u05d4 \u05db\u05d1\u05e8 \u05e0\u05e1\u05d2\u05e8\u05d4', details(t), 'ok') };
+  if (CLOSED.indexOf(t.status) >= 0) return { stop: page('\u05d4\u05de\u05e9\u05d9\u05de\u05d4 \u05db\u05d1\u05e8 \u05e0\u05e1\u05d2\u05e8\u05d4', details(t), 'ok') };
   if (reportCount(t.notes) >= REPORTS_MAX) return { stop: page('\u05d4\u05d3\u05d9\u05d5\u05d5\u05d7 \u05db\u05d1\u05e8 \u05d4\u05ea\u05e7\u05d1\u05dc', details(t) + '<p>\u05d0\u05d9\u05df \u05e6\u05d5\u05e8\u05da \u05d1\u05e4\u05e2\u05d5\u05dc\u05d4 \u05e0\u05d5\u05e1\u05e4\u05ea.</p>', 'ok') };
   return { task: t };
 }
@@ -103,23 +107,38 @@ async function uploadPhoto(env, file) {
   return { url: null, lost: true };
 }
 
+// Compare and set on what was read (ts, notes, status): a change by the app, an agent or a second tap matches
+// 0 rows and nothing is overwritten.
+async function save(env, id, t, patch) {
+  const q = SB + '/rest/v1/tasks?id=eq.' + encodeURIComponent(id) + asRead(t, ['ts', 'notes', 'status']);
+  try {
+    const up = await fetch(q, { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+      body: JSON.stringify({ ...patch, ts: new Date().toISOString() }), signal: tmo(SB_MS) });
+    if (!up.ok) return { failed: true };
+    const rows = await up.json();
+    return { row: Array.isArray(rows) && rows[0] ? rows[0] : null };
+  } catch (e) { return { failed: true }; }
+}
+
 async function report(env, tok, id, form) {
   const o = await openTask(env, id);
   if (o.stop) return o.stop;
   const t = o.task;
   const who = clean(form.get('who'), 60), note = clean(form.get('note'), 300);
   if (!who || !note) return formPage(tok, t, '\u05e6\u05e8\u05d9\u05da \u05dc\u05de\u05dc\u05d0 \u05de\u05d9 \u05d1\u05d9\u05e6\u05e2 \u05d5\u05de\u05d4 \u05e0\u05e2\u05e9\u05d4.', who, note);
-  const photo = await uploadPhoto(env, form.get('photo'));
-  const line = MARK + ' ' + dmy(todayIL()) + ', ' + who + ': ' + note + (photo.url ? ' | ' + photo.url : '');
+  const line = MARK + ' ' + dmy(todayIL()) + ', ' + who + ': ' + note;
   const notes = (t.notes ? t.notes + '\n' : '') + line;
-  if (notes.length > NOTES_MAX) return formPage(tok, t, '\u05d4\u05d4\u05e2\u05e8\u05d5\u05ea \u05d1\u05de\u05e9\u05d9\u05de\u05d4 \u05de\u05dc\u05d0\u05d5\u05ea. \u05d3\u05d5\u05d5\u05d7\u05d5 \u05dc\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea.', who, note);
-  // compare and set on ts: a change in the app, or a second tap, matches 0 rows and nothing is overwritten
-  const q = SB + '/rest/v1/tasks?id=eq.' + encodeURIComponent(id) + (t.ts ? '&ts=eq.' + encodeURIComponent(t.ts) : '&ts=is.null') + '&status=neq.' + encodeURIComponent(S_DONE);
-  const up = await fetch(q, { method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
-    body: JSON.stringify({ notes, status: t.status === S_OPEN ? S_PROGRESS : t.status, ts: new Date().toISOString() }), signal: tmo(SB_MS) });
-  if (!up.ok) return formPage(tok, t, '\u05d4\u05e9\u05de\u05d9\u05e8\u05d4 \u05e0\u05db\u05e9\u05dc\u05d4. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1.', who, note);
-  const changed = await up.json().catch(() => null);
-  if (!Array.isArray(changed) || !changed.length) return formPage(tok, t, '\u05d4\u05de\u05e9\u05d9\u05de\u05d4 \u05d4\u05e9\u05ea\u05e0\u05ea\u05d4 \u05d1\u05d9\u05e0\u05ea\u05d9\u05d9\u05dd. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1.', who, note);
+  if (notes.length + PHOTO_ROOM > NOTES_MAX) return formPage(tok, t, '\u05d4\u05d4\u05e2\u05e8\u05d5\u05ea \u05d1\u05de\u05e9\u05d9\u05de\u05d4 \u05de\u05dc\u05d0\u05d5\u05ea. \u05d3\u05d5\u05d5\u05d7\u05d5 \u05dc\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea.', who, note);
+  // The report is saved first and the photo stored only after it: every upload has a counted report behind it,
+  // so a link cannot fill the public bucket past REPORTS_MAX.
+  const first = await save(env, id, t, { notes, status: t.status === S_OPEN ? S_PROGRESS : t.status });
+  if (first.failed) return formPage(tok, t, '\u05d4\u05e9\u05de\u05d9\u05e8\u05d4 \u05e0\u05db\u05e9\u05dc\u05d4. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1.', who, note);
+  if (!first.row) return formPage(tok, t, '\u05d4\u05de\u05e9\u05d9\u05de\u05d4 \u05d4\u05e9\u05ea\u05e0\u05ea\u05d4 \u05d1\u05d9\u05e0\u05ea\u05d9\u05d9\u05dd. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1.', who, note);
+  const photo = await uploadPhoto(env, form.get('photo'));
+  if (photo.url) {
+    const second = await save(env, id, first.row, { notes: first.row.notes + ' | ' + photo.url });
+    if (!second.row) photo.lost = true;
+  }
   return page('\u05d4\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05e9\u05de\u05e8', details(t) + '<p>\u05ea\u05d5\u05d3\u05d4. \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d9\u05d1\u05d3\u05d5\u05e7 \u05d5\u05d9\u05e1\u05d2\u05d5\u05e8.'
     + (photo.lost ? '<br>\u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d4 (\u05e8\u05e7 JPG \u05d0\u05d5 PNG \u05e2\u05d3 8MB).' : '') + '</p>', 'ok');
 }
@@ -133,7 +152,7 @@ async function makeLink(request, env, cors) {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return jsonResp({ error: 'bad id' }, 400, cors);
   const t = await loadTask(env, id);
   if (!t) return jsonResp({ error: 'not found' }, 404, cors);
-  if (t.status === S_DONE) return jsonResp({ error: 'closed' }, 409, cors);
+  if (CLOSED.indexOf(t.status) >= 0) return jsonResp({ error: 'closed' }, 409, cors);
   const tok = await makeLinkToken(env, PREFIX, id, TTL_DAYS);
   if (!tok) return jsonResp({ error: 'not configured' }, 500, cors);
   return jsonResp({ url: SITE.appUrl + '/api/task-done?k=' + encodeURIComponent(tok), days: TTL_DAYS }, 200, cors);
@@ -163,7 +182,7 @@ export async function onRequest(context) {
       return o.stop || formPage(tok, o.task);
     }
     if (request.method !== 'POST') return msg('\u05e9\u05d2\u05d9\u05d0\u05d4', '\u05e4\u05e2\u05d5\u05dc\u05d4 \u05dc\u05d0 \u05e0\u05ea\u05de\u05db\u05ea.', 'err', 405);
-    if (+(request.headers.get('content-length') || 0) > MAX_BODY) return msg('\u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05d2\u05d3\u05d5\u05dc\u05d4 \u05de\u05d3\u05d9', '\u05d7\u05d6\u05e8\u05d5 \u05d5\u05e6\u05e8\u05e4\u05d5 \u05ea\u05de\u05d5\u05e0\u05d4 \u05e2\u05d3 8MB.', 'err', 413);
+    if (request.headers.has('content-length') && !(+request.headers.get('content-length') <= MAX_BODY)) return msg('\u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05d2\u05d3\u05d5\u05dc\u05d4 \u05de\u05d3\u05d9', '\u05d7\u05d6\u05e8\u05d5 \u05d5\u05e6\u05e8\u05e4\u05d5 \u05ea\u05de\u05d5\u05e0\u05d4 \u05e2\u05d3 8MB.', 'err', 413);
     let form;
     try { form = await request.formData(); } catch (e) { return msg('\u05e9\u05d2\u05d9\u05d0\u05d4', '\u05d4\u05d8\u05d5\u05e4\u05e1 \u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1.', 'err', 400); }
     const tok = String(form.get('k') || '');
