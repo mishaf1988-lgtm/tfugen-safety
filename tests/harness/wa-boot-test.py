@@ -36,6 +36,13 @@ for m, t in outs.items():
 ids = topic_ids(outs[DOC])
 check("a document/expiry question pulls docs.md sections", any(i.startswith("docs.md#") for i in ids), ids)
 check("... and not unrelated topics (calendar, maps, meeting, privacy)", not any(i.split("#")[0] in ("calsign.md", "maps.md", "meeting.md", "privacy.md") for i in ids), ids)
+TASK = "תאסוף את הוויזות של ארבעת העובדים ותכין קובץ אחד"
+tb = wb.build(TASK)
+whole = open(os.path.join(wb.TOPICS, "tasks.md"), encoding="utf-8").read().rstrip()
+check("a request of several steps carries tasks.md whole", whole in tb)
+check("a resume block of a task carries tasks.md", whole in wb.build("צעדי המשימה (data): 1. x [פתוח]"))
+check("a short question does not carry it", whole not in outs[STATUS] and whole not in outs[DOC])
+check("the task message still fits in 4 pages", len(wb.pages(tb)) <= 4, len(wb.pages(tb)))
 check("a signature request pulls calsign.md", any(i.startswith("calsign.md#") for i in topic_ids(outs[SIGN])), topic_ids(outs[SIGN]))
 check("a calendar request pulls calsign.md and no docs.md", any(i.startswith("calsign.md#") for i in topic_ids(outs[CAL])) and not any(i.startswith("docs.md#") for i in topic_ids(outs[CAL])), topic_ids(outs[CAL]))
 check("a short status question pulls no topic section", topic_ids(outs[STATUS]) == [], topic_ids(outs[STATUS]))

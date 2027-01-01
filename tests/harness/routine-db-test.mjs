@@ -1290,6 +1290,13 @@ const callIn = async (body) => {
         a1.status === 400 && /for_michael: .*not found/.test(a1.json.error) && a2.status === 400 && /bin or deleted/.test(a2.json.error) && a3.status === 200 && a3.json.ok === true, [a1.json, a2.json, a3.json]);
       // 19/12/2026 (persist-agent review gap 18): promise_done reaches Michael like a wa_me, so it takes the same gate
       delete state.promises; delete stateVer.promises;
+      const ta = await call({ op: 'promise', agent: 'wa-test', text: 'one file of the four visas', ref: 'task-v', steps: ['collect', 'check pages'] });
+      const te = await call({ op: 'promise_done', id: ta.json.id, quiet: true });
+      const tm1 = await call({ op: 'promise', agent: 'wa-test', id: ta.json.id, mark: [{ n: 1, seen: '4 folders opened' }, { n: 2, seen: '12 pages' }] });
+      const tq = await call({ op: 'promise_done', id: ta.json.id });
+      const tc = await call({ op: 'promise_done', id: ta.json.id, quiet: true });
+      check('task (01/01/2027): open steps block the close; a finished task closes only quiet (the reply is the assistant\'s own)', ta.json.steps.length === 2 && te.status === 400 && /still open: 1, 2/.test(te.json.error) && tm1.json.ok && tq.status === 400 && /wa_me/.test(tq.json.error) && tc.json.ok, { te: te.json, tq: tq.json, tc: tc.json });
+      delete state.promises; delete stateVer.promises;
       const pa = await call({ op: 'promise', agent: 'wa-test', text: 'to look for the inspection report of forklift 4' });
       const pb = await call({ op: 'promise', agent: 'wa-test', text: 'to look for the inspection report of crane 7' });
       const pc = await call({ op: 'promise', agent: 'wa-test', text: 'to look for the inspection report of lift 9' });
