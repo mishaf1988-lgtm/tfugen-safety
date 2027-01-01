@@ -6339,7 +6339,7 @@ async function routineDbHandle(context) {
         await stateCas(url, h, PROMISE_KEY, (praw) => {
           const p = body.op === 'dev_request'
             ? promiseAdd(praw, { agent: body.agent, text: body.promise || (DEV_PROMISE_HEAD + String(body.text || '').slice(0, 120)), who: '\u05e4\u05d9\u05ea\u05d5\u05d7', ref: r.id }, now)
-            : promiseDone(praw, { ref: String(body.id || '') }, body.note, now);
+            : promiseDone(praw, { ref: String(body.id || ''), force: true }, body.note, now);
           closed = p.error ? [] : (p.closed || []);
           return p.error ? { write: false } : { value: JSON.stringify(p.list) };
         }, () => tmo(SB_MS));
@@ -6973,6 +6973,8 @@ async function routineDbHandle(context) {
       let r;
       const cas = await stateCas(url, h, PROMISE_KEY, (raw) => {
         r = body.op === 'promise' ? promiseAdd(raw, body, now) : promiseDone(raw, { id: body.id, ref: body.ref }, body.note, now);
+        // 01/01/2027: a task with steps is answered by one wa_me of the assistant; the server's "done" line would be a second, thinner message
+        if (body.op === 'promise_done' && !r.error && body.quiet !== true && r.closed.some((x) => x.steps)) r.error = 'a task with steps: first send the one full reply with wa_me (what was prepared, what was checked, what is left), then promise_done with "quiet":true';
         // 15/12/2026 (internal-note, security review): an internal promise closed with no note is not closed in silence; it asks for a note
         if (body.op === 'promise_done' && !r.error && r.closed.length && body.quiet !== true && !promiseDoneText(r.closed, body.note)) r.error = 'internal-note: the promise text is an internal task (an infinitive, Michael in the third person, or an op name) and would reach Michael as is. Send promise_done again with "note": what is done for him, in the second person, or with "quiet":true if he already knows';
         // 19/12/2026 (persist-agent review gap 18): the closing text goes to Michael like a wa_me, so "not found" and "moved to the bin"
@@ -6993,7 +6995,7 @@ async function routineDbHandle(context) {
           wa = s.ok ? (s.via || 'sent') : (s.error || 'failed');
         } catch (x) { wa = 'failed'; }
       }
-      return jsonResp(Object.assign({ ok: true, id: r.id || (r.closed && r.closed.map((x) => x.id).join(',')), open: r.list.filter((x) => x.status === 'open').length, wa, check_at: r.check_at || null }, r.similar ? { similar: r.similar, hint: r.hint } : {}), 200, {});
+      return jsonResp(Object.assign({ ok: true, id: r.id || (r.closed && r.closed.map((x) => x.id).join(',')), open: r.list.filter((x) => x.status === 'open').length, wa, check_at: r.check_at || null }, r.similar ? { similar: r.similar, hint: r.hint } : {}, r.steps ? { steps: r.steps } : {}), 200, {});
     }
     // waiting_add / waiting_done (06/12/2026, the "today" tab of /chat): what waits for Michael, one shared row. An agent adds a
     // line (kind decision | approval | idea | chrome | other) and closes it when it is settled. Only the record changes.
