@@ -779,6 +779,40 @@ const callIn = async (body) => {
   const before = state.agent_log;
   r = await call({ op: 'agent_report', agent: 'server-mail', ok: true, line: 'mail failed: talk-lock' });
   check('agent_report under the server-only name server-mail: refused, the log is untouched', r.json.ok === false && /reserved/.test(r.json.error || '') && state.agent_log === before, r.json);
+  { // 01/01/2027: "ok" with no saved run record turns red (proofGate)
+    const saved = { log: state.agent_log };
+    const rep = async (agent, over) => (await call({ op: 'agent_report', agent, ok: true, line: 'done', ...over })).json.entry;
+    const stamp = (k, hoursAgo) => { state[k] = '[]'; stateVer[k] = new Date(Date.now() - hoursAgo * 3600000).toISOString(); };
+    for (const [agent, key] of [['routine-mail-filing', 'mail_filing'], ['routine-validity', 'validity_run'], ['mail-triage', 'mail_triage']]) {
+      delete state[key];
+      let en = await rep(agent);
+      check(agent + ': ok with no record at all is kept red and internal', en.ok === false && en.impact === 'internal' && en.line.includes('(' + key + ')') && en.line.endsWith('done'), en);
+      stamp(key, 30); en = await rep(agent);
+      check(agent + ': ok with only an old record is red', en.ok === false, en);
+      stamp(key, 1); en = await rep(agent);
+      check(agent + ': ok with a record from this run stays ok', en.ok === true && en.line === 'done' && en.impact === undefined, en);
+      delete state[key];
+    }
+    let en = await rep('routine-mail-filing', { todo: 0, left: 0 });
+    check('mail-filing "nothing new" (todo 0, left 0): no record needed', en.ok === true, en);
+    en = await rep('routine-mail-filing', { todo: 0, left: 3 });
+    check('...but not with work left', en.ok === false, en);
+    en = await rep('routine-validity', { todo: 0 });
+    check('validity saves on every run: todo 0 does not excuse it', en.ok === false, en);
+    en = await rep('mail-triage', { line: '| מושהה עד 05/01' });
+    check('a paused run saves nothing and is not red', en.ok === true, en);
+    en = await rep('mail-triage', { line: 'read 20 mails, הקורס מושהה עד 05/01' });
+    check('"paused until" in the middle of a line does not excuse it', en.ok === false, en);
+    en = await rep('routine-mail-filing', { todo: 0, left: 0, done: 12 });
+    check('"nothing new" with work done is judged', en.ok === false, en);
+    const long = await rep('mail-triage', { line: 'x'.repeat(240) + '. מחכה למיכאל: אישור לתיוק' });
+    check('a wait at the end of a long line survives the prefix', (long.wait || []).some((w) => w.to === 'michael'), long);
+    en = await rep('routine-quotes');
+    check('another agent is not judged', en.ok === true && en.line === 'done', en);
+    en = (await call({ op: 'agent_report', agent: 'mail-triage', ok: false, line: 'mailbox not read' })).json.entry;
+    check('a failed run keeps its own line', en.ok === false && en.line === 'mailbox not read', en);
+    state.agent_log = saved.log;
+  }
   await call({ op: 'agent_report', agent: 'retro', ok: false, line: 'push נדחה', learned: 'x'.repeat(500) });
   let lg = JSON.parse(state.agent_log);
   check('second report: appended, not replacing; ok false kept; text cut to 300', lg.length === 2 && lg[0].agent === 'routine-quotes' && lg[1].ok === false && lg[1].learned.length === 300, lg);

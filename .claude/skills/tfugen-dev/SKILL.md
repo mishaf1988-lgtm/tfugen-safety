@@ -5,6 +5,17 @@ description: Use when developing features for the TFUGEN Safety Management Syste
 
 # TFUGEN Safety - Development Skill
 
+## אסור (בראש הקובץ: זה מה ששורד קיצור שיחה)
+הנוסח המלא והסיבות בהמשך הקובץ; כאן רק השורה.
+- עברית גולמית ב-JS: רק `\uXXXX`. תאריך ריק: `null`, לא `''`.
+- build step, framework, קובץ HTML נוסף, modal מותאם, שכפול של `askDel`/`showView`.
+- צבע hex ב-CSS: רק `var(--c-*)`.
+- מקום חדש ששולח מייל או מוחק ב-OneDrive בלי אישור של מיכאל ובלי `graph-writes-test.py`.
+- נייד או מייל של אדם בקובץ md (המאגר ציבורי). סקריפט מ-CDN בלי גרסה מדויקת ו-`integrity`.
+- שם המפעל או כתובת מחוץ ל-`_site.js`; `fetch` בשרת בלי `tmo(...)`; מפתח השרת שלא דרך `_shared.js`.
+- לחתוך בדיקת קלט מבחוץ, טיפול בשגיאה שמונע אובדן נתונים, אבטחה או נגישות.
+- לכתוב "הכל מחכה למיכאל" כשנשאר פריט קוד.
+
 ## פרויקט Overview
 - repo, כתובת חיה (Cloudflare Pages מ-`main`, אין Vercel) וארכיטקטורה: CLAUDE.md, השורה הראשונה וסעיף "ארכיטקטורה".
 

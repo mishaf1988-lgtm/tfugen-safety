@@ -454,6 +454,25 @@ export function agentEntry(b, nowIso) {
   if (/^claude-[a-z0-9.\[\]-]{3,40}$/.test(m)) e.model = m;
   return e;
 }
+// proofGate (01/01/2027, coordinator task "a success that produced something"): three Routines save a record in server_state
+// before they report. "ok" with no fresh record means the run said it succeeded and saved nothing, so the report turns red
+// and goes to the developer (impact internal). No false alarm on a day without work: validity and mail-triage save on every
+// successful run, and the short "nothing new" end of mail-filing (routine-mail-filing.md 0a) says todo 0 and left 0.
+// A read that failed (rows not an array) never flags: this judges the run, not the database.
+export const PROOF_KEYS = { 'mail-filing': 'mail_filing', 'validity': 'validity_run', 'mail-triage': 'mail_triage' };
+export const PROOF_HOURS = 6;
+export const proofKey = (agent) => { const a = String(agent || '').replace(/^routine-/, ''); return Object.prototype.hasOwnProperty.call(PROOF_KEYS, a) ? PROOF_KEYS[a] : ''; };
+export function proofGate(e, rows, nowIso) {
+  const key = proofKey(e.agent);
+  if (!key || !e.ok || !Array.isArray(rows)) return e;
+  if (key === 'mail_filing' && e.todo === 0 && e.left === 0 && !e.done) return e;
+  // a paused run ends with its closing line only (agent-common.md step 0)
+  if (/^\|?\s*\u05de\u05d5\u05e9\u05d4\u05d4 \u05e2\u05d3 /.test(e.line)) return e;
+  const at = Date.parse((rows[0] && rows[0].updated_at) || '');
+  if (Number.isFinite(at) && Date.parse(nowIso) - at <= PROOF_HOURS * 3600000) return e;
+  const why = '\u05d3\u05d9\u05d5\u05d5\u05d7 "\u05d4\u05e6\u05dc\u05d9\u05d7" \u05d1\u05dc\u05d9 \u05ea\u05d5\u05e6\u05e8: \u05e8\u05e9\u05d5\u05de\u05ea \u05d4\u05e8\u05d9\u05e6\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d4 (' + key + '). ';
+  return { ...e, ok: false, impact: 'internal', line: (why + e.line).slice(0, 300) };
+}
 // secondCheckGate (30/10/2026, Michael: "בצע: להוסיף בדיקה לבודק שני בשאלות אמוניה"): the WhatsApp assistant's
 // closing report on an ammonia or hazardous-materials answer must say a second checker ran (or that it could not
 // verify to the end). In the Haiku test of 30/10/2026 one run skipped it and said so. The report is kept but
@@ -7181,6 +7200,8 @@ async function routineDbHandle(context) {
       let e = agentEntry(body, new Date().toISOString());
       if (!e) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
       e = languageGate(secondCheckGate(honestNotFound(e)));
+      const said = e.line; // the waits are read from the agent's own words: the gate's prefix pushes the end past 300
+      if (proofKey(e.agent) && e.ok) e = proofGate(e, await stateRead([proofKey(e.agent)]).catch(() => null), e.at);
       if (asksApiCredit(e.for_michael)) return jsonResp({ ok: false, error: 'for_michael asks to load API credit: Michael decided no (22/10 and 26/10/2026). A scan is read with ocr_txt (_\u05d8\u05e7\u05e1\u05d8 \u05e1\u05e8\u05d9\u05e7\u05d5\u05ea); drop that line' }, 400, {});
       // 19/12/2026: for_michael reaches Michael like a wa_me, so "not found" and "moved to the bin" pass the same gate (searchGate)
       const fg = searchGate(e.for_michael, body.checked) || factGate(e.for_michael, body.checked);
@@ -7189,7 +7210,7 @@ async function routineDbHandle(context) {
       // and a later run read them as "runs that fell midway". A report with nothing in it is refused.
       if (!e.line && !e.for_michael) return jsonResp({ ok: false, error: 'line required (fields: ok, line, learned, for_michael)' }, 400, {});
       // the handoff (11/11/2026, waitParse above): every wait in the line gets an owner
-      const waits = waitParse(e.line).concat(leftWaits(e.left_what)).slice(0, WAIT_MAX);
+      const waits = waitParse(said).concat(leftWaits(e.left_what)).slice(0, WAIT_MAX);
       if (waits.length) e.wait = waits.map((w) => ({ to: w.to, what: w.what, key: w.key }));
       const fm0 = e.for_michael;
       let devWaits = [];
