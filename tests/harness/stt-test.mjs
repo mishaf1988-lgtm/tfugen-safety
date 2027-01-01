@@ -27,6 +27,7 @@ check('by the bytes: webm (Android), mp4/m4a (iPhone), ogg, wav, mp3; a JPEG or 
   check('not audio, too big, no AI binding, silence, an AI error: each an answer, none a throw',
     (await transcribe(env, pad([0xFF, 0xD8, 0xFF]))).error.startsWith('not audio') && (await transcribe(env, over)).error.startsWith('audio over')
     && (await transcribe({}, WEBM)).error === 'no Workers AI binding' && (await transcribe({ AI: { run: async () => ({ text: ' ' }) } }, WEBM)).error === 'nothing heard'
+    && (await transcribe({ AI: { run: async (m, i) => ({ text: i.initial_prompt.slice(0, 40) }) } }, WEBM)).error === 'nothing heard'
     && /^stt: boom/.test((await transcribe({ AI: { run: async () => { throw new Error('boom'); } } }, WEBM)).error));
 }
 

@@ -75,6 +75,13 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   await page.click('#mark-save');
   check('the photo was removed under the editor: nothing is uploaded and nothing comes back', await page.evaluate(() => window.__sent.length === 0 && _attachUrls['nm-photo-area'] === null && !document.getElementById('m-mark')));
 
+  await page.evaluate(() => { window.__sent = []; window.__held = null; _fileUpload = (f, p, cb) => { window.__held = cb; }; });
+  await open('thz-attach-area'); await drag(); await page.click('#mark-save');
+  await page.waitForFunction(() => window.__held);
+  await page.click('#mark-cancel');
+  await page.evaluate(() => window.__held(null, 'net'));
+  check('closed while saving: the form is not left waiting and the original photo stays', await page.evaluate(() => !_attachBusy() && /orig\.jpg$/.test(_attachUrls['thz-attach-area'])));
+
   check('no page errors', !errs.length, errs);
   console.log(`\nphoto-mark-test: ${pass} passed, ${fail} failed`);
   await browser.close();

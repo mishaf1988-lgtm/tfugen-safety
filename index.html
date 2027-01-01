@@ -28737,7 +28737,11 @@ function _markDraw(){
     x.stroke();
   });
 }
-function _markClose(){var m=g('m-mark');if(m)m.remove();_mark=null;}
+function _markClose(){
+  // closed while saving: the upload in flight now belongs to nobody, and the form must not stay waiting for it
+  if(_mark&&_mark.busy){_attachTok[_mark.area]=(_attachTok[_mark.area]||0)+1;_attachPending[_mark.area]=false;}
+  var m=g('m-mark');if(m)m.remove();_mark=null;
+}
 function _markSave(){
   var k=_mark;if(!k||k.busy)return;
   if(!k.list.length){_markClose();return;}
@@ -28747,6 +28751,7 @@ function _markSave(){
   var fail=function(){if(_mark!==k)return;k.busy=false;_attachPending[k.area]=false;g('mark-save').textContent='\u05e9\u05de\u05d5\u05e8';toast('\u05d4\u05e1\u05d9\u05de\u05d5\u05df \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8. \u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05d4\u05de\u05e7\u05d5\u05e8\u05d9\u05ea \u05e0\u05e9\u05d0\u05e8\u05d4, \u05d0\u05e4\u05e9\u05e8 \u05dc\u05e0\u05e1\u05d5\u05ea \u05e9\u05d5\u05d1');};
   k.cv.toBlob(function(blob){
     if(!blob){fail();return;}
+    if(_mark!==k||_attachUrls[k.area]!==k.url)return;
     var tok=_attachTok[k.area]=(_attachTok[k.area]||0)+1;_attachPending[k.area]=true;
     var prefix=k.area==='thz-attach-area'?'thz':k.area==='inc-attach-area'?'inc':((typeof empIsOn==='function'&&empIsOn()&&!_isAdmin)?'tru-ph-nm':'nm');
     _fileUpload(new File([blob],'marked.jpg',{type:'image/jpeg'}),prefix,function(url){
