@@ -520,7 +520,7 @@ export async function moreExpiryRead(env, now) {
   return { tr: tr || [], hear: hear || [], ctr: ctr || [], fail };
 }
 export const GATHER_KEYS = ['agent_log', 'weather_tomorrow', 'dev_inbox', 'assistant_learned', OPEN_KEY, CLAUDE_LOG_Q, MSG_PREF_KEY, LAST_KEY];
-export async function gather(env, now, moreIn) {
+export async function gather(env, now, moreIn, brief) {
   const today = ilDay(now);
   const week = ilDay(new Date(now.getTime() + 7 * 86400000));
   // 24/12/2026 (deep-review): a failed read gave an empty list, and the update said nothing is waiting; and limit=20 ran before
@@ -529,21 +529,27 @@ export async function gather(env, now, moreIn) {
   const lost = () => { readFail = true; return []; };
   const rowsOf = (v) => (Array.isArray(v) ? v : lost()); // 25/12/2026 (review, finding 3): a 200 that is not rows is a failed read
   const q = (t, cols) => sb(env, t + '?select=' + cols + '&e=not.is.null&e=lte.' + week + '&order=e.asc&limit=500').then(rowsOf, lost);
-  const [docs, equip] = await Promise.all([q('docs', 'n,e,s'), q('equip_inspections', 'n,loc,e,resp_area,d,s')]);
-  const more = moreIn || await moreExpiryRead(env, now);
+  // 01/01/2027 (Michael: the assistant's answers are slow): the fire snapshot (brief) waited for six reads one after
+  // another, about 3-4 seconds before the assistant was even started. brief = the same buildBrief input, its reads
+  // side by side, and none of the reads buildBrief does not take (contradictions, late findings, open events).
+  const stateRead = () => sb(env, 'server_state?key=in.(' + GATHER_KEYS.join(',') + ')&select=key,value').then((v) => v, () => null);
+  const early = brief ? stateRead() : null;
+  const [[docs, equip], more] = await Promise.all([
+    Promise.all([q('docs', 'n,e,s'), q('equip_inspections', 'n,loc,e,resp_area,d,s')]),
+    moreIn || moreExpiryRead(env, now)]);
   if (more.fail && more.fail.length) readFail = true;
   const all = [].concat((docs || []).map((x) => ({ n: x.n, e: x.e, s: x.s || '' })),
     (equip || []).map((x) => ({ n: x.loc ? x.n + ', ' + x.loc : x.n, e: x.e, area: x.resp_area || '', d: x.d || null, s: x.s || '' })),
     moreExpiryRows(more, week).map((x) => ({ n: x.n, e: x.e, k: x.t }))) // k: a line of its own in buildBrief
     .filter((x) => x.n && /^\d{4}-\d{2}-\d{2}/.test(String(x.e))).sort((a, b) => String(a.e).localeCompare(String(b.e)));
   const { items, waiting, disq } = splitUrgent(all, today);
-  const contra = rowContradictions(await sb(env, 'equip_inspections?select=n,s,notes,deficiencies&limit=500').then(rowsOf, lost));
+  const contra = brief ? [] : rowContradictions(await sb(env, 'equip_inspections?select=n,s,notes,deficiencies&limit=500').then(rowsOf, lost));
   // 25/12/2026: the state keys of the update in one read instead of eight (three tables joined the run, and it has only 50
   // requests); run takes Michael's settings and the day of the last update from the same read (st).
   // A read that fails is as before: no workers' notes, no weather, and no line for what could not be counted.
   let st = null;
   // 25/12/2026 (review, finding 9): an answer that is not rows is a failed read too (st = null), never "no key was kept"
-  try { const rs = await sb(env, 'server_state?key=in.(' + GATHER_KEYS.join(',') + ')&select=key,value'); if (!Array.isArray(rs)) throw new Error('not rows'); st = {}; rs.forEach((r) => { st[r.key] = r.value; }); } catch (e) { st = null; }
+  try { const rs = await (early || stateRead()); if (!Array.isArray(rs)) throw new Error('not rows'); st = {}; rs.forEach((r) => { st[r.key] = r.value; }); } catch (e) { st = null; }
   const sv = (k) => (st && st[k] != null ? st[k] : null);
   let log = [];
   try { log = JSON.parse(sv('agent_log') || '[]'); } catch (e) { log = []; }
@@ -568,7 +574,7 @@ export async function gather(env, now, moreIn) {
   const UNREAD = { od: '\u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05d5\u05de\u05e9\u05d9\u05de\u05d5\u05ea', tr: '\u05dc\u05d9\u05e7\u05d5\u05d9\u05d9 \u05e0\u05d0\u05de\u05e0\u05d9\u05dd', inc: '\u05ea\u05d0\u05d5\u05e0\u05d5\u05ea', nm: '\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2', ptw: '\u05d4\u05d9\u05ea\u05e8\u05d9 \u05e2\u05d1\u05d5\u05d3\u05d4' }, miss = {};
   const soft = (key, p) => p.then((v) => { if (!Array.isArray(v)) { miss[key] = 1; return null; } return v; }, () => { miss[key] = 1; return null; });
   let overdue = null;
-  try {
+  if (!brief) try {
     // 25/12/2026 (gap 5): the open trustee findings too. One read of tasks serves both (the late ones, and the tasks findings
     // were routed to, whatever their state), so the status is checked here; a task of a finding that is counted is not
     // counted again. The reports not read = the line as before, without them.
@@ -584,10 +590,10 @@ export async function gather(env, now, moreIn) {
     overdue = overdueSummary(hz, (tk || []).filter((x) => x && TASK_OPEN.indexOf(x.status) >= 0 && !(x.source_table === 'trustee_reports' && counted.has(String(x.source_id)))), today, late);
   } catch (e) { overdue = null; }
   const open = {};
-  const [incR, nmR, ptwR] = await Promise.all([['inc', INC_OPEN_Q], ['nm', NM_OPEN_Q], ['ptw', PTW_OVERDUE_Q]].map(([key, q]) => soft(key, sb(env, q))));
+  const [incR, nmR, ptwR] = brief ? [] : await Promise.all([['inc', INC_OPEN_Q], ['nm', NM_OPEN_Q], ['ptw', PTW_OVERDUE_Q]].map(([key, q]) => soft(key, sb(env, q))));
   // the morning counts only near-miss reports of the last NM_RECENT_DAYS days (Michael, 25/12/2026); the Sunday mail counts all
   open.inc = incOpen(incR, today); open.nm = nmOpen(nmR, today, NM_RECENT_DAYS); open.ptw = ptwOverdue(ptwR, today);
-  open.fail = ['inc', 'nm', 'ptw', 'od', 'tr'].filter((k) => miss[k] && !(k === 'tr' && miss.od)).map((k) => UNREAD[k]);
+  open.fail = brief ? [] : ['inc', 'nm', 'ptw', 'od', 'tr'].filter((k) => miss[k] && !(k === 'tr' && miss.od)).map((k) => UNREAD[k]);
   let silent = [];
   try { silent = silentAgents(log, now); } catch (e) { silent = []; }
   let stale = [];
