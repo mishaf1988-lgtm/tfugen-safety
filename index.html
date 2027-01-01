@@ -1325,6 +1325,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div id="pg-dash" class="page on">
   <div class="page-title">&#1502;&#1505;&#1498; <span>&#1512;&#1488;&#1513;&#1497;</span></div>
 
+  <!-- New reports from the field that were not opened yet (_fieldHomeRender). -->
+  <div class="card" id="dash-field" style="display:none;margin:0 0 10px;border:2px solid var(--c-amber-500,#f59e0b)"></div>
+
   <!-- TODAY: actionable checklist of what needs my attention -->
   <div class="today-list">
     <div class="today-header" id="today-header">
@@ -7728,6 +7731,74 @@ window._dashHideEmptySection=function(){
 // Height-work approvals are shown but not scored (17/11/2026, Michael: they are managed another way, sent on demand,
 // and many rows are people who no longer work here). Training rows whose name has \u05d2\u05d5\u05d1\u05d4 stay in every list.
 function _trNoScore(t){return !!(t&&/\u05d2\u05d5\u05d1\u05d4/.test(String(t.n||'')));}
+// ---- new reports from the field (01/01/2027) ----
+// "done" links, near-misses, trustee hazards and hazards closed by a department, until the manager opens them.
+// What was seen is one saved_views row per report (insert only, so two devices never conflict; RLS keeps
+// each user to his own rows). No schema change.
+var _FI_FROM='2026-12-18',_FI_SLUG='_field_seen',_FI_SHOW=8;
+var _FI_DONE='\u05d3\u05d5\u05d5\u05d7 \u05db\u05d1\u05d5\u05e6\u05e2 \u05de\u05e7\u05d9\u05e9\u05d5\u05e8',_FI_LINK='\u05e0\u05e1\u05d2\u05e8 \u05de\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d1\u05de\u05d9\u05d9\u05dc';
+function _fiHash(t){var h=0,i=0;for(;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return (h>>>0).toString(36);}
+function _fiItems(){
+  var out=[];
+  function add(key,d,label,text,tbl,id){d=String(d||'').substring(0,10);if(id&&d>=_FI_FROM)out.push({key:key,d:d,label:label,text:String(text||''),tbl:tbl,id:id});}
+  (DB.tasks||[]).forEach(function(t){
+    var lines=String(t.notes||'').split('\n').filter(function(l){return l.indexOf(_FI_DONE)===0;});
+    if(!lines.length)return;
+    var last=lines[lines.length-1].split(' | ')[0],m=last.match(/(\d\d)\/(\d\d)\/(\d{4}), ([\s\S]*)/);
+    if(m)add('t:'+t.id+':'+_fiHash(last),m[3]+'-'+m[2]+'-'+m[1],'\u05d1\u05d5\u05e6\u05e2',(t.title||'')+' - '+m[4],'tasks',t.id);
+  });
+  (DB.near_miss||[]).forEach(function(r){add('n:'+r.id,r.received_at||r.ts||r.d,'\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2',r.descr,'near_miss',r.id);});
+  (DB.trustee_reports||[]).forEach(function(r){
+    if(!r)return;
+    if(_truIsHazard(r))add('r:'+r.id,r.received_at||r.ts||r.d,'\u05de\u05e4\u05d2\u05e2 \u05de\u05e0\u05d0\u05de\u05df',r.f,'trustee_reports',r.id);
+    else if(r.ok===true&&r.ref&&r.mgr_note===_FI_LINK)add('c:'+r.id,r.d,'\u05dc\u05d9\u05e7\u05d5\u05d9 \u05e0\u05e1\u05d2\u05e8 \u05de\u05e7\u05d9\u05e9\u05d5\u05e8',(r.u||'')+(r.f?' - '+r.f:''),'trustee_reports',r.ref);
+  });
+  (DB.tour_hazards||[]).forEach(function(r){
+    if(String(r.close_note||'').indexOf(_FI_LINK)<0||!r.closed_d)return;
+    add('h:'+r.id+':'+r.closed_d,r.closed_d,'\u05de\u05e4\u05d2\u05e2 \u05e0\u05e1\u05d2\u05e8 \u05de\u05e7\u05d9\u05e9\u05d5\u05e8',(r.closed_by||'')+' - '+(r.descr||''),'tour_hazards',r.id);
+  });
+  return out.sort(function(a,b){return b.d.localeCompare(a.d);});
+}
+// the address the database checks the row against (RLS saved_views_own): the one inside the session token
+function _fiUser(){try{var p=String(_sbToken||'').split('.')[1].replace(/-/g,'+').replace(/_/g,'/');return String(JSON.parse(atob(p)).email||'');}catch(e){return '';}}
+function _fiSeen(){var u=_fiUser(),m={};(DB.saved_views||[]).forEach(function(v){if(v.page_slug===_FI_SLUG&&(!u||v.user_email===u))m[v.name]=1;});return m;}
+function _fiNew(){var seen=_fiSeen();return _fiItems().filter(function(x){return !seen[x.key];});}
+function _fiMark(keys){
+  var u=_fiUser();
+  if(!u||_role()==='reporter'||_viewOnly())return;
+  var seen=_fiSeen(),n=0;
+  keys.forEach(function(k){
+    if(seen[k])return;
+    seen[k]=1;n++;
+    var rec={id:gid(),user_email:u,page_slug:_FI_SLUG,name:k,filters:{},ts:new Date().toISOString()};
+    if(!DB.saved_views)DB.saved_views=[];
+    DB.saved_views.push(rec);sbIns('saved_views',rec);
+  });
+  if(n){sdb();_fieldHomeRender();}
+}
+// opened from anywhere in the app counts as seen
+function _fiMarkRec(tbl,id){_fiMark(_fiNew().filter(function(x){return x.tbl===tbl&&x.id===id;}).map(function(x){return x.key;}));}
+function _fiOpen(key){
+  var it=_fiNew().filter(function(x){return x.key===key;})[0];
+  if(!it)return;
+  _fiMark([key]);
+  if(it.tbl==='trustee_reports')_truGo(it.id,'all');else showView(it.tbl,it.id);
+}
+// only what is on the screen: a flood of anonymous reports must not bury one as "seen"
+function _fiAllSeen(){_fiMark(Array.prototype.map.call(g('dash-field').querySelectorAll('[data-fi]'),function(e){return e.dataset.fi;}));}
+function _fieldHomeRender(){
+  var box=g('dash-field');if(!box)return;
+  var list=_role()==='reporter'?[]:_fiNew();
+  if(!list.length){box.style.display='none';box.innerHTML='';return;}
+  box.style.display='';
+  box.innerHTML='<div class="card-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="white-space:nowrap">&#128276; \u05d7\u05d3\u05e9 \u05de\u05d4\u05e9\u05d8\u05d7 <span class="b bR" id="dash-field-count">'+list.length+'</span></span>'
+    +(_viewOnly()?'':'<button class="btn btn-s btn-sm" onclick="_fiAllSeen()">'+(list.length>_FI_SHOW?'\u05e1\u05de\u05df \u05d0\u05ea \u05d4\u05de\u05d5\u05e6\u05d2\u05d9\u05dd \u05db\u05e0\u05e6\u05e4\u05d5':'\u05e1\u05de\u05df \u05d4\u05db\u05dc \u05db\u05e0\u05e6\u05e4\u05d4')+'</button>')+'</div>'
+    +list.slice(0,_FI_SHOW).map(function(x){
+      return '<div data-fi="'+esc(x.key)+'" role="button" tabindex="0" onclick="_fiOpen(this.dataset.fi)" onkeydown="if(event.key===\'Enter\')_fiOpen(this.dataset.fi)" style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--c-gray-50-4,#f0f0f0);cursor:pointer;font-size:13px">'
+        +'<span style="flex:1;min-width:0;overflow-wrap:anywhere"><strong>'+esc(x.label)+'</strong>: '+esc(x.text.substring(0,70))+'</span><span style="color:var(--t3);font-size:11px;white-space:nowrap">'+esc(fd(x.d))+'</span></div>';
+    }).join('')
+    +(list.length>_FI_SHOW?'<div style="font-size:12px;color:var(--t3);padding-top:6px">\u05d5\u05e2\u05d5\u05d3 '+(list.length-_FI_SHOW)+' \u05d9\u05e9\u05e0\u05d9\u05dd \u05d9\u05d5\u05ea\u05e8</div>':'');
+}
 function rDash(){
   if(typeof _truHandleDeepLink==='function')try{_truHandleDeepLink();}catch(e){}
   if(typeof _notifDailyScan==='function')setTimeout(_notifDailyScan,1500);
@@ -7749,6 +7820,7 @@ function rDash(){
   // they navigate there (rPage \u2192 rDash). Saves ~30-100ms per save handler
   // call from sv* / del* helpers across the app.
   if(CUR!=='dash') return;
+  try{_fieldHomeRender();}catch(e){console.warn('field inbox failed',e);}
   try{_nfHomeRender();}catch(e){}
   try{_swHomeRender();}catch(e){}
   // Safety health score (rough composite)
@@ -11346,7 +11418,7 @@ function svNm(){
   var descr=gv('nm-desc');if(!descr){toast('\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d4\u05d5\u05d0 \u05e9\u05d3\u05d4 \u05d7\u05d5\u05d1\u05d4');return;}
   var r={id:_svEditId('near_miss')||gid(),d:gv('nm-d')||_ilToday(),t:gv('nm-t'),descr:descr,area:gv('nm-area'),location_id:gv('nm-location-id')||null,rep:gv('nm-rep'),sev:gv('nm-sev')||null,typ:gv('nm-typ')||null,s:gv('nm-s')||'\u05e4\u05ea\u05d5\u05d7',notes:gv('nm-notes'),photo_url:_attachUrls['nm-photo-area']||null,ts:new Date().toISOString()};
   if(!DB.near_miss)DB.near_miss=[];
-  _svPut('near_miss',r);addLog('\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2: '+descr.substring(0,30));sdb();
+  _svPut('near_miss',r);try{_fiMark(['n:'+r.id]);}catch(e){}addLog('\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2: '+descr.substring(0,30));sdb();
   if(typeof _nmDraftClear==='function')_nmDraftClear();
   closeModal('m-nm');['nm-desc','nm-area','nm-rep','nm-notes','nm-t'].forEach(function(id){var el=g(id);if(el)el.value='';});_nmClearPhoto();
   toast('\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05e9\u05de\u05e8 \u2713');rNm();rDash();
@@ -17881,6 +17953,7 @@ function showView(tbl,id){
   var rec=db.find(function(r){return r.id===id;});
   if(!rec){console.warn('showView: record not found',tbl,id);toast('\u05d4\u05e8\u05e9\u05d5\u05de\u05d4 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d4 - \u05e0\u05e1\u05d4 \u05dc\u05e8\u05e2\u05e0\u05df');return;}
   if(tbl==='ncr'&&rec.sens&&!_isAdminUser()){toast('\u05d0\u05d9\u05df \u05d4\u05e8\u05e9\u05d0\u05d4 \u05dc\u05e8\u05e9\u05d5\u05de\u05d4 \u05e8\u05d2\u05d9\u05e9\u05d4');return;}
+  try{_fiMarkRec(tbl,id);}catch(e){}
   var title=g('view-title');
   var back=g('view-back');
   var body=g('view-body');
