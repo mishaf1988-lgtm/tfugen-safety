@@ -549,7 +549,7 @@ srv('outside a project nothing changes', C(put), 'pass', project=None)
 srv('the direct connector: sending stays denied', '', 'deny', tool='mcp__Microsoft_365__outlook_send_mail', ti={})
 _s = importlib.util.spec_from_file_location('g365', HOOK); _in = sys.stdin
 g365 = importlib.util.module_from_spec(_s); _s.loader.exec_module(g365)
-DB_ONLY = set("""ctr_add nm_sent nm_add ppe_add tr_add task_edit tour_sev_set tour_text_set equip_add docs_add drl_add wst_add
+DB_ONLY = set("""ctr_add nm_sent nm_add ppe_add tr_add task_edit tour_sev_set tour_text_set thz_photo_add equip_add docs_add drl_add wst_add
 env_add leg_eval ctr_remind""".split())
 with open(os.path.join(ROOT, 'functions', '_claudelog.js'), encoding='utf-8') as f:
     block = re.search(r'LOG_OPS\s*=\s*(?:Object\.freeze\()?\{(.*?)\n\}', f.read(), re.S).group(1)
@@ -588,7 +588,7 @@ notify_list notify_off notify_when ocr_probe office_ask open_add open_list open_
 out_log partial_check law_check std_check pdf_read people_msg_ask people_msg_do people_msg_edit people_msg_list people_msg_signers
 people_msg_stop ppe_add promise promise_done quota_set resp_check select sign_offer sign_request skill_read source_read
 staging_pw standing_add standing_ask standing_cancel standing_list state_get state_set stt talk_field talk_publish
-talk_publish_ask talk_close_ask talk_sign_link talk_video_draft talk_video_wide task_add task_done task_edit thz_add tour_close_ask
+talk_publish_ask talk_close_ask talk_sign_link talk_video_draft talk_video_wide task_add task_done task_edit thz_add thz_photo_add tour_close_ask
 tour_sev_set tour_text_set tr_add tts_probe undo_ask vendor_add wa_chat wa_check wa_file wa_me wa_media wa_phone wa_review
 wa_tpl waiting_add waiting_done worker_done worker_now works_cond_ask works_mail_ask wst_add""".split())
 every = {o for _, names in heads for o in names} | set(re.findall(r"\n    if \(body\.op === '(\w+)'", src))
