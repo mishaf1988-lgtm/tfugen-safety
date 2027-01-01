@@ -18266,7 +18266,7 @@ window._incFiveWhyGenerate=function(rec){
     '\u05d4\u05d9\u05d4 \u05d7\u05e1\u05e8 \u05d1\u05de\u05e2\u05e8\u05db\u05ea \u05d5\u05de\u05d4 \u05de\u05e9\u05e0\u05d9\u05dd, \u05dc\u05de\u05e9\u05dc "\u05d4\u05e9\u05dc\u05d8 \u05dc\u05d0 \u05e0\u05e8\u05d0\u05d4 \u05de\u05d4\u05e2\u05de\u05d3\u05d4, \u05de\u05d6\u05d9\u05d6\u05d9\u05dd \u05d0\u05d5\u05ea\u05d5".\n'+_AI_FW_RULE+
     '\u05d4\u05e4\u05e7 \u05e8\u05e7 \u05d0\u05ea 5 \u05d4\u05e9\u05dc\u05d1\u05d9\u05dd, \u05dc\u05dc\u05d0 \u05d4\u05e7\u05d3\u05de\u05d4.';
   return fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:600,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:1500,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(!res.ok){console.warn('AI 5-Why:',res.txt);throw new Error('AI '+res.status);}
@@ -18544,7 +18544,7 @@ window._ncrFiveWhyAI=function(){
     '5. \u05dc\u05de\u05d4 [\u05d4\u05ea\u05e9\u05d5\u05d1\u05d4 \u05d4\u05e8\u05d1\u05d9\u05e2\u05d9\u05ea] \u05e7\u05e8\u05d4?\n   [\u05ea\u05e9\u05d5\u05d1\u05d4 \u05e8\u05de\u05d4 5 - \u05e9\u05d5\u05e8\u05e9 \u05de\u05e2\u05e8\u05db\u05ea\u05d9 \u05e9\u05de\u05db\u05d5\u05d5\u05df \u05dc-CAPA]\n\n'+
     '\u05d4-NCR:\n'+ctx+'\n'+_AI_FW_RULE+'\u05d4\u05e4\u05e7 \u05e8\u05e7 \u05d0\u05ea 5 \u05d4\u05e9\u05dc\u05d1\u05d9\u05dd, \u05dc\u05dc\u05d0 \u05d4\u05e7\u05d3\u05de\u05d4.';
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:600,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:1500,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(btn){btn.disabled=false;btn.textContent='\ud83e\udd16 \u05d4\u05e6\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7';}
@@ -19582,7 +19582,7 @@ window._toolboxAI=function(){
     '\u05d4\u05e4\u05e7 \u05d8\u05e7\u05e1\u05d8 \u05e4\u05e9\u05d5\u05d8 (\u05dc\u05d0 JSON), \u05d1-3-5 \u05e9\u05d5\u05e8\u05d5\u05ea, \u05dc\u05dc\u05d0 \u05d4\u05e7\u05d3\u05de\u05d4.\n\n'+
     '\u05d4\u05e0\u05d5\u05e9\u05d0: '+topic;
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:400,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:800,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 \u05ea\u05d5\u05db\u05df';}
