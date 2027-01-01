@@ -77,5 +77,43 @@ check('--base: what the template already had is not counted', tool.main(['--base
 check('--base: a new problem still fails', tool.main(['--base', t, worse]) == 1)
 check('without --base the same file fails', tool.main([same]) == 1)
 
+def build(name, body, header=None):
+    path = os.path.join(tmp, name)
+    with zipfile.ZipFile(path, 'w') as z:
+        z.writestr('word/document.xml', doc(body))
+        if header:
+            z.writestr('word/header1.xml', doc(header))
+    return path
+
+
+form = build('form.docx', para('<w:sz w:val="24"/>'), para(text='13.07'))
+filled = build('filled.docx', para('<w:sz w:val="24"/>') + para('<w:sz w:val="24"/>', text=HEB + ' 2'))
+e, w = tool.gate(form, filled)
+check('a value in the form\'s own formatting: a warning, not an error', e == [] and len(w) == 1, (e, w))
+e, w = tool.gate(form, build('thin.docx', para('<w:sz w:val="24"/>') + para('<w:b/>')))
+check('a kind of problem the form did not have: an error', len(e) == 1 and 'bCs' in e[0], (e, w))
+e, w = tool.gate(form, filled, fresh=('word/document.xml',))
+check('a body written anew is not excused by the template body', len(e) == 2, (e, w))
+DATE, NAME = '01/01/2027', '\u05de\u05d9\u05db\u05d0\u05dc'
+dated = build('dated.docx', para(text=NAME), '<w:p><w:r><w:t>01/01/</w:t></w:r><w:r><w:t>2027</w:t></w:r></w:p>')
+check('need: date split over two runs in the header and a name in the body are found', tool.missing_texts(dated, [DATE, NAME]) == [])
+e, w = tool.gate(form, form, [DATE])
+check('need: a missing date is an error', len(e) == 1 and DATE in e[0], (e, w))
+check('main --need: exit 1 when missing, 0 when there', tool.main(['--need', DATE, form]) == 1 and tool.main(['--base', dated, '--need', DATE, dated]) == 0)
+
+if rtl:
+    d13 = load('d13', 'tools/doc-1307.py')
+    labels = ''.join('<w:p><w:r><w:t>%s</w:t></w:r></w:p>' % t for t in d13.OLD.values())
+    tpl13 = os.path.join(tmp, '1307.docx')
+    with zipfile.ZipFile(tpl13, 'w') as z:
+        z.writestr('word/document.xml', doc(para() + '<w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr>').decode().replace(NS, NS + ' xmlns:r="urn:r"'))
+        z.writestr('word/_rels/document.xml.rels', '<Relationships><Relationship Id="rId1" Target="header2.xml"/></Relationships>')
+        z.writestr('word/header2.xml', doc(labels + '<w:p><w:r><w:t>PAGE NUMPAGES</w:t></w:r></w:p>').decode().replace('</w:body>', '<v:imagedata xmlns:v="urn:v"/></w:body>'))
+    spec13 = {'header': {'date': DATE}, 'blocks': [{'p': HEB}], 'need': [DATE]}
+    r = d13.build(tpl13, spec13, os.path.join(tmp, 'n13'))
+    check('doc-1307: the gate runs and passes', r['ok'], r)
+    r = d13.build(tpl13, dict(spec13, need=[NAME]), os.path.join(tmp, 'n13b'))
+    check('doc-1307: a missing name fails the build', not r['ok'] and NAME in ' '.join(r['errors']), r)
+
 print('\ndocx-he-check-test: %d passed, %d failed' % (passed, len(fails)))
 sys.exit(1 if fails else 0)
