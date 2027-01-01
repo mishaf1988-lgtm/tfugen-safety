@@ -15365,6 +15365,13 @@ function _tskBoard(rows,f){
   }).join('');
   box.scrollLeft=x;
 }
+// The tasks screen draws its rows outside the <table>, so an export that reads the table got headings only.
+function _tskExportRows(){
+  var head=['\u05db\u05d5\u05ea\u05e8\u05ea','\u05d0\u05d7\u05e8\u05d0\u05d9','\u05d9\u05e2\u05d3','\u05e2\u05d3\u05d9\u05e4\u05d5\u05ea','\u05de\u05e7\u05d5\u05e8','\u05e1\u05d8\u05d8\u05d5\u05e1'];
+  return [head].concat((window._tskRows||[]).map(function(r){
+    return [r.title||'',r.assignee||'',r.due?fd(r.due):'',r.priority||'',r.source_table&&r.source_id?_tskSrcLabel(r.source_table):'',r.status||''];
+  }));
+}
 // The count sits on each filter button; it follows the role, project, assignee and search filters.
 function _tskTabCounts(rows){
   var t=_ilToday(),n={all:0,today:0,open:0,prog:0,over:0,done:0};
@@ -15464,7 +15471,7 @@ function rTasks(){
     if(ap!==bp)return ap-bp;
     return (a.due||'9999-99-99')<(b.due||'9999-99-99')?-1:1;
   });
-  if(cols){tb.innerHTML='';var _lc=g('tb-tasks-cards');if(_lc)_lc.innerHTML='';_tskBoard(rows,f);return;}
+  window._tskRows=rows;if(cols){tb.innerHTML='';var _lc=g('tb-tasks-cards');if(_lc)_lc.innerHTML='';_tskBoard(rows,f);return;}
   if(!rows.length){
     tb.innerHTML='';
     var _emp=g('tb-tasks-cards');
@@ -20218,7 +20225,8 @@ function _exportCSVDo(on){
   var rows=[];
   var heads=table.querySelectorAll('thead th');
   if(heads.length)rows.push(Array.prototype.map.call(heads,cellTxt));
-  table.querySelectorAll('tbody tr').forEach(function(tr){
+  if(on.id==='pg-tasks')rows=_tskExportRows();
+  else table.querySelectorAll('tbody tr').forEach(function(tr){
     var tds=tr.querySelectorAll('td');
     if(!tds.length)return;
     if(tr.classList.contains('cap-note'))return;
@@ -29508,7 +29516,8 @@ function _expXlsx(tbodyId){
       if(!keep.length)keep=Array.prototype.map.call(ths,function(_,i){return i;});
       var head=keep.map(function(i){return (ths[i].textContent||'').trim();});
       var rows=[head];
-      tbl.querySelectorAll('tbody tr').forEach(function(tr){
+      if(tbodyId==='tb-tasks')rows=_tskExportRows();
+      else tbl.querySelectorAll('tbody tr').forEach(function(tr){
         var tds=tr.querySelectorAll('td');
         if(tds.length===1&&tds[0].hasAttribute('colspan'))return;
         rows.push(keep.map(function(i){return tds[i]?(tds[i].textContent||'').trim():'';}));
