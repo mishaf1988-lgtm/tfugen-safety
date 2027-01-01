@@ -18180,7 +18180,7 @@ window._incFiveWhyGenerate=function(rec){
     '\u05d4\u05d9\u05d4 \u05d7\u05e1\u05e8 \u05d1\u05de\u05e2\u05e8\u05db\u05ea \u05d5\u05de\u05d4 \u05de\u05e9\u05e0\u05d9\u05dd, \u05dc\u05de\u05e9\u05dc "\u05d4\u05e9\u05dc\u05d8 \u05dc\u05d0 \u05e0\u05e8\u05d0\u05d4 \u05de\u05d4\u05e2\u05de\u05d3\u05d4, \u05de\u05d6\u05d9\u05d6\u05d9\u05dd \u05d0\u05d5\u05ea\u05d5".\n'+_AI_FW_RULE+
     '\u05d4\u05e4\u05e7 \u05e8\u05e7 \u05d0\u05ea 5 \u05d4\u05e9\u05dc\u05d1\u05d9\u05dd, \u05dc\u05dc\u05d0 \u05d4\u05e7\u05d3\u05de\u05d4.';
   return fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:1500,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:1500,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(!res.ok){console.warn('AI 5-Why:',res.txt);throw new Error('AI '+res.status);}
@@ -18303,7 +18303,7 @@ window._rskAI=function(){
     '\u05d0\u05dd \u05d0\u05d9\u05df \u05d1\u05ea\u05d9\u05d0\u05d5\u05e8 \u05de\u05e1\u05e4\u05d9\u05e7 \u05e4\u05e8\u05d8\u05d9\u05dd \u05db\u05d3\u05d9 \u05dc\u05d3\u05e8\u05d2 (\u05e8\u05e7 \u05db\u05d5\u05ea\u05e8\u05ea, \u05de\u05d9\u05dc\u05d4 \u05d0\u05d5 \u05e9\u05ea\u05d9\u05d9\u05dd), \u05d4\u05d7\u05d6\u05e8 0 \u05d1-p \u05d5\u05d1-s \u05d5-"" \u05d1-ac, \u05d5\u05d0\u05dc \u05ea\u05e0\u05d7\u05e9.\n\n'+
     '\u05d4\u05e1\u05d9\u05db\u05d5\u05df:\n'+ctx;
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:500,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:500,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 \u05d3\u05d9\u05e8\u05d5\u05d2 \u05d5\u05de\u05d9\u05d8\u05d9\u05d2\u05e6\u05d9\u05d4';}
@@ -18343,7 +18343,7 @@ window._easpAI=function(){
     '\u05d4\u05e7\u05e4\u05d3 \u05e2\u05dc JSON \u05ea\u05e7\u05d9\u05df \u05d1\u05dc\u05d1\u05d3, \u05dc\u05dc\u05d0 \u05d4\u05e7\u05d3\u05de\u05d4 \u05d0\u05d5 \u05d4\u05e1\u05d1\u05e8 \u05e0\u05d5\u05e1\u05e3.\n\n'+
     '\u05d4\u05d4\u05d9\u05d1\u05d8: '+aspect+(activity?'\n\u05e4\u05e2\u05d9\u05dc\u05d5\u05ea/\u05de\u05ea\u05e7\u05df: '+activity:'');
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:600,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:600,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(btn){btn.disabled=false;btn.textContent='\u05d4\u05e6\u05e2 \u05de\u05e9\u05de\u05e2\u05d5\u05ea \u05d5\u05d1\u05e7\u05e8\u05d5\u05ea';}
@@ -18458,7 +18458,7 @@ window._ncrFiveWhyAI=function(){
     '5. \u05dc\u05de\u05d4 [\u05d4\u05ea\u05e9\u05d5\u05d1\u05d4 \u05d4\u05e8\u05d1\u05d9\u05e2\u05d9\u05ea] \u05e7\u05e8\u05d4?\n   [\u05ea\u05e9\u05d5\u05d1\u05d4 \u05e8\u05de\u05d4 5 - \u05e9\u05d5\u05e8\u05e9 \u05de\u05e2\u05e8\u05db\u05ea\u05d9 \u05e9\u05de\u05db\u05d5\u05d5\u05df \u05dc-CAPA]\n\n'+
     '\u05d4-NCR:\n'+ctx+'\n'+_AI_FW_RULE+'\u05d4\u05e4\u05e7 \u05e8\u05e7 \u05d0\u05ea 5 \u05d4\u05e9\u05dc\u05d1\u05d9\u05dd, \u05dc\u05dc\u05d0 \u05d4\u05e7\u05d3\u05de\u05d4.';
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:1500,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:1500,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(btn){btn.disabled=false;btn.textContent='\ud83e\udd16 \u05d4\u05e6\u05e2 \u05e0\u05d9\u05ea\u05d5\u05d7';}
@@ -18537,7 +18537,7 @@ window._aiWeeklySummary=function(){
     '4. **\u05de\u05e9\u05d9\u05de\u05d5\u05ea \u05dc\u05de\u05e0\u05d4\u05dc\u05ea** (2-3 \u05e9\u05d5\u05e8\u05d5\u05ea \u05e7\u05e6\u05e8\u05d5\u05ea \u05d1\u05de\u05e1\u05e4\u05d5\u05e8) - \u05d0\u05d9\u05dc\u05d5 \u05d4\u05d7\u05dc\u05d8\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc \u05de\u05d4\u05e0\u05d4\u05dc\u05d4 (\u05ea\u05e7\u05e6\u05d9\u05d1, \u05e0\u05d4\u05dc\u05d9\u05dd, \u05d4\u05e9\u05e7\u05e2\u05d5\u05ea \u05d0\u05dd \u05e0\u05d3\u05e8\u05e9).\n\n'+
     '\u05db\u05ea\u05d5\u05d1 \u05d1\u05e2\u05d1\u05e8\u05d9\u05ea \u05ea\u05e7\u05e0\u05d9\u05ea \u05d1\u05dc\u05d1\u05d3, \u05d1\u05dc\u05d9 \u05de\u05d9\u05e0\u05d5\u05d7\u05d9 \u05de\u05e7\u05e6\u05d5\u05e2 \u05de\u05d9\u05d5\u05ea\u05e8\u05d9\u05dd. \u05d0\u05d9\u05df \u05e6\u05d5\u05e8\u05da \u05d1\u05d4\u05e7\u05d3\u05de\u05d4 \u05d0\u05d5 \u05d1\u05e1\u05d9\u05d5\u05dd \u05de\u05e2\u05d9\u05df "\u05de\u05d6\u05dc \u05d8\u05d5\u05d1". \u05d4\u05ea\u05d7\u05dc \u05d9\u05e9\u05d9\u05e8\u05d5\u05ea \u05d1\u05e1\u05d8\u05d8\u05d5\u05e1 \u05d4\u05db\u05dc\u05dc\u05d9.\n\n'+ctx;
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:1200,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:1200,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(!res.ok){
@@ -18637,7 +18637,7 @@ window._annualISOReport=function(){
     '\u05db\u05dc\u05dc\u05d9\u05dd:\n- \u05d0\u05dc \u05ea\u05de\u05e6\u05d9\u05d0 \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd - \u05d4\u05e9\u05ea\u05de\u05e9 \u05e8\u05e7 \u05d1\u05de\u05d4 \u05e9\u05e6\u05d5\u05e8\u05e3\n- \u05d0\u05dd \u05e0\u05ea\u05d5\u05df \u05d7\u05e1\u05e8 - \u05d0\u05de\u05d5\u05e8 "\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05d1\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd"\n- \u05d1\u05dc\u05d9 \u05d4\u05e7\u05d3\u05de\u05d4 \u05db\u05dc\u05dc\u05d9\u05ea, \u05d4\u05ea\u05d7\u05dc \u05d9\u05e9\u05d9\u05e8\u05d5\u05ea \u05d1\u05d7\u05dc\u05e7 1\n- \u05db\u05ea\u05d5\u05d1 \u05d1\u05dc\u05e9\u05d5\u05df \u05e4\u05d5\u05e8\u05de\u05dc\u05d9\u05ea-\u05de\u05e7\u05e6\u05d5\u05e2\u05d9\u05ea, \u05de\u05ea\u05d0\u05d9\u05dd \u05dc\u05d0\u05d5\u05d3\u05d9\u05d8\u05d5\u05e8 \u05d7\u05d9\u05e6\u05d5\u05e0\u05d9\n\n'+
     '\u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd:\n'+JSON.stringify(data,null,2);
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},body:JSON.stringify({
-    model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:3000,
+    model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:3000,
     messages:[{role:'user',content:aiPrompt}]
   })}).then(function(r){return r.text().then(function(t){return{ok:r.ok,status:r.status,txt:t};});})
     .then(function(res){
@@ -18760,7 +18760,7 @@ window._mrAINarrative=function(){
     '- \u05d1\u05dc\u05d9 \u05d4\u05e7\u05d3\u05de\u05d4 \u05d5\u05d1\u05dc\u05d9 "\u05de\u05d6\u05dc \u05d8\u05d5\u05d1" \u05d1\u05e1\u05d5\u05e3\n\n'+
     '\u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd:\n'+ctx;
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:1500,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:1500,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(!res.ok){
@@ -19001,7 +19001,7 @@ window._aiTodayPlan=function(){
     '- \u05db\u05dc \u05e4\u05e2\u05d5\u05dc\u05d4 \u05d7\u05d9\u05d9\u05d1\u05ea \u05dc\u05d4\u05d9\u05d5\u05ea \u05d4\u05e8\u05e6\u05d4 \u05d4\u05d9\u05d5\u05dd \u05d0\u05d5 \u05de\u05d7\u05e8, \u05dc\u05d0 \u05e8\u05e2\u05d9\u05d5\u05df \u05de\u05d5\u05e4\u05e9\u05d8\n\n'+
     '\u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd:\n'+ctx;
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:900,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:900,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(!res.ok){
@@ -19071,7 +19071,7 @@ window._tskBulkAI=function(){
     '\u05d4\u05e7\u05e4\u05d3 \u05e2\u05dc JSON \u05ea\u05e7\u05d9\u05df \u05d1\u05dc\u05d1\u05d3, \u05dc\u05dc\u05d0 \u05d4\u05e7\u05d3\u05de\u05d4. \u05d4\u05d7\u05d6\u05e8 \u05d0\u05d5\u05ea\u05d5 \u05de\u05e1\u05e4\u05e8 \u05d0\u05d5\u05d1\u05d9\u05d9\u05e7\u05d8\u05d9\u05dd \u05db\u05de\u05d5 \u05d4\u05e9\u05d5\u05e8\u05d5\u05ea.\n\n'+
     '\u05d4\u05d9\u05d5\u05dd: '+today+'\n\u05d4\u05e9\u05d5\u05e8\u05d5\u05ea:\n'+lines.map(function(l,i){return (i+1)+'. '+l;}).join('\n');
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:2000,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:2000,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(t){return{ok:r.ok,status:r.status,txt:t};});})
     .then(function(res){
       if(!res.ok){toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05e0\u05d9\u05ea\u05d5\u05d7 ('+res.status+')');console.warn('Bulk AI:',res.txt);return;}
@@ -19359,7 +19359,7 @@ window._tskAI=function(){
     '\u05d4\u05e7\u05e4\u05d3 \u05e2\u05dc JSON \u05ea\u05e7\u05d9\u05df \u05d1\u05dc\u05d1\u05d3, \u05dc\u05dc\u05d0 \u05d4\u05e7\u05d3\u05de\u05d4.\n\n'+
     '\u05d4\u05d9\u05d5\u05dd: '+today+'\n\u05d4\u05de\u05e9\u05d9\u05de\u05d4:\n'+ctx;
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:200,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:200,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 \u05e2\u05d3\u05d9\u05e4\u05d5\u05ea/\u05d9\u05e2\u05d3';}
@@ -19407,7 +19407,7 @@ window._incAI=function(){
     '\u05d0\u05dd \u05d0\u05d9\u05df \u05d1\u05ea\u05d9\u05d0\u05d5\u05e8 \u05de\u05e1\u05e4\u05d9\u05e7 \u05e4\u05e8\u05d8\u05d9\u05dd \u05db\u05d3\u05d9 \u05dc\u05e1\u05d5\u05d5\u05d2 (\u05e8\u05e7 \u05db\u05d5\u05ea\u05e8\u05ea, \u05de\u05d9\u05dc\u05d4 \u05d0\u05d5 \u05e9\u05ea\u05d9\u05d9\u05dd), \u05d4\u05d7\u05d6\u05e8 "" \u05d1-ty \u05d5\u05d1-sv \u05d5-null \u05d1-dy, \u05d5\u05d0\u05dc \u05ea\u05e0\u05d7\u05e9.\n\n'+
     '\u05d4\u05ea\u05e7\u05e8\u05d9\u05ea:\n'+ctx;
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:300,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:300,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 \u05e1\u05d9\u05d5\u05d5\u05d2 \u05d5\u05d7\u05d5\u05de\u05e8\u05d4';}
@@ -19455,7 +19455,7 @@ window._legAI=function(){
     (fullText?'':'\u05d0\u05d9\u05df \u05d8\u05e7\u05e1\u05d8 \u05de\u05dc\u05d0. \u05d0\u05dd \u05d0\u05d9\u05e0\u05da \u05de\u05db\u05d9\u05e8 \u05d0\u05ea \u05d4\u05d7\u05d5\u05e7 \u05d4\u05d6\u05d4 \u05d1\u05d5\u05d5\u05d3\u05d0\u05d5\u05ea, \u05d4\u05d7\u05d6\u05e8 "" \u05d1-summary \u05d5\u05d1-topic \u05d5\u05d0\u05dc \u05ea\u05e0\u05d7\u05e9 \u05de\u05d4 \u05d4\u05d5\u05d0 \u05de\u05d7\u05d9\u05d9\u05d1.\n')+'\n'+
     '\u05d4\u05d7\u05d5\u05e7:\n'+ctx;
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:600,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:600,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(btn){btn.disabled=false;btn.textContent='🤖 \u05e0\u05ea\u05d7 \u05d5\u05e1\u05db\u05dd';}
@@ -19496,7 +19496,7 @@ window._toolboxAI=function(){
     '\u05d4\u05e4\u05e7 \u05d8\u05e7\u05e1\u05d8 \u05e4\u05e9\u05d5\u05d8 (\u05dc\u05d0 JSON), \u05d1-3-5 \u05e9\u05d5\u05e8\u05d5\u05ea, \u05dc\u05dc\u05d0 \u05d4\u05e7\u05d3\u05de\u05d4.\n\n'+
     '\u05d4\u05e0\u05d5\u05e9\u05d0: '+topic;
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:800,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:800,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 \u05ea\u05d5\u05db\u05df';}
@@ -19533,7 +19533,7 @@ window._nmAI=function(){
     '\u05d4\u05e7\u05e4\u05d3 \u05e2\u05dc JSON \u05ea\u05e7\u05d9\u05df \u05d1\u05dc\u05d1\u05d3, \u05dc\u05dc\u05d0 \u05d4\u05e7\u05d3\u05de\u05d4.'+_AI_THIN_RULE+'\n'+
     '\u05d4\u05d3\u05d9\u05d5\u05d5\u05d7:\n'+ctx;
   fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-    body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:500,messages:[{role:'user',content:aiPrompt}]})})
+    body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:500,messages:[{role:'user',content:aiPrompt}]})})
     .then(function(r){return r.text().then(function(txt){return{ok:r.ok,status:r.status,txt:txt};});})
     .then(function(res){
       if(btn){btn.disabled=false;btn.textContent='\ud83e\udd16 \u05d4\u05e6\u05e2 \u05e1\u05d9\u05d5\u05d5\u05d2 \u05d5\u05d4\u05de\u05dc\u05e6\u05d5\u05ea';}
@@ -25278,7 +25278,7 @@ window._waSend=function(to,opts){
     });
 };
 var _AI='/api/claude';
-var _AI_MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+var _AI_MODEL='@cf/deepseek-ai/deepseek-v4.1-flash-1214';
 // The text model cannot see. Anything with a photo in it must go here.
 var _AI_VISION='@cf/meta/llama-3.2-11b-vision-instruct';
 var _P={'q':{bg:'#3d0000',b:'#ff2222',c:'#ff6060'},'h':{bg:'#3d1a00',b:'#ff6600',c:'#ff7700'},'m':{bg:'#2d2a00',b:'#f0c000',c:'#f0c000'},'l':{bg:'#001a0d',b:'#00aa44',c:'#00cc55'}};
@@ -25635,7 +25635,7 @@ window.ncrAgentAnalyzeAll=function(){
   function status(msg){P.innerHTML='<div style="text-align:center;padding:30px;color:var(--c-blue-600-5,#4a6a8a)">'+esc(msg)+'</div>';}
   function ask(prompt,maxTok){
     return fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},
-      body:JSON.stringify({model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',max_tokens:maxTok,messages:[{role:'user',content:prompt}]})
+      body:JSON.stringify({model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',max_tokens:maxTok,messages:[{role:'user',content:prompt}]})
     }).then(function(r){return r.text().then(function(txt){return{status:r.status,ok:r.ok,txt:txt};});}).then(function(res){
       if(!res.ok)throw new Error('API '+res.status+': '+(res.txt||'').substring(0,300));
       var d;try{d=JSON.parse(res.txt);}catch(e){throw new Error('Parse error: '+(res.txt||'').substring(0,300));}
@@ -28064,7 +28064,7 @@ function _odBuildClassifyPrompt(name,extractedText){
 // Send a TEXT prompt to Workers AI text model and return the response.
 function _aiTextClassify(prompt){
   return fetch(_AI,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(typeof _sbToken!=='undefined'?(_sbToken||''):'')},body:JSON.stringify({
-    model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    model:'@cf/deepseek-ai/deepseek-v4.1-flash-1214',
     max_tokens:800,
     messages:[{role:'user',content:prompt}]
   })}).then(function(r){return r.text().then(function(t){return{ok:r.ok,status:r.status,txt:t};});})
