@@ -9,5 +9,8 @@ for (const name of ['_incFiveWhyGenerate', '_ncrFiveWhyAI']) {
   const m = at >= 0 && src.slice(at).match(/max_tokens:(\d+)/);
   ok(!!m && Number(m[1]) >= 1200, name + ' asks for at least 1200 tokens (got ' + (m && m[1]) + ')');
 }
-console.log(failed ? failed + ' failed' : '2 passed, 0 failed');
+const t = src.search(/_toolboxAI\s*=\s*function|function _toolboxAI\b/);
+const tm = t >= 0 && src.slice(t).match(/max_tokens:(\d+)/);
+ok(!!tm && Number(tm[1]) >= 800, '_toolboxAI asks for at least 800 tokens (got ' + (tm && tm[1]) + ')');
+console.log(failed ? failed + ' failed' : '3 passed, 0 failed');
 process.exit(failed ? 1 : 0);
