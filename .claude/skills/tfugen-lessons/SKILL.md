@@ -45,7 +45,7 @@ description: Use for every task in the tfugen-safety repo, alongside tfugen-lean
 מה קרה: `requests` חסר, playwright אחר.
 הכלל: למצוא את ההבדל ולקבע גרסאות. לא "flake". כלי מערכת: `shutil.which`, שני מסלולים.
 נאכף: חלקית: גרסאות ב-`tests.yml`; `short-wait-warn.py`; `push-gate.py`.
-חזר: 4 (24/11 #3089 pdftoppm. 17/10 hook בלי UTF-8, #1652. 04/10, 06/10: המתנה קבועה)
+חזר: 5 (01/01/2027 #4021: המתנה קבועה בגלילה חלקה; instant ולולאה. 24/11 #3089 pdftoppm. 17/10 hook בלי UTF-8, #1652. 04/10, 06/10: המתנה קבועה)
 
 **3. עריכת בדיקה בזמן שה-harness רץ (01/10/2026, #1002).**
 מה קרה: בדיקה עודכנה באמצע ריצה: 6 כישלונות שווא.
