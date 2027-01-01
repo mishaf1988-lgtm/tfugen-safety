@@ -22,6 +22,7 @@ STATE_PRIVATE = [
     'wa_ack_at',  # when the last "got it" went out, one per burst (01/01/2027): a time, nothing to read
     'wa_recent',  # 28/12/2026: the text of the last minute's messages to Michael (waTwin); nothing for an agent to read
     'ctr_wa_msgs',   # 24/12/2026: a contractor's mobile and a message with his fix link (a capability); only ctr-req reads it
+    'assistant_declined',  # 01/01/2027: what Michael said no to, may quote a mail; only wa-hook reads it (_lesson.js)
     # secrets and identity: never to an agent
     'induction_code', 'trustee_code', 'vapid_keys', 'chat_push_subs', 'od_raw_token', 'od_raw_exp',
     'ms_auth_nonce', 'owner_wa_uid', 'guess_locks',
