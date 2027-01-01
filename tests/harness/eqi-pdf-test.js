@@ -47,7 +47,7 @@ async function realProxySse() {
     request: new Request(ORIGIN + '/api/claude', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', origin: ORIGIN, Authorization: 'Bearer admin.jwt' },
-      body: JSON.stringify({ model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', max_tokens: 4000, stream: true, system: 's', messages: [{ role: 'user', content: 'x' }] }),
+      body: JSON.stringify({ model: '@cf/deepseek-ai/deepseek-v4.1-flash-1214', max_tokens: 4000, stream: true, system: 's', messages: [{ role: 'user', content: 'x' }] }),
     }), env,
   });
   return r.text();
@@ -125,7 +125,7 @@ async function realProxySse() {
   console.log('\n2. what actually went on the wire');
   {
     const b = await page.evaluate(() => window.__req[0]);
-    check('the text model is addressed', b.model === '@cf/meta/llama-3.3-70b-instruct-fp8-fast', b.model);
+    check('the text model is addressed', b.model === '@cf/deepseek-ai/deepseek-v4.1-flash-1214', b.model);
     check('the message content is a STRING, not a block array', typeof b.messages[0].content === 'string', typeof b.messages[0].content);
     check('no document block is left anywhere in the body', !/"type":"document"/.test(JSON.stringify(b)));
     check('the report’s own text is in it', b.messages[0].content.indexOf('MLG-4') > 0);
@@ -176,7 +176,7 @@ async function realProxySse() {
       _capAnalyze('נפלתי על מדרגה רטובה', false);
       return new Promise(function (res) { setTimeout(function () { res(window.__req[0]); }, 400); });
     });
-    check('the text model is used', r && r.model === '@cf/meta/llama-3.3-70b-instruct-fp8-fast', r && r.model);
+    check('the text model is used', r && r.model === '@cf/deepseek-ai/deepseek-v4.1-flash-1214', r && r.model);
     check('the typed text is in the message', r && r.messages[0].content.indexOf('מדרגה רטובה') > 0);
   }
 
