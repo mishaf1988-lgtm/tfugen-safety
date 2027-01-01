@@ -670,6 +670,24 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
     const n = metas.length, ok = await call({ op: 'wa_me', text: '\u05e6\u05d9\u05e8\u05e4\u05ea\u05d9 PDF \u05de-Meta: NG-005 \u05d5-BBS' });
     check('wa_me with PDF, Meta, NG-005, BBS goes out', ok.ok === true && metas.length === n + 1, ok);
   }
+  { // 01/01/2027 (_lesson.js): a conversation of several messages: he says no to an item, the next run is told, and again later
+    delete state.assistant_declined; delete stateVer.assistant_declined;
+    const offer = () => { state.wa_last_out = { at: new Date().toISOString(), text: 'פתוחים:\n1. מעקב מוני החשמל\n2. טיוטה לספק\nלהכין טיוטה?', ref: null }; };
+    const say = async (id, text, ctx) => { const q = msgBody(OWNER, id, text, ctx); await post(q, await sign(q, ENV.META_APP_SECRET)); };
+    offer(); await say('wamid.NO1', '1. לא צריך');
+    const kept = state.assistant_declined || [];
+    check('conversation: his "not needed" on item 1 is kept by the server', kept.length === 1 && kept[0].item === 'מעקב מוני החשמל', kept);
+    const n = fires.length;
+    await say('wamid.NO2', 'מה מחכה לי?');
+    const ft = fires.length > n ? fires[fires.length - 1].body.text : '';
+    check('conversation: the next message carries what he declined', /\ndeclined \(server[^\n]*מעקב מוני החשמל/.test(ft), ft);
+    const m = fires.length;
+    await say('wamid.NO3', 'זה לא נכון, כבר אמרתי');
+    check('conversation: a correction is flagged to the run, his words last', fires.length > m && /\nlesson \(server\)[^\n]*\n(.|\n)*text: זה לא נכון/.test(fires[fires.length - 1].body.text), fires.slice(m));
+    offer(); await say('wamid.NO4', 'לא צריך', 'wamid.SOMEOTHER');
+    check('conversation: a reply to another message declines nothing', (state.assistant_declined || []).length === 1, state.assistant_declined);
+    delete state.assistant_declined; delete state.wa_last_out;
+  }
   { // 22/10/2026 (lesson 75 recurred): the open notebook reaches the assistant whole, and a "what waits for you" list is checked in mail
     const { LEARNED_MAX } = await import('./_build/wa-hook.mjs');
     const { learnedLine } = await import('./_build/_wa.mjs');
