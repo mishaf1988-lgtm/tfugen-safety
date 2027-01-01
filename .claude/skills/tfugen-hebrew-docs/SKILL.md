@@ -22,6 +22,7 @@ description: Use when building or filling a Hebrew Word, PDF or PowerPoint file 
 | מסמך חדש על תבנית 13.07 (כותרת, לוגו ועמוד X מתוך Y מהתבנית, גוף חדש) | `tools/doc-1307.py --template --spec --out` | דוחה לוגו חסר, שדה עמוד חסר ו-bidi עם jc=right; תוכן רגיש לא ב-repo הציבורי אלא ב-`doc_specs` (14/12/2026), שנכתב ונקרא בחזרה באותה ריצה; התוכן לא נשאר רק ב-scratchpad, שנמחק בסוף השיחה (14/12/2026: נבנה פעמיים) |
 | הדרכה שבועית על 08.01, וכל מסמך עברי על טופס מבוקר | `tools/talk-0801.py` | דוחה תבנית בלי לוגו בכותרת (לקח 245) |
 | "עמוד X מתוך Y" עם ערך ישן | `python3 -I project-files/doc-review/page_fields.py <docx> <עמודים> <פלט>` | לקח 287 |
+| בדיקת ה-Word עצמו לפני שמירה: מודגש, גודל, כיוון, טבלאות (01/01/2027) | `python3 tools/docx-he-check.py [--base <תבנית>] <docx>` | עברית נקראת מ-`bCs` ו-`szCs`; ריצה עם `b` או `sz` בלבד יוצאת ב-Word דקה או בגודל אחר. בטופס ממולא חובה `--base`: בטפסים של המפעל כבר יש כאלה |
 | בדיקה של ה-PDF הסופי, עמוד אחרי עמוד | `tools/pdf-visual-check.py <pdf>` | `page_of`, `logo_top`, `rtl`, `dir`, `font`, `date`, `punct`, `cut`, `rows` (לקח 323) |
 | מצגת ופרוטוקול ועדה | skill `safety-committee-builder` (סעיפים 5-9) | |
 | מדריך PDF וכרטיס | skill `tfugen-guides` (`build-pdf.js`, `KEYBOARD_ONLY`) | |
