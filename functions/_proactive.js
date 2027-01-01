@@ -25,8 +25,10 @@ export const PRO_TYPES = [
   { id: 'week', name: '\u05e1\u05d9\u05db\u05d5\u05dd \u05e9\u05d1\u05d5\u05e2', topic: null },
   { id: 'mail', name: '\u05de\u05d9\u05d9\u05dc\u05d9\u05dd \u05e9\u05de\u05d7\u05db\u05d9\u05dd \u05dc\u05da', topic: null },
   { id: 'additions', name: '\u05d9\u05d5\u05de\u05df \u05d4\u05ea\u05d5\u05e1\u05e4\u05d5\u05ea', topic: null },
+  { id: 'initiative', name: '\u05d9\u05d5\u05d6\u05de\u05d4 \u05d9\u05d5\u05de\u05d9\u05ea', topic: null },
 ];
 export const PRO_EVENING_REF = /^promise:p-evening-\d{8}$/;
+export const PRO_INIT_REF = /^promise:p-init-\d{8}$/;
 const ilDay = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
 const ilHour = (ms) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(new Date(ms)));
 const ilDow = (ms) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' }).format(new Date(ms)));
@@ -41,6 +43,7 @@ export function proTypeOf(row) {
   if (PRO_EVENING_REF.test(ref)) return ilDow(Date.parse(row.ts)) === 4 ? 'week' : 'evening';
   if (ref === 'mail-triage') return 'mail';
   if (ref === 'additions') return 'additions';
+  if (PRO_INIT_REF.test(ref)) return 'initiative';
   return null;
 }
 // Pure. outs = assistant rows, ins = owner_in rows, reacts = owner_react rows ({ts, payload}); the last `days` days.

@@ -10,7 +10,7 @@ import { internalPath } from './lib/internal.mjs'; // INTERNAL_DIR (25/12/2026)
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 300) : '')); } };
 const SB = 'https://znhjtpcltrxxyfjczgvw.supabase.co', OWNER = '972501234567';
-const ENV = { TRUSTEE_NOTIFY_SECRET: 'sec', SUPABASE_SERVICE_ROLE_KEY: 'srv', META_PHONE_NUMBER_ID: 'P1', META_ACCESS_TOKEN: 'mt' };
+const ENV = { INITIATIVE: 'off' /* the daily initiative has its own suite (wa-initiative-test); its check would add a fire to the promise counts here */, TRUSTEE_NOTIFY_SECRET: 'sec', SUPABASE_SERVICE_ROLE_KEY: 'srv', META_PHONE_NUMBER_ID: 'P1', META_ACCESS_TOKEN: 'mt' };
 let state = {}, metas = [], logs = [], docs = [], equip = [], puts = [], putFail = 0, readDown = '';
 let trRows = [], hearRows = [], ctrRows = []; const moreUrls = [], stateUrls = [];
 let hzRows = [], taskRows = [], trusteeRows = []; const lateUrls = [];
