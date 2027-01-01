@@ -210,6 +210,7 @@ function post(fields, env, waitUntil) {
     check('POST without a name: the form again, nothing written', /name="who"/.test(h) && w.hpatches.length === 0);
     r = await post({ k: htok, who: 'ויטלי', note: 'הוחלף הכבל', photo: new File([JPG], 'a.jpg', { type: 'image/jpeg' }) }); h = await r.text();
     const p = w.hpatches[0];
+    check('the closure moves ts, the version the app checks (01/01/2027)', /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(p.body.ts), p.body);
     check('POST: one PATCH of tour_hazards, guarded by s != סגור', w.hpatches.length === 1 && /s=neq\./.test(p.u) && p.body.s === 'סגור', w.hpatches);
     check('closed_d today, closed_by, close_note, after_photo_url stored', /^\d{4}-\d{2}-\d{2}$/.test(p.body.closed_d) && p.body.closed_by === 'ויטלי' && p.body.close_note === 'הוחלף הכבל (נסגר מקישור במייל)' && /\/incidents-photos\/thz-link-th-mumiomsmjz43-/.test(p.body.after_photo_url || ''), p.body);
     check('no trustee report row is written for a hazard', w.inserts.length === 0 && w.patches.length === 0);
@@ -244,6 +245,7 @@ function post(fields, env, waitUntil) {
     const done = [h1, h2].filter((h) => h.includes('\u2705 \u05d4\u05dc\u05d9\u05e7\u05d5\u05d9 \u05e0\u05e1\u05d2\u05e8')), already = [h1, h2].filter((h) => h.includes('\u05d4\u05dc\u05d9\u05e7\u05d5\u05d9 \u05db\u05d1\u05e8 \u05e0\u05e1\u05d2\u05e8'));
     check('double tap: one page says closed, the other says already closed; the finding is closed', r1.status === 200 && r2.status === 200 && done.length === 1 && already.length === 1 && w.reports[0].s === 'נסגר', [h1.slice(0, 200), h2.slice(0, 200)]);
     check('double tap: ONE "closed" mail to the manager, not two', w.mails.length === 1, w.mails.length);
+    check('a trustee finding keeps its ts, the time of the report', w.patches.every((p) => !('ts' in p.body)), w.patches);
     check('the finding PATCH asks for return=representation', w.patches.length === 2 && w.patches.every((p) => /return=representation/.test(p.prefer)), w.patches.map((p) => p.prefer));
   }
   {

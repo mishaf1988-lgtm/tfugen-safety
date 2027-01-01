@@ -3523,6 +3523,7 @@ const callIn = async (body) => {
     const noWord = await call({ op: 'tour_sev_set', agent: 'routine-wa-assistant', id: 'th-53', sev: 'גבוהה', note: 'מיכאל ביקש גבוהה' });
     check('tour_sev_set: a voice message does not count, and a call with no `approved` is 400', !voice.json.ok && rows.tour_hazards[0].sev === 'בינונית' && noWord.status === 400, { voice: voice.json, noWord: noWord.json });
     const ok = await go5({ id: 'th-53', sev: 'גבוהה', note: 'מיכאל בהודעה קולית: סיכון גבוה, מלגזות והולכי רגל ליד הרובוט' });
+    check('tour_sev_set moves ts, the version the app checks (01/01/2027)', /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(String(rows.tour_hazards[0].ts)), rows.tour_hazards[0].ts);
     check('tour_sev_set: with his בצע an open finding gets the new severity, the notes carry the date, from, to and his words; the answer says to run deck_run and read the slide',
       ok.json.ok === true && ok.json.changed === true && rows.tour_hazards[0].sev === 'גבוהה' && /בינונית/.test(rows.tour_hazards[0].notes) && /גבוהה/.test(rows.tour_hazards[0].notes) && /הרובוט/.test(rows.tour_hazards[0].notes) && /deck_run/.test(ok.json.next), { ok: ok.json, row: rows.tour_hazards[0] });
     const used = ownerIn;

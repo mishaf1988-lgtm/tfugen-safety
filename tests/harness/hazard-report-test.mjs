@@ -234,8 +234,10 @@ const ROWS = [
   c = await call2({ email: 'admin@tfugen.local' }, { op: 'setAction', id: 'h:h54', action: 'לחדש את סימון המדרגה' });
   const pt = (c.w.patches || [])[0];
   check('approve a tour hazard: saved on tour_hazards, only where the action is still empty', c.j.saved && pt && /tour_hazards\?id=eq\.h54&or=\(action\.is\.null,action\.eq\.\)/.test(pt.u) && pt.body.action === 'לחדש את סימון המדרגה' && !c.w.ai, [c.j, pt]);
+  check('setAction moves ts and gives the saved row back (01/01/2027)', /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(c.w.patches[0].body.ts) && c.j.row && c.j.row.id === 'x', [c.w.patches, c.j]);
   c = await call2({ email: 'admin@tfugen.local' }, { op: 'setAction', id: 't:mudmp1', action: 'להחליף את גוף התאורה' });
   check('approve a trustee finding: saved on trustee_reports (the trustees too, Michael)', c.j.saved && /trustee_reports\?id=eq\.mudmp1&/.test((c.w.patches || [])[0].u), c.w.patches);
+  check('setAction, a trustee finding: its ts (the time of the report) stays', !('ts' in c.w.patches[0].body) && !('row' in c.j), c.w.patches);
   c = await call2({ email: 'admin@tfugen.local', patchMiss: true }, { op: 'setAction', id: 'h:h31', action: 'לייצר מתקן' });
   check('someone wrote an action meanwhile: not overwritten, said so', c.j && c.j.saved === false, c.j);
   c = await call2({ email: 'admin@tfugen.local' }, { op: 'setAction', id: 'x:1;drop', action: 'לייצר' });
@@ -245,6 +247,7 @@ const ROWS = [
   // 14/10/2026 (Michael: "change the routing before sending, across the system", manager and trustees)
   c = await call2({ email: 'admin@tfugen.local' }, { op: 'setResp', id: 'h:h31', resp: 'אחזקה' });
   check('setResp, a tour hazard: tour_hazards.resp set, resp2 cleared', c.j.saved && /tour_hazards\?id=eq\.h31$/.test((c.w.patches || [])[0].u) && c.w.patches[0].body.resp === 'אחזקה' && c.w.patches[0].body.resp2 === null, c.w.patches);
+  check('setResp moves ts and gives the saved row back', /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(c.w.patches[0].body.ts) && c.j.row && c.j.row.id === 'x', [c.w.patches, c.j]);
   c = await call2({ email: 'admin@tfugen.local' }, { op: 'setResp', id: 't:mudmp1', resp: 'חשמל' });
   check('setResp, a trustee finding: trustee_reports.resp, nothing else', c.j.saved && /trustee_reports\?id=eq\.mudmp1$/.test((c.w.patches || [])[0].u) && JSON.stringify(c.w.patches[0].body) === JSON.stringify({ resp: 'חשמל' }), c.w.patches);
   c = await call2({ email: 'admin@tfugen.local' }, { op: 'setResp', id: 'h:h31', resp: 'מישהו אחר' });

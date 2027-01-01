@@ -804,7 +804,7 @@ export async function fastTourClose(env, r) {
   let after;
   try {
     after = await sbJson(env, 'tour_hazards?id=eq.' + encodeURIComponent(st.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN), { method: 'PATCH', headers: { Prefer: 'return=representation' },
-      body: JSON.stringify({ s: TOUR_CLOSED, closed_d: today, closed_by: '\u05de\u05d9\u05db\u05d0\u05dc', close_note: String(st.note || '').slice(0, 300) }) });
+      body: JSON.stringify({ s: TOUR_CLOSED, closed_d: today, closed_by: '\u05de\u05d9\u05db\u05d0\u05dc', close_note: String(st.note || '').slice(0, 300), ts: new Date().toISOString() }) });
   } catch (e) { await askEnd(env, TOUR_CLOSE_KEY, t.tok, t.st); throw e; }
   await askEnd(env, TOUR_CLOSE_KEY, t.tok, null);
   if (!Array.isArray(after) || after.length !== 1) return null;

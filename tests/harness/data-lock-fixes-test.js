@@ -82,14 +82,16 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       _isAdmin = true; _sbClient = keep;
       DB.emp = [{ id: 'e1', n: 'ZZNAME' }]; DB.hearing_tests = [{ id: 'h1', emp_name: 'ZZHEAR', test_date: '2026-01-01' }];
       rEmp(); rHearing(); showView('hearing_tests', 'h1');
+      document.getElementById('tb-exp').innerHTML = '<tr><td>ZZEXP</td></tr>';
       const before = /ZZNAME/.test(document.body.textContent) && /ZZHEAR/.test(document.body.textContent);
       _lockNow();
       const t = document.body.textContent;
-      const o = { k: k.join(), before, after: [/ZZNAME/.test(t), /ZZHEAR/.test(t)] };
+      const o = { k: k.join(), before, after: [/ZZNAME/.test(t), /ZZHEAR/.test(t), /ZZEXP/.test(t)] };
       _isAdmin = true; _sbToken = 't'; document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block';
       return o;
     });
     check('the worker screen exit to the login wipes the stored copy', r.k === 'docs', r);
+    check('the lock empties the expiry list', r.after[2] === false, r);
     check('the lock empties the rendered employee and hearing lists and the open record', r.before && !r.after[0] && !r.after[1], r);
   }
 
@@ -123,13 +125,18 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     check('NCR: a date cell gives the day in the cell, 5 February is not 2 May', rows[0].sd === '2026-08-31' && rows[1].sd === '2026-02-05', rows.map((x) => x.sd));
     const r = await ev((n) => {
       const all = (v) => [xlDate(v), _eqiDate(v), _hearDate(v)];
-      return { serial: all(n), frac: all(n + 0.99), text: all('5/2/2026'), two: all('5.2.26'), iso: all('2026-02-05T00:00:00'), local: all(new Date(2026, 7, 31)), us: all('8/31/2026'), word: all('soon') };
+      return { serial: all(n), frac: all(n + 0.99), text: all('5/2/2026'), two: all('5.2.26'), iso: all('2026-02-05T00:00:00'), local: all(new Date(2026, 7, 31)), us: all('8/31/2026'), word: all('soon'),
+        yf: ['2026/12/31', '2026.12.31', '2026-12-31', '2026/2/5'].map(xlDate), names: ['31-Dec-2026', '31 December 2026', '31 dec 26', 'Dec 31, 2026', '5 Sept 2026', '1-May-2026'].map(xlDate),
+        bad: ['2026/13/01', '31-Feb-2026', '31 Foo 2026', '2026/12-31', '31 Dec', 'Ma 5, 2026'].map(xlDate) };
     }, D2026_08_31);
     const same = (a, v) => a.every((x) => x === v);
     check('a serial number, with or without a time', same(r.serial, '2026-08-31') && same(r.frac, '2026-08-31'), r);
     check('text 5/2/2026 and 5.2.26 are 5 February', same(r.text, '2026-02-05') && same(r.two, '2026-02-05'), r);
     check('ISO text, and a Date at local midnight, stay the same day', same(r.iso, '2026-02-05') && same(r.local, '2026-08-31'), r);
     check('an impossible day/month is null, never swapped', same(r.us, null) && same(r.word, null), r);
+    check('year first with / . or -', r.yf.join() === '2026-12-31,2026-12-31,2026-12-31,2026-02-05', r.yf);
+    check('English month names', r.names.join() === '2026-12-31,2026-12-31,2026-12-31,2026-12-31,2026-09-05,2026-05-01', r.names);
+    check('an impossible or partial one is still null', r.bad.every((x) => x === null), r.bad);
     // The two other imports, through their own file readers.
     const imp = await ev(async (n) => {
       const opts = [];
@@ -145,6 +152,32 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     }, D2026_08_31);
     check('equipment import: both dates right, the code keeps its zeros', imp.e && imp.e.d === '2026-08-31' && imp.e.e === '2026-02-05' && imp.e.code === '007', imp.e);
     check('hearing import: the test date is right', imp.h && imp.h.test_date === '2026-08-31', imp.h);
+  }
+
+  console.log('\nD2b. dates that could not be read are counted before the import is approved; the NCR button comes back');
+  {
+    const r = await ev(async () => {
+      const wait = () => new Promise((q) => setTimeout(q, 150)), f = new File([new Uint8Array([1])], 'a.xlsx'), o = { raw: [] };
+      const mock = (name, rows) => ({ read: (b, p) => { o.raw.push(!!(p && p.raw)); return { SheetNames: [name], Sheets: { [name]: {} } }; }, utils: { sheet_to_json: () => rows } });
+      const txt = (id) => document.getElementById(id).textContent, NC = ['#', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
+      const ncr = (x, sd, u) => ['1', x, sd, 'rc', '', 'ca', 'own', u, '', ''], S = '\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4';
+      const btn = document.getElementById('xl-ok');
+      // the last row has no finding text, so it is not imported and its date is not counted
+      window.XLSX = mock(S, [NC, ncr('b1', 'soon', '2026/12/31'), ncr('b2', '', '31/31/2026'), ncr('', 'soon', 'soon')]); xlRead(f); await wait();
+      o.ncr = txt('xl-st'); DB.ncr = []; window.__sent = []; xlOk(); o.saved = window.__sent.length;
+      window.XLSX = mock(S, [NC, ncr('b3', '1/9/2026', '')]); xlRead(f); await wait();
+      o.ncr0 = txt('xl-st'); o.btn = [btn.disabled, /^\u25b6 \u05d9\u05d9\u05d1\u05d0$/.test(btn.textContent.trim()), btn.style.display]; xlOk(); o.saved2 = window.__sent.length;
+      window.XLSX = mock('s', [['code', 'name', 'last', 'next'], ['1', 'p', 'soon', '5/2/2026']]); eqiXlRead(f); await wait(); o.eqi = txt('eqi-xl-st');
+      eqiXlRead(new File(['code,name,last,next\n1,p,x1,x2\n'], 'a.csv')); await wait(); o.csv = txt('eqi-xl-st');
+      window.XLSX = mock('s', [['employee', 'id', 'test date', 'birth'], ['a', '1', 'soon', 'n/a'], ['b', '2', '', 1965]]); hearXlRead(f); await wait(); o.hear = txt('hear-xl-st');
+      return o;
+    });
+    check('NCR: 2 dates not read are said before saving, in a row that is imported only', /\u05e0\u05de\u05e6\u05d0\u05d5 2 .*\. 2 \u05ea\u05d0\u05e8\u05d9\u05db\u05d9\u05dd \u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d5/.test(r.ncr), r);
+    check('nothing to say when every date was read', /\u05e0\u05de\u05e6\u05d0\u05d5 1 /.test(r.ncr0) && !/\u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0/.test(r.ncr0), r.ncr0);
+    check('equipment: one from Excel, two from CSV', /\u05ea\u05d0\u05e8\u05d9\u05da \u05d0\u05d7\u05d3 \u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0/.test(r.eqi) && /\. 2 /.test(r.csv), r);
+    check('hearing: text, n/a and a bare year', /\. 3 /.test(r.hear), r.hear);
+    check('after an import the button works again with its own label', r.saved === 2 && !r.btn[0] && r.btn[1] && r.btn[2] === 'block' && r.saved2 === 3, r);
+    check('a CSV goes in as plain text in the NCR and hearing imports (SheetJS reads 5/2/2026 as 2 May)', r.raw[0] && r.raw[1] && r.raw[3], r.raw);
   }
 
   console.log('\nD3. month arithmetic: end of month, and no UTC day lost');
@@ -248,6 +281,24 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
       return { out, OLD, f };
     });
     check('the form, the recheck and the close on the phone', ['edit', 'recheck', 'close'].every((k) => r.out[k] && r.out[k] > r.OLD), r);
+  }
+
+  {
+    const r = await ev(async () => {
+      const NEW = '2027-01-01T10:00:00.000Z', o = {};
+      const run = async () => {
+        DB.tour_hazards = [{ id: 'th-1', n: 1, resp: 'a', descr: 'old', ts: '2026-10-01T00:00:00Z' }]; _verSet('tour_hazards', 'th-1', '2026-10-01T00:00:00Z');
+        _hzr = { reports: [] }; window._hzrRender = function () {}; window._hzrPicks = () => [];
+        window._truApi = (u, b) => Promise.resolve(b.op === 'setResp' ? { ok: true, saved: true, row: { id: 'th-1', n: 1, resp: 'b', resp2: null, descr: 'from another device', ts: NEW } } : {});
+        const s = document.createElement('select'); s.dataset.id = 'h:th-1'; s.dataset.d = 'x'; s.innerHTML = '<option>b</option>';
+        await hzrSetResp(s); return [_verOf('tour_hazards', 'th-1') === NEW, DB.tour_hazards[0].descr];
+      };
+      o.a = await run();
+      const keep = window._obLocalState; window._obLocalState = () => ({ 'th-1': 'upd' }); o.b = await run(); window._obLocalState = keep;
+      return o;
+    });
+    check('a routing change from the app takes the saved row and its version, so the next edit is not a conflict with itself', r.a[0] && r.a[1] === 'from another device', r);
+    check('a row with an edit still waiting keeps its own version', !r.b[0] && r.b[1] === 'old', r);
   }
 
   console.log('\nScreens');

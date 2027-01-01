@@ -692,7 +692,9 @@ export async function applyEdits(env, ed, hazards, reports, max) {
       if (budget <= 0) return false;
       const body = Object.assign({}, p); delete body.id;
       done.calls++;
-      const r = await fetch(base + table + '?id=eq.' + encodeURIComponent(p.id), { method: 'PATCH', headers: h, body: JSON.stringify(body), signal: tmo(SB_MS) });
+      // ts is the version of a tour hazard (the app's conflict check, 01/01/2027); in trustee_reports it is the time of the report and stays
+      const sent = table === 'tour_hazards' ? Object.assign({}, body, { ts: new Date().toISOString() }) : body;
+      const r = await fetch(base + table + '?id=eq.' + encodeURIComponent(p.id), { method: 'PATCH', headers: h, body: JSON.stringify(sent), signal: tmo(SB_MS) });
       if (!r.ok) throw new Error(table + ' update from the file failed (' + r.status + ')');
       const rec = arr.find((x) => x.id === p.id); if (rec) Object.assign(rec, body);
       budget--; done[k]++; done.written.push((table === 'tour_hazards' ? 'h:' : 't:') + p.id);

@@ -4778,12 +4778,12 @@ export function tourTextDiff(cur, patch, why, day) {
 // the old text itself in the URL (Hebrew is 6 characters a letter there, and the notes keep every old wording: about 27,900 at the
 // third edit), and a refused URL came back as "changed meanwhile". tour_sev_set compared only s and sev, so a note saved between
 // the read and the write was lost. xmin is Postgres' own version of the row: it changes on every write, from any source, and
-// needs no column (tour_hazards has no updated_at, and its ts does not move). No xmin in the row = no write.
+// needs no column (tour_hazards has no updated_at; its ts moves on every save, 01/01/2027, for the app's own conflict check). No xmin in the row = no write.
 // { row } the row after the write, or { error }: a failed write and a changed row are told apart.
 export async function tourPatch(url, h, row, set) {
   const v = String((row && row.xmin) || '');
   if (!/^\d{1,10}$/.test(v)) return { error: 'not written: the finding was read with no version (xmin)' };
-  const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(row.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + '&xmin=eq.' + v, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(set), signal: tmo(SB_MS) }).catch(() => null);
+  const w = await fetch(url + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(row.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN) + '&xmin=eq.' + v, { method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ ...set, ts: new Date().toISOString() }), signal: tmo(SB_MS) }).catch(() => null);
   if (!w) return { error: 'no answer to the write: it may have been written. Read the finding (select tour_hazards) before you try again' };
   // security review 24/12/2026: a 5xx (or a timeout on the way) can come after the database saved; only another 4xx is a sure refusal
   if (!w.ok && !(w.status >= 400 && w.status < 500 && w.status !== 408 && w.status !== 499)) return { error: 'status ' + w.status + ' on the write: it may have been written. Read the finding (select tour_hazards) before you try again' };

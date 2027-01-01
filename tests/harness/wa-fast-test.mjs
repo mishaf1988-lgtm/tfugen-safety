@@ -510,7 +510,7 @@ await (async () => {
   w = db({ state: { tour_close_ask: JSON.stringify({ id: 'th-12', note: 'x', at: AT }) } });
   check('a request kept with no k matches nothing', await fastTourClose(ENV, { yes: true }) === TOUR_CLOSE_GONE && !w.closed.length);
   w = db({}); await runFast(ENV, '', tap, yes('newnew11'), {}, true);
-  check('the newest question closes with its note, and the message is marked used BEFORE the close', w.closed.length === 1 && w.closed[0].close_note === 'second note' && w.order[0] === 'small_ok_used' && w.order.indexOf('close') > 0 && JSON.parse(w.state.small_ok_used).f[0] === AT, w);
+  check('the newest question closes with its note, and the message is marked used BEFORE the close', w.closed.length === 1 && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(w.closed[0].ts) && w.closed[0].close_note === 'second note' && w.order[0] === 'small_ok_used' && w.order.indexOf('close') > 0 && JSON.parse(w.state.small_ok_used).f[0] === AT, w);
   w = db({ state: { small_ok_used: AT } }); let seen = {};
   check('a message a small write already used closes nothing', await runFast(ENV, '', tap, yes('newnew11'), seen, true) === false && !w.closed.length && seen.fast_fail === 'approval_mark', seen);
   w = db({ markFail: true });

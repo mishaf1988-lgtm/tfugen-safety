@@ -196,7 +196,7 @@ export async function closedThere(env, b, now) {
   if (open && String(row.notes || '').indexOf(mark) < 0) {
     const line = mark + day + ': \u05d4\u05e7\u05e8\u05d9\u05d0\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4' + (action ? '. \u05d1\u05d5\u05e6\u05e2: ' + action : '') + (by ? ' (' + by + ')' : '') + '. \u05de\u05de\u05ea\u05d9\u05df \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d1\u05e9\u05d8\u05d7';
     const notes = (String(row.notes || '').trim() ? String(row.notes).trim() + '\n' : '') + line;
-    const w = await fetch(sb + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&s=eq.' + encodeURIComponent(S_OPEN), { method: 'PATCH', headers: { ...sbH(env), Prefer: 'return=minimal' }, body: JSON.stringify({ notes }), signal: tmo(SB_MS) });
+    const w = await fetch(sb + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&s=eq.' + encodeURIComponent(S_OPEN), { method: 'PATCH', headers: { ...sbH(env), Prefer: 'return=minimal' }, body: JSON.stringify({ notes, ts: new Date().toISOString() }), signal: tmo(SB_MS) });
     if (!w.ok) return { status: 503, body: { ok: false, error: 'try again' } };
   }
   if (open) tell[id] = { text: '\u05de\u05d5\u05e7\u05d3 \u05d4\u05d0\u05d7\u05d6\u05e7\u05d4 \u05e1\u05d2\u05e8 \u05e7\u05e8\u05d9\u05d0\u05d4 \u05e2\u05dc \u05dc\u05d9\u05e7\u05d5\u05d9 ' + (row.n != null ? row.n : '') + ' (' + (clean(row.loc, 80) || clean(row.dept, 60)) + ').' + (action ? '\n\u05d1\u05d5\u05e6\u05e2: ' + action : '') + (by ? '\n\u05d8\u05d9\u05e4\u05dc: ' + by : '') + '\n\u05d4\u05dc\u05d9\u05e7\u05d5\u05d9 \u05e0\u05e9\u05d0\u05e8 \u05e4\u05ea\u05d5\u05d7 \u05d0\u05e6\u05dc\u05da \u05e2\u05d3 \u05e9\u05ea\u05d1\u05d3\u05d5\u05e7 \u05d1\u05e9\u05d8\u05d7.', at: (now || new Date()).toISOString(), n: 0 };

@@ -340,6 +340,7 @@ const sheetOf = async (bytes, name) => entryText(readZip(bytes).find((e) => e.na
   w = world({ file: xEdited, state: s1, cTag: 'saved-in-excel' });
   r = await runFile(ENV, 'xlsm', false);
   const hp = (w.hz || []).filter((x) => x.m === 'PATCH'), hn = (w.hz || []).filter((x) => x.m === 'POST');
+  check('an edit from Excel moves the ts of a tour hazard, never of a trustee report (01/01/2027)', hp.length > 0 && hp.every((x) => /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(x.body.ts)) && (w.patches || []).length > 0 && w.patches.every((x) => !('ts' in x.body)), [hp, w.patches]);
   check('the run: new hazard posted first, then the edits patched', hn.length === 1 && hp.length === 2 && w.hz[0].m === 'POST' && (w.patches || []).some((x) => /id=eq\.a/.test(x.u) && x.body.s === 'נסגר'), w.hz);
   check('everything the person changed was taken (description too, since 29/09/2026): no copy kept, the file is rewritten from the updated app', r.pushed && !r.kept && w.puts.length === 1 && r.pulled && r.pulled.created === 1 && r.pulled.hazards === 2 && r.pulled.reports === 1, r);
   const x2 = await readSheetRows(w.puts[0].body, { sheet: 'מאגר מפגעים', lastCol: 12, maxRow: 8, dateCols: [1, 9, 11] });
