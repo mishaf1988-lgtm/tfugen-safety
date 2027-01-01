@@ -87,6 +87,15 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   s = await state();
   check('the card is gone', !s.shown, s);
 
+  console.log('\n8. pairs: which task note lines count as a done report');
+  const pairs = await page.evaluate(() => {
+    const m = 'דווח כבוצע מקישור';
+    const n = (notes) => { DB.tasks = [{ id: 'p', title: 't', notes }]; return _fiItems().filter((x) => x.tbl === 'tasks').length; };
+    return { yes: [m + ' 30/12/2026, דני: הוחלף', 'הערה קודמת\n' + m + ' 01/01/2027, דני: נעשה | https://x/p.jpg', m + ' 31/12/2026, Dan B.: ok, done'].map(n),
+      no: ['לבקש שידווח כבוצע מקישור 30/12/2026, דני: x', m + ' אתמול, דני: הוחלף', 'בוצע 30/12/2026, דני: הוחלף'].map(n) };
+  });
+  check('three real report lines count, three look-alikes do not', pairs.yes.join() === '1,1,1' && pairs.no.join() === '0,0,0', pairs);
+
   check('no page errors', !errs.length, errs);
   console.log(`\n${pass} passed, ${fail} failed`);
   await browser.close();
