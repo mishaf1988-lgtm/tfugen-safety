@@ -80,6 +80,8 @@ ROUTES = {
     "promises.md": ["תזכיר", "תזכורת", "מעקב", "תחזור", "תעדכן", "אחזור",
                     # 25/12/2026 (integration review): "tell me when" (notify_when, notify_list, notify_off)
                     "תודיע", "עוקב", "עקוב"],
+    # 01/01/2027: who owns a task (the fact card of owners)
+    "owners.md": ["אחראי", "אחראים", "מי מטפל", "זה של", "לא שלי", "באחריות"],
     "learn.md": ["למדת", "תזכור", "זוכר", "טעית", "לא נכון", "מחברת", "מחק", "הוסק"],
     NOTEBOOK: [],  # always searched for lines (the core's step 0ג1), never as a whole topic
 }
