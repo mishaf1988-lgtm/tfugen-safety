@@ -1327,8 +1327,8 @@ async function handle(env, raw) {
     const about = await aboutAlert(env, m.context);
     const prev = about && !ownAnswer(about) ? null : await lastOut(env, sbFrom(env));
     // 01/01/2027 (_lesson.js): his "not needed" is kept before any lane takes the message; only against the message it answers
-    // not against a field report's alert: that text is a trustee's words, not an offer of the assistant
-    if (prev && !/^(trustee|near_miss)/.test(String(prev.ref || '')) && (!m.context || tapIsPrev(m, prev))) { const kept = await noteDeclined(env, sbFrom(env), sbHdr(sbKey(env), { 'Content-Type': 'application/json' }), m, prev.text, VOICE_MARK); if (kept !== null) seen.declined = kept; }
+    // not against a field report's alert (a trustee's words) or the morning update (one line holding many items)
+    if (prev && !/^(trustee|near_miss|morning)/.test(String(prev.ref || '')) && (!m.context || tapIsPrev(m, prev))) { const kept = await noteDeclined(env, sbFrom(env), sbHdr(sbKey(env), { 'Content-Type': 'application/json' }), m, prev.text, VOICE_MARK); if (kept !== null) seen.declined = kept; }
     // The fast lane first: an answer here means no "got it", no Routine. A failure on the way (read, write,
     // send) falls through to the assistant, so a message is never lost to the fast lane.
     // a voice message never takes the fast lane or rates: an approval stays a tap or typed text (_voice.js)
