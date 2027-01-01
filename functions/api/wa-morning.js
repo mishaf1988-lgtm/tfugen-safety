@@ -24,7 +24,7 @@ import { MSG_PREF_KEY, prefsOf, prefAllows } from '../_msgpref.js';
 import { OPEN_KEY, openLists } from '../_open.js';
 import { CLAUDE_LOG_Q, logDay, logBriefLine } from '../_claudelog.js';
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, tmo, SITE, secretOk, sbKey, sbHdr } from '../_shared.js';
-import { ownerWa, sendToOwner, ownerWindowOpen, noteLastOut, stripInternalIds, WEEKEND_KEY, WEEKEND_LAST_KEY, weekendList, PROMISE_KEY, promiseDue, promiseRemindText, promiseToCheck, promiseRetryCand, promiseRunAlive, promiseRetrySet, eveningAdd, isoWeekAdd, promiseCheckDue, promiseCheckFireText, assistantFire, assistantFireNow } from '../_wa.js';
+import { chagIL, initiativeAdd, ownerWa, sendToOwner, ownerWindowOpen, noteLastOut, stripInternalIds, WEEKEND_KEY, WEEKEND_LAST_KEY, weekendList, PROMISE_KEY, promiseDue, promiseRemindText, promiseToCheck, promiseRetryCand, promiseRunAlive, promiseRetrySet, eveningAdd, isoWeekAdd, promiseCheckDue, promiseCheckFireText, assistantFire, assistantFireNow } from '../_wa.js';
 import { odConfigured, accessToken, putFile, sendMailTo } from '../_onedrive.js';
 import { worksTick, ptwOverdue, ptwOverdueLine, PTW_OVERDUE_Q, daysHe } from './works.js';
 import { stateCas } from '../_cas.js';
@@ -53,7 +53,7 @@ const TZ = 'Asia/Jerusalem';
 export function ilDay(d) { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); }
 export function ilHour(d) { return Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(d)); }
 export function ilDow(d) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' }).format(d)); }
-export function dueNow(d) { const w = ilDow(d); return w >= 0 && w <= 4 && ilHour(d) === 7; }
+export function dueNow(d) { const w = ilDow(d); return w >= 0 && w <= 4 && ilHour(d) === 7 && !chagIL(d.getTime()); } // no update on a holiday; what was held comes the next workday
 const dmy = (ymd) => { const p = String(ymd || '').slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; };
 // Names come from the database: their long dashes, curly quotes and ellipses become keyboard characters
 // (CLAUDE.md, text sent to people).
@@ -553,7 +553,9 @@ export async function gather(env, now, moreIn, brief) {
   const sv = (k) => (st && st[k] != null ? st[k] : null);
   let log = [];
   try { log = JSON.parse(sv('agent_log') || '[]'); } catch (e) { log = []; }
-  const since = now.getTime() - 86400000;
+  // 01/01/2027 (holiday review): a holiday has no update, so both windows reach back over it
+  const pastChag = (days) => { while (days < 8 && chagIL(now.getTime() - days * 86400000)) days++; return days * 86400000; };
+  const since = now.getTime() - pastChag(1);
   // 20/10/2026 (Michael: "do it: the assistant does not report itself as failed"): an agent counts as
   // failed only when its latest report in the 24 hours failed. A failure followed by a good run is over.
   const latest = {};
@@ -561,7 +563,7 @@ export async function gather(env, now, moreIn, brief) {
     .forEach((x) => { const a = String(x.agent); if (!latest[a] || Date.parse(x.at) >= Date.parse(latest[a].at)) latest[a] = x; });
   const failed = Object.keys(latest).filter((a) => latest[a].ok === false);
   // for_michael since the previous update: 24 hours, and on Sunday since Thursday's update (72 hours).
-  const nsince = now.getTime() - (ilDow(now) === 0 ? 3 : 1) * 86400000;
+  const nsince = now.getTime() - pastChag(ilDow(now) === 0 ? 3 : 1);
   const notes = (Array.isArray(log) ? log : []).filter((x) => x && x.agent && x.for_michael && Date.parse(x.at) >= nsince)
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map((x) => ({ agent: x.agent, text: x.for_michael, at: x.at }));
   let weather = null;
@@ -874,6 +876,9 @@ export async function watch(env, now, partIn) {
     } catch (e) { /* no list tonight; the next tick tries again within the hour */ }
     try {
       await promiseCas(env, (cur) => isoWeekAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString()));
+    } catch (e) { /* the next tick tries again within the hour */ }
+    try {
+      await promiseCas(env, (cur) => initiativeAdd(cur, ilDay(now), ilDow(now), ilHour(now), now.toISOString(), prefs, env));
     } catch (e) { /* the next tick tries again within the hour */ }
   }
   // each step below runs in one part only: 1 = promises and the no-answer alert; 2 = OCR of a new scan, stuck dev requests,

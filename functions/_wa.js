@@ -264,7 +264,7 @@ export const WEEK_DOW = 4, WEEK_CHECK = 'weekly summary (Thursday, instead of th
 // prefs (21/12/2026, _msgpref.js): Michael's own settings. The weekly summary off on Thursday = the plain list for tomorrow
 // (when that is on); the list off, or weekly on another day = nothing; expiries quiet today = a note in the check.
 export function eveningAdd(raw, dayIL, dow, hourIL, nowIso, prefs) {
-  if (!(dow >= 0 && dow <= 4) || hourIL !== EVENING_HOUR) return null;
+  if (!(dow >= 0 && dow <= 4) || hourIL !== EVENING_HOUR || chagDay(dayIL)) return null;
   const list = plist(raw), id = 'p-evening-' + dayIL.replace(/-/g, '');
   if (list.some((x) => x && x.id === id)) return null;
   const week = dow === WEEK_DOW && prefAllows(prefs, 'week', dayIL, dow);
@@ -277,10 +277,24 @@ export function eveningAdd(raw, dayIL, dow, hourIL, nowIso, prefs) {
 // items of state iso_tasks (routine-wa-assistant.md, "ISO management") and writes back what it found.
 export const ISO_HOUR = 10, ISO_CHECK = 'weekly ISO review: state iso_tasks, open items due in 30 days or overdue; look for new evidence in the mail and the folders, file a copy to the audit binder, update iso_tasks; one wa_me only if something changed or is due in 14 days, then promise_done quiet';
 export function isoWeekAdd(raw, dayIL, dow, hourIL, nowIso) {
-  if (dow !== 0 || hourIL !== ISO_HOUR) return null;
+  if (dow !== 0 || hourIL !== ISO_HOUR || chagDay(dayIL)) return null;
   const list = plist(raw), id = 'p-iso-' + dayIL.replace(/-/g, '');
   if (list.some((x) => x && x.id === id)) return null;
   list.push({ id, at: nowIso, agent: 'wa-morning', text: '\u05e1\u05e7\u05d9\u05e8\u05ea ISO \u05e9\u05d1\u05d5\u05e2\u05d9\u05ea', status: 'open', check_at: nowIso, check: ISO_CHECK, reminded_at: nowIso });
+  return list;
+}
+// The daily initiative (01/01/2027, Michael: "smart, human, and above all proactive"): once a working day at 11:00 the
+// assistant looks for ONE thing worth his attention that no fixed message carries, checks it at the source and comes with
+// the next step ready (wa-topics/initiative.md). Same mechanism as the evening list: a promise whose check fires at once.
+// Nothing worth it = no message. Not on a holiday or its eve, not while "reminders" are paused; INITIATIVE=off turns it off.
+export const INIT_HOUR = 11, INIT_CHECK = 'daily initiative: read project-files/wa-topics/initiative.md first and follow it. Find at most ONE thing worth Michael\'s attention today, verified at its source now, not already told to him unchanged (wa_review), and prepare the next step (a draft or a file, never a send to another person) before you write. Then one wa_me with ref "promise:<this promise id>". Nothing worth it = send nothing. Either way end with promise_done quiet. wa_me answered held = do not close: promise again with the same text and check_in_min 30';
+export function initiativeAdd(raw, dayIL, dow, hourIL, nowIso, prefs, env) {
+  if (!(dow >= 0 && dow <= 4) || hourIL !== INIT_HOUR || (env && env.INITIATIVE === 'off')) return null;
+  const next = new Date(Date.parse(dayIL + 'T10:00:00Z') + 864e5).toISOString().slice(0, 10);
+  if (chagDay(dayIL) || chagDay(next) || !prefAllows(prefs, 'reminder', dayIL, dow)) return null;
+  const list = plist(raw), id = 'p-init-' + dayIL.replace(/-/g, '');
+  if (list.some((x) => x && x.id === id)) return null;
+  list.push({ id, at: nowIso, agent: 'wa-morning', text: '\u05d9\u05d5\u05d6\u05de\u05d4 \u05d9\u05d5\u05de\u05d9\u05ea', status: 'open', check_at: nowIso, check: INIT_CHECK, reminded_at: nowIso });
   return list;
 }
 export function promiseRemindText(due) {
@@ -829,7 +843,24 @@ export const OWNER_KINDS = OWNER_NOW_KINDS.concat(OWNER_HELD_KINDS);
 export const TALK_SIGNED_REF = 'talksigned'; // the ref of talk.js talkSignedStep
 export const WEEKEND_KEY = 'weekend_held', WEEKEND_LAST_KEY = 'weekend_held_last', WEEKEND_MAX = 60, WEEKEND_REPLY_MS = 3600000, WEEKEND_SHOW = 10;
 const IL_WD = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' });
-export function weekendIL(nowMs) { const d = IL_WD.format(new Date(nowMs || Date.now())); return d === 'Fri' || d === 'Sat'; }
+// 01/01/2027 (Michael: an assistant that initiates, and keeps quiet on Shabbat and holidays): a holiday is quiet like Saturday.
+// Read from the Hebrew calendar of Intl, so no list of dates to keep up. Rosh Hashana, Yom Kippur, Sukkot, Shmini Atzeret,
+// Pesach (first and seventh), Shavuot and Independence Day with its moves off Friday, Saturday and Monday.
+const IL_HEB = new Intl.DateTimeFormat('en-US-u-ca-hebrew', { timeZone: 'Asia/Jerusalem', month: 'long', day: 'numeric' });
+const CHAG = { Tishri: [1, 2, 10, 15, 22], Nisan: [15, 21], Sivan: [6] };
+export function chagIL(nowMs) {
+  const at = new Date(nowMs || Date.now()), p = {};
+  IL_HEB.formatToParts(at).forEach((x) => { p[x.type] = x.value; });
+  const d = Number(p.day);
+  if (p.month === 'Iyar') {
+    const wd = IL_WD.format(at);
+    return (d === 5 && ['Fri', 'Sat', 'Mon'].indexOf(wd) < 0) || ((d === 3 || d === 4) && wd === 'Thu') || (d === 6 && wd === 'Tue');
+  }
+  return (CHAG[p.month] || []).indexOf(d) >= 0;
+}
+// the weekend and a holiday: every quiet rule that reads weekendIL covers both
+export function weekendIL(nowMs) { const d = IL_WD.format(new Date(nowMs || Date.now())); return d === 'Fri' || d === 'Sat' || chagIL(nowMs); }
+const chagDay = (dayIL) => chagIL(Date.parse(dayIL + 'T10:00:00Z'));
 // 13/12/2026 (Michael, questionnaire: "do it: night 22:00-07:00 + weekend"): the same quiet every night, Israel time. A HELD kind
 // sent from 22:00 to 06:59 is kept like on Friday and Saturday and comes with the 07:xx update (wa-morning.js weekendStep).
 // NIGHT_QUIET=off (Cloudflare env) turns off only the night; WEEKEND_QUIET=off turns off both.
