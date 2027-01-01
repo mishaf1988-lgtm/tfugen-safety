@@ -30,6 +30,8 @@ const GOOD = 'בטח, הנה הניתוח:\n```json\n{"risk":"high","root_cause"
     const realFetch = window.fetch;
     window.fetch = function (url) {
       if (String(url).indexOf('/api/claude') >= 0) { window.__aiCalls++; return Promise.resolve(new Response(JSON.stringify({ content: [{ text: window.__aiReply }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })); }
+      // the save of the analysis succeeds: an analysis that was not saved does not take a version number (01/01/2027)
+      if (/\/rest\/v1\/ncr_ai/.test(String(url))) return Promise.resolve(new Response(null, { status: 201 }));
       return realFetch.apply(this, arguments);
     };
     window._ncrLoad = function () { _nad = DB.ncr.slice(); _naf = {}; _naVer = {}; _ncrRender(); };

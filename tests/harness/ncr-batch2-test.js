@@ -303,7 +303,7 @@ let ACCEPT = true, DIALOGS = [];
       window._nad = [window.DB.ncr[0]];
       window._naf = { a1: { root_cause: 'ניחוש אחר לגמרי', corrective_actions: ['להחליף צינור'], owner_suggested: 'מישהו אחר', due_suggested: '2027-01-01', version: 1 } };
       let body = null;
-      window.fetch = function (u, o) { body = JSON.parse((o && o.body) || '{}'); return Promise.resolve({ ok: true, status: 204, text: () => Promise.resolve('') }); };
+      window.fetch = function (u, o) { body = JSON.parse((o && o.body) || '{}'); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([{ id: 'a1' }]) }); };
       window._ncrRender = function () {}; window._ncrSel = function () {};
       _ncrApply('a1');
       return new Promise((res) => setTimeout(() => res({ body: body, rec: window.DB.ncr[0] }), 200));

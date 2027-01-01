@@ -3824,6 +3824,11 @@ function eb(d){
   if(!d)return '<span class="b bX" title="\u05dc\u05dc\u05d0 \u05ea\u05d0\u05e8\u05d9\u05da \u05ea\u05e4\u05d5\u05d2\u05d4 - \u05d4\u05e4\u05e8\u05d9\u05d8 \u05d0\u05d9\u05e0\u05d5 \u05e0\u05d9\u05ea\u05df \u05dc\u05de\u05e2\u05e7\u05d1">\u05d0\u05d9\u05df \u05ea\u05d0\u05e8\u05d9\u05da</span>';
   var x=du(d);if(x>60)return '<span class="b bG">'+fd(d)+'</span>';if(x>=0&&x<=30)return '<span class="b bY">'+(x===0?'\u05d4\u05d9\u05d5\u05dd':x===1?'\u05e2\u05d5\u05d3 \u05d9\u05d5\u05dd':'\u05e2\u05d5\u05d3 '+x+' \u05d9\u05de\u05d9\u05dd')+'</span>';if(x<0)return '<span class="b bR">\u05e4\u05d2</span>';return '<span class="b bG">'+fd(d)+'</span>';}
 function sb(s){var m={'\u05d1\u05ea\u05d5\u05e7\u05e3':'bN','\u05d4\u05d5\u05e9\u05dc\u05dd':'bN','\u05e1\u05d2\u05d5\u05e8':'bN','\u05e4\u05e2\u05d9\u05dc':'bN','\u05d1\u05e1\u05e7\u05d9\u05e8\u05d4':'bY','\u05d1\u05d1\u05d9\u05e6\u05d5\u05e2':'bY','\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc':'bY','\u05d1\u05d7\u05e7\u05d9\u05e8\u05d4':'bY','\u05d1\u05ea\u05d4\u05dc\u05d9\u05da':'bY','\u05d4\u05d5\u05db\u05e9\u05e8':'bN','\u05de\u05ea\u05d5\u05db\u05e0\u05df':'bB','\u05de\u05e6\u05d9\u05d9\u05ea':'bN','\u05e4\u05ea\u05d5\u05d7':'bY','\u05dc\u05d0 \u05de\u05e6\u05d9\u05d9\u05ea':'bR','\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e3':'bR','\u05de\u05d1\u05d5\u05d8\u05dc':'bX','\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc':'bX','\u05de\u05de\u05ea\u05d9\u05df \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8':'bY','\u05e0\u05d3\u05d7\u05d4':'bR'};return '<span class="b '+(m[s]||'bX')+'">'+(s?esc(s):'-')+'</span>';}
+// The browser's own English for "no connection" (and a library that did not load) in Hebrew; any other error as it is.
+function _netMsg(e){
+  var m=String((e&&e.message)||e||'');
+  return /failed to fetch|load failed|networkerror|network (error|connection)|internet connection|cdn failed|xlsx (not loaded|timeout)|aborted/i.test(m)?'\u05d0\u05d9\u05df \u05d7\u05d9\u05d1\u05d5\u05e8 \u05dc\u05e9\u05e8\u05ea, \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1':m;
+}
 function toast(msg,opts){msg=String(msg==null?'':msg).replace(/&#(\d+);/g,function(m,n){return String.fromCodePoint(+n);});var t=document.createElement('div');t.className='toast'+((opts&&opts.ok)||/✓|✅/.test(msg||'')?' ok':'');t.setAttribute('role','alert');t.setAttribute('aria-live','assertive');t.setAttribute('aria-atomic','true');t.textContent=msg;document.body.appendChild(t);if(t.classList.contains('ok')&&navigator.vibrate){try{navigator.vibrate(35);}catch(e){}}setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t);},2500);}
 
 // High-contrast mode — outdoor factory light readability
@@ -8692,6 +8697,7 @@ function _thzRckDo(id,held){
     r.s='\u05e4\u05ea\u05d5\u05d7';r.closed_d=null;r.closed_by=null;r.close_note=null;r.after_photo_url=null;
     r.notes=(r.notes?r.notes+'\n':'')+'\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d7\u05d5\u05d6\u05e8\u05ea '+fd(t)+': \u05d4\u05ea\u05d9\u05e7\u05d5\u05df \u05dc\u05d0 \u05d4\u05d7\u05d6\u05d9\u05e7, \u05d4\u05de\u05e4\u05d2\u05e2 \u05e0\u05e4\u05ea\u05d7 \u05de\u05d7\u05d3\u05e9';
   }
+  r.ts=new Date().toISOString();   // the version the conflict check compares (see svThz)
   sbUpd('tour_hazards',r);addLog('\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d7\u05d5\u05d6\u05e8\u05ea \u05dc\u05de\u05e4\u05d2\u05e2: '+(held?'\u05d4\u05ea\u05d9\u05e7\u05d5\u05df \u05d4\u05d7\u05d6\u05d9\u05e7':'\u05e0\u05e4\u05ea\u05d7 \u05de\u05d7\u05d3\u05e9')+': '+String(r.descr||'').substring(0,30));sdb();
   toast(held?'\u05e0\u05e8\u05e9\u05dd: \u05d4\u05ea\u05d9\u05e7\u05d5\u05df \u05d4\u05d7\u05d6\u05d9\u05e7 \u2713':'\u05d4\u05de\u05e4\u05d2\u05e2 \u05e0\u05e4\u05ea\u05d7 \u05de\u05d7\u05d3\u05e9');rExp();
 }
@@ -9645,7 +9651,7 @@ function _eqiPrintAll(){
 // source_id. Idempotent: skips equipment that already has an open task.
 window._eqiAutoTasksRun=function(){
   if(!DB.tasks)DB.tasks=[];
-  var today=new Date(); today.setHours(0,0,0,0);
+  var today=_ilToday();
   // Index existing OPEN tasks by source_id for O(1) lookup.
   var existing={};
   (DB.tasks||[]).forEach(function(t){
@@ -9663,10 +9669,10 @@ window._eqiAutoTasksRun=function(){
     var prefix = dl<0 ? '⚠ \u05e4\u05d2 \u05ea\u05d5\u05e7\u05e3 - \u05d1\u05d3\u05d9\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3: ' : '📋 \u05d1\u05d3\u05d9\u05e7\u05d4 \u05ea\u05e7\u05d5\u05e4\u05ea\u05d9\u05ea: ';
     var title = (prefix + (eq.n||'?')).substring(0,80);
     var dueDate;
-    if(dl<0){ dueDate = today.toISOString().substring(0,10); }
+    if(dl<0){ dueDate = today; }
     else {
-      var d = new Date(eq.e); d.setDate(d.getDate()-7);
-      dueDate = (d<today ? today : d).toISOString().substring(0,10);
+      var d = new Date(Date.parse(String(eq.e).substring(0,10)+'T00:00:00Z')-7*86400000).toISOString().substring(0,10);
+      dueDate = d<today ? today : d;
     }
     var noteParts=['\u05e0\u05d5\u05e6\u05e8 \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05ea \u05de\u05ea\u05d5\u05e7\u05e3 \u05d1\u05d3\u05d9\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3.'];
     if(eq.code && eq.code!=='-')noteParts.push('\u05e7\u05d5\u05d3: '+eq.code);
@@ -10168,7 +10174,7 @@ function _eqiSerialDup(id){
 }
 function openEqiXl(){openModal('m-eqi-xl');window._eqiXlData=[];var s=g('eqi-xl-st');if(s)s.textContent='';var b=g('eqi-xl-ok');if(b)b.style.display='none';var i=g('eqi-xl-inp');if(i)i.value='';}
 function closeEqiXl(){closeModal('m-eqi-xl');}
-function _eqiDate(v){if(!v)return null;try{if(v instanceof Date)return v.toISOString().split('T')[0];var s=String(v).trim();if(!s)return null;if(/^\d{1,2}[\/\.\-]\d{1,2}[\/\.\-]\d{4}$/.test(s)){var p=s.split(/[\/\.\-]/);return p[2]+'-'+p[1].padStart(2,'0')+'-'+p[0].padStart(2,'0');}if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.split('T')[0];var d=new Date(s);return isNaN(d.getTime())?null:d.toISOString().split('T')[0];}catch(e){return null;}}
+function _eqiDate(v){return _xlDay(v);}
 function _eqiCol(header){var h=String(header||'').toLowerCase().trim();if(/code|\u05de\u05e1\u05e4\u05e8|\u05e7\u05d5\u05d3/.test(h))return 'code';if(/name|desc|\u05ea\u05d9\u05d0\u05d5\u05e8|\u05e9\u05dd/.test(h))return 'n';if(/vendor|supplier|\u05e1\u05e4\u05e7|\u05d9\u05e6\u05e8\u05df/.test(h))return 'vendor';if(/loc|area|\u05de\u05d9\u05e7\u05d5\u05dd|\u05d0\u05d6\u05d5\u05e8/.test(h))return 'loc';if(/last|prev|\u05d0\u05d7\u05e8\u05d5\u05df|\u05d1\u05d9\u05e6\u05d5\u05e2/.test(h))return 'd';if(/next|due|\u05d4\u05d1\u05d0|\u05ea\u05d5\u05e7\u05e3/.test(h))return 'e';if(/status|\u05e1\u05d8\u05d8\u05d5\u05e1/.test(h))return 's';if(/note|\u05d4\u05e2\u05e8\u05d4/.test(h))return 'notes';return null;}
 function eqiXlRead(file){
   if(!file)return;
@@ -10177,14 +10183,14 @@ function eqiXlRead(file){
     var rd=new FileReader();
     rd.onload=function(ev){
       try{
-        var rows;
+        var rows,xr=null;
         if(/\.csv$/i.test(file.name)){
           var txt=new TextDecoder('utf-8').decode(new Uint8Array(ev.target.result));
           rows=txt.split(/\r?\n/).map(function(l){return l.split(/\t|,/);}).filter(function(r){return r.length>1;});
         }else{
-          var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array',cellDates:true});
+          var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
           var ws=wb.Sheets[wb.SheetNames[0]];
-          rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false});
+          xr=_xlRows(wb,ws);rows=xr.t;
         }
         if(!rows.length){throw new Error('\u05e7\u05d5\u05d1\u05e5 \u05e8\u05d9\u05e7');}
         var headers=rows[0].map(function(h){return _eqiCol(h);});
@@ -10198,7 +10204,7 @@ function eqiXlRead(file){
           for(var j=0;j<row.length;j++){
             var k=headers[j];if(!k)continue;
             var v=row[j];
-            if(k==='d'||k==='e')rec[k]=_eqiDate(v);
+            if(k==='d'||k==='e')rec[k]=_eqiDate(xr?xr.d(i,j):v);
             else rec[k]=v?String(v).trim():null;
           }
           if(!rec.n&&rec.code)rec.n=rec.code;
@@ -10212,7 +10218,7 @@ function eqiXlRead(file){
     };
     rd.readAsArrayBuffer(file);
   };
-  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=doParse;document.head.appendChild(sc);}else doParse();
+  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=doParse;sc.onerror=function(){if(st){st.textContent=_netMsg('XLSX CDN failed');st.style.color='#cc1f1f';}};document.head.appendChild(sc);}else doParse();
 }
 function eqiXlOk(){
   var data=window._eqiXlData||[];if(!data.length)return;
@@ -10353,7 +10359,7 @@ window.eqiXl2Read=function(file){
     };
     rd.readAsArrayBuffer(file);
   };
-  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=go;document.head.appendChild(sc);}else go();
+  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=go;sc.onerror=function(){st.textContent=_netMsg('XLSX CDN failed');};document.head.appendChild(sc);}else go();
 };
 window.eqiXl2Apply=function(){
   var d=window._eqiXl2;if(!d||(!d.items.length && !d.history.length)){alert('\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd');return;}
@@ -10710,15 +10716,8 @@ function _eqiPdfResolveCandidates(item,data){
 function _eqiResolveExpiry(item,data){
   var explicit=item.expiry_date||data.expiry_date;
   if(explicit && /^\d{4}-\d{2}-\d{2}/.test(explicit))return explicit.substring(0,10);
-  var insp=item.inspection_date||data.inspection_date;
-  if(insp){
-    var cycle=_eqiCycleResolve(item,data)||12;
-    var d=new Date(insp);
-    if(!isNaN(d.getTime())){
-      d.setMonth(d.getMonth()+cycle);
-      return d.toISOString().substring(0,10);
-    }
-  }
+  var insp=_xlDay(item.inspection_date||data.inspection_date);
+  if(insp)return _plusMonths(insp,_eqiCycleResolve(item,data)||12);
   var nxt=item.next_inspection_date||data.next_inspection_date;
   if(nxt && /^\d{4}-\d{2}-\d{2}/.test(nxt))return nxt.substring(0,10);
   return null;
@@ -11079,8 +11078,8 @@ function _eqiPdfPersistCreate(item,data,fileUrl){
   DB.equip_inspections.push(rec);
   return _eqiPdfSyncRow('ins',rec).then(function(){return _eqiHistoryWrite(rec.id,item,data,fileUrl);});
 }
-// Best-effort write to equip_inspection_history. Never rejects — the canonical
-// row is already persisted by the caller.
+// Write to equip_inspection_history through the outbox (01/01/2027): a direct fetch that failed lost the
+// row in silence. Never rejects: the canonical row is already persisted by the caller.
 function _eqiHistoryWrite(equipId,item,data,fileUrl){
   try{
     var cycle=_eqiCycleResolve(item,data);
@@ -11105,9 +11104,8 @@ function _eqiHistoryWrite(equipId,item,data,fileUrl){
       raw_json:{item:item,shared:{report_number:data.report_number,inspection_date:data.inspection_date,expiry_date:data.expiry_date,vendor:data.vendor,location:data.location,inspector:data.inspector,client_name:data.client_name,inspection_type:data.inspection_type}},
       ts:new Date().toISOString()
     };
-    return _sbAuth().then(function(){
-      return fetch(SBU+'/rest/v1/equip_inspection_history',{method:'POST',headers:sbHUpsert(),body:JSON.stringify(hist)});
-    }).then(function(r){if(!r.ok)console.warn('history write failed',r.status);}).catch(function(e){console.warn('history write threw',e);});
+    sbIns('equip_inspection_history',hist);
+    return Promise.resolve();
   }catch(e){console.warn('history build threw',e);return Promise.resolve();}
 }
 // Push a row to Supabase and resolve only after a 200/201 — failures throw so
@@ -11808,8 +11806,10 @@ function svThz(){
   var ph=_attachUrls['thz-attach-area'];r.photo_url=ph||null;
   if(!editId){
     r.n=(DB.tour_hazards||[]).reduce(function(m,x){return Math.max(m,+x.n||0);},0)+1;
-    r.photo_url=ph||null;r.ts=new Date().toISOString();
   }
+  // ts is the version the conflict check compares (01/01/2027): an edit that left it as it was let a second device
+  // overwrite this one in silence. The date of the finding is d; nothing reads ts of this table as an age.
+  r.ts=new Date().toISOString();
   if(!DB.tour_hazards)DB.tour_hazards=[];
   _svPut('tour_hazards',r);addLog('\u05de\u05e4\u05d2\u05e2 \u05de\u05e1\u05d9\u05d5\u05e8: '+descr.substring(0,30));sdb();
   closeModal('m-thz');
@@ -12151,6 +12151,7 @@ function _mfSetState(id,closed){
     r.s=closed?_THZ_CLOSED:'\u05e4\u05ea\u05d5\u05d7';r.closed_d=closed?_thzToday():null;
     r.closed_by=closed?(ev.by||null):null;r.close_note=closed?(ev.note||null):null;r.after_photo_url=closed?(ev.photo||null):null;
     if(closed)_mf.closedNow[id]=1;
+    r.ts=new Date().toISOString();   // the version the conflict check compares (see svThz)
     sbUpd('tour_hazards',r);addLog('\u05de\u05e4\u05d2\u05e2 \u05de\u05e1\u05d9\u05d5\u05e8 '+(closed?'\u05e0\u05e1\u05d2\u05e8':'\u05e0\u05e4\u05ea\u05d7 \u05de\u05d7\u05d3\u05e9')+': '+String(r.descr||'').substring(0,30));sdb();
   }
   toast(closed?'\u05e1\u05d5\u05de\u05df \u05e0\u05e1\u05d2\u05e8 \u2713':'\u05e0\u05e4\u05ea\u05d7 \u05de\u05d7\u05d3\u05e9');_mfRender();
@@ -16970,20 +16971,12 @@ function rItp(){
 // red counter filled with items already handled, and stopped being believed.
 var _ITP_UNIT_DAYS={day:1,week:7};
 function _itpNextDue(from,count,unit){
-  var d=new Date(from);
-  if(isNaN(d.getTime()))return null;
+  var d=_xlDay(from);if(!d)return null;
   count=parseInt(count,10)||1;
   if(count<1)count=1;
-  if(unit==='month'||unit==='year'){
-    var day=d.getDate(),m=d.getMonth()+(unit==='year'?count*12:count);
-    d.setDate(1);d.setMonth(m);
-    // 31 January plus one month is the end of February, not 3 March.
-    var last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
-    d.setDate(Math.min(day,last));
-  }else{
-    d.setDate(d.getDate()+count*(_ITP_UNIT_DAYS[unit]||1));
-  }
-  return d.toISOString().substring(0,10);
+  // 31 January plus one month is the end of February, not 3 March. Days in UTC: a local Date gave the day before.
+  if(unit==='month'||unit==='year')return _plusMonths(d,unit==='year'?count*12:count);
+  return new Date(Date.parse(d+'T00:00:00Z')+count*(_ITP_UNIT_DAYS[unit]||1)*86400000).toISOString().substring(0,10);
 }
 function _itpDone(id){
   var rec=(DB.inspection_types||[]).find(function(r){return r.id===id;});
@@ -18083,20 +18076,24 @@ function _ncrCommentsLoad(id){
     })
     .catch(function(){if(box)box.innerHTML='<div class="et" style="padding:10px;font-size:11px;color:var(--bad)">\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d8\u05e2\u05d9\u05e0\u05ea \u05d4\u05e2\u05e8\u05d5\u05ea</div>';});
 }
+var _ncrCmtBusy=false;   // a double tap posted the same comment twice
 window._ncrCommentAdd=function(id){
+  if(_ncrCmtBusy)return;
   if(_viewBlock())return;   // viewer: DB refuses the write anyway; stop it here with a clear message
   var inp=g('ncr-comment-input');var t=inp?String(inp.value||'').trim():'';
   if(!t){toast('\u05d4\u05d6\u05df \u05d8\u05e7\u05e1\u05d8');return;}
   var u=(typeof _currentUser!=='undefined'&&_currentUser&&_currentUser.username)||'admin';
-  fetch(_SB+'/rest/v1/ncr_comments',{
+  _ncrCmtBusy=true;
+  _fetchT(_SB+'/rest/v1/ncr_comments',{
     method:'POST',
     headers:{apikey:_SK,Authorization:'Bearer '+(_sbToken||_SK),'Content-Type':'application/json',Prefer:'return=minimal'},
     body:JSON.stringify({ncr_id:id,author:u,text:t})
   }).then(function(r){
+    _ncrCmtBusy=false;
     if(!r.ok)throw new Error('HTTP '+r.status);
     inp.value='';toast('\u05e4\u05d5\u05e8\u05e1\u05dd \u2713');
     _ncrCommentsLoad(id);
-  }).catch(function(err){toast('\u05e9\u05d2\u05d9\u05d0\u05d4: '+(err&&err.message||err));});
+  }).catch(function(err){_ncrCmtBusy=false;toast('\u05e9\u05d2\u05d9\u05d0\u05d4: '+_netMsg(err));});
 };
 // ISO 45001 \u00a710.2 \u2014 5-Why editor for incidents. Inline (no new modal).
 window._incFiveWhyEdit=function(id){
@@ -20489,7 +20486,7 @@ function _printReportDo(tbl,id,cfg,rec,pUrl,fileSigned,signedUrls){
 }
 
 /* ---- HEARING TESTS ---- */
-function _hearDate(v){if(!v)return null;try{if(v instanceof Date)return v.toISOString().split('T')[0];var s=String(v).trim();if(!s)return null;if(/^\d{1,2}[\/\.\-]\d{1,2}[\/\.\-]\d{4}$/.test(s)){var p=s.split(/[\/\.\-]/);return p[2]+'-'+p[1].padStart(2,'0')+'-'+p[0].padStart(2,'0');}if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.split('T')[0];var d=new Date(s);return isNaN(d.getTime())?null:d.toISOString().split('T')[0];}catch(e){return null;}}
+function _hearDate(v){return _xlDay(v);}
 function _hearCol(h){var s=String(h||'').toLowerCase().trim();if(/\u05e9\u05dd.*\u05e2\u05d5\u05d1\u05d3|name|employee/.test(s))return 'emp_name';if(/\u05ea"?\u05d6|\u05ea\u05e2\u05d5\u05d3\u05ea|id\b/.test(s))return 'emp_id';if(/\u05ea\u05d0\u05e8\u05d9\u05da.*\u05dc\u05d9\u05d3|\u05dc\u05d9\u05d3\u05d4|dob|birth/.test(s))return 'dob';if(/\u05d2\u05d9\u05dc|age/.test(s))return 'age';if(/\u05de\u05d9\u05df|gender|^m\/f$/.test(s))return 'gender';if(/\u05ea\u05e4\u05e7\u05d9\u05d3|role|job/.test(s))return 'role';if(/\u05e7\u05d5\u05e4\u05d4|\u05de\u05d7\u05dc\u05e7\u05d4|dept|hmo/.test(s))return 'dept';if(/\u05e7\u05d8\u05d2\u05d5\u05e8\u05d9\u05d4|\u05d7\u05d5\u05de\u05e8|\u05de\u05db\u05e0\u05d9|\u05db\u05dc\u05dc\u05d9|\u05d0\u05e8\u05d9\u05d6\u05d4|category/.test(s))return 'category';if(/\u05e9\u05e0\u05d4|\u05e9\u05e0\u05ea|year/.test(s))return 'year';if(/\u05d4\u05e2\u05e8\u05d5\u05ea|\u05d4\u05de\u05dc\u05e6\u05d5\u05ea|note/.test(s))return 'notes';if(/\u05ea\u05d0\u05e8\u05d9\u05da.*\u05d1\u05d3\u05d9\u05e7\u05d4|test.?date|\u05d1\u05d3\u05d9\u05e7\u05d4/.test(s))return 'test_date';if(/\u05d1\u05d5\u05d3\u05e7|inspector|\u05d0\u05d5\u05d3\u05d9\u05d5\u05dc\u05d5\u05d2/.test(s))return 'inspector';if(/\u05ea\u05d0\u05e8\u05d9\u05da/.test(s))return 'test_date';return null;}
 function openHearXl(){openModal('m-hear-xl');window._hearXlData=[];var s=g('hear-xl-st');if(s)s.textContent='';var b=g('hear-xl-ok');if(b)b.style.display='none';var i=g('hear-xl-inp');if(i)i.value='';}
 function closeHearXl(){closeModal('m-hear-xl');}
@@ -20501,9 +20498,9 @@ function hearXlRead(file){
     var rd=new FileReader();
     rd.onload=function(ev){
       try{
-        var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array',cellDates:true});
+        var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
         var ws=wb.Sheets[wb.SheetNames[0]];
-        var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false});
+        var xr=_xlRows(wb,ws),rows=xr.t;
         if(!rows.length){throw new Error('\u05e7\u05d5\u05d1\u05e5 \u05e8\u05d9\u05e7');}
         var hIdx=-1;
         for(var r=0;r<Math.min(10,rows.length);r++){
@@ -20519,7 +20516,7 @@ function hearXlRead(file){
           for(var j=0;j<row.length;j++){
             var k=headers[j];if(!k)continue;
             var v=row[j];
-            if(k==='dob'||k==='test_date')rec[k]=_hearDate(v);
+            if(k==='dob'||k==='test_date')rec[k]=_hearDate(xr.d(i,j));
             else if(k==='age'){var n=parseInt(v);rec[k]=isNaN(n)?null:n;}
             else rec[k]=(v===''||v==null)?null:String(v).trim();
           }
@@ -20535,7 +20532,7 @@ function hearXlRead(file){
     };
     rd.readAsArrayBuffer(file);
   };
-  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=doParse;document.head.appendChild(sc);}else doParse();
+  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=doParse;sc.onerror=function(){if(st){st.textContent=_netMsg('XLSX CDN failed');st.style.color='#cc1f1f';}};document.head.appendChild(sc);}else doParse();
 }
 function hearXlOk(){
   var data=window._hearXlData||[];if(!data.length){toast('\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd');return;}
@@ -20577,10 +20574,8 @@ window._hearFillExp=function(){
   if(!confirm(rows.length+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05d9\u05e7\u05d1\u05dc\u05d5 \u05ea\u05e4\u05d5\u05d2\u05d4 \u05e9\u05dc \u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05d1\u05d3\u05d9\u05e7\u05d4 + '+n+' \u05d7\u05d5\u05d3\u05e9\u05d9\u05dd. \u05dc\u05d4\u05de\u05e9\u05d9\u05da?'))return;
   var done=0;
   rows.forEach(function(r){
-    var d=new Date(r.test_date);
-    if(isNaN(d))return;
-    d.setMonth(d.getMonth()+n);
-    r.e=d.toISOString().substring(0,10);
+    var d=_xlDay(r.test_date);if(!d)return;
+    r.e=_plusMonths(d,n);
     r.ts=new Date().toISOString();
     sbUpd('hearing_tests',r);done++;
   });
@@ -24216,14 +24211,41 @@ function xlPickFile(){var i=document.getElementById('xl-inp');if(i)i.click();}
 function xlSt(msg,col){var s=document.getElementById('xl-st');if(s){s.textContent=msg;s.style.color=col||'#5a6070';}}
 function xlProg(p){var w=document.getElementById('xl-pw');if(w)w.style.display='block';var b=document.getElementById('xl-pb');if(b)b.style.width=p+'%';}
 function xlDrop(e){e.preventDefault();var dz=document.getElementById('xl-dz');if(dz)dz.style.background='#fff';var f=e.dataTransfer&&e.dataTransfer.files[0];if(f)xlRead(f);}
-function xlRead(file){if(!file)return;xlSt('\u05e7\u05d5\u05e8\u05d0...','#b45309');xlProg(10);window._xlData=[];var btn=document.getElementById('xl-ok');if(btn)btn.style.display='none';var go=function(){var rd=new FileReader();rd.onload=function(ev){try{xlProg(40);var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array',cellDates:true});window._xlData=xlParse(wb);xlProg(90);if(window._xlData.length>0){xlSt('\u05e0\u05de\u05e6\u05d0\u05d5 '+window._xlData.length+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea','#237f52');var b2=document.getElementById('xl-ok');if(b2)b2.style.display='block';}else{xlSt('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5 \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd','#cc1f1f');}xlProg(100);}catch(er){xlSt('\u05e9\u05d2\u05d9\u05d0\u05d4: '+er.message,'#cc1f1f');}};rd.readAsArrayBuffer(file);};if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=go;document.head.appendChild(sc);}else go();}
+function xlRead(file){if(!file)return;xlSt('\u05e7\u05d5\u05e8\u05d0...','#b45309');xlProg(10);window._xlData=[];var btn=document.getElementById('xl-ok');if(btn)btn.style.display='none';var go=function(){var rd=new FileReader();rd.onload=function(ev){try{xlProg(40);var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});window._xlData=xlParse(wb);xlProg(90);if(window._xlData.length>0){xlSt('\u05e0\u05de\u05e6\u05d0\u05d5 '+window._xlData.length+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea','#237f52');var b2=document.getElementById('xl-ok');if(b2)b2.style.display='block';}else{xlSt('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5 \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd','#cc1f1f');}xlProg(100);}catch(er){xlSt('\u05e9\u05d2\u05d9\u05d0\u05d4: '+er.message,'#cc1f1f');}};rd.readAsArrayBuffer(file);};if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=go;sc.onerror=function(){xlSt(_netMsg('XLSX CDN failed'),'#cc1f1f');};document.head.appendChild(sc);}else go();}
 function xlSv(v){if(v===null||v===undefined)return '';var s=String(v).trim();return(s==='null'||s==='undefined'||(s.toLowerCase()==='nan'))?'':(s);}
 // Rule 2 (03/10/2026, BACKLOG 10.1): an empty or unreadable cell is null. It was '' or the raw
 // text, and ncr.sd / ncr.u are date columns: Postgres rejected the row and the import never saved.
-function xlDate(v){if(!v)return null;try{var y=function(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);};if(v instanceof Date)return isNaN(v.getTime())?null:y(v);var s=xlSv(v);if(!s)return null;var m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+'-'+m[2]+'-'+m[3];if(/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s)){var p=s.split('/');return p[2]+'-'+p[1].padStart(2,'0')+'-'+p[0].padStart(2,'0');}var d=new Date(s);return isNaN(d.getTime())?null:y(d);}catch(e){return null;}}
+function xlDate(v){return _xlDay(v);}
+// 01/01/2027: one reader for the dates of the three Excel imports (NCR, equipment, hearing). The cells were read as
+// display text, which is US order ("2/5/2026" for 5 February), or as a Date at local midnight, a day early in UTC.
+// t = the cells as shown (codes keep their zeros), r = the raw cells, where a date is the Excel serial number.
+function _xlRows(wb,ws){
+  var t=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false,blankrows:true}),r=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true,blankrows:true});
+  var off=wb&&wb.Workbook&&wb.Workbook.WBProps&&wb.Workbook.WBProps.date1904?1462:0;
+  return {t:t,d:function(i,j){var v=(r[i]||[])[j];return typeof v==='number'?v+off:v;}};
+}
+// A serial number, a Date, YYYY-MM-DD or day/month/year text -> YYYY-MM-DD. Anything else is null, never a guess.
+function _xlDay(v){
+  if(v===null||v===undefined||v==='')return null;
+  var y,m,d,p2=function(n){return ('0'+n).slice(-2);};
+  // below 3654 (1910) the number is a year or a typo, not a date
+  if(typeof v==='number')return v>=3654&&v<2958466?new Date((Math.floor(v)-25569)*86400000).toISOString().substring(0,10):null;
+  if(v instanceof Date){if(isNaN(v.getTime()))return null;y=v.getFullYear();m=v.getMonth()+1;d=v.getDate();}
+  else{
+    var s=String(v).trim(),q=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/);
+    if(q){y=+q[1];m=+q[2];d=+q[3];}
+    else{
+      q=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})(?!\d)/);if(!q)return null;
+      d=+q[1];m=+q[2];y=+q[3];
+      if(q[3].length===2)y+=y>+_ilToday().substring(2,4)+20?1900:2000;   // a birth year 65 is 1965
+    }
+  }
+  if(m<1||m>12||d<1||d>new Date(Date.UTC(y,m,0)).getUTCDate())return null;
+  return y+'-'+p2(m)+'-'+p2(d);
+}
 function xlGid(n){return 'xl'+String(n).padStart(4,'0')+Math.random().toString(36).substr(2,4);}
-function xlParse(wb){var res=[],idx=_ncrMaxNum()+1;/* was 1: with NCR-0001..0375 already in the table every generated number collided and xlOk dropped the whole sheet */var sm={'\u05d1\u05d5\u05e6\u05e2':'\u05e1\u05d2\u05d5\u05e8','\u05d1\u05ea\u05d4\u05dc\u05d9\u05da':'\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc','\u05dc\u05d0 \u05d1\u05d5\u05e6\u05e2':'\u05e4\u05ea\u05d5\u05d7','\u05d1\u05de\u05e2\u05e7\u05d1':'\u05e4\u05ea\u05d5\u05d7'};wb.SheetNames.forEach(function(sn){var isEnv=sn.indexOf('\u05e1\u05d1\u05d9\u05d1\u05d4')>=0;var isSaf=sn.indexOf('\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea')>=0;if(!isEnv&&!isSaf)return;var ws=wb.Sheets[sn];var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false});var hIdx=-1;for(var r=0;r<Math.min(8,rows.length);r++){if(rows[r].filter(function(c){return xlSv(c);}).length>=4){hIdx=r;break;}}if(hIdx<0)return;var ds=hIdx+1;if(ds<rows.length&&xlSv(rows[ds][0]).indexOf('\u05d0\u05e4\u05e9\u05e8\u05d9')>=0)ds++;for(var r2=ds;r2<rows.length;r2++){var row=rows[r2];if(row.filter(function(c){return xlSv(c);}).length<2)continue;var rec={id:xlGid(idx),num:'NCR-'+String(idx).padStart(4,'0'),d:'',a:'',p:'\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea',o:'',u:null,s:'\u05e1\u05d2\u05d5\u05e8',c:'',root_cause:'',immediate:'',notes:'',sd:null,category:isEnv?'env':'saf'};if(isEnv){rec.d=xlSv(row[1]);rec.sd=xlDate(row[2]);/* was root_cause/immediate \u2014 columns no form, no view and no AI path reads, so every imported root cause was invisible in the app. rc is the field the whole NCR module uses; the immediate action has no field of its own and goes to the notes, labelled. */rec.rc=xlSv(row[3]);var _imm=xlSv(row[4]);rec.c=xlSv(row[5]);rec.o=xlSv(row[6]);rec.u=xlDate(row[7]);rec.a='\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4';rec.s=sm[xlSv(row[8])]||'\u05e1\u05d2\u05d5\u05e8';rec.notes=xlSv(row[9]);if(_imm)rec.notes=(rec.notes?rec.notes+'\n':'')+'\u05e4\u05e2\u05d5\u05dc\u05d4 \u05de\u05d9\u05d9\u05d3\u05d9\u05ea: '+_imm;}else{var dept=xlSv(row[1]),haz=xlSv(row[2]);rec.d=dept?'['+dept+'] '+haz:haz;rec.c=xlSv(row[3]);rec.sd=xlDate(row[4]);rec.u=xlDate(row[5]);rec.o=xlSv(row[6]);rec.a='\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea';rec.s=sm[xlSv(row[7])]||'\u05e1\u05d2\u05d5\u05e8';}if(!rec.d)continue;res.push(rec);idx++;}});return res;}
-function xlOk(){if(!window._xlData||!window._xlData.length)return;var btn=document.getElementById('xl-ok');if(btn){btn.disabled=true;btn.textContent='\u05de\u05d9\u05d9\u05d1\u05d0...';}var dbncr=(window.DB&&window.DB.ncr)?window.DB.ncr:[];var _xlKey=function(r){return (String(r.d||'').trim().toLowerCase()+'|'+String(r.src_date||'').trim());};var ex={};dbncr.forEach(function(r){var k=_xlKey(r);if(k!=='|')ex[k]=1;});var seen={};var add=window._xlData.filter(function(r){var k=_xlKey(r);if(k==='|')return true;if(ex[k]||seen[k])return false;seen[k]=1;return true;});if(!add.length){xlSt('\u05db\u05dc \u05d4\u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05db\u05d1\u05e8 \u05e7\u05d9\u05d9\u05de\u05d5\u05ea','#b45309');if(btn){btn.disabled=false;btn.style.display='none';}return;}if(!window.DB)window.DB={ncr:[]};window.DB.ncr=(window.DB.ncr||[]).concat(add);if(typeof NCRI!=='undefined')NCRI=window.DB.ncr.length+1;var _xlNcrFailed=0;add.forEach(function(r){try{sbIns('ncr',r);}catch(e){_xlNcrFailed++;console.warn('ncr import: row failed',r,e);}});try{addLog('\u05d9\u05d5\u05d1\u05d0 Excel: '+add.length+(_xlNcrFailed?' ('+_xlNcrFailed+' \u05e0\u05db\u05e9\u05dc\u05d5)':''));}catch(e){}try{sdb();}catch(e){}closeXlModal();try{var msg=_xlNcrFailed>0?('\u05d9\u05d5\u05d1\u05d0: '+(add.length-_xlNcrFailed)+'\u202c \u05e0\u05e9\u05de\u05e8\u05d5, '+_xlNcrFailed+' \u05e0\u05db\u05e9\u05dc\u05d5'):('\u05d9\u05d5\u05d1\u05d0: '+add.length+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea &#10003;');toast(msg);}catch(e){}try{rNcr();}catch(e){}try{rDash();}catch(e){}}
+function xlParse(wb){var res=[],idx=_ncrMaxNum()+1;/* was 1: with NCR-0001..0375 already in the table every generated number collided and xlOk dropped the whole sheet *//* 01/01/2027: a status that is empty or not known stays open (it was closed) */var sm={'\u05e4\u05ea\u05d5\u05d7':'\u05e4\u05ea\u05d5\u05d7','\u05e1\u05d2\u05d5\u05e8':'\u05e1\u05d2\u05d5\u05e8','\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc':'\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc','\u05d1\u05d5\u05e6\u05e2':'\u05e1\u05d2\u05d5\u05e8','\u05d1\u05ea\u05d4\u05dc\u05d9\u05da':'\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc','\u05dc\u05d0 \u05d1\u05d5\u05e6\u05e2':'\u05e4\u05ea\u05d5\u05d7','\u05d1\u05de\u05e2\u05e7\u05d1':'\u05e4\u05ea\u05d5\u05d7'};wb.SheetNames.forEach(function(sn){var isEnv=sn.indexOf('\u05e1\u05d1\u05d9\u05d1\u05d4')>=0;var isSaf=sn.indexOf('\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea')>=0;if(!isEnv&&!isSaf)return;var ws=wb.Sheets[sn];var xr=_xlRows(wb,ws),rows=xr.t;var hIdx=-1;for(var r=0;r<Math.min(8,rows.length);r++){if(rows[r].filter(function(c){return xlSv(c);}).length>=4){hIdx=r;break;}}if(hIdx<0)return;var ds=hIdx+1;if(ds<rows.length&&xlSv(rows[ds][0]).indexOf('\u05d0\u05e4\u05e9\u05e8\u05d9')>=0)ds++;for(var r2=ds;r2<rows.length;r2++){var row=rows[r2];if(row.filter(function(c){return xlSv(c);}).length<2)continue;var rec={id:xlGid(idx),num:'NCR-'+String(idx).padStart(4,'0'),d:'',a:'',p:'\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea',o:'',u:null,s:'\u05e4\u05ea\u05d5\u05d7',c:'',root_cause:'',immediate:'',notes:'',sd:null,category:isEnv?'env':'saf'};if(isEnv){rec.d=xlSv(row[1]);rec.sd=xlDate(xr.d(r2,2));/* was root_cause/immediate \u2014 columns no form, no view and no AI path reads, so every imported root cause was invisible in the app. rc is the field the whole NCR module uses; the immediate action has no field of its own and goes to the notes, labelled. */rec.rc=xlSv(row[3]);var _imm=xlSv(row[4]);rec.c=xlSv(row[5]);rec.o=xlSv(row[6]);rec.u=xlDate(xr.d(r2,7));rec.a='\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4';rec.s=sm[xlSv(row[8])]||'\u05e4\u05ea\u05d5\u05d7';rec.notes=xlSv(row[9]);if(_imm)rec.notes=(rec.notes?rec.notes+'\n':'')+'\u05e4\u05e2\u05d5\u05dc\u05d4 \u05de\u05d9\u05d9\u05d3\u05d9\u05ea: '+_imm;}else{var dept=xlSv(row[1]),haz=xlSv(row[2]);rec.d=dept?'['+dept+'] '+haz:haz;rec.c=xlSv(row[3]);rec.sd=xlDate(xr.d(r2,4));rec.u=xlDate(xr.d(r2,5));rec.o=xlSv(row[6]);rec.a='\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea';rec.s=sm[xlSv(row[7])]||'\u05e4\u05ea\u05d5\u05d7';}if(!rec.d)continue;res.push(rec);idx++;}});return res;}
+function xlOk(){if(!window._xlData||!window._xlData.length)return;var btn=document.getElementById('xl-ok');if(btn){btn.disabled=true;btn.textContent='\u05de\u05d9\u05d9\u05d1\u05d0...';}var dbncr=(window.DB&&window.DB.ncr)?window.DB.ncr:[];var _xlKey=function(r){return (String(r.d||'').trim().toLowerCase()+'|'+String(r.sd||r.src_date||'').trim().substring(0,10));};var ex={};dbncr.forEach(function(r){var k=_xlKey(r);if(k!=='|')ex[k]=1;});var seen={};var add=window._xlData.filter(function(r){var k=_xlKey(r);if(k==='|')return true;if(ex[k]||seen[k])return false;seen[k]=1;return true;});var _xlSkip=window._xlData.length-add.length;if(!add.length){xlSt('\u05db\u05dc \u05d4\u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05db\u05d1\u05e8 \u05e7\u05d9\u05d9\u05de\u05d5\u05ea','#b45309');if(btn){btn.disabled=false;btn.style.display='none';}return;}if(!window.DB)window.DB={ncr:[]};window.DB.ncr=(window.DB.ncr||[]).concat(add);if(typeof NCRI!=='undefined')NCRI=window.DB.ncr.length+1;var _xlNcrFailed=0;add.forEach(function(r){try{sbIns('ncr',r);}catch(e){_xlNcrFailed++;console.warn('ncr import: row failed',r,e);}});try{addLog('\u05d9\u05d5\u05d1\u05d0 Excel: '+add.length+(_xlNcrFailed?' ('+_xlNcrFailed+' \u05e0\u05db\u05e9\u05dc\u05d5)':''));}catch(e){}try{sdb();}catch(e){}closeXlModal();try{var msg=_xlNcrFailed>0?('\u05d9\u05d5\u05d1\u05d0: '+(add.length-_xlNcrFailed)+'\u202c \u05e0\u05e9\u05de\u05e8\u05d5, '+_xlNcrFailed+' \u05e0\u05db\u05e9\u05dc\u05d5'):('\u05d9\u05d5\u05d1\u05d0: '+add.length+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea &#10003;');if(_xlSkip)msg+=', '+_xlSkip+' \u05e9\u05d5\u05e8\u05d5\u05ea \u05d3\u05d5\u05dc\u05d2\u05d5 \u05db\u05d9 \u05d4\u05df \u05db\u05d1\u05e8 \u05e7\u05d9\u05d9\u05de\u05d5\u05ea';toast(msg);}catch(e){}try{rNcr();}catch(e){}try{rDash();}catch(e){}}
 
 
 function loadFromSupabase(){
@@ -25232,7 +25254,7 @@ function _ncrLoad(){
   })
   .then(function(){return _ncrLoadAI();})
   .then(function(){try{_ncrRender();}catch(e){console.error('NCR render error:',e);var msg='Render Error: '+(e&&e.message||e);L.innerHTML='<div style="text-align:center;padding:40px;color:var(--c-red-350-2,#ff4444);font-size:11px;word-break:break-word">[v4.3 render]<br>'+esc(msg)+'</div>';try{alert(msg);}catch(_){}}})
-  .catch(function(err){console.error('NCR load error:',err);var msg='Load Error: '+(err&&err.message||err);L.innerHTML='<div style="text-align:center;padding:40px;color:var(--c-red-350-2,#ff4444);font-size:11px;word-break:break-word">[v4.3 load]<br>'+esc(msg)+'</div>';try{alert(msg);}catch(_){}});
+  .catch(function(err){console.error('NCR load error:',err);var msg='\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d8\u05e2\u05d9\u05e0\u05d4: '+_netMsg(err);L.innerHTML='<div style="text-align:center;padding:40px;color:var(--c-red-350-2,#ff4444);font-size:13px;word-break:break-word">'+esc(msg)+'</div>';try{alert(msg);}catch(_){}});
 }
 function _ncrLoadAI(){
   return fetch(_SB+'/rest/v1/ncr_ai?select=*&order=version.desc',{headers:{apikey:_SK,Authorization:'Bearer '+(_sbToken||_SK)}})
@@ -25382,15 +25404,19 @@ window._ncrApply=function(id){
   if(!confirm('\u05dc\u05de\u05dc\u05d0 \u05d0\u05ea \u05d4\u05e9\u05d3\u05d5\u05ea \u05d4\u05e8\u05d9\u05e7\u05d9\u05dd: '+_names+'?'+(_kept.length?('\n\n\u05e0\u05e9\u05de\u05e8\u05d9\u05dd \u05db\u05de\u05d5 \u05e9\u05d4\u05dd: '+_kept.join(', ')):'')))return;
   fetch(_SB+'/rest/v1/ncr?id=eq.'+encodeURIComponent(id),{
     method:'PATCH',
-    headers:{apikey:_SK,Authorization:'Bearer '+(_sbToken||_SK),'Content-Type':'application/json',Prefer:'return=minimal'},
+    headers:{apikey:_SK,Authorization:'Bearer '+(_sbToken||_SK),'Content-Type':'application/json',Prefer:'return=representation'},
     body:JSON.stringify(patch)
   }).then(function(r){
     if(!r.ok)throw new Error('HTTP '+r.status);
+    return r.json();
+  }).then(function(rows){
+    // A PATCH that matched nothing answers 200 with []: nothing was saved.
+    if(!Array.isArray(rows)||!rows.length)throw new Error('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05e2\u05d3\u05db\u05df \u05d0\u05e3 \u05e8\u05e9\u05d5\u05de\u05d4');
     Object.keys(patch).forEach(function(k){n[k]=patch[k];});
     if(window.DB&&window.DB.ncr){var rec=window.DB.ncr.find(function(x){return x.id===id;});if(rec)Object.keys(patch).forEach(function(k){rec[k]=patch[k];});}
     _ncrRender();window._ncrSel(id);
     if(typeof rNcr==='function')rNcr();if(typeof rDash==='function')rDash();
-  }).catch(function(err){alert('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d4\u05d7\u05dc\u05d4: '+(err&&err.message||err));});
+  }).catch(function(err){alert('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d4\u05d7\u05dc\u05d4: '+_netMsg(err));});
 };
 window._ncrFb=function(id,val){
   if(_viewBlock())return;   // viewer: DB refuses the ncr_ai write anyway; stop it here with a clear message
@@ -25522,9 +25548,15 @@ window._ncrAI=function(id){
         owner_suggested:obj.owner_suggested||null,
         due_suggested:dueDate||null
       })
-    }).catch(function(){});
+    }).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);}).catch(function(err){
+      // Not on the server: no version, so a rating is not written to a row that does not exist.
+      console.warn('[ncr_ai] not saved:',err&&err.message||err);
+      if(_naVer[id]===nextVer)_naVer[id]=nextVer-1;
+      if(_naf[id]&&_naf[id].version===nextVer){_naf[id].version=0;_ncrRender();}
+      toast('⚠️ \u05d4\u05e0\u05d9\u05ea\u05d5\u05d7 \u05de\u05d5\u05e6\u05d2 \u05d0\u05d1\u05dc \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8 \u05d1\u05e9\u05e8\u05ea. \u05db\u05d3\u05d0\u05d9 \u05dc\u05e0\u05ea\u05d7 \u05e9\u05d5\u05d1.');
+    });
     _ncrRender();window._ncrSel(id);
-  }).catch(function(err){console.error('_ncrAI err:',err);_naf[id]={err:true,msg:(err&&err.message||String(err))};window._ncrSel(id);});
+  }).catch(function(err){console.error('_ncrAI err:',err);_naf[id]={err:true,msg:_netMsg(err)};window._ncrSel(id);});
 };
 // B3 (2026-09-18): the aggregate analysis covers ALL open NCRs, not a
 // 40-row sample. Small sets go in one request; larger sets are analysed
