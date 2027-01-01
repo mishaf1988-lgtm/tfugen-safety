@@ -2,10 +2,10 @@
 """Section key for a procedure (10/12/2026, Michael: "section key for procedures and standards").
 
 Reads ONE Word file and writes one TSV line per section: doc, section, title, page, path, sha256 of the file, file date.
-The key holds numbers and headings only, never the text: the assistant finds the section here and reads it from the live
+The key holds numbers and headings (for auto numbered internal procedures: the first words of the numbered line), never the text: the assistant finds the section here and reads it from the live
 file (doc_read / pdf_read / ocr_txt), so a copy cannot go stale or leak a protected standard.
 
-  python3 tools/section-index.py build <docx> --doc 26.03 --path "<path under the safety folder>" --out project-files/section-index/26.03.tsv
+  python3 tools/section-index.py build <docx> --doc 26.03 --path "<path under the safety folder>" --out /tmp/keys/26.03.tsv   # internal procedures: never under the public repo
   python3 tools/section-index.py bundle <tsv>... --out keys.docx   # internal procedures: the keys live in OneDrive
   python3 tools/section-index.py check <docx> <tsv>        # exit 0 = the file is the one the key was built from, 1 = stale
 
