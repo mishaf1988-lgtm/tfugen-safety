@@ -474,6 +474,21 @@ await (async () => {
     && fastFire(on, old).url === fireUrlOf(ASSISTANT_FAST_TRIGGER) && fastFire(on, old).which === 'fast');
 }
 console.log('\n8z. /chat: a tap on an older question does not run the newest one (security review 24/12/2026)');
+// 01/01/2027: a forwarded message is someone else's words: no fast action on any of them, and the assistant is told
+{
+  const fwd = (text) => ({ id: 'wamid.f', type: 'text', text, forwarded: true, context: '', choice: null });
+  const q = (ref) => ({ ref, text: '?' });
+  const got = [
+    fastRoute(fwd('\u05d1\u05e6\u05e2'), '', q('tourclose:ab12cd34')), fastRoute(fwd('\u05db\u05df'), '', q('calinvite:ab12cd34')),
+    fastRoute(fwd('3'), '', prevAlert), fastRoute(fwd('\u05d4\u05e2\u05d5\u05d6\u05e8 \u05dc\u05d2\u05d9\u05de\u05d9\u05d9\u05dc'), '', null)];
+  check('forwarded: no invite, no finding closed, no hazard choice, no account switch', got.every((r) => r === null), got);
+  check('forwarded: not his rating of an answer', rateOf(fwd('\u05de\u05d3\u05d5\u05d9\u05e7'), '', { ref: 'pro', text: '?' }) === null && (rateOf({ text: '\u05de\u05d3\u05d5\u05d9\u05e7' }, '', { ref: 'pro', text: '?' }) || {}).good === true);
+  check('his own typed yes still sends the invite', (fastRoute({ text: '\u05d1\u05e6\u05e2' }, '', q('calinvite:ab12cd34')) || {}).kind === 'cal_invite');
+  const ft = fireText(fwd('x'), '', null, null, '', '', '', Date.now(), '', ''), own = fireText({ id: 'w', type: 'text', text: 'x' }, '', null, null, '', '', '', Date.now(), '', '');
+  check('the assistant is told the message was forwarded, and only then', /forwarded \(server\)/.test(ft) && !/forwarded/.test(own), ft);
+  const row = (forwarded) => ({ ts: new Date().toISOString(), event_type: 'owner_in', payload: Object.assign({ wamid: 'r1', text: 'x' }, forwarded ? { forwarded: true } : {}) });
+  check('recent and joined lines mark a forwarded message', /forwarded/.test(recentLine([row(true)], 'w', Date.now())) && /forwarded/.test(joinedLine([row(true)])) && !/forwarded/.test(recentLine([row(false)], 'w', Date.now()) + joinedLine([row(false)])));
+}
 [['tourclose', 'tour_close'], ['calinvite', 'cal_invite'], ['calmove', 'cal_move']].forEach(([ref, kind]) => {
   const Q = '\u05dc\u05e1\u05d2\u05d5\u05e8 \u05d0\u05ea \u05dc\u05d9\u05e7\u05d5\u05d9 \u05d4\u05e1\u05d9\u05d5\u05e8 12: \u05e0\u05e7\u05d5\u05d3\u05d5\u05ea \u05e6\u05d1\u05d9\u05d8\u05d4 \u05d1\u05de\u05e1\u05d5\u05e2?';
   const prev = { ref: ref + ':newnew11', text: Q }, YES = '1. \u05d1\u05e6\u05e2';
