@@ -32,9 +32,13 @@ import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signR
 export const FAIL_TEXT = '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05e2\u05d5\u05d6\u05e8. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.';
 // retro 29/10/2026 (c): a fire that took earlier messages along (fire_join) and then failed lost them too; FAIL_TEXT
 // asked to resend only the last one. The joined ones are named, and forgotten like the last, so a Meta retry refires them.
-export function failText(n) {
-  if (!(n > 0)) return FAIL_TEXT;
-  return FAIL_TEXT + (n === 1 ? ' \u05d2\u05dd \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05d4\u05e7\u05d5\u05d3\u05de\u05ea, \u05e9\u05e0\u05e9\u05dc\u05d7\u05d4 \u05d9\u05d7\u05d3 \u05d0\u05d9\u05ea\u05d4, \u05dc\u05d0 \u05d4\u05d2\u05d9\u05e2\u05d4. \u05e9\u05dc\u05d7\u05d5 \u05d2\u05dd \u05d0\u05d5\u05ea\u05d4 \u05e9\u05d5\u05d1.' : ' \u05d2\u05dd ' + n + ' \u05d4\u05d4\u05d5\u05d3\u05e2\u05d5\u05ea \u05d4\u05e7\u05d5\u05d3\u05de\u05d5\u05ea, \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05d9\u05d7\u05d3 \u05d0\u05d9\u05ea\u05d4, \u05dc\u05d0 \u05d4\u05d2\u05d9\u05e2\u05d5. \u05e9\u05dc\u05d7\u05d5 \u05d2\u05dd \u05d0\u05d5\u05ea\u05df \u05e9\u05d5\u05d1.');
+// 01/01/2027: a 429 from the fire means the assistant reached the hourly cap on activations (or the quota), so "send
+// again" right away fails too. He is told apart from a fault, and to wait.
+export const LIMIT_TEXT = '\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d4\u05d2\u05d9\u05e2 \u05dc\u05ea\u05e7\u05e8\u05ea \u05d4\u05d4\u05e4\u05e2\u05dc\u05d5\u05ea (\u05db-30 \u05d1\u05e9\u05e2\u05d4, \u05d0\u05d5 \u05d4\u05de\u05db\u05e1\u05d4). \u05e0\u05e1\u05d5 \u05dc\u05e9\u05dc\u05d5\u05d7 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05e9\u05e2\u05d4.';
+export function failText(n, status) {
+  const base = status === 429 ? LIMIT_TEXT : FAIL_TEXT;
+  if (!(n > 0)) return base;
+  return base + (n === 1 ? ' \u05d2\u05dd \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05d4\u05e7\u05d5\u05d3\u05de\u05ea, \u05e9\u05e0\u05e9\u05dc\u05d7\u05d4 \u05d9\u05d7\u05d3 \u05d0\u05d9\u05ea\u05d4, \u05dc\u05d0 \u05d4\u05d2\u05d9\u05e2\u05d4. \u05e9\u05dc\u05d7\u05d5 \u05d2\u05dd \u05d0\u05d5\u05ea\u05d4 \u05e9\u05d5\u05d1.' : ' \u05d2\u05dd ' + n + ' \u05d4\u05d4\u05d5\u05d3\u05e2\u05d5\u05ea \u05d4\u05e7\u05d5\u05d3\u05de\u05d5\u05ea, \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05d9\u05d7\u05d3 \u05d0\u05d9\u05ea\u05d4, \u05dc\u05d0 \u05d4\u05d2\u05d9\u05e2\u05d5. \u05e9\u05dc\u05d7\u05d5 \u05d2\u05dd \u05d0\u05d5\u05ea\u05df \u05e9\u05d5\u05d1.');
 }
 export const ACK_TEXT = '\u05e7\u05d9\u05d1\u05dc\u05ea\u05d9, \u05d1\u05d5\u05d3\u05e7 \u05d5\u05e2\u05d5\u05e0\u05d4 \u05e2\u05d5\u05d3 \u05e8\u05d2\u05e2.';
 const SEEN_KEY = 'wa_hook_seen', SEEN_MAX = 100;
@@ -250,8 +254,8 @@ export async function forgetFired(env, m, joins) {
   await forget(env, m.id);
   for (const j of joins) await forget(env, j.payload.wamid);
 }
-export function sendFailText(env, owner, joins) {
-  return sendToOwner(env, owner, failText(joins.length), { kind: 'reply', windowOpen: true, noTemplate: true }).catch(() => null);
+export function sendFailText(env, owner, joins, status) {
+  return sendToOwner(env, owner, failText(joins.length, status), { kind: 'reply', windowOpen: true, noTemplate: true }).catch(() => null);
 }
 
 async function aboutAlert(env, wamid) {
@@ -804,7 +808,7 @@ export async function fastTourClose(env, r) {
   let after;
   try {
     after = await sbJson(env, 'tour_hazards?id=eq.' + encodeURIComponent(st.id) + '&s=eq.' + encodeURIComponent(TOUR_OPEN), { method: 'PATCH', headers: { Prefer: 'return=representation' },
-      body: JSON.stringify({ s: TOUR_CLOSED, closed_d: today, closed_by: '\u05de\u05d9\u05db\u05d0\u05dc', close_note: String(st.note || '').slice(0, 300) }) });
+      body: JSON.stringify({ s: TOUR_CLOSED, closed_d: today, closed_by: '\u05de\u05d9\u05db\u05d0\u05dc', close_note: String(st.note || '').slice(0, 300), ts: new Date().toISOString() }) });
   } catch (e) { await askEnd(env, TOUR_CLOSE_KEY, t.tok, t.st); throw e; }
   await askEnd(env, TOUR_CLOSE_KEY, t.tok, null);
   if (!Array.isArray(after) || after.length !== 1) return null;
@@ -1370,7 +1374,8 @@ async function handle(env, raw) {
     // 06/11/2026 (STATUS "assistant speed"): one line per fire, so each answer's run can be read later (get_session /
     // list_events on the session: num_turns, model time, tool time). wa_hook_last kept only the last one.
     await logMark(env, 'fire_done', { wamid: m.id, status: seen.fire_status, to: seen.fire_to, fire_ms: seen.fire_ms, pre_fire_ms: seen.pre_fire_ms || null, session: seen.fire_session || null });
-    if (!(fr && fr.ok) && wa) await sendFailText(env, owner, joins);
+    if (fr && fr.status === 429) seen.fire_limit = true;
+    if (!(fr && fr.ok) && wa) await sendFailText(env, owner, joins, fr && fr.status);
     devWait.push(devP);
   }
   // the forwards are awaited once, after all the messages of this webhook (security review 03/12/2026: not one by one)

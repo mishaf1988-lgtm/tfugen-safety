@@ -103,7 +103,7 @@ check('a signed update that is not a closing: acknowledged, nothing written, the
 state.maint_push_lock = new Date().toISOString();
 r = await post(E2, { 'x-signature': mac('HS', body) }, body);
 check('a signed closing while a push holds its lock: taken all the same, a note on the hazard, which stays open', r.status === 200 && patches.length === 1, r);
-check('a signed closing: a note on the hazard, which stays open', patches.length === 1 && Object.keys(patches[0].b).join() === 'notes' && /rail replaced/.test(patches[0].b.notes) && !/‮/.test(patches[0].b.notes) && rows[0].s === OPEN, { r, patches });
+check('a signed closing: a note on the hazard, which stays open', patches.length === 1 && Object.keys(patches[0].b).join() === 'notes,ts' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(patches[0].b.ts) && /rail replaced/.test(patches[0].b.notes) && !/‮/.test(patches[0].b.notes) && rows[0].s === OPEN, { r, patches });
 check('Michael is told once', metas.length === 1, metas.length);
 r = await post(E2, { 'x-signature': mac('HS', body) }, body);
 check('the same closing again changes nothing', r.status === 200 && patches.length === 1 && metas.length === 1, r);

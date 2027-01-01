@@ -683,7 +683,7 @@ body.role-viewer #view-only-bar{display:block}
 @media(prefers-reduced-motion:reduce){.overlay,.modal{animation:none}}
 .modal-title{font-size:16px;font-weight:900;margin-bottom:16px;color:var(--tx);letter-spacing:-.2px;padding-right:12px;position:relative;line-height:1.3}
 .modal-title::before{content:"";position:absolute;right:0;top:4px;bottom:4px;width:3px;border-radius:2px;background:var(--red)}
-.close-btn{position:absolute;top:16px;left:16px;background:var(--c-gray-50-3);border:1px solid var(--border);border-radius:8px;padding:4px 10px;font-size:13px;color:var(--t2);transition:background .15s ease,transform .15s ease,color .15s ease;cursor:pointer}
+.close-btn{position:absolute;z-index:2;top:16px;left:16px;background:var(--c-gray-50-3);border:1px solid var(--border);border-radius:8px;padding:4px 10px;font-size:13px;color:var(--t2);transition:background .15s ease,transform .15s ease,color .15s ease;cursor:pointer}
 .close-btn:hover{background:var(--c-blue-100-2);color:var(--tx)}
 .close-btn:active{transform:scale(.94)}
 body.hc .close-btn:hover,body.hc .close-btn:active{transform:none}
@@ -778,6 +778,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
   .kgrid{grid-template-columns:repeat(4,1fr)}
   .overlay{align-items:center;justify-content:center}
   .modal{position:relative;border-radius:12px;max-width:600px;margin:0 auto;bottom:auto;left:auto;right:auto}
+  /* The delete dialog is shown without openModal, so it sat at the end of the page (01/01/2027). */
+  #m-del-confirm{position:fixed;top:50%;left:50%;width:300px;transform:translate(-50%,-50%);animation:none}
   /* (removed 2026-05-05) Sticky thead — moot since universal cards
      layout hides thead entirely. Each row is a self-labeled card. */
 }
@@ -1116,7 +1118,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <div class="login-sep">&#1488;&#1493;</div>
     <button id="login-emp-btn" onclick="doEmpLogin()"><span style="font-size:18px">🦺</span> &#1491;&#1497;&#1493;&#1493;&#1495; &#1504;&#1488;&#1502;&#1504;&#1497; &#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</button>
     <button id="login-mgr-btn" type="button" onclick="mgrFieldLogin()"><span style="font-size:18px">&#128203;</span> &#1502;&#1502;&#1513;&#1511; &#1502;&#1502;&#1493;&#1504;&#1492; &#1492;&#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</button>
-    <p style="margin-top:16px;font-size:11px;color:var(--c-gray-350-2,#aaa)">&#169; <span data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</span> | <span data-site="{company}">&#1514;&#1506;&#1513;&#1497;&#1493;&#1514; &#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</p>
+    <p style="margin-top:16px;font-size:11px;color:var(--c-gray-350-2,#aaa)">&#169; <span data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</span> | <span data-site="{company}">&#1514;&#1506;&#1513;&#1497;&#1493;&#1514; &#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></p>
   </div>
 </div>
 
@@ -1418,7 +1420,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <div id="dash-secaudit-result" style="font-size:11px;color:var(--t2);margin-top:6px;font-family:ui-monospace,monospace;white-space:pre-wrap;max-height:60vh;overflow-y:auto"></div>
     <div style="font-size:11px;color:var(--t3);margin-top:4px">&#1502;&#1502;&#1495;&#1497;&#1513; &#1488;&#1514; <code>/api/_securityselftest</code> &#1506;&#1501; ה-token &#1513;&#1500;&#1499;&#1501;, &#1499;&#1493;&#1500;&#1500; &#1489;&#1491;&#1497;&#1511;&#1493;&#1514; RLS &#1499;&#1488;&#1491;&#1502;&#1497;&#1503;</div>
   </div>
-  <div class="page-footer">&#169; &#1499;&#1500; &#1492;&#1494;&#1499;&#1493;&#1497;&#1493;&#1514; &#1513;&#1502;&#1493;&#1512;&#1493;&#1514; | <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> - &#1502;&#1504;&#1492;&#1500; &#1492;&#1489;&#1496;&#1497;&#1495;&#1493;&#1514; | <span data-site="{company}">&#1514;&#1506;&#1513;&#1497;&#1493;&#1514; &#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; &#1499;&#1500; &#1492;&#1494;&#1499;&#1493;&#1497;&#1493;&#1514; &#1513;&#1502;&#1493;&#1512;&#1493;&#1514; | <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> - &#1502;&#1504;&#1492;&#1500; &#1492;&#1489;&#1496;&#1497;&#1495;&#1493;&#1514; | <span data-site="{company}">&#1514;&#1506;&#1513;&#1497;&#1493;&#1514; &#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 
@@ -1491,13 +1493,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div id="pg-docs" class="page">
   <div class="row"><div class="page-title">&#1502;&#1505;&#1502;&#1499;&#1497; <span>ISO</span></div><button class="btn btn-p" onclick="openModal('m-doc')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501;</th><th scope="col">&#1511;&#1496;&#1490;&#1493;&#1512;&#1497;&#1492;</th><th scope="col">&#1490;&#1512;&#1505;&#1492;</th><th scope="col">&#1488;&#1495;&#1512;&#1488;&#1497;</th><th scope="col">&#1514;&#1493;&#1511;&#1507;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-docs"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-aud" class="page">
   <div class="row"><div class="page-title">&#1489;&#1497;&#1511;&#1493;&#1512;&#1493;&#1514; <span>&#1508;&#1504;&#1497;&#1502;&#1497;&#1493;&#1514;</span></div><button class="btn btn-p" onclick="openModal('m-aud')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1504;&#1493;&#1513;&#1488;</th><th scope="col">&#1502;&#1489;&#1511;&#1512;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1510;&#1497;&#1493;&#1503;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-aud"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <!-- NEAR-MISS PAGE -->
@@ -1897,7 +1899,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-p" onclick="_prjOpenAdd()">+ &#1508;&#1512;&#1493;&#1497;&#1497;&#1511;&#1496; &#1495;&#1491;&#1513;</button>
   </div>
   <div class="card">
-    <div class="card-title" style="font-size:11px;color:var(--t3);font-weight:400;line-height:1.5">&#1504;&#1497;&#1492;&#1493;&#1500; &#1488;&#1497;&#1512;&#1493;&#1506;&#1497;&#1501; &#1493;&#1502;&#1513;&#1497;&#1502;&#1493;&#1514; &#1489;&#1508;&#1512;&#1493;&#1497;&#1511;&#1496;&#1497;&#1501; &#1500;&#1502;&#1506;&#1511;&#1489; &#1502;&#1503; &#1492;&#1497;&#1493;&#1494;&#1502;&#1492; &#1492;&#1495;&#1493;&#1510;&#1492; &#1500;&#1488;&#1497;&#1492; &#1493;&#1505;&#1492;&#1505; &#1488;&#1497;&#1500;&#1497;&#1497;&#1501;.</div>
+    <div class="card-title" style="font-size:11px;color:var(--t3);font-weight:400;line-height:1.5">&#1504;&#1497;&#1492;&#1493;&#1500; &#1488;&#1497;&#1512;&#1493;&#1506;&#1497;&#1501; &#1493;&#1502;&#1513;&#1497;&#1502;&#1493;&#1514; &#1500;&#1508;&#1497; &#1508;&#1512;&#1493;&#1497;&#1511;&#1496;, &#1502;&#1492;&#1492;&#1514;&#1495;&#1500;&#1492; &#1493;&#1506;&#1491; &#1492;&#1505;&#1497;&#1493;&#1501;.</div>
     <div style="display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap"><button id="prj-tab-all" class="btn btn-p" onclick="prjFilter('all')" style="padding:6px 12px;font-size:12px">&#1492;&#1499;&#1500;</button><button id="prj-tab-active" class="btn btn-s" onclick="prjFilter('\u05e4\u05e2\u05d9\u05dc')" style="padding:6px 12px;font-size:12px">&#1508;&#1506;&#1497;&#1500;&#1497;&#1501;</button><button id="prj-tab-done" class="btn btn-s" onclick="prjFilter('\u05d4\u05d5\u05e9\u05dc\u05dd')" style="padding:6px 12px;font-size:12px">&#1492;&#1493;&#1513;&#1500;&#1502;&#1493;</button></div>
     <div id="prj-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
     <div id="prj-list"></div>
@@ -1936,7 +1938,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
       <span>&#128308; &#1502;&#1513;&#1497;&#1502;&#1492;</span>
       <span>&#128993; &#1514;&#1508;&#1493;&#1490;&#1492;</span>
       <span>&#128994; &#1505;&#1489;&#1489; &#1489;&#1493;&#1511;&#1512;</span>
-      <span>&#128998; &#1489;&#1497;&#1511;&#1493;&#1512;&#1514;</span>
+      <span>&#128995; &#1489;&#1497;&#1511;&#1493;&#1512;&#1514;</span>
+      <span>&#128309; &#1513;&#1497;&#1495;&#1514; &#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</span>
     </div>
   </div>
   <div class="card" id="cal-day-card" style="display:none">
@@ -2097,7 +2100,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div class="row"><div class="page-title">&#1514;&#1488;&#1493;&#1504;&#1493;&#1514; <span>&#1493;&#1488;&#1497;&#1512;&#1493;&#1506;&#1497;&#1501;</span></div><button class="btn btn-p" onclick="openNewIncModal()">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div id="inc-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1514;&#1497;&#1488;&#1493;&#1512;</th><th scope="col">&#1505;&#1493;&#1490;</th><th scope="col">&#1495;&#1493;&#1502;&#1512;&#1492;</th><th scope="col">&#1497;&#1502;&#1497; &#1492;&#1497;&#1506;&#1491;&#1512;&#1493;&#1514;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-inc"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-tr" class="page">
@@ -2108,7 +2111,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <div id="tr-dept"></div>
   </div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1506;&#1493;&#1489;&#1491;</th><th scope="col">&#1492;&#1491;&#1512;&#1499;&#1492;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1514;&#1493;&#1511;&#1507;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-tr"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-rsk" class="page">
@@ -2129,7 +2132,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
       <div id="rsk-matrix-host" style="overflow-x:auto"></div>
     </div>
   </div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-emp" class="page">
@@ -2137,7 +2140,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <input type="search" id="emp-q" placeholder="חיפוש לפי שם, תפקיד או מחלקה" aria-label="חיפוש עובד" oninput="empSearch()" style="width:100%;max-width:360px;margin:0 0 6px">
   <div id="emp-count" style="font-size:12px;color:var(--t3);margin:0 0 8px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501;</th><th scope="col">&#1514;&#1508;&#1511;&#1497;&#1491;</th><th scope="col">&#1502;&#1495;&#1500;&#1511;&#1492;</th><th scope="col">&#1496;&#1500;&#1508;&#1493;&#1503;</th><th scope="col">&#1502;&#1497;&#1497;&#1500;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-emp"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-ptw" class="page">
@@ -2150,13 +2153,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div class="row" style="margin:0 0 8px;flex-wrap:wrap;gap:6px"><select id="ptw-loc-filter" onchange="ptwLocFilter(this.value)" style="padding:8px;max-width:220px"></select><select id="ptw-sv-select" onchange="svPtwApply(this.value)" style="padding:8px;max-width:180px"></select><button class="btn btn-s" onclick="svPtwSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px">&#128190;</button><button class="btn btn-s" onclick="svPtwDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;color:var(--s-red);border-color:var(--s-red)">&#128465;&#65039;</button></div>
   <div id="ptw-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1502;&#1505;&#1508;&#1512;</th><th scope="col">&#1511;&#1489;&#1500;&#1503;</th><th scope="col">&#1505;&#1493;&#1490; &#1506;&#1489;&#1493;&#1491;&#1492;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1513;&#1506;&#1493;&#1514;</th><th scope="col">&#1502;&#1511;&#1493;&#1501;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th></tr></thead><tbody id="tb-ptw"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-ptw-view" class="page">
   <div class="row"><button class="btn btn-s" onclick="goPage('ptw')" style="font-size:13px">&#1495;&#1494;&#1512;&#1492;</button><div class="page-title">&#1510;&#1508;&#1497;&#1497;&#1514; &#1492;&#1512;&#1513;&#1488;&#1492;</div></div>
   <div class="card" id="ptw-view-card" style="font-size:13px;line-height:2.2"></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-view" class="page">
@@ -2170,13 +2173,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-s" id="view-qr" style="font-size:13px;display:none" onclick="_viewShowQr(this.dataset.vtbl,this.dataset.vid)" title="&#1492;&#1510;&#1490; QR (&#1500;&#1499;&#1500; &#1505;&#1493;&#1490;&#1497; &#1510;&#1497;&#1493;&#1491;)">&#128290;</button>
   </div>
   <div class="card" id="view-body" style="font-size:13px;line-height:2.2"></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-ppe" class="page">
   <div class="row"><div class="page-title">&#1510;&#1497;&#1493;&#1491; &#1502;&#1490;&#1503; <span>PPE</span></div><button class="btn btn-p" onclick="openModal('m-ppe')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1505;&#1493;&#1490;</th><th scope="col">&#1506;&#1493;&#1489;&#1491;</th><th scope="col">&#1502;&#1508;&#1512;&#1496;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498; &#1502;&#1505;&#1497;&#1512;&#1492;</th><th scope="col">&#1514;&#1493;&#1511;&#1507;</th><th scope="col">&#1502;&#1510;&#1489;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-ppe"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 
@@ -2192,7 +2195,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   </div>
   <div id="hearing-count" style="font-size:13px;color:var(--t2);margin-bottom:8px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501; &#1492;&#1506;&#1493;&#1489;&#1491;</th><th scope="col">&#1490;&#1497;&#1500;</th><th scope="col">&#1514;&#1508;&#1511;&#1497;&#1491;</th><th scope="col">&#1502;&#1495;&#1500;&#1511;&#1492;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498; &#1489;&#1491;&#1497;&#1511;&#1492;</th><th scope="col">&#1514;&#1511;&#1507; &#1506;&#1491;</th><th scope="col">&#1492;&#1502;&#1500;&#1510;&#1493;&#1514;</th><th scope="col">&#1489;&#1493;&#1491;&#1511;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-hearing"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <!-- Hearing Excel Import Modal -->
@@ -2219,25 +2222,25 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div id="pg-ins" class="page">
   <div class="row"><div class="page-title">&#1505;&#1497;&#1493;&#1512;&#1497; <span>&#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</span></div><button class="btn btn-p" onclick="openModal('m-ins')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1488;&#1494;&#1493;&#1512;</th><th scope="col">&#1502;&#1489;&#1510;&#1506;</th><th scope="col">&#1510;&#1497;&#1493;&#1503;</th><th scope="col">&#1502;&#1502;&#1510;&#1488;&#1497;&#1501;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-ins"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-drl" class="page">
   <div class="row"><div class="page-title">&#1514;&#1512;&#1490;&#1497;&#1500;&#1497; <span>&#1495;&#1497;&#1512;&#1493;&#1501;</span></div><button class="btn btn-p" onclick="openModal('m-drl')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1505;&#1493;&#1490;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1502;&#1513;&#1514;&#1514;&#1508;&#1497;&#1501;</th><th scope="col">&#1502;&#1513;&#1498;</th><th scope="col">&#1510;&#1497;&#1493;&#1503;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-drl"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-ctr" class="page">
   <div class="row"><div class="page-title">&#1511;&#1489;&#1500;&#1504;&#1497;&#1501; <span>&#1493;&#1505;&#1508;&#1511;&#1497;&#1501;</span></div><button class="btn btn-p" onclick="openModal('m-ctr')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501;</th><th scope="col">&#1505;&#1493;&#1490; &#1506;&#1489;&#1493;&#1491;&#1492;</th><th scope="col">&#1488;&#1497;&#1513; &#1511;&#1513;&#1512;</th><th scope="col">&#1514;&#1493;&#1511;&#1507; &#1492;&#1505;&#1499;&#1501;</th><th scope="col">&#1489;&#1497;&#1496;&#1493;&#1495;</th><th scope="col">&#1492;&#1491;&#1512;&#1499;&#1493;&#1514;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-ctr"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-wst" class="page">
   <div class="row"><div class="page-title">&#1497;&#1493;&#1502;&#1503; <span>&#1508;&#1505;&#1493;&#1500;&#1514;</span></div><button class="btn btn-p" onclick="openModal('m-wst')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1505;&#1493;&#1490; &#1508;&#1505;&#1493;&#1500;&#1514;</th><th scope="col">&#1499;&#1502;&#1493;&#1514;(&#1511;')</th><th scope="col">&#1511;&#1493;&#1491; &#1488;&#1513;&#1508;&#1492;</th><th scope="col">&#1502;&#1493;&#1489;&#1497;&#1500;</th><th scope="col">&#1512;&#1488;&#1497;&#1492; &#1500;&#1508;&#1497;&#1504;&#1493;&#1497;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-wst"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-hzm" class="page">
@@ -2246,13 +2249,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div id="hzm-active-chips" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"></div>
   <div id="hzm-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501; &#1495;&#1493;&#1502;&#1512;</th><th scope="col">UN</th><th scope="col">&#1505;&#1497;&#1499;&#1493;&#1503;</th><th scope="col">&#1499;&#1502;&#1493;&#1514;(&#1500;)</th><th scope="col">&#1502;&#1497;&#1511;&#1493;&#1501;</th><th scope="col">MSDS</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-hzm"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-env" class="page">
   <div class="row"><div class="page-title">&#1504;&#1497;&#1496;&#1493;&#1512; <span>&#1505;&#1489;&#1497;&#1489;&#1514;&#1497;</span></div><button class="btn btn-p" onclick="openModal('m-env')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1505;&#1493;&#1490; &#1504;&#1497;&#1496;&#1493;&#1512;</th><th scope="col">&#1502;&#1491;&#1491;</th><th scope="col">&#1514;&#1493;&#1510;&#1488;&#1492;</th><th scope="col">&#1504;&#1493;&#1512;&#1502;&#1492;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-env"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-leg" class="page">
@@ -2276,14 +2279,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-s btn-sm" id="leg-rv-tab-never" onclick="legReviewFilter('never')">&#1500;&#1500;&#1488; &#1505;&#1511;&#1497;&#1512;&#1492;</button>
   </div></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501; &#1492;&#1495;&#1493;&#1511;</th><th scope="col">&#1505;&#1493;&#1490;</th><th scope="col">&#1514;&#1495;&#1493;&#1501;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col">&#1505;&#1511;&#1497;&#1512;&#1492;</th><th scope="col">&#1506;&#1491;&#1499;&#1493;&#1503;</th><th scope="col">&#1502;&#1511;&#1493;&#1512;</th><th scope="col">&#1508;&#1506;&#1493;&#1500;&#1493;&#1514;</th></tr></thead><tbody id="tb-leg"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-lg" class="page">
   <div class="pg-sw" style="display:flex;gap:6px;margin-bottom:10px"><button type="button" class="btn btn-p btn-sm" data-sw="lg">יומן פעולות</button><button type="button" class="btn btn-s btn-sm" data-sw="audit" data-admin-sw="1" style="display:none" onclick="goPage('audit')">יומן ביקורת</button></div>
   <div class="row"><div class="page-title">&#1497;&#1493;&#1502;&#1503; <span>&#1508;&#1506;&#1493;&#1500;&#1493;&#1514;</span></div><button class="btn btn-d btn-sm" onclick="clearLog()">&#1504;&#1511;&#1492;</button></div>
   <div class="card"><div id="log-list"><p class="et">&#1488;&#1497;&#1503; &#1508;&#1506;&#1493;&#1500;&#1493;&#1514;</p></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 </div><!-- /main -->
@@ -3139,7 +3142,7 @@ id="m-ncr" style="display:none">
   </div>
   <div style="margin:12px 0 4px;display:flex;align-items:center;justify-content:space-between">
     <div style="font-size:12px;font-weight:700;color:var(--t3)">&#1512;&#1513;&#1497;&#1502;&#1514; &#1489;&#1491;&#1497;&#1511;&#1492;</div>
-    <div style="font-size:11px;color:var(--t3)">&#9989; &#1514;&#1511;&#1497;&#1503; &#1495; &#9888;&#65039; &#1488;&#1494;&#1492;&#1512;&#1492; &#1495; &#10060; &#1511;&#1512;&#1497;&#1496;&#1497; &#1495; &#10134; &#1500;&#1488; &#1512;&#1500;&#1493;&#1493;&#1504;&#1496;&#1497;</div>
+    <div style="font-size:11px;color:var(--t3)">&#9989; &#1514;&#1511;&#1497;&#1503; | &#9888;&#65039; &#1488;&#1494;&#1492;&#1512;&#1492; | &#10060; &#1511;&#1512;&#1497;&#1496;&#1497; | &#10134; &#1500;&#1488; &#1512;&#1500;&#1493;&#1493;&#1504;&#1496;&#1497;</div>
   </div>
   <div id="round-items-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;max-height:400px;overflow-y:auto"></div>
   <button type="button" class="btn btn-s btn-sm" onclick="_roundAddCustomItem()" style="width:100%;margin-bottom:10px;font-size:11px">&#43; &#1492;&#1493;&#1505;&#1497;&#1508;&#1497; &#1508;&#1512;&#1497;&#1496; &#1502;&#1493;&#1514;&#1488;&#1501;</button>
@@ -3825,6 +3828,11 @@ function eb(d){
   if(!d)return '<span class="b bX" title="\u05dc\u05dc\u05d0 \u05ea\u05d0\u05e8\u05d9\u05da \u05ea\u05e4\u05d5\u05d2\u05d4 - \u05d4\u05e4\u05e8\u05d9\u05d8 \u05d0\u05d9\u05e0\u05d5 \u05e0\u05d9\u05ea\u05df \u05dc\u05de\u05e2\u05e7\u05d1">\u05d0\u05d9\u05df \u05ea\u05d0\u05e8\u05d9\u05da</span>';
   var x=du(d);if(x>60)return '<span class="b bG">'+fd(d)+'</span>';if(x>=0&&x<=30)return '<span class="b bY">'+(x===0?'\u05d4\u05d9\u05d5\u05dd':x===1?'\u05e2\u05d5\u05d3 \u05d9\u05d5\u05dd':'\u05e2\u05d5\u05d3 '+x+' \u05d9\u05de\u05d9\u05dd')+'</span>';if(x<0)return '<span class="b bR">\u05e4\u05d2</span>';return '<span class="b bG">'+fd(d)+'</span>';}
 function sb(s){var m={'\u05d1\u05ea\u05d5\u05e7\u05e3':'bN','\u05d4\u05d5\u05e9\u05dc\u05dd':'bN','\u05e1\u05d2\u05d5\u05e8':'bN','\u05e4\u05e2\u05d9\u05dc':'bN','\u05d1\u05e1\u05e7\u05d9\u05e8\u05d4':'bY','\u05d1\u05d1\u05d9\u05e6\u05d5\u05e2':'bY','\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc':'bY','\u05d1\u05d7\u05e7\u05d9\u05e8\u05d4':'bY','\u05d1\u05ea\u05d4\u05dc\u05d9\u05da':'bY','\u05d4\u05d5\u05db\u05e9\u05e8':'bN','\u05de\u05ea\u05d5\u05db\u05e0\u05df':'bB','\u05de\u05e6\u05d9\u05d9\u05ea':'bN','\u05e4\u05ea\u05d5\u05d7':'bY','\u05dc\u05d0 \u05de\u05e6\u05d9\u05d9\u05ea':'bR','\u05e4\u05d2 \u05ea\u05d5\u05e7\u05e3':'bR','\u05de\u05d1\u05d5\u05d8\u05dc':'bX','\u05dc\u05d0 \u05e4\u05e2\u05d9\u05dc':'bX','\u05de\u05de\u05ea\u05d9\u05df \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8':'bY','\u05e0\u05d3\u05d7\u05d4':'bR'};return '<span class="b '+(m[s]||'bX')+'">'+(s?esc(s):'-')+'</span>';}
+// The browser's own English for "no connection" (and a library that did not load) in Hebrew; any other error as it is.
+function _netMsg(e){
+  var m=String((e&&e.message)||e||'');
+  return /failed to fetch|load failed|networkerror|network (error|connection)|internet connection|cdn failed|xlsx (not loaded|timeout)|aborted/i.test(m)?'\u05d0\u05d9\u05df \u05d7\u05d9\u05d1\u05d5\u05e8 \u05dc\u05e9\u05e8\u05ea, \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1':m;
+}
 function toast(msg,opts){msg=String(msg==null?'':msg).replace(/&#(\d+);/g,function(m,n){return String.fromCodePoint(+n);});var t=document.createElement('div');t.className='toast'+((opts&&opts.ok)||/✓|✅/.test(msg||'')?' ok':'');t.setAttribute('role','alert');t.setAttribute('aria-live','assertive');t.setAttribute('aria-atomic','true');t.textContent=msg;document.body.appendChild(t);if(t.classList.contains('ok')&&navigator.vibrate){try{navigator.vibrate(35);}catch(e){}}setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t);},2500);}
 
 // High-contrast mode — outdoor factory light readability
@@ -5024,7 +5032,7 @@ var _delPending={tbl:null,id:null};
 // Tables CLAUDE.md says must not casually lose rows: ncr is 375 production
 // records, ncr_ai and trustee_reports are history keyed by version / month.
 var _DEL_PROTECTED={ncr:'\u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4',ncr_ai:'\u05e0\u05d9\u05ea\u05d5\u05d7 \u05d7\u05db\u05dd',trustee_reports:'\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05d0\u05de\u05df \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',trustee_winners:'\u05d6\u05d5\u05db\u05d4 \u05d4\u05d7\u05d5\u05d3\u05e9',hearing_tests:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e9\u05de\u05d9\u05e2\u05d4',audit_log:'\u05d9\u05d5\u05de\u05df \u05d1\u05d9\u05e7\u05d5\u05e8\u05ea',record_history:'\u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d9\u05ea \u05d7\u05d9\u05d3\u05d5\u05e9\u05d9\u05dd',mgmt_reviews:'\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e0\u05d4\u05dc\u05d4'};
-var _DEL_TBL_LABEL={train_plan:'\u05e1\u05e2\u05d9\u05e3 \u05d1\u05ea\u05db\u05e0\u05d9\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05d4\u05e9\u05e0\u05ea\u05d9\u05ea',tour_hazards:'\u05de\u05e4\u05d2\u05e2 \u05de\u05e1\u05d9\u05d5\u05e8',ncr:'\u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4',tasks:'\u05de\u05e9\u05d9\u05de\u05d4',inc:'\u05ea\u05e7\u05e8\u05d9\u05ea',near_miss:'\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2',equip_inspections:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3',docs:'\u05de\u05e1\u05de\u05da',tr:'\u05d4\u05d3\u05e8\u05db\u05d4',emp:'\u05e2\u05d5\u05d1\u05d3',rsk:'\u05e1\u05d9\u05db\u05d5\u05df',ppe:'\u05e6\u05de\u05d2',ptw:'\u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4',trustee_reports:'\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05d0\u05de\u05df',trustees:'\u05e0\u05d0\u05de\u05df',trustee_tasks:'\u05de\u05e9\u05d9\u05de\u05d4 \u05d7\u05d5\u05d3\u05e9\u05d9\u05ea',auds:'\u05d1\u05d9\u05e7\u05d5\u05e8\u05ea \u05e4\u05e0\u05d9\u05dd',ctr:'\u05e7\u05d1\u05dc\u05df/\u05e1\u05e4\u05e7',drl:'\u05ea\u05e8\u05d2\u05d9\u05dc \u05d7\u05d9\u05e8\u05d5\u05dd',env:'\u05e0\u05d9\u05d8\u05d5\u05e8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9',env_aspects:'\u05d4\u05d9\u05d1\u05d8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9',hearing_tests:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e9\u05de\u05d9\u05e2\u05d4',hzm:'\u05d7\u05d5\u05de\u05e8 \u05de\u05e1\u05d5\u05db\u05df',ins:'\u05e1\u05d9\u05d5\u05e8 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',leg:'\u05d7\u05d5\u05e7/\u05ea\u05e7\u05e0\u05d4',rounds:'\u05e1\u05d1\u05d1 \u05d1\u05d5\u05e7\u05e8',toolbox:'\u05e9\u05d9\u05d7\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',toolbox_talks:'\u05d4\u05d3\u05e8\u05db\u05d4',wst:'\u05e8\u05e9\u05d5\u05de\u05ea \u05e4\u05e1\u05d5\u05dc\u05ea',issue_types:'\u05e1\u05d5\u05d2 \u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4'};
+var _DEL_TBL_LABEL={train_plan:'\u05e1\u05e2\u05d9\u05e3 \u05d1\u05ea\u05db\u05e0\u05d9\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05d4\u05e9\u05e0\u05ea\u05d9\u05ea',tour_hazards:'\u05de\u05e4\u05d2\u05e2 \u05de\u05e1\u05d9\u05d5\u05e8',ncr:'\u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4',tasks:'\u05de\u05e9\u05d9\u05de\u05d4',inc:'\u05ea\u05e7\u05e8\u05d9\u05ea',near_miss:'\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2',equip_inspections:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3',docs:'\u05de\u05e1\u05de\u05da',tr:'\u05d4\u05d3\u05e8\u05db\u05d4',emp:'\u05e2\u05d5\u05d1\u05d3',rsk:'\u05e1\u05d9\u05db\u05d5\u05df',ppe:'\u05e6\u05de\u05d2',ptw:'\u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4',trustee_reports:'\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05d0\u05de\u05df',trustees:'\u05e0\u05d0\u05de\u05df',trustee_tasks:'\u05de\u05e9\u05d9\u05de\u05d4 \u05d7\u05d5\u05d3\u05e9\u05d9\u05ea',auds:'\u05d1\u05d9\u05e7\u05d5\u05e8\u05ea \u05e4\u05e0\u05d9\u05dd',ctr:'\u05e7\u05d1\u05dc\u05df/\u05e1\u05e4\u05e7',drl:'\u05ea\u05e8\u05d2\u05d9\u05dc \u05d7\u05d9\u05e8\u05d5\u05dd',env:'\u05e0\u05d9\u05d8\u05d5\u05e8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9',env_aspects:'\u05d4\u05d9\u05d1\u05d8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9',hearing_tests:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e9\u05de\u05d9\u05e2\u05d4',hzm:'\u05d7\u05d5\u05de\u05e8 \u05de\u05e1\u05d5\u05db\u05df',ins:'\u05e1\u05d9\u05d5\u05e8 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',leg:'\u05d7\u05d5\u05e7/\u05ea\u05e7\u05e0\u05d4',rounds:'\u05e1\u05d1\u05d1 \u05d1\u05d5\u05e7\u05e8',toolbox:'\u05e9\u05d9\u05d7\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',toolbox_talks:'\u05d4\u05d3\u05e8\u05db\u05d4',wst:'\u05e8\u05e9\u05d5\u05de\u05ea \u05e4\u05e1\u05d5\u05dc\u05ea',issue_types:'\u05e1\u05d5\u05d2 \u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4',locations:'\u05de\u05d9\u05e7\u05d5\u05dd',projects:'\u05e4\u05e8\u05d5\u05d9\u05e7\u05d8',inspection_types:'\u05e1\u05d5\u05d2 \u05d1\u05d3\u05d9\u05e7\u05d4'};
 // What the user is about to destroy, in words. A red trash on the tasks page
 // deletes the NCR behind the row, not the row \u2014 that is deliberate, but it
 // must not be a surprise.
@@ -5615,6 +5623,17 @@ function _lockWipeSensitive(){
     if(hit)localStorage.setItem('tfgn2',JSON.stringify(d));
   }catch(e){}
 }
+// What is already drawn stays in the page behind the login screen (01/01/2027): the employee and hearing lists are
+// drawn again from the emptied tables, and an open record of the three is taken off. The sync after login fills them.
+function _lockWipeDom(){
+  try{rEmp();}catch(e){}
+  try{rHearing();}catch(e){}
+  // the expiry list mixes in names from medical and hearing; it is drawn again when its page opens
+  var te=g('tb-exp');if(te)te.innerHTML='';
+  var dl=g('emp-names-list');if(dl)dl.innerHTML='';
+  var ed=g('view-edit'),vb=g('view-body');
+  if(vb&&ed&&_LOCK_WIPE.indexOf(ed.dataset.vtbl)>=0)vb.textContent='\u05d4\u05e8\u05e9\u05d5\u05de\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4 \u05d1\u05e0\u05e2\u05d9\u05dc\u05d4. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05e4\u05ea\u05d5\u05d7 \u05d0\u05d5\u05ea\u05d4 \u05e9\u05d5\u05d1 \u05de\u05d4\u05e8\u05e9\u05d9\u05de\u05d4.';
+}
 // 05/11/2026 (Michael in the questionnaire: "do it: show it on the lock"; retro 13/10/2026 (a)): queued edits of
 // employees, medical and hearing rows stay in tfgn_outbox while the phone is locked (they are not wiped, so nothing is
 // lost). The lock screen now says how many, so the phone is not handed on before they are sent.
@@ -5635,7 +5654,7 @@ function _lockPendingShow(){
 }
 window._lockNow=function(){
   try{_rtStop();}catch(e){}
-  try{_lockWipeSensitive();}catch(e){}
+  try{_lockWipeSensitive();_lockWipeDom();}catch(e){}
   try{if(_sbClient)_sbClient.auth.signOut();}catch(e){}
   _sbToken=null;_sbAuthPromise=null;_isAdmin=false;
   // The queue waits for the next sign-in (15/10/2026): with SB_ON on, the 30-second send signed in
@@ -5917,6 +5936,8 @@ function _shortForm(id){
 // hours early once _incIsoDt read it back as local time.
 function _ilNow(){return new Date().toLocaleString('sv-SE',{timeZone:'Asia/Jerusalem'}).replace(' ','T').substring(0,16);}
 function _ilToday(){return _ilNow().substring(0,10);}
+// The year of the copyright lines (01/01/2027: they still said 2026).
+document.querySelectorAll('.cy').forEach(function(e){e.textContent=_ilToday().substring(0,4);});
 // How the next openModal was called. null = a new record: every field back to its default and
 // the attached files dropped (a "+ new" form used to open with the previous record's expiry,
 // status, permit number and files). 'pre' = a new record whose opener already reset and filled
@@ -7142,7 +7163,7 @@ function ptwPrint(){
   parts.push('<tr><td>\u05de\u05e0\u05d4\u05dc: '+esc(p.sg3n)+'</td><td>'+fd(p.sg3d)+'</td><td>\u05d7\u05ea\u05d9\u05de\u05d4:</td><td></td></tr>');
   parts.push('<tr><td>\u05de\u05de\u05d5\u05e0\u05d4: '+esc(p.sg4n)+'</td><td>'+fd(p.sg4d)+'</td><td>\u05d7\u05ea\u05d9\u05de\u05d4:</td><td></td></tr>');
   parts.push('</table>');
-  parts.push('<p style="text-align:center;font-size:10px;color:var(--c-gray-400-2,#999)">&copy; '+SITE.owner+' | '+SITE.shortName+' 2026</p>');
+  parts.push('<p style="text-align:center;font-size:10px;color:var(--c-gray-400-2,#999)">&copy; '+SITE.owner+' | '+SITE.shortName+' '+_ilToday().substring(0,4)+'</p>');
   parts.push('</body></html>');
   w.document.write(parts.join(''));
   w.document.close();
@@ -8710,6 +8731,7 @@ function _thzRckDo(id,held){
     r.s='\u05e4\u05ea\u05d5\u05d7';r.closed_d=null;r.closed_by=null;r.close_note=null;r.after_photo_url=null;
     r.notes=(r.notes?r.notes+'\n':'')+'\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d7\u05d5\u05d6\u05e8\u05ea '+fd(t)+': \u05d4\u05ea\u05d9\u05e7\u05d5\u05df \u05dc\u05d0 \u05d4\u05d7\u05d6\u05d9\u05e7, \u05d4\u05de\u05e4\u05d2\u05e2 \u05e0\u05e4\u05ea\u05d7 \u05de\u05d7\u05d3\u05e9';
   }
+  r.ts=new Date().toISOString();   // the version the conflict check compares (see svThz)
   sbUpd('tour_hazards',r);addLog('\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d7\u05d5\u05d6\u05e8\u05ea \u05dc\u05de\u05e4\u05d2\u05e2: '+(held?'\u05d4\u05ea\u05d9\u05e7\u05d5\u05df \u05d4\u05d7\u05d6\u05d9\u05e7':'\u05e0\u05e4\u05ea\u05d7 \u05de\u05d7\u05d3\u05e9')+': '+String(r.descr||'').substring(0,30));sdb();
   toast(held?'\u05e0\u05e8\u05e9\u05dd: \u05d4\u05ea\u05d9\u05e7\u05d5\u05df \u05d4\u05d7\u05d6\u05d9\u05e7 \u2713':'\u05d4\u05de\u05e4\u05d2\u05e2 \u05e0\u05e4\u05ea\u05d7 \u05de\u05d7\u05d3\u05e9');rExp();
 }
@@ -9663,7 +9685,7 @@ function _eqiPrintAll(){
 // source_id. Idempotent: skips equipment that already has an open task.
 window._eqiAutoTasksRun=function(){
   if(!DB.tasks)DB.tasks=[];
-  var today=new Date(); today.setHours(0,0,0,0);
+  var today=_ilToday();
   // Index existing OPEN tasks by source_id for O(1) lookup.
   var existing={};
   (DB.tasks||[]).forEach(function(t){
@@ -9681,10 +9703,10 @@ window._eqiAutoTasksRun=function(){
     var prefix = dl<0 ? '⚠ \u05e4\u05d2 \u05ea\u05d5\u05e7\u05e3 - \u05d1\u05d3\u05d9\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3: ' : '📋 \u05d1\u05d3\u05d9\u05e7\u05d4 \u05ea\u05e7\u05d5\u05e4\u05ea\u05d9\u05ea: ';
     var title = (prefix + (eq.n||'?')).substring(0,80);
     var dueDate;
-    if(dl<0){ dueDate = today.toISOString().substring(0,10); }
+    if(dl<0){ dueDate = today; }
     else {
-      var d = new Date(eq.e); d.setDate(d.getDate()-7);
-      dueDate = (d<today ? today : d).toISOString().substring(0,10);
+      var d = new Date(Date.parse(String(eq.e).substring(0,10)+'T00:00:00Z')-7*86400000).toISOString().substring(0,10);
+      dueDate = d<today ? today : d;
     }
     var noteParts=['\u05e0\u05d5\u05e6\u05e8 \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9\u05ea \u05de\u05ea\u05d5\u05e7\u05e3 \u05d1\u05d3\u05d9\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3.'];
     if(eq.code && eq.code!=='-')noteParts.push('\u05e7\u05d5\u05d3: '+eq.code);
@@ -10186,7 +10208,7 @@ function _eqiSerialDup(id){
 }
 function openEqiXl(){openModal('m-eqi-xl');window._eqiXlData=[];var s=g('eqi-xl-st');if(s)s.textContent='';var b=g('eqi-xl-ok');if(b)b.style.display='none';var i=g('eqi-xl-inp');if(i)i.value='';}
 function closeEqiXl(){closeModal('m-eqi-xl');}
-function _eqiDate(v){if(!v)return null;try{if(v instanceof Date)return v.toISOString().split('T')[0];var s=String(v).trim();if(!s)return null;if(/^\d{1,2}[\/\.\-]\d{1,2}[\/\.\-]\d{4}$/.test(s)){var p=s.split(/[\/\.\-]/);return p[2]+'-'+p[1].padStart(2,'0')+'-'+p[0].padStart(2,'0');}if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.split('T')[0];var d=new Date(s);return isNaN(d.getTime())?null:d.toISOString().split('T')[0];}catch(e){return null;}}
+function _eqiDate(v){return _xlDay(v);}
 function _eqiCol(header){var h=String(header||'').toLowerCase().trim();if(/code|\u05de\u05e1\u05e4\u05e8|\u05e7\u05d5\u05d3/.test(h))return 'code';if(/name|desc|\u05ea\u05d9\u05d0\u05d5\u05e8|\u05e9\u05dd/.test(h))return 'n';if(/vendor|supplier|\u05e1\u05e4\u05e7|\u05d9\u05e6\u05e8\u05df/.test(h))return 'vendor';if(/loc|area|\u05de\u05d9\u05e7\u05d5\u05dd|\u05d0\u05d6\u05d5\u05e8/.test(h))return 'loc';if(/last|prev|\u05d0\u05d7\u05e8\u05d5\u05df|\u05d1\u05d9\u05e6\u05d5\u05e2/.test(h))return 'd';if(/next|due|\u05d4\u05d1\u05d0|\u05ea\u05d5\u05e7\u05e3/.test(h))return 'e';if(/status|\u05e1\u05d8\u05d8\u05d5\u05e1/.test(h))return 's';if(/note|\u05d4\u05e2\u05e8\u05d4/.test(h))return 'notes';return null;}
 function eqiXlRead(file){
   if(!file)return;
@@ -10195,42 +10217,42 @@ function eqiXlRead(file){
     var rd=new FileReader();
     rd.onload=function(ev){
       try{
-        var rows;
+        var rows,xr=null;
         if(/\.csv$/i.test(file.name)){
           var txt=new TextDecoder('utf-8').decode(new Uint8Array(ev.target.result));
           rows=txt.split(/\r?\n/).map(function(l){return l.split(/\t|,/);}).filter(function(r){return r.length>1;});
         }else{
-          var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array',cellDates:true});
+          var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
           var ws=wb.Sheets[wb.SheetNames[0]];
-          rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false});
+          xr=_xlRows(wb,ws);rows=xr.t;
         }
         if(!rows.length){throw new Error('\u05e7\u05d5\u05d1\u05e5 \u05e8\u05d9\u05e7');}
         var headers=rows[0].map(function(h){return _eqiCol(h);});
         var hasHeader=headers.some(function(c){return c;});
         var start=hasHeader?1:0;
         if(!hasHeader){headers=['code','n','vendor','loc','d','e','s','notes'];}
-        var out=[];
+        var out=[],bad=0;
         for(var i=start;i<rows.length;i++){
           var row=rows[i];if(!row||row.length<2)continue;
           var rec={id:gid(),code:null,n:null,vendor:null,loc:null,d:null,e:null,s:'\u05ea\u05e7\u05d9\u05df',notes:null,ts:new Date().toISOString()};
-          for(var j=0;j<row.length;j++){
+          var dc=[];for(var j=0;j<row.length;j++){
             var k=headers[j];if(!k)continue;
             var v=row[j];
-            if(k==='d'||k==='e')rec[k]=_eqiDate(v);
+            if(k==='d'||k==='e'){v=xr?xr.d(i,j):v;dc.push(v);rec[k]=_eqiDate(v);}
             else rec[k]=v?String(v).trim():null;
           }
           if(!rec.n&&rec.code)rec.n=rec.code;
           if(!rec.n)continue;
-          out.push(rec);
+          bad+=_xlBad(dc);out.push(rec);
         }
         window._eqiXlData=out;
-        if(st){st.textContent='\u05e0\u05de\u05e6\u05d0\u05d5 '+out.length+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea';st.style.color='#237f52';}
+        if(st){st.textContent=_xlFound(out.length,bad);st.style.color=bad?'#b45309':'#237f52';}
         var ok=g('eqi-xl-ok');if(ok&&out.length)ok.style.display='block';
       }catch(er){if(st){st.textContent='\u05e9\u05d2\u05d9\u05d0\u05d4: '+er.message;st.style.color='#cc1f1f';}}
     };
     rd.readAsArrayBuffer(file);
   };
-  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=doParse;document.head.appendChild(sc);}else doParse();
+  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=doParse;sc.onerror=function(){if(st){st.textContent=_netMsg('XLSX CDN failed');st.style.color='#cc1f1f';}};document.head.appendChild(sc);}else doParse();
 }
 function eqiXlOk(){
   var data=window._eqiXlData||[];if(!data.length)return;
@@ -10371,7 +10393,7 @@ window.eqiXl2Read=function(file){
     };
     rd.readAsArrayBuffer(file);
   };
-  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=go;document.head.appendChild(sc);}else go();
+  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=go;sc.onerror=function(){st.textContent=_netMsg('XLSX CDN failed');};document.head.appendChild(sc);}else go();
 };
 window.eqiXl2Apply=function(){
   var d=window._eqiXl2;if(!d||(!d.items.length && !d.history.length)){alert('\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd');return;}
@@ -10728,15 +10750,8 @@ function _eqiPdfResolveCandidates(item,data){
 function _eqiResolveExpiry(item,data){
   var explicit=item.expiry_date||data.expiry_date;
   if(explicit && /^\d{4}-\d{2}-\d{2}/.test(explicit))return explicit.substring(0,10);
-  var insp=item.inspection_date||data.inspection_date;
-  if(insp){
-    var cycle=_eqiCycleResolve(item,data)||12;
-    var d=new Date(insp);
-    if(!isNaN(d.getTime())){
-      d.setMonth(d.getMonth()+cycle);
-      return d.toISOString().substring(0,10);
-    }
-  }
+  var insp=_xlDay(item.inspection_date||data.inspection_date);
+  if(insp)return _plusMonths(insp,_eqiCycleResolve(item,data)||12);
   var nxt=item.next_inspection_date||data.next_inspection_date;
   if(nxt && /^\d{4}-\d{2}-\d{2}/.test(nxt))return nxt.substring(0,10);
   return null;
@@ -11097,8 +11112,8 @@ function _eqiPdfPersistCreate(item,data,fileUrl){
   DB.equip_inspections.push(rec);
   return _eqiPdfSyncRow('ins',rec).then(function(){return _eqiHistoryWrite(rec.id,item,data,fileUrl);});
 }
-// Best-effort write to equip_inspection_history. Never rejects — the canonical
-// row is already persisted by the caller.
+// Write to equip_inspection_history through the outbox (01/01/2027): a direct fetch that failed lost the
+// row in silence. Never rejects: the canonical row is already persisted by the caller.
 function _eqiHistoryWrite(equipId,item,data,fileUrl){
   try{
     var cycle=_eqiCycleResolve(item,data);
@@ -11123,9 +11138,8 @@ function _eqiHistoryWrite(equipId,item,data,fileUrl){
       raw_json:{item:item,shared:{report_number:data.report_number,inspection_date:data.inspection_date,expiry_date:data.expiry_date,vendor:data.vendor,location:data.location,inspector:data.inspector,client_name:data.client_name,inspection_type:data.inspection_type}},
       ts:new Date().toISOString()
     };
-    return _sbAuth().then(function(){
-      return fetch(SBU+'/rest/v1/equip_inspection_history',{method:'POST',headers:sbHUpsert(),body:JSON.stringify(hist)});
-    }).then(function(r){if(!r.ok)console.warn('history write failed',r.status);}).catch(function(e){console.warn('history write threw',e);});
+    sbIns('equip_inspection_history',hist);
+    return Promise.resolve();
   }catch(e){console.warn('history build threw',e);return Promise.resolve();}
 }
 // Push a row to Supabase and resolve only after a 200/201 — failures throw so
@@ -11796,8 +11810,11 @@ function thzNew(){
   var all=DB.tour_hazards||[];
   var last=all.slice().sort(function(a,b){return (+b.n||0)-(+a.n||0);})[0];
   // A tour usually yields several hazards in one sitting: keep its date,
-  // number and department so only the finding itself needs typing.
-  var v={'thz-d':last&&last.d||_thzToday(),'thz-tour':last&&last.tour_no||'','thz-dept':last&&last.dept||_THZ_DEPTS[0],'thz-loc':'','thz-descr':'','thz-sev':'\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea','thz-resp':'\u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05d7\u05dc\u05e7\u05d4','thz-resp2':'','thz-action':'','thz-due':'','thz-s':'\u05e4\u05ea\u05d5\u05d7','thz-closed':'','thz-notes':''};
+  // number and department so only the finding itself needs typing. Only for a tour of today or
+  // yesterday (01/01/2027): an older date was copied to a new finding.
+  var _now=_thzToday(),_yd=new Date(Date.parse(_now+'T00:00:00Z')-86400000).toISOString().substring(0,10);
+  var _same=!!(last&&(last.d===_now||last.d===_yd));
+  var v={'thz-d':_same?last.d:_now,'thz-tour':_same&&last.tour_no||'','thz-dept':last&&last.dept||_THZ_DEPTS[0],'thz-loc':'','thz-descr':'','thz-sev':'\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea','thz-resp':'\u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05d7\u05dc\u05e7\u05d4','thz-resp2':'','thz-action':'','thz-due':'','thz-s':'\u05e4\u05ea\u05d5\u05d7','thz-closed':'','thz-notes':''};
   Object.keys(v).forEach(function(id){var el=g(id);if(el)el.value=v[id];});
   var du=g('thz-due');if(du)du.removeAttribute('data-auto');_thzAutoDue();
   if(typeof _attachClear==='function')_attachClear('thz-attach-area');
@@ -11827,8 +11844,10 @@ function svThz(){
   var ph=_attachUrls['thz-attach-area'];r.photo_url=ph||null;
   if(!editId){
     r.n=(DB.tour_hazards||[]).reduce(function(m,x){return Math.max(m,+x.n||0);},0)+1;
-    r.photo_url=ph||null;r.ts=new Date().toISOString();
   }
+  // ts is the version the conflict check compares (01/01/2027): an edit that left it as it was let a second device
+  // overwrite this one in silence. The date of the finding is d; nothing reads ts of this table as an age.
+  r.ts=new Date().toISOString();
   if(!DB.tour_hazards)DB.tour_hazards=[];
   _svPut('tour_hazards',r);addLog('\u05de\u05e4\u05d2\u05e2 \u05de\u05e1\u05d9\u05d5\u05e8: '+descr.substring(0,30));sdb();
   closeModal('m-thz');
@@ -12170,6 +12189,7 @@ function _mfSetState(id,closed){
     r.s=closed?_THZ_CLOSED:'\u05e4\u05ea\u05d5\u05d7';r.closed_d=closed?_thzToday():null;
     r.closed_by=closed?(ev.by||null):null;r.close_note=closed?(ev.note||null):null;r.after_photo_url=closed?(ev.photo||null):null;
     if(closed)_mf.closedNow[id]=1;
+    r.ts=new Date().toISOString();   // the version the conflict check compares (see svThz)
     sbUpd('tour_hazards',r);addLog('\u05de\u05e4\u05d2\u05e2 \u05de\u05e1\u05d9\u05d5\u05e8 '+(closed?'\u05e0\u05e1\u05d2\u05e8':'\u05e0\u05e4\u05ea\u05d7 \u05de\u05d7\u05d3\u05e9')+': '+String(r.descr||'').substring(0,30));sdb();
   }
   toast(closed?'\u05e1\u05d5\u05de\u05df \u05e0\u05e1\u05d2\u05e8 \u2713':'\u05e0\u05e4\u05ea\u05d7 \u05de\u05d7\u05d3\u05e9');_mfRender();
@@ -12356,6 +12376,12 @@ function hzrSuggest(){
     _hzr.sugg={};((j&&j.suggestions)||[]).forEach(function(s){_hzr.sugg[s.id]={text:s.action||''};});
   })['catch'](function(){_hzr.sugg={};}).then(function(){_hzr.suggBusy=false;_hzr.suggDone=true;_hzrRender();return 'shown';});
 }
+// The server moved the version of this hazard (01/01/2027): take the whole saved row, as a pull would. A row with an edit
+// still waiting in the queue keeps its own version, as in _sbMergePull.
+function _hzrRowIn(j){
+  var n=j&&j.row;if(!n||!n.id||_obLocalState('tour_hazards')[n.id])return;
+  (DB.tour_hazards||[]).forEach(function(r,i){if(r&&r.id===n.id){DB.tour_hazards[i]=n;_verSet('tour_hazards',n.id,n.ts||null);}});
+}
 function hzrSkip(i){var x=_hzrMissing()[i];if(!x)return;_hzr.sugg=_hzr.sugg||{};_hzr.sugg[x.id]={state:'skip'};_hzrRender();}
 function hzrApprove(i){
   if(_viewBlock())return Promise.resolve('blocked');
@@ -12368,7 +12394,7 @@ function hzrApprove(i){
     _hzr.sugg[x.id]={text:j.action,state:'saved'};
     // The same text in the local copy, so the app shows it before the next sync.
     var tb=x.id.charAt(0)==='h'?'tour_hazards':'trustee_reports',rid=x.id.substring(2);
-    (DB[tb]||[]).forEach(function(r){if(r&&r.id===rid&&!r.action){r.action=j.action;}});
+    (DB[tb]||[]).forEach(function(r){if(r&&r.id===rid&&!r.action){r.action=j.action;}});_hzrRowIn(j);
     try{sdb();}catch(e){}
     try{addLog('\u05e4\u05e2\u05d5\u05dc\u05d4 \u05e0\u05d3\u05e8\u05e9\u05ea \u05d0\u05d5\u05e9\u05e8\u05d4: '+x.n);}catch(e){}
     return 'saved';
@@ -12430,7 +12456,7 @@ function hzrSetResp(el){
     if(!j||!j.saved){_hzr.respBusy=false;toast('\u05d4\u05e9\u05d9\u05e0\u05d5\u05d9 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8');_hzrRender();return 'fail';}
     var m=/^(h|t):(.+)$/.exec(id),t=m&&(m[1]==='h'?'tour_hazards':'trustee_reports');
     var row=t&&(DB[t]||[]).find(function(z){return z.id===m[2];});
-    if(row){row.resp=resp;if(m[1]==='h')row.resp2=null;try{sdb();}catch(e){}}
+    if(row){row.resp=resp;if(m[1]==='h')row.resp2=null;_hzrRowIn(j);try{sdb();}catch(e){}}
     try{addLog('\u05e0\u05d9\u05ea\u05d5\u05d1 \u05de\u05e4\u05d2\u05e2 \u05e9\u05d5\u05e0\u05d4: '+id+' -> '+resp);}catch(e){}
     toast('\u05d4\u05d0\u05d7\u05e8\u05d0\u05d9 \u05e2\u05d5\u05d3\u05db\u05df: '+resp);
     return _truApi('/api/hazard-report',{op:'preview'}).then(function(p){
@@ -12945,7 +12971,7 @@ function _tbtLinkErr(st,er){
 var _TBT_IND_L='\u05e7\u05dc\u05d9\u05d8\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9, \u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e2';
 // Training kinds (14/10/2026, Michael: "all my trainings under one category"): weekly, induction (HR),
 // annual and quality. Annual and quality: the worker types his details, the QR stays until "close".
-var _TBT_KINDS={'':'\u05e7\u05e8\u05d9\u05d0\u05d4 \u05d5\u05d7\u05ea\u05d9\u05de\u05d4',induction:'\u05e7\u05dc\u05d9\u05d8\u05d4',annual:'\u05e9\u05e0\u05ea\u05d9\u05ea',quality:'\u05d0\u05d9\u05db\u05d5\u05ea'};
+var _TBT_KINDS={'':'\u05e7\u05e8\u05d9\u05d0\u05d4 \u05d5\u05d7\u05ea\u05d9\u05de\u05d4',induction:'\u05e7\u05dc\u05d9\u05d8\u05d4',annual:'\u05e9\u05e0\u05ea\u05d9\u05ea',quality:'\u05d0\u05d9\u05db\u05d5\u05ea',field:'\u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d1\u05ea\u05d7\u05d5\u05dd'};
 function _tbtTyped(k){return k==='annual'||k==='quality'||k==='field';}
 // A new worker's training in a field (01/12/2026, Michael): its form 08.01 goes to the field's folder; the field is kept in dept.
 var _TBT_FIELDS=['\u05d9\u05d9\u05e6\u05d5\u05e8','\u05d0\u05e8\u05d9\u05d6\u05d4','\u05d7\u05e9\u05de\u05dc','\u05d0\u05d7\u05d6\u05e7\u05d4'];
@@ -13035,7 +13061,7 @@ function tbtQaLink(){
     if(!x.ok||!x.j||!x.j.url){toast('\u26a0\ufe0f '+_tbtLinkErr(x.st,x.j&&x.j.error));return 'failed';}
     var i=g('tbt-qa-url');if(i){i.style.display='';i.value=x.j.url;}
     _tbtQaTxt='\u05d7\u05ea\u05d9\u05de\u05d4 \u05e2\u05dc \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea: '+(r.title||'')+'\n'+x.j.name+', \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d0\u05d9\u05e9\u05d9 \u05dc\u05d7\u05ea\u05d9\u05de\u05d4, \u05d1\u05d8\u05dc\u05e4\u05d5\u05df \u05d0\u05d5 \u05d1\u05de\u05d7\u05e9\u05d1 (\u05d1\u05ea\u05d5\u05e7\u05e3 '+x.j.days+' \u05d9\u05de\u05d9\u05dd):\n'+x.j.url;g('tbt-qa-share').style.display='';return 'shown';
-  })['catch'](function(e){toast('\u26a0\ufe0f '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){toast('\u26a0\ufe0f '+_netMsg(e));return 'failed';});
 }
 // The signature holds for the quality topics it was given on (subj, talk.js partsOf); taken off for a while = kept.
 function _tbtQaRead(old){var n=(gv('tbt-qa-n')||'').trim(),o=(old&&old.qa_tr)||{},cur=(_tbtSubjects()||'').split('\n').filter(function(v){return _TBT_SUBJ.quality.indexOf(v)>=0;}).join('\n');if(!n)return null;var same=o.name===n&&(!cur||!o.at||o.subj===cur);
@@ -13129,7 +13155,7 @@ function tbtClose(id,op){
       else toast('\ud83d\udd12 \u05e0\u05e1\u05d2\u05e8, \u05d0\u05d1\u05dc \u05d8\u05d5\u05e4\u05e1 08.01 \u05dc\u05d0 \u05d4\u05d5\u05e4\u05e7: '+(f.st==='kept'?f.miss+' \u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d5':f.msg)+'. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e4\u05d9\u05e7 \u05de"\u05de\u05d9 \u05d7\u05ea\u05dd"');
       return 'closed';
     });
-  })['catch'](function(e){toast('\u26a0\ufe0f '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){toast('\u26a0\ufe0f '+_netMsg(e));return 'failed';});
 }
 function tbtRevoke(){
   if(_viewOnly()){_viewBlock();return Promise.resolve('blocked');}
@@ -13144,7 +13170,7 @@ function tbtRevoke(){
     if(typeof x.j.link_v==='number')r.link_v=x.j.link_v;
     toast('\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d9\u05e9\u05df \u05d1\u05d5\u05d8\u05dc \u2713 \u05d6\u05d4 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d7\u05d3\u05e9');
     return _tbtLinkShow(r,x.j.url,true);
-  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d0 \u05d1\u05d5\u05d8\u05dc: '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d0 \u05d1\u05d5\u05d8\u05dc: '+_netMsg(e));return 'failed';});
 }
 function tbtLink(id){
   if(_viewOnly()){_viewBlock();return Promise.resolve('blocked');}
@@ -13169,7 +13195,7 @@ function tbtLink(id){
     _eqiQrLib(function(){if(g('tbt-link-url').value===x.j.url)box.innerHTML=_eqiQrSvg(x.j.url,220);});
     openModal('m-tbt-link');
     return 'shown';
-  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d0 \u05e0\u05d5\u05e6\u05e8: '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d0 \u05e0\u05d5\u05e6\u05e8: '+_netMsg(e));return 'failed';});
 }
 // Group mode (05/10/2026): a one-day link for the phone in the manager's hand, opened
 // here and passed from worker to worker after a face-to-face briefing. The tab is
@@ -13186,7 +13212,7 @@ function tbtGroup(id){
     if(!x.ok||!x.j||!x.j.url){if(w)try{w.close();}catch(e){}toast('\u26a0\ufe0f \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d1\u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7\u05d4: '+_tbtLinkErr(x.st,x.j&&x.j.error));return 'failed';}
     if(w&&!w.closed)w.location.href=x.j.url;else location.href=x.j.url;
     return 'opened';
-  })['catch'](function(e){if(w)try{w.close();}catch(e2){}toast('\u26a0\ufe0f \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d1\u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7\u05d4: '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){if(w)try{w.close();}catch(e2){}toast('\u26a0\ufe0f \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d1\u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7\u05d4: '+_netMsg(e));return 'failed';});
 }
 // Stage 3 (03/10/2026): the talk translated for the workers, one AI call per
 // language (Gemini, which falls back to Workers AI). Stored as body_<lang>, the
@@ -13553,7 +13579,7 @@ function tbtRemind(id){
     var t=g('tbt-rem-txt'),box=g('tbt-rem-box');if(!t||!box)return 'closed';
     t.value=txt;box.style.display='';
     return 'ready';
-  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05ea \u05dc\u05d0 \u05d4\u05d5\u05db\u05e0\u05d4: '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05ea \u05dc\u05d0 \u05d4\u05d5\u05db\u05e0\u05d4: '+_netMsg(e));return 'failed';});
 }
 // The version each worker signed (talk.js textHash, Michael 03/10/2026: "hash, yes"): the same
 // SHA-256 here, so a signature on text that was edited after it is marked. Old rows have no hash.
@@ -13711,7 +13737,7 @@ function tbtForm0801Preview(id){
     w.document.open();w.document.write(f.html);w.document.close();_tbtPvPrint(w);
     if(f.miss)toast('\u26a0\ufe0f '+f.miss+' \u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d5 (\u05de\u05e1\u05d5\u05de\u05e0\u05d5\u05ea \u05d1\u05d8\u05d5\u05e4\u05e1)');
     return 'shown';
-  })['catch'](function(e){try{w.close();}catch(x){}toast('\u26a0\ufe0f '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){try{w.close();}catch(x){}toast('\u26a0\ufe0f '+_netMsg(e));return 'failed';});
 }
 function tbtForm0801(id){
   if(_viewOnly()){_viewBlock();return Promise.resolve('blocked');}
@@ -13744,7 +13770,7 @@ function tbtMissMail(id){
     if(nd.length)h+='<div style="margin-top:6px"><b>\u05d1\u05dc\u05d9 \u05de\u05d7\u05dc\u05e7\u05d4, \u05dc\u05d0 \u05d9\u05d9\u05e9\u05dc\u05d7</b> ('+nd.length+'): <span style="font-size:12px;color:var(--t2)">'+esc(nd.join(', '))+'</span></div>';
     if(pl.length)h+='<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-s btn-sm" data-id="'+esc(id)+'" onclick="tbtMissSend(this.dataset.id,true)">\ud83e\uddea \u05e9\u05dc\u05d7 \u05dc\u05d9 \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4</button><button type="button" class="btn btn-p btn-sm" data-id="'+esc(id)+'" onclick="tbtMissSend(this.dataset.id,false)">\ud83d\udce7 \u05e9\u05dc\u05d7 \u05dc\u05de\u05e0\u05d4\u05dc\u05d9\u05dd</button></div>';
     if(out)out.innerHTML=h+'</div>';return 'preview';
-  })['catch'](function(e){if(out)out.textContent='\u26a0\ufe0f '+((e&&e.message)||e);return 'failed';});
+  })['catch'](function(e){if(out)out.textContent='\u26a0\ufe0f '+_netMsg(e);return 'failed';});
 }
 function tbtMissSend(id,test){
   if(_viewOnly()){_viewBlock();return Promise.resolve('blocked');}
@@ -13756,7 +13782,7 @@ function tbtMissSend(id,test){
     try{if(!test&&s.length)addLog('\u05de\u05d9 \u05dc\u05d0 \u05d7\u05ea\u05dd \u05e0\u05e9\u05dc\u05d7 \u05dc\u05de\u05e0\u05d4\u05dc\u05d9\u05dd: '+id+' ('+s.map(function(z){return z.dept;}).join(', ')+')');}catch(e){}
     if(out)out.innerHTML=(s.length?'\u2705 '+(test?'\u05de\u05d9\u05d9\u05dc \u05d1\u05d3\u05d9\u05e7\u05d4 \u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc\u05d9\u05da: ':'\u05e0\u05e9\u05dc\u05d7: ')+esc(s.map(function(z){return z.dept+' ('+z.n+')';}).join(', ')):'')+(k.length?'<div>\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7: '+esc(k.map(function(z){return z.dept;}).join(', '))+'</div>':'')+(f.length?'<div style="color:var(--red,#b91c1c)">\u26a0\ufe0f '+esc(f.map(function(z){return z.dept+': '+z.error;}).join('; '))+'</div>':'');
     return f.length?'failed':(test?'test':'sent');
-  })['catch'](function(e){if(out)out.textContent='\u26a0\ufe0f '+((e&&e.message)||e);return 'failed';});
+  })['catch'](function(e){if(out)out.textContent='\u26a0\ufe0f '+_netMsg(e);return 'failed';});
 }
 var _TBT_KIND_NAMES={field:'\u05d4\u05d3\u05e8\u05db\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d1\u05ea\u05d7\u05d5\u05dd',annual:'\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05e0\u05ea\u05d9\u05ea',quality:'\u05d4\u05d3\u05e8\u05db\u05ea \u05d0\u05d9\u05db\u05d5\u05ea',induction:'\u05e7\u05dc\u05d9\u05d8\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9'};
 function _tbtPrintName(){var t=(DB.toolbox_talks||[]).filter(function(x){return x&&x.id===_tbtWhoId;})[0]||{};return _TBT_KIND_NAMES[t.kind]||'\u05d4\u05d3\u05e8\u05db\u05d4';}
@@ -13864,11 +13890,11 @@ function rCal(){
       html+='<td onclick="_calOpenDay('+_calY+','+_calM+','+d+')" style="vertical-align:top;padding:4px;height:78px;border:1px solid var(--c-gray-150,#ddd);cursor:pointer;background:'+(isToday?'#fef3c7':'#fff')+'">';
       html+='<div style="font-size:13px;font-weight:'+(isToday?'800':'600')+';color:'+(isToday?'#92400e':'#333')+'">'+d+'</div>';
       var legend='';
-      if(dots.task)legend+='<span title="\u05de\u05e9\u05d9\u05de\u05d4">\ud83d\udd34'+dots.task+'</span> ';
-      if(dots.exp)legend+='<span title="\u05ea\u05e4\u05d5\u05d2\u05d4">\ud83d\udfe1'+dots.exp+'</span> ';
-      if(dots.round)legend+='<span title="\u05e1\u05d1\u05d1 \u05d1\u05d5\u05e7\u05e8">\ud83d\udfe2</span> ';
-      if(dots.audit)legend+='<span title="\u05d1\u05d9\u05e7\u05d5\u05e8\u05ea">\ud83d\udfe3'+dots.audit+'</span> ';
-      if(dots.tlk)legend+='<span title="\u05e9\u05d9\u05d7\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea">\ud83d\udd35</span> ';
+      if(dots.task)legend+='<span style="white-space:nowrap" title="\u05de\u05e9\u05d9\u05de\u05d4">\ud83d\udd34'+dots.task+'</span> ';
+      if(dots.exp)legend+='<span style="white-space:nowrap" title="\u05ea\u05e4\u05d5\u05d2\u05d4">\ud83d\udfe1'+dots.exp+'</span> ';
+      if(dots.round)legend+='<span style="white-space:nowrap" title="\u05e1\u05d1\u05d1 \u05d1\u05d5\u05e7\u05e8">\ud83d\udfe2</span> ';
+      if(dots.audit)legend+='<span style="white-space:nowrap" title="\u05d1\u05d9\u05e7\u05d5\u05e8\u05ea">\ud83d\udfe3'+dots.audit+'</span> ';
+      if(dots.tlk)legend+='<span style="white-space:nowrap" title="\u05e9\u05d9\u05d7\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea">\ud83d\udd35</span> ';
       if(legend)html+='<div style="font-size:11px;line-height:1.6;margin-top:2px">'+legend+'</div>';
       html+='</td>';
       d++;
@@ -16989,20 +17015,12 @@ function rItp(){
 // red counter filled with items already handled, and stopped being believed.
 var _ITP_UNIT_DAYS={day:1,week:7};
 function _itpNextDue(from,count,unit){
-  var d=new Date(from);
-  if(isNaN(d.getTime()))return null;
+  var d=_xlDay(from);if(!d)return null;
   count=parseInt(count,10)||1;
   if(count<1)count=1;
-  if(unit==='month'||unit==='year'){
-    var day=d.getDate(),m=d.getMonth()+(unit==='year'?count*12:count);
-    d.setDate(1);d.setMonth(m);
-    // 31 January plus one month is the end of February, not 3 March.
-    var last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
-    d.setDate(Math.min(day,last));
-  }else{
-    d.setDate(d.getDate()+count*(_ITP_UNIT_DAYS[unit]||1));
-  }
-  return d.toISOString().substring(0,10);
+  // 31 January plus one month is the end of February, not 3 March. Days in UTC: a local Date gave the day before.
+  if(unit==='month'||unit==='year')return _plusMonths(d,unit==='year'?count*12:count);
+  return new Date(Date.parse(d+'T00:00:00Z')+count*(_ITP_UNIT_DAYS[unit]||1)*86400000).toISOString().substring(0,10);
 }
 function _itpDone(id){
   var rec=(DB.inspection_types||[]).find(function(r){return r.id===id;});
@@ -17703,6 +17721,13 @@ var VIEW_CONFIG={
 // instead of toasting "table not supported". The modals are global, so this
 // works from any page without navigating away.
 var _VIEW_EDITOR_FALLBACK={trustee_reports:'_truGoAll',inspection_types:'editItp',issue_types:'editItype',locations:'editLoc',projects:'editPrj'};
+// A stored key (a table name, a round theme) as people read it. The record page, its copy, print and PDF use it.
+function _viewWord(tbl,f,v){
+  if(typeof v!=='string'||!v||v==='-')return v;
+  if(f==='source_table'||f==='table_name'){var l=_tskSrcLabel(v);return l===v?(_DEL_TBL_LABEL[v]||v):l;}
+  if(tbl==='rounds'&&f==='theme'){var th=window.ROUND_THEMES&&window.ROUND_THEMES[v];return th?th.label:v;}
+  return v;
+}
 function showView(tbl,id){
   var cfg=VIEW_CONFIG[tbl];
   if(!cfg){
@@ -17734,7 +17759,7 @@ function showView(tbl,id){
   var qrBtn=g('view-qr');if(qrBtn){qrBtn.style.display=(tbl==='equip_inspections')?'':'none';qrBtn.dataset.vtbl=tbl;qrBtn.dataset.vid=id;}
   var html='';
   cfg.fields.forEach(function(f){
-    var val=rec[f[1]];
+    var val=_viewWord(tbl,f[1],rec[f[1]]);
     // Safety-tour score goes through the same 0-100 guard the list uses, so a
     // legacy out-of-range value renders as "-" here too, not as "345".
     var valHtml=null;
@@ -18102,20 +18127,24 @@ function _ncrCommentsLoad(id){
     })
     .catch(function(){if(box)box.innerHTML='<div class="et" style="padding:10px;font-size:11px;color:var(--bad)">\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d8\u05e2\u05d9\u05e0\u05ea \u05d4\u05e2\u05e8\u05d5\u05ea</div>';});
 }
+var _ncrCmtBusy=false;   // a double tap posted the same comment twice
 window._ncrCommentAdd=function(id){
+  if(_ncrCmtBusy)return;
   if(_viewBlock())return;   // viewer: DB refuses the write anyway; stop it here with a clear message
   var inp=g('ncr-comment-input');var t=inp?String(inp.value||'').trim():'';
   if(!t){toast('\u05d4\u05d6\u05df \u05d8\u05e7\u05e1\u05d8');return;}
   var u=(typeof _currentUser!=='undefined'&&_currentUser&&_currentUser.username)||'admin';
-  fetch(_SB+'/rest/v1/ncr_comments',{
+  _ncrCmtBusy=true;
+  _fetchT(_SB+'/rest/v1/ncr_comments',{
     method:'POST',
     headers:{apikey:_SK,Authorization:'Bearer '+(_sbToken||_SK),'Content-Type':'application/json',Prefer:'return=minimal'},
     body:JSON.stringify({ncr_id:id,author:u,text:t})
   }).then(function(r){
+    _ncrCmtBusy=false;
     if(!r.ok)throw new Error('HTTP '+r.status);
     inp.value='';toast('\u05e4\u05d5\u05e8\u05e1\u05dd \u2713');
     _ncrCommentsLoad(id);
-  }).catch(function(err){toast('\u05e9\u05d2\u05d9\u05d0\u05d4: '+(err&&err.message||err));});
+  }).catch(function(err){_ncrCmtBusy=false;toast('\u05e9\u05d2\u05d9\u05d0\u05d4: '+_netMsg(err));});
 };
 // ISO 45001 \u00a710.2 \u2014 5-Why editor for incidents. Inline (no new modal).
 window._incFiveWhyEdit=function(id){
@@ -18198,7 +18227,7 @@ window._invCur=null;
 window._invOpen=function(id){
   var sel=g('inv-inc');if(!sel)return;
   var incs=(DB.inc||[]).slice().sort(function(a,b){return String(b.dt||b.d||'').localeCompare(String(a.dt||a.d||''));});
-  sel.innerHTML='<option value="">\u05d1\u05d7\u05e8 \u05ea\u05e7\u05e8\u05d9\u05ea...</option>'+incs.map(function(i){return '<option value="'+esc(i.id)+'">'+esc(String(i.dt||'').substring(0,10)+', '+String(i.d||'').substring(0,60))+'</option>';}).join('');
+  sel.innerHTML='<option value="">\u05d1\u05d7\u05e8 \u05ea\u05e7\u05e8\u05d9\u05ea...</option>'+incs.map(function(i){return '<option value="'+esc(i.id)+'">'+esc(fd(i.dt)+', '+String(i.d||'').substring(0,60))+'</option>';}).join('');
   var pick=id||(incs[0]&&incs[0].id)||'';
   sel.value=pick;
   _invPick(pick);
@@ -19894,7 +19923,7 @@ window._exportXlsx=function(){
     var s=document.createElement('script');
     s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';s.crossOrigin='anonymous';
     s.onload=function(){cb();};
-    s.onerror=function(){toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d8\u05e2\u05d9\u05e0\u05ea \u05e1\u05e4\u05e8\u05d9\u05d9\u05ea Excel');};
+    s.onerror=function(){toast(_netMsg('XLSX CDN failed'));};
     document.head.appendChild(s);
   };
   ensureXlsx(function(){
@@ -20136,7 +20165,7 @@ window._viewCopy=function(tbl,id){
     var rec=(DB[tbl]||[]).find(function(r){return r.id===id;});if(!rec)return;
     var lines=[cfg.title||tbl,''];
     cfg.fields.forEach(function(f){
-      var v=rec[f[1]];
+      var v=_viewWord(tbl,f[1],rec[f[1]]);
       if(v===undefined||v===null||v==='')return;
       // Same 0-100 guard as the list/view: never copy out a bogus score.
       if(tbl==='ins'&&f[1]==='sc'&&typeof _insScoreNum==='function'){
@@ -20413,7 +20442,7 @@ function _printReportDo(tbl,id,cfg,rec,pUrl,fileSigned,signedUrls){
   var logoSrc=(document.querySelector('.topbar-left img')||{}).src||'';
   var rows='';
   cfg.fields.forEach(function(f){
-    var val=rec[f[1]];
+    var val=_viewWord(tbl,f[1],rec[f[1]]);
     if(val===true)val='\u2713';
     else if(val===false)val='\u2717';
     else if(val===undefined||val===null||val==='')val='-';
@@ -20503,12 +20532,12 @@ function _printReportDo(tbl,id,cfg,rec,pUrl,fileSigned,signedUrls){
     '<script>window.onload=function(){setTimeout(function(){window.print();},400);};<\/script>'+
     '</body></html>';
   var w=window.open('','_blank');
-  if(!w){toast('\u05d7\u05e1\u05d5\u05dd \u05d7\u05dc\u05d5\u05e0\u05d5\u05ea \u05e7\u05d5\u05e4\u05e6\u05d9\u05dd - \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d3\u05e4\u05d3\u05e3');return;}
+  if(!w){toast('\u05d4\u05d3\u05e4\u05d3\u05e4\u05df \u05d7\u05d5\u05e1\u05dd \u05d7\u05dc\u05d5\u05e0\u05d5\u05ea \u05e7\u05d5\u05e4\u05e6\u05d9\u05dd. \u05e6\u05e8\u05d9\u05da \u05dc\u05d0\u05e4\u05e9\u05e8 \u05d0\u05d5\u05ea\u05dd \u05dc\u05d0\u05ea\u05e8 \u05d4\u05d6\u05d4 \u05d5\u05dc\u05e0\u05e1\u05d5\u05ea \u05e9\u05d5\u05d1.');return;}
   w.document.open();w.document.write(html);w.document.close();
 }
 
 /* ---- HEARING TESTS ---- */
-function _hearDate(v){if(!v)return null;try{if(v instanceof Date)return v.toISOString().split('T')[0];var s=String(v).trim();if(!s)return null;if(/^\d{1,2}[\/\.\-]\d{1,2}[\/\.\-]\d{4}$/.test(s)){var p=s.split(/[\/\.\-]/);return p[2]+'-'+p[1].padStart(2,'0')+'-'+p[0].padStart(2,'0');}if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.split('T')[0];var d=new Date(s);return isNaN(d.getTime())?null:d.toISOString().split('T')[0];}catch(e){return null;}}
+function _hearDate(v){return _xlDay(v);}
 function _hearCol(h){var s=String(h||'').toLowerCase().trim();if(/\u05e9\u05dd.*\u05e2\u05d5\u05d1\u05d3|name|employee/.test(s))return 'emp_name';if(/\u05ea"?\u05d6|\u05ea\u05e2\u05d5\u05d3\u05ea|id\b/.test(s))return 'emp_id';if(/\u05ea\u05d0\u05e8\u05d9\u05da.*\u05dc\u05d9\u05d3|\u05dc\u05d9\u05d3\u05d4|dob|birth/.test(s))return 'dob';if(/\u05d2\u05d9\u05dc|age/.test(s))return 'age';if(/\u05de\u05d9\u05df|gender|^m\/f$/.test(s))return 'gender';if(/\u05ea\u05e4\u05e7\u05d9\u05d3|role|job/.test(s))return 'role';if(/\u05e7\u05d5\u05e4\u05d4|\u05de\u05d7\u05dc\u05e7\u05d4|dept|hmo/.test(s))return 'dept';if(/\u05e7\u05d8\u05d2\u05d5\u05e8\u05d9\u05d4|\u05d7\u05d5\u05de\u05e8|\u05de\u05db\u05e0\u05d9|\u05db\u05dc\u05dc\u05d9|\u05d0\u05e8\u05d9\u05d6\u05d4|category/.test(s))return 'category';if(/\u05e9\u05e0\u05d4|\u05e9\u05e0\u05ea|year/.test(s))return 'year';if(/\u05d4\u05e2\u05e8\u05d5\u05ea|\u05d4\u05de\u05dc\u05e6\u05d5\u05ea|note/.test(s))return 'notes';if(/\u05ea\u05d0\u05e8\u05d9\u05da.*\u05d1\u05d3\u05d9\u05e7\u05d4|test.?date|\u05d1\u05d3\u05d9\u05e7\u05d4/.test(s))return 'test_date';if(/\u05d1\u05d5\u05d3\u05e7|inspector|\u05d0\u05d5\u05d3\u05d9\u05d5\u05dc\u05d5\u05d2/.test(s))return 'inspector';if(/\u05ea\u05d0\u05e8\u05d9\u05da/.test(s))return 'test_date';return null;}
 function openHearXl(){openModal('m-hear-xl');window._hearXlData=[];var s=g('hear-xl-st');if(s)s.textContent='';var b=g('hear-xl-ok');if(b)b.style.display='none';var i=g('hear-xl-inp');if(i)i.value='';}
 function closeHearXl(){closeModal('m-hear-xl');}
@@ -20520,9 +20549,9 @@ function hearXlRead(file){
     var rd=new FileReader();
     rd.onload=function(ev){
       try{
-        var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array',cellDates:true});
+        var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array',raw:true});
         var ws=wb.Sheets[wb.SheetNames[0]];
-        var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false});
+        var xr=_xlRows(wb,ws),rows=xr.t;
         if(!rows.length){throw new Error('\u05e7\u05d5\u05d1\u05e5 \u05e8\u05d9\u05e7');}
         var hIdx=-1;
         for(var r=0;r<Math.min(10,rows.length);r++){
@@ -20531,22 +20560,22 @@ function hearXlRead(file){
         }
         if(hIdx<0)hIdx=0;
         var headers=rows[hIdx].map(function(h){return _hearCol(h);});
-        var out=[];
+        var out=[],bad=0;
         for(var i=hIdx+1;i<rows.length;i++){
           var row=rows[i];if(!row||row.filter(function(c){return String(c||'').trim();}).length<2)continue;
           var rec={id:gid(),emp_name:null,emp_id:null,dob:null,age:null,gender:null,role:null,dept:null,category:null,year:null,notes:null,test_date:null,inspector:null,ts:new Date().toISOString()};
-          for(var j=0;j<row.length;j++){
+          var dc=[];for(var j=0;j<row.length;j++){
             var k=headers[j];if(!k)continue;
             var v=row[j];
-            if(k==='dob'||k==='test_date')rec[k]=_hearDate(v);
+            if(k==='dob'||k==='test_date'){v=xr.d(i,j);dc.push(v);rec[k]=_hearDate(v);}
             else if(k==='age'){var n=parseInt(v);rec[k]=isNaN(n)?null:n;}
             else rec[k]=(v===''||v==null)?null:String(v).trim();
           }
           if(!rec.emp_name&&!rec.emp_id)continue;
-          out.push(rec);
+          bad+=_xlBad(dc);out.push(rec);
         }
         window._hearXlData=out;
-        if(st){st.textContent='\u05e0\u05de\u05e6\u05d0\u05d5 '+out.length+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea';st.style.color='#237f52';}
+        if(st){st.textContent=_xlFound(out.length,bad);st.style.color=bad?'#b45309':'#237f52';}
         var btn=g('hear-xl-ok');if(btn&&out.length>0)btn.style.display='inline-flex';
       }catch(er){
         if(st){st.textContent='\u05e9\u05d2\u05d9\u05d0\u05d4: '+er.message;st.style.color='#cc1f1f';}
@@ -20554,7 +20583,7 @@ function hearXlRead(file){
     };
     rd.readAsArrayBuffer(file);
   };
-  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=doParse;document.head.appendChild(sc);}else doParse();
+  if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=doParse;sc.onerror=function(){if(st){st.textContent=_netMsg('XLSX CDN failed');st.style.color='#cc1f1f';}};document.head.appendChild(sc);}else doParse();
 }
 function hearXlOk(){
   var data=window._hearXlData||[];if(!data.length){toast('\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd');return;}
@@ -20596,10 +20625,8 @@ window._hearFillExp=function(){
   if(!confirm(rows.length+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05d9\u05e7\u05d1\u05dc\u05d5 \u05ea\u05e4\u05d5\u05d2\u05d4 \u05e9\u05dc \u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05d1\u05d3\u05d9\u05e7\u05d4 + '+n+' \u05d7\u05d5\u05d3\u05e9\u05d9\u05dd. \u05dc\u05d4\u05de\u05e9\u05d9\u05da?'))return;
   var done=0;
   rows.forEach(function(r){
-    var d=new Date(r.test_date);
-    if(isNaN(d))return;
-    d.setMonth(d.getMonth()+n);
-    r.e=d.toISOString().substring(0,10);
+    var d=_xlDay(r.test_date);if(!d)return;
+    r.e=_plusMonths(d,n);
     r.ts=new Date().toISOString();
     sbUpd('hearing_tests',r);done++;
   });
@@ -20911,7 +20938,7 @@ function rIns(){
 function rDrl(){
   var tb=g('tb-drl');if(!tb)return;
   if(!DB.drl.length){tb.innerHTML='<tr><td colspan="6" class="et" data-label=""><span class="et-ic">\ud83d\udea8</span>\u05d0\u05d9\u05df \u05ea\u05e8\u05d2\u05d9\u05dc\u05d9\u05dd<br><button class="et-cta" onclick="openModal(\'m-drl\')">+ \u05ea\u05e8\u05d2\u05d9\u05dc \u05e8\u05d0\u05e9\u05d5\u05df</button></td></tr>';return;}
-  tb.innerHTML=DB.drl.map(function(d){return '<tr><td>'+esc(d.ty)+_drlFndBadge(d.id)+'</td><td>'+fd(d.d)+'</td><td>'+esc(d.p||0)+'</td><td>'+esc(d.dur||0)+' \u05d3\u05e7</td><td>'+(d.sc?'<span style="font-weight:700;color:'+(d.sc>=80?'var(--ok)':d.sc>=60?'var(--warn)':'var(--bad)')+'">'+esc(d.sc)+'%</span>':'-')+'</td><td><button class="btn btn-d btn-sm" data-vtbl="drl" data-vid="'+esc(d.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="drl" data-did="'+esc(d.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';}).join('');
+  tb.innerHTML=DB.drl.map(function(d){return '<tr><td>'+esc(d.ty)+_drlFndBadge(d.id)+'</td><td>'+fd(d.d)+'</td><td>'+(d.p?esc(d.p):'-')+'</td><td>'+(d.dur?esc(d.dur)+' \u05d3\u05e7':'-')+'</td><td>'+(d.sc?'<span style="font-weight:700;color:'+(d.sc>=80?'var(--ok)':d.sc>=60?'var(--warn)':'var(--bad)')+'">'+esc(d.sc)+'%</span>':'-')+'</td><td><button class="btn btn-d btn-sm" data-vtbl="drl" data-vid="'+esc(d.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="drl" data-did="'+esc(d.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';}).join('');
 }
 function rCtr(){
   var tb=g('tb-ctr');if(!tb)return;
@@ -21418,6 +21445,7 @@ function _mfaRestore(s){
   if(!s||!s.user||s.user.is_anonymous)return Promise.resolve(s);
   return _mfaNeeded().then(function(n){
     if(!n)return s;
+    try{_lockWipeSensitive();}catch(e){}
     try{_sbClient.auth.signOut();}catch(e){}
     return null;
   });
@@ -23252,7 +23280,7 @@ window._hazExportXlsx=function(){
     _saveFile(blob,SITE.filePrefix+'-hazards-'+_ilToday()+'.xlsx');
     var openN=rows.filter(function(r){return r.open;}).length;
     toast('\u05d9\u05d5\u05e6\u05d0 ✓ '+rows.length+' \u05de\u05e4\u05d2\u05e2\u05d9\u05dd ('+openN+' \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd)');
-  })['catch'](function(e){toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d9\u05d9\u05e6\u05d5\u05d0 \u05d0\u05e7\u05e1\u05dc: '+((e&&e.message)||e));});
+  })['catch'](function(e){toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d9\u05d9\u05e6\u05d5\u05d0 \u05d0\u05e7\u05e1\u05dc: '+_netMsg(e));});
 };
 // ---- trustee reports log: Excel, pushed to OneDrive (Michael, 27/09) ----
 // Every trustee report that was sent, one row each: clean checks, findings,
@@ -23302,7 +23330,7 @@ window._truLogExportXlsx=function(){
   _ensureXlsxLib().then(function(){
     _saveFile(_truLogBlob(aoa),SITE.filePrefix+'-trustee-log-'+_ilToday()+'.xlsx');
     toast('\u05d9\u05d5\u05e6\u05d0 \u2713 '+(aoa.length-1)+' \u05d3\u05d9\u05d5\u05d5\u05d7\u05d9\u05dd');
-  })['catch'](function(e){toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d9\u05d9\u05e6\u05d5\u05d0 \u05d0\u05e7\u05e1\u05dc: '+((e&&e.message)||e));});
+  })['catch'](function(e){toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d9\u05d9\u05e6\u05d5\u05d0 \u05d0\u05e7\u05e1\u05dc: '+_netMsg(e));});
 };
 // Home-screen tile: the same file, one tap from the dashboard.
 // Server-side OneDrive (27/09, Michael: "do it through the server"): when the
@@ -23753,6 +23781,7 @@ function empToggle(on){
       goPage((typeof _appPrefsLandingPage==='function')?_appPrefsLandingPage():'dash');
     }else{
       _isAdmin=false;
+      try{_lockWipeSensitive();_lockWipeDom();}catch(e){}
       try{_rtStop();}catch(e){}try{if(_sbClient)_sbClient.auth.signOut();}catch(e){}
       _sbToken=null;_sbAuthPromise=null;
       try{_mfOnLock();}catch(e){}
@@ -23975,6 +24004,7 @@ function empToast(msg){
 function empReport(type){
   var m={nm:'m-nm',eqi:'m-eqi',round:'m-round',tr:'m-tr'};
   var mid=m[type];if(!mid)return;
+  if(type==='round'){_roundOpenNew();return;}   // openModal alone left the checklist and the themes empty
   openModal(mid);
   if(type==='eqi'){var s=g('eqi-s');if(s)s.value='\u05dc\u05d0 \u05ea\u05e7\u05d9\u05df';}
   if(type==='nm'&&typeof _nmEmpPrefill==='function')_nmEmpPrefill();
@@ -24099,6 +24129,7 @@ window.addEventListener('focus',function(){if(typeof empIsOn==='function'&&empIs
     // The session may still be valid and yet be too old to walk straight in on.
     // Whoever is holding the phone gets to prove it is theirs.
     if(admin&&typeof _lockExpired==='function'&&_lockExpired()){
+      try{_lockWipeSensitive();}catch(e){}   // 01/01/2027: this lock signed out and left employees, medical and hearing on the phone
       try{if(_sbClient)_sbClient.auth.signOut();}catch(e){}
       _sbToken=null;_sbAuthPromise=null;
       try{localStorage.removeItem(_LOCK_SEEN_KEY);}catch(e){}
@@ -24234,14 +24265,51 @@ function xlPickFile(){var i=document.getElementById('xl-inp');if(i)i.click();}
 function xlSt(msg,col){var s=document.getElementById('xl-st');if(s){s.textContent=msg;s.style.color=col||'#5a6070';}}
 function xlProg(p){var w=document.getElementById('xl-pw');if(w)w.style.display='block';var b=document.getElementById('xl-pb');if(b)b.style.width=p+'%';}
 function xlDrop(e){e.preventDefault();var dz=document.getElementById('xl-dz');if(dz)dz.style.background='#fff';var f=e.dataTransfer&&e.dataTransfer.files[0];if(f)xlRead(f);}
-function xlRead(file){if(!file)return;xlSt('\u05e7\u05d5\u05e8\u05d0...','#b45309');xlProg(10);window._xlData=[];var btn=document.getElementById('xl-ok');if(btn)btn.style.display='none';var go=function(){var rd=new FileReader();rd.onload=function(ev){try{xlProg(40);var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array',cellDates:true});window._xlData=xlParse(wb);xlProg(90);if(window._xlData.length>0){xlSt('\u05e0\u05de\u05e6\u05d0\u05d5 '+window._xlData.length+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea','#237f52');var b2=document.getElementById('xl-ok');if(b2)b2.style.display='block';}else{xlSt('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5 \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd','#cc1f1f');}xlProg(100);}catch(er){xlSt('\u05e9\u05d2\u05d9\u05d0\u05d4: '+er.message,'#cc1f1f');}};rd.readAsArrayBuffer(file);};if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=go;document.head.appendChild(sc);}else go();}
+function xlRead(file){if(!file)return;xlSt('\u05e7\u05d5\u05e8\u05d0...','#b45309');xlProg(10);window._xlData=[];var btn=document.getElementById('xl-ok');if(btn)btn.style.display='none';var go=function(){var rd=new FileReader();rd.onload=function(ev){try{xlProg(40);var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array',raw:true});window._xlData=xlParse(wb);xlProg(90);if(window._xlData.length>0){var _bd=window._xlData.badDates;xlSt(_xlFound(window._xlData.length,_bd),_bd?'#b45309':'#237f52');var b2=document.getElementById('xl-ok');if(b2){if(b2.dataset.lbl){b2.innerHTML=b2.dataset.lbl;b2.disabled=false;}b2.style.display='block';}}else{xlSt('\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5 \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd','#cc1f1f');}xlProg(100);}catch(er){xlSt('\u05e9\u05d2\u05d9\u05d0\u05d4: '+er.message,'#cc1f1f');}};rd.readAsArrayBuffer(file);};if(typeof XLSX==='undefined'){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';sc.crossOrigin='anonymous';sc.onload=go;sc.onerror=function(){xlSt(_netMsg('XLSX CDN failed'),'#cc1f1f');};document.head.appendChild(sc);}else go();}
 function xlSv(v){if(v===null||v===undefined)return '';var s=String(v).trim();return(s==='null'||s==='undefined'||(s.toLowerCase()==='nan'))?'':(s);}
 // Rule 2 (03/10/2026, BACKLOG 10.1): an empty or unreadable cell is null. It was '' or the raw
 // text, and ncr.sd / ncr.u are date columns: Postgres rejected the row and the import never saved.
-function xlDate(v){if(!v)return null;try{var y=function(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);};if(v instanceof Date)return isNaN(v.getTime())?null:y(v);var s=xlSv(v);if(!s)return null;var m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+'-'+m[2]+'-'+m[3];if(/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s)){var p=s.split('/');return p[2]+'-'+p[1].padStart(2,'0')+'-'+p[0].padStart(2,'0');}var d=new Date(s);return isNaN(d.getTime())?null:y(d);}catch(e){return null;}}
+function xlDate(v){return _xlDay(v);}
+// 01/01/2027: one reader for the dates of the three Excel imports (NCR, equipment, hearing). The cells were read as
+// display text, which is US order ("2/5/2026" for 5 February), or as a Date at local midnight, a day early in UTC.
+// raw:true in XLSX.read is for CSV only: without it 5/2/2026 in a CSV becomes the serial of 2 May.
+// t = the cells as shown (codes keep their zeros), r = the raw cells, where a date is the Excel serial number.
+function _xlRows(wb,ws){
+  var t=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false,blankrows:true}),r=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true,blankrows:true});
+  var off=wb&&wb.Workbook&&wb.Workbook.WBProps&&wb.Workbook.WBProps.date1904?1462:0;
+  return {t:t,d:function(i,j){var v=(r[i]||[])[j];return typeof v==='number'?v+off:v;}};
+}
+// A serial number, a Date, year first (- / .), day/month/year, or an English month name (31-Dec-2026, 31 December 2026,
+// Dec 31, 2026) -> YYYY-MM-DD. Anything else is null, never a guess.
+var _XL_MON=['january','february','march','april','may','june','july','august','september','october','november','december'];
+function _xlDay(v){
+  if(v===null||v===undefined||v==='')return null;
+  var y,m,d,p2=function(n){return ('0'+n).slice(-2);};
+  // below 3654 (1910) the number is a year or a typo, not a date
+  if(typeof v==='number')return v>=3654&&v<2958466?new Date((Math.floor(v)-25569)*86400000).toISOString().substring(0,10):null;
+  if(v instanceof Date){if(isNaN(v.getTime()))return null;y=v.getFullYear();m=v.getMonth()+1;d=v.getDate();}
+  else{
+    var s=String(v).trim(),q=s.match(/^(\d{4})([\/.\-])(\d{1,2})\2(\d{1,2})(?!\d)/);
+    // a birth year 65 is 1965
+    var yr=function(t){return t.length===2?+t+(+t>+_ilToday().substring(2,4)+20?1900:2000):+t;};
+    var mon=function(t){t=t.toLowerCase();for(var i=0;i<12;i++)if(_XL_MON[i].indexOf(t)===0)return i+1;return 0;};
+    if(q){y=+q[1];m=+q[3];d=+q[4];}
+    else if((q=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})(?!\d)/))){d=+q[1];m=+q[2];y=yr(q[3]);}
+    else if((q=s.match(/^(\d{1,2})[\s\-\/.]+([a-z]{3,9})[\s\-\/.,]+(\d{4}|\d{2})(?!\d)/i))){d=+q[1];m=mon(q[2]);y=yr(q[3]);}
+    else if((q=s.match(/^([a-z]{3,9})[\s.]+(\d{1,2})[\s,]+(\d{4})(?!\d)/i))){d=+q[2];m=mon(q[1]);y=+q[3];}
+    else return null;
+  }
+  if(m<1||m>12||d<1||d>new Date(Date.UTC(y,m,0)).getUTCDate())return null;
+  return y+'-'+p2(m)+'-'+p2(d);
+}
+// How many of these cells hold something that is not a date we can read, and the line shown before the import is approved.
+function _xlBad(cells){return cells.filter(function(v){return v!==null&&v!==undefined&&String(v).trim()!==''&&!_xlDay(v);}).length;}
+function _xlFound(n,bad){
+  return '\u05e0\u05de\u05e6\u05d0\u05d5 '+n+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea'+(bad?'. '+(bad===1?'\u05ea\u05d0\u05e8\u05d9\u05da \u05d0\u05d7\u05d3 \u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0 \u05d5\u05d9\u05d9\u05e9\u05de\u05e8 \u05e8\u05d9\u05e7. \u05db\u05d3\u05d0\u05d9 \u05dc\u05ea\u05e7\u05df \u05d1\u05e7\u05d5\u05d1\u05e5 \u05d5\u05dc\u05d1\u05d7\u05d5\u05e8 \u05d0\u05d5\u05ea\u05d5 \u05e9\u05d5\u05d1':bad+' \u05ea\u05d0\u05e8\u05d9\u05db\u05d9\u05dd \u05dc\u05d0 \u05e0\u05e7\u05e8\u05d0\u05d5 \u05d5\u05d9\u05d9\u05e9\u05de\u05e8\u05d5 \u05e8\u05d9\u05e7\u05d9\u05dd. \u05db\u05d3\u05d0\u05d9 \u05dc\u05ea\u05e7\u05df \u05d1\u05e7\u05d5\u05d1\u05e5 \u05d5\u05dc\u05d1\u05d7\u05d5\u05e8 \u05d0\u05d5\u05ea\u05d5 \u05e9\u05d5\u05d1'):'');
+}
 function xlGid(n){return 'xl'+String(n).padStart(4,'0')+Math.random().toString(36).substr(2,4);}
-function xlParse(wb){var res=[],idx=_ncrMaxNum()+1;/* was 1: with NCR-0001..0375 already in the table every generated number collided and xlOk dropped the whole sheet */var sm={'\u05d1\u05d5\u05e6\u05e2':'\u05e1\u05d2\u05d5\u05e8','\u05d1\u05ea\u05d4\u05dc\u05d9\u05da':'\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc','\u05dc\u05d0 \u05d1\u05d5\u05e6\u05e2':'\u05e4\u05ea\u05d5\u05d7','\u05d1\u05de\u05e2\u05e7\u05d1':'\u05e4\u05ea\u05d5\u05d7'};wb.SheetNames.forEach(function(sn){var isEnv=sn.indexOf('\u05e1\u05d1\u05d9\u05d1\u05d4')>=0;var isSaf=sn.indexOf('\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea')>=0;if(!isEnv&&!isSaf)return;var ws=wb.Sheets[sn];var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false});var hIdx=-1;for(var r=0;r<Math.min(8,rows.length);r++){if(rows[r].filter(function(c){return xlSv(c);}).length>=4){hIdx=r;break;}}if(hIdx<0)return;var ds=hIdx+1;if(ds<rows.length&&xlSv(rows[ds][0]).indexOf('\u05d0\u05e4\u05e9\u05e8\u05d9')>=0)ds++;for(var r2=ds;r2<rows.length;r2++){var row=rows[r2];if(row.filter(function(c){return xlSv(c);}).length<2)continue;var rec={id:xlGid(idx),num:'NCR-'+String(idx).padStart(4,'0'),d:'',a:'',p:'\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea',o:'',u:null,s:'\u05e1\u05d2\u05d5\u05e8',c:'',root_cause:'',immediate:'',notes:'',sd:null,category:isEnv?'env':'saf'};if(isEnv){rec.d=xlSv(row[1]);rec.sd=xlDate(row[2]);/* was root_cause/immediate \u2014 columns no form, no view and no AI path reads, so every imported root cause was invisible in the app. rc is the field the whole NCR module uses; the immediate action has no field of its own and goes to the notes, labelled. */rec.rc=xlSv(row[3]);var _imm=xlSv(row[4]);rec.c=xlSv(row[5]);rec.o=xlSv(row[6]);rec.u=xlDate(row[7]);rec.a='\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4';rec.s=sm[xlSv(row[8])]||'\u05e1\u05d2\u05d5\u05e8';rec.notes=xlSv(row[9]);if(_imm)rec.notes=(rec.notes?rec.notes+'\n':'')+'\u05e4\u05e2\u05d5\u05dc\u05d4 \u05de\u05d9\u05d9\u05d3\u05d9\u05ea: '+_imm;}else{var dept=xlSv(row[1]),haz=xlSv(row[2]);rec.d=dept?'['+dept+'] '+haz:haz;rec.c=xlSv(row[3]);rec.sd=xlDate(row[4]);rec.u=xlDate(row[5]);rec.o=xlSv(row[6]);rec.a='\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea';rec.s=sm[xlSv(row[7])]||'\u05e1\u05d2\u05d5\u05e8';}if(!rec.d)continue;res.push(rec);idx++;}});return res;}
-function xlOk(){if(!window._xlData||!window._xlData.length)return;var btn=document.getElementById('xl-ok');if(btn){btn.disabled=true;btn.textContent='\u05de\u05d9\u05d9\u05d1\u05d0...';}var dbncr=(window.DB&&window.DB.ncr)?window.DB.ncr:[];var _xlKey=function(r){return (String(r.d||'').trim().toLowerCase()+'|'+String(r.src_date||'').trim());};var ex={};dbncr.forEach(function(r){var k=_xlKey(r);if(k!=='|')ex[k]=1;});var seen={};var add=window._xlData.filter(function(r){var k=_xlKey(r);if(k==='|')return true;if(ex[k]||seen[k])return false;seen[k]=1;return true;});if(!add.length){xlSt('\u05db\u05dc \u05d4\u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05db\u05d1\u05e8 \u05e7\u05d9\u05d9\u05de\u05d5\u05ea','#b45309');if(btn){btn.disabled=false;btn.style.display='none';}return;}if(!window.DB)window.DB={ncr:[]};window.DB.ncr=(window.DB.ncr||[]).concat(add);if(typeof NCRI!=='undefined')NCRI=window.DB.ncr.length+1;var _xlNcrFailed=0;add.forEach(function(r){try{sbIns('ncr',r);}catch(e){_xlNcrFailed++;console.warn('ncr import: row failed',r,e);}});try{addLog('\u05d9\u05d5\u05d1\u05d0 Excel: '+add.length+(_xlNcrFailed?' ('+_xlNcrFailed+' \u05e0\u05db\u05e9\u05dc\u05d5)':''));}catch(e){}try{sdb();}catch(e){}closeXlModal();try{var msg=_xlNcrFailed>0?('\u05d9\u05d5\u05d1\u05d0: '+(add.length-_xlNcrFailed)+'\u202c \u05e0\u05e9\u05de\u05e8\u05d5, '+_xlNcrFailed+' \u05e0\u05db\u05e9\u05dc\u05d5'):('\u05d9\u05d5\u05d1\u05d0: '+add.length+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea &#10003;');toast(msg);}catch(e){}try{rNcr();}catch(e){}try{rDash();}catch(e){}}
+function xlParse(wb){var res=[],bad=0,idx=_ncrMaxNum()+1;/* was 1: with NCR-0001..0375 already in the table every generated number collided and xlOk dropped the whole sheet *//* 01/01/2027: a status that is empty or not known stays open (it was closed) */var sm={'\u05e4\u05ea\u05d5\u05d7':'\u05e4\u05ea\u05d5\u05d7','\u05e1\u05d2\u05d5\u05e8':'\u05e1\u05d2\u05d5\u05e8','\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc':'\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc','\u05d1\u05d5\u05e6\u05e2':'\u05e1\u05d2\u05d5\u05e8','\u05d1\u05ea\u05d4\u05dc\u05d9\u05da':'\u05d1\u05d8\u05d9\u05e4\u05d5\u05dc','\u05dc\u05d0 \u05d1\u05d5\u05e6\u05e2':'\u05e4\u05ea\u05d5\u05d7','\u05d1\u05de\u05e2\u05e7\u05d1':'\u05e4\u05ea\u05d5\u05d7'};wb.SheetNames.forEach(function(sn){var isEnv=sn.indexOf('\u05e1\u05d1\u05d9\u05d1\u05d4')>=0;var isSaf=sn.indexOf('\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea')>=0;if(!isEnv&&!isSaf)return;var ws=wb.Sheets[sn];var xr=_xlRows(wb,ws),rows=xr.t;var hIdx=-1;for(var r=0;r<Math.min(8,rows.length);r++){if(rows[r].filter(function(c){return xlSv(c);}).length>=4){hIdx=r;break;}}if(hIdx<0)return;var ds=hIdx+1;if(ds<rows.length&&xlSv(rows[ds][0]).indexOf('\u05d0\u05e4\u05e9\u05e8\u05d9')>=0)ds++;for(var r2=ds;r2<rows.length;r2++){var row=rows[r2];if(row.filter(function(c){return xlSv(c);}).length<2)continue;var rec={id:xlGid(idx),num:'NCR-'+String(idx).padStart(4,'0'),d:'',a:'',p:'\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea',o:'',u:null,s:'\u05e4\u05ea\u05d5\u05d7',c:'',root_cause:'',immediate:'',notes:'',sd:null,category:isEnv?'env':'saf'};if(isEnv){rec.d=xlSv(row[1]);rec.sd=xlDate(xr.d(r2,2));/* was root_cause/immediate \u2014 columns no form, no view and no AI path reads, so every imported root cause was invisible in the app. rc is the field the whole NCR module uses; the immediate action has no field of its own and goes to the notes, labelled. */rec.rc=xlSv(row[3]);var _imm=xlSv(row[4]);rec.c=xlSv(row[5]);rec.o=xlSv(row[6]);rec.u=xlDate(xr.d(r2,7));rec.a='\u05d0\u05d9\u05db\u05d5\u05ea \u05e1\u05d1\u05d9\u05d1\u05d4';rec.s=sm[xlSv(row[8])]||'\u05e4\u05ea\u05d5\u05d7';rec.notes=xlSv(row[9]);if(_imm)rec.notes=(rec.notes?rec.notes+'\n':'')+'\u05e4\u05e2\u05d5\u05dc\u05d4 \u05de\u05d9\u05d9\u05d3\u05d9\u05ea: '+_imm;}else{var dept=xlSv(row[1]),haz=xlSv(row[2]);rec.d=dept?'['+dept+'] '+haz:haz;rec.c=xlSv(row[3]);rec.sd=xlDate(xr.d(r2,4));rec.u=xlDate(xr.d(r2,5));rec.o=xlSv(row[6]);rec.a='\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea';rec.s=sm[xlSv(row[7])]||'\u05e4\u05ea\u05d5\u05d7';}if(!rec.d)continue;bad+=_xlBad(isEnv?[xr.d(r2,2),xr.d(r2,7)]:[xr.d(r2,4),xr.d(r2,5)]);res.push(rec);idx++;}});res.badDates=bad;return res;}
+function xlOk(){if(!window._xlData||!window._xlData.length)return;var btn=document.getElementById('xl-ok');if(btn){if(!btn.dataset.lbl)btn.dataset.lbl=btn.innerHTML;btn.disabled=true;btn.textContent='\u05de\u05d9\u05d9\u05d1\u05d0...';}var dbncr=(window.DB&&window.DB.ncr)?window.DB.ncr:[];var _xlKey=function(r){return (String(r.d||'').trim().toLowerCase()+'|'+String(r.sd||r.src_date||'').trim().substring(0,10));};var ex={};dbncr.forEach(function(r){var k=_xlKey(r);if(k!=='|')ex[k]=1;});var seen={};var add=window._xlData.filter(function(r){var k=_xlKey(r);if(k==='|')return true;if(ex[k]||seen[k])return false;seen[k]=1;return true;});var _xlSkip=window._xlData.length-add.length;if(!add.length){xlSt('\u05db\u05dc \u05d4\u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05db\u05d1\u05e8 \u05e7\u05d9\u05d9\u05de\u05d5\u05ea','#b45309');if(btn){btn.disabled=false;btn.style.display='none';}return;}if(!window.DB)window.DB={ncr:[]};window.DB.ncr=(window.DB.ncr||[]).concat(add);if(typeof NCRI!=='undefined')NCRI=window.DB.ncr.length+1;var _xlNcrFailed=0;add.forEach(function(r){try{sbIns('ncr',r);}catch(e){_xlNcrFailed++;console.warn('ncr import: row failed',r,e);}});try{addLog('\u05d9\u05d5\u05d1\u05d0 Excel: '+add.length+(_xlNcrFailed?' ('+_xlNcrFailed+' \u05e0\u05db\u05e9\u05dc\u05d5)':''));}catch(e){}try{sdb();}catch(e){}closeXlModal();try{var msg=_xlNcrFailed>0?('\u05d9\u05d5\u05d1\u05d0: '+(add.length-_xlNcrFailed)+'\u202c \u05e0\u05e9\u05de\u05e8\u05d5, '+_xlNcrFailed+' \u05e0\u05db\u05e9\u05dc\u05d5'):('\u05d9\u05d5\u05d1\u05d0: '+add.length+' \u05e8\u05e9\u05d5\u05de\u05d5\u05ea &#10003;');if(_xlSkip)msg+=', '+_xlSkip+' \u05e9\u05d5\u05e8\u05d5\u05ea \u05d3\u05d5\u05dc\u05d2\u05d5 \u05db\u05d9 \u05d4\u05df \u05db\u05d1\u05e8 \u05e7\u05d9\u05d9\u05de\u05d5\u05ea';toast(msg);}catch(e){}try{rNcr();}catch(e){}try{rDash();}catch(e){}}
 
 
 function loadFromSupabase(){
@@ -25250,7 +25318,7 @@ function _ncrLoad(){
   })
   .then(function(){return _ncrLoadAI();})
   .then(function(){try{_ncrRender();}catch(e){console.error('NCR render error:',e);var msg='Render Error: '+(e&&e.message||e);L.innerHTML='<div style="text-align:center;padding:40px;color:var(--c-red-350-2,#ff4444);font-size:11px;word-break:break-word">[v4.3 render]<br>'+esc(msg)+'</div>';try{alert(msg);}catch(_){}}})
-  .catch(function(err){console.error('NCR load error:',err);var msg='Load Error: '+(err&&err.message||err);L.innerHTML='<div style="text-align:center;padding:40px;color:var(--c-red-350-2,#ff4444);font-size:11px;word-break:break-word">[v4.3 load]<br>'+esc(msg)+'</div>';try{alert(msg);}catch(_){}});
+  .catch(function(err){console.error('NCR load error:',err);var msg='\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d8\u05e2\u05d9\u05e0\u05d4: '+_netMsg(err);L.innerHTML='<div style="text-align:center;padding:40px;color:var(--c-red-350-2,#ff4444);font-size:13px;word-break:break-word">'+esc(msg)+'</div>';try{alert(msg);}catch(_){}});
 }
 function _ncrLoadAI(){
   return fetch(_SB+'/rest/v1/ncr_ai?select=*&order=version.desc',{headers:{apikey:_SK,Authorization:'Bearer '+(_sbToken||_SK)}})
@@ -25400,15 +25468,19 @@ window._ncrApply=function(id){
   if(!confirm('\u05dc\u05de\u05dc\u05d0 \u05d0\u05ea \u05d4\u05e9\u05d3\u05d5\u05ea \u05d4\u05e8\u05d9\u05e7\u05d9\u05dd: '+_names+'?'+(_kept.length?('\n\n\u05e0\u05e9\u05de\u05e8\u05d9\u05dd \u05db\u05de\u05d5 \u05e9\u05d4\u05dd: '+_kept.join(', ')):'')))return;
   fetch(_SB+'/rest/v1/ncr?id=eq.'+encodeURIComponent(id),{
     method:'PATCH',
-    headers:{apikey:_SK,Authorization:'Bearer '+(_sbToken||_SK),'Content-Type':'application/json',Prefer:'return=minimal'},
+    headers:{apikey:_SK,Authorization:'Bearer '+(_sbToken||_SK),'Content-Type':'application/json',Prefer:'return=representation'},
     body:JSON.stringify(patch)
   }).then(function(r){
     if(!r.ok)throw new Error('HTTP '+r.status);
+    return r.json();
+  }).then(function(rows){
+    // A PATCH that matched nothing answers 200 with []: nothing was saved.
+    if(!Array.isArray(rows)||!rows.length)throw new Error('\u05d4\u05e9\u05e8\u05ea \u05dc\u05d0 \u05e2\u05d3\u05db\u05df \u05d0\u05e3 \u05e8\u05e9\u05d5\u05de\u05d4');
     Object.keys(patch).forEach(function(k){n[k]=patch[k];});
     if(window.DB&&window.DB.ncr){var rec=window.DB.ncr.find(function(x){return x.id===id;});if(rec)Object.keys(patch).forEach(function(k){rec[k]=patch[k];});}
     _ncrRender();window._ncrSel(id);
     if(typeof rNcr==='function')rNcr();if(typeof rDash==='function')rDash();
-  }).catch(function(err){alert('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d4\u05d7\u05dc\u05d4: '+(err&&err.message||err));});
+  }).catch(function(err){alert('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d4\u05d7\u05dc\u05d4: '+_netMsg(err));});
 };
 window._ncrFb=function(id,val){
   if(_viewBlock())return;   // viewer: DB refuses the ncr_ai write anyway; stop it here with a clear message
@@ -25540,9 +25612,15 @@ window._ncrAI=function(id){
         owner_suggested:obj.owner_suggested||null,
         due_suggested:dueDate||null
       })
-    }).catch(function(){});
+    }).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);}).catch(function(err){
+      // Not on the server: no version, so a rating is not written to a row that does not exist.
+      console.warn('[ncr_ai] not saved:',err&&err.message||err);
+      if(_naVer[id]===nextVer)_naVer[id]=nextVer-1;
+      if(_naf[id]&&_naf[id].version===nextVer){_naf[id].version=0;_ncrRender();}
+      toast('⚠️ \u05d4\u05e0\u05d9\u05ea\u05d5\u05d7 \u05de\u05d5\u05e6\u05d2 \u05d0\u05d1\u05dc \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8 \u05d1\u05e9\u05e8\u05ea. \u05db\u05d3\u05d0\u05d9 \u05dc\u05e0\u05ea\u05d7 \u05e9\u05d5\u05d1.');
+    });
     _ncrRender();window._ncrSel(id);
-  }).catch(function(err){console.error('_ncrAI err:',err);_naf[id]={err:true,msg:(err&&err.message||String(err))};window._ncrSel(id);});
+  }).catch(function(err){console.error('_ncrAI err:',err);_naf[id]={err:true,msg:_netMsg(err)};window._ncrSel(id);});
 };
 // B3 (2026-09-18): the aggregate analysis covers ALL open NCRs, not a
 // 40-row sample. Small sets go in one request; larger sets are analysed
@@ -28319,7 +28397,7 @@ function _odBuildReportHtml(tbl,rec,photoDataUrl){
   if(!cfg)return null;
   var rows='';
   cfg.fields.forEach(function(f){
-    var val=rec[f[1]];
+    var val=_viewWord(tbl,f[1],rec[f[1]]);
     if(val===true)val='✓';else if(val===false)val='✗';
     else if(val===undefined||val===null||val==='')val='-';
     if(f[1]==='d'||f[1]==='e'||f[1]==='dt'||f[1]==='due')if(typeof val==='string'&&/^\d{4}-\d{2}-\d{2}/.test(val))try{val=fd(val);}catch(e){}
@@ -29302,7 +29380,7 @@ function _expXlsx(tbodyId){
   if(typeof XLSX==='undefined'){
     var s=document.createElement('script');
     s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';s.crossOrigin='anonymous';
-    s.onload=doExp;s.onerror=function(){alert('\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05d8\u05e2\u05d5\u05df Excel');};
+    s.onload=doExp;s.onerror=function(){alert(_netMsg('XLSX CDN failed'));};
     document.head.appendChild(s);
   }else doExp();
 }

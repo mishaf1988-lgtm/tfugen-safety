@@ -200,9 +200,11 @@ async function closeHazardPost(env, tok, id, form, ctx) {
   // read above and this PATCH (in the app, or by a second tap), the s=neq guard
   // matches 0 rows. The page must then say "already closed", not "closed now",
   // since this name, note and photo were not stored.
+  // ts (01/01/2027) is the version the app's conflict check compares: without it an edit saved on a phone that
+  // had not seen this closure reopened the hazard in silence.
   const up = await fetch(SB + '/rest/v1/tour_hazards?id=eq.' + encodeURIComponent(id) + '&s=neq.' + encodeURIComponent(S_H_CLOSED), {
     method: 'PATCH', headers: sbH(env, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
-    body: JSON.stringify({ s: S_H_CLOSED, closed_d: todayIL(), closed_by: who, close_note: linkNote(note), after_photo_url: photo.url }), signal: tmo(SB_MS),
+    body: JSON.stringify({ s: S_H_CLOSED, closed_d: todayIL(), closed_by: who, close_note: linkNote(note), after_photo_url: photo.url, ts: new Date().toISOString() }), signal: tmo(SB_MS),
   });
   if (!up.ok) return formPage(tok, h, '\u05d4\u05e9\u05de\u05d9\u05e8\u05d4 \u05e0\u05db\u05e9\u05dc\u05d4 (' + up.status + '). \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1.', who, note);
   let changed = null;
