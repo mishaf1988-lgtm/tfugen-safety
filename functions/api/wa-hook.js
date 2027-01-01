@@ -41,7 +41,9 @@ export function failText(n, status) {
   if (!(n > 0)) return base;
   return base + (n === 1 ? ' \u05d2\u05dd \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05d4\u05e7\u05d5\u05d3\u05de\u05ea, \u05e9\u05e0\u05e9\u05dc\u05d7\u05d4 \u05d9\u05d7\u05d3 \u05d0\u05d9\u05ea\u05d4, \u05dc\u05d0 \u05d4\u05d2\u05d9\u05e2\u05d4. \u05e9\u05dc\u05d7\u05d5 \u05d2\u05dd \u05d0\u05d5\u05ea\u05d4 \u05e9\u05d5\u05d1.' : ' \u05d2\u05dd ' + n + ' \u05d4\u05d4\u05d5\u05d3\u05e2\u05d5\u05ea \u05d4\u05e7\u05d5\u05d3\u05de\u05d5\u05ea, \u05e9\u05e0\u05e9\u05dc\u05d7\u05d5 \u05d9\u05d7\u05d3 \u05d0\u05d9\u05ea\u05d4, \u05dc\u05d0 \u05d4\u05d2\u05d9\u05e2\u05d5. \u05e9\u05dc\u05d7\u05d5 \u05d2\u05dd \u05d0\u05d5\u05ea\u05df \u05e9\u05d5\u05d1.');
 }
-export const ACK_TEXT = '\u05e7\u05d9\u05d1\u05dc\u05ea\u05d9, \u05d1\u05d5\u05d3\u05e7 \u05d5\u05e2\u05d5\u05e0\u05d4 \u05e2\u05d5\u05d3 \u05e8\u05d2\u05e2.';
+// 01/01/2027 (Michael: "as human as possible"): the same line every time reads like a machine, so three take turns.
+export const ACK_TEXTS = ['\u05e7\u05d9\u05d1\u05dc\u05ea\u05d9, \u05d1\u05d5\u05d3\u05e7 \u05d5\u05e2\u05d5\u05e0\u05d4 \u05e2\u05d5\u05d3 \u05e8\u05d2\u05e2.', '\u05e8\u05d2\u05e2, \u05d1\u05d5\u05d3\u05e7.', '\u05e2\u05dc \u05d6\u05d4, \u05e2\u05d5\u05d3 \u05e8\u05d2\u05e2 \u05d0\u05e6\u05dc\u05da.'];
+export const ACK_TEXT = ACK_TEXTS[0];
 const SEEN_KEY = 'wa_hook_seen', SEEN_MAX = 100;
 // 19/10/2026 (setup through Claude in Chrome: a pasted value could not be seen, Cloudflare hides
 // secrets): the last call, so a wrong META_APP_SECRET (sig false) or ASSISTANT_FIRE_TOKEN
@@ -1578,14 +1580,30 @@ async function fastAccount(env, fr) {
 // 28/12/2026 (Michael in the questionnaire; changes 20/10/2026 "an immediate got it"): 195 of 555 messages in a week were
 // "got it". Now only when nothing went to him ACK_WAIT_MS after his message; "typing..." shows from the start.
 export const ACK_WAIT_MS = 20000;
+// 01/01/2027 (measured: 611 "got it" lines, a third of all it sent): none for a greeting, thanks or a button tap
+// ("typing..." is enough), and one per burst (photos sent one after another).
+export const ACK_GAP_MS = 5 * 60 * 1000;
+const ACK_KEY = 'wa_ack_at';
+const SMALL_TALK = /^(?:(?:\u05d4\u05d9\u05d9|\u05d4\u05d9|\u05e9\u05dc\u05d5\u05dd|\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1|\u05e2\u05e8\u05d1 \u05d8\u05d5\u05d1|\u05dc\u05d9\u05dc\u05d4 \u05d8\u05d5\u05d1|\u05e9\u05d1\u05ea \u05e9\u05dc\u05d5\u05dd|\u05ea\u05d5\u05d3\u05d4 \u05e8\u05d1\u05d4|\u05ea\u05d5\u05d3\u05d4|\u05d0\u05d5\u05e7\u05d9\u05d9|\u05d0\u05d5\u05e7\u05d9|\u05e1\u05d1\u05d1\u05d4|\u05de\u05e2\u05d5\u05dc\u05d4|\u05d9\u05d5\u05e4\u05d9|\u05d0\u05d7\u05dc\u05d4|\u05d1\u05e1\u05d3\u05e8|ok|[\p{Extended_Pictographic}\uFE0F])[\s!.,]*)+$/iu;
+export const noAckNeeded = (m) => !!m && (m.type === 'interactive' || m.type === 'button' || m.type === 'reaction'
+  || (m.type === 'text' && SMALL_TALK.test(String((m.text && m.text.body) || '').trim())));
 async function ackLater(env, owner, m, since, t0, seen) {
+  if (noAckNeeded(m)) return;
   const wait = env.ACK_WAIT_MS !== undefined ? Number(env.ACK_WAIT_MS) : ACK_WAIT_MS;
   await new Promise((res) => setTimeout(res, Math.max(0, wait - (Date.now() - t0))));
   const r = await sbJson(env, 'server_state?key=eq.' + META_OUT_KEY + '&select=value').catch(() => null);
   let v = r && r[0] ? r[0].value : null; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
   if (v && Date.parse(v.at) > Date.parse(since)) return;
-  const a = await sendToOwner(env, owner, ACK_TEXT, { kind: 'reply', windowOpen: true, noTemplate: true }).catch(() => null);
+  const gap = env.ACK_GAP_MS !== undefined ? Number(env.ACK_GAP_MS) : ACK_GAP_MS;
+  const last = await sbJson(env, 'server_state?key=eq.' + ACK_KEY + '&select=value').catch(() => null);
+  let lv = last && last[0] ? last[0].value : null; if (typeof lv === 'string') { try { lv = JSON.parse(lv); } catch (e) { lv = null; } }
+  if (lv && Date.now() - Date.parse(lv.at) < gap) return;
+  const a = await sendToOwner(env, owner, ACK_TEXTS[Math.floor(t0 / 1000) % ACK_TEXTS.length], { kind: 'reply', windowOpen: true, noTemplate: true }).catch(() => null);
   seen.ack = !!(a && a.ok); seen.ack_ms = Date.now() - t0;
+  if (seen.ack) {
+    const at = new Date().toISOString();
+    await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/server_state?on_conflict=key', { method: 'POST', headers: { ...sbHdr(sbKey(env)), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, signal: tmo(SB_TIMEOUT_MS), body: JSON.stringify([{ key: ACK_KEY, value: JSON.stringify({ at }), updated_at: at }]) }).catch(() => {}); // cas-ok: one timestamp, the last writer wins
+  }
   // a message to him removes the indicator: shown again, and renewed from after this send
   if (m.id && await waTyping(env, m.id)) await typingStart(env, m.id);
 }
