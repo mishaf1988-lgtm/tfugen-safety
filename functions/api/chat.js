@@ -205,7 +205,7 @@ export async function onRequest(context) {
     if (!/^[wpc]-[0-9a-z-]{6,40}$/.test(id)) return jsonResp({ ok: false, error: 'bad id' }, 400, cors);
     let r = null, cas;
     try { cas = await stateCas(url, h, id[0] === 'p' ? PROMISE_KEY : id[0] === 'c' ? CHECKS_KEY : WAITING_KEY, (raw) => {
-      r = id[0] === 'p' ? promiseDone(raw, { id }, state === 'done' ? '\u05e1\u05d5\u05de\u05df \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4' : '\u05dc\u05d0 \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9', now)
+      r = id[0] === 'p' ? promiseDone(raw, { id, force: true }, state === 'done' ? '\u05e1\u05d5\u05de\u05df \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4' : '\u05dc\u05d0 \u05e8\u05dc\u05d5\u05d5\u05e0\u05d8\u05d9', now)
         : id[0] === 'c' ? checkClose(raw, id, state, now) : waitingClose(raw, id, state, now, 'michael');
       return (r.error || (r.closed !== undefined && (!r.closed || (Array.isArray(r.closed) && !r.closed.length)))) ? { write: false } : { value: JSON.stringify(r.list) };
     }, () => tmo(SB_TIMEOUT_MS)); } catch (e) { return jsonResp({ ok: false, error: 'read failed' }, 200, cors); }
