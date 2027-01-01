@@ -60,6 +60,7 @@ export const LOG_OPS = {
   task_edit: '\u05e2\u05e8\u05d9\u05db\u05ea \u05de\u05e9\u05d9\u05de\u05d4 \u05d1\u05de\u05e1\u05d3',
   tour_sev_set: '\u05d7\u05d5\u05de\u05e8\u05ea \u05dc\u05d9\u05e7\u05d5\u05d9 \u05e1\u05d9\u05d5\u05e8',
   tour_text_set: '\u05e0\u05d5\u05e1\u05d7 \u05dc\u05d9\u05e7\u05d5\u05d9 \u05e1\u05d9\u05d5\u05e8',
+  thz_photo_add: '\u05dc\u05d9\u05e7\u05d5\u05d9 \u05e1\u05d9\u05d5\u05e8 \u05de\u05ea\u05de\u05d5\u05e0\u05d4 \u05de\u05d4\u05e9\u05d8\u05d7',
   equip_add: '\u05d4\u05d5\u05e1\u05e4\u05ea \u05e9\u05d5\u05e8\u05ea \u05e6\u05d9\u05d5\u05d3 \u05dc\u05de\u05e1\u05d3',
   docs_add: '\u05d4\u05d5\u05e1\u05e4\u05ea \u05ea\u05e4\u05d5\u05d2\u05d4 \u05d1\u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05de\u05e1\u05d3',
   // 25/12/2026 (security review of gaps 10-12): the registers of the hidden screens; wst and env have no notes column, so this line is their only trail
@@ -71,8 +72,8 @@ export const LOG_OPS = {
   ctr_remind: '\u05de\u05ea\u05d2 \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd',
 };
 // The ops whose request says almost nothing ({} or {id}): the line takes its details from the answer (answerRow).
-export const SMALL_DB_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'equip_add', 'docs_add', 'drl_add', 'wst_add', 'env_add', 'leg_eval'];
-export const ANSWER_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'equip_add', 'docs_add', 'drl_add', 'wst_add', 'env_add', 'leg_eval', 'works_try_mail', 'works_mail_now', 'works_approve_mail', 'works_permit', 'sign_now', 'ind_refile', 'ctr_extend', 'form_probe', 'ctr_remind'];
+export const SMALL_DB_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'thz_photo_add', 'equip_add', 'docs_add', 'drl_add', 'wst_add', 'env_add', 'leg_eval'];
+export const ANSWER_OPS = ['ctr_add', 'nm_add', 'ppe_add', 'tr_add', 'task_edit', 'tour_sev_set', 'tour_text_set', 'thz_photo_add', 'equip_add', 'docs_add', 'drl_add', 'wst_add', 'env_add', 'leg_eval', 'works_try_mail', 'works_mail_now', 'works_approve_mail', 'works_permit', 'sign_now', 'ind_refile', 'ctr_extend', 'form_probe', 'ctr_remind'];
 
 const short = (t, n) => { t = String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.substring(0, n - 3) + '...' : t; };
 const ilWhen = (iso) => {
@@ -248,6 +249,7 @@ export const LOG_FIX_OP = {
   task_edit: 'db',
   tour_sev_set: 'db',
   tour_text_set: 'db',
+  thz_photo_add: 'db',
   equip_add: 'db',
   docs_add: 'db',
   drl_add: 'db',
