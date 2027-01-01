@@ -42,6 +42,9 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     // 12.8: an urgent task with no target date
     DB.tasks = []; window.rTasks = function () {}; window.rDash = function () {};
     const tsk = (pri, due, st) => { openTskModal(); g('tsk-title').value = 'גידור מכונה'; g('tsk-priority').value = pri; g('tsk-due').value = due || ''; if (st) g('tsk-status').value = st; svTsk(); return last(); };
+    DB.tasks = [{ id: 't1', title: 'גידור', status: 'פתוח' }];
+    editTsk('t1'); out.headEdit = g('m-tsk-title').textContent; closeModal('m-tsk');
+    openTskModal(); out.headNew = g('m-tsk-title').textContent; closeModal('m-tsk'); DB.tasks = [];
     out.tHigh = tsk('גבוה', '');
     out.tCrit = tsk('קריטי', '');
     out.tHighDue = tsk('גבוה', '2026-11-01');
@@ -58,6 +61,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('a unique serial number: the plain toast', !/שים לב/.test(r.eqUnique), r.eqUnique);
   check('editing keeps serial, defect and report in the local row', r.kept, r);
   check('...while the update still sends only the form fields', r.sentOnlyForm);
+  check('editing a task is titled as editing, a new one as new', /עריכת משימה/.test(r.headEdit) && /משימה חדשה/.test(r.headNew), [r.headEdit, r.headNew]);
   check('high priority, no target: saved, and the toast says so', /משימה בעדיפות גבוה בלי יעד/.test(r.tHigh), r.tHigh);
   check('critical priority, no target: the same warning', /משימה בעדיפות קריטי בלי יעד/.test(r.tCrit), r.tCrit);
   check('high priority with a target: the plain toast', !/שים לב/.test(r.tHighDue), r.tHighDue);

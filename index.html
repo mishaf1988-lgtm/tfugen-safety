@@ -14522,6 +14522,7 @@ function openTskModal(srcTbl,srcId){
 }
 // The "done" link for the person responsible (/api/task-done): only for a saved task that is still open.
 function _tskDoneBox(rec){
+  var head=g('m-tsk-title');if(head)head.textContent=rec?'\u2705 \u05e2\u05e8\u05d9\u05db\u05ea \u05de\u05e9\u05d9\u05de\u05d4':'\u2705 \u05de\u05e9\u05d9\u05de\u05d4 \u05d7\u05d3\u05e9\u05d4';
   var box=g('tsk-done-box');if(!box)return;
   box.style.display=rec&&rec.status!==_TSK_DONE&&rec.status!==_TSK_CANC?'':'none';
   g('tsk-done-out').style.display='none';g('tsk-done-url').value='';
