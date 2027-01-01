@@ -5,7 +5,7 @@ import { talkPubAskText } from './_build/routine-db.mjs';
 import { stateMock } from './lib/state-mock.mjs';
 import * as WH from './_build/wa-hook.mjs';
 import { fastWorksCond, WORKS_COND_GONE, CAL_INVITE_GONE, fastCalMove, fastTalkPub, askPassing, CAL_MOVE_GONE, CAL_MOVE_NO, TALK_PUB_GONE, TALK_PUB_NO, TALK_PUB_ALREADY, TALK_PUB_UNSURE, ASK_BUSY } from './_build/wa-hook.mjs';
-import { fastHazard, failText, FAIL_TEXT, LIMIT_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, runFast, fastTourClose, TOUR_CLOSE_GONE, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
+import { fastHazard, failText, FAIL_TEXT, LIMIT_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, runFast, fastTourClose, fastCtrInstr, CTR_INSTR_DONE, CTR_INSTR_NO, CTR_INSTR_GONE, CTR_INSTR_MOVED, TOUR_CLOSE_GONE, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
 import { HAZARD_OPTIONS, hazardAsk, assistantFire, pickFire, accountOf, fireUrlOf, fastModel, fastFire, ASSISTANT_FAST_TRIGGER } from './_build/_wa.mjs';
 import { rateAgain } from './_build/chat.mjs';
 
@@ -406,6 +406,45 @@ await (async () => {
 
 console.log('\n10b. draft_trash_ask: move a draft to the bin by a tap (20/12/2026, Michael: "\u05d4\u05e2\u05d5\u05d6\u05e8 \u05e9\u05d5\u05dc\u05d7 \u05e9\u05d0\u05dc\u05d4 \u05e2\u05dd \u05db\u05e4\u05ea\u05d5\u05e8")');
 {
+  // the contractor instructions (routine-db ctr_instructions_ask): only his tap on that question replaces the text
+  {
+    const prev = { ref: 'ctrinstr:ab12cd34', text: 'q' }, about = 'assistant | x | ref ctrinstr:ab12cd34 | 2027-01-01T08:00:00Z';
+    const y = fastRoute(m('\u05d1\u05e6\u05e2', 1), about, prev), n = fastRoute(m('\u05dc\u05d0', 2), about, prev);
+    const other = fastRoute(m('\u05d1\u05e6\u05e2', 1), 'assistant | x | ref draft1 | 2027-01-01T08:00:00Z', prev), fwd = fastRoute({ ...m('\u05d1\u05e6\u05e2', 1), forwarded: true }, about, prev);
+    const typed = fastRoute(m('\u05d1\u05e6\u05e2'), '', { ref: 'draft1' });
+    check('contractor instructions: a tap on the question = yes or no; a tap on another question, a forwarded one or a typed yes after another question is not', y && y.kind === 'ctr_instr' && y.id === 'ab12cd34' && y.yes === true && n && n.yes === false && (!other || other.kind !== 'ctr_instr') && !fwd && (!typed || typed.kind !== 'ctr_instr'), { y, n, other, fwd, typed });
+    const store = (pend, cur) => {
+      const w = { state: { ctr_instructions: cur === undefined ? 'OLD' : cur, ctr_instructions_ask: JSON.stringify({ k: 'ab12cd34', at: new Date().toISOString(), value: 'NEW', was: 'OLD', ...(pend || {}) }) }, fail: false };
+      globalThis.fetch = async (url, init) => {
+        const u = decodeURIComponent(String(url)), mth = (init && init.method) || 'GET', body = init && init.body ? JSON.parse(init.body) : null;
+        const key = (/key=eq\.([a-z_]+)/.exec(u) || [])[1] || (body && (Array.isArray(body) ? body[0] : body).key);
+        const json = (x, st = 200) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
+        if (mth === 'GET') return json(w.state[key] !== undefined ? [{ value: w.state[key], updated_at: '2027-01-01T00:00:00.000Z' }] : []);
+        if (w.fail && key === 'ctr_instructions') return json({ message: 'down' }, 500);
+        if (mth === 'DELETE') { delete w.state[key]; return new Response(null, { status: 204 }); }
+        const row = Array.isArray(body) ? body[0] : body; w.state[key] = row.value; return json([row]);
+      };
+      return w;
+    };
+    const keep = globalThis.fetch, go = (yes, id) => fastCtrInstr({ SUPABASE_SERVICE_ROLE_KEY: 'srv' }, { id: id || 'ab12cd34', yes });
+    let w = store(), a = await go(true);
+    check('tap yes: the text is replaced by the one he was shown, the request is gone', a === CTR_INSTR_DONE && w.state.ctr_instructions === 'NEW' && w.state.ctr_instructions_ask === 'null', { a, st: w.state });
+    w = store(); a = await go(false);
+    check('tap no: the text stays, the request is gone', a === CTR_INSTR_NO && w.state.ctr_instructions === 'OLD' && w.state.ctr_instructions_ask === 'null', { a, st: w.state });
+    w = store(null, 'EDITED SINCE'); a = await go(true);
+    check('the text changed since the question: not replaced', a === CTR_INSTR_MOVED && w.state.ctr_instructions === 'EDITED SINCE', { a, st: w.state });
+    w = store(); a = await go(true, 'zz99zz99');
+    check('a tap on an older question: nothing changes, the newer request stays', a === CTR_INSTR_GONE && w.state.ctr_instructions === 'OLD' && !!w.state.ctr_instructions_ask, { a, st: w.state });
+    w = store({ at: new Date(Date.now() - 25 * 3600e3).toISOString() }); a = await go(true);
+    check('a request over a day old: nothing changes', a === CTR_INSTR_GONE && w.state.ctr_instructions === 'OLD', { a });
+    w = store(); w.fail = true; let threw = false; try { await go(true); } catch (e) { threw = true; }
+    check('the write failed: not reported as done, the request stays for another tap', threw && w.state.ctr_instructions === 'OLD' && !!w.state.ctr_instructions_ask && !JSON.parse(w.state.ctr_instructions_ask).busy, { st: w.state });
+    w = store(null, 'NEW'); a = await go(false);
+    check('the text is already the new one (a write whose answer was lost): a "no" says it was replaced, never "not changed"', a === CTR_INSTR_DONE && w.state.ctr_instructions === 'NEW', { a });
+    w = store(null, 'NEW'); a = await go(true);
+    check('...and a second "yes" says done, not "changed since"', a === CTR_INSTR_DONE, { a });
+    globalThis.fetch = keep;
+  }
   const dPrev = { ref: 'dtrash:ab12cd34', text: '\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e1\u05dc \u05d0\u05ea \u05d4\u05d8\u05d9\u05d5\u05d8\u05d4' };
   const dAbout = 'assistant | x | ref dtrash:ab12cd34 | 2026-12-20T08:00:00Z';
   const y = fastRoute(m('\u05d4\u05e2\u05d1\u05e8 \u05dc\u05e1\u05dc', 1), dAbout, dPrev), n = fastRoute(m('\u05dc\u05d0', 2), dAbout, dPrev);
