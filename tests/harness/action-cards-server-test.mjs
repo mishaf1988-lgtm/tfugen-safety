@@ -7,7 +7,7 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
 const ids = (b) => cardsFor(b).map((x) => x.split(':')[0]).sort();
 check('a draft to Oxana: oxana-review and draft-check', JSON.stringify(ids({ op: 'mail_draft', to: 'oxana@tapugan.co.il' })) === '["draft-check","oxana-review"]', ids({ op: 'mail_draft', to: 'oxana@tapugan.co.il' }));
 check('a draft to someone else: draft-check only', JSON.stringify(ids({ op: 'mail_draft', to: 'tzachi@tapugan.co.il' })) === '["draft-check"]');
-check('form 13.08 saved: form-build and form-index', JSON.stringify(ids({ op: 'od_put_pdf', name: 'x_13.08.docx' })) === '["form-build","form-index"]');
+check('form 13.08 saved: form-build and form-index', JSON.stringify(ids({ op: 'od_put_pdf', name: 'x_13.08.docx' })) === '["doc-check","form-build","form-index"]');
 check('an attachment named like a form counts as the file', ids({ op: 'od_pdf', path: 'a/b_26.07.docx' }).includes('form-index'));
 check('a tool-only card (delete_trigger) never reaches the server', !ids({ op: 'delete_trigger' }).length);
 const cardOps = [...new Set(CARDS.flatMap((c) => (c.when.op ? c.when.op.split('|') : [])))];

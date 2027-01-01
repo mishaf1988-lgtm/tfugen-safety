@@ -6,8 +6,11 @@ paragraph with jc=right (shows on the LEFT, lesson 317), <w:bidi/> written after
 (warning only, many factory forms are built this way on purpose) a Hebrew table without <w:bidiVisual/>.
 Only settings written on the run, paragraph or table itself are read, not what a style gives.
 Real factory forms already carry some of these, so for a filled form pass the template: only what is new is counted.
-Usage: python3 tools/docx-he-check.py [--base template.docx] file.docx [...]   exit 1 = errors (warnings alone exit 0)"""
+form-fill.py, talk-0801.py and doc-1307.py run gate() on every file they build; "need" in their spec.json = texts
+that must be in the file (an update date, a name).
+Usage: python3 tools/docx-he-check.py [--base template.docx] [--need TEXT]... file.docx [...]   exit 1 = errors (warnings alone exit 0)"""
 import re, sys, zipfile
+from collections import Counter
 from xml.etree import ElementTree as ET
 
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
@@ -68,21 +71,63 @@ def check_file(path):
     return errors, warnings
 
 
+def kind(line):
+    """'word/header1.xml: size 32 ...: "text"' -> 'size 32 ...': the same problem in another part or on other text."""
+    return line.split(': ', 1)[-1].rsplit(': "', 1)[0]
+
+
 def new_only(found, base):
-    left = list(base)
-    return [x for x in found if not (x in left and not left.remove(x))]
+    """What the file has beyond its template, counted by kind of problem: filling a value changes the quoted text of a
+    problem the form already had, so the texts are not compared. The ones with unseen text are reported first."""
+    had = Counter(kind(x) for x in base)
+    extra = Counter(kind(x) for x in found) - had
+    out = []
+    for x in sorted(found, key=lambda x: x in base):
+        if extra[kind(x)] > 0:
+            extra[kind(x)] -= 1
+            out.append(x)
+    return out
+
+
+def missing_texts(path, need):
+    """The texts (update date, name) that appear in no paragraph of the body, a header or a footer."""
+    lines = []
+    with zipfile.ZipFile(path) as z:
+        for name in z.namelist():
+            if re.match(r'word/(document|header[\w-]*|footer[\w-]*)\.xml$', name) and z.getinfo(name).file_size <= MAX_PART:
+                lines += [text_of(p) for p in ET.fromstring(z.read(name)).iter(W + 'p')]
+    return [t for t in need if not any(t in line for line in lines)]
+
+
+def gate(template, path, need=(), fresh=()):
+    """For the tools that build a Word file: (errors, warnings) of what the file adds to its template, plus every text
+    of `need` that is missing. A part named in `fresh` was written anew, so the template's problems there do not count."""
+    base = check_file(template) if template else ([], [])
+    base = tuple([x for x in b if x.split(': ', 1)[0] not in fresh] for b in base)
+    errors, warnings = (new_only(f, b) for f, b in zip(check_file(path), base))
+    # a value written into a factory form takes the form's own formatting: when the form already has that very problem,
+    # more of it is a warning (the real 08.01 has size 24 without szCs on every label, 01/01/2027)
+    had = {kind(x) for x in base[0]}
+    warnings = ['same as the form: ' + x for x in errors if kind(x) in had] + warnings
+    errors = [x for x in errors if kind(x) not in had]
+    errors += ['missing text / \u05d7\u05e1\u05e8 \u05d1\u05de\u05e1\u05de\u05da: "%s"' % t for t in missing_texts(path, need)]
+    return errors, warnings
 
 
 def main(argv):
-    base = ([], [])
-    if argv[:1] == ['--base'] and len(argv) > 2:
-        base, argv = check_file(argv[1]), argv[2:]
+    template, need = None, []
+    while len(argv) > 1 and argv[0] in ('--base', '--need'):
+        if argv[0] == '--base':
+            template = argv[1]
+        else:
+            need.append(argv[1])
+        argv = argv[2:]
     if not argv:
         print(__doc__)
         return 2
     bad = 0
     for path in argv:
-        errors, warnings = (new_only(f, b) for f, b in zip(check_file(path), base))
+        errors, warnings = gate(template, path, need)
         bad += len(errors)
         print('%s: %d errors, %d warnings' % (path, len(errors), len(warnings)))
         for line in errors[:20]:
