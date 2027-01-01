@@ -38,6 +38,11 @@ check('a fact cannot add a line or a separator to the block', !/[\n\u202e]/.test
 const hook = fs.readFileSync(new URL('../../functions/api/wa-hook.js', import.meta.url), 'utf8');
 check('the hook sends the line, not for a forwarded message', /!m\.forwarded \? relatedLine\(tr\[0\]\.value/.test(hook));
 
+// pairs: the health words that keep a past message out of recall (_chatexport.js MEDICAL)
+const { MEDICAL } = await import('../../functions/_chatexport.js');
+for (const t of ['העובד חולה השבוע', 'הוא אחרי ניתוח בברך', 'אשפוז של יומיים']) check('pairs, left out: ' + t, MEDICAL.test(t));
+for (const t of ['הפיגום הגיע למפעל', 'תזכורת לקבלנים בראשון', 'בדיקת גלאים אצל הספק']) check('pairs, kept: ' + t, !MEDICAL.test(t));
+
 // the op, with a fake database
 const { onRequest } = await import('./_build/routine-db.mjs').catch(() => ({}));
 if (onRequest) {
