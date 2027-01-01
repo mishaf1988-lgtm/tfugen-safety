@@ -357,15 +357,18 @@ export async function onRequest(context) {
       for (const it of items) out.push({ id: String(it.id || ''), action: await suggestAction(env, { f: String(it.f || '').substring(0, 300), loc: String(it.loc || '').substring(0, 120) }) });
       return jsonResp({ ok: true, suggestions: out }, 200, cors);
     }
+    // ts moves on tour_hazards only (01/01/2027): there it is the version the app's conflict check compares. In
+    // trustee_reports it is the time of the report and stays. The saved row goes back, so the app that asked holds the
+    // new version and its next edit is not a conflict with itself.
     if (body.op === 'setAction') {
       const m = /^(h|t):([\w-]{1,80})$/.exec(String(body.id || ''));
       const text = String(body.action || '').replace(/[\u2013\u2014\u05be]/g, '-').replace(/\s+/g, ' ').trim().substring(0, 300);
       if (!m || text.length < 4) return jsonResp({ ok: false, error: 'bad request' }, 400, cors);
       const table = m[1] === 'h' ? 'tour_hazards' : 'trustee_reports';
       const key = sbKey(env), base = env.SUPABASE_URL || SB_LIVE;
-      const up = await fetch(base + '/rest/v1/' + table + '?id=eq.' + encodeURIComponent(m[2]) + '&or=(action.is.null,action.eq.)', { method: 'PATCH', headers: { ...sbHdr(key), 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ action: text }), signal: tmo(SB_MS) });
+      const up = await fetch(base + '/rest/v1/' + table + '?id=eq.' + encodeURIComponent(m[2]) + '&or=(action.is.null,action.eq.)', { method: 'PATCH', headers: { ...sbHdr(key), 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(m[1] === 'h' ? { action: text, ts: new Date().toISOString() } : { action: text }), signal: tmo(SB_MS) });
       const got = up.ok ? await up.json().catch(() => []) : [];
-      return jsonResp({ ok: up.ok && got.length === 1, saved: got.length === 1, action: text }, 200, cors);
+      return jsonResp({ ok: up.ok && got.length === 1, saved: got.length === 1, action: text, row: m[1] === 'h' ? got[0] : undefined }, 200, cors);
     }
     // 14/10/2026 (Michael: "change the routing before sending, and it should update across
     // the system", for the manager's hazards and the trustees' alike): the responsible
@@ -377,9 +380,9 @@ export async function onRequest(context) {
       if (!m || RESP_CHOICES.indexOf(resp) < 0) return jsonResp({ ok: false, error: 'bad request' }, 400, cors);
       const table = m[1] === 'h' ? 'tour_hazards' : 'trustee_reports';
       const key = sbKey(env), base = env.SUPABASE_URL || SB_LIVE;
-      const up = await fetch(base + '/rest/v1/' + table + '?id=eq.' + encodeURIComponent(m[2]), { method: 'PATCH', headers: { ...sbHdr(key), 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(m[1] === 'h' ? { resp, resp2: null } : { resp }), signal: tmo(SB_MS) });
+      const up = await fetch(base + '/rest/v1/' + table + '?id=eq.' + encodeURIComponent(m[2]), { method: 'PATCH', headers: { ...sbHdr(key), 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(m[1] === 'h' ? { resp, resp2: null, ts: new Date().toISOString() } : { resp }), signal: tmo(SB_MS) });
       const got = up.ok ? await up.json().catch(() => []) : [];
-      return jsonResp({ ok: up.ok && got.length === 1, saved: got.length === 1, resp }, 200, cors);
+      return jsonResp({ ok: up.ok && got.length === 1, saved: got.length === 1, resp, row: m[1] === 'h' ? got[0] : undefined }, 200, cors);
     }
     const data = await loadAll(env, token);
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });

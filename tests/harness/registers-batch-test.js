@@ -193,7 +193,7 @@ let ACCEPT = true, DIALOGS = [];
       return { due: DB.inspection_types[0].next_due, from: __iso(5) };
     });
     await page.waitForTimeout(80);
-    check('done early: the cycle counts from the planned date, not from today', onTime.due === (function () { const d = new Date(onTime.from); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 3); const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(day, last)); return d.toISOString().substring(0, 10); })(), onTime);
+    check('done early: the cycle counts from the planned date, not from today', onTime.due === (function () { const [y, m, d] = onTime.from.split('-').map(Number); const last = new Date(Date.UTC(y, m + 3, 0)).getUTCDate(); return new Date(Date.UTC(y, m + 2, Math.min(d, last))).toISOString().slice(0, 10); })(), onTime);
 
     DIALOGS = []; ACCEPT = false;
     const declined = await page.evaluate(() => {
