@@ -58,6 +58,16 @@ const TASKS = [
   await page.click('#tsk-view-list');
   s = await state();
   check('back to the list, done tasks stay out of "all"', s.list && !s.board && s.rows === 1, s);
+  // Both exports used to hand over headings only: the rows are not in the table.
+  const ex = await page.evaluate(async () => {
+    let csv = null, xl = null;
+    window._saveFile = (b) => { csv = b; };
+    window.XLSX = { utils: { aoa_to_sheet: (r) => { xl = r; return {}; }, book_new: () => ({}), book_append_sheet: () => {} }, writeFile: () => {} };
+    _exportCSV(); _expXlsx('tb-tasks');
+    return { csv: csv ? await csv.text() : '', xl };
+  });
+  check('Excel gets a heading row and one row per task on screen', ex.xl && ex.xl.length === 2 && ex.xl[1][0] === 'פתוחה' && ex.xl[1][5] === 'בהתקדמות', ex.xl);
+  check('CSV gets the same rows', /פתוחה,דנה,01\/01\/2020,גבוה/.test(ex.csv), ex.csv);
   check('no page errors', errors.length === 0, errors);
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
