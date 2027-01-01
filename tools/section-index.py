@@ -2,10 +2,11 @@
 """Section key for a procedure (10/12/2026, Michael: "section key for procedures and standards").
 
 Reads ONE Word file and writes one TSV line per section: doc, section, title, page, path, sha256 of the file, file date.
-The key holds numbers and headings only, never the text: the assistant finds the section here and reads it from the live
+The key holds numbers and headings (for auto numbered internal procedures: the first words of the numbered line), never the text: the assistant finds the section here and reads it from the live
 file (doc_read / pdf_read / ocr_txt), so a copy cannot go stale or leak a protected standard.
 
-  python3 tools/section-index.py build <docx> --doc 26.03 --path "<path under the safety folder>" --out project-files/section-index/26.03.tsv
+  python3 tools/section-index.py build <docx> --doc 26.03 --path "<path under the safety folder>" --out /tmp/keys/26.03.tsv   # internal procedures: never under the public repo
+  python3 tools/section-index.py bundle <tsv>... --out keys.docx   # internal procedures: the keys live in OneDrive
   python3 tools/section-index.py check <docx> <tsv>        # exit 0 = the file is the one the key was built from, 1 = stale
 
 Page = the page of a LibreOffice PDF of the file, so it can differ by one page from Word. The key says so (header line).
@@ -41,6 +42,27 @@ def sections(path):
     return out
 
 
+NUMBERED = re.compile(r'^(\d{1,2}(?:\.\d{1,3}){0,4})\.?\s+(\S.*)$')
+
+
+def from_text(lines):
+    """Sections of a file whose numbers are Word auto-numbering: the paragraphs hold no numbers, the LibreOffice
+    text export does (01/01/2027: 16 of 17 procedures gave 0 sections)."""
+    out = []
+    for line in lines:
+        m = NUMBERED.match(norm(line.lstrip('\ufeff')))
+        if m and not m.group(1).split('.')[0] == '0' and int(m.group(1).split('.')[0]) <= 30:
+            out.append((m.group(1), m.group(2)))
+    return out
+
+
+def exported(path):
+    with tempfile.TemporaryDirectory() as td:
+        subprocess.run(['soffice', '--headless', '--convert-to', 'txt:Text (encoded):UTF8', '--outdir', td, path], check=True, capture_output=True, timeout=180)
+        txt = os.path.join(td, os.path.splitext(os.path.basename(path))[0] + '.txt')
+        return open(txt, encoding='utf-8-sig').read().split('\n')
+
+
 def pages(path):
     with tempfile.TemporaryDirectory() as td:
         subprocess.run(['soffice', '--headless', '--convert-to', 'pdf', '--outdir', td, path], check=True, capture_output=True, timeout=180)
@@ -51,6 +73,12 @@ def pages(path):
 
 def build(a):
     secs, pg = sections(a.docx), pages(a.docx)
+    lines = exported(a.docx)
+    auto = from_text(lines)
+    if len(auto) > 2 * len(secs):
+        secs = auto
+    if not secs:  # a file with headings that carry no number at all (the quality manual 01): the indented short lines
+        secs = [('h%d' % i, t) for i, t in enumerate((norm(x) for x in lines if x.startswith('       ') and 2 < len(norm(x)) <= 45), 1)]
     cur, rows = 0, []
     for num, title in secs:
         found = None
@@ -83,10 +111,27 @@ def check(a):
     return 0 if ok else 1
 
 
+def bundle(a):
+    """One Word file of many keys, for OneDrive: the keys of internal procedures do not go into the public repo."""
+    d = docx.Document()
+    d.add_paragraph('\u05de\u05e4\u05ea\u05d7 \u05e1\u05e2\u05d9\u05e4\u05d9\u05dd \u05dc\u05e0\u05d4\u05dc\u05d9\u05dd | built=%s' % datetime.date.today().strftime('%d/%m/%Y'))
+    d.add_paragraph('doc | section | title | page (a LibreOffice PDF, Word may differ by one page). Read the text from the live file, never quote from the key.')
+    for k in sorted(a.tsv):
+        lines = open(k, encoding='utf-8').read().split('\n')
+        d.add_paragraph(lines[1])
+        for line in lines[2:]:
+            if line:
+                d.add_paragraph(line.replace('\t', ' | '))
+    d.save(a.out)
+    print('%s: %d keys' % (a.out, len(a.tsv)))
+    return 0
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     sp = ap.add_subparsers(dest='cmd', required=True)
     b = sp.add_parser('build'); b.add_argument('docx'); b.add_argument('--doc', required=True); b.add_argument('--path', required=True); b.add_argument('--out', required=True)
     c = sp.add_parser('check'); c.add_argument('docx'); c.add_argument('tsv')
+    m = sp.add_parser('bundle'); m.add_argument('tsv', nargs='+'); m.add_argument('--out', required=True)
     a = ap.parse_args()
-    sys.exit(build(a) if a.cmd == 'build' else check(a))
+    sys.exit({'build': build, 'check': check, 'bundle': bundle}[a.cmd](a))
