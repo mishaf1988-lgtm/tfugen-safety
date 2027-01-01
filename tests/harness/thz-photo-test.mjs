@@ -36,7 +36,7 @@ const call = async (body) => { const r = await onRequest({ request: new Request(
 const BODY = { op: 'thz_photo_add', agent: 'routine-wa-assistant', why: 'Michael sent a photo of a hazard', approved: DO, media_id: '123456789',
   dept: '', descr: '\u05db\u05d1\u05dc \u05d7\u05e9\u05de\u05dc \u05d7\u05e9\u05d5\u05e3 \u05dc\u05d9\u05d3 \u05de\u05db\u05d5\u05e0\u05d4', action: '\u05dc\u05d4\u05d7\u05dc\u05d9\u05e3 \u05d0\u05ea \u05d4\u05db\u05d1\u05dc', sev: '\u05d2\u05d1\u05d5\u05d4\u05d4' };
 const approve = () => { ownerIn = [{ ts: new Date(Date.now() - 1000 + (++seq)).toISOString(), channel: 'whatsapp', ctx: null, choice: null, text: DO, title: null, voice: null, forwarded: null, media_id: null }]; };
-const fresh = () => { state = {}; rows = [{ n: 40, src_ref: 'x' }]; uploads = []; file = JPG; mime = 'image/jpeg'; upStatus = 200; mine = [{ id: '123456789', ts: new Date().toISOString() }]; approve(); };
+const fresh = () => { state = {}; rows = [{ n: 40, src_ref: 'x' }]; uploads = []; file = JPG; mime = 'image/jpeg'; upStatus = 200; mine = [{ id: '123456789', ts: new Date(Date.now() - 60000).toISOString() }]; approve(); };
 
 const { SITE } = await import('./_build/_shared.mjs');
 BODY.dept = SITE.depts[0];
@@ -60,7 +60,13 @@ fresh(); file = PDF; x = await call(BODY);
 check('a PDF that calls itself a picture is not attached either', !x.json.ok && rows.length === 1 && !uploads.length, x.json);
 fresh(); upStatus = 500; x = await call(BODY);
 check('the photo not saved = no finding', !x.json.ok && rows.length === 1, x.json);
-fresh(); await call(BODY); mine.push({ id: '999999999', ts: new Date().toISOString() }); x = await call(Object.assign({}, BODY, { media_id: '999999999' }));
+fresh(); await call(BODY); mine.push({ id: '999999999', ts: new Date(Date.now() - 60000).toISOString() }); x = await call(Object.assign({}, BODY, { media_id: '999999999' }));
 check('one "do it" opens one finding only', !x.json.ok && rows.length === 2, x.json);
+fresh(); mine = [{ id: '123456789', ts: new Date(Date.now() + 60000).toISOString() }]; x = await call(BODY);
+check('a "do it" written before the photo arrived opens nothing', !x.json.ok && rows.length === 1 && !uploads.length, x.json);
+fresh(); mine[0].forwarded = 'true'; mine[0].ts = new Date(Date.now() - 60000).toISOString(); x = await call(BODY);
+check('a forwarded photo is marked on the finding', x.json.ok && rows[1].notes.includes('\u05de\u05d5\u05e2\u05d1\u05e8\u05ea'), x.json);
+fresh(); upStatus = 500; await call(BODY); upStatus = 200; approve(); x = await call(BODY);
+check('after a failed upload the next "do it" works at once', x.json.ok && rows.length === 2, x.json);
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

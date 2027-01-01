@@ -7780,9 +7780,13 @@ async function routineDbHandle(context) {
       const okTs = await smallOwnerOk(url, h, body.approved);
       if (!okTs) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
       const since = new Date(Date.now() - THZ_PHOTO_DAYS * 86400000).toISOString();
-      const mine = await fetch(url + '/rest/v1/notifications_log?select=ts&event_type=eq.owner_in&channel=eq.whatsapp&payload->>media_id=eq.' + c.media + '&ts=gte.' + since + '&limit=1', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      const mine = await fetch(url + '/rest/v1/notifications_log?select=ts,forwarded:payload->>forwarded&event_type=eq.owner_in&channel=eq.whatsapp&payload->>media_id=eq.' + c.media + '&ts=gte.' + since + '&limit=1', { headers: h, signal: tmo(SB_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
       if (!Array.isArray(mine)) return jsonResp({ ok: false, error: 'could not read the messages' }, 200, {});
       if (!mine.length) return jsonResp({ ok: false, error: 'media_id: not a photo Michael sent in the last ' + THZ_PHOTO_DAYS + ' days' }, 200, {});
+      // security review 01/01/2027: a "do it" written before the photo arrived cannot be about it
+      if (!(Date.parse(okTs) > Date.parse(mine[0].ts))) return jsonResp({ ok: false, error: SMALL_NO_OK }, 400, {});
+      // a forwarded photo is someone else's picture: the finding says so
+      if (String(mine[0].forwarded) === 'true') c.row.notes += ' \u05ea\u05de\u05d5\u05e0\u05d4 \u05de\u05d5\u05e2\u05d1\u05e8\u05ea.';
       c.row.d = new Date(mine[0].ts).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const dr = await fetch(url + '/rest/v1/tour_hazards?select=id,n,s&src_ref=eq.' + encodeURIComponent(c.key), { headers: h, signal: tmo(SB_MS) });
       if (!dr.ok) return jsonResp({ ok: false, error: 'read ' + dr.status }, 200, {});
@@ -7805,9 +7809,13 @@ async function routineDbHandle(context) {
       const obj = 'thz-' + rand + '-' + Date.now() + '.' + kind.ext;
       const sbk = sbHdr(sbKey(env));
       const up = await fetch(url + '/storage/v1/object/incidents-photos/' + obj, { method: 'POST', body: f.buf, headers: { ...sbk, 'Content-Type': kind.mime }, signal: tmo(60000) }).catch(() => null);
+      // nothing written for sure: the reserved number and ref are given back, so his next "do it" is not refused as busy
+      const unclaim = () => stateCas(url, h, THZ_CLAIM_KEY, (raw) => ({ value: thzUnclaim(raw, c.key) }), () => tmo(SB_MS)).catch(() => null);
+      if (!up || !up.ok) await unclaim();
       if (!up || !up.ok) return jsonResp({ ok: false, error: 'photo not saved (' + (up ? up.status : 'network') + '), no finding written' }, 200, {});
       c.row.photo_url = url + '/storage/v1/object/public/incidents-photos/' + obj;
       const w = await fetch(url + '/rest/v1/tour_hazards', { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(c.row), signal: tmo(SB_MS) });
+      if (w.status >= 400 && w.status < 500) await unclaim();
       if (!w.ok) return jsonResp({ ok: false, error: 'write ' + w.status, detail: (await w.text()).slice(0, 300) }, 200, {});
       const after = await w.json();
       if (!Array.isArray(after) || after.length !== 1) return jsonResp({ ok: false, error: 'write touched ' + (Array.isArray(after) ? after.length : '?') + ' rows' }, 200, {});
