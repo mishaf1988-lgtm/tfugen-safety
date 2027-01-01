@@ -1350,7 +1350,7 @@ async function handle(env, raw) {
     let snap = null, learned = '';
     const late = () => new Promise((res) => setTimeout(() => res(null), SNAP_MS));
     const [g, lr, rr, tr, work] = await Promise.all([
-      Promise.race([gather(env, new Date()), late()]).catch(() => null),
+      Promise.race([gather(env, new Date(), null, true), late()]).catch(() => null),
       Promise.race([sbJson(env, 'server_state?key=eq.' + LEARN_KEY + '&select=value'), late()]).catch(() => null),
       Promise.race([sbJson(env, 'notifications_log?select=ts,event_type,payload&event_type=in.(owner_in,assistant)&channel=neq.held&order=ts.desc&limit=12'), late()]).catch(() => null),
       Promise.race([sbJson(env, 'server_state?key=eq.' + TOPICS_KEY + '&select=value'), late()]).catch(() => null),
@@ -1551,7 +1551,7 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'hazard') { ans = await fastHazard(env, fr0); ref = fr0.src + ' ' + fr0.id; }
     // a failed read still sends the link: the tab builds its own opening
     else if (fr0.kind === 'meet') { ans = meetWaText(await meetBrief(env, new Date()).catch(() => null), SITE.appUrl); ref = 'meet'; }
-    else { const g = await gather(env, new Date()); ans = buildBrief(g.items, g.failed, g.today, false, [], null, null, null, true, g.waiting, g.disq, null, null, null, null, null, g.readFail); ref = 'brief'; }
+    else { const g = await gather(env, new Date(), null, true); ans = buildBrief(g.items, g.failed, g.today, false, [], null, null, null, true, g.waiting, g.disq, null, null, null, null, null, g.readFail); ref = 'brief'; }
   } catch (e) { ans = null; }
   const sr = ans ? await sendToOwner(env, owner, ans, Object.assign({ kind: 'reply', windowOpen: true, noTemplate: true }, choices ? { choices } : {})).catch(() => null) : null;
   if (sr && (sr.ok || (chat && ans))) { seen.fast = fr0.kind; await noteLastOut(env, sbFrom(env), ans, ref); await logOut(env, ans, sr, /^(ctr[mqrw]:|calmove:|talkpub:|talkclose:|signmail$)/.test(String(ref || '')) ? ref : null); return true; }

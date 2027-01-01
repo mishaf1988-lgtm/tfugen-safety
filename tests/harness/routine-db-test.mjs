@@ -905,6 +905,18 @@ const callIn = async (body) => {
     check('agent_report: a decision waiting in left_what with no for_michael becomes for_michael (the 19/11 report)', rlw.ok && rlw.entry.for_michael === '2 קובצי 260355arc ממתינים להחלטה על גרסה' && rlw.entry.wait.some((w) => w.to === 'michael'), rlw);
     const r2 = (await call({ op: 'agent_report', agent: 'cowork-check', ok: true, line: '2 נחסמו. מחכה למיכאל: אחר', for_michael: 'כתבתי בעצמי' })).json;
     check('agent_report: a for_michael the agent wrote is kept as it is', r2.ok && r2.entry.for_michael === 'כתבתי בעצמי', r2);
+    { // 01/01/2027: the server counts the length of an answer, so the assistant does not spend a round on it
+      const { answerTooLong: tl } = await import('./_build/routine-db.mjs');
+      const x = (n) => 'x'.repeat(n), list = (n) => '1. ' + x(n) + '\n2. y';
+      check('answer length: 400 passes, 401 is refused', tl(x(400)) === null && /too long: 401/.test(tl(x(401))));
+      check('answer length: a list of 2 lines gets 700', tl(list(600)) === null && /limit is 700/.test(tl(list(700))));
+      check('answer length: the "worth checking" block is not counted, long:true passes', tl(x(390) + '\n\u05e9\u05d5\u05d5\u05d4 \u05dc\u05d1\u05d3\u05d5\u05e7:\n' + x(100)) === null && tl(x(900), true) === null);
+      const two = (l) => l + '\n' + l + ' ' + x(450);
+      check('answer length pairs: "1. a", "2) b", "- c" lines make a list', ['1. a', '2) b', '- c'].every((l) => tl(two(l)) === null));
+      check('answer length pairs: "1.5 bar", "-5 degrees", "2026 plan" lines do not', ['1.5 bar', '-5 degrees', '2026 plan'].every((l) => /limit is 400/.test(tl(two(l)))));
+      const lr = await call({ op: 'wa_me', answers: new Date().toISOString(), text: x(500) });
+      check('wa_me: a long answer to his message is refused', lr.status === 400 && /too long/.test(lr.json.error), lr.json);
+    }
     const { asksApiCredit: aac } = await import('./_build/routine-db.mjs');
     const cr = 'מחכה למיכאל: לטעון קרדיט API כדי לקרוא סריקות';
     const r6 = (await call({ op: 'agent_report', agent: 'routine-validity', ok: true, line: 'נבדקו 3. ' + cr })).json;

@@ -5886,6 +5886,18 @@ async function hideLinks(res) {
   const out = hideActLinks(t);
   return out === t ? res : new Response(out, { status: res.status, headers: res.headers });
 }
+// 01/01/2027 (Michael: the assistant's answers are slow): the rule "count the answer by machine before sending" cost a
+// whole model round on every message, and only about 2% of answers were over (522 answers, December). The server counts
+// now: an answer to his message up to 400 characters, a list (2 numbered or bulleted lines or more) up to 700, without
+// the "worth checking" block. long:true = he asked for a full text, or the rule of this answer allows more (item card 900, meeting summary and
+// the commands list 700; security review 01/01/2027). Pure.
+export const ANSWER_MAX = 400, LIST_MAX = 700;
+export function answerTooLong(text, long) {
+  if (long === true) return null;
+  const body = String(text || '').split('\u05e9\u05d5\u05d5\u05d4 \u05dc\u05d1\u05d3\u05d5\u05e7:')[0].trim();
+  const max = body.split('\n').filter((l) => /^\s*(?:\d+[.)]|[-\u2022])\s/.test(l)).length >= 2 ? LIST_MAX : ANSWER_MAX;
+  return body.length <= max ? null : 'too long: ' + body.length + ' characters, the limit is ' + max + '. Shorten (drop background and the second recommendation first) and send again; "long":true when he asked for the full text or the rule for this kind of answer allows more (item card, summary, commands list)';
+}
 export async function onRequest(context) {
   const copy = context.request.method === 'POST' ? context.request.clone() : null;
   const cardCopy = context.request.method === 'POST' ? context.request.clone() : null;
@@ -10227,6 +10239,9 @@ async function routineDbHandle(context) {
     }
     if (body.op === 'wa_me') {
       body.text = addYear(plainMarks(body.text), Date.now());
+      // years are taken off before counting: addYear may have added them to what the assistant wrote
+      const lg = serverText || body.askInternal === true || !body.answers ? null : answerTooLong(body.text.replace(/(\d\d\/\d\d)\/20\d\d/g, '$1'), body.long);
+      if (lg) return jsonResp({ ok: false, error: lg }, 400, {});
       if (hasPersonalNo(body.text)) return jsonResp({ ok: false, error: 'passport or Israeli ID number in text: write "4 workers from the list", no ids (20/10/2026; Israeli ID 02/11/2026)' }, 400, {});
       if (!serverText && asksApiCredit(body.text)) return jsonResp({ ok: false, error: 'mentions API credit: Michael decided no credit (22/10, 26/10/2026). Read the PDF with ocr_txt (paths) and its txt, and go on with the task; do not tell him about credit (01/11/2026)' }, 400, {});
       if (!serverText && doneInternal(body.text)) return jsonResp({ ok: false, error: 'internal-note: a "\u05d1\u05d5\u05e6\u05e2:" message that is a task title (an infinitive like \u05dc\u05e2\u05d3\u05db\u05df/\u05dc\u05d5\u05d5\u05d3\u05d0, Michael in the third person, or an op name): write what is done for him, in the second person, with no op names (15/12/2026)' }, 400, {});
