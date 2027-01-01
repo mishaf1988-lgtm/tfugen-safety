@@ -33,6 +33,7 @@ TOPICS = internal_path("project-files/wa-topics", ROOT)
 NOTEBOOK = "notebook.md"
 MAX_SECTIONS = 3
 TOPIC_CHARS = 12000
+WHOLE = ("tasks.md",)  # short files that must not be cut or out-ranked: printed whole when routed
 NB_LINES = 8
 NB_CHARS = 4500
 STYLE_TAG = "[\u05e0\u05d5\u05e1\u05d7]"  # writing rules: printed always, from the core's 0\u05d22, never retrieved
@@ -69,6 +70,8 @@ ROUTES = {
     "calsign.md": ["יומן", "זימון", "תזמן", "חתימ", "תחתום", "לחתום", "חתום", "הזז", "פגיש", "teams", "טימס", "התנגש",
                    # 24/12/2026: closing or publishing a training (talk_close, talk_publish) is written here
                    "תסגור", "תסגרי", "לסגור", "סגור", "סגרי", "סגירת", "תפרסם", "לפרסם", "פרסם"],
+    # 01/01/2027: a request of several steps (printed whole, see WHOLE); "צעדי" is the resume block of a task
+    "tasks.md": ["תכין", "תכן", "הכן", "תאסוף", "תרכז", "תסכם", "תטפל", "תסדר", "תמלא", "תעבור", "תארגן", "לקראת", "דבר שני", "דבר נוסף", "צעדי"],
     # 25/12/2026 (integration review): the "what may you do" card (allowed_card) is a row of the commands table
     "commands.md": ["מה מותר לך", "עושה לבד", "בלי לשאול"],
     # 13/12/2026: the working method (wa-topics/method.md); the core holds its short form, the file comes with a task
@@ -230,7 +233,7 @@ def pick(msg):
     check_routes()
     ms = stems(msg)
     files = routed(msg)
-    secs = [s for f in files for s in sections(f, read_topic(f))]
+    secs = [s for f in files if f not in WHOLE for s in sections(f, read_topic(f))]
     df = {w: sum(1 for _, _, t in secs if has(t.lower(), st)) for w, st in ms.items()}
     ranked = []
     for i, (sid, title, text) in enumerate(secs):
@@ -313,6 +316,10 @@ def build(msg, topics_only=False):
     if not topics_only:
         out.append("=== wa-boot: הליבה, project-files/routine-wa-core.md (הקובץ כולו) ===")
         out.append(core.rstrip())
+    for name in WHOLE:
+        if name in routed(msg):
+            out.append("=== wa-boot: wa-topics/" + name + " (כולו) ===")
+            out.append(read_topic(name).rstrip())
     out.append("=== wa-boot: סעיפים מ-wa-topics לפי ההודעה (" + str(len(chosen)) + ") ===")
     if not chosen:
         out.append("(אין: ההודעה לא נוגעת בנושא שיש לו קובץ)")
