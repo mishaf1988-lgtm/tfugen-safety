@@ -97,7 +97,7 @@
   "draft_status", "draft_trash", "draft_trash_ask", "drill_ask", "emp_names", "fact_get",
   "fact_set", "filing_prep", "form_probe", "forms_check", "gemini_ask", "hazard_choice",
   "hazard_photo_probe", "hazard_rcpt", "inc_similar", "ind_refile", "invoice_find", "invoice_set",
-  "iso_up", "item_card", "law_check", "std_check", "learn", "learn_check_ask", "learn_confirm", "learn_done",
+  "iso_up", "item_card", "recall", "law_check", "std_check", "learn", "learn_check_ask", "learn_confirm", "learn_done",
   "learn_topic", "link_add", "mail_bundle", "mail_draft", "mail_forward", "mail_got",
   "mail_probe", "mail_request", "msg_pref_ask", "msg_pref_get", "notify_list", "notify_off",
   "notify_when", "ocr_cross", "ocr_probe", "ocr_txt", "od_archive", "od_dedupe",
