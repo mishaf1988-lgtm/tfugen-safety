@@ -122,6 +122,10 @@ def main(argv=None):
         summary['docx'] = docx
         after = ff.marks(docx)
         errs = ff.lint(before_px, ff.parts_xml(docx))
+        he_errs, he_warns = ff.he_gate(acc, docx, spec.get('need'))
+        errs += ['word: ' + e for e in he_errs]
+        if he_warns:
+            summary['word_warnings'] = he_warns[:5]
         if after['images'] < before['images']:
             errs.append('logo lost / הלוגו אבד: images %d < template %d' % (after['images'], before['images']))
         if before['form_no'] and before['form_no'] not in after['text']:

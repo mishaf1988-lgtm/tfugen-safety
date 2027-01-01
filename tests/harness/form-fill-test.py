@@ -163,6 +163,14 @@ def main():
                 json.dump(spec, f, ensure_ascii=False)
         else:
             print('  skipped: PDF checks (no soffice)')
+        # 01/01/2027: docx-he-check runs on every built file; "need" = texts that must be in it (update date, name)
+        for need, want in ((['02/11/2026'], 0), (['31/12/2031'], 1)):
+            with open(sp, 'w', encoding='utf-8') as f:
+                json.dump(dict(spec, need=need), f, ensure_ascii=False)
+            rcn, jsn, errn = run('--template', tpl, '--spec', sp, '--out', os.path.join(tmp, 'out', 'need'))
+            check('need %s: exit %d' % (need[0], want), rcn == want and (want == 0 or need[0] in errn), (rcn, errn[-300:]))
+        with open(sp, 'w', encoding='utf-8') as f:
+            json.dump(spec, f, ensure_ascii=False)
         # the checks must break: an output that lost the logo, or the form number, fails with a clear message
         m = load_tool()
         orig = m.write_docx
@@ -190,6 +198,26 @@ def main():
         with redirect_stdout(o), redirect_stderr(e):
             rc5 = m.main(['--template', tpl, '--spec', sp, '--out', os.path.join(tmp, 'out', 'nofn')])
         check('verification breaks when the form number is gone from the header: exit 1, "form number 08.01 missing"', rc5 == 1 and 'form number 08.01 missing' in e.getvalue(), (rc5, e.getvalue()))
+        m.write_docx = orig
+
+        def thin_bold(src, dst, px, extra=None):
+            root = px['word/document.xml']
+            run_ = root.makeelement(qn('w:r'), {})
+            rpr = run_.makeelement(qn('w:rPr'), {})
+            rpr.append(rpr.makeelement(qn('w:b'), {}))
+            run_.append(rpr)
+            t = run_.makeelement(qn('w:t'), {})
+            t.text = '\u05d3\u05e7'
+            run_.append(t)
+            p_ = root.makeelement(qn('w:p'), {})
+            p_.append(run_)
+            root.find(qn('w:body')).insert(0, p_)
+            orig(src, dst, px, extra)
+        m.write_docx = thin_bold
+        o, e = io.StringIO(), io.StringIO()
+        with redirect_stdout(o), redirect_stderr(e):
+            rc8 = m.main(['--template', tpl, '--spec', sp, '--out', os.path.join(tmp, 'out', 'thin')])
+        check('Hebrew bold without bCs added to the output: exit 1, docx-he-check names it', rc8 == 1 and 'bold without bCs' in e.getvalue(), (rc8, e.getvalue()))
         m.write_docx = orig
         # a template without a logo is not a reason to fail by itself (nothing lost), but a missing label is
         nologo = os.path.join(tmp, 'nologo.docx')

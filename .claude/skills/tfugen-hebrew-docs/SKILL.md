@@ -22,7 +22,8 @@ description: Use when building or filling a Hebrew Word, PDF or PowerPoint file 
 | מסמך חדש על תבנית 13.07 (כותרת, לוגו ועמוד X מתוך Y מהתבנית, גוף חדש) | `tools/doc-1307.py --template --spec --out` | דוחה לוגו חסר, שדה עמוד חסר ו-bidi עם jc=right; תוכן רגיש לא ב-repo הציבורי אלא ב-`doc_specs` (14/12/2026), שנכתב ונקרא בחזרה באותה ריצה; התוכן לא נשאר רק ב-scratchpad, שנמחק בסוף השיחה (14/12/2026: נבנה פעמיים) |
 | הדרכה שבועית על 08.01, וכל מסמך עברי על טופס מבוקר | `tools/talk-0801.py` | דוחה תבנית בלי לוגו בכותרת (לקח 245) |
 | "עמוד X מתוך Y" עם ערך ישן | `python3 -I project-files/doc-review/page_fields.py <docx> <עמודים> <פלט>` | לקח 287 |
-| בדיקת ה-Word עצמו לפני שמירה: מודגש, גודל, כיוון, טבלאות (01/01/2027) | `python3 tools/docx-he-check.py [--base <תבנית>] <docx>` | עברית נקראת מ-`bCs` ו-`szCs`; ריצה עם `b` או `sz` בלבד יוצאת ב-Word דקה או בגודל אחר. בטופס ממולא חובה `--base`: בטפסים של המפעל כבר יש כאלה |
+| בדיקת ה-Word עצמו: מודגש, גודל, כיוון, טבלאות, תאריך עדכון ושם (01/01/2027) | רצה לבד בתוך `form-fill.py`, `talk-0801.py` ו-`doc-1307.py` על כל קובץ שנבנה; ביד: `python3 tools/docx-he-check.py [--base <תבנית>] [--need <טקסט>] <docx>` | **בעדכון טופס או נוהל: ב-spec `"need": ["DD/MM/YYYY", "<שם>"]`**, אחרת תאריך ושם לא נבדקים. עברית נקראת מ-`bCs` ו-`szCs`. סוג תקלה שכבר קיים בטופס המקורי הוא אזהרה (ב-08.01 האמיתי: `sz` בלי `szCs` בכל התוויות, וערך שממולא יורש את זה) |
+| **כל מסמך שנוצר או תוקן, לפני שמגיע למיכאל:** עברית וסידור | סוכן `doc-checker` (מריץ `tools/doc-check.py <קובץ> --out <תיקיה>`) | Word, Excel, PowerPoint, PDF. הכלים המכניים לא תופסים שגיאות כתיב וניסוח; רק קריאה |
 | בדיקה של ה-PDF הסופי, עמוד אחרי עמוד | `tools/pdf-visual-check.py <pdf>` | `page_of`, `logo_top`, `rtl`, `dir`, `font`, `date`, `punct`, `cut`, `rows` (לקח 323) |
 | מצגת ופרוטוקול ועדה | skill `safety-committee-builder` (סעיפים 5-9) | |
 | מדריך PDF וכרטיס | skill `tfugen-guides` (`build-pdf.js`, `KEYBOARD_ONLY`) | |
