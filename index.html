@@ -3293,6 +3293,7 @@ id="m-ncr" style="display:none">
     <div class="field fw"><label>&#127959;&#65039; &#1508;&#1512;&#1493;&#1497;&#1497;&#1511;&#1496;</label><select id="tsk-project-id" class="inp"></select></div>
     <div class="field fw" id="tsk-src-label" style="display:none"><label>&#1502;&#1511;&#1493;&#1512;</label><div id="tsk-src-view" style="padding:6px 8px;background:var(--c-gray-50,#f5f5f5);border-radius:6px;font-size:12px;color:var(--t2)">-</div></div>
   </div>
+  <div id="tsk-done-box" style="display:none;margin-top:8px"><button type="button" class="btn btn-s" id="tsk-done-btn" onclick="_tskDoneLink()">&#1511;&#1497;&#1513;&#1493;&#1512; &#1500;&#1491;&#1497;&#1493;&#1493;&#1495; "&#1489;&#1493;&#1510;&#1506;"</button><div id="tsk-done-out" style="display:none;margin-top:6px"><input id="tsk-done-url" readonly dir="ltr" style="width:100%" onclick="this.select()"><div style="font-size:11px;color:var(--t3)">&#1500;&#1513;&#1500;&#1493;&#1495; &#1500;&#1488;&#1495;&#1512;&#1488;&#1497;. &#1489;&#1514;&#1493;&#1511;&#1507; 30 &#1497;&#1493;&#1501;. &#1492;&#1493;&#1488; &#1502;&#1491;&#1493;&#1493;&#1495;, &#1493;&#1492;&#1505;&#1490;&#1497;&#1512;&#1492; &#1504;&#1513;&#1488;&#1512;&#1514; &#1488;&#1510;&#1500;&#1498;.</div></div></div>
   <div class="modal-footer"><button class="btn btn-s" onclick="closeModal('m-tsk')">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button class="btn btn-p" id="tsk-ai-btn" onclick="_tskAI()">&#129302; &#1492;&#1510;&#1506; &#1506;&#1491;&#1497;&#1508;&#1493;&#1514;/&#1497;&#1506;&#1491;</button><button class="btn btn-p" onclick="svTsk()">&#1513;&#1502;&#1493;&#1512;</button></div>
 </div>
 
@@ -14459,6 +14460,7 @@ function _tskPriBadge(p){var m={};m['\u05e7\u05e8\u05d9\u05d8\u05d9']='bR';m['\u
 function _tskSrcLabel(tbl){var m={ncr:'\u05d0\u05d9 \u05d4\u05ea\u05d0\u05de\u05d4',inc:'\u05ea\u05e7\u05e8\u05d9\u05ea',rsk:'\u05e1\u05d9\u05db\u05d5\u05df',near_miss:'\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2',exp:'\u05ea\u05e4\u05d5\u05d2\u05d4',equip_inspections:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3',ppe:'PPE',tr:'\u05d4\u05d3\u05e8\u05db\u05d4',docs:'\u05de\u05e1\u05de\u05da',ctr:'\u05e7\u05d1\u05dc\u05df',inspection_types:'\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d7\u05d5\u05d6\u05e8\u05ea',trustee_reports:'\u05e0\u05d0\u05de\u05df \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',mgmt_reviews:'\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e0\u05d4\u05dc\u05d4',drl:'\u05ea\u05e8\u05d2\u05d9\u05dc \u05d7\u05d9\u05e8\u05d5\u05dd'};return m[tbl]||tbl;}
 function openTskModal(srcTbl,srcId){
   _formReset('m-tsk');
+  _tskDoneBox(null);
   ['tsk-title','tsk-assignee','tsk-due','tsk-notes'].forEach(function(id){var el=g(id);if(el)el.value='';});
   var st=g('tsk-status');if(st)st.value=_TSK_OPEN;
   var pr=g('tsk-priority');if(pr)pr.value=_TSK_PRI_DEF;
@@ -14493,6 +14495,27 @@ function openTskModal(srcTbl,srcId){
     }
   }else if(lbl){lbl.style.display='none';}
   _openFilled('m-tsk','pre');
+}
+// The "done" link for the person responsible (/api/task-done): only for a saved task that is still open.
+function _tskDoneBox(rec){
+  var box=g('tsk-done-box');if(!box)return;
+  box.style.display=rec&&rec.status!==_TSK_DONE&&rec.status!==_TSK_CANC?'':'none';
+  g('tsk-done-out').style.display='none';g('tsk-done-url').value='';
+}
+function _tskDoneLink(){
+  var id=gv('tsk-id'),btn=g('tsk-done-btn');if(!id)return;
+  btn.disabled=true;
+  var fail=function(){btn.disabled=false;toast('\u05dc\u05d0 \u05e0\u05d5\u05e6\u05e8 \u05e7\u05d9\u05e9\u05d5\u05e8. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1.');};
+  fetch('/api/task-done',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(_sbToken||'')},body:JSON.stringify({id:id})})
+    .then(function(r){return r.ok?r.json():null;}).then(function(j){
+      if(!j||!j.url)return fail();
+      btn.disabled=false;
+      // another task may be open by now: the link is this one's only
+      if(gv('tsk-id')!==id)return;
+      g('tsk-done-url').value=j.url;g('tsk-done-out').style.display='';
+      var c=navigator.clipboard;
+      if(c&&c.writeText)c.writeText(j.url).then(function(){toast('\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d5\u05e2\u05ea\u05e7');},function(){});
+    })['catch'](fail);
 }
 function _populateTskParent(currentId){
   var sel=g('tsk-parent');if(!sel)return;
@@ -14552,6 +14575,7 @@ function editTsk(id){
     if(vw)vw.textContent=_tskSrcLabel(rec.source_table)+': '+short;
     if(lbl)lbl.style.display='';
   }else if(lbl){lbl.style.display='none';}
+  _tskDoneBox(rec);
   _openFilled('m-tsk','edit');
 }
 var _VIRT_LEAD_DAYS=30;
