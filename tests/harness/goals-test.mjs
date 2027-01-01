@@ -94,6 +94,14 @@ const w2 = goalSet('[]', { title: 'Abc', steps: [{ text: 'see https:||evil.com/x
 check('bars cannot rebuild a link, bare links go, no half character, Michael with a prefix is me', w2.who === 'me' && w2.text.indexOf('evil') < 0 && w2.text.indexOf('wa.me') < 0 && !/[\ud800-\udbff]$/.test(w2.text), w2);
 check('a goal with no steps list is a broken value', !!goalSet(JSON.stringify([{ id: 'g1', title: 'x', steps: null }]), { title: 'Abc', steps: [{ text: 'a real step' }] }, NOW).error);
 check('the send keeps the weekend lines before the goal', /if \(tail\(brief\) !== tail\(bare\)\) brief = bare;/.test(readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8')));
+// pairs: the two filters on 3 lines that must match and 3 that must not
+const one = (text, who) => goalSet('[]', { title: 'Abc', steps: [{ text, who }] }, NOW).goal.steps[0];
+const gone = ['call the site http://a.example/x', 'write to wa.me/97250 today', 'see evil.com/path now'];
+check('pairs, links: three links are removed', gone.every((t) => !/example|wa\.me|evil/.test(one(t).text)), gone.map((t) => one(t).text));
+const stays = ['approve form 08.01 today', 'permit 70011 of 03.09.2026', 'version 2.5 of the draft'];
+check('pairs, links: three plain lines stay as they are', stays.every((t) => one(t).text === t), stays.map((t) => one(t).text));
+check('pairs, who: Michael in three forms is me', ['Michael', '\u05de\u05d9\u05db\u05d0\u05dc', '\u05dc\u05de\u05d9\u05db\u05d0\u05dc.'].every((w) => one('a real step', w).who === 'me'));
+check('pairs, who: three others are kept', ['assistant', 'Michaela', '\u05de\u05d9\u05db\u05dc'].every((w) => one('a real step', w).who === w));
 const s1 = await ask({ op: 'goal_set', agent: 'project-chat', title: 'Management review', steps: [{ text: 'hold the meeting', due: '2027-01-31' }] });
 check('goal_set saves', s1.status === 200 && s1.body.ok && JSON.parse(state[GOALS_KEY]).length === 1, s1);
 const s2 = await ask({ op: 'goal_step', agent: 'project-chat', id: 'g1', step: 's1', ready: 'the slides' });
