@@ -80,7 +80,7 @@ export const CTR_EVENT_TTL = 60;
 // The fields a request may carry beyond the link's own (11/12/2026). Only these, cleaned; anything else is dropped.
 // req = the requester's id (functions/api/ctr-req.js), rname = his name; contact/mobile/email/works prefill the
 // contractor's form (formHtml reads them); ev = the event (a slug), evn = its name for the people who read it.
-export const CTR_EXTRA = ['req', 'rname', 'contact', 'mobile', 'email', 'works', 'ev', 'evn', 'src'];
+export const CTR_EXTRA = ['req', 'rname', 'contact', 'mobile', 'email', 'works', 'ev', 'evn', 'src', 'rem_mail'];
 export function ctrExtra(x) {
   const o = {};
   if (!x || typeof x !== 'object') return o;
@@ -90,6 +90,8 @@ export function ctrExtra(x) {
   if (MOBILE_RE.test(mob)) o.mobile = mob;
   const em = String(x.email || '').trim();
   if (EMAIL_RE.test(em)) o.email = em;
+  const rm = String(x.rem_mail || '').trim();
+  if (EMAIL_RE.test(rm)) o.rem_mail = rm;
   if (Array.isArray(x.works)) { const w = x.works.filter((k) => CTR_WORKS.indexOf(k) >= 0); if (w.length) o.works = Array.from(new Set(w)); }
   if (/^[a-z0-9-]{2,24}$/.test(String(x.ev || ''))) o.ev = String(x.ev);
   if (x.src === 'req' || x.src === 'list') o.src = x.src;
@@ -120,7 +122,7 @@ export const ctrUrl = (tok) => goUrl(SITE.appUrl, 'ctr', tok);
 
 // ---- routine-db op ctr_link ----
 // Pure. b = the op body; today = YYYY-MM-DD (Israel). {v: {kind, ins, ds, de, company}} or {error}.
-export const CTR_OP_FIELDS = ['op', 'agent', 'why', 'company', 'kind', 'ins', 'ds', 'de'];
+export const CTR_OP_FIELDS = ['op', 'agent', 'why', 'company', 'kind', 'ins', 'ds', 'de', 'email'];
 export function ctrLinkCheck(b, today) {
   for (const k of Object.keys(b || {})) if (CTR_OP_FIELDS.indexOf(k) < 0) return { error: 'field not allowed: ' + k };
   const kind = String(b.kind || '');
@@ -138,7 +140,10 @@ export function ctrLinkCheck(b, today) {
     if (de < today) return { error: 'the job already ended' };
     if (ds > addDays(today, 366) || de > addDays(ds, 366)) return { error: 'dates too far' };
   } else if (b.ds != null || b.de != null) return { error: 'field not allowed: ' + (b.ds != null ? 'ds' : 'de') + ' (only for kind temp)' };
-  return { v: { kind, ins: b.ins, ds, de, company } };
+  // 01/01/2027: the mail of a permanent contractor, for the weekly reminder (ctr-req.js remindDue)
+  const email = b.email == null ? '' : String(b.email).trim();
+  if (email && (kind !== 'perm' || !company || email.length > LIM.email || !EMAIL_RE.test(email))) return { error: 'email: a valid address, only for kind perm and with a company name' };
+  return { v: { kind, ins: b.ins, ds, de, company, email } };
 }
 // The text Michael forwards (keyboard characters only, people-text.md).
 export function ctrLinkText(v, url, expDay, instrMissing) {
@@ -146,6 +151,7 @@ export function ctrLinkText(v, url, expDay, instrMissing) {
   const lines = ['\u05e7\u05d9\u05e9\u05d5\u05e8 ' + who + ' (' + CTR_KIND_L[v.kind] + (v.kind === 'temp' ? ', ' + dmy(v.ds) + ' \u05e2\u05d3 ' + dmy(v.de) : '') + ', ' + (v.ins ? '\u05e2\u05dd \u05d0\u05d9\u05e9\u05d5\u05e8 \u05d1\u05d9\u05d8\u05d5\u05d7' : '\u05d1\u05dc\u05d9 \u05d7\u05d5\u05d1\u05ea \u05d1\u05d9\u05d8\u05d5\u05d7') + '), \u05d1\u05ea\u05d5\u05e7\u05e3 \u05e2\u05d3 ' + dmy(expDay) + ':',
     url,
     '\u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05dc\u05e7\u05d1\u05dc\u05df \u05d1\u05e2\u05e6\u05de\u05da. \u05d4\u05e7\u05d1\u05dc\u05df \u05de\u05de\u05dc\u05d0 \u05e4\u05e8\u05d8\u05d9\u05dd \u05d5\u05de\u05e1\u05de\u05db\u05d9\u05dd, \u05d5\u05db\u05dc \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05dc\u05d5 \u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1\u05d0\u05d5\u05ea\u05d5 \u05d8\u05dc\u05e4\u05d5\u05df (\u05d8\u05d5\u05e4\u05e1 146.03 \u05de\u05ea\u05de\u05dc\u05d0 \u05dc\u05d1\u05d3). \u05d0\u05d7\u05e8\u05d9 \u05e9\u05ea\u05d0\u05e9\u05e8 \u05d1\u05d5\u05d5\u05d0\u05d8\u05e1\u05d0\u05e4 \u05d4\u05d5\u05d0 \u05de\u05e7\u05d1\u05dc \u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9. \u05d4\u05e2\u05ea\u05e7 \u05e9\u05dc \u05d4\u05db\u05d5\u05dc \u05d9\u05d2\u05d9\u05e2 \u05d0\u05dc\u05d9\u05da \u05d1\u05de\u05d9\u05d9\u05dc.'];
+  if (v.email) lines.push('\u05d0\u05dd \u05dc\u05d0 \u05d9\u05de\u05dc\u05d0, \u05ea\u05e6\u05d0 \u05d0\u05dc\u05d9\u05d5 \u05ea\u05d6\u05db\u05d5\u05e8\u05ea \u05d1\u05de\u05d9\u05d9\u05dc \u05d1\u05db\u05dc \u05d9\u05d5\u05dd \u05e8\u05d0\u05e9\u05d5\u05df \u05d0\u05dc ' + v.email + '.');
   if (instrMissing) lines.push('\u05e9\u05d9\u05dd \u05dc\u05d1: \u05d8\u05e7\u05e1\u05d8 \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd (\u05d8\u05d5\u05e4\u05e1 146.03) \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d4\u05d5\u05d6\u05df, \u05d5\u05e2\u05d5\u05d1\u05d3\u05d9 \u05d4\u05e7\u05d1\u05dc\u05df \u05dc\u05d0 \u05d9\u05d5\u05db\u05dc\u05d5 \u05dc\u05d7\u05ea\u05d5\u05dd \u05e2\u05d3 \u05e9\u05d9\u05d5\u05d6\u05df.');
   return lines.join('\n');
 }
