@@ -11,6 +11,7 @@ update date) is used on every page; the body is replaced.
 spec.json:
   "header": {"proc": "<procedure / area>", "title": "<document name>", "doc_no": "<number or a pending text>",
              "date": "DD/MM/YYYY"}   replaces the four texts of the template's header table.
+  "need": ["<text>"]   optional texts that must be in the file (a name, a date).
   "blocks": [ {"h": "<heading>"} | {"p": "<paragraph>", "bold": false} |
               {"table": {"head": [...], "rows": [[...], ...], "widths": [twips, ...]}} ]   first column = RIGHTMOST.
 
@@ -20,7 +21,7 @@ server state (routine-db state_set) or in the scratchpad, like tools/investigati
 Writes <out>.docx and, when soffice exists, <out>.pdf (LibreOffice, for the check only; the PDF to FILE is Microsoft's:
 od_put_pdf the .docx, then op od_pdf). Exits 1 when the logo or the page field is lost, or a paragraph has bidi with
 jc=right (Word shows it on the left, lesson 317). Prints one JSON line."""
-import argparse, json, os, re, shutil, subprocess, sys, tempfile, zipfile
+import argparse, importlib.util, json, os, re, shutil, subprocess, sys, tempfile, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -96,6 +97,14 @@ def body_xml(blocks):
     return re.sub(r'\sxmlns:\w+="[^"]*"', '', ''.join(parts))
 
 
+def he_gate(template, docx, need):
+    s = importlib.util.spec_from_file_location('docx_he_check', os.path.join(HERE, 'docx-he-check.py'))
+    he = importlib.util.module_from_spec(s)
+    s.loader.exec_module(he)
+    # the body is written anew here, so what the template's body already had does not excuse it
+    return he.gate(template, docx, need or (), fresh=('word/document.xml',))
+
+
 def build(template, spec, out):
     tmp = tempfile.mkdtemp(prefix='d1307-')
     clean = os.path.join(tmp, 'clean.docx')
@@ -124,6 +133,8 @@ def build(template, spec, out):
         if '<w:bidi/>' in par and '<w:jc w:val="right"/>' in par:
             bad.append('a paragraph has bidi with jc=right')
             break
+    he_errs, he_warns = he_gate(clean, out + '.docx', spec.get('need'))
+    bad += he_errs
     pdf, pages = None, None
     exe = shutil.which('soffice') or shutil.which('libreoffice')
     if exe:
@@ -137,7 +148,7 @@ def build(template, spec, out):
             mm = re.search(r'Pages:\s+(\d+)', info)
             pages = int(mm.group(1)) if mm else None
     shutil.rmtree(tmp, ignore_errors=True)
-    return {'ok': not bad, 'docx': out + '.docx', 'pdf': pdf, 'pages': pages, 'errors': bad}
+    return {'ok': not bad, 'docx': out + '.docx', 'pdf': pdf, 'pages': pages, 'errors': bad, 'word_warnings': he_warns[:5]}
 
 
 def main():
