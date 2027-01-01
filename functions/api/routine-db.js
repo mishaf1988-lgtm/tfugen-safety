@@ -323,6 +323,7 @@ import { calClashes } from '../_calclash.js';
 import { BUDGET_KEY, budgetRead, budgetStatus, budgetText, budgetYear } from '../_budget.js';
 import { calWarn } from '../_calwarn.js';
 import { OPEN_KEY, openAdd, openSet, openLists, openSuggest, openSugBatch, openSugWaiting, openSugDrop, openSugKeep, openSugUnchecked, openSugCards, OPEN_SUG_KEY, openLoad, openWeek } from '../_open.js';
+import { GOALS_KEY, goalSet, goalStep, goalClose, goalList } from '../_goals.js';
 import { STANDING_KEY, STANDING_ASK_KEY, STANDING_MAX, STANDING_FULL, standingCheck, standingList, standingRoom, standingAskText, standingPending, standingAdd, standingSavedText, standingCancel, standingUnread, STANDING_UNREAD, standingListText, standingWhen } from '../_standing.js';
 import { PM_KEY, PM_ASK_KEY, pmState, pmCheck, pmAskText, pmPending, pmListText, pmStop, pmDo, pmNow, pmTemplates, pmLink, pmFormToken } from '../_peoplemsg.js';
 import { SG_KEY, SG_ROLE_MAX, sgLoad, sgList, sgText, sgTopic, sgRules, sgEdit, sgFind } from '../_signers.js';
@@ -6096,6 +6097,25 @@ async function routineDbHandle(context) {
       const r = await fetch(url + '/rest/v1/' + body.table + (q ? '?' + q : ''), { headers: h, signal: tmo(SB_MS) });
       if (!r.ok) return jsonResp({ ok: false, error: 'select ' + r.status, detail: (await r.text()).slice(0, 300) }, 200, {});
       return jsonResp({ ok: true, rows: await r.json() }, 200, {});
+    }
+    // goals (01/01/2027, Michael: "it has to be independent and lead me"): big goals with milestones (_goals.js). Writes only
+    // server_state.goals; nothing is sent to anyone, and a step is done only with 'seen'.
+    if (body.op === 'goal_set' || body.op === 'goal_step' || body.op === 'goal_close' || body.op === 'goal_list') {
+      const allow = { goal_set: ['id', 'title', 'due', 'steps'], goal_step: ['id', 'step', 'text', 'who', 'due', 'need', 'ready', 'done', 'seen'], goal_close: ['id', 'why'], goal_list: [] }[body.op].concat(['op', 'agent']);
+      for (const k of Object.keys(body)) if (allow.indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      if (body.op === 'goal_list') {
+        const got = await stateRead([GOALS_KEY]).catch(() => null);
+        if (!got) return jsonResp({ ok: false, error: 'state read failed: do not answer from memory' }, 200, {});
+        const gl = goalList(got[0] && got[0].value, today);
+        return jsonResp(Object.assign({ ok: !gl.error }, gl), 200, {});
+      }
+      const apply = { goal_set: goalSet, goal_step: goalStep, goal_close: goalClose }[body.op];
+      let out = null;
+      const w = await stateCas(url, h, GOALS_KEY, (raw) => { out = apply(raw, body, new Date().toISOString()); return out.error ? { write: false } : { value: JSON.stringify(out.list) }; }, () => tmo(SB_MS)).catch(() => null);
+      if (out && out.error) return jsonResp({ ok: false, error: out.error }, 400, {});
+      if (!w || !w.written) return jsonResp({ ok: false, error: 'not saved (write conflict or state down): try once more' }, 200, {});
+      return jsonResp(Object.assign({ ok: true, goal: out.goal }, out.step ? { step: out.step } : {}), 200, {});
     }
     if (body.op === 'link_add') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'table', 'id', 'rel', 'ref', 'title'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});

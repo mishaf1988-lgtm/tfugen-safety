@@ -584,7 +584,7 @@ ctr_tpl ctr_wa_link ctr_works_drop data_gaps del_ask dev_done dev_request doc_re
 drill_ask drl_add emp_names env_add equip_add equip_folders expiry_set fact_get fact_set filing_prep forms_check gemini_ask
 hazard_choice hazard_photo_probe inc_action_done inc_add inc_reported inc_similar invoice_find invoice_set item_card recall learn
 learn_check_ask learn_confirm learn_done learn_topic leg_eval link_add mail_got msg_pref_ask msg_pref_get nm_add nm_sent
-notify_list notify_off notify_when ocr_probe office_ask open_add open_list open_load open_set open_sug_ask open_sug_drop open_sug_keep open_sug_pending open_suggest
+goal_close goal_list goal_set goal_step notify_list notify_off notify_when ocr_probe office_ask open_add open_list open_load open_set open_sug_ask open_sug_drop open_sug_keep open_sug_pending open_suggest
 out_log partial_check law_check std_check pdf_read people_msg_ask people_msg_do people_msg_edit people_msg_list people_msg_signers
 people_msg_stop ppe_add promise promise_done quota_set resp_check select sign_offer sign_request skill_read source_read
 staging_pw standing_add standing_ask standing_cancel standing_list state_get state_set stt talk_field talk_publish

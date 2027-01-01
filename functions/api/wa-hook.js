@@ -15,6 +15,7 @@
 // Machine path in _middleware: Meta calls from outside Israel.
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, SB_LIVE, tmo, SITE, secretOk, sbHdr, sbKey } from '../_shared.js';
 import { relatedLine } from '../_recall.js';
+import { noteDeclined, declinedLine, lessonCueLine, relatedLessons, DECLINE_KEY } from '../_lesson.js';
 import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, META_OUT_KEY, typingStart, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY, hideActLinks } from '../_wa.js';
 import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../_voice.js';
 import { ctrWaStatus } from './ctr-req.js';
@@ -1325,6 +1326,9 @@ async function handle(env, raw) {
     const wa = env.META_PHONE_NUMBER_ID && env.META_ACCESS_TOKEN;
     const about = await aboutAlert(env, m.context);
     const prev = about && !ownAnswer(about) ? null : await lastOut(env, sbFrom(env));
+    // 01/01/2027 (_lesson.js): his "not needed" is kept before any lane takes the message; only against the message it answers
+    // not against a field report's alert: that text is a trustee's words, not an offer of the assistant
+    if (prev && !/^(trustee|near_miss)/.test(String(prev.ref || '')) && (!m.context || tapIsPrev(m, prev))) { const kept = await noteDeclined(env, sbFrom(env), sbHdr(sbKey(env), { 'Content-Type': 'application/json' }), m, prev.text, VOICE_MARK); if (kept !== null) seen.declined = kept; }
     // The fast lane first: an answer here means no "got it", no Routine. A failure on the way (read, write,
     // send) falls through to the assistant, so a message is never lost to the fast lane.
     // a voice message never takes the fast lane or rates: an approval stays a tap or typed text (_voice.js)
@@ -1351,12 +1355,13 @@ async function handle(env, raw) {
     // and the progress is noted before the fire, so a cut shows where it stopped.
     let snap = null, learned = '';
     const late = () => new Promise((res) => setTimeout(() => res(null), SNAP_MS));
-    const [g, lr, rr, tr, work] = await Promise.all([
+    const [g, lr, rr, tr, work, dr] = await Promise.all([
       Promise.race([gather(env, new Date(), null, true), late()]).catch(() => null),
       Promise.race([sbJson(env, 'server_state?key=eq.' + LEARN_KEY + '&select=value'), late()]).catch(() => null),
       Promise.race([sbJson(env, 'notifications_log?select=ts,event_type,payload&event_type=in.(owner_in,assistant)&channel=neq.held&order=ts.desc&limit=12'), late()]).catch(() => null),
       Promise.race([sbJson(env, 'server_state?key=eq.' + TOPICS_KEY + '&select=value'), late()]).catch(() => null),
       Promise.race([projectNow(sbFrom(env), sbHdr(sbKey(env))), late()]).catch(() => null),
+      Promise.race([sbJson(env, 'server_state?key=eq.' + DECLINE_KEY + '&select=value'), late()]).catch(() => null),
     ]);
     const recent = rr ? recentLine(rr, m.id, Date.now()) : '';
     seen.recent = recent ? recent.split(' || ').length : 0;
@@ -1384,7 +1389,7 @@ async function handle(env, raw) {
     const devAns = await Promise.race([devP, late()]);
     if (devAns) seen.dev_answer = devAns.error || devAns.skipped || (devAns.fired ? 'fired' : devAns.created ? 'opened' : 'same');
     await note(env, Object.assign({ stage: 'firing' }, seen));
-    const text = fireText(m, about, prev, snap, learned, recent, joins.length ? joinedLine(joins) : '', tLog, devAnswerLine(devAns || (devAnswerRef(m, about, prev, Date.now()) ? { of: devAnswerRef(m, about, prev, Date.now()), pending: true } : null)), [tr && tr[0] ? topicsLine(tr[0].value) : '', work, tr && tr[0] && !m.forwarded ? relatedLine(tr[0].value, [m.text, about].filter(Boolean).join(' '), prev && prev.text) : ''].filter(Boolean).join('\n'));
+    const text = fireText(m, about, prev, snap, learned, recent, joins.length ? joinedLine(joins) : '', tLog, devAnswerLine(devAns || (devAnswerRef(m, about, prev, Date.now()) ? { of: devAnswerRef(m, about, prev, Date.now()), pending: true } : null)), [tr && tr[0] ? topicsLine(tr[0].value) : '', work, tr && tr[0] && !m.forwarded ? relatedLine(tr[0].value, [m.text, about].filter(Boolean).join(' '), prev && prev.text) : '', dr && dr[0] ? declinedLine(dr[0].value) : '', lr && lr[0] && !m.forwarded ? relatedLessons(lr[0].value, [m.text, about].filter(Boolean).join(' ')) : '', lessonCueLine(m, VOICE_MARK)].filter(Boolean).join('\n'));
     const af0 = await assistantFireNow(env);
     // 12/11/2026 (ideas-lab 30): a short read-only question to the fast Routine (Sonnet); its fire failing = Opus as before
     const ff = fastModel(m, about, joins.length) ? fastFire(env, af0) : null;

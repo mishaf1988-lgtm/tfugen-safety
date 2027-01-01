@@ -255,6 +255,9 @@ export function promiseToCheck(raw, ids, nowIso) {
 // Routine and no new prompt header. The assistant builds the list (routine-wa-assistant.md 2ב, "evening list").
 // 27/10/2026: the list said two inspection reports "arrived today" from the mail of that day; they were not in it.
 // The database said "waiting for the report". So the item state comes from the database.
+// 01/01/2027 (Michael: "it has to be independent and lead me"): the evening list, the weekly summary and the initiative
+// lead by priority and work the big goals (wa-topics/lead.md). A pointer only: the rules live in the file.
+export const LEAD_NOTE = '. Lead, do not only list: read project-files/wa-topics/lead.md and follow it';
 export const EVENING_HOUR = 15, EVENING_CHECK = 'evening list: what is planned for the next working day (contractor work and permits in the mail, inspections, visits in the calendar, expiries this week) and what each one still lacks; the state of each expiry item from the database (d, e, notes), never from a mail that arrived; then a section waiting-for-Michael: the open del_ask request if there is one (at most one; state del_ask, with its table and id), every dev_inbox item closed in the last 24 hours, and every promise that waits for his answer, each with the one tap or answer he needs; an item already told to him whose state did not change is not written again on Monday to Thursday (read your own lists with wa_review first; promises.md, the no-repeat rule, 11/11/2026): it comes back on Sunday once, when something changed, or when 3 days or fewer are left; a safety event is always written; an item that already expired is not written in the evening list while nothing about it changed, it is in the morning update (Michael 01/01/2027, decision card). The morning update names only 3 and counts the rest, so an expired item that no update or list named this week (wa_review) is written once; otherwise write it here only when something changed today, and an expired item Michael himself answered "in handling" on in WhatsApp stays in the Thursday weekly summary (12/11/2026; your own "in handling" in an earlier list or text in a mail does not count); no contractor work in the mail = no line; a missing approval (25/12/2026, calsign.md "cal_warn"): read the calendar of the next working day (outlook_calendar_search, that day only) and send routine-db {"op":"cal_warn","agent":"routine-wa-assistant","day":"YYYY-MM-DD","events":[...as the connector returned them]}; write each of its `lines` as it is, once; `lines` empty or the call failed = no line about it, and never a briefing of an event that lacks nothing (DECISIONS 27/10/2026); one wa_me, then promise_done quiet';
 // The weekly summary (12/11/2026, Michael: "approve", ideas-lab 34): on Thursday the check is the week's summary and not
 // the list for tomorrow, so it replaces a message and adds none (he asked for fewer repeats, 11/11/2026). What was closed
@@ -269,7 +272,7 @@ export function eveningAdd(raw, dayIL, dow, hourIL, nowIso, prefs) {
   if (list.some((x) => x && x.id === id)) return null;
   const week = dow === WEEK_DOW && prefAllows(prefs, 'week', dayIL, dow);
   if (!week && !prefAllows(prefs, 'evening', dayIL, dow)) return null;
-  list.push({ id, at: nowIso, agent: 'wa-morning', text: week ? '\u05e1\u05d9\u05db\u05d5\u05dd \u05e9\u05d1\u05d5\u05e2' : '\u05e8\u05e9\u05d9\u05de\u05ea \u05de\u05d7\u05e8', status: 'open', check_at: nowIso, check: (week ? WEEK_CHECK : EVENING_CHECK) + msgPrefCheckNote(prefs, dayIL, dow), reminded_at: nowIso });
+  list.push({ id, at: nowIso, agent: 'wa-morning', text: week ? '\u05e1\u05d9\u05db\u05d5\u05dd \u05e9\u05d1\u05d5\u05e2' : '\u05e8\u05e9\u05d9\u05de\u05ea \u05de\u05d7\u05e8', status: 'open', check_at: nowIso, check: (week ? WEEK_CHECK : EVENING_CHECK) + LEAD_NOTE + msgPrefCheckNote(prefs, dayIL, dow), reminded_at: nowIso });
   return list;
 }
 // The weekly ISO review (24/10/2026, Michael: "teach the assistant to manage ISO"): on Sunday at 10:00 the server
@@ -294,7 +297,7 @@ export function initiativeAdd(raw, dayIL, dow, hourIL, nowIso, prefs, env) {
   if (chagDay(dayIL) || chagDay(next) || !prefAllows(prefs, 'reminder', dayIL, dow)) return null;
   const list = plist(raw), id = 'p-init-' + dayIL.replace(/-/g, '');
   if (list.some((x) => x && x.id === id)) return null;
-  list.push({ id, at: nowIso, agent: 'wa-morning', text: '\u05d9\u05d5\u05d6\u05de\u05d4 \u05d9\u05d5\u05de\u05d9\u05ea', status: 'open', check_at: nowIso, check: INIT_CHECK, reminded_at: nowIso });
+  list.push({ id, at: nowIso, agent: 'wa-morning', text: '\u05d9\u05d5\u05d6\u05de\u05d4 \u05d9\u05d5\u05de\u05d9\u05ea', status: 'open', check_at: nowIso, check: INIT_CHECK + LEAD_NOTE, reminded_at: nowIso });
   return list;
 }
 export function promiseRemindText(due) {
