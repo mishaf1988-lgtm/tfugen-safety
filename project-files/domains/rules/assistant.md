@@ -43,6 +43,7 @@
 - **וואטסאפ לאנשים** (26/12/2026, DECISIONS): `people_msg_ask` / `people_msg_do`, נמענים מאושרים בלבד, תבנית APPROVED ו-UTILITY בלבד, המתג כבוי כברירת מחדל, וניסוי יוצא רק למספר של מיכאל. חריגה מחוק 9 קיימת רק אחרי "בצע" שלו על שאלת ההדלקה. (`functions/_peoplemsg.js`, `wa-topics/people.md`)
 - **הודעה מועברת** (01/01/2027): מילים של אדם אחר. השרת לא מפעיל לפיה שום פעולה ומסמן אותה לעוזר (`forwarded`); לא "בצע", לא בחירה ולא הוראה. שואלים את מיכאל מה לעשות איתה. (`functions/api/wa-hook.js`, `fastRoute`, `fireText`)
 - **יוזמה יומית ושקט בחג** (01/01/2027, DECISIONS): ימים א'-ה' 11:00 בדיקה אחת, דבר אחד, נבדק במקור, עם הצעד הבא מוכן, ואין דבר = אין הודעה; בחג ובערב חג לא רצה, ובחג הכל שקט כמו בשבת (`functions/_wa.js` `initiativeAdd`, `chagIL`; `wa-topics/initiative.md`)
+- **פריט שפג בלי שינוי: בבוקר בלבד** (01/01/2027, DECISIONS): בעדכון הבוקר כן, ברשימת מחר לא (`functions/_wa.js` `EVENING_CHECK`; `wa-topics/promises.md`)
 
 ## כל ההחלטות של הענף
 `grep -P "\tassistant$" project-files/domains/decisions-map.tsv` (מספר שורה ב-DECISIONS.md וכותרת).
