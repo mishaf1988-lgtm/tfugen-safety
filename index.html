@@ -28667,7 +28667,95 @@ function _attachRender(areaId,url,fname){
     ?'<a data-sign="'+escU(url)+'" target="_blank"><img alt="\u05ea\u05de\u05d5\u05e0\u05d4" loading="lazy" data-sign="'+escU(url)+'" style="max-width:100%;max-height:180px;border-radius:8px;margin-top:4px;display:block"></a>'
     :'<a data-sign="'+escU(url)+'" target="_blank" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:var(--c-blue-50-10,#f0f4f8);border-radius:8px;font-size:12px;margin-top:4px;text-decoration:none;color:var(--tx)">&#128196; '+(fname?esc(fname):'\u05e7\u05d5\u05d1\u05e5')+'</a>';
   area.innerHTML=preview+'<br><button class="btn btn-d btn-sm" style="margin-top:6px" onclick="_attachClear(\''+areaId+'\')">\u05d4\u05e1\u05e8</button>';_signifyDom(area);
+  if(isImg)_markBtn(areaId);
   if(typeof _truFormStatus==='function')_truFormStatus();
+}
+
+// ---- marking a hazard on its photo (01/01/2027) ----
+// A circle or an arrow drawn on the picture, so whoever gets the mail sees the problem at once. The marked copy
+// is uploaded as a new file and becomes the record's photo; the original stays in storage, nothing is deleted.
+var _MARK_AREAS=['thz-attach-area','nm-photo-area','inc-attach-area'];
+var _mark=null;
+function _markBtn(areaId){
+  var area=g(areaId);if(!area||_MARK_AREAS.indexOf(areaId)<0)return;
+  var b=document.createElement('button');b.type='button';b.className='btn btn-s btn-sm';b.setAttribute('data-mark','1');
+  b.style.cssText='margin-top:6px;margin-inline-end:6px;min-height:44px';b.innerHTML='&#9999;&#65039; \u05e1\u05de\u05df \u05e2\u05dc \u05d4\u05ea\u05de\u05d5\u05e0\u05d4';
+  b.onclick=function(){_markStart(areaId);};
+  var del=area.querySelector('button');if(del)area.insertBefore(b,del);else area.appendChild(b);
+}
+function _markStart(areaId){
+  var area=g(areaId),im=area&&area.querySelector('img');if(!im||!im.src||_mark)return;
+  var url=_attachUrls[areaId],tok=_attachTok[areaId]||0;
+  _fetchT(im.src,{},30000).then(function(r){if(!r.ok)throw new Error(r.status);return r.blob();}).then(function(blob){
+    var src=URL.createObjectURL(blob),pic=new Image();
+    pic.onload=function(){URL.revokeObjectURL(src);if(_attachUrls[areaId]!==url||(_attachTok[areaId]||0)!==tok)return;_markOpen(areaId,pic);};
+    pic.onerror=function(){URL.revokeObjectURL(src);toast('\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e4\u05ea\u05d5\u05d7 \u05d0\u05ea \u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05dc\u05e1\u05d9\u05de\u05d5\u05df');};
+    pic.src=src;
+  }).catch(function(){toast('\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05e4\u05ea\u05d5\u05d7 \u05d0\u05ea \u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05dc\u05e1\u05d9\u05de\u05d5\u05df. \u05d1\u05d3\u05d5\u05e7 \u05d0\u05ea \u05d4\u05d7\u05d9\u05d1\u05d5\u05e8');});
+}
+function _markOpen(areaId,pic){
+  if(_mark)return;
+  var m=document.createElement('div');m.id='m-mark';
+  m.style.cssText='position:fixed;inset:0;z-index:10060;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px';
+  var btn=function(id,label){return '<button type="button" id="'+id+'" class="btn btn-s" style="min-height:44px">'+label+'</button>';};
+  m.innerHTML='<div dir="rtl" style="color:#fff;font-size:13px">\u05d2\u05e8\u05d5\u05e8 \u05e2\u05dc \u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05db\u05d3\u05d9 \u05dc\u05e1\u05de\u05df</div>'
+    +'<canvas id="mark-cv" style="max-width:100%;max-height:68vh;touch-action:none;background:#fff"></canvas>'
+    +'<div dir="rtl" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">'+btn('mark-circle','&#11093; \u05e2\u05d9\u05d2\u05d5\u05dc')+btn('mark-arrow','&#10145;&#65039; \u05d7\u05e5')+btn('mark-undo','\u05d1\u05d8\u05dc \u05d0\u05d7\u05e8\u05d5\u05df')+btn('mark-save','\u05e9\u05de\u05d5\u05e8')+btn('mark-cancel','\u05e1\u05d2\u05d5\u05e8')+'</div>';
+  document.body.appendChild(m);
+  var c=g('mark-cv');c.width=pic.width;c.height=pic.height;
+  _mark={area:areaId,url:_attachUrls[areaId],pic:pic,cv:c,mode:'circle',list:[],cur:null,busy:false};
+  var pt=function(e){var r=c.getBoundingClientRect();return {x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};};
+  c.onpointerdown=function(e){if(_mark.busy)return;e.preventDefault();try{c.setPointerCapture(e.pointerId);}catch(x){}var p=pt(e);_mark.cur={t:_mark.mode,a:p,b:p};};
+  c.onpointermove=function(e){if(!_mark||!_mark.cur)return;_mark.cur.b=pt(e);_markDraw();};
+  c.onpointerup=function(){if(!_mark||!_mark.cur)return;var s=_mark.cur;_mark.cur=null;if(Math.abs(s.b.x-s.a.x)+Math.abs(s.b.y-s.a.y)>c.width/60)_mark.list.push(s);_markDraw();};
+  c.onpointercancel=function(){if(_mark){_mark.cur=null;_markDraw();}};
+  g('mark-circle').onclick=function(){_markMode('circle');};
+  g('mark-arrow').onclick=function(){_markMode('arrow');};
+  g('mark-undo').onclick=function(){_mark.list.pop();_markDraw();};
+  g('mark-cancel').onclick=_markClose;
+  g('mark-save').onclick=_markSave;
+  _markMode('circle');_markDraw();
+}
+function _markMode(t){
+  _mark.mode=t;
+  ['circle','arrow'].forEach(function(n){var b=g('mark-'+n);b.setAttribute('aria-pressed',n===t?'true':'false');b.style.outline=n===t?'3px solid #ef4444':'';});
+}
+function _markDraw(){
+  var c=_mark.cv,x=c.getContext('2d');
+  x.drawImage(_mark.pic,0,0);
+  x.strokeStyle='#ef4444';x.lineWidth=Math.max(4,Math.round(Math.max(c.width,c.height)/130));x.lineCap='round';x.lineJoin='round';
+  _mark.list.concat(_mark.cur?[_mark.cur]:[]).forEach(function(s){
+    x.beginPath();
+    if(s.t==='circle'){
+      x.ellipse((s.a.x+s.b.x)/2,(s.a.y+s.b.y)/2,Math.abs(s.b.x-s.a.x)/2,Math.abs(s.b.y-s.a.y)/2,0,0,2*Math.PI);
+    }else{
+      var an=Math.atan2(s.b.y-s.a.y,s.b.x-s.a.x),h=x.lineWidth*5;
+      x.moveTo(s.a.x,s.a.y);x.lineTo(s.b.x,s.b.y);
+      x.lineTo(s.b.x-h*Math.cos(an-0.5),s.b.y-h*Math.sin(an-0.5));
+      x.moveTo(s.b.x,s.b.y);x.lineTo(s.b.x-h*Math.cos(an+0.5),s.b.y-h*Math.sin(an+0.5));
+    }
+    x.stroke();
+  });
+}
+function _markClose(){var m=g('m-mark');if(m)m.remove();_mark=null;}
+function _markSave(){
+  var k=_mark;if(!k||k.busy)return;
+  if(!k.list.length){_markClose();return;}
+  // the form moved on under the editor (saved, cleared, another photo): the marked copy belongs to nobody
+  if(_attachUrls[k.area]!==k.url){_markClose();return;}
+  k.busy=true;g('mark-save').textContent='\u05e9\u05d5\u05de\u05e8...';
+  var fail=function(){if(_mark!==k)return;k.busy=false;_attachPending[k.area]=false;g('mark-save').textContent='\u05e9\u05de\u05d5\u05e8';toast('\u05d4\u05e1\u05d9\u05de\u05d5\u05df \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8. \u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05d4\u05de\u05e7\u05d5\u05e8\u05d9\u05ea \u05e0\u05e9\u05d0\u05e8\u05d4, \u05d0\u05e4\u05e9\u05e8 \u05dc\u05e0\u05e1\u05d5\u05ea \u05e9\u05d5\u05d1');};
+  k.cv.toBlob(function(blob){
+    if(!blob){fail();return;}
+    var tok=_attachTok[k.area]=(_attachTok[k.area]||0)+1;_attachPending[k.area]=true;
+    var prefix=k.area==='thz-attach-area'?'thz':k.area==='inc-attach-area'?'inc':((typeof empIsOn==='function'&&empIsOn()&&!_isAdmin)?'tru-ph-nm':'nm');
+    _fileUpload(new File([blob],'marked.jpg',{type:'image/jpeg'}),prefix,function(url){
+      if(_attachTok[k.area]!==tok){if(_mark===k)_markClose();return;}
+      if(!url){fail();return;}
+      _attachPending[k.area]=false;_attachUrls[k.area]=url;_attachRender(k.area,url,'marked.jpg');
+      if(_mark===k)_markClose();
+    });
+  },'image/jpeg',0.85);
 }
 
 function _attachPick(areaId,prefix){

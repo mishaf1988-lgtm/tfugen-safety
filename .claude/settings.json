@@ -47,7 +47,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-sql.py"
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-sql.py",
+            "onFailure": "block"
           }
         ]
       },
@@ -56,7 +57,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-365.py"
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-365.py",
+            "onFailure": "block"
           }
         ]
       },
@@ -65,7 +67,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-destructive.py"
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-destructive.py",
+            "onFailure": "block"
           }
         ]
       },
@@ -105,7 +108,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/merge-gate.py"
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/merge-gate.py",
+            "onFailure": "block"
           }
         ]
       },
