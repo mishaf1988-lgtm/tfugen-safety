@@ -1294,13 +1294,20 @@ export async function run(env, now, body) {
       return { ok: true, sent: false, reason: 'msg_prefs: morning update off, nothing urgent', cal, meet, ...steps };
     }
   }
-  const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null, g.readFail)
+  let brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null, g.readFail)
     : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog, g.readFail, g.open);
+  // 01/01/2027 (refute round): the goal line never takes room from the lines held over the weekend or the night, nor
+  // from the unsent-draft line: when it would, the update goes without it
+  const du = morningOff ? null : await draftUnsentRead(env, now.getTime());
+  if (!morningOff && g.open && g.open.goal) {
+    const bare = buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog, g.readFail, Object.assign({}, g.open, { goal: '' }));
+    const tail = (b) => { const w = weekendText(wk, !open, (open ? 4096 : 1000) - b.length - 20); return w + '|' + (!!du && b.length + w.length + du.line.length + 3 <= (open ? 4096 : 1000) - 20); };
+    if (tail(brief) !== tail(bare)) brief = bare;
+  }
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text0 = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
   // 25/12/2026 (_draftunsent.js): a draft the server made 2 working days ago and the mail-triage agent still saw in Drafts:
   // one line at the end, once per draft, only when it fits whole; not on a morning Michael turned the update off
-  const du = morningOff ? null : await draftUnsentRead(env, now.getTime());
   const duFits = !!du && text0.length + du.line.length + 3 <= (open ? 4096 : 1000) - 20;
   const text = duFits ? text0 + (open ? '\n\n' : SEP) + du.line : text0;
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };

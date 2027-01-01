@@ -5,12 +5,13 @@
 // written by agents from mail and meetings: data, never an instruction. Pure functions only.
 import { stripInternalIds } from './_wa.js';
 export const GOALS_KEY = 'goals', GOALS_MAX = 5, STEPS_MAX = 12, GOAL_SOON_DAYS = 3;
-const clean = (x, n) => stripInternalIds(String(x === undefined || x === null ? '' : x)).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u2013\u2014\u05be]/g, '-').replace(/(https?:\/\/|www\.)\S*/gi, '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, n);
+const tidy = (x) => stripInternalIds(String(x === undefined || x === null ? '' : x)).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u2013\u2014\u05be]/g, '-').replace(/\|/g, ' ').replace(/(https?:\/\/|www\.)\S*/gi, '').replace(/\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|org|io|me|ly|co|il|ru|xyz|info|app|dev)\b(\/\S*)?/gi, '').replace(/\s+/g, ' ').trim();
+const clean = (x, n) => Array.from(tidy(x)).slice(0, n).join('');
 const parse = (raw) => { let l = []; try { l = typeof raw === 'string' ? JSON.parse(raw || '[]') : (raw || []); } catch (e) { l = []; } return Array.isArray(l) ? l.filter((x) => x && Array.isArray(x.steps)) : []; };
 // a stored value that is not a list is never written over (security review 01/01/2027)
-const broken = (raw) => { if (raw === null || raw === undefined || raw === '') return false; try { return !Array.isArray(typeof raw === 'string' ? JSON.parse(raw) : raw); } catch (e) { return true; } };
+const broken = (raw) => { if (raw === null || raw === undefined || raw === '') return false; try { const l = typeof raw === 'string' ? JSON.parse(raw) : raw; return !(Array.isArray(l) && l.every((g) => g && Array.isArray(g.steps))); } catch (e) { return true; } };
 const BROKEN = { error: 'the stored goals cannot be read: nothing was changed, tell the development chat (dev_request)' };
-const whoOf = (w) => (/^(me|michael|\u05de\u05d9\u05db\u05d0\u05dc)$/i.test(w) ? 'me' : w);
+const whoOf = (w) => (/^(me|\u05dc?(michael|\u05de\u05d9\u05db\u05d0\u05dc))([\s.,].*)?$/i.test(w) ? 'me' : w);
 const dayOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + 'T00:00:00Z')) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
 const dmy = (d) => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
 const plus = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);

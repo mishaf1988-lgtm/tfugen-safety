@@ -90,6 +90,10 @@ const bare = full(''), led = full('Most important today: approve the draft. ' + 
 for (const part of ['crane', 'lifting', 'a leak at the tank']) check('with a long goal line, still there: ' + part, bare.indexOf(part) >= 0 && led.indexOf(part) >= 0, led);
 const kept = bare.split('\n').filter((l) => l.indexOf('crane') < 0 && l.length > 20);
 check('no line of the update without a goal is cut by the goal', led.length <= MAX_CHARS && led.indexOf('GGGG') < 0 && kept.every((l) => led.indexOf(l.slice(0, 20)) >= 0), { bare, led });
+const w2 = goalSet('[]', { title: 'Abc', steps: [{ text: 'see https:||evil.com/x or wa.me/97250 now ' + 'a'.repeat(80) + '\u{1F600}', who: '\u05dc\u05de\u05d9\u05db\u05d0\u05dc.' }] }, NOW).goal.steps[0];
+check('bars cannot rebuild a link, bare links go, no half character, Michael with a prefix is me', w2.who === 'me' && w2.text.indexOf('evil') < 0 && w2.text.indexOf('wa.me') < 0 && !/[\ud800-\udbff]$/.test(w2.text), w2);
+check('a goal with no steps list is a broken value', !!goalSet(JSON.stringify([{ id: 'g1', title: 'x', steps: null }]), { title: 'Abc', steps: [{ text: 'a real step' }] }, NOW).error);
+check('the send keeps the weekend lines before the goal', /if \(tail\(brief\) !== tail\(bare\)\) brief = bare;/.test(readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8')));
 const s1 = await ask({ op: 'goal_set', agent: 'project-chat', title: 'Management review', steps: [{ text: 'hold the meeting', due: '2027-01-31' }] });
 check('goal_set saves', s1.status === 200 && s1.body.ok && JSON.parse(state[GOALS_KEY]).length === 1, s1);
 const s2 = await ask({ op: 'goal_step', agent: 'project-chat', id: 'g1', step: 's1', ready: 'the slides' });
