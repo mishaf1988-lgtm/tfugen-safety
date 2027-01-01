@@ -1866,6 +1866,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div id="pg-loc" class="page">
   <div class="row">
     <div class="page-title">&#128205; <span>&#1502;&#1497;&#1511;&#1493;&#1502;&#1497;&#1501;</span></div>
+    <button class="btn btn-s" onclick="_nmPosters()">&#128424;&#65039; פוסטרים לדיווח</button>
     <button class="btn btn-p" onclick="_locOpenAdd(1,null)">+ &#1488;&#1494;&#1493;&#1512; &#1495;&#1491;&#1513;</button>
   </div>
   <div class="card">
@@ -4229,8 +4230,14 @@ function _obBadge(state){
   if(n===0){if(state==='ok'&&!_sbAuthRejected()){p.classList.add('on','ok');if(ic)ic.textContent='\u2713';if(tx)tx.textContent='\u05d1\u05e2\u05e0\u05df';setTimeout(function(){p.classList.remove('on','ok');},2000);}return;}
   p.classList.add('on');if(ic)ic.textContent='\u21ba';if(tx)tx.textContent=n+' \u05de\u05de\u05ea\u05d9\u05df\u05d5\u05ea';
 }
+// The four tables a worker (anonymous session) may only INSERT into. An upsert there needs SELECT
+// and UPDATE rights he does not have, so every near-miss from a phone was refused for ever
+// (01/01/2027, proved against the live policies): a plain insert, and "already there" is done.
+var _ANON_INSERT_ONLY={near_miss:1,rounds:1,equip_inspections:1,tr:1};
+function _obPlain(op,s){return !!(op.op==='ins'&&_ANON_INSERT_ONLY[op.tbl]&&s&&s.user&&s.user.is_anonymous);}
 function _obSend(op){
-  return _sbAuth().then(function(){
+  return _sbAuth().then(function(sess){
+    var plain=_obPlain(op,sess);
     var url,opts={};
     // An update that keeps matching nothing usually means the row is not on
     // the server at all (deleted elsewhere, or never arrived). After three
@@ -4249,7 +4256,7 @@ function _obSend(op){
     // at save time and overwrote its change in silence.
     var _v=(op.op==='upd'&&op.row&&op.row.id)?(op.pin||_verOf(op.tbl,op.row.id)||op.base||null):null;
     var asUpsert=(op.op==='upd'&&op.row&&op.row.id&&(op.forceUpsert||(!_v&&(op.zeroTries||0)>=3&&!op.conflict&&!op.gone)));
-    if(op.op==='ins'||asUpsert){url=SBU+'/rest/v1/'+op.tbl;opts.method='POST';opts.headers=(op.tbl==='audit_log')?sbH():sbHUpsert();opts.body=JSON.stringify(op.row);}
+    if(op.op==='ins'||asUpsert){url=SBU+'/rest/v1/'+op.tbl;opts.method='POST';opts.headers=(op.tbl==='audit_log')?sbH():sbHUpsert();if(plain)opts.headers.Prefer='return=minimal';opts.body=JSON.stringify(op.row);}
     else if(op.op==='upd'){
       url=SBU+'/rest/v1/'+op.tbl+'?id=eq.'+encodeURIComponent(op.row.id);
       // Guard on the version the server last gave us. A row we have never
@@ -4347,6 +4354,8 @@ function _obSend(op){
         // An audit row the server refuses for good (403: a session that may not write or read it back,
         // 400: a bad op) is not data anyone typed: drop it rather than keep the queue red for ever.
         if(op.tbl==='audit_log'&&(r.status===400||r.status===403))return r;
+        // The worker cannot read back to check; the duplicate key says our row landed.
+        if(plain&&r.status===409&&/23505/.test(body))return r;
         if(op.op==='ins'&&op.row&&op.row.id&&(r.status===401||r.status===403||r.status===409)){
           return _fetchT(SBU+'/rest/v1/'+op.tbl+'?id=eq.'+encodeURIComponent(op.row.id)+'&select=id',{headers:sbH()},15000)
             .then(function(g2){return g2.ok?g2.json():[];}).then(function(rows){
@@ -16019,7 +16028,7 @@ function _locRenderNode(node,allRows){
   var counts='';
   if(nNcr)counts+=' <span class="b bR" style="font-size:11px" title="NCR \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd">NCR '+nNcr+'</span>';
   if(nNm)counts+=' <span class="b bY" style="font-size:11px" title="\u05db\u05de\u05e2\u05d8 \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd">\u05db\u05de\u05e2\u05d8 '+nNm+'</span>';
-  var html='<div style="margin-right:'+indent+'px;padding:8px 10px;background:'+bgColor+';border-radius:6px;margin-bottom:4px;display:flex;align-items:center;gap:8px"><span style="font-size:11px;color:var(--t3);min-width:32px;font-weight:600">'+levelLabel+'</span><strong style="flex:1">'+esc(node.name)+counts+'</strong>'+addBtn+'<button class="btn btn-d btn-sm" onclick="editLoc(\''+_escJ(node.id)+'\')" title="\u05e2\u05e8\u05d5\u05da">✏️</button><button class="btn btn-d btn-sm" style="background:var(--c-red-550,#cc1f1f);color:var(--c-white,#fff)" onclick="askDel(\'locations\',\''+_escJ(node.id)+'\')" title="\u05de\u05d7\u05e7">🗑\ufe0f</button></div>';
+  var html='<div style="margin-right:'+indent+'px;padding:8px 10px;background:'+bgColor+';border-radius:6px;margin-bottom:4px;display:flex;align-items:center;gap:8px"><span style="font-size:11px;color:var(--t3);min-width:32px;font-weight:600">'+levelLabel+'</span><strong style="flex:1">'+esc(node.name)+counts+'</strong>'+addBtn+'<button class="btn btn-d btn-sm" onclick="_nmPosters(\''+_escJ(node.id)+'\')" title="\u05e4\u05d5\u05e1\u05d8\u05e8 \u05dc\u05d3\u05d9\u05d5\u05d5\u05d7" aria-label="\u05e4\u05d5\u05e1\u05d8\u05e8 \u05dc\u05d3\u05d9\u05d5\u05d5\u05d7">&#128424;&#65039;</button><button class="btn btn-d btn-sm" onclick="editLoc(\''+_escJ(node.id)+'\')" title="\u05e2\u05e8\u05d5\u05da">✏️</button><button class="btn btn-d btn-sm" style="background:var(--c-red-550,#cc1f1f);color:var(--c-white,#fff)" onclick="askDel(\'locations\',\''+_escJ(node.id)+'\')" title="\u05de\u05d7\u05e7">🗑\ufe0f</button></div>';
   children.forEach(function(c){html+=_locRenderNode(c,allRows);});
   return html;
 }
@@ -21732,7 +21741,7 @@ function _finishLogin(lb){
   var ls=g('login');if(ls)ls.style.display='none';
   var app=g('app');if(app)app.style.display='block';
   if(typeof _lockStamp==='function')_lockStamp();
-  ldb();if(empIsOn()){CUR='emp-home';if(typeof _truEmpHome==='function')_truEmpHome(true);}else rDash();sbSync();_rtStart();
+  ldb();if(empIsOn()){CUR='emp-home';if(typeof _truEmpHome==='function')_truEmpHome(true);}else rDash();sbSync();_rtStart();_nmPosterRun();
   setTimeout(_fetchCurrentUserProfile,900);
   if(_mfWanted())setTimeout(mgrFieldOpen,400);
 }
@@ -23935,6 +23944,7 @@ function doEmpLogin(){
     if(typeof _truEmpHome==='function')_truEmpHome(true);
     SB_ON=true;_obDrain();
     if(typeof rEmpRecent==='function')try{rEmpRecent();}catch(e){}
+    _nmPosterRun();
   });
 }
 function empToast(msg){
@@ -24110,7 +24120,7 @@ window.addEventListener('focus',function(){if(typeof empIsOn==='function'&&empIs
       // which calls empToggle(true) at runtime and does not depend on this.
       try{localStorage.removeItem(EMP_KEY);}catch(e){}
       document.body.classList.remove('emp-mode');
-      rDash();sbSync();_rtStart();
+      rDash();sbSync();_rtStart();_nmPosterRun();
     }else if(emp&&_isMgrDevice()){
       // A manager's own phone with no live session. The kiosk flag is left over
       // from testing the ?emp=1 link; the boot block has already put emp-mode on
@@ -24141,6 +24151,7 @@ window.addEventListener('focus',function(){if(typeof empIsOn==='function'&&empIs
         if(typeof _truEmpHome==='function')_truEmpHome(true);
         SB_ON=true;_obDrain();_rtStart();
         if(typeof rEmpRecent==='function')try{rEmpRecent();}catch(e){}
+        _nmPosterRun();
       });
     }else{
       showLogin();
@@ -29131,6 +29142,70 @@ window._copyDeepLink=function(tbl,id){
     }
   }catch(e){toast('\u05e9\u05d2\u05d9\u05d0\u05d4');}
 };
+
+/* ---- NEAR-MISS AREA POSTER (01/01/2027): ?area=<locations.id>&an=<name> ----
+   A printed QR per area. The link opens the near-miss form with the area filled in, only after
+   the same entry as before (trustee code or a signed-in user): no new access. The name travels in
+   the link because the trustee session cannot read public.locations (RLS unchanged). */
+var _NM_AREA_KEY='tfgn_nm_area';
+(function(){
+  try{
+    var q=new URLSearchParams(window.location.search||''),id=q.get('area')||'';
+    if(!/^[A-Za-z0-9_-]{1,64}$/.test(id))return;
+    sessionStorage.setItem(_NM_AREA_KEY,JSON.stringify({id:id,n:String(q.get('an')||'').slice(0,80)}));
+    q['delete']('area');q['delete']('an');
+    var rest=q.toString();
+    history.replaceState(null,'',location.pathname+(rest?'?'+rest:'')+location.hash);
+  }catch(e){}
+})();
+function _nmPosterRun(){
+  var a=null;
+  try{a=JSON.parse(sessionStorage.getItem(_NM_AREA_KEY)||'null');sessionStorage.removeItem(_NM_AREA_KEY);}catch(e){}
+  if(!a||!a.id)return;
+  // A tick later: the screen behind the form is still being built.
+  setTimeout(function(){
+    openModal('m-nm');
+    if(typeof _nmEmpPrefill==='function')_nmEmpPrefill();
+    var sel=g('nm-location-id');if(!sel)return;
+    var known=(DB.locations||[]).find(function(r){return r.id===a.id;});
+    var has=[].some.call(sel.options,function(o){return o.value===a.id;});
+    // A device that has the catalogue and not this id: the area was deleted, and saving the id
+    // would be refused by the database. The name is still kept as text.
+    var stale=!known&&(DB.locations||[]).length>0;
+    if(!has&&!stale){var o=document.createElement('option');o.value=a.id;o.textContent=a.n||'\u05d0\u05d6\u05d5\u05e8 \u05de\u05d4\u05e4\u05d5\u05e1\u05d8\u05e8';sel.appendChild(o);}
+    if(!stale)sel.value=a.id;
+    var tx=g('nm-area');if(tx)tx.value=known?known.name:a.n;
+    var lg=g('nm-area-legacy');if(lg)lg.style.display=stale?'':'none';
+  },300);
+}
+function _nmPosterUrl(loc){return location.origin+location.pathname+'?area='+encodeURIComponent(loc.id)+'&an='+encodeURIComponent(loc.name||'');}
+function _nmPosterHtml(list){
+  var pages=list.map(function(l){
+    return '<div class="pg"><h1>\u05db\u05de\u05e2\u05d8 \u05e7\u05e8\u05d4? \u05d3\u05d5\u05d5\u05d7\u05d5.</h1>'
+      +'<div class="area">'+esc(_locName(l.id)||l.name)+'</div>'
+      +'<div class="qr">'+_eqiQrSvg(_nmPosterUrl(l),420)+'</div>'
+      +'<ol><li>\u05e4\u05d5\u05ea\u05d7\u05d9\u05dd \u05d0\u05ea \u05de\u05e6\u05dc\u05de\u05ea \u05d4\u05d8\u05dc\u05e4\u05d5\u05df \u05d5\u05e1\u05d5\u05e8\u05e7\u05d9\u05dd \u05d0\u05ea \u05d4\u05e7\u05d5\u05d3.</li>'
+      +'<li>\u05d0\u05dd \u05e0\u05e4\u05ea\u05d7 \u05de\u05e1\u05da \u05db\u05e0\u05d9\u05e1\u05d4: \u05dc\u05d5\u05d7\u05e6\u05d9\u05dd "\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05d0\u05de\u05e0\u05d9 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea" \u05d5\u05de\u05e7\u05dc\u05d9\u05d3\u05d9\u05dd \u05d0\u05ea \u05d4\u05e7\u05d5\u05d3.</li>'
+      +'<li>\u05db\u05d5\u05ea\u05d1\u05d9\u05dd \u05d1\u05de\u05e9\u05e4\u05d8 \u05de\u05d4 \u05e8\u05d0\u05d9\u05ea\u05dd, \u05d5\u05de\u05e6\u05dc\u05de\u05d9\u05dd \u05d0\u05dd \u05d0\u05e4\u05e9\u05e8.</li></ol>'
+      +'<div class="foot">'+esc(SITE.shortName)+'</div></div>';
+  }).join('');
+  return '<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>\u05e4\u05d5\u05e1\u05d8\u05e8 \u05d3\u05d9\u05d5\u05d5\u05d7</title>'
+    +'<style>body{font-family:Arial,sans-serif;margin:0;color:#111}.pg{page-break-after:always;text-align:center;padding:24px}.pg:last-child{page-break-after:auto}'
+    +'h1{font-size:44px;color:#cc1f1f;margin:12px 0}.area{font-size:34px;font-weight:700;border:3px solid #111;border-radius:12px;display:inline-block;padding:8px 28px}'
+    +'.qr{margin:24px auto}.qr svg{max-width:90%;height:auto}ol{display:inline-block;text-align:right;font-size:20px;line-height:1.8}.foot{margin-top:16px;color:#666}'
+    +'@media print{.np{display:none}}</style></head><body>'
+    +'<div class="np" style="padding:12px;text-align:center"><button onclick="window.print()" style="font-size:16px;padding:10px 24px">\u05d4\u05d3\u05e4\u05e1\u05d4</button> '
+    +'<button onclick="window.close()" style="font-size:16px;padding:10px 24px">\u05e1\u05d2\u05d9\u05e8\u05d4</button></div>'+pages+'</body></html>';
+}
+// One page per area; without an id, every top-level area.
+function _nmPosters(id){
+  var list=(DB.locations||[]).filter(function(r){return id?r.id===id:r.level===1;}).sort(function(a,b){return (a.name||'').localeCompare(b.name||'','he');});
+  if(!list.length){toast('\u05d0\u05d9\u05df \u05d0\u05d6\u05d5\u05e8\u05d9\u05dd \u05dc\u05d4\u05d3\u05e4\u05e1\u05d4');return;}
+  // The window is opened inside the click: after the library loads, a phone would block it.
+  var w=window.open('','_blank');
+  if(!w){toast('\u05d4\u05d3\u05e4\u05d3\u05e4\u05df \u05d7\u05e1\u05dd \u05d0\u05ea \u05d4\u05d7\u05dc\u05d5\u05df');return;}
+  _eqiQrLib(function(){w.document.open();w.document.write(_nmPosterHtml(list));w.document.close();});
+}
 
 /* ---- EMP-2: ?report=<type> deep-link ---- */
 (function(){
