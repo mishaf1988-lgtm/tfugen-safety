@@ -4,7 +4,7 @@
 // Mocked network, nothing leaves.
 import { goTarget } from './_build/_golink.mjs';
 import { reqDigestDue, reqReportRows, reqReportHtml, reqReportSubject, reqReportNow, ctrProbe } from './_build/ctr-req.mjs';
-import { remindDue, remindText, remindTick, remindDeps, REMIND_MODE, FIRST_PER_REQ, REMIND_N, plainName, waRemind, CTR_TEMPLATES, CTR_TPL_FIRST, CTR_TPL_AGAIN } from './_build/ctr-req.mjs';
+import { remindDue, remindText, remindSubject, remindTick, remindDeps, REMIND_MODE, FIRST_PER_REQ, REMIND_N, plainName, waRemind, CTR_TEMPLATES, CTR_TPL_FIRST, CTR_TPL_AGAIN } from './_build/ctr-req.mjs';
 import { ctrWaStatus, boardRows, boardText, boardDue, eventBoard, readBoardToken, BOARD_LAST, batchSentText } from './_build/ctr-req.mjs';
 import { onRequest, reqCheck, addCheck, batchCheck, makeReqToken, readReqToken, inviteText, waLink, mailLink, REQ_STATE, sameOpen } from './_build/ctr-req.mjs';
 import { stopOkText, stopOkSend, stopOkWaDue, stopOkCond, waStopOk, isStopEv, CTR_TPL_OK, NO_COND } from './_build/ctr-req.mjs';
@@ -288,12 +288,20 @@ console.log('the reminders to the contractor (stage 3)');
 {
   const E = (o) => Object.assign({ id: 'cr0000001', ev: 'stop-2027-01', status: 'sent', company: 'אלקטרו', contact: 'דני', rname: 'יוסי', email: 'dani@example.test', ds: addD(today, 20), de: addD(today, 25), kind: 'temp', ins: true, exp: new Date(NOW + 30 * 864e5).toISOString() }, o || {});
   check('a new request: the first message', remindDue([E()], today).map((x) => x.kind).join() === 'first');
-  check('sent yesterday: nothing; two days ago: again', remindDue([E({ inv_at: addD(today, -1) + 'T08:00:00Z' })], today).length === 0 && remindDue([E({ inv_at: addD(today, -2) + 'T08:00:00Z' })], today)[0].kind === 'again');
-  check('in the 3 days before the start: every day', remindDue([E({ ds: addD(today, 2), inv_at: addD(today, -1) + 'T08:00:00Z' })], today).length === 1);
+  // 01/01/2027: weekly, on Sunday, in place of every two days (and of the daily rule before the start)
+  const sun = addD(today, -new Date(today + 'T00:00:00Z').getUTCDay()), at = (d) => addD(sun, d) + 'T08:00:00Z';
+  check('nothing since Sunday: again; something since Sunday: nothing', remindDue([E({ inv_at: at(-1) })], sun)[0].kind === 'again' && remindDue([E({ inv_at: at(-6), rem_at: at(0) })], sun).length === 0 && remindDue([E({ inv_at: at(1) })], addD(sun, 4)).length === 0);
+  check('a Sunday that did not go is caught up later in the week, and next Sunday again', remindDue([E({ inv_at: at(-3) })], addD(sun, 2)).length === 1 && remindDue([E({ inv_at: at(-3), rem_at: at(2) })], addD(sun, 7)).length === 1);
+  check('no daily mail near the start', remindDue([E({ ds: addD(sun, 2), inv_at: at(0) })], addD(sun, 1)).length === 0);
+  // a permanent contractor: no event, no dates; never a first mail; annual wording
+  const P = (o) => E(Object.assign({ id: 'cperm0001', ev: undefined, kind: 'perm', ds: null, de: null, company: 'יעדים', contact: '', rem_mail: 'pazit@example.test', email: '', created_at: at(-6) }, o || {}));
+  check('permanent: weekly "again" from its creation, never "first"; not in the week it was made', remindDue([P()], sun).map((x) => x.kind).join() === 'again' && remindDue([P({ created_at: at(0) })], addD(sun, 3)).length === 0);
+  check('permanent without a mail, filled, closed, or after ' + REMIND_N + ': nothing', remindDue([P({ rem_mail: '', email: 'typed@example.test' }), P({ status: 'rejecting' }), P({ status: 'filled' }), P({ status: 'closed' }), P({ rem_n: REMIND_N })], sun).length === 0);
+  check('permanent: annual wording and subject, no shutdown', (() => { const t = remindText(P(), 'https://x/go/ctr/t', 'again').join(' '), j = remindSubject(P(), 'again'); return t.indexOf('האישור השנתי') >= 0 && t.indexOf('עצירת') < 0 && t.indexOf('https://x/go/ctr/t') >= 0 && j === 'תזכורת: אישור קבלן שנתי, יעדים'; })());
   check('filled, approved, closed, no event, no mail, refused mail, job over: nothing', remindDue([E({ status: 'filled' }), E({ status: 'approved' }), E({ status: 'closed' }), E({ ev: undefined }), E({ email: '' }), E({ mail_bad: 'x' }), E({ de: addD(today, -1) })], today).length === 0);
   // 22/12/2026 (dev-20261222083525-6ohc): a pause until rem_from, then the usual schedule
   check('rem_from in the future: no reminder and no first message', remindDue([E({ rem_from: addD(today, 1), inv_at: addD(today, -5) + 'T08:00:00Z' }), E({ id: 'cr0000009', rem_from: addD(today, 1) })], today).length === 0);
-  check('rem_from today or past: the usual schedule again', remindDue([E({ rem_from: today, inv_at: addD(today, -5) + 'T08:00:00Z' })], today).map((x) => x.kind).join() === 'again' && remindDue([E({ rem_from: addD(today, -3), inv_at: addD(today, -1) + 'T08:00:00Z' })], today).length === 0);
+  check('rem_from today or past: the usual schedule again', remindDue([E({ rem_from: today, inv_at: addD(today, -8) + 'T08:00:00Z' })], today).map((x) => x.kind).join() === 'again' && remindDue([E({ rem_from: addD(today, -3), inv_at: today + 'T08:00:00Z' })], today).length === 0);
   {
     const keep = db.state[CTR_STATE];
     db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'crem00001', inv_at: addD(today, -1) + 'T08:00:00Z' }), E({ id: 'crem00002', status: 'approved' }), E({ id: 'crem00003', ev: undefined })]), updated_at: 'x' };
@@ -346,7 +354,7 @@ console.log('the reminders to the contractor (stage 3)');
   // security review 11/12/2026: the mailbox is not a relay
   check('a web address or a long number in the names is refused', ['bit.ly/x', 'www.evil.test', 'https://x', 'pay@x.co', '0501234567890'].every((v) => (addCheck({ ...GOOD, company: 'א ' + v }, today, 'both').errors || []).some((e) => /כתובת אתר/.test(e))) && !addCheck({ ...GOOD, company: 'אלקטרו 2000 בע"מ' }, today, 'both').errors);
   check('and stripped from the mail text', plainName('יוסי דחוף bit.ly/x') === 'יוסי דחוף' && remindText(E({ company: 'חברה www.x.com' }), 'u', 'again')[0].indexOf('www') < 0);
-  check('no reminder after the job started, and at most ' + REMIND_N, remindDue([E({ ds: addD(today, -1), inv_at: addD(today, -3) + 'T08:00:00Z' })], today).length === 0 && remindDue([E({ inv_at: addD(today, -3) + 'T08:00:00Z', rem_n: REMIND_N })], today).length === 0);
+  check('no reminder after the job started, and at most ' + REMIND_N, remindDue([E({ ds: addD(today, -1), inv_at: addD(today, -8) + 'T08:00:00Z' })], today).length === 0 && remindDue([E({ inv_at: addD(today, -8) + 'T08:00:00Z', rem_n: REMIND_N })], today).length === 0);
   check('the nearest start goes first', remindDue([E({ id: 'a1', ds: addD(today, 9) }), E({ id: 'a2', ds: addD(today, 4) })], today)[0].e.id === 'a2');
   {
     const many = Array.from({ length: 8 }, (_, i) => E({ id: 'cq000000' + i, req: 'qreq00001', email: 'c' + i + '@example.test' }));
@@ -366,6 +374,16 @@ console.log('the reminders to the contractor (stage 3)');
     await remindTick(ENV, NOW, other);
     const e = links()[0];
     check('a server error is not a bad address', !e.mail_bad && !!e.mail_err, e);
+  }
+  {
+    // 01/01/2027: the permanent reminder goes, carries a link open another 14 days, and no shutdown WhatsApp
+    db.state[CTR_STATE] = { value: JSON.stringify([E({ id: 'cperm0002', ev: undefined, kind: 'perm', ds: null, de: null, company: 'יעדים', mobile: '0501234567', rem_mail: 'pazit@example.test', email: 'typed@example.test', created_at: new Date(NOW - 10 * 864e5).toISOString(), exp: new Date(NOW + 2 * 864e5).toISOString() })]), updated_at: 'x' };
+    db.state[REMIND_MODE] = { value: 'on', updated_at: 'x' };
+    const n = mails.length, wa = [];
+    const r = await remindTick({ ...ENV, META_ACCESS_TOKEN: 'm', META_PHONE_NUMBER_ID: '1' }, NOW, { ...deps, metaPost: async (en, m) => { wa.push(m); return { ok: true }; }, templates: async () => ({ templates: [{ name: CTR_TEMPLATES[1].name, status: 'APPROVED', category: 'UTILITY' }] }) });
+    const e = links()[0];
+    check('permanent: the mail goes, annual subject, the link is extended and marked', r.sent === 1 && mails.length === n + 1 && String(mails[n].to) === 'pazit@example.test' && /אישור קבלן שנתי/.test(mails[n].subject) && e.rem_n === 1 && Date.parse(e.exp) === NOW + 14 * 864e5 && wa.length === 0, { r, e, wa });
+    check('and not again the same week', (await remindTick(ENV, NOW, deps)).sent === 0);
   }
   db.state[CTR_STATE] = keep; delete db.state[REMIND_MODE];
 }
@@ -622,7 +640,7 @@ console.log('two runs at the same moment: the first message, the reminder and th
   const two = await Promise.all([remindTick(W, NOW, D), remindTick(W, NOW, D)]);
   check('first message: one mail, one WhatsApp', mails.length === 1 && wa.length === 1 && two[0].sent + two[1].sent === 1 && two[0].err + two[1].err === 0, { two, m: mails.length, w: wa.length });
   check('marked, no lease left', links()[0].inv_at && links()[0].wa_at && !links()[0].mail_try, links()[0]);
-  put({ inv_at: addD(today, -3) + 'T08:00:00Z' });
+  put({ inv_at: addD(today, -8) + 'T08:00:00Z' });
   await Promise.all([remindTick(W, NOW, D), remindTick(W, NOW, D)]);
   check('reminder: one mail, one WhatsApp, counted once', mails.length === 1 && wa.length === 1 && links()[0].rem_n === 1, { m: mails.length, w: wa.length, l: links()[0] });
   // a run that read the state before the other one finished
