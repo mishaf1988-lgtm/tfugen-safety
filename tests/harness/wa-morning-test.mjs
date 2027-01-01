@@ -1304,6 +1304,21 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     stateDown = ''; state = {}; metas = []; logs = [];
   }
 
+  { // 01/01/2027: the assistant's fire snapshot (gather brief) gives the same text with fewer reads
+    const WB = await import('./_build/wa-morning.mjs');
+    state = {}; stateDown = ''; readDown = ''; odd = {};
+    docs = [{ n: 'A', e: '2026-10-01', s: '' }]; equip = [{ n: 'B', loc: 'L', e: '2026-10-22', resp_area: '', d: null, s: '' }];
+    const text = (g) => WB.buildBrief(g.items, g.failed, g.today, true, g.notes, g.weather, null, null, false, g.waiting, g.disq, null, null, null, null, null, g.readFail);
+    const full = await WB.gather(ENV, new Date('2026-10-20T05:00:00Z'));
+    lateUrls.length = 0; openUrls.length = 0; equipUrls.length = 0;
+    const brief = await WB.gather(ENV, new Date('2026-10-20T05:00:00Z'), null, true);
+    check('brief snapshot: the same text as the full read', text(brief) === text(full) && /A/.test(text(brief)) && /B, L/.test(text(brief)), [text(brief), text(full)]);
+    check('brief snapshot: no reads of late findings, open events or contradictions', lateUrls.length === 0 && openUrls.length === 0 && equipUrls.length === 1, [lateUrls.length, openUrls.length, equipUrls.length]);
+    readDown = 'docs';
+    check('brief snapshot: a failed read is still named', (await WB.gather(ENV, new Date('2026-10-20T05:00:00Z'), null, true)).readFail === true);
+    readDown = ''; docs = []; equip = [];
+  }
+
   console.log('\nwa-morning-test: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();
