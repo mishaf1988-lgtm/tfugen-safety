@@ -29,11 +29,18 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   }, [id, sel]);
   const deep = (id, sel, at) => page.evaluate(async ([id, sel, at]) => {
     const r = document.querySelectorAll('#pg-' + id + ' ' + sel)[at];
-    r.scrollIntoView({ block: 'center' });
-    await new Promise((ok) => setTimeout(ok, 300));
+    // 'instant': the page scrolls smoothly (html{scroll-behavior:smooth}), and under load the row was still on
+    // its way, under the top tabs, when a fixed wait ended (01/01/2027). The rows above it also take their real
+    // height as they come in, so scroll again until the button is where the finger can reach it (up to 5 s).
     const b = r.querySelector('button');
-    const bb = b && b.getBoundingClientRect();
-    const hit = b && document.elementFromPoint(bb.x + bb.width / 2, bb.y + bb.height / 2);
+    let bb, hit;
+    for (const end = Date.now() + 5000; ;) {
+      r.scrollIntoView({ block: 'center', behavior: 'instant' });
+      await new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 50)));
+      bb = b && b.getBoundingClientRect();
+      hit = b && document.elementFromPoint(bb.x + bb.width / 2, bb.y + bb.height / 2);
+      if ((hit && r.contains(hit)) || Date.now() > end) break;
+    }
     return { h: r.offsetHeight, text: r.innerText.trim().length, hit: !!(hit && r.contains(hit)), line: getComputedStyle(r, '::after').height };
   }, [id, sel, at]);
 

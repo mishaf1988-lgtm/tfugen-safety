@@ -16,7 +16,9 @@ import { defaultAllowedOrigins, originPasses, corsHeaders, jsonResp, isAllowedCa
 // models are kept for backward-compat — switch the client back any time by
 // re-pointing the model string.
 const ALLOWED_MODELS = [
-  // Cloudflare Workers AI (free tier, default)
+  // Cloudflare Workers AI (free tier, default). TEXT_MODEL answers the app's text buttons; llama stays
+  // as its fallback and for a page that was loaded before the change.
+  '@cf/deepseek-ai/deepseek-v4.1-flash-1214',
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   '@cf/meta/llama-3.1-8b-instruct-fast',
   '@cf/meta/llama-3.2-11b-vision-instruct', // OCR / image analysis
@@ -32,6 +34,27 @@ const ALLOWED_MODELS = [
 ];
 const GEMINI_DEFAULT_MODEL = 'gemini-flash-latest';
 const GEMINI_FALLBACK = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+export const TEXT_MODEL = '@cf/deepseek-ai/deepseek-v4.1-flash-1214';
+// A Workers AI answer as one string: llama and the vision model put it in `response`, DeepSeek in
+// choices[0].message.content. Workers AI parses a pure-JSON answer into an object (02/10/2026).
+export function cfText(r) {
+  const ch = r && r.choices && r.choices[0];
+  let t = (r && (r.response || (r.result && r.result.response))) || (ch && ch.message && ch.message.content) || '';
+  if (typeof t !== 'string') t = JSON.stringify(t);
+  return t;
+}
+// DeepSeek (01/01/2027): thinking off, or it eats the small token budgets of the buttons. Now and then one
+// letter of a long Hebrew answer arrives broken (U+FFFD), so the call is made once more. Long dashes
+// become a plain one: nothing the app writes carries them. An empty or failed answer throws.
+async function runTextModel(env, messages, maxTokens) {
+  const input = { messages, max_tokens: maxTokens, reasoning_effort: 'none' };
+  let r = await env.AI.run(TEXT_MODEL, input);
+  if (cfText(r).indexOf('\ufffd') >= 0) r = await env.AI.run(TEXT_MODEL, input);
+  const text = cfText(r).replace(/[\u2013\u2014]/g, '-').replace(/\ufffd/g, '');
+  if (!text.trim()) throw new Error('empty answer');
+  const ch = r && r.choices && r.choices[0];
+  return { text, cut: !!(ch && ch.finish_reason === 'length') };
+}
 // Thinking tokens count against maxOutputTokens: a 600-token budget can be
 // spent entirely on thinking and return an empty answer.
 const GEMINI_MIN_OUT = 2048;
@@ -247,6 +270,17 @@ export async function onRequest({ request, env }) {
       }
     }
 
+    // DeepSeek first; on any failure the same question goes to llama, and the answer says so.
+    if (parsed.model === TEXT_MODEL) {
+      try {
+        const d = await runTextModel(env, cfMessages, parsed.max_tokens);
+        return textResponse(d.text, TEXT_MODEL, parsed.stream, cors, d.cut ? { stop_reason: 'max_tokens' } : null);
+      } catch (e) {
+        fallbackFrom = { model: TEXT_MODEL, reason: String((e && e.message) || e).substring(0, 300) };
+        parsed.model = GEMINI_FALLBACK;
+      }
+    }
+
     try {
       // Vision model takes a different request shape: {prompt, image} where
       // image is either an array of byte ints or base64. Client sends base64.
@@ -274,12 +308,7 @@ export async function onRequest({ request, env }) {
       // Translate Workers AI shape ({response: "..."} or {result: ...}) into
       // Anthropic shape ({content:[{type:"text",text:"..."}]}) so the 14
       // client-side handlers don't need to change.
-      let text = (aiResp && (aiResp.response || (aiResp.result && aiResp.result.response))) || '';
-      // Workers AI parses an answer that is pure JSON and hands back an
-      // object, not the string. Every client then calls text.replace() and
-      // dies with "undefined is not a function" (02/10/2026, the NCR
-      // "suggest cause and action" button). Turn it back into the string.
-      if (typeof text !== 'string') text = JSON.stringify(text);
+      const text = cfText(aiResp);
       // A client that asked for a stream is reading SSE: textResponse emits
       // the one piece as the Anthropic event sequence it already parses.
       return textResponse(text, parsed.model, parsed.stream, cors, fallbackFrom ? { fallback_from: fallbackFrom } : null);

@@ -682,7 +682,7 @@ export const WA_ME_URGENT = ['hazard', 'incident', 'watchdog'];
 export function waMeKind(body) {
   const u = String((body && body.urgent) || '');
   if (WA_ME_URGENT.indexOf(u) >= 0) return u;
-  return body && body.askInternal === true && String(body.ref || '').match(/^talk(pub|close):/) ? 'sign' : 'agent';
+  return body && body.askInternal === true && String(body.ref || '').match(/^(talk(pub|close)|ctrinstr):/) ? 'sign' : 'agent';
 }
 export function overlapReply(answers, ref, rows) {
   if (!Array.isArray(rows) || !rows.length) return null;
@@ -1041,7 +1041,7 @@ export function waPhoneBody(step, b, pin) {
   if (!/^[0-9]{6}$/.test(p)) return { error: 'pin: 6 digits (the secret WA_PIN or pin in the request)' };
   return { body: { messaging_product: 'whatsapp', pin: p } };
 }
-export const STATE_WRITE = ['quote_track', 'nevo_versions', 'od_raw_token', 'od_raw_exp', 'mail_filing', 'validity_run', 'iso_tasks', 'mail_triage', 'quality_run', 'live_note', 'doc_specs', 'agents_registry', 'ctr_instructions'];
+export const STATE_WRITE = ['quote_track', 'nevo_versions', 'od_raw_token', 'od_raw_exp', 'mail_filing', 'validity_run', 'iso_tasks', 'mail_triage', 'quality_run', 'live_note', 'doc_specs', 'agents_registry'];
 // Run reports whose "at" the server stamps (11/10/2026): a Routine wrote a guessed time 11 minutes off,
 // and the next run reads mail from that time. mail_filing: the last entry of the list; validity_run: the object.
 // vendor_add (28/12/2026, dev-20261228062314-ldn0): supplier-followup may add an address but not write the list.
@@ -1080,6 +1080,46 @@ export function vendorAppend(raw, name, email, texts, vendors) {
   if (hit.some((v) => !vendorCore(v).startsWith(vendorCore(name)))) return { error: 'name: it is also part of another supplier\'s name; use the name the supplier string starts with' };
   if (list.length >= VENDOR_MAX) return { error: 'vendor_contacts is full (' + VENDOR_MAX + ')' };
   return { list: list.concat([[name, email]]) };
+}
+// 01/01/2027 (Michael on the decision card: a tap before the contractor instructions change): the text a contractor's worker
+// reads and signs (form 146.03) is replaced only by the server, on his tap on the question of ctr_instructions_ask
+// (wa-hook fastCtrInstr). state_set refuses the key.
+export const CTR_INSTR_ASK_KEY = 'ctr_instructions_ask', CTR_INSTR_ASK_MS = 24 * 3600e3, CTR_INSTR_LINES = 400, CTR_INSTR_PART = 1300, CTR_INSTR_LINE = 600;
+export const ctrInstrRefOf = (about, prev) => {
+  const a = String(about || '');
+  if (a) { const m = /\| ref ctrinstr:([a-z0-9]{8}) \| [^|]*$/.exec(a); return m ? m[1] : null; }
+  const r = /^ctrinstr:([a-z0-9]{8})$/.exec(String((prev && prev.ref) || ''));
+  return r ? r[1] : null;
+};
+export function ctrInstrCheck(v) {
+  if (typeof v !== 'string' || v.trim().length < 20 || v.length > 20000) return 'value: a text of 20 to 20000 characters';
+  if (NOT_KEYBOARD.test(v)) return 'value: keyboard characters only (no long dash, curly quotes, arrows)';
+  // an allow list: a character he cannot see (tag characters, fillers, direction marks) must not be part of what he approves
+  if (!/^[\n\r\x20-\x7e\u05b0-\u05bd\u05bf\u05c1\u05c2\u05d0-\u05ea\u05f0-\u05f2\u00b0\u20aa]*$/.test(v)) return 'value: only Hebrew, English, digits, punctuation and new lines (no hidden or direction characters, no tabs or emoji)';
+  if (v.split('\n').length > CTR_INSTR_LINES) return 'value: up to ' + CTR_INSTR_LINES + ' lines';
+  return '';
+}
+// Pure: what changes, in order: where (line of the new text and the line before it), then what goes and what comes, in words (WhatsApp turns "- " into a bullet). Every
+// piece of a long line carries its word, and a message stays under what /chat keeps (1500), so what he reads is whole.
+export const ctrInstrLines = (x) => String(x || '').replace(/\r\n?/g, '\n').split('\n');
+export function ctrInstrDiff(was, next) {
+  const a = ctrInstrLines(was), b = ctrInstrLines(next);
+  const t = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const out = [];
+  const put = (sign, line) => { const word = sign === '-' ? '\u05d9\u05d5\u05e8\u05d3:' : '\u05e0\u05d5\u05e1\u05e3:'; for (let n = 0; n === 0 || n < line.length; n += CTR_INSTR_LINE) out.push(word + ' ' + (n ? '(\u05d4\u05de\u05e9\u05da) ' : '') + line.slice(n, n + CTR_INSTR_LINE)); };
+  for (let i = 0, j = 0, inside = false; i < a.length || j < b.length;) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { i++; j++; inside = false; continue; }
+    if (!inside) { out.push('\u05d1\u05e9\u05d5\u05e8\u05d4 ' + (j + 1) + (j ? ', \u05d0\u05d7\u05e8\u05d9: ' + b[j - 1].slice(0, 80) : ' (\u05d1\u05d4\u05ea\u05d7\u05dc\u05d4)') + ':'); inside = true; }
+    if (j >= b.length || (i < a.length && t[i + 1][j] >= t[i][j + 1])) put('-', a[i++]);
+    else put('+', b[j++]);
+  }
+  const parts = [];
+  for (const row of out) {
+    const last = parts.length - 1;
+    if (last >= 0 && parts[last].length + row.length + 1 <= CTR_INSTR_PART) parts[last] += '\n' + row; else parts.push(row);
+  }
+  return parts;
 }
 export const STAMP_AT = ['mail_filing', 'validity_run', 'live_note', 'agents_registry'];
 // agents_registry (31/10/2026, Michael: "register all agents, shared"): {at, account, agents:[{id,name,cron,enabled,model,last_fired_at}]}, written once a day by the map-lights Routine from the main account and read in both accounts.
@@ -2261,7 +2301,7 @@ async function pmFormName(env, url, h, form, link) {
 }
 const PM_FIELDS = { people_msg_list: [], people_msg_stop: ['n', 'name', 'mode'], people_msg_ask: ['answers', 'kind', 'to', 'text', 'link', 'form', 'dates', 'hour', 'name', 'mobile', 'talk', 'dept', 'role'],
   people_msg_signers: ['talk', 'dept', 'role'], people_msg_edit: ['talk', 'dept', 'role', 'add', 'skip', 'reset'], people_msg_do: ['approved'] };
-export const SMALL_REF_OWNED = ['standing:', 'works_mail:', 'ctr_remind:', 'pmsg:'];
+export const SMALL_REF_OWNED = ['standing:', 'works_mail:', 'ctr_remind:', 'pmsg:', 'ctrinstr:'];
 // round 3: the ref of the works mail question names its Friday, so a tap after the week turned does not send the next week's mail
 export const worksMailRef = (again, friday) => 'works_mail:' + (again ? 'again' : 'now') + ':' + friday;
 // The exact refs of one family (round 3: "_" is a wildcard in LIKE, so the newest question is read by a list, not by a pattern)
@@ -6061,13 +6101,11 @@ async function routineDbHandle(context) {
       return jsonResp({ ok: true, rows }, 200, {});
     }
     if (body.op === 'state_set') {
+      if (body.key === 'ctr_instructions') return jsonResp({ ok: false, error: 'ctr_instructions changes only on Michael\'s tap: ctr_instructions_ask {agent, why, value} with the whole new text (01/01/2027)' }, 403, {});
       if (STATE_WRITE.indexOf(body.key) < 0) return jsonResp({ ok: false, error: 'key not allowed' }, 400, {});
       if (STAMP_AT.indexOf(body.key) >= 0 && body.value && typeof body.value === 'object') stampAt(body.value, new Date().toISOString());
       if (body.key === 'live_note' && JSON.stringify(body.value || '').length > LIVE_NOTE_MAX) return jsonResp({ ok: false, error: 'live_note: over ' + LIVE_NOTE_MAX + ' characters' }, 400, {});
       if (body.key === 'doc_specs' && (!body.value || typeof body.value !== 'object' || Array.isArray(body.value) || JSON.stringify(body.value).length > DOC_SPECS_MAX)) return jsonResp({ ok: false, error: 'doc_specs: an object {name: spec} of at most ' + DOC_SPECS_MAX + ' characters' }, 400, {});
-      // 15/11/2026: the contractor safety instructions (form 146.03), the text each contractor's worker reads and signs
-      if (body.key === 'ctr_instructions' && (typeof body.value !== 'string' || body.value.trim().length < 20 || body.value.length > 20000)) return jsonResp({ ok: false, error: 'ctr_instructions: a text of 20 to 20000 characters' }, 400, {});
-      if (body.key === 'ctr_instructions' && NOT_KEYBOARD.test(body.value)) return jsonResp({ ok: false, error: 'ctr_instructions: keyboard characters only (no long dash, curly quotes, arrows)' }, 400, {});
       if (body.key === 'validity_run' && body.value && typeof body.value === 'object' && !Array.isArray(body.value)) { // 19/12/2026: new against returning items
         const pr = await stateRead(['validity_run']);
         if (!Array.isArray(pr)) return jsonResp({ ok: false, error: 'state read failed' }, 200, {});
@@ -9740,6 +9778,29 @@ async function routineDbHandle(context) {
       serverText = true;
       body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: CTR_REMIND_ASK[mode], choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: ctrRemindRef(mode) };
     }
+    if (body.op === 'ctr_instructions_ask') {
+      for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers', 'value'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
+      const bad = ctrInstrCheck(body.value);
+      if (bad) return jsonResp({ ok: false, error: bad }, 400, {});
+      const rows = await stateRead(['ctr_instructions']).catch(() => null);
+      if (!Array.isArray(rows)) return jsonResp({ ok: false, error: 'read failed: nothing was asked' }, 200, {});
+      const was = String((rows[0] && rows[0].value) || ''), value = ctrInstrLines(body.value).join('\n');
+      const parts = ctrInstrDiff(was, value);
+      if (!parts.length) return jsonResp({ ok: true, same: true }, 200, {});
+      // a time in UTC is rewritten on the way to him: what he reads must be what is saved
+      if (ilTimes(value) !== value) return jsonResp({ ok: false, error: 'value: write times as Israel time, without UTC or Z' }, 400, {});
+      // he sees the whole change before the question, each message with the request number; one that did not reach him = no question
+      const k = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => String(x % 10)).join('');
+      const to = await ownerWa(env, url), windowOpen = to ? await ownerWindowOpen(env, url) : false;
+      for (let i = 0; i < parts.length; i++) {
+        const head = '\u05d1\u05e7\u05e9\u05d4 ' + k + ': \u05e9\u05d9\u05e0\u05d5\u05d9 \u05d1\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd, \u05d7\u05dc\u05e7 ' + (i + 1) + ' \u05de\u05ea\u05d5\u05da ' + parts.length + (i ? '' : '\n(\u05d8\u05d5\u05e4\u05e1 146.03)') + '\n';
+        const s = to ? await sendToOwner(env, to, head + parts[i], { kind: 'reply', windowOpen, noTemplate: true, repeat: true }) : { ok: false, error: 'no owner' };
+        if (!s.ok) return jsonResp({ ok: false, error: 'the change did not reach him (' + String(s.error || '').slice(0, 80) + '): nothing was asked; send again after he writes' }, 200, {});
+      }
+      askPending = { key: CTR_INSTR_ASK_KEY, value: JSON.stringify({ k, at: new Date().toISOString(), value: body.value, was }) };
+      serverText = true;
+      body = { op: 'wa_me', agent: body.agent, answers: body.answers, askInternal: true, text: '\u05d1\u05e7\u05e9\u05d4 ' + k + ': \u05dc\u05d4\u05d7\u05dc\u05d9\u05e3 \u05d0\u05ea \u05d4\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05dc\u05e4\u05d9 \u05d4\u05e9\u05d9\u05e0\u05d5\u05d9 \u05e9\u05e0\u05e9\u05dc\u05d7 \u05e2\u05dd \u05d4\u05de\u05e1\u05e4\u05e8 \u05d4\u05d6\u05d4?', choices: ['\u05d1\u05e6\u05e2', '\u05dc\u05d0'], ref: 'ctrinstr:' + k };
+    }
     if (body.op === 'standing_ask') {
       for (const k of Object.keys(body)) if (['op', 'agent', 'why', 'answers', 'text', 'words', 'dow', 'dom', 'hour'].indexOf(k) < 0) return jsonResp({ ok: false, error: 'field not allowed: ' + k }, 400, {});
       const c = standingCheck(body);
@@ -10061,6 +10122,8 @@ async function routineDbHandle(context) {
       if (body.askInternal !== true && /ref\s*(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|talkclose|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing|pmsg):/i.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text carries a reserved ref (del:, undo:, calmove:, calinvite:, tourclose:, talkpub:, workscond:, ctr*:): drop it' }, 400, {});
       // round 2 of the security review 25/12/2026 (the blocker): the assistant sent its own question ("save a draft?") with the ref
       // of the server's question, and his tap on it sent the mail. One list (SMALL_REF_OWNED), whatever the case or the spaces.
+      // the request number ties the server's change messages to its question: a caller cannot write one that looks like them
+      if (body.askInternal !== true && /\u05d1\u05e7\u05e9\u05d4\s*\d{8}\s*:/.test(String(body.text || ''))) return jsonResp({ ok: false, error: 'the text looks like a contractor instructions request: reserved for ctr_instructions_ask' }, 400, {});
       if (body.askInternal !== true && (smallRefOwned(body.ref) || SMALL_REF_TEXT_RE.test(String(body.text || '')))) return jsonResp({ ok: false, error: 'ref ' + SMALL_REF_OWNED.join(' / ') + ': reserved for the questions the server itself sends (standing_ask, works_mail_ask, ctr_remind_ask, people_msg_ask); use that op, or another ref' }, 400, {});
       if (body.askInternal !== true && /^(calmove|calinvite|tourclose|del|undo|dtrash|talkpub|talkclose|workscond|ctrcond|ctra|ctrm|ctrq|ctrr|ctrw|opensug|learnchk|msgpref|standing|pmsg):/i.test(String(body.ref || ''))) return jsonResp({ ok: false, error: 'ref calmove:/calinvite:/tourclose:/del:/undo:/talkpub:/workscond:/ctr*: reserved for the *_ask ops; use another ref' }, 400, {});
       if (!serverText && mentionsQuoteValidity(body.text)) return jsonResp({ ok: false, error: 'the text gives a quote validity date: drop it (Michael 26/10 and 27/10/2026: "a quote I send is always valid"); write the supplier, the price, what is included and the difference' }, 400, {});
