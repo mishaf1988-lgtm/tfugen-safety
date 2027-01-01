@@ -6,16 +6,16 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
 const MARK = '🎤 ';
 const T = Date.parse('2027-01-01T08:00:00Z');
 const msg = (text, x) => Object.assign({ type: 'text', text }, x);
-const list = 'פתוחים:\n1. מעקב ניתוקי מוני החשמל\n2. טיוטה לספק הקרטון\n3. בדיקת המנוף\nלהכין טיוטה לספק?';
+const list = 'פתוחים:\n1. מעקב ניתוקי המונים\n2. טיוטה לספק הקרטון\n3. בדיקת המנוף\nלהכין טיוטה לספק?';
 
 // a conversation: a numbered list, he answers two lines of it, the next morning the run is told
 let st = declineApply('[]', msg('1. איו צורך למעקב\n2. שלחתי כבר בדוק לפני שאתה אומר\n3. לבדוק'), list, MARK, T);
-check('a typed "no" to item 1 keeps item 1 with his words, the other lines are not a "no"', st.length === 1 && st[0].item === 'מעקב ניתוקי מוני החשמל' && st[0].said.includes('איו צורך'), st);
+check('a typed "no" to item 1 keeps item 1 with his words, the other lines are not a "no"', st.length === 1 && st[0].item === 'מעקב ניתוקי המונים' && st[0].said.includes('איו צורך'), st);
 st = declineApply(st, msg('2. לא רלוונטי'), list, MARK, T + 60000);
 check('a second message adds item 2', st.length === 2 && st[1].item === 'טיוטה לספק הקרטון', st);
 const line = declinedLine(JSON.stringify(st), T + 86400e3);
 check('the next run reads what he declined, dated, and that it approves nothing', line.startsWith('declined') && line.includes('"date":"01/01/2027","item":"מעקב ניתוקי') && line.includes('approves nothing'), line);
-st = declineApply(st, msg('תחזיר את המעקב על מוני החשמל'), 'בסדר', MARK, T + 120000);
+st = declineApply(st, msg('תחזיר את המעקב על המונים'), 'בסדר', MARK, T + 120000);
 check('"bring it back" removes only that one', st && st.length === 1 && st[0].item === 'טיוטה לספק הקרטון', st);
 
 // a button tap: its number is the option's, not an item of the list
@@ -47,8 +47,8 @@ check('a dropped notebook line does not come back', relatedLessons(JSON.stringif
 none('a second line says the opposite', msg('לא צריך\nתשלח בלי לשאול'), 'לשלוח אותה?');
 none('"take it down" over an offer to take it down is a yes', msg('תוריד'), 'להוריד את התרגיל מהרשימה?');
 for (const t of ['לא צריך, תודה', 'אל תזכיר לי', 'זה לא רלוונטי', 'לא צריך 👍']) check('a plain "no": ' + t, declinedItems(msg(t), 'להכין טיוטה?', MARK).length === 1);
-const kept1 = JSON.stringify([{ at: new Date(T).toISOString(), item: 'תרגיל אמוניה', said: 'לא צריך' }, { at: new Date(T).toISOString(), item: 'מייל לשלומי', said: 'לא צריך' }]);
-check('"do not bring it back" and "send him an answer back" remove nothing', declineApply(kept1, msg('אל תחזיר את תרגיל אמוניה'), '', MARK, T) === null && declineApply(kept1, msg('תחזיר לשלומי תשובה במייל'), '', MARK, T) === null);
+const kept1 = JSON.stringify([{ at: new Date(T).toISOString(), item: 'תרגיל אמוניה', said: 'לא צריך' }, { at: new Date(T).toISOString(), item: 'מייל לדוגמה', said: 'לא צריך' }]);
+check('"do not bring it back" and "send him an answer back" remove nothing', declineApply(kept1, msg('אל תחזיר את תרגיל אמוניה'), '', MARK, T) === null && declineApply(kept1, msg('תחזיר לדוגמה תשובה במייל'), '', MARK, T) === null);
 const { noteDeclined } = await import('../../functions/_lesson.js');
 { const real = globalThis.fetch; let code = 415;
   globalThis.fetch = async (u, o = {}) => (o.method ? new Response(code === 200 ? '[{}]' : 'no', { status: code }) : new Response('[]', { status: 200 }));
@@ -65,12 +65,12 @@ for (const t of ['זה לא נכון, היו דברים פתוחים', 'לא, ז
 for (const t of ['בוקר טוב', 'תשלח לו מייל', '1. בצע', 'מה מחכה לי']) check('not flagged: ' + t, lessonCueLine(msg(t), MARK) === '');
 check('a forwarded text is never a lesson', lessonCueLine(msg('זה לא נכון', { forwarded: true }), MARK) === '');
 const nb = JSON.stringify([
-  { at: '2026-12-13', status: 'folded', kind: 'preference', text: 'מועדי קורסים והדרכות: קודם מציעים לצחי לאישור' },
+  { at: '2026-12-13', status: 'folded', kind: 'preference', text: 'מועדי קורסים והדרכות: קודם מציעים לאחראי לאישור' },
   { at: '2026-12-13', status: 'folded', kind: 'fact', text: 'מועדי קורסים מלגזה בכפר סבא' },
   { at: '2026-12-13', status: 'folded', kind: 'preference', origin: 'inferred', text: 'מועדי קורסים תמיד ביום שני' },
   { at: '2026-12-31', status: 'new', kind: 'correction', text: 'מועדי קורסים: לבדוק ביומן' }]);
 const rl = relatedLessons(nb, 'מה עם מועדי הקורסים');
-check('a folded correction of his rides again when the subject comes up', rl.startsWith('related_lessons') && rl.includes('לצחי'), rl);
+check('a folded correction of his rides again when the subject comes up', rl.startsWith('related_lessons') && rl.includes('לאחראי'), rl);
 check('not a fact, not a guess, not a line already in the notebook', !rl.includes('כפר סבא') && !rl.includes('יום שני') && !rl.includes('ביומן'), rl);
 check('no subject in common: no line', relatedLessons(nb, 'מה מצב הפיגום') === '');
 
