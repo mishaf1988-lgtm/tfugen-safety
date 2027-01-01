@@ -14,6 +14,7 @@
 // notifications_log (payload.wamid), so the assistant knows what Michael is answering.
 // Machine path in _middleware: Meta calls from outside Israel.
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, SB_LIVE, tmo, SITE, secretOk, sbHdr, sbKey } from '../_shared.js';
+import { relatedLine } from '../_recall.js';
 import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, META_OUT_KEY, typingStart, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY, hideActLinks } from '../_wa.js';
 import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../_voice.js';
 import { ctrWaStatus } from './ctr-req.js';
@@ -1349,7 +1350,7 @@ async function handle(env, raw) {
     let snap = null, learned = '';
     const late = () => new Promise((res) => setTimeout(() => res(null), SNAP_MS));
     const [g, lr, rr, tr, work] = await Promise.all([
-      Promise.race([gather(env, new Date()), late()]).catch(() => null),
+      Promise.race([gather(env, new Date(), null, true), late()]).catch(() => null),
       Promise.race([sbJson(env, 'server_state?key=eq.' + LEARN_KEY + '&select=value'), late()]).catch(() => null),
       Promise.race([sbJson(env, 'notifications_log?select=ts,event_type,payload&event_type=in.(owner_in,assistant)&channel=neq.held&order=ts.desc&limit=12'), late()]).catch(() => null),
       Promise.race([sbJson(env, 'server_state?key=eq.' + TOPICS_KEY + '&select=value'), late()]).catch(() => null),
@@ -1381,7 +1382,7 @@ async function handle(env, raw) {
     const devAns = await Promise.race([devP, late()]);
     if (devAns) seen.dev_answer = devAns.error || devAns.skipped || (devAns.fired ? 'fired' : devAns.created ? 'opened' : 'same');
     await note(env, Object.assign({ stage: 'firing' }, seen));
-    const text = fireText(m, about, prev, snap, learned, recent, joins.length ? joinedLine(joins) : '', tLog, devAnswerLine(devAns || (devAnswerRef(m, about, prev, Date.now()) ? { of: devAnswerRef(m, about, prev, Date.now()), pending: true } : null)), [tr && tr[0] ? topicsLine(tr[0].value) : '', work].filter(Boolean).join('\n'));
+    const text = fireText(m, about, prev, snap, learned, recent, joins.length ? joinedLine(joins) : '', tLog, devAnswerLine(devAns || (devAnswerRef(m, about, prev, Date.now()) ? { of: devAnswerRef(m, about, prev, Date.now()), pending: true } : null)), [tr && tr[0] ? topicsLine(tr[0].value) : '', work, tr && tr[0] && !m.forwarded ? relatedLine(tr[0].value, [m.text, about].filter(Boolean).join(' '), prev && prev.text) : ''].filter(Boolean).join('\n'));
     const af0 = await assistantFireNow(env);
     // 12/11/2026 (ideas-lab 30): a short read-only question to the fast Routine (Sonnet); its fire failing = Opus as before
     const ff = fastModel(m, about, joins.length) ? fastFire(env, af0) : null;
@@ -1550,7 +1551,7 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'hazard') { ans = await fastHazard(env, fr0); ref = fr0.src + ' ' + fr0.id; }
     // a failed read still sends the link: the tab builds its own opening
     else if (fr0.kind === 'meet') { ans = meetWaText(await meetBrief(env, new Date()).catch(() => null), SITE.appUrl); ref = 'meet'; }
-    else { const g = await gather(env, new Date()); ans = buildBrief(g.items, g.failed, g.today, false, [], null, null, null, true, g.waiting, g.disq, null, null, null, null, null, g.readFail); ref = 'brief'; }
+    else { const g = await gather(env, new Date(), null, true); ans = buildBrief(g.items, g.failed, g.today, false, [], null, null, null, true, g.waiting, g.disq, null, null, null, null, null, g.readFail); ref = 'brief'; }
   } catch (e) { ans = null; }
   const sr = ans ? await sendToOwner(env, owner, ans, Object.assign({ kind: 'reply', windowOpen: true, noTemplate: true }, choices ? { choices } : {})).catch(() => null) : null;
   if (sr && (sr.ok || (chat && ans))) { seen.fast = fr0.kind; await noteLastOut(env, sbFrom(env), ans, ref); await logOut(env, ans, sr, /^(ctr[mqrw]:|calmove:|talkpub:|talkclose:|signmail$)/.test(String(ref || '')) ? ref : null); return true; }

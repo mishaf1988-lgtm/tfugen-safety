@@ -582,7 +582,7 @@ cal_invite_ask cal_move_ask cal_warn claim claims client_errors coach_prep ctr_a
 ctr_doc_ok ctr_docs_check ctr_instructions_ask ctr_link ctr_rem_from ctr_remind ctr_remind_ask ctr_req_cc ctr_req_link ctr_req_off ctr_revoke
 ctr_tpl ctr_wa_link ctr_works_drop data_gaps del_ask dev_done dev_request doc_read docs_add draft_status draft_trash_ask
 drill_ask drl_add emp_names env_add equip_add equip_folders expiry_set fact_get fact_set filing_prep forms_check gemini_ask
-hazard_choice hazard_photo_probe inc_action_done inc_add inc_reported inc_similar invoice_find invoice_set item_card learn
+hazard_choice hazard_photo_probe inc_action_done inc_add inc_reported inc_similar invoice_find invoice_set item_card recall learn
 learn_check_ask learn_confirm learn_done learn_topic leg_eval link_add mail_got msg_pref_ask msg_pref_get nm_add nm_sent
 notify_list notify_off notify_when ocr_probe office_ask open_add open_list open_load open_set open_sug_ask open_sug_drop open_sug_keep open_sug_pending open_suggest
 out_log partial_check law_check std_check pdf_read people_msg_ask people_msg_do people_msg_edit people_msg_list people_msg_signers
