@@ -911,6 +911,9 @@ const callIn = async (body) => {
       check('answer length: 400 passes, 401 is refused', tl(x(400)) === null && /too long: 401/.test(tl(x(401))));
       check('answer length: a list of 2 lines gets 700', tl(list(600)) === null && /limit is 700/.test(tl(list(700))));
       check('answer length: the "worth checking" block is not counted, long:true passes', tl(x(390) + '\n\u05e9\u05d5\u05d5\u05d4 \u05dc\u05d1\u05d3\u05d5\u05e7:\n' + x(100)) === null && tl(x(900), true) === null);
+      const two = (l) => l + '\n' + l + ' ' + x(450);
+      check('answer length pairs: "1. a", "2) b", "- c" lines make a list', ['1. a', '2) b', '- c'].every((l) => tl(two(l)) === null));
+      check('answer length pairs: "1.5 bar", "-5 degrees", "2026 plan" lines do not', ['1.5 bar', '-5 degrees', '2026 plan'].every((l) => /limit is 400/.test(tl(two(l)))));
       const lr = await call({ op: 'wa_me', answers: new Date().toISOString(), text: x(500) });
       check('wa_me: a long answer to his message is refused', lr.status === 400 && /too long/.test(lr.json.error), lr.json);
     }
