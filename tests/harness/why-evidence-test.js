@@ -25,6 +25,11 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
     r.hint = document.getElementById('ncr-why-hint').textContent;
     ta.value = '1. למה?\n ראיה: צילום'; c.value = 'תיקון (סיבה 1)'; c.dispatchEvent(new Event('input', { bubbles: true }));
     r.ok = document.getElementById('ncr-why-hint').textContent;
+    // pairs: three real lines that must match and three that must not
+    const refs = (a) => { const c = _whyCheck('9. why', a); return !c.unlinked; };
+    r.yes = ['למנות בעלים (סיבה 2)', 'סיבה מס\' 3: להוסיף בדיקה', 'שוברת את סיבה מספר 4'].map(refs);
+    r.no = ['לתקן 2 צינורות', 'הסיבה לא ידועה, לבדוק', 'לסגור עד 3 ימים'].map(refs);
+    r.lines = ['1. למה?', '  2) למה?', '10. למה?', 'תאריך 01/01/2027', '3 עובדים נפגעו', '- למה?'].map((l) => _whyCheck(l, '').causes);
     r.rule = _AI_FW_RULE;
     return r;
   });
@@ -37,6 +42,9 @@ const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else 
   check('the NCR form shows both hints while typing', /2, 3/.test(out.hint) && /איזו סיבה/.test(out.hint), out.hint);
   check('and says so when all is covered', /לכל סיבה יש ראיה/.test(out.ok), out.ok);
   check('the AI is told to write evidence and never invent it', /ראיה: לבדוק/.test(out.rule) && /אל תמציא ראיה/.test(out.rule));
+  check('three action lines that name a cause', out.yes.every(Boolean), out.yes);
+  check('three action lines with numbers that name no cause', !out.no.some(Boolean), out.no);
+  check('three numbered cause lines count, three other lines do not', out.lines.join() === '1,1,1,0,0,0', out.lines);
   check('no page errors', errs.length === 0, errs.slice(0, 3));
   await browser.close();
   console.log(`${pass} passed, ${fail} failed`);
