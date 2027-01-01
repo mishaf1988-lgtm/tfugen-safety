@@ -272,6 +272,8 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
       check('task: marking a step with steps left sets the next check by itself, by id with no text', !m.error && m.list.length === 1 && m.list[0].check_at === '2026-10-21T09:10:00.000Z', m);
       const txt = promiseCheckFireText(m.list[0], N);
       check('task: the wake names what was done and what is open, in words wa-boot routes', /\u05e6\u05e2\u05d3\u05d9 \u05d4\u05de\u05e9\u05d9\u05de\u05d4/.test(txt) && /1\. collect the visas \[\u05e0\u05e2\u05e9\u05d4: 4 folders opened\]/.test(txt) && /2\. one PDF \[\u05e4\u05ea\u05d5\u05d7\]/.test(txt), txt);
+      const near = promiseAdd(JSON.stringify(t.list), Object.assign({ id: t.id, mark: [{ n: 1, seen: 'folders [done] opened\u202e' }] }, who), '2026-10-21T08:25:00.000Z');
+      check('task: a mark pushes a near check on by 30 minutes; brackets and direction marks are cut', near.list[0].check_at === '2026-10-21T08:55:00.000Z' && near.list[0].steps[0].seen === 'folders done opened', near.list[0]);
       const all = promiseAdd(JSON.stringify(m.list), Object.assign({ id: t.id, mark: [{ n: 2, seen: 'file read back' }, { n: 3, left: 'one visa is not in any folder' }] }, who), N);
       const done = promiseDone(JSON.stringify(all.list), { id: t.id }, '', N);
       check('task: every step done or left = closes', !all.error && !done.error && done.closed.length === 1, done);
@@ -291,6 +293,16 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
     check('watch: marked (checks 1, no check_at), logged as promise_check with the session', st.checks === 1 && !st.check_at && logs.some((l) => l.event_type === 'promise_check' && l.payload.session === 'session_X1'), { st, logs });
     await run(E, new Date(NM + 36 * 60e3), { watch: true });
     check('watch: not fired twice', fires.length === 1);
+    { // 01/01/2027 (security review): a task whose runs die is still checked after a day, not left asleep
+      const { promiseDue } = await import('./_build/_wa.mjs');
+      const keep = state.promises, keptLogs = logs.slice();
+      state = { promises: JSON.stringify(promiseAdd('[]', { agent: 'routine-wa-assistant', text: 'a task of two steps', steps: ['collect', 'check'] }, N).list) };
+      await run(E, new Date(NM + 31 * 60e3), { watch: true });
+      const tk = JSON.parse(state.promises)[0];
+      check('task: fired without the day-old mark, so it is due again after 24 hours', tk.checks === 1 && !tk.reminded_at && promiseDue(state.promises, NM + 25 * 3600e3, 11).length === 1, tk);
+      fires.length = 1; logs = keptLogs;
+      state = { promises: keep };
+    }
     { // 21/11/2026: the weekly summary of 19/11/2026 was fired, the run died on the usage limit, and nothing tried again
       const { promiseRetryCand, promiseRunAlive, PROMISE_RETRY_MIN } = await import('./_build/_wa.mjs');
       const T1 = NM + 31 * 60e3;

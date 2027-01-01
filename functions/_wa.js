@@ -130,12 +130,14 @@ const plist = (raw) => { let l = []; try { l = typeof raw === 'string' ? JSON.pa
 // an unfinished task always has a next check, so a run that stops in the middle is continued and not forgotten.
 export const PROMISE_STEPS_MAX = 10;
 const stepOpen = (s) => s && !s.seen && !s.left;
+// no brackets (the state tags of the wake block), no control or direction characters (security review 01/01/2027)
+const stext = (x, n) => ptext(x, n).replace(/[\[\]\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
 export function promiseSteps(p, b) {
   const add = b.steps == null ? [] : b.steps, mark = b.mark == null ? [] : b.mark;
   if (!Array.isArray(add) || !Array.isArray(mark)) return { error: 'steps and mark are lists' };
   const steps = (p.steps || []).map((s) => Object.assign({}, s));
   for (const x of add) {
-    const t = ptext(x, 120);
+    const t = stext(x, 120);
     if (t.length < 3) return { error: 'steps: each step is a short text of 3-120 characters' };
     if (!steps.some((s) => s.t === t)) steps.push({ t });
   }
@@ -143,7 +145,7 @@ export function promiseSteps(p, b) {
   for (const m of mark) {
     const s = steps[Number(m && m.n) - 1];
     if (!s) return { error: 'mark: n is the number of an existing step, from 1' };
-    const seen = ptext(m.seen, 160), left = ptext(m.left, 160);
+    const seen = stext(m.seen, 160), left = stext(m.left, 160);
     if (seen.length < 5 && left.length < 5) return { error: 'mark: "seen" = what you checked in the source (file read back, draft found in Drafts, row in the database), or "left" = why it waits for Michael' };
     delete s.seen; delete s.left;
     if (seen.length >= 5) s.seen = seen; else s.left = left;
@@ -166,7 +168,8 @@ export function promiseAdd(raw, b, nowIso) {
   if (same) {
     const st = promiseSteps(same, b); if (st.error) return st;
     const c = promiseCheckSet(same, b, nowIso); if (c.error) return c;
-    if ((same.steps || []).some(stepOpen) && !same.check_at && (same.checks || 0) < PROMISE_CHECKS_MAX) promiseCheckSet(same, { check_in_min: PROMISE_CHECK_MIN }, nowIso);
+    // a run that is still working on the task is not woken a second time: its mark pushes a near check on, never a far one
+    if ((same.steps || []).some(stepOpen) && !(Date.parse(same.check_at) >= Date.parse(nowIso) + PROMISE_CHECK_MIN * 60e3) && (same.checks || 0) < PROMISE_CHECKS_MAX) promiseCheckSet(same, { check_in_min: PROMISE_CHECK_MIN }, nowIso);
     return Object.assign({ list, id: same.id, check_at: same.check_at || null }, same.steps ? { steps: promiseStepLines(same) } : {});
   }
   // 02/11/2026 (the assistant's chat, Michael: "do it: all"): two open promises on one subject with another ref were
