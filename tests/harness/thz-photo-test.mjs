@@ -44,6 +44,11 @@ const T = '2027-01-01';
 check('pure: a good body makes one open finding with no src, the due day by the severity', (() => { const c = thzPhotoRow(BODY, T, 'abcd1234', SITE.depts); return c.row && c.row.src === null && c.row.src_ref === 'photo|123456789' && c.row.due === '2027-01-04' && c.row.tour_no === null; })());
 for (const [label, patch] of [['no "do it"', { approved: 'ok' }], ['an unknown department', { dept: 'zzz' }], ['a chat line id', { media_id: 'chabc123456' }], ['a field not in the list', { photo_url: 'https://evil.example/a.jpg' }], ['a training', { action: '\u05d4\u05d3\u05e8\u05db\u05d4 \u05dc\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd' }], ['hidden characters', { descr: 'abcdefghij\u202e' }]]) check('pure: refused, ' + label, !!thzPhotoRow(Object.assign({}, BODY, patch), T, 'abcd1234', SITE.depts).error);
 
+// the media id pattern on real shapes: WhatsApp ids pass; a chat line id, a path and a short number do not
+const idOk = (id) => !thzPhotoRow(Object.assign({}, BODY, { media_id: id }), T, 'abcd1234', SITE.depts).error;
+check('media_id: three WhatsApp ids pass', ['12345', '123456789012345', '987654321098765432'].every(idOk));
+check('media_id: a chat line, a path and a short number are refused', !['chabc123456', '123456/../x', '1234'].some(idOk));
+
 fresh();
 let x = await call(BODY);
 const r = rows[1];
