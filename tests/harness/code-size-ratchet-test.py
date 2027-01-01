@@ -11,7 +11,7 @@ distance from one function start to the next, so code between functions counts t
 import os, re, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 MAX_LONG_BLOCKS = 12      # blocks over 100 lines (27/10/2026)
-MAX_LONG_LINES = 380      # lines over 500 characters (27/10/2026)
+MAX_LONG_LINES = 379      # lines over 500 characters (27/10/2026)
 MIN_COMMENT_SHARE = 0.12  # comment lines; 13% that day
 ok = bad = 0
 
