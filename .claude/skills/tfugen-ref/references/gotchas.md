@@ -68,3 +68,5 @@
 - **XSS sweep (25/12/2026):** `xss-render-test.js` opens pages with `goPage`, but a screen drawn by its own function (the trustee form and board) is not reached that way: call its render function there too. An answer of an outside service (Vitre) is hostile input like a DB cell.
 
 - **שני עובדים באותו שם (26/12/2026):** `missingByDept` מחזיר `{n, dep}` ל-JSON ועוד `id` מוסתר (`defineProperty`). לא להתאים עובד לפי שם: להשתמש ב-`w.id`. דף המנהל: `functions/api/signers.js`, קישור `sgLink` (d ו-r ב-base64url).
+
+- **מסך המשימות בשתי תצוגות (01/01/2027):** בתצוגת עמודות `rTasks` מסיים אחרי הסינון והמיון ומעביר ל-`_tskBoard`, ו-`#tb-tasks-cards` ריק. תוספת לשורת משימה צריכה להגיע גם ל-`_tskCard`. ה-`tbody` של המסך ריק בשתי התצוגות, ולכן ייצוא שקורא את הטבלה (Excel, CSV) יוצא בלי שורות.

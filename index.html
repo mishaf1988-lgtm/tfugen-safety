@@ -446,6 +446,20 @@ tbody tr:nth-child(even) td{background:rgba(15,23,42,.015)}
 .tbl-wrap tr:active{box-shadow:0 1px 2px rgba(15,23,42,.06),0 4px 10px rgba(15,23,42,.10)}
 .tsk-row{display:grid;grid-template-columns:32px minmax(180px,1fr) 110px 100px 90px 130px 90px 160px;gap:10px;align-items:center}
 .tsk-row .tsk-act{white-space:nowrap;text-align:left}
+/* Tasks in columns by status (a second view beside the list). On a phone the columns are swiped sideways. */
+.tsk-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start;direction:rtl}
+.tsk-col{background:var(--c-gray-50-5,#f1f3f6);border:1px solid var(--border);border-radius:12px;padding:10px;min-width:0}
+.tsk-col h3{margin:0 0 8px;font-size:14px;font-weight:900;color:var(--c-gray-900,#1a1d23)}
+.tsk-card{background:var(--c-white,#fff);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;overflow-wrap:anywhere;font-size:13px;color:var(--c-gray-900,#1a1d23)}
+.tsk-card .tsk-t{display:block;width:100%;background:none;border:none;padding:0;margin:0 0 6px;text-align:right;font-family:inherit;font-size:14px;font-weight:700;line-height:1.4;color:var(--c-blue-900,#0f172a);cursor:pointer}
+.tsk-card .tsk-m{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-bottom:8px}
+.tsk-card .tsk-a{display:flex;flex-wrap:wrap;gap:6px}
+.tsk-card .tsk-a .btn{min-height:36px}
+.tsk-col .tsk-none{text-align:center;padding:14px 6px;color:var(--t3);font-size:12px}
+@media screen and (max-width:699px){
+  .tsk-board{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+  .tsk-col{flex:0 0 84%;scroll-snap-align:start}
+}
 /* Tasks rows (rTasks) are <div class="tsk-row"> with 8 cells: checkbox · title ·
    assignee, due, priority, source, status, actions. The 892px grid above only
    fits wide screens; below 900px it pushed every cell after the title off-screen,
@@ -1704,7 +1718,12 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-s" onclick="tskClearAll()" title="&#1504;&#1511;&#1492; &#1508;&#1497;&#1500;&#1496;&#1512;&#1497;&#1501;" style="padding:8px">&#9587; &#1504;&#1511;&#1492;</button></div></details>
   </div>
   <div id="tsk-active-chips" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"></div>
-  <div class="card"><div class="tbl-wrap"><table><thead><tr>
+  <div class="row" style="gap:6px;margin:0 0 10px" role="group" aria-label="&#1505;&#1493;&#1490; &#1514;&#1510;&#1493;&#1490;&#1492;">
+    <button class="btn btn-p btn-sm" id="tsk-view-list" aria-pressed="true" onclick="tskView('list')">&#1512;&#1513;&#1497;&#1502;&#1492;</button>
+    <button class="btn btn-s btn-sm" id="tsk-view-cols" aria-pressed="false" onclick="tskView('cols')">&#1506;&#1502;&#1493;&#1491;&#1493;&#1514;</button>
+  </div>
+  <div id="tsk-board" class="tsk-board" style="display:none"></div>
+  <div class="card" id="tsk-list-card"><div class="tbl-wrap"><table><thead><tr>
     <th style="width:32px;text-align:center" scope="col"><input type="checkbox" id="tsk-bulk-all" onclick="_tskBulkSelectAll(this.checked)" title="בחר הכל" style="cursor:pointer"></th>
     <th scope="col">&#1499;&#1493;&#1514;&#1512;&#1514;</th>
     <th scope="col">&#1488;&#1495;&#1512;&#1488;&#1497;</th>
@@ -15232,6 +15251,67 @@ function doRenameUser(){
 }
 // ---- END APP USERS ----
 
+var _TSK_COL_CAP=30,_TSK_DONE_CAP=10;
+function _tskViewGet(){if(!window._tskViewMode){var v='';try{v=localStorage.getItem('tfgn_tsk_view')||'';}catch(e){}window._tskViewMode=v==='cols'?'cols':'list';}return window._tskViewMode;}
+function _tskViewShow(cols){
+  var b=g('tsk-board'),l=g('tsk-list-card');
+  if(b)b.style.display=cols?'':'none';
+  if(l)l.style.display=cols?'none':'';
+  [['tsk-view-list',!cols],['tsk-view-cols',cols]].forEach(function(x){var el=g(x[0]);if(!el)return;el.className='btn btn-sm '+(x[1]?'btn-p':'btn-s');el.setAttribute('aria-pressed',x[1]?'true':'false');});
+}
+function tskView(v){
+  window._tskViewMode=v==='cols'?'cols':'list';
+  try{localStorage.setItem('tfgn_tsk_view',window._tskViewMode);}catch(e){}
+  if(typeof _tskBulkClear==='function')_tskBulkClear();
+  rTasks();
+}
+function tskColMore(k){if(!window._tskColAll)window._tskColAll={};window._tskColAll[k]=true;rTasks();}
+function _tskCard(r,k){
+  var id=esc(r.id),due='';
+  if(r.due){
+    var c='';if(k!=='done'){var dd=du(r.due);if(dd<0)c='color:var(--bad);font-weight:700';else if(dd<=3)c='color:var(--warn);font-weight:700';}
+    due='<span style="'+c+'">\u05d9\u05e2\u05d3 '+fd(r.due)+'</span>';
+  }
+  var src=r.source_table&&r.source_id?'<span class="b bX" style="font-size:11px">'+esc(_tskSrcLabel(r.source_table))+(r.isVirtual?' (\u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9)':'')+'</span>':'';
+  var open=r.isVirtual?'data-vtbl="'+esc(r.source_table)+'" data-vid="'+esc(r.source_id)+'"':'data-vtbl="tasks" data-vid="'+id+'"';
+  function mv(st,lbl,cls){return '<button class="btn btn-sm '+cls+'" data-tid="'+id+'" data-st="'+st+'" onclick="_tskQuickStatus(this.dataset.tid,this.dataset.st)">'+lbl+'</button>';}
+  var act='';
+  if(r.isVirtual){
+    if(k!=='done')act='<button class="btn btn-d btn-sm" data-stbl="'+esc(r.source_table)+'" data-sid="'+esc(r.source_id)+'" onclick="openTskModal(this.dataset.stbl,this.dataset.sid)">\u05d4\u05e4\u05d5\u05da \u05dc\u05de\u05e9\u05d9\u05de\u05d4</button>';
+  }else{
+    if(k==='open')act=mv(_TSK_PROG,'\u05dc\u05d4\u05ea\u05d7\u05d9\u05dc','btn-s')+mv(_TSK_DONE,'\u05d1\u05d5\u05e6\u05e2','btn-p');
+    else if(k==='prog')act=mv(_TSK_OPEN,'\u05d7\u05d6\u05e8\u05d4 \u05dc\u05e4\u05ea\u05d5\u05d7','btn-s')+mv(_TSK_DONE,'\u05d1\u05d5\u05e6\u05e2','btn-p');
+    else act=mv(_TSK_OPEN,'\u05dc\u05e4\u05ea\u05d5\u05d7 \u05de\u05d7\u05d3\u05e9','btn-s');
+    act+='<button class="btn btn-d btn-sm" data-tid="'+id+'" onclick="_tskMenu(this.dataset.tid,this)" aria-label="\u05e2\u05d5\u05d3 \u05e4\u05e2\u05d5\u05dc\u05d5\u05ea">&#8943;</button>';
+  }
+  return '<div class="tsk-card"><button type="button" class="tsk-t" '+open+' onclick="showView(this.dataset.vtbl,this.dataset.vid)">'+esc(r.title||'(\u05dc\u05dc\u05d0 \u05db\u05d5\u05ea\u05e8\u05ea)')+'</button>'+
+    '<div class="tsk-m">'+(r.assignee?'<span>'+esc(r.assignee)+'</span>':'')+due+(r.status===_TSK_CANC?'<span class="b bX">'+_TSK_CANC+'</span>':'')+(r.priority?_tskPriBadge(r.priority):'')+src+'</div>'+
+    '<div class="tsk-a">'+act+'</div></div>';
+}
+// One column per existing status. A status tab (open, in progress, done) leaves only its column.
+function _tskBoard(rows,f){
+  var box=g('tsk-board');if(!box)return;
+  var defs=[['open',_TSK_OPEN],['prog',_TSK_PROG],['done',_TSK_DONE]];
+  if(f==='open'||f==='prog'||f==='done')defs=defs.filter(function(d){return d[0]===f;});
+  else if(f==='today'||f==='over')defs=defs.slice(0,2);
+  var x=box.scrollLeft;
+  box.innerHTML=defs.map(function(d){
+    var k=d[0];
+    var list=rows.filter(function(r){
+      if(r.status===_TSK_DONE||r.status===_TSK_CANC)return k==='done';
+      if(r.status===_TSK_PROG)return k==='prog';
+      return k==='open';
+    });
+    // Done: the last closed first.
+    if(k==='done')list.sort(function(a,b){var ac=a.closed_date||a.ts||'',bc=b.closed_date||b.ts||'';return ac<bc?1:ac>bc?-1:0;});
+    var cap=(window._tskColAll&&window._tskColAll[k])?list.length:(k==='done'?_TSK_DONE_CAP:_TSK_COL_CAP);
+    var shown=list.slice(0,cap);
+    var more=list.length>shown.length?'<button class="btn btn-s btn-sm" style="width:100%" onclick="tskColMore(\''+k+'\')">\u05e2\u05d5\u05d3 '+(list.length-shown.length)+'</button>':'';
+    return '<div class="tsk-col" data-col="'+k+'"><h3>'+d[1]+' ('+list.length+')</h3>'+
+      (shown.length?shown.map(function(r){return _tskCard(r,k);}).join(''):'<div class="tsk-none">\u05d0\u05d9\u05df \u05de\u05e9\u05d9\u05de\u05d5\u05ea</div>')+more+'</div>';
+  }).join('');
+  box.scrollLeft=x;
+}
 // The count sits on each filter button; it follows the role, project, assignee and search filters.
 function _tskTabCounts(rows){
   var t=_ilToday(),n={all:0,today:0,open:0,prog:0,over:0,done:0};
@@ -15290,6 +15370,8 @@ function rTasks(){
   _tskTabCounts(rows);
   var today=_ilToday();
   var f=window._tskFilter||'all';
+  var cols=_tskViewGet()==='cols';
+  _tskViewShow(cols);
   // Render active filter chips
   var tchipsEl=g('tsk-active-chips');
   if(tchipsEl){
@@ -15315,7 +15397,8 @@ function rTasks(){
   else if(f==='today')rows=rows.filter(function(r){return r.due&&r.due<=today&&!isDone(r);});
   // Default ('all') = all *active* tasks. Completed/cancelled go to their
   // own "הושלמו" tab — not shown in the main list per user request.
-  else rows=rows.filter(function(r){return !isDone(r);});
+  // In columns view "all" keeps the done ones too: they have a column of their own.
+  else rows=rows.filter(function(r){return cols?r.status!==_TSK_CANC:!isDone(r);});
   var _tskPriW={'\u05e7\u05e8\u05d9\u05d8\u05d9':0,'\u05d2\u05d1\u05d5\u05d4':1,'\u05e8\u05d2\u05d9\u05dc':2,'\u05e0\u05de\u05d5\u05da':3};
   rows.sort(function(a,b){
     var an=isDone(a)?1:0,bn=isDone(b)?1:0;
@@ -15329,6 +15412,7 @@ function rTasks(){
     if(ap!==bp)return ap-bp;
     return (a.due||'9999-99-99')<(b.due||'9999-99-99')?-1:1;
   });
+  if(cols){tb.innerHTML='';var _lc=g('tb-tasks-cards');if(_lc)_lc.innerHTML='';_tskBoard(rows,f);return;}
   if(!rows.length){
     tb.innerHTML='';
     var _emp=g('tb-tasks-cards');
