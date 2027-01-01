@@ -1,5 +1,5 @@
 // The daily initiative and the quiet holiday (01/01/2027). Pure functions only, nothing leaves.
-import { chagIL, weekendIL, quietIL, eveningAdd, isoWeekAdd, initiativeAdd, INIT_HOUR, INIT_CHECK } from './_build/_wa.mjs';
+import { chagIL, weekendIL, quietIL, eveningAdd, isoWeekAdd, initiativeAdd, INIT_HOUR, INIT_CHECK, LEAD_NOTE } from './_build/_wa.mjs';
 import { proTypeOf } from './_build/_proactive.mjs';
 
 let passed = 0, failed = 0;
@@ -16,7 +16,7 @@ check('a holiday on a weekday is quiet like Saturday', weekendIL(at('2027-10-11'
 
 const run = (d, dow, extra) => initiativeAdd('[]', d, dow, INIT_HOUR, d + 'T09:00:00.000Z', null, extra);
 const one = run('2027-01-04', 1);
-check('a working day at 11:00: one check, fired at once', one && one.length === 1 && one[0].id === 'p-init-20270104' && one[0].check === INIT_CHECK && one[0].check_at === one[0].reminded_at, one);
+check('a working day at 11:00: one check, fired at once', one && one.length === 1 && one[0].id === 'p-init-20270104' && one[0].check === INIT_CHECK + LEAD_NOTE && one[0].check_at === one[0].reminded_at, one);
 check('never twice in a day', initiativeAdd(JSON.stringify(one), '2027-01-04', 1, INIT_HOUR, 'x', null) === null);
 check('not at another hour, not on Friday or Saturday', initiativeAdd('[]', '2027-01-04', 1, INIT_HOUR - 1, 'x', null) === null && run('2027-01-01', 5) === null && run('2027-01-02', 6) === null);
 check('not on a holiday and not on its eve', run('2027-10-11', 1) === null && run('2027-10-10', 0) === null && run('2027-10-12', 2) !== null);
