@@ -7773,12 +7773,10 @@ function _fiItems(){
   });
   return out.sort(function(a,b){return b.d.localeCompare(a.d);});
 }
-// the address the database checks the row against (RLS saved_views_own): the one inside the session token
-function _fiUser(){try{var p=String(_sbToken||'').split('.')[1].replace(/-/g,'+').replace(/_/g,'/');return String(JSON.parse(atob(p)).email||'');}catch(e){return '';}}
-function _fiSeen(){var u=_fiUser(),m={};(DB.saved_views||[]).forEach(function(v){if(v.page_slug===_FI_SLUG&&(!u||v.user_email===u))m[v.name]=1;});return m;}
+function _fiSeen(){var u=_authEmail(),m={};(DB.saved_views||[]).forEach(function(v){if(v.page_slug===_FI_SLUG&&(!u||v.user_email===u))m[v.name]=1;});return m;}
 function _fiNew(){var seen=_fiSeen();return _fiItems().filter(function(x){return !seen[x.key];});}
 function _fiMark(keys){
-  var u=_fiUser();
+  var u=_authEmail();
   if(!u||_role()==='reporter'||_viewOnly())return;
   var seen=_fiSeen(),n=0;
   keys.forEach(function(k){
@@ -14871,7 +14869,7 @@ var _codesRetried=false;
 // The owner's signature (21/10/2026, Michael: "I sign interactively"): drawn here, saved by /api/owner-sig in the
 // private bucket; the server signs a PDF with it only after his "do it" on WhatsApp. The owner account only.
 var _osigDrawn=false;
-function _osigIsOwner(){var e=(g('user-email')&&g('user-email').textContent)||'';return String(e).toLowerCase()===String(ADMIN_EMAIL||'').toLowerCase();}
+function _osigIsOwner(){var e=_authEmail();return String(e).toLowerCase()===String(ADMIN_EMAIL||'').toLowerCase();}
 function _osigCall(method,op,body){
   return fetch('/api/owner-sig?op='+op,{method:method,headers:{'Content-Type':'application/json','Authorization':'Bearer '+_sbToken},body:body?JSON.stringify(body):undefined})
     .then(function(r){return r.json().then(function(j){return {ok:r.ok,st:r.status,j:j};},function(){return {ok:false,st:r.status,j:null};});});
@@ -16168,7 +16166,7 @@ function _pageFileUpload(pageId,boxId){
     var box=g(boxId);if(box)box.innerHTML='<div style="font-size:12px;color:var(--c-gray-450,#888)">⏳ \u05de\u05e2\u05dc\u05d4 \u05e7\u05d5\u05d1\u05e5...</div>';
     _fileUpload(f,'pf-'+pageId,function(url,errStatus,errBody){
       if(!url){_uploadErr(errStatus,errBody);_pageFileRender(pageId,boxId);return;}
-      var rec={id:pageId,file_url:url,file_name:f.name,uploaded_by:(g('user-email')&&g('user-email').textContent)||null,ts:new Date().toISOString()};
+      var rec={id:pageId,file_url:url,file_name:f.name,uploaded_by:_authEmail()||null,ts:new Date().toISOString()};
       var idx=(DB.page_files||[]).findIndex(function(r){return r.id===pageId;});
       if(!DB.page_files)DB.page_files=[];
       if(idx>=0){DB.page_files[idx]=rec;sbUpd('page_files',rec);}
@@ -16417,10 +16415,13 @@ function _isMine(assignee,names){
   for(var i=0;i<names.length;i++){if(a===names[i])return true;}
   return false;
 }
-function _svUser(){var el=g('user-email');return (el&&el.textContent)||SITE.adminEmail;}
+// The signed-in address: the one inside the session token, which the database checks rows against (RLS).
+// Until 01/01/2027 this read a user-email element that is not in the page, so everyone was the site's admin.
+function _authEmail(){try{var p=String(_sbToken||'').split('.')[1].replace(/-/g,'+').replace(/_/g,'/');return String(JSON.parse(atob(p)).email||'');}catch(e){return '';}}
+function _svUser(){var e=_authEmail();if(e)return e;return (_currentUser&&!_isAdminUser())?'':SITE.adminEmail;}
 function _svListForPage(slug){
   var u=_svUser();
-  return (DB.saved_views||[]).filter(function(v){return v.page_slug===slug && v.user_email===u;}).sort(function(a,b){return (a.name||'').localeCompare(b.name||'','he');});
+  return (DB.saved_views||[]).filter(function(v){return v.page_slug===slug && (v.user_email===u||v.user_email===SITE.adminEmail);}).sort(function(a,b){return (a.name||'').localeCompare(b.name||'','he');});
 }
 function _svSave(slug,name,filtersObj){
   var rec={id:gid(),user_email:_svUser(),page_slug:slug,name:name,filters:filtersObj,ts:new Date().toISOString()};
@@ -16612,8 +16613,15 @@ var NOTIF_CHANNELS=[
   {key:'email',   label:'Email',   icon:'\ud83d\udce7'},
   {key:'inapp',   label:'\u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4',icon:'\ud83d\udd14'}
 ];
+// Only the owner account may write it (RLS notification_prefs_own); anyone else was told "saved" and it never was.
+function _prefsBlocked(){
+  if(String(_svUser()).toLowerCase()===String(SITE.adminEmail).toLowerCase())return false;
+  toast('\u05e8\u05e7 \u05d7\u05e9\u05d1\u05d5\u05df \u05d1\u05e2\u05dc \u05d4\u05d0\u05ea\u05e8 \u05de\u05e9\u05e0\u05d4 \u05d0\u05ea \u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d4\u05d4\u05ea\u05e8\u05d0\u05d5\u05ea');
+  return true;
+}
+// One row for the whole site, the one the server reads (_wa.js, close-hazard.js, trustee-notify.js).
 function _notifPrefsRow(){
-  var u=_svUser();
+  var u=SITE.adminEmail;
   return (DB.notification_prefs||[]).find(function(r){return r.id===u;});
 }
 function _notifPrefs(){
@@ -17135,7 +17143,8 @@ function testAllTriggers(){
 // In-app has no external dependency and no cost, so it's a sane default.
 // Preserves any email/whatsapp toggles that happen to be set.
 window._notifEnableRecommended=function(){
-  var u=_svUser();
+  if(_prefsBlocked())return;
+  var u=SITE.adminEmail;
   var cur=_notifPrefs();
   var newPrefs={};
   NOTIF_EVENTS.forEach(function(ev){
@@ -17175,7 +17184,8 @@ function _truNotifyTest(){
   }).catch(function(e){if(res)res.textContent='\u05e9\u05d2\u05d9\u05d0\u05d4: '+(e&&e.message||e);});
 }
 function saveNotifSettings(){
-  var u=_svUser();
+  if(_prefsBlocked())return;
+  var u=SITE.adminEmail;
   var newPrefs={};
   document.querySelectorAll('#notif-table input[type=checkbox]').forEach(function(cb){
     var ev=cb.dataset.ev,ch=cb.dataset.ch;
