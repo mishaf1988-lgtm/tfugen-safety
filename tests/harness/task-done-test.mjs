@@ -101,5 +101,13 @@ check('full notes: no photo is stored', !w.patches.length && !w.uploads.length);
 w = world(); await post(tok, { note: '[task_done] fixed', who: '[a]' });
 check('typed brackets are removed', !/[\[\]]/.test(w.task.notes), w.task.notes);
 
+w = world(); await post(tok); r = await post(tok); h = await r.text();
+check('the same report sent again is counted once and answers thanks', w.patches.length === 1 && r.status === 200 && h.includes('תודה'), w.task.notes);
+w = world(); await post(tok, { note: 'a\u{E0041}\u00AD\u2060\u061C\uFF3Btask_done\uFF3D', who: 'x'.repeat(59) + '\u{1F600}y' });
+check('invisible characters and full-width brackets are removed, an emoji is not split', !/[\p{Cf}\p{Cs}\[\]\uFF3B\uFF3D]/u.test(w.task.notes) && w.task.notes.includes('\u{1F600}'), w.task.notes);
+w = world({ user: { email: 'x@tfugen.local' }, role: 'מנהל', task: { notes: Array(REPORTS_MAX).fill(MARK + ' x').join('\n') } });
+check('a task whose reports are used up gets no new link', (await link({ id: T.id })).status === 409);
+check('duplicating a task drops the report lines', (await import('fs')).readFileSync(new URL('../../index.html', import.meta.url), 'utf8').includes("l.indexOf('\\u05d3\\u05d5\\u05d5\\u05d7"));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

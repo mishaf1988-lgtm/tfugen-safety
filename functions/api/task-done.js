@@ -33,7 +33,12 @@ export const MARK = '\u05d3\u05d5\u05d5\u05d7 \u05db\u05d1\u05d5\u05e6\u05e2 \u0
 
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 // one line: a note cannot forge a second report line in tasks.notes
-function clean(s, max) { return String(s == null ? '' : s).replace(/[\[\]]/g, ' ').replace(/[\s\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').trim().substring(0, max); }
+// NFKC turns full-width brackets into plain ones; then every control, format, surrogate and invisible
+// character goes. Cut by code points, so an emoji is never split in half.
+function clean(s, max) {
+  const t = String(s == null ? '' : s).normalize('NFKC').replace(/[\[\]]/g, ' ').replace(/[\s\p{C}\p{Default_Ignorable_Code_Point}]+/gu, ' ').trim();
+  return Array.from(t).slice(0, max).join('');
+}
 function sbH(env, extra) { return { ...sbHdr(sbKey(env)), ...(extra || {}) }; }
 const todayIL = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
 const dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
@@ -120,6 +125,9 @@ async function save(env, id, t, patch) {
   } catch (e) { return { failed: true }; }
 }
 
+const thanks = (t, photo) => page('\u05d4\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05e9\u05de\u05e8', details(t) + '<p>\u05ea\u05d5\u05d3\u05d4. \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d9\u05d1\u05d3\u05d5\u05e7 \u05d5\u05d9\u05e1\u05d2\u05d5\u05e8.'
+    + (photo.lost ? '<br>\u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d4 (\u05e8\u05e7 JPG \u05d0\u05d5 PNG \u05e2\u05d3 8MB).' : '') + '</p>', 'ok');
+
 async function report(env, tok, id, form) {
   const o = await openTask(env, id);
   if (o.stop) return o.stop;
@@ -127,6 +135,8 @@ async function report(env, tok, id, form) {
   const who = clean(form.get('who'), 60), note = clean(form.get('note'), 300);
   if (!who || !note) return formPage(tok, t, '\u05e6\u05e8\u05d9\u05da \u05dc\u05de\u05dc\u05d0 \u05de\u05d9 \u05d1\u05d9\u05e6\u05e2 \u05d5\u05de\u05d4 \u05e0\u05e2\u05e9\u05d4.', who, note);
   const line = MARK + ' ' + dmy(todayIL()) + ', ' + who + ': ' + note;
+  // a second try after a lost answer: the same line is already there, so it is not written (or counted) twice
+  if (String(t.notes || '').split('\n').some((l) => l === line || l.startsWith(line + ' | '))) return thanks(t, {});
   const notes = (t.notes ? t.notes + '\n' : '') + line;
   if (notes.length + PHOTO_ROOM > NOTES_MAX) return formPage(tok, t, '\u05d4\u05d4\u05e2\u05e8\u05d5\u05ea \u05d1\u05de\u05e9\u05d9\u05de\u05d4 \u05de\u05dc\u05d0\u05d5\u05ea. \u05d3\u05d5\u05d5\u05d7\u05d5 \u05dc\u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea.', who, note);
   // The report is saved first and the photo stored only after it: every upload has a counted report behind it,
@@ -139,8 +149,7 @@ async function report(env, tok, id, form) {
     const second = await save(env, id, first.row, { notes: first.row.notes + ' | ' + photo.url });
     if (!second.row) photo.lost = true;
   }
-  return page('\u05d4\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05e9\u05de\u05e8', details(t) + '<p>\u05ea\u05d5\u05d3\u05d4. \u05de\u05de\u05d5\u05e0\u05d4 \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d9\u05d1\u05d3\u05d5\u05e7 \u05d5\u05d9\u05e1\u05d2\u05d5\u05e8.'
-    + (photo.lost ? '<br>\u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d4 (\u05e8\u05e7 JPG \u05d0\u05d5 PNG \u05e2\u05d3 8MB).' : '') + '</p>', 'ok');
+  return thanks(t, photo);
 }
 
 async function makeLink(request, env, cors) {
@@ -153,6 +162,7 @@ async function makeLink(request, env, cors) {
   const t = await loadTask(env, id);
   if (!t) return jsonResp({ error: 'not found' }, 404, cors);
   if (CLOSED.indexOf(t.status) >= 0) return jsonResp({ error: 'closed' }, 409, cors);
+  if (reportCount(t.notes) >= REPORTS_MAX) return jsonResp({ error: 'used up' }, 409, cors);
   const tok = await makeLinkToken(env, PREFIX, id, TTL_DAYS);
   if (!tok) return jsonResp({ error: 'not configured' }, 500, cors);
   return jsonResp({ url: SITE.appUrl + '/api/task-done?k=' + encodeURIComponent(tok), days: TTL_DAYS }, 200, cors);

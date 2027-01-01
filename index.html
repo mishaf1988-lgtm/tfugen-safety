@@ -14449,6 +14449,8 @@ function _tskDuplicate(id){
   copy.title=(orig.title||'')+' (\u05d4\u05e2\u05ea\u05e7)';
   copy.status=_TSK_OPEN;
   copy.closed_date=null;
+  // reports from the done link belong to the original task
+  if(copy.notes)copy.notes=copy.notes.split('\n').filter(function(l){return l.indexOf('\u05d3\u05d5\u05d5\u05d7 \u05db\u05d1\u05d5\u05e6\u05e2 \u05de\u05e7\u05d9\u05e9\u05d5\u05e8')!==0;}).join('\n')||null;
   copy.ts=new Date().toISOString();
   if(!DB.tasks)DB.tasks=[];
   DB.tasks.push(copy);
