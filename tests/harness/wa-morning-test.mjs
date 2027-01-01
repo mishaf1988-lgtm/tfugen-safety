@@ -257,6 +257,25 @@ const call = async (body, secret) => (await onRequest({ request: new Request('ht
       const { promiseDue } = await import('./_build/_wa.mjs');
       check('check_on: no day-old reminder before its date, due on the morning', promiseDue(JSON.stringify(o.list), Date.parse('2026-12-10T09:00:00.000Z'), 11).length === 0 && (promiseCheckDue(JSON.stringify(o.list), Date.parse('2026-12-28T06:05:00.000Z'), 8) || {}).id === o.id);
     }
+    { // 01/01/2027: a task of several steps. It is woken until every step is marked, and it cannot be closed before
+      const { promiseDone } = await import('./_build/_wa.mjs');
+      const who = { agent: 'routine-wa-assistant' };
+      const t = promiseAdd('[]', Object.assign({ text: 'visa file for four workers', ref: 'task-x', steps: ['collect the visas', 'one PDF', 'count the pages'] }, who), N);
+      check('task: steps kept, first check after 30 minutes, not a day', !t.error && t.list[0].steps.length === 3 && t.check_at === '2026-10-21T08:30:00.000Z' && t.steps.length === 3, t);
+      check('task: a step of 2 characters, 11 steps, or a mark with no number refused', !!promiseAdd('[]', Object.assign({ text: 'abcdef', steps: ['ab'] }, who), N).error && !!promiseAdd('[]', Object.assign({ text: 'abcdef', steps: 'abcdefghijk'.split('').map((c) => c + c + c) }, who), N).error && !!promiseAdd(JSON.stringify(t.list), Object.assign({ id: t.id, mark: [{ n: 4, seen: 'opened it' }] }, who), N).error);
+      check('task: done with nothing seen is refused', !!promiseAdd(JSON.stringify(t.list), Object.assign({ id: t.id, mark: [{ n: 1 }] }, who), N).error);
+      const early = promiseDone(JSON.stringify(t.list), { id: t.id }, '', N);
+      check('task: promise_done with open steps is refused and names them', /steps still open: 1, 2, 3/.test(early.error || ''), early);
+      check('task: Michael\'s own tap closes it with steps open', promiseDone(JSON.stringify(t.list), { id: t.id, force: true }, '', N).closed.length === 1);
+      const fired = JSON.parse(JSON.stringify(t.list)); delete fired[0].check_at; fired[0].checks = 1;
+      const m = promiseAdd(JSON.stringify(fired), Object.assign({ id: t.id, mark: [{ n: 1, seen: '4 folders opened' }] }, who), '2026-10-21T08:40:00.000Z');
+      check('task: marking a step with steps left sets the next check by itself, by id with no text', !m.error && m.list.length === 1 && m.list[0].check_at === '2026-10-21T09:10:00.000Z', m);
+      const txt = promiseCheckFireText(m.list[0], N);
+      check('task: the wake names what was done and what is open, in words wa-boot routes', /\u05e6\u05e2\u05d3\u05d9 \u05d4\u05de\u05e9\u05d9\u05de\u05d4/.test(txt) && /1\. collect the visas \[\u05e0\u05e2\u05e9\u05d4: 4 folders opened\]/.test(txt) && /2\. one PDF \[\u05e4\u05ea\u05d5\u05d7\]/.test(txt), txt);
+      const all = promiseAdd(JSON.stringify(m.list), Object.assign({ id: t.id, mark: [{ n: 2, seen: 'file read back' }, { n: 3, left: 'one visa is not in any folder' }] }, who), N);
+      const done = promiseDone(JSON.stringify(all.list), { id: t.id }, '', N);
+      check('task: every step done or left = closes', !all.error && !done.error && done.closed.length === 1, done);
+    }
     const maxed = JSON.parse(L); maxed[0].checks = PROMISE_CHECKS_MAX;
     check('check: after ' + PROMISE_CHECKS_MAX + ' checks no more (tell Michael instead)', !!promiseAdd(JSON.stringify(maxed), { agent: 'routine-wa-assistant', text: 'the merged PDF', check_in_min: 30 }, N).error);
     const ft = promiseCheckFireText(Object.assign({}, a.list[0], { checks: 1 }), N);
