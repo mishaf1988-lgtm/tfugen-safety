@@ -5625,7 +5625,18 @@ function _lockPendingShow(){
   el.textContent=n===1?one1+one2:n+many1+many2;
   el.style.display='block';
 }
+// 01/01/2027 (Michael on a card: "do it: lock the chat too"): /chat keeps its own tokens in this origin. The app's lock
+// drops them, unless /chat itself was used inside the same idle time (he is talking there while this page sits behind it).
+// /chat locks itself by the same setting (functions/chat.js), also where the home-screen icon has a storage of its own.
+function _lockChat(){
+  try{
+    var min=_lockMinutes(),seen=parseInt(localStorage.getItem('chat_seen')||'',10);
+    if(min>0&&seen&&Date.now()>=seen&&Date.now()-seen<min*60000)return;
+    localStorage.removeItem('chat_sess');localStorage.removeItem('chat_seen');
+  }catch(e){}
+}
 window._lockNow=function(){
+  try{_lockChat();}catch(e){}
   try{_rtStop();}catch(e){}
   try{_lockWipeSensitive();_lockWipeDom();}catch(e){}
   try{if(_sbClient)_sbClient.auth.signOut();}catch(e){}
@@ -24100,6 +24111,7 @@ window.addEventListener('focus',function(){if(typeof empIsOn==='function'&&empIs
     // The session may still be valid and yet be too old to walk straight in on.
     // Whoever is holding the phone gets to prove it is theirs.
     if(admin&&typeof _lockExpired==='function'&&_lockExpired()){
+      try{_lockChat();}catch(e){}
       try{_lockWipeSensitive();}catch(e){}   // 01/01/2027: this lock signed out and left employees, medical and hearing on the phone
       try{if(_sbClient)_sbClient.auth.signOut();}catch(e){}
       _sbToken=null;_sbAuthPromise=null;
