@@ -25,7 +25,7 @@ import { accessToken, sendMailTo } from '../_onedrive.js';
 import { metaPost, waOneLine, ownerWa } from '../_wa.js';
 import { clean, page, dmy, ctrKey } from './works.js';
 import { onRequest as ctrLinkRequest, workerLink, ctrLinkCreate, makeCtrToken, ctrUrl, workLabel, ilDay, MOBILE_RE, EMAIL_RE, CTR_DAY_MAX_EVENT, FETCH_MS } from './ctr-link.js';
-import { CTR_STATE, CTR_WORKS, CTR_DOC_L, ctrLinkId, stateList, statePatch, addDays } from '../_ctr.js';
+import { CTR_STATE, CTR_WORKS, CTR_DOC_L, ctrLinkId, stateList, statePatch, addDays, CTR_TTL_DAYS } from '../_ctr.js';
 import { goUrl } from '../_golink.js';
 
 let SB = SB_LIVE;
@@ -393,8 +393,10 @@ async function add(env, request, nowMs) {
 // Michael approved in the questionnaire, directly: the wording below, sent by itself until the contractor is complete,
 // only to the contractors of a shutdown event (a standing exception to rule 9 for these messages only). By mail from
 // Michael's own mailbox (the server's Microsoft connection, Mail.Send); WhatsApp follows once Meta approves a template.
-// The first message right after a requester registers him (or at the next morning, for a list); then every two days,
-// every day in the three days before the job starts; never on Friday or Saturday; it stops once he filled the form.
+// The first message right after a requester registers him (or at the next morning, for a list); then once a week, on Sunday
+// (01/01/2027, Michael's card: weekly for all, in place of every two days); never on Friday or Saturday; it stops once he filled
+// the form. A permanent contractor (kind perm, no event) with a mail gets the same weekly reminder in the annual wording,
+// never a first message (Michael sends him the link himself).
 // A switch in server_state ctr_remind_mode (routine-db op ctr_remind): off (the default), test (only to Michael's own
 // mailbox, i.e. a request whose mail is his), on.
 export const REMIND_MODE = 'ctr_remind_mode';
@@ -406,6 +408,12 @@ export const REMIND_FROM = SITE.owner + ', ' + SITE.ownerTitle + ', ' + SITE.com
 // Pure. The approved wording (keyboard characters only). kind = 'first' | 'again'.
 export function remindText(e0, url, kind) {
   const e = Object.assign({}, e0, { company: plainName(e0.company), contact: plainName(e0.contact), rname: plainName(e0.rname) });
+  if (isPermRemind(e)) {
+    return ['\u05e9\u05dc\u05d5\u05dd' + (e.contact ? ' ' + e.contact : '') + ',',
+      '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e9\u05e0\u05ea\u05d9 \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e9\u05dc ' + e.company + ' \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d4\u05d5\u05e9\u05dc\u05dd.',
+      '\u05de\u05d4 \u05e6\u05e8\u05d9\u05da \u05dc\u05e2\u05e9\u05d5\u05ea \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8: \u05dc\u05de\u05dc\u05d0 \u05d0\u05ea \u05e4\u05e8\u05d8\u05d9 \u05d4\u05d7\u05d1\u05e8\u05d4 \u05d5\u05d0\u05ea \u05ea\u05d9\u05d0\u05d5\u05e8 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4, \u05dc\u05e6\u05e8\u05e3 \u05d0\u05ea \u05d4\u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05e4\u05d9 \u05e1\u05d5\u05d2 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4, \u05d5\u05dc\u05d4\u05d7\u05ea\u05d9\u05dd \u05d0\u05ea \u05db\u05dc \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05e9\u05de\u05d2\u05d9\u05e2\u05d9\u05dd \u05dc\u05de\u05e4\u05e2\u05dc \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05df.',
+      '\u05d1\u05dc\u05d9 \u05d8\u05d5\u05e4\u05e1 \u05e9\u05dc\u05dd \u05d5\u05d7\u05ea\u05d9\u05de\u05d4 \u05e9\u05dc \u05db\u05dc \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7 \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.', '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: ' + url, REMIND_FROM];
+  }
   if (kind === 'first') {
     return ['\u05e9\u05dc\u05d5\u05dd' + (e.contact ? ' ' + e.contact : '') + ', ' + (e.rname ? e.rname + ' \u05d1' : '') + SITE.company + ' \u05e8\u05e9\u05dd \u05d0\u05ea ' + e.company + ' \u05dc\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc (' + dmy(e.ds) + ' \u05e2\u05d3 ' + dmy(e.de) + ').',
       '\u05dc\u05e4\u05e0\u05d9 \u05d4\u05db\u05e0\u05d9\u05e1\u05d4 \u05e6\u05e8\u05d9\u05da:', '1. \u05dc\u05de\u05dc\u05d0 \u05d0\u05ea \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df \u05d1\u05e7\u05d9\u05e9\u05d5\u05e8.', '2. \u05dc\u05e6\u05e8\u05e3 \u05de\u05e1\u05de\u05db\u05d9\u05dd \u05dc\u05e4\u05d9 \u05d4\u05e2\u05d1\u05d5\u05d3\u05d5\u05ea.', '3. \u05db\u05dc \u05e2\u05d5\u05d1\u05d3 \u05e9\u05d9\u05d9\u05db\u05e0\u05e1 \u05dc\u05de\u05e4\u05e2\u05dc \u05d7\u05d5\u05ea\u05dd \u05e2\u05dc \u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea \u05d1\u05d0\u05d5\u05ea\u05d5 \u05e7\u05d9\u05e9\u05d5\u05e8.',
@@ -414,7 +422,12 @@ export function remindText(e0, url, kind) {
   return ['\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: \u05d8\u05d5\u05e4\u05e1 \u05d0\u05d9\u05e9\u05d5\u05e8 \u05d4\u05e7\u05d1\u05dc\u05df \u05e9\u05dc ' + e.company + ' \u05dc\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05d4\u05d5\u05e9\u05dc\u05dd. \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05de\u05ea\u05d7\u05d9\u05dc\u05d4 \u05d1-' + dmy(e.ds) + '.',
     '\u05d1\u05dc\u05d9 \u05d8\u05d5\u05e4\u05e1 \u05e9\u05dc\u05dd \u05d5\u05d7\u05ea\u05d9\u05de\u05d4 \u05e9\u05dc \u05db\u05dc \u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7 \u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4.', '\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8: ' + url, REMIND_FROM];
 }
-export const remindSubject = (e, kind) => (kind === 'first' ? '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ' : '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ') + plainName(e.company).slice(0, 60);
+// 01/01/2027: a permanent contractor (annual approval): his request has no event.
+export const isPermRemind = (e) => !!e && !e.ev && e.kind === 'perm';
+// security review 01/01/2027: a permanent reminder goes only to rem_mail, which only ctr_link writes; the mail typed in the form
+// (anyone who holds the link) never gets it. A shutdown request keeps its own mail.
+export const remindTo = (e) => String((isPermRemind(e) ? e.rem_mail : e && e.email) || '');
+export const remindSubject = (e, kind) => (isPermRemind(e) ? '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05dc\u05df \u05e9\u05e0\u05ea\u05d9, ' : kind === 'first' ? '\u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ' : '\u05ea\u05d6\u05db\u05d5\u05e8\u05ea: \u05d0\u05d9\u05e9\u05d5\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4 \u05d1\u05e2\u05e6\u05d9\u05e8\u05ea \u05d4\u05de\u05e4\u05e2\u05dc: ') + plainName(e.company).slice(0, 60);
 // The mail: the approved lines, and the site's own signature block in place of the plain sign-off line (every mail
 // to a person outside carries SITE.signature, server-mail-format-test).
 export function remindHtml(lines, url) {
@@ -422,24 +435,28 @@ export function remindHtml(lines, url) {
     ? '<p>' + esc(l.replace(url, '')) + '<a href="' + esc(url) + '">' + esc(url) + '</a></p>' : '<p>' + esc(l) + '</p>').join('') + SITE.signature + '</div>';
 }
 const isWeekend = (nowMs) => { const d = new Date(nowMs).toLocaleDateString('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' }); return d === 'Fri' || d === 'Sat'; };
-// Pure. What each waiting request of an event needs today: [{e, kind}]. today = YYYY-MM-DD.
+// Pure. What each waiting request needs today: [{e, kind}]. today = YYYY-MM-DD. "again" is due once a week: when nothing went
+// to it since the last Sunday (a run that failed on Sunday is caught up in the next days).
 export function remindDue(links, today) {
   const out = [];
+  const sunday = addDays(today, -new Date(today + 'T00:00:00Z').getUTCDay());
   for (const e of links || []) {
-    if (!e || !e.ev || WAITING.indexOf(e.status) < 0 || !EMAIL_RE.test(String(e.email || ''))) continue;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) || e.de < today || e.mail_bad) continue;
+    if (!e || WAITING.indexOf(e.status) < 0 || e.mail_bad || !EMAIL_RE.test(remindTo(e))) continue;
+    const perm = isPermRemind(e);
+    // returned for fixes and still without a reason: his form is closed, a reminder would lead nowhere
+    if (perm && e.status !== 'sent') continue;
+    if (!perm && (!e.ev || !/^\d{4}-\d{2}-\d{2}$/.test(String(e.de || '')) || e.de < today)) continue;
     // 22/12/2026 (dev-20261222083525-6ohc, Michael: the contractor does not know his workers yet, remind about a week or two
     // ahead and not every day): rem_from = the first day reminders may go again (ctr_rem_from); before it, nothing
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.rem_from || '')) && today < e.rem_from) continue;
-    if (!e.inv_at) { out.push({ e, kind: 'first' }); continue; }
+    if (!perm && !e.inv_at) { out.push({ e, kind: 'first' }); continue; }
     // security review 11/12/2026: no reminder after the job started (the permit is blocked anyway; Michael sees the
-    // picture), and at most REMIND_N, so a fake request with a far end cannot make a daily mail for a year
-    if (String(e.ds || '') < today || (Number(e.rem_n) || 0) >= REMIND_N) continue;
-    const last = String(e.rem_at || e.inv_at).slice(0, 10);
-    const soon = String(e.ds || '') <= addDays(today, 3);
-    if (soon ? last < today : last <= addDays(today, -2)) out.push({ e, kind: 'again' });
+    // picture), and at most REMIND_N, so a fake request with a far end cannot make a mail for a year
+    if ((!perm && String(e.ds || '') < today) || (Number(e.rem_n) || 0) >= REMIND_N) continue;
+    const last = String(e.rem_at || e.inv_at || e.created_at || '').slice(0, 10);
+    if (last < sunday) out.push({ e, kind: 'again' });
   }
-  return out.sort((a, b) => String(a.e.ds || '').localeCompare(String(b.e.ds || '')));
+  return out.sort((a, b) => String(a.e.ds || '9').localeCompare(String(b.e.ds || '9')));
 }
 async function readMode(url, h) {
   const r = await globalThis.fetch(url + '/rest/v1/server_state?select=value&key=eq.' + REMIND_MODE, { headers: h, signal: AbortSignal.timeout(FETCH_MS) });
@@ -466,20 +483,23 @@ async function mailClaim(url, h, e, nowMs) {
 }
 // One mail, and its mark on the request (inv_at / rem_at / rem_n, or mail_bad on a refused address).
 async function sendOne(env, url, h, od, x, nowMs, deps) {
-  const link = await linkOf(env, x.e, nowMs);
+  // a permanent contractor's link lasts 14 days: the reminder carries one that is open another 14 (at most REMIND_N times)
+  const longer = isPermRemind(x.e) && (Date.parse(x.e.exp || '') || 0) < nowMs + CTR_TTL_DAYS * 86400000 ? new Date(nowMs + CTR_TTL_DAYS * 86400000).toISOString() : null;
+  const link = await linkOf(env, longer ? Object.assign({}, x.e, { exp: longer }) : x.e, nowMs);
   if (!link) return { skip: 'expired' };
   const lines = remindText(x.e, link, x.kind);
   const c = await mailClaim(url, h, x.e, nowMs);
   if (!c.v) return c.busy ? { busy: true } : { err: 'state not written' };
   let err = null;
-  err = (await mailOut(deps, od, x.e.email, remindSubject(x.e, x.kind), remindHtml(lines, link))) || null;
+  err = (await mailOut(deps, od, remindTo(x.e), remindSubject(x.e, x.kind), remindHtml(lines, link))) || null;
   const at = new Date(nowMs).toISOString();
   const patch = err ? (/ErrorInvalidRecipients|invalid recipient/i.test(err) ? { mail_bad: err } : { mail_err: err }) : (x.kind === 'first' ? { inv_at: at, rem_n: 0 } : { rem_at: at, rem_n: (Number(x.e.rem_n) || 0) + 1 });
+  if (!err && longer) patch.exp = longer;
   // sent = marked, failed = the lease is given back (only our own) so the next run tries again
   await stateCas(url, h, CTR_STATE, (cur) => { const p = statePatch(cur, x.e.id, Object.assign({ mail_try: null }, patch), err ? (e) => e.mail_try === c.v : (e) => WAITING.indexOf(e.status) >= 0); return p.error ? { write: false } : { value: JSON.stringify(p.list) }; }, () => AbortSignal.timeout(FETCH_MS)).catch(() => null);
   await globalThis.fetch(url + '/rest/v1/notifications_log', { method: 'POST', headers: Object.assign({}, h, { Prefer: 'return=minimal' }), signal: AbortSignal.timeout(FETCH_MS),
     body: JSON.stringify([{ id: 'cr' + nowMs.toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: at, event_type: 'ctr_remind', channel: err ? 'email_error' : 'email',
-      payload: { ref: x.e.id, kind: x.kind, company: String(x.e.company || '').slice(0, 80), to_domain: String(x.e.email).split('@')[1] || '', detail: err ? err.replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<mail>') : null } }]) }).catch(() => {});
+      payload: { ref: x.e.id, kind: x.kind, company: String(x.e.company || '').slice(0, 80), to_domain: remindTo(x.e).split('@')[1] || '', detail: err ? err.replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<mail>') : null } }]) }).catch(() => {});
   return err ? { err } : { ok: true };
 }
 
@@ -547,7 +567,7 @@ export async function remindTick(env, nowMs, deps, only, opts) {
   if (!due.length && only) return { sent: 0, mode };
   const d = deps || remindDeps;
   const od = await d.accessToken(env);
-  if (mode === 'test') due = due.filter((x) => String(x.e.email).toLowerCase() === String(od.email || '').toLowerCase());
+  if (mode === 'test') due = due.filter((x) => remindTo(x.e).toLowerCase() === String(od.email || '').toLowerCase());
   const today = ilDay(nowMs), firsts = {};
   // the cap guards against a requester's own page (a leaked link, a fake list typed in it): it counts and holds only what came
   // from that page (src 'req'). A list Michael hands the assistant (ctr_batch, src 'list', behind ROUTINE_KEY) is not capped (20/12/2026).
@@ -568,7 +588,8 @@ export async function remindTick(env, nowMs, deps, only, opts) {
     if (r.ok) { out.sent++; (out.ids = out.ids || []).push(x.e.id); } else if (r.err) out.err++;
     const tn = x.kind === 'first' ? CTR_TPL_FIRST : CTR_TPL_AGAIN;
     // only after the mail of the same message went out: its mark (inv_at / rem_at / rem_n) is what keeps the caps
-    if (r.ok && waOk[tn] && MOBILE_RE.test(normMobile(x.e.mobile)) && (mode === 'on' || (owner && normMobile(x.e.mobile) === owner))) {
+    // the approved WhatsApp templates speak of the shutdown only: a permanent contractor gets the mail
+    if (r.ok && x.e.ev && waOk[tn] && MOBILE_RE.test(normMobile(x.e.mobile)) && (mode === 'on' || (owner && normMobile(x.e.mobile) === owner))) {
       const link = await linkOf(env, x.e, nowMs);
       const w = link ? await (d.metaPost || metaPost)(env, waRemind(x.e, link, x.kind)).catch(() => ({ ok: false })) : { ok: false };
       if (w.ok) out.wa = (out.wa || 0) + 1; else out.wa_err = (out.wa_err || 0) + 1;
@@ -826,7 +847,7 @@ export async function reqSetCc(env, url, h, id, cc) {
 // work); from null or '' = the pause is lifted. Only a request still waiting (sent, rejecting). Nothing else changes.
 export function remFromCheck(e, from, today) {
   if (!e) return { error: 'no such contractor request' };
-  if (!e.ev) return { error: 'not a shutdown request (no event): there are no automatic reminders to pause' };
+  if (!e.ev && !(isPermRemind(e) && e.rem_mail)) return { error: 'not a shutdown request (no event) and not a permanent one with a mail: there are no automatic reminders to pause' };
   if (WAITING.indexOf(e.status) < 0) return { error: 'the request does not wait for the contractor (status ' + e.status + '): no reminders go to it' };
   if (from == null || from === '') return { from: null };
   const f = String(from);

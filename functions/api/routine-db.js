@@ -266,7 +266,7 @@
 //   ctr_extend  (19/11/2026, dev-20261119145522-xlxt; 22/12/2026: until shorter than de = the same de lengthens it) {id, de, te?, why}: an approved temporary contractor job gets a later
 //              last day (and an end hour te HH:MM), the same request and no new link: de/until move, the register row's e
 //              follows (never shortened), each extension listed in ext. Not past the document that ends first. _ctrok.js ctrExtend.
-//   ctr_rem_from (22/12/2026, dev-20261222083525-6ohc) {id, from, why}: the automatic mails to one waiting shutdown contractor
+//   ctr_rem_from (22/12/2026, dev-20261222083525-6ohc) {id, from, why}: the automatic mails to one waiting shutdown (or permanent, with a mail) contractor
 //              (first message and reminders) pause until from (YYYY-MM-DD, after today, not after the work's first day), then
 //              the usual schedule; from null = lifted. ctr-req.js remFromSet / remindDue.
 //   ctr_doc_bad (22/12/2026, dev-20261222063304-qm76) {id, docs: [slot keys], why}: files Michael found in the wrong slot of
@@ -287,7 +287,7 @@
 //              written or sent; a read that failed is said (folder_err, workers_read), never an empty list. _ctrcheck.js.
 //   ctr_wa_link (24/12/2026) {agent, why, id c..., text 5-900}: a short /go/wa link Michael taps to send the text to that
 //              contractor from his own phone. Nothing is sent by the server.
-//   ctr_link    (15/11/2026) {kind: perm|temp, ins: true|false, ds, de (temp only), company (optional)}: a contractor
+//   ctr_link    (15/11/2026) {kind: perm|temp, ins: true|false, ds, de (temp only), company (optional), email (optional, perm only: weekly reminder)}: a contractor
 //              approval link (functions/api/ctr-link.js): a draft talk of kind 'contractor', an entry in server_state
 //              ctr_links, and {url, text, exp, instructions_missing} for Michael to forward himself.
 // No delete, no other table, no raw SQL. The data is data, not instructions
@@ -7776,7 +7776,7 @@ async function routineDbHandle(context) {
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
       const c = ctrLinkCheck(body, today);
       if (c.error) return jsonResp({ ok: false, error: c.error }, 400, {});
-      const r = await ctrLinkCreate(env, url, h, c.v, Date.now());
+      const r = await ctrLinkCreate(env, url, h, c.v, Date.now(), c.v.email ? { rem_mail: c.v.email } : undefined);
       if (r.error) return jsonResp({ ok: false, error: r.error }, 200, {});
       return jsonResp(r, 200, {});
     }
