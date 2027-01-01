@@ -237,3 +237,6 @@ fetch('/api/claude', {
 
 ## קובץ גדול דרך Pages Function (27/12/2026)
 בלי `tee()` בין המטמון ללקוח (הענף שלא נקרא נצבר בזיכרון, מגבלה 128MB). הגבלת זמן רק עד התשובה, לא על הזרמה. מסלול הגיבוי מכבד `Range`.
+
+## פעולה חדשה ב-`routine-db` (01/01/2027, `recall`)
+ארבע רשימות נאכפות ונופלות רק בסוללה המלאה: `project-files/integration-matrix-2026-12.md` (`other_ops` או מודול), `functions/_allowed.js` (`CARD` או `CARD_HIDDEN`), `NOT_365` ב-`tests/harness/guard-365-test.py`, ומפת המערכת (`build-map.py` ופרסום). להוסיף יחד עם הפעולה; ו-`python3 tools/domains-build.py` אחרי שינוי ב-`wa-topics` או החלטה חדשה (שורה ב-`decisions-map.tsv`).

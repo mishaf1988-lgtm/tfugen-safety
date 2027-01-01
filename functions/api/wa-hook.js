@@ -14,6 +14,7 @@
 // notifications_log (payload.wamid), so the assistant knows what Michael is answering.
 // Machine path in _middleware: Meta calls from outside Israel.
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, SB_LIVE, tmo, SITE, secretOk, sbHdr, sbKey } from '../_shared.js';
+import { relatedLine } from '../_recall.js';
 import { learnedLabel, LEARNED_MAX, fastModel, fastFire, waTyping, META_OUT_KEY, typingStart, ownerMatch, waUid, ownerUidOf, OWNER_UID_KEY, hideActLinks } from '../_wa.js';
 import { isVoice, voiceText, VOICE_MARK, VOICE_MODEL, voiceRetryable } from '../_voice.js';
 import { ctrWaStatus } from './ctr-req.js';
@@ -1383,7 +1384,7 @@ async function handle(env, raw) {
     const devAns = await Promise.race([devP, late()]);
     if (devAns) seen.dev_answer = devAns.error || devAns.skipped || (devAns.fired ? 'fired' : devAns.created ? 'opened' : 'same');
     await note(env, Object.assign({ stage: 'firing' }, seen));
-    const text = fireText(m, about, prev, snap, learned, recent, joins.length ? joinedLine(joins) : '', tLog, devAnswerLine(devAns || (devAnswerRef(m, about, prev, Date.now()) ? { of: devAnswerRef(m, about, prev, Date.now()), pending: true } : null)), [tr && tr[0] ? topicsLine(tr[0].value) : '', work].filter(Boolean).join('\n'));
+    const text = fireText(m, about, prev, snap, learned, recent, joins.length ? joinedLine(joins) : '', tLog, devAnswerLine(devAns || (devAnswerRef(m, about, prev, Date.now()) ? { of: devAnswerRef(m, about, prev, Date.now()), pending: true } : null)), [tr && tr[0] ? topicsLine(tr[0].value) : '', work, tr && tr[0] && !m.forwarded ? relatedLine(tr[0].value, [m.text, about].filter(Boolean).join(' '), prev && prev.text) : ''].filter(Boolean).join('\n'));
     const af0 = await assistantFireNow(env);
     // 12/11/2026 (ideas-lab 30): a short read-only question to the fast Routine (Sonnet); its fire failing = Opus as before
     const ff = fastModel(m, about, joins.length) ? fastFire(env, af0) : null;
