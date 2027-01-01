@@ -2,7 +2,7 @@
 // questionnaire: "same number, the assistant only on a new message"). wa-hook.js takes only a
 // Meta-signed message from Michael's own number and fires the assistant's Routine once per message;
 // routine-db op wa_me answers only to that number, falling back to the template outside the window.
-import { onRequest as hook, fireText, mediaName, ACK_TEXT, FAIL_TEXT } from './_build/wa-hook.mjs';
+import { onRequest as hook, fireText, mediaName, ACK_TEXT, FAIL_TEXT, ACK_TEXTS, noAckNeeded } from './_build/wa-hook.mjs';
 import { onRequest as rdb, hazardChoiceNote, hasPassport, hasInternalId, hasIsraeliId, hasPersonalNo } from './_build/routine-db.mjs';
 import { hasStatusCode } from './_build/_wa.mjs';
 import { metaSigOk, inboundMessages, waOneLine, ASSISTANT_TEMPLATE, sameSession, ilTimes, asksRepoSetup } from './_build/_wa.mjs';
@@ -144,6 +144,10 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
   const r1 = await post(raw, await sign(raw, ENV.META_APP_SECRET));
   check('Michael\'s message opens the window: wa_owner_in_at noted', !!state.wa_owner_in_at && Date.parse(state.wa_owner_in_at) === 1792400000 * 1000, state.wa_owner_in_at);
   check('Michael\'s signed message fires the assistant once', r1.status === 200 && fires.length === 1, fires);
+  // 01/01/2027: no "got it" on small talk or a button tap
+  check('no "got it" needed for a greeting, thanks or a tap', ['\u05d4\u05d9\u05d9', '\u05ea\u05d5\u05d3\u05d4 \u05e8\u05d1\u05d4!', '\ud83d\udc4d'].every((body) => noAckNeeded({ type: 'text', text: { body } })) && noAckNeeded({ type: 'interactive' }));
+  check('a question or a photo still gets it', !noAckNeeded({ type: 'text', text: { body: '\u05ea\u05d5\u05d3\u05d4, \u05d5\u05de\u05d4 \u05e2\u05dd \u05d4\u05e9\u05e4\u05db\u05d9\u05dd?' } }) && !noAckNeeded({ type: 'image' }));
+  ENV.ACK_GAP_MS = '0';
   // 28/12/2026 (Michael: 195 of 555 messages in a week were "got it"): only when nothing went to him meanwhile
   { const n = metas.length, wait = ENV.ACK_WAIT_MS; ENV.ACK_WAIT_MS = '80';
     const q = msgBody(OWNER, 'wamid.ANSWERED', 'quick one');
@@ -151,9 +155,15 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
     await new Promise((r) => setTimeout(r, 10));
     state.wa_meta_out = { at: new Date(Date.now() + 1).toISOString() };
     await p;
-    check('no "got it" when an answer went out within the wait', metas.slice(n).filter((x) => x.type === 'text' && x.text.body === ACK_TEXT).length === 0, metas.slice(n));
+    check('no "got it" when an answer went out within the wait', metas.slice(n).filter((x) => x.type === 'text' && ACK_TEXTS.includes(x.text.body)).length === 0, metas.slice(n));
     ENV.ACK_WAIT_MS = wait; metas.length = n; fires.pop(); delete state.wa_meta_out; }
-  check('an immediate "got it" to Michael, free text (20/10/2026: "do it: an immediate got it")', metas.length === 1 && metas[0].to === OWNER && metas[0].type === 'text' && metas[0].text.body === ACK_TEXT, metas);
+  check('an immediate "got it" to Michael, free text (20/10/2026: "do it: an immediate got it")', metas.length === 1 && metas[0].to === OWNER && metas[0].type === 'text' && ACK_TEXTS.includes(metas[0].text.body), metas);
+  { // one per burst: a second message right after a "got it" gets none
+    const n = metas.length; delete ENV.ACK_GAP_MS; state.wa_ack_at = { at: new Date().toISOString() }; delete state.wa_meta_out;
+    const q = msgBody(OWNER, 'wamid.BURST', 'and another one');
+    await post(q, await sign(q, ENV.META_APP_SECRET));
+    check('one "got it" per burst', metas.slice(n).filter((x) => x.type === 'text' && ACK_TEXTS.includes(x.text.body)).length === 0, metas.slice(n));
+    ENV.ACK_GAP_MS = '0'; metas.length = n; fires.pop(); delete state.wa_ack_at; }
   check('with the routine token and the beta header', fires[0] && fires[0].auth === 'Bearer tok' && fires[0].beta === 'experimental-cc-routine-2026-04-01');
   check('the fire text says checked by the server and holds the message', fires[0] && /wamid: wamid\.A/.test(fires[0].body.text) && fires[0].body.text.indexOf('מה המצב?') > 0);
   await post(raw, await sign(raw, ENV.META_APP_SECRET));
@@ -310,7 +320,7 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
   await post(fl, await sign(fl, ENV.META_APP_SECRET));
   check('the same message sent again after the failure is fired (not lost)', fires.length === nf + 2 && fires[fires.length - 1].body.text.includes('wamid.FAIL'), fires.length - nf);
 
-  check('one "got it" per message tried, the 500 also gets "could not pass it on", none for another number or a repeat', metas.filter((x) => x.text.body === ACK_TEXT).length === fires.length && metas.filter((x) => x.text.body === FAIL_TEXT).length === 1 && metas.every((x) => x.to === OWNER), metas.map((x) => x.text.body.slice(0, 6)));
+  check('one "got it" per message tried, the 500 also gets "could not pass it on", none for another number or a repeat', metas.filter((x) => ACK_TEXTS.includes(x.text.body)).length === fires.length && metas.filter((x) => x.text.body === FAIL_TEXT).length === 1 && metas.every((x) => x.to === OWNER), metas.map((x) => x.text.body.slice(0, 6)));
   metas.length = 0;
   { // 25/12/2026 (run): the seen list cannot be read = the message was dropped with no word to him
     const f0 = globalThis.fetch, nf2 = fires.length;
