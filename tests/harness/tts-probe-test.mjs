@@ -8,7 +8,7 @@ let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 200) : '')); } };
 const B64 = 'SUQzBAAAAAAA';  // a few real bytes, base64
 
-check('the model list is the Workers AI ones, cheapest first, ElevenLabs not among them', TTS_MODELS.length === 2 && TTS_MODELS[0].id === '@cf/myshell-ai/melotts' && TTS_MODELS.every((m) => m.id.indexOf('@cf/') === 0 && !/elevenlabs/i.test(m.id)));
+check('the model list is the Workers AI ones, cheapest first, ElevenLabs not among them', TTS_MODELS.length === 1 && TTS_MODELS[0].id === '@cf/deepgram/aura-1' && TTS_MODELS.every((m) => m.id.indexOf('@cf/') === 0 && !/elevenlabs/i.test(m.id)));
 
 // the three shapes a model answers with, and three that are not audio
 check('ttsBytes: raw bytes come back as they are', ttsBytes(new Uint8Array([1, 2, 3])).length === 3 && ttsBytes(new Uint8Array([1, 2, 3])[0] === undefined ? new Uint8Array([1]) : new Uint8Array([1, 2, 3])).length === 3);
@@ -24,7 +24,7 @@ for (const bad of [null, undefined, {}, { ms: 5 }, 42]) {
   const chunks = [new Uint8Array([1, 2]), new Uint8Array([3])];
   let i = 0;
   const env = { AI: { run: async (id, input) => { check('aiTts: the Hebrew text and the language go to the model', input.prompt === 'שלום' && input.lang === 'he'); return { getReader: () => ({ read: async () => (i < chunks.length ? { done: false, value: chunks[i++] } : { done: true }) }) }; } } };
-  const b = await aiTts(env, TTS_MODELS[0], 'שלום');
+  const b = await aiTts(env, { id: '@cf/x/he', mime: 'audio/mpeg', lang: 'he' }, 'שלום');
   check('aiTts: a streamed answer is joined in order', b.length === 3 && b[0] === 1 && b[2] === 3);
 }
 {

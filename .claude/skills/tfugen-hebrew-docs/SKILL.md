@@ -83,3 +83,7 @@ description: Use when building or filling a Hebrew Word, PDF or PowerPoint file 
 
 - Removed table rows (29/12/2026, form 13.07): `track_docx.py` compares cells by position, so a removed row shows as shifted cells. Mark the row itself (`w:trPr/w:del` and `w:del` around its runs), then check that accept_docx.py gives the clean file.
 - Update date of a controlled form (29/12/2026, form 13.07): it can stand twice, in the header ("ת. עדכון") and in the body approval row ("תאריך:", usually on the last page). Grep the old date in all XML parts and look at the last page before saying it is updated.
+
+## מספור אוטומטי של Word (01/01/2027)
+ברוב נהלי המפעל מספרי הסעיפים הם מספור אוטומטי: הם לא בטקסט של הפסקה ו-`python-docx` לא רואה אותם (16 מ-17 נהלים נתנו 0 סעיפים). ייצוא הטקסט של LibreOffice (`--convert-to "txt:Text (encoded):UTF8"`) שומר אותם; כך `tools/section-index.py` עובד.
+
