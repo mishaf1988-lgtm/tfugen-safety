@@ -43,6 +43,8 @@ SPLIT_AT = 4000  # a rule paragraph longer than this is cut at its bold sub-titl
 # Which topic file a message needs: the routes of step 2 in routine-wa-core.md, as word starts (after the prefixes
 # ו ה ב ל מ ש כ). A keyword of two words matches the message as a phrase. commands.md also routes by the first word.
 ROUTES = {
+    # 01/01/2027: the daily initiative (a fired check, wa-topics/initiative.md)
+    "initiative.md": ["daily initiative", "\u05d9\u05d5\u05d6\u05de\u05d4"],
     "docs.md": ["טיוט", "מייל", "מיילים", "קובץ", "קבצ", "מסמך", "מסמכ", "וורד", "word", "excel", "אקסל", "pdf",
                 "תסקיר", "חשבוני", "צילום", "צילמ", "תמונ", "תעוד", "תוקף", "תפוג", "פג תוקף", "נשמר", "לתייק", "תיוק",
                 "תתייק", "הצעת מחיר", "ביטוח", "קבלן", "od_swap", "iso",
