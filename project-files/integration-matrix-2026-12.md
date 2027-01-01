@@ -102,7 +102,7 @@
   "mail_probe", "mail_request", "msg_pref_ask", "msg_pref_get", "notify_list", "notify_off",
   "notify_when", "ocr_cross", "ocr_probe", "ocr_txt", "od_archive", "od_dedupe",
   "od_expire", "od_mkdir", "od_move", "od_pdf", "od_pull", "od_put_pdf",
-  "od_put_video", "od_swap", "od_trash", "office_ask", "open_add", "open_list",
+  "od_put_video", "od_swap", "od_trash", "office_ask", "goal_close", "goal_list", "goal_set", "goal_step", "open_add", "open_list",
   "open_load", "open_set", "open_sug_ask", "open_sug_drop", "open_sug_keep", "open_sug_pending", "open_suggest", "out_log", "partial_check",
   "pdf_read", "promise", "promise_done", "quota_set", "resp_check", "select",
   "sign_now", "sign_offer", "sign_request", "skill_read", "source_read", "staging_pw",

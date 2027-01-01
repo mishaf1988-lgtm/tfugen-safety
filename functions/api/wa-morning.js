@@ -24,6 +24,7 @@ import { MSG_PREF_KEY, prefsOf, prefAllows } from '../_msgpref.js';
 import { OPEN_KEY, openLists } from '../_open.js';
 import { CLAUDE_LOG_Q, logDay, logBriefLine } from '../_claudelog.js';
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, tmo, SITE, secretOk, sbKey, sbHdr } from '../_shared.js';
+import { GOALS_KEY, goalLine, goalShort } from '../_goals.js';
 import { chagIL, initiativeAdd, ownerWa, sendToOwner, ownerWindowOpen, noteLastOut, stripInternalIds, WEEKEND_KEY, WEEKEND_LAST_KEY, weekendList, PROMISE_KEY, promiseDue, promiseRemindText, promiseToCheck, promiseRetryCand, promiseRunAlive, promiseRetrySet, eveningAdd, isoWeekAdd, promiseCheckDue, promiseCheckFireText, assistantFire, assistantFireNow } from '../_wa.js';
 import { odConfigured, accessToken, putFile, sendMailTo } from '../_onedrive.js';
 import { worksTick, ptwOverdue, ptwOverdueLine, PTW_OVERDUE_Q, daysHe } from './works.js';
@@ -355,6 +356,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   // was not read, the trainings line, the overdue line), and only when none is left is a safety line cut, from the end.
   const DROP = ['act', 'nb', 'dev', 'ptw', 'nm', 'inc', 'unread', 'more', 'overdue'];
   const PART = { act: urgent ? '' : logBriefLine(actlog), nb, dev: devLine, ptw: ptwOverdueLine(op.ptw), nm: nmOpenLine(op.nm), inc: incOpenLine(op.inc), unread, more: moreL, overdue: urgent ? '' : overdueLine(overdue) };
+  let lead = ''; // the goal step (_goals.js), added by fit only where it costs no safety line
   const keep = (lvl) => { const p = {}; DROP.forEach((k, i) => { p[k] = i >= lvl ? PART[k] : ''; }); return p; };
   const tailOf = (p) => [p.overdue, p.inc, p.nm, p.ptw, p.unread, p.dev, p.nb, p.act].filter(Boolean).join(' ');
   const WORKERS = '\u05de\u05d4\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd:', MORE = '\u05d5\u05e2\u05d5\u05d3 ', NOTHING = '\u05d0\u05d9\u05df \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05e9\u05de\u05d7\u05db\u05d4 \u05dc\u05da \u05d4\u05d9\u05d5\u05dd.';
@@ -362,19 +364,33 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   // 29/12/2026: "from the workers: and 6 more." with no line at all reached Michael. Before that, one note stays: the
   // expiry names are shortened (tight) and only the three counts that are not safety (act, nb, dev) are given up.
   const fit = (make) => {
+    const base = (() => {
     for (let k = Math.min(3, notes.length); k >= 0; k--) {
-      for (const L of (k ? [160, 100, 60] : [])) { const t = make(0, k, L); if (t.length <= MAX_CHARS) return t; }
+      for (const L of (k ? [160, 100, 60] : [])) { const a = [0, k, L]; if (make(...a).length <= MAX_CHARS) return a; }
     }
-    if (notes.length) for (let lvl = 0; lvl <= DROP.indexOf('dev') + 1; lvl++) { const t = make(lvl, 1, 40, true); if (t.length <= MAX_CHARS) return t; }
-    { const t = make(0, 0, 0); if (t.length <= MAX_CHARS) return t; }
-    for (let lvl = 1; lvl <= DROP.length; lvl++) { if (!PART[DROP[lvl - 1]]) continue; const t = make(lvl, 0, 0); if (t.length <= MAX_CHARS) return t; }
+    if (notes.length) for (let lvl = 0; lvl <= DROP.indexOf('dev') + 1; lvl++) { const a = [lvl, 1, 40, true]; if (make(...a).length <= MAX_CHARS) return a; }
+    { const a = [0, 0, 0]; if (make(...a).length <= MAX_CHARS) return a; }
+    for (let lvl = 1; lvl <= DROP.length; lvl++) { if (!PART[DROP[lvl - 1]]) continue; const a = [lvl, 0, 0]; if (make(...a).length <= MAX_CHARS) return a; }
     return null;
+    })();
+    if (!base) return null;
+    // 01/01/2027 (security review): the goal step may cost only the action log, the notebook and the development count;
+    // the whole line, else its first sentence, else the update goes without it
+    const [lvl, ...rest] = base;
+    for (const cand of [op.goal, goalShort(op.goal)]) {
+      if (!cand) continue;
+      lead = cand;
+      for (let l = lvl; l <= Math.max(lvl, DROP.indexOf('dev') + 1); l++) { const t = make(l, ...rest); if (t.length <= MAX_CHARS) return t; }
+    }
+    lead = '';
+    return make(...base);
   };
   const failedLine = (lbl) => failed.length ? lbl + failed.slice(0, 5).join(', ') + '.' : '';
   if (compact) {
     const safeOf = (p, tight) => {
       const safe = [];
       if (wx) safe.push(wx);
+      if (lead) safe.push(lead);
       if (rfLine) safe.push(rfLine);
       if (main.length) safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea: ' + main.slice(0, 3).map((x) => clip(itemName(x.n), tight ? 30 : 50) + due(x, today)).join('; ')
         + (main.length > 3 ? '; \u05d5\u05e2\u05d5\u05d3 ' + (main.length - 3) : '') + '.');
@@ -393,6 +409,7 @@ export function buildBrief(items, failed, today, compact, notes, weather, devDon
   const safeOf = (p, tight) => {
     const safe = [];
     if (wx) safe.push(wx);
+    if (lead) safe.push(lead);
     if (rfLine) safe.push(rfLine);
     if (main.length) {
       safe.push('\u05ea\u05e4\u05d5\u05d2\u05d5\u05ea \u05d3\u05d7\u05d5\u05e4\u05d5\u05ea:');
@@ -519,7 +536,7 @@ export async function moreExpiryRead(env, now) {
     q('tr', 'tr', 'n,e', '&n=not.ilike.*' + encodeURIComponent('\u05d2\u05d5\u05d1\u05d4') + '*'), q('hearing_tests', 'hear', 'e'), q('ctr', 'ctr', 'n,e,s')]);
   return { tr: tr || [], hear: hear || [], ctr: ctr || [], fail };
 }
-export const GATHER_KEYS = ['agent_log', 'weather_tomorrow', 'dev_inbox', 'assistant_learned', OPEN_KEY, CLAUDE_LOG_Q, MSG_PREF_KEY, LAST_KEY];
+export const GATHER_KEYS = [GOALS_KEY, 'agent_log', 'weather_tomorrow', 'dev_inbox', 'assistant_learned', OPEN_KEY, CLAUDE_LOG_Q, MSG_PREF_KEY, LAST_KEY];
 export async function gather(env, now, moreIn, brief) {
   const today = ilDay(now);
   const week = ilDay(new Date(now.getTime() + 7 * 86400000));
@@ -602,6 +619,8 @@ export async function gather(env, now, moreIn, brief) {
   try { stale = openLists(sv(OPEN_KEY) || '[]', now.getTime(), today).other.filter((x) => x.stale); } catch (e) { stale = []; }
   let actlog = null;
   try { actlog = st ? logDay(sv(CLAUDE_LOG_Q) || '[]', ilDay(new Date(now.getTime() - 86400000))) : null; } catch (e) { actlog = null; }
+  // 01/01/2027: the step of a big goal that matters most today (_goals.js); on Sunday, where the goals stand
+  try { open.goal = goalLine(sv(GOALS_KEY) || '[]', today, ilDow(now)); } catch (e) { open.goal = ''; }
   return { today, items, waiting, disq, contra, failed, silent, notes, weather, devDone, learnOpen, overdue, stale, actlog, readFail, st, open };
 }
 // Pure: requests in dev_inbox closed (done_at) on the Israel day before today. A Sunday counts Saturday only.
@@ -1275,13 +1294,20 @@ export async function run(env, now, body) {
       return { ok: true, sent: false, reason: 'msg_prefs: morning update off, nothing urgent', cal, meet, ...steps };
     }
   }
-  const brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null, g.readFail)
+  let brief = morningOff ? buildBrief(g.items, g.failed, g.today, !open, [], null, null, null, 'off', [], g.disq, g.contra, [], [], [], null, g.readFail)
     : buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog, g.readFail, g.open);
+  // 01/01/2027 (refute round): the goal line never takes room from the lines held over the weekend or the night, nor
+  // from the unsent-draft line: when it would, the update goes without it
+  const du = morningOff ? null : await draftUnsentRead(env, now.getTime());
+  if (!morningOff && g.open && g.open.goal) {
+    const bare = buildBrief(g.items, g.failed, g.today, !open, g.notes, g.weather, g.devDone, g.learnOpen, false, g.waiting, g.disq, g.contra, g.overdue, g.silent, g.stale, g.actlog, g.readFail, Object.assign({}, g.open, { goal: '' }));
+    const tail = (b) => { const w = weekendText(wk, !open, (open ? 4096 : 1000) - b.length - 20); return w + '|' + (!!du && b.length + w.length + du.line.length + 3 <= (open ? 4096 : 1000) - 20); };
+    if (tail(brief) !== tail(bare)) brief = bare;
+  }
   // the room left: the template carries 1000 characters in one line, free text 4096 (review 06/11/2026: a cut list was cleared)
   const text0 = brief + weekendText(wk, !open, (open ? 4096 : 1000) - brief.length - 20);
   // 25/12/2026 (_draftunsent.js): a draft the server made 2 working days ago and the mail-triage agent still saw in Drafts:
   // one line at the end, once per draft, only when it fits whole; not on a morning Michael turned the update off
-  const du = morningOff ? null : await draftUnsentRead(env, now.getTime());
   const duFits = !!du && text0.length + du.line.length + 3 <= (open ? 4096 : 1000) - 20;
   const text = duFits ? text0 + (open ? '\n\n' : SEP) + du.line : text0;
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };

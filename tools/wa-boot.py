@@ -33,7 +33,7 @@ TOPICS = internal_path("project-files/wa-topics", ROOT)
 NOTEBOOK = "notebook.md"
 MAX_SECTIONS = 3
 TOPIC_CHARS = 12000
-WHOLE = ("tasks.md",)  # short files that must not be cut or out-ranked: printed whole when routed
+WHOLE = ("tasks.md", "lead.md")  # short files that must not be cut or out-ranked: printed whole when routed
 NB_LINES = 8
 NB_CHARS = 4500
 STYLE_TAG = "[\u05e0\u05d5\u05e1\u05d7]"  # writing rules: printed always, from the core's 0\u05d22, never retrieved
@@ -45,6 +45,8 @@ SPLIT_AT = 4000  # a rule paragraph longer than this is cut at its bold sub-titl
 ROUTES = {
     # 01/01/2027: the daily initiative (a fired check, wa-topics/initiative.md)
     "initiative.md": ["daily initiative", "\u05d9\u05d5\u05d6\u05de\u05d4"],
+    # 01/01/2027: leading the day by priority and the big goals (wa-topics/lead.md)
+    "lead.md": ["daily initiative", "evening list", "weekly summary", "יעד", "יעדים", "תוביל", "אבני דרך", "אבן דרך", "מה הכי חשוב", "סדר עדיפויות"],
     "docs.md": ["טיוט", "מייל", "מיילים", "קובץ", "קבצ", "מסמך", "מסמכ", "וורד", "word", "excel", "אקסל", "pdf",
                 "תסקיר", "חשבוני", "צילום", "צילמ", "תמונ", "תעוד", "תוקף", "תפוג", "פג תוקף", "נשמר", "לתייק", "תיוק",
                 "תתייק", "הצעת מחיר", "ביטוח", "קבלן", "od_swap", "iso",
