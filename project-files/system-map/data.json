@@ -1703,6 +1703,7 @@
     "learn_check_ask",
     "leg_eval",
     "mail_draft",
+    "mail_forward",
     "mail_request",
     "nm_add",
     "ocr_txt",
