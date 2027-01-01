@@ -1601,7 +1601,7 @@ async function ackLater(env, owner, m, since, t0, seen) {
   seen.ack = !!(a && a.ok); seen.ack_ms = Date.now() - t0;
   if (seen.ack) {
     const at = new Date().toISOString();
-    await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/server_state?on_conflict=key', { method: 'POST', headers: { ...sbHdr(sbKey(env)), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, signal: tmo(SB_TIMEOUT_MS), body: JSON.stringify([{ key: ACK_KEY, value: JSON.stringify({ at }), updated_at: at }]) }).catch(() => {});
+    await fetch((env.SUPABASE_URL || SB_LIVE) + '/rest/v1/server_state?on_conflict=key', { method: 'POST', headers: { ...sbHdr(sbKey(env)), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, signal: tmo(SB_TIMEOUT_MS), body: JSON.stringify([{ key: ACK_KEY, value: JSON.stringify({ at }), updated_at: at }]) }).catch(() => {}); // cas-ok: one timestamp, the last writer wins
   }
   // a message to him removes the indicator: shown again, and renewed from after this send
   if (m.id && await waTyping(env, m.id)) await typingStart(env, m.id);
