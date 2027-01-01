@@ -683,7 +683,7 @@ body.role-viewer #view-only-bar{display:block}
 @media(prefers-reduced-motion:reduce){.overlay,.modal{animation:none}}
 .modal-title{font-size:16px;font-weight:900;margin-bottom:16px;color:var(--tx);letter-spacing:-.2px;padding-right:12px;position:relative;line-height:1.3}
 .modal-title::before{content:"";position:absolute;right:0;top:4px;bottom:4px;width:3px;border-radius:2px;background:var(--red)}
-.close-btn{position:absolute;top:16px;left:16px;background:var(--c-gray-50-3);border:1px solid var(--border);border-radius:8px;padding:4px 10px;font-size:13px;color:var(--t2);transition:background .15s ease,transform .15s ease,color .15s ease;cursor:pointer}
+.close-btn{position:absolute;z-index:2;top:16px;left:16px;background:var(--c-gray-50-3);border:1px solid var(--border);border-radius:8px;padding:4px 10px;font-size:13px;color:var(--t2);transition:background .15s ease,transform .15s ease,color .15s ease;cursor:pointer}
 .close-btn:hover{background:var(--c-blue-100-2);color:var(--tx)}
 .close-btn:active{transform:scale(.94)}
 body.hc .close-btn:hover,body.hc .close-btn:active{transform:none}
@@ -778,6 +778,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
   .kgrid{grid-template-columns:repeat(4,1fr)}
   .overlay{align-items:center;justify-content:center}
   .modal{position:relative;border-radius:12px;max-width:600px;margin:0 auto;bottom:auto;left:auto;right:auto}
+  /* The delete dialog is shown without openModal, so it sat at the end of the page (01/01/2027). */
+  #m-del-confirm{position:fixed;top:50%;left:50%;width:300px;transform:translate(-50%,-50%);animation:none}
   /* (removed 2026-05-05) Sticky thead — moot since universal cards
      layout hides thead entirely. Each row is a self-labeled card. */
 }
@@ -1116,7 +1118,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <div class="login-sep">&#1488;&#1493;</div>
     <button id="login-emp-btn" onclick="doEmpLogin()"><span style="font-size:18px">🦺</span> &#1491;&#1497;&#1493;&#1493;&#1495; &#1504;&#1488;&#1502;&#1504;&#1497; &#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</button>
     <button id="login-mgr-btn" type="button" onclick="mgrFieldLogin()"><span style="font-size:18px">&#128203;</span> &#1502;&#1502;&#1513;&#1511; &#1502;&#1502;&#1493;&#1504;&#1492; &#1492;&#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</button>
-    <p style="margin-top:16px;font-size:11px;color:var(--c-gray-350-2,#aaa)">&#169; <span data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</span> | <span data-site="{company}">&#1514;&#1506;&#1513;&#1497;&#1493;&#1514; &#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</p>
+    <p style="margin-top:16px;font-size:11px;color:var(--c-gray-350-2,#aaa)">&#169; <span data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</span> | <span data-site="{company}">&#1514;&#1506;&#1513;&#1497;&#1493;&#1514; &#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></p>
   </div>
 </div>
 
@@ -1418,7 +1420,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <div id="dash-secaudit-result" style="font-size:11px;color:var(--t2);margin-top:6px;font-family:ui-monospace,monospace;white-space:pre-wrap;max-height:60vh;overflow-y:auto"></div>
     <div style="font-size:11px;color:var(--t3);margin-top:4px">&#1502;&#1502;&#1495;&#1497;&#1513; &#1488;&#1514; <code>/api/_securityselftest</code> &#1506;&#1501; ה-token &#1513;&#1500;&#1499;&#1501;, &#1499;&#1493;&#1500;&#1500; &#1489;&#1491;&#1497;&#1511;&#1493;&#1514; RLS &#1499;&#1488;&#1491;&#1502;&#1497;&#1503;</div>
   </div>
-  <div class="page-footer">&#169; &#1499;&#1500; &#1492;&#1494;&#1499;&#1493;&#1497;&#1493;&#1514; &#1513;&#1502;&#1493;&#1512;&#1493;&#1514; | <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> - &#1502;&#1504;&#1492;&#1500; &#1492;&#1489;&#1496;&#1497;&#1495;&#1493;&#1514; | <span data-site="{company}">&#1514;&#1506;&#1513;&#1497;&#1493;&#1514; &#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; &#1499;&#1500; &#1492;&#1494;&#1499;&#1493;&#1497;&#1493;&#1514; &#1513;&#1502;&#1493;&#1512;&#1493;&#1514; | <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> - &#1502;&#1504;&#1492;&#1500; &#1492;&#1489;&#1496;&#1497;&#1495;&#1493;&#1514; | <span data-site="{company}">&#1514;&#1506;&#1513;&#1497;&#1493;&#1514; &#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 
@@ -1491,13 +1493,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div id="pg-docs" class="page">
   <div class="row"><div class="page-title">&#1502;&#1505;&#1502;&#1499;&#1497; <span>ISO</span></div><button class="btn btn-p" onclick="openModal('m-doc')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501;</th><th scope="col">&#1511;&#1496;&#1490;&#1493;&#1512;&#1497;&#1492;</th><th scope="col">&#1490;&#1512;&#1505;&#1492;</th><th scope="col">&#1488;&#1495;&#1512;&#1488;&#1497;</th><th scope="col">&#1514;&#1493;&#1511;&#1507;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-docs"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-aud" class="page">
   <div class="row"><div class="page-title">&#1489;&#1497;&#1511;&#1493;&#1512;&#1493;&#1514; <span>&#1508;&#1504;&#1497;&#1502;&#1497;&#1493;&#1514;</span></div><button class="btn btn-p" onclick="openModal('m-aud')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1504;&#1493;&#1513;&#1488;</th><th scope="col">&#1502;&#1489;&#1511;&#1512;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1510;&#1497;&#1493;&#1503;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-aud"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <!-- NEAR-MISS PAGE -->
@@ -1896,7 +1898,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-p" onclick="_prjOpenAdd()">+ &#1508;&#1512;&#1493;&#1497;&#1497;&#1511;&#1496; &#1495;&#1491;&#1513;</button>
   </div>
   <div class="card">
-    <div class="card-title" style="font-size:11px;color:var(--t3);font-weight:400;line-height:1.5">&#1504;&#1497;&#1492;&#1493;&#1500; &#1488;&#1497;&#1512;&#1493;&#1506;&#1497;&#1501; &#1493;&#1502;&#1513;&#1497;&#1502;&#1493;&#1514; &#1489;&#1508;&#1512;&#1493;&#1497;&#1511;&#1496;&#1497;&#1501; &#1500;&#1502;&#1506;&#1511;&#1489; &#1502;&#1503; &#1492;&#1497;&#1493;&#1494;&#1502;&#1492; &#1492;&#1495;&#1493;&#1510;&#1492; &#1500;&#1488;&#1497;&#1492; &#1493;&#1505;&#1492;&#1505; &#1488;&#1497;&#1500;&#1497;&#1497;&#1501;.</div>
+    <div class="card-title" style="font-size:11px;color:var(--t3);font-weight:400;line-height:1.5">&#1504;&#1497;&#1492;&#1493;&#1500; &#1488;&#1497;&#1512;&#1493;&#1506;&#1497;&#1501; &#1493;&#1502;&#1513;&#1497;&#1502;&#1493;&#1514; &#1500;&#1508;&#1497; &#1508;&#1512;&#1493;&#1497;&#1511;&#1496;, &#1502;&#1492;&#1492;&#1514;&#1495;&#1500;&#1492; &#1493;&#1506;&#1491; &#1492;&#1505;&#1497;&#1493;&#1501;.</div>
     <div style="display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap"><button id="prj-tab-all" class="btn btn-p" onclick="prjFilter('all')" style="padding:6px 12px;font-size:12px">&#1492;&#1499;&#1500;</button><button id="prj-tab-active" class="btn btn-s" onclick="prjFilter('\u05e4\u05e2\u05d9\u05dc')" style="padding:6px 12px;font-size:12px">&#1508;&#1506;&#1497;&#1500;&#1497;&#1501;</button><button id="prj-tab-done" class="btn btn-s" onclick="prjFilter('\u05d4\u05d5\u05e9\u05dc\u05dd')" style="padding:6px 12px;font-size:12px">&#1492;&#1493;&#1513;&#1500;&#1502;&#1493;</button></div>
     <div id="prj-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
     <div id="prj-list"></div>
@@ -1935,7 +1937,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
       <span>&#128308; &#1502;&#1513;&#1497;&#1502;&#1492;</span>
       <span>&#128993; &#1514;&#1508;&#1493;&#1490;&#1492;</span>
       <span>&#128994; &#1505;&#1489;&#1489; &#1489;&#1493;&#1511;&#1512;</span>
-      <span>&#128998; &#1489;&#1497;&#1511;&#1493;&#1512;&#1514;</span>
+      <span>&#128995; &#1489;&#1497;&#1511;&#1493;&#1512;&#1514;</span>
+      <span>&#128309; &#1513;&#1497;&#1495;&#1514; &#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</span>
     </div>
   </div>
   <div class="card" id="cal-day-card" style="display:none">
@@ -2096,7 +2099,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div class="row"><div class="page-title">&#1514;&#1488;&#1493;&#1504;&#1493;&#1514; <span>&#1493;&#1488;&#1497;&#1512;&#1493;&#1506;&#1497;&#1501;</span></div><button class="btn btn-p" onclick="openNewIncModal()">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div id="inc-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1514;&#1497;&#1488;&#1493;&#1512;</th><th scope="col">&#1505;&#1493;&#1490;</th><th scope="col">&#1495;&#1493;&#1502;&#1512;&#1492;</th><th scope="col">&#1497;&#1502;&#1497; &#1492;&#1497;&#1506;&#1491;&#1512;&#1493;&#1514;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-inc"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-tr" class="page">
@@ -2107,7 +2110,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <div id="tr-dept"></div>
   </div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1506;&#1493;&#1489;&#1491;</th><th scope="col">&#1492;&#1491;&#1512;&#1499;&#1492;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1514;&#1493;&#1511;&#1507;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-tr"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-rsk" class="page">
@@ -2128,7 +2131,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
       <div id="rsk-matrix-host" style="overflow-x:auto"></div>
     </div>
   </div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-emp" class="page">
@@ -2136,7 +2139,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <input type="search" id="emp-q" placeholder="חיפוש לפי שם, תפקיד או מחלקה" aria-label="חיפוש עובד" oninput="empSearch()" style="width:100%;max-width:360px;margin:0 0 6px">
   <div id="emp-count" style="font-size:12px;color:var(--t3);margin:0 0 8px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501;</th><th scope="col">&#1514;&#1508;&#1511;&#1497;&#1491;</th><th scope="col">&#1502;&#1495;&#1500;&#1511;&#1492;</th><th scope="col">&#1496;&#1500;&#1508;&#1493;&#1503;</th><th scope="col">&#1502;&#1497;&#1497;&#1500;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-emp"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-ptw" class="page">
@@ -2149,13 +2152,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div class="row" style="margin:0 0 8px;flex-wrap:wrap;gap:6px"><select id="ptw-loc-filter" onchange="ptwLocFilter(this.value)" style="padding:8px;max-width:220px"></select><select id="ptw-sv-select" onchange="svPtwApply(this.value)" style="padding:8px;max-width:180px"></select><button class="btn btn-s" onclick="svPtwSave()" title="&#1513;&#1502;&#1493;&#1512; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px">&#128190;</button><button class="btn btn-s" onclick="svPtwDelete()" title="&#1502;&#1495;&#1511; &#1514;&#1510;&#1493;&#1490;&#1492;" style="padding:8px;color:var(--s-red);border-color:var(--s-red)">&#128465;&#65039;</button></div>
   <div id="ptw-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1502;&#1505;&#1508;&#1512;</th><th scope="col">&#1511;&#1489;&#1500;&#1503;</th><th scope="col">&#1505;&#1493;&#1490; &#1506;&#1489;&#1493;&#1491;&#1492;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1513;&#1506;&#1493;&#1514;</th><th scope="col">&#1502;&#1511;&#1493;&#1501;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th></tr></thead><tbody id="tb-ptw"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-ptw-view" class="page">
   <div class="row"><button class="btn btn-s" onclick="goPage('ptw')" style="font-size:13px">&#1495;&#1494;&#1512;&#1492;</button><div class="page-title">&#1510;&#1508;&#1497;&#1497;&#1514; &#1492;&#1512;&#1513;&#1488;&#1492;</div></div>
   <div class="card" id="ptw-view-card" style="font-size:13px;line-height:2.2"></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-view" class="page">
@@ -2169,13 +2172,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-s" id="view-qr" style="font-size:13px;display:none" onclick="_viewShowQr(this.dataset.vtbl,this.dataset.vid)" title="&#1492;&#1510;&#1490; QR (&#1500;&#1499;&#1500; &#1505;&#1493;&#1490;&#1497; &#1510;&#1497;&#1493;&#1491;)">&#128290;</button>
   </div>
   <div class="card" id="view-body" style="font-size:13px;line-height:2.2"></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-ppe" class="page">
   <div class="row"><div class="page-title">&#1510;&#1497;&#1493;&#1491; &#1502;&#1490;&#1503; <span>PPE</span></div><button class="btn btn-p" onclick="openModal('m-ppe')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1505;&#1493;&#1490;</th><th scope="col">&#1506;&#1493;&#1489;&#1491;</th><th scope="col">&#1502;&#1508;&#1512;&#1496;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498; &#1502;&#1505;&#1497;&#1512;&#1492;</th><th scope="col">&#1514;&#1493;&#1511;&#1507;</th><th scope="col">&#1502;&#1510;&#1489;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-ppe"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 
@@ -2191,7 +2194,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   </div>
   <div id="hearing-count" style="font-size:13px;color:var(--t2);margin-bottom:8px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501; &#1492;&#1506;&#1493;&#1489;&#1491;</th><th scope="col">&#1490;&#1497;&#1500;</th><th scope="col">&#1514;&#1508;&#1511;&#1497;&#1491;</th><th scope="col">&#1502;&#1495;&#1500;&#1511;&#1492;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498; &#1489;&#1491;&#1497;&#1511;&#1492;</th><th scope="col">&#1514;&#1511;&#1507; &#1506;&#1491;</th><th scope="col">&#1492;&#1502;&#1500;&#1510;&#1493;&#1514;</th><th scope="col">&#1489;&#1493;&#1491;&#1511;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-hearing"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <!-- Hearing Excel Import Modal -->
@@ -2218,25 +2221,25 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div id="pg-ins" class="page">
   <div class="row"><div class="page-title">&#1505;&#1497;&#1493;&#1512;&#1497; <span>&#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</span></div><button class="btn btn-p" onclick="openModal('m-ins')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1488;&#1494;&#1493;&#1512;</th><th scope="col">&#1502;&#1489;&#1510;&#1506;</th><th scope="col">&#1510;&#1497;&#1493;&#1503;</th><th scope="col">&#1502;&#1502;&#1510;&#1488;&#1497;&#1501;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-ins"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-drl" class="page">
   <div class="row"><div class="page-title">&#1514;&#1512;&#1490;&#1497;&#1500;&#1497; <span>&#1495;&#1497;&#1512;&#1493;&#1501;</span></div><button class="btn btn-p" onclick="openModal('m-drl')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1505;&#1493;&#1490;</th><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1502;&#1513;&#1514;&#1514;&#1508;&#1497;&#1501;</th><th scope="col">&#1502;&#1513;&#1498;</th><th scope="col">&#1510;&#1497;&#1493;&#1503;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-drl"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-ctr" class="page">
   <div class="row"><div class="page-title">&#1511;&#1489;&#1500;&#1504;&#1497;&#1501; <span>&#1493;&#1505;&#1508;&#1511;&#1497;&#1501;</span></div><button class="btn btn-p" onclick="openModal('m-ctr')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501;</th><th scope="col">&#1505;&#1493;&#1490; &#1506;&#1489;&#1493;&#1491;&#1492;</th><th scope="col">&#1488;&#1497;&#1513; &#1511;&#1513;&#1512;</th><th scope="col">&#1514;&#1493;&#1511;&#1507; &#1492;&#1505;&#1499;&#1501;</th><th scope="col">&#1489;&#1497;&#1496;&#1493;&#1495;</th><th scope="col">&#1492;&#1491;&#1512;&#1499;&#1493;&#1514;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-ctr"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-wst" class="page">
   <div class="row"><div class="page-title">&#1497;&#1493;&#1502;&#1503; <span>&#1508;&#1505;&#1493;&#1500;&#1514;</span></div><button class="btn btn-p" onclick="openModal('m-wst')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1505;&#1493;&#1490; &#1508;&#1505;&#1493;&#1500;&#1514;</th><th scope="col">&#1499;&#1502;&#1493;&#1514;(&#1511;')</th><th scope="col">&#1511;&#1493;&#1491; &#1488;&#1513;&#1508;&#1492;</th><th scope="col">&#1502;&#1493;&#1489;&#1497;&#1500;</th><th scope="col">&#1512;&#1488;&#1497;&#1492; &#1500;&#1508;&#1497;&#1504;&#1493;&#1497;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-wst"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-hzm" class="page">
@@ -2245,13 +2248,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   <div id="hzm-active-chips" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"></div>
   <div id="hzm-summary" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501; &#1495;&#1493;&#1502;&#1512;</th><th scope="col">UN</th><th scope="col">&#1505;&#1497;&#1499;&#1493;&#1503;</th><th scope="col">&#1499;&#1502;&#1493;&#1514;(&#1500;)</th><th scope="col">&#1502;&#1497;&#1511;&#1493;&#1501;</th><th scope="col">MSDS</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-hzm"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-env" class="page">
   <div class="row"><div class="page-title">&#1504;&#1497;&#1496;&#1493;&#1512; <span>&#1505;&#1489;&#1497;&#1489;&#1514;&#1497;</span></div><button class="btn btn-p" onclick="openModal('m-env')">+ &#1492;&#1493;&#1505;&#1507;</button></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1514;&#1488;&#1512;&#1497;&#1498;</th><th scope="col">&#1505;&#1493;&#1490; &#1504;&#1497;&#1496;&#1493;&#1512;</th><th scope="col">&#1502;&#1491;&#1491;</th><th scope="col">&#1514;&#1493;&#1510;&#1488;&#1492;</th><th scope="col">&#1504;&#1493;&#1512;&#1502;&#1492;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col"></th><th scope="col"></th></tr></thead><tbody id="tb-env"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-leg" class="page">
@@ -2275,14 +2278,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
     <button class="btn btn-s btn-sm" id="leg-rv-tab-never" onclick="legReviewFilter('never')">&#1500;&#1500;&#1488; &#1505;&#1511;&#1497;&#1512;&#1492;</button>
   </div></div>
   <div class="card"><div class="tbl-wrap"><table><thead><tr><th scope="col">&#1513;&#1501; &#1492;&#1495;&#1493;&#1511;</th><th scope="col">&#1505;&#1493;&#1490;</th><th scope="col">&#1514;&#1495;&#1493;&#1501;</th><th scope="col">&#1505;&#1496;&#1496;&#1493;&#1505;</th><th scope="col">&#1505;&#1511;&#1497;&#1512;&#1492;</th><th scope="col">&#1506;&#1491;&#1499;&#1493;&#1503;</th><th scope="col">&#1502;&#1511;&#1493;&#1512;</th><th scope="col">&#1508;&#1506;&#1493;&#1500;&#1493;&#1514;</th></tr></thead><tbody id="tb-leg"></tbody></table></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 <div id="pg-lg" class="page">
   <div class="pg-sw" style="display:flex;gap:6px;margin-bottom:10px"><button type="button" class="btn btn-p btn-sm" data-sw="lg">יומן פעולות</button><button type="button" class="btn btn-s btn-sm" data-sw="audit" data-admin-sw="1" style="display:none" onclick="goPage('audit')">יומן ביקורת</button></div>
   <div class="row"><div class="page-title">&#1497;&#1493;&#1502;&#1503; <span>&#1508;&#1506;&#1493;&#1500;&#1493;&#1514;</span></div><button class="btn btn-d btn-sm" onclick="clearLog()">&#1504;&#1511;&#1492;</button></div>
   <div class="card"><div id="log-list"><p class="et">&#1488;&#1497;&#1503; &#1508;&#1506;&#1493;&#1500;&#1493;&#1514;</p></div></div>
-  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> 2026</div>
+  <div class="page-footer">&#169; <strong data-site="{owner}">&#1502;&#1497;&#1499;&#1488;&#1500; &#1508;&#1512;&#1497;&#1497;&#1500;&#1497;&#1498;</strong> | <span data-site="{shortName}">&#1514;&#1508;&#1493;&#1490;&#1503;</span> <span class="cy">2026</span></div>
 </div>
 
 </div><!-- /main -->
@@ -3138,7 +3141,7 @@ id="m-ncr" style="display:none">
   </div>
   <div style="margin:12px 0 4px;display:flex;align-items:center;justify-content:space-between">
     <div style="font-size:12px;font-weight:700;color:var(--t3)">&#1512;&#1513;&#1497;&#1502;&#1514; &#1489;&#1491;&#1497;&#1511;&#1492;</div>
-    <div style="font-size:11px;color:var(--t3)">&#9989; &#1514;&#1511;&#1497;&#1503; &#1495; &#9888;&#65039; &#1488;&#1494;&#1492;&#1512;&#1492; &#1495; &#10060; &#1511;&#1512;&#1497;&#1496;&#1497; &#1495; &#10134; &#1500;&#1488; &#1512;&#1500;&#1493;&#1493;&#1504;&#1496;&#1497;</div>
+    <div style="font-size:11px;color:var(--t3)">&#9989; &#1514;&#1511;&#1497;&#1503; | &#9888;&#65039; &#1488;&#1494;&#1492;&#1512;&#1492; | &#10060; &#1511;&#1512;&#1497;&#1496;&#1497; | &#10134; &#1500;&#1488; &#1512;&#1500;&#1493;&#1493;&#1504;&#1496;&#1497;</div>
   </div>
   <div id="round-items-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;max-height:400px;overflow-y:auto"></div>
   <button type="button" class="btn btn-s btn-sm" onclick="_roundAddCustomItem()" style="width:100%;margin-bottom:10px;font-size:11px">&#43; &#1492;&#1493;&#1505;&#1497;&#1508;&#1497; &#1508;&#1512;&#1497;&#1496; &#1502;&#1493;&#1514;&#1488;&#1501;</button>
@@ -5002,7 +5005,7 @@ var _delPending={tbl:null,id:null};
 // Tables CLAUDE.md says must not casually lose rows: ncr is 375 production
 // records, ncr_ai and trustee_reports are history keyed by version / month.
 var _DEL_PROTECTED={ncr:'\u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4',ncr_ai:'\u05e0\u05d9\u05ea\u05d5\u05d7 \u05d7\u05db\u05dd',trustee_reports:'\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05d0\u05de\u05df \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',trustee_winners:'\u05d6\u05d5\u05db\u05d4 \u05d4\u05d7\u05d5\u05d3\u05e9',hearing_tests:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e9\u05de\u05d9\u05e2\u05d4',audit_log:'\u05d9\u05d5\u05de\u05df \u05d1\u05d9\u05e7\u05d5\u05e8\u05ea',record_history:'\u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d9\u05ea \u05d7\u05d9\u05d3\u05d5\u05e9\u05d9\u05dd',mgmt_reviews:'\u05e1\u05e7\u05d9\u05e8\u05ea \u05d4\u05e0\u05d4\u05dc\u05d4'};
-var _DEL_TBL_LABEL={train_plan:'\u05e1\u05e2\u05d9\u05e3 \u05d1\u05ea\u05db\u05e0\u05d9\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05d4\u05e9\u05e0\u05ea\u05d9\u05ea',tour_hazards:'\u05de\u05e4\u05d2\u05e2 \u05de\u05e1\u05d9\u05d5\u05e8',ncr:'\u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4',tasks:'\u05de\u05e9\u05d9\u05de\u05d4',inc:'\u05ea\u05e7\u05e8\u05d9\u05ea',near_miss:'\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2',equip_inspections:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3',docs:'\u05de\u05e1\u05de\u05da',tr:'\u05d4\u05d3\u05e8\u05db\u05d4',emp:'\u05e2\u05d5\u05d1\u05d3',rsk:'\u05e1\u05d9\u05db\u05d5\u05df',ppe:'\u05e6\u05de\u05d2',ptw:'\u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4',trustee_reports:'\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05d0\u05de\u05df',trustees:'\u05e0\u05d0\u05de\u05df',trustee_tasks:'\u05de\u05e9\u05d9\u05de\u05d4 \u05d7\u05d5\u05d3\u05e9\u05d9\u05ea',auds:'\u05d1\u05d9\u05e7\u05d5\u05e8\u05ea \u05e4\u05e0\u05d9\u05dd',ctr:'\u05e7\u05d1\u05dc\u05df/\u05e1\u05e4\u05e7',drl:'\u05ea\u05e8\u05d2\u05d9\u05dc \u05d7\u05d9\u05e8\u05d5\u05dd',env:'\u05e0\u05d9\u05d8\u05d5\u05e8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9',env_aspects:'\u05d4\u05d9\u05d1\u05d8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9',hearing_tests:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e9\u05de\u05d9\u05e2\u05d4',hzm:'\u05d7\u05d5\u05de\u05e8 \u05de\u05e1\u05d5\u05db\u05df',ins:'\u05e1\u05d9\u05d5\u05e8 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',leg:'\u05d7\u05d5\u05e7/\u05ea\u05e7\u05e0\u05d4',rounds:'\u05e1\u05d1\u05d1 \u05d1\u05d5\u05e7\u05e8',toolbox:'\u05e9\u05d9\u05d7\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',toolbox_talks:'\u05d4\u05d3\u05e8\u05db\u05d4',wst:'\u05e8\u05e9\u05d5\u05de\u05ea \u05e4\u05e1\u05d5\u05dc\u05ea',issue_types:'\u05e1\u05d5\u05d2 \u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4'};
+var _DEL_TBL_LABEL={train_plan:'\u05e1\u05e2\u05d9\u05e3 \u05d1\u05ea\u05db\u05e0\u05d9\u05ea \u05d4\u05d4\u05d3\u05e8\u05db\u05d5\u05ea \u05d4\u05e9\u05e0\u05ea\u05d9\u05ea',tour_hazards:'\u05de\u05e4\u05d2\u05e2 \u05de\u05e1\u05d9\u05d5\u05e8',ncr:'\u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4',tasks:'\u05de\u05e9\u05d9\u05de\u05d4',inc:'\u05ea\u05e7\u05e8\u05d9\u05ea',near_miss:'\u05db\u05de\u05e2\u05d8 \u05d5\u05e0\u05e4\u05d2\u05e2',equip_inspections:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e6\u05d9\u05d5\u05d3',docs:'\u05de\u05e1\u05de\u05da',tr:'\u05d4\u05d3\u05e8\u05db\u05d4',emp:'\u05e2\u05d5\u05d1\u05d3',rsk:'\u05e1\u05d9\u05db\u05d5\u05df',ppe:'\u05e6\u05de\u05d2',ptw:'\u05d4\u05d9\u05ea\u05e8 \u05e2\u05d1\u05d5\u05d3\u05d4',trustee_reports:'\u05d3\u05d9\u05d5\u05d5\u05d7 \u05e0\u05d0\u05de\u05df',trustees:'\u05e0\u05d0\u05de\u05df',trustee_tasks:'\u05de\u05e9\u05d9\u05de\u05d4 \u05d7\u05d5\u05d3\u05e9\u05d9\u05ea',auds:'\u05d1\u05d9\u05e7\u05d5\u05e8\u05ea \u05e4\u05e0\u05d9\u05dd',ctr:'\u05e7\u05d1\u05dc\u05df/\u05e1\u05e4\u05e7',drl:'\u05ea\u05e8\u05d2\u05d9\u05dc \u05d7\u05d9\u05e8\u05d5\u05dd',env:'\u05e0\u05d9\u05d8\u05d5\u05e8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9',env_aspects:'\u05d4\u05d9\u05d1\u05d8 \u05e1\u05d1\u05d9\u05d1\u05ea\u05d9',hearing_tests:'\u05d1\u05d3\u05d9\u05e7\u05ea \u05e9\u05de\u05d9\u05e2\u05d4',hzm:'\u05d7\u05d5\u05de\u05e8 \u05de\u05e1\u05d5\u05db\u05df',ins:'\u05e1\u05d9\u05d5\u05e8 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',leg:'\u05d7\u05d5\u05e7/\u05ea\u05e7\u05e0\u05d4',rounds:'\u05e1\u05d1\u05d1 \u05d1\u05d5\u05e7\u05e8',toolbox:'\u05e9\u05d9\u05d7\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea',toolbox_talks:'\u05d4\u05d3\u05e8\u05db\u05d4',wst:'\u05e8\u05e9\u05d5\u05de\u05ea \u05e4\u05e1\u05d5\u05dc\u05ea',issue_types:'\u05e1\u05d5\u05d2 \u05d0\u05d9-\u05d4\u05ea\u05d0\u05de\u05d4',locations:'\u05de\u05d9\u05e7\u05d5\u05dd',projects:'\u05e4\u05e8\u05d5\u05d9\u05e7\u05d8',inspection_types:'\u05e1\u05d5\u05d2 \u05d1\u05d3\u05d9\u05e7\u05d4'};
 // What the user is about to destroy, in words. A red trash on the tasks page
 // deletes the NCR behind the row, not the row \u2014 that is deliberate, but it
 // must not be a surprise.
@@ -5904,6 +5907,8 @@ function _shortForm(id){
 // hours early once _incIsoDt read it back as local time.
 function _ilNow(){return new Date().toLocaleString('sv-SE',{timeZone:'Asia/Jerusalem'}).replace(' ','T').substring(0,16);}
 function _ilToday(){return _ilNow().substring(0,10);}
+// The year of the copyright lines (01/01/2027: they still said 2026).
+document.querySelectorAll('.cy').forEach(function(e){e.textContent=_ilToday().substring(0,4);});
 // How the next openModal was called. null = a new record: every field back to its default and
 // the attached files dropped (a "+ new" form used to open with the previous record's expiry,
 // status, permit number and files). 'pre' = a new record whose opener already reset and filled
@@ -7129,7 +7134,7 @@ function ptwPrint(){
   parts.push('<tr><td>\u05de\u05e0\u05d4\u05dc: '+esc(p.sg3n)+'</td><td>'+fd(p.sg3d)+'</td><td>\u05d7\u05ea\u05d9\u05de\u05d4:</td><td></td></tr>');
   parts.push('<tr><td>\u05de\u05de\u05d5\u05e0\u05d4: '+esc(p.sg4n)+'</td><td>'+fd(p.sg4d)+'</td><td>\u05d7\u05ea\u05d9\u05de\u05d4:</td><td></td></tr>');
   parts.push('</table>');
-  parts.push('<p style="text-align:center;font-size:10px;color:var(--c-gray-400-2,#999)">&copy; '+SITE.owner+' | '+SITE.shortName+' 2026</p>');
+  parts.push('<p style="text-align:center;font-size:10px;color:var(--c-gray-400-2,#999)">&copy; '+SITE.owner+' | '+SITE.shortName+' '+_ilToday().substring(0,4)+'</p>');
   parts.push('</body></html>');
   w.document.write(parts.join(''));
   w.document.close();
@@ -11775,8 +11780,11 @@ function thzNew(){
   var all=DB.tour_hazards||[];
   var last=all.slice().sort(function(a,b){return (+b.n||0)-(+a.n||0);})[0];
   // A tour usually yields several hazards in one sitting: keep its date,
-  // number and department so only the finding itself needs typing.
-  var v={'thz-d':last&&last.d||_thzToday(),'thz-tour':last&&last.tour_no||'','thz-dept':last&&last.dept||_THZ_DEPTS[0],'thz-loc':'','thz-descr':'','thz-sev':'\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea','thz-resp':'\u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05d7\u05dc\u05e7\u05d4','thz-resp2':'','thz-action':'','thz-due':'','thz-s':'\u05e4\u05ea\u05d5\u05d7','thz-closed':'','thz-notes':''};
+  // number and department so only the finding itself needs typing. Only for a tour of today or
+  // yesterday (01/01/2027): an older date was copied to a new finding.
+  var _now=_thzToday(),_yd=new Date(Date.parse(_now+'T00:00:00Z')-86400000).toISOString().substring(0,10);
+  var _same=!!(last&&(last.d===_now||last.d===_yd));
+  var v={'thz-d':_same?last.d:_now,'thz-tour':_same&&last.tour_no||'','thz-dept':last&&last.dept||_THZ_DEPTS[0],'thz-loc':'','thz-descr':'','thz-sev':'\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9\u05ea','thz-resp':'\u05de\u05e0\u05d4\u05dc \u05d4\u05de\u05d7\u05dc\u05e7\u05d4','thz-resp2':'','thz-action':'','thz-due':'','thz-s':'\u05e4\u05ea\u05d5\u05d7','thz-closed':'','thz-notes':''};
   Object.keys(v).forEach(function(id){var el=g(id);if(el)el.value=v[id];});
   var du=g('thz-due');if(du)du.removeAttribute('data-auto');_thzAutoDue();
   if(typeof _attachClear==='function')_attachClear('thz-attach-area');
@@ -12927,7 +12935,7 @@ function _tbtLinkErr(st,er){
 var _TBT_IND_L='\u05e7\u05dc\u05d9\u05d8\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9, \u05e7\u05d9\u05e9\u05d5\u05e8 \u05e7\u05d1\u05d5\u05e2';
 // Training kinds (14/10/2026, Michael: "all my trainings under one category"): weekly, induction (HR),
 // annual and quality. Annual and quality: the worker types his details, the QR stays until "close".
-var _TBT_KINDS={'':'\u05e7\u05e8\u05d9\u05d0\u05d4 \u05d5\u05d7\u05ea\u05d9\u05de\u05d4',induction:'\u05e7\u05dc\u05d9\u05d8\u05d4',annual:'\u05e9\u05e0\u05ea\u05d9\u05ea',quality:'\u05d0\u05d9\u05db\u05d5\u05ea'};
+var _TBT_KINDS={'':'\u05e7\u05e8\u05d9\u05d0\u05d4 \u05d5\u05d7\u05ea\u05d9\u05de\u05d4',induction:'\u05e7\u05dc\u05d9\u05d8\u05d4',annual:'\u05e9\u05e0\u05ea\u05d9\u05ea',quality:'\u05d0\u05d9\u05db\u05d5\u05ea',field:'\u05dc\u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d1\u05ea\u05d7\u05d5\u05dd'};
 function _tbtTyped(k){return k==='annual'||k==='quality'||k==='field';}
 // A new worker's training in a field (01/12/2026, Michael): its form 08.01 goes to the field's folder; the field is kept in dept.
 var _TBT_FIELDS=['\u05d9\u05d9\u05e6\u05d5\u05e8','\u05d0\u05e8\u05d9\u05d6\u05d4','\u05d7\u05e9\u05de\u05dc','\u05d0\u05d7\u05d6\u05e7\u05d4'];
@@ -13017,7 +13025,7 @@ function tbtQaLink(){
     if(!x.ok||!x.j||!x.j.url){toast('\u26a0\ufe0f '+_tbtLinkErr(x.st,x.j&&x.j.error));return 'failed';}
     var i=g('tbt-qa-url');if(i){i.style.display='';i.value=x.j.url;}
     _tbtQaTxt='\u05d7\u05ea\u05d9\u05de\u05d4 \u05e2\u05dc \u05d8\u05d5\u05e4\u05e1 \u05d4\u05d0\u05d9\u05db\u05d5\u05ea: '+(r.title||'')+'\n'+x.j.name+', \u05e7\u05d9\u05e9\u05d5\u05e8 \u05d0\u05d9\u05e9\u05d9 \u05dc\u05d7\u05ea\u05d9\u05de\u05d4, \u05d1\u05d8\u05dc\u05e4\u05d5\u05df \u05d0\u05d5 \u05d1\u05de\u05d7\u05e9\u05d1 (\u05d1\u05ea\u05d5\u05e7\u05e3 '+x.j.days+' \u05d9\u05de\u05d9\u05dd):\n'+x.j.url;g('tbt-qa-share').style.display='';return 'shown';
-  })['catch'](function(e){toast('\u26a0\ufe0f '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){toast('\u26a0\ufe0f '+_netMsg(e));return 'failed';});
 }
 // The signature holds for the quality topics it was given on (subj, talk.js partsOf); taken off for a while = kept.
 function _tbtQaRead(old){var n=(gv('tbt-qa-n')||'').trim(),o=(old&&old.qa_tr)||{},cur=(_tbtSubjects()||'').split('\n').filter(function(v){return _TBT_SUBJ.quality.indexOf(v)>=0;}).join('\n');if(!n)return null;var same=o.name===n&&(!cur||!o.at||o.subj===cur);
@@ -13111,7 +13119,7 @@ function tbtClose(id,op){
       else toast('\ud83d\udd12 \u05e0\u05e1\u05d2\u05e8, \u05d0\u05d1\u05dc \u05d8\u05d5\u05e4\u05e1 08.01 \u05dc\u05d0 \u05d4\u05d5\u05e4\u05e7: '+(f.st==='kept'?f.miss+' \u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d5':f.msg)+'. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05e4\u05d9\u05e7 \u05de"\u05de\u05d9 \u05d7\u05ea\u05dd"');
       return 'closed';
     });
-  })['catch'](function(e){toast('\u26a0\ufe0f '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){toast('\u26a0\ufe0f '+_netMsg(e));return 'failed';});
 }
 function tbtRevoke(){
   if(_viewOnly()){_viewBlock();return Promise.resolve('blocked');}
@@ -13126,7 +13134,7 @@ function tbtRevoke(){
     if(typeof x.j.link_v==='number')r.link_v=x.j.link_v;
     toast('\u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d9\u05e9\u05df \u05d1\u05d5\u05d8\u05dc \u2713 \u05d6\u05d4 \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05d4\u05d7\u05d3\u05e9');
     return _tbtLinkShow(r,x.j.url,true);
-  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d0 \u05d1\u05d5\u05d8\u05dc: '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d0 \u05d1\u05d5\u05d8\u05dc: '+_netMsg(e));return 'failed';});
 }
 function tbtLink(id){
   if(_viewOnly()){_viewBlock();return Promise.resolve('blocked');}
@@ -13151,7 +13159,7 @@ function tbtLink(id){
     _eqiQrLib(function(){if(g('tbt-link-url').value===x.j.url)box.innerHTML=_eqiQrSvg(x.j.url,220);});
     openModal('m-tbt-link');
     return 'shown';
-  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d0 \u05e0\u05d5\u05e6\u05e8: '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05e7\u05d9\u05e9\u05d5\u05e8 \u05dc\u05d0 \u05e0\u05d5\u05e6\u05e8: '+_netMsg(e));return 'failed';});
 }
 // Group mode (05/10/2026): a one-day link for the phone in the manager's hand, opened
 // here and passed from worker to worker after a face-to-face briefing. The tab is
@@ -13168,7 +13176,7 @@ function tbtGroup(id){
     if(!x.ok||!x.j||!x.j.url){if(w)try{w.close();}catch(e){}toast('\u26a0\ufe0f \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d1\u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7\u05d4: '+_tbtLinkErr(x.st,x.j&&x.j.error));return 'failed';}
     if(w&&!w.closed)w.location.href=x.j.url;else location.href=x.j.url;
     return 'opened';
-  })['catch'](function(e){if(w)try{w.close();}catch(e2){}toast('\u26a0\ufe0f \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d1\u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7\u05d4: '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){if(w)try{w.close();}catch(e2){}toast('\u26a0\ufe0f \u05d4\u05d4\u05d3\u05e8\u05db\u05d4 \u05d1\u05e7\u05d1\u05d5\u05e6\u05d4 \u05dc\u05d0 \u05e0\u05e4\u05ea\u05d7\u05d4: '+_netMsg(e));return 'failed';});
 }
 // Stage 3 (03/10/2026): the talk translated for the workers, one AI call per
 // language (Gemini, which falls back to Workers AI). Stored as body_<lang>, the
@@ -13535,7 +13543,7 @@ function tbtRemind(id){
     var t=g('tbt-rem-txt'),box=g('tbt-rem-box');if(!t||!box)return 'closed';
     t.value=txt;box.style.display='';
     return 'ready';
-  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05ea \u05dc\u05d0 \u05d4\u05d5\u05db\u05e0\u05d4: '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){toast('\u26a0\ufe0f \u05d4\u05ea\u05d6\u05db\u05d5\u05e8\u05ea \u05dc\u05d0 \u05d4\u05d5\u05db\u05e0\u05d4: '+_netMsg(e));return 'failed';});
 }
 // The version each worker signed (talk.js textHash, Michael 03/10/2026: "hash, yes"): the same
 // SHA-256 here, so a signature on text that was edited after it is marked. Old rows have no hash.
@@ -13693,7 +13701,7 @@ function tbtForm0801Preview(id){
     w.document.open();w.document.write(f.html);w.document.close();_tbtPvPrint(w);
     if(f.miss)toast('\u26a0\ufe0f '+f.miss+' \u05d7\u05ea\u05d9\u05de\u05d5\u05ea \u05dc\u05d0 \u05e0\u05d8\u05e2\u05e0\u05d5 (\u05de\u05e1\u05d5\u05de\u05e0\u05d5\u05ea \u05d1\u05d8\u05d5\u05e4\u05e1)');
     return 'shown';
-  })['catch'](function(e){try{w.close();}catch(x){}toast('\u26a0\ufe0f '+((e&&e.message)||e));return 'failed';});
+  })['catch'](function(e){try{w.close();}catch(x){}toast('\u26a0\ufe0f '+_netMsg(e));return 'failed';});
 }
 function tbtForm0801(id){
   if(_viewOnly()){_viewBlock();return Promise.resolve('blocked');}
@@ -13726,7 +13734,7 @@ function tbtMissMail(id){
     if(nd.length)h+='<div style="margin-top:6px"><b>\u05d1\u05dc\u05d9 \u05de\u05d7\u05dc\u05e7\u05d4, \u05dc\u05d0 \u05d9\u05d9\u05e9\u05dc\u05d7</b> ('+nd.length+'): <span style="font-size:12px;color:var(--t2)">'+esc(nd.join(', '))+'</span></div>';
     if(pl.length)h+='<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-s btn-sm" data-id="'+esc(id)+'" onclick="tbtMissSend(this.dataset.id,true)">\ud83e\uddea \u05e9\u05dc\u05d7 \u05dc\u05d9 \u05dc\u05d1\u05d3\u05d9\u05e7\u05d4</button><button type="button" class="btn btn-p btn-sm" data-id="'+esc(id)+'" onclick="tbtMissSend(this.dataset.id,false)">\ud83d\udce7 \u05e9\u05dc\u05d7 \u05dc\u05de\u05e0\u05d4\u05dc\u05d9\u05dd</button></div>';
     if(out)out.innerHTML=h+'</div>';return 'preview';
-  })['catch'](function(e){if(out)out.textContent='\u26a0\ufe0f '+((e&&e.message)||e);return 'failed';});
+  })['catch'](function(e){if(out)out.textContent='\u26a0\ufe0f '+_netMsg(e);return 'failed';});
 }
 function tbtMissSend(id,test){
   if(_viewOnly()){_viewBlock();return Promise.resolve('blocked');}
@@ -13738,7 +13746,7 @@ function tbtMissSend(id,test){
     try{if(!test&&s.length)addLog('\u05de\u05d9 \u05dc\u05d0 \u05d7\u05ea\u05dd \u05e0\u05e9\u05dc\u05d7 \u05dc\u05de\u05e0\u05d4\u05dc\u05d9\u05dd: '+id+' ('+s.map(function(z){return z.dept;}).join(', ')+')');}catch(e){}
     if(out)out.innerHTML=(s.length?'\u2705 '+(test?'\u05de\u05d9\u05d9\u05dc \u05d1\u05d3\u05d9\u05e7\u05d4 \u05e0\u05e9\u05dc\u05d7 \u05d0\u05dc\u05d9\u05da: ':'\u05e0\u05e9\u05dc\u05d7: ')+esc(s.map(function(z){return z.dept+' ('+z.n+')';}).join(', ')):'')+(k.length?'<div>\u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7: '+esc(k.map(function(z){return z.dept;}).join(', '))+'</div>':'')+(f.length?'<div style="color:var(--red,#b91c1c)">\u26a0\ufe0f '+esc(f.map(function(z){return z.dept+': '+z.error;}).join('; '))+'</div>':'');
     return f.length?'failed':(test?'test':'sent');
-  })['catch'](function(e){if(out)out.textContent='\u26a0\ufe0f '+((e&&e.message)||e);return 'failed';});
+  })['catch'](function(e){if(out)out.textContent='\u26a0\ufe0f '+_netMsg(e);return 'failed';});
 }
 var _TBT_KIND_NAMES={field:'\u05d4\u05d3\u05e8\u05db\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9 \u05d1\u05ea\u05d7\u05d5\u05dd',annual:'\u05d4\u05d3\u05e8\u05db\u05d4 \u05e9\u05e0\u05ea\u05d9\u05ea',quality:'\u05d4\u05d3\u05e8\u05db\u05ea \u05d0\u05d9\u05db\u05d5\u05ea',induction:'\u05e7\u05dc\u05d9\u05d8\u05ea \u05e2\u05d5\u05d1\u05d3 \u05d7\u05d3\u05e9'};
 function _tbtPrintName(){var t=(DB.toolbox_talks||[]).filter(function(x){return x&&x.id===_tbtWhoId;})[0]||{};return _TBT_KIND_NAMES[t.kind]||'\u05d4\u05d3\u05e8\u05db\u05d4';}
@@ -13846,11 +13854,11 @@ function rCal(){
       html+='<td onclick="_calOpenDay('+_calY+','+_calM+','+d+')" style="vertical-align:top;padding:4px;height:78px;border:1px solid var(--c-gray-150,#ddd);cursor:pointer;background:'+(isToday?'#fef3c7':'#fff')+'">';
       html+='<div style="font-size:13px;font-weight:'+(isToday?'800':'600')+';color:'+(isToday?'#92400e':'#333')+'">'+d+'</div>';
       var legend='';
-      if(dots.task)legend+='<span title="\u05de\u05e9\u05d9\u05de\u05d4">\ud83d\udd34'+dots.task+'</span> ';
-      if(dots.exp)legend+='<span title="\u05ea\u05e4\u05d5\u05d2\u05d4">\ud83d\udfe1'+dots.exp+'</span> ';
-      if(dots.round)legend+='<span title="\u05e1\u05d1\u05d1 \u05d1\u05d5\u05e7\u05e8">\ud83d\udfe2</span> ';
-      if(dots.audit)legend+='<span title="\u05d1\u05d9\u05e7\u05d5\u05e8\u05ea">\ud83d\udfe3'+dots.audit+'</span> ';
-      if(dots.tlk)legend+='<span title="\u05e9\u05d9\u05d7\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea">\ud83d\udd35</span> ';
+      if(dots.task)legend+='<span style="white-space:nowrap" title="\u05de\u05e9\u05d9\u05de\u05d4">\ud83d\udd34'+dots.task+'</span> ';
+      if(dots.exp)legend+='<span style="white-space:nowrap" title="\u05ea\u05e4\u05d5\u05d2\u05d4">\ud83d\udfe1'+dots.exp+'</span> ';
+      if(dots.round)legend+='<span style="white-space:nowrap" title="\u05e1\u05d1\u05d1 \u05d1\u05d5\u05e7\u05e8">\ud83d\udfe2</span> ';
+      if(dots.audit)legend+='<span style="white-space:nowrap" title="\u05d1\u05d9\u05e7\u05d5\u05e8\u05ea">\ud83d\udfe3'+dots.audit+'</span> ';
+      if(dots.tlk)legend+='<span style="white-space:nowrap" title="\u05e9\u05d9\u05d7\u05ea \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea">\ud83d\udd35</span> ';
       if(legend)html+='<div style="font-size:11px;line-height:1.6;margin-top:2px">'+legend+'</div>';
       html+='</td>';
       d++;
@@ -17677,6 +17685,13 @@ var VIEW_CONFIG={
 // instead of toasting "table not supported". The modals are global, so this
 // works from any page without navigating away.
 var _VIEW_EDITOR_FALLBACK={trustee_reports:'_truGoAll',inspection_types:'editItp',issue_types:'editItype',locations:'editLoc',projects:'editPrj'};
+// A stored key (a table name, a round theme) as people read it. The record page, its copy, print and PDF use it.
+function _viewWord(tbl,f,v){
+  if(typeof v!=='string'||!v||v==='-')return v;
+  if(f==='source_table'||f==='table_name'){var l=_tskSrcLabel(v);return l===v?(_DEL_TBL_LABEL[v]||v):l;}
+  if(tbl==='rounds'&&f==='theme'){var th=window.ROUND_THEMES&&window.ROUND_THEMES[v];return th?th.label:v;}
+  return v;
+}
 function showView(tbl,id){
   var cfg=VIEW_CONFIG[tbl];
   if(!cfg){
@@ -17708,7 +17723,7 @@ function showView(tbl,id){
   var qrBtn=g('view-qr');if(qrBtn){qrBtn.style.display=(tbl==='equip_inspections')?'':'none';qrBtn.dataset.vtbl=tbl;qrBtn.dataset.vid=id;}
   var html='';
   cfg.fields.forEach(function(f){
-    var val=rec[f[1]];
+    var val=_viewWord(tbl,f[1],rec[f[1]]);
     // Safety-tour score goes through the same 0-100 guard the list uses, so a
     // legacy out-of-range value renders as "-" here too, not as "345".
     var valHtml=null;
@@ -18176,7 +18191,7 @@ window._invCur=null;
 window._invOpen=function(id){
   var sel=g('inv-inc');if(!sel)return;
   var incs=(DB.inc||[]).slice().sort(function(a,b){return String(b.dt||b.d||'').localeCompare(String(a.dt||a.d||''));});
-  sel.innerHTML='<option value="">\u05d1\u05d7\u05e8 \u05ea\u05e7\u05e8\u05d9\u05ea...</option>'+incs.map(function(i){return '<option value="'+esc(i.id)+'">'+esc(String(i.dt||'').substring(0,10)+', '+String(i.d||'').substring(0,60))+'</option>';}).join('');
+  sel.innerHTML='<option value="">\u05d1\u05d7\u05e8 \u05ea\u05e7\u05e8\u05d9\u05ea...</option>'+incs.map(function(i){return '<option value="'+esc(i.id)+'">'+esc(fd(i.dt)+', '+String(i.d||'').substring(0,60))+'</option>';}).join('');
   var pick=id||(incs[0]&&incs[0].id)||'';
   sel.value=pick;
   _invPick(pick);
@@ -19872,7 +19887,7 @@ window._exportXlsx=function(){
     var s=document.createElement('script');
     s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';s.crossOrigin='anonymous';
     s.onload=function(){cb();};
-    s.onerror=function(){toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d8\u05e2\u05d9\u05e0\u05ea \u05e1\u05e4\u05e8\u05d9\u05d9\u05ea Excel');};
+    s.onerror=function(){toast(_netMsg('XLSX CDN failed'));};
     document.head.appendChild(s);
   };
   ensureXlsx(function(){
@@ -20114,7 +20129,7 @@ window._viewCopy=function(tbl,id){
     var rec=(DB[tbl]||[]).find(function(r){return r.id===id;});if(!rec)return;
     var lines=[cfg.title||tbl,''];
     cfg.fields.forEach(function(f){
-      var v=rec[f[1]];
+      var v=_viewWord(tbl,f[1],rec[f[1]]);
       if(v===undefined||v===null||v==='')return;
       // Same 0-100 guard as the list/view: never copy out a bogus score.
       if(tbl==='ins'&&f[1]==='sc'&&typeof _insScoreNum==='function'){
@@ -20391,7 +20406,7 @@ function _printReportDo(tbl,id,cfg,rec,pUrl,fileSigned,signedUrls){
   var logoSrc=(document.querySelector('.topbar-left img')||{}).src||'';
   var rows='';
   cfg.fields.forEach(function(f){
-    var val=rec[f[1]];
+    var val=_viewWord(tbl,f[1],rec[f[1]]);
     if(val===true)val='\u2713';
     else if(val===false)val='\u2717';
     else if(val===undefined||val===null||val==='')val='-';
@@ -20481,7 +20496,7 @@ function _printReportDo(tbl,id,cfg,rec,pUrl,fileSigned,signedUrls){
     '<script>window.onload=function(){setTimeout(function(){window.print();},400);};<\/script>'+
     '</body></html>';
   var w=window.open('','_blank');
-  if(!w){toast('\u05d7\u05e1\u05d5\u05dd \u05d7\u05dc\u05d5\u05e0\u05d5\u05ea \u05e7\u05d5\u05e4\u05e6\u05d9\u05dd - \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d3\u05e4\u05d3\u05e3');return;}
+  if(!w){toast('\u05d4\u05d3\u05e4\u05d3\u05e4\u05df \u05d7\u05d5\u05e1\u05dd \u05d7\u05dc\u05d5\u05e0\u05d5\u05ea \u05e7\u05d5\u05e4\u05e6\u05d9\u05dd. \u05e6\u05e8\u05d9\u05da \u05dc\u05d0\u05e4\u05e9\u05e8 \u05d0\u05d5\u05ea\u05dd \u05dc\u05d0\u05ea\u05e8 \u05d4\u05d6\u05d4 \u05d5\u05dc\u05e0\u05e1\u05d5\u05ea \u05e9\u05d5\u05d1.');return;}
   w.document.open();w.document.write(html);w.document.close();
 }
 
@@ -20887,7 +20902,7 @@ function rIns(){
 function rDrl(){
   var tb=g('tb-drl');if(!tb)return;
   if(!DB.drl.length){tb.innerHTML='<tr><td colspan="6" class="et" data-label=""><span class="et-ic">\ud83d\udea8</span>\u05d0\u05d9\u05df \u05ea\u05e8\u05d2\u05d9\u05dc\u05d9\u05dd<br><button class="et-cta" onclick="openModal(\'m-drl\')">+ \u05ea\u05e8\u05d2\u05d9\u05dc \u05e8\u05d0\u05e9\u05d5\u05df</button></td></tr>';return;}
-  tb.innerHTML=DB.drl.map(function(d){return '<tr><td>'+esc(d.ty)+_drlFndBadge(d.id)+'</td><td>'+fd(d.d)+'</td><td>'+esc(d.p||0)+'</td><td>'+esc(d.dur||0)+' \u05d3\u05e7</td><td>'+(d.sc?'<span style="font-weight:700;color:'+(d.sc>=80?'var(--ok)':d.sc>=60?'var(--warn)':'var(--bad)')+'">'+esc(d.sc)+'%</span>':'-')+'</td><td><button class="btn btn-d btn-sm" data-vtbl="drl" data-vid="'+esc(d.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="drl" data-did="'+esc(d.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';}).join('');
+  tb.innerHTML=DB.drl.map(function(d){return '<tr><td>'+esc(d.ty)+_drlFndBadge(d.id)+'</td><td>'+fd(d.d)+'</td><td>'+(d.p?esc(d.p):'-')+'</td><td>'+(d.dur?esc(d.dur)+' \u05d3\u05e7':'-')+'</td><td>'+(d.sc?'<span style="font-weight:700;color:'+(d.sc>=80?'var(--ok)':d.sc>=60?'var(--warn)':'var(--bad)')+'">'+esc(d.sc)+'%</span>':'-')+'</td><td><button class="btn btn-d btn-sm" data-vtbl="drl" data-vid="'+esc(d.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="drl" data-did="'+esc(d.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';}).join('');
 }
 function rCtr(){
   var tb=g('tb-ctr');if(!tb)return;
@@ -23229,7 +23244,7 @@ window._hazExportXlsx=function(){
     _saveFile(blob,SITE.filePrefix+'-hazards-'+_ilToday()+'.xlsx');
     var openN=rows.filter(function(r){return r.open;}).length;
     toast('\u05d9\u05d5\u05e6\u05d0 ✓ '+rows.length+' \u05de\u05e4\u05d2\u05e2\u05d9\u05dd ('+openN+' \u05e4\u05ea\u05d5\u05d7\u05d9\u05dd)');
-  })['catch'](function(e){toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d9\u05d9\u05e6\u05d5\u05d0 \u05d0\u05e7\u05e1\u05dc: '+((e&&e.message)||e));});
+  })['catch'](function(e){toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d9\u05d9\u05e6\u05d5\u05d0 \u05d0\u05e7\u05e1\u05dc: '+_netMsg(e));});
 };
 // ---- trustee reports log: Excel, pushed to OneDrive (Michael, 27/09) ----
 // Every trustee report that was sent, one row each: clean checks, findings,
@@ -23279,7 +23294,7 @@ window._truLogExportXlsx=function(){
   _ensureXlsxLib().then(function(){
     _saveFile(_truLogBlob(aoa),SITE.filePrefix+'-trustee-log-'+_ilToday()+'.xlsx');
     toast('\u05d9\u05d5\u05e6\u05d0 \u2713 '+(aoa.length-1)+' \u05d3\u05d9\u05d5\u05d5\u05d7\u05d9\u05dd');
-  })['catch'](function(e){toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d9\u05d9\u05e6\u05d5\u05d0 \u05d0\u05e7\u05e1\u05dc: '+((e&&e.message)||e));});
+  })['catch'](function(e){toast('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d9\u05d9\u05e6\u05d5\u05d0 \u05d0\u05e7\u05e1\u05dc: '+_netMsg(e));});
 };
 // Home-screen tile: the same file, one tap from the dashboard.
 // Server-side OneDrive (27/09, Michael: "do it through the server"): when the
@@ -23952,6 +23967,7 @@ function empToast(msg){
 function empReport(type){
   var m={nm:'m-nm',eqi:'m-eqi',round:'m-round',tr:'m-tr'};
   var mid=m[type];if(!mid)return;
+  if(type==='round'){_roundOpenNew();return;}   // openModal alone left the checklist and the themes empty
   openModal(mid);
   if(type==='eqi'){var s=g('eqi-s');if(s)s.value='\u05dc\u05d0 \u05ea\u05e7\u05d9\u05df';}
   if(type==='nm'&&typeof _nmEmpPrefill==='function')_nmEmpPrefill();
@@ -28333,7 +28349,7 @@ function _odBuildReportHtml(tbl,rec,photoDataUrl){
   if(!cfg)return null;
   var rows='';
   cfg.fields.forEach(function(f){
-    var val=rec[f[1]];
+    var val=_viewWord(tbl,f[1],rec[f[1]]);
     if(val===true)val='✓';else if(val===false)val='✗';
     else if(val===undefined||val===null||val==='')val='-';
     if(f[1]==='d'||f[1]==='e'||f[1]==='dt'||f[1]==='due')if(typeof val==='string'&&/^\d{4}-\d{2}-\d{2}/.test(val))try{val=fd(val);}catch(e){}
@@ -29248,7 +29264,7 @@ function _expXlsx(tbodyId){
   if(typeof XLSX==='undefined'){
     var s=document.createElement('script');
     s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';s.crossOrigin='anonymous';
-    s.onload=doExp;s.onerror=function(){alert('\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05d8\u05e2\u05d5\u05df Excel');};
+    s.onload=doExp;s.onerror=function(){alert(_netMsg('XLSX CDN failed'));};
     document.head.appendChild(s);
   }else doExp();
 }
