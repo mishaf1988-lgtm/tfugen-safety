@@ -1,5 +1,6 @@
 // The assistant learns from his "no" and his corrections (01/01/2027, functions/_lesson.js), over conversations of a few messages.
 import fs from 'fs';
+import { internalPath } from './lib/internal.mjs';
 import { declinedItems, declineApply, declinedLine, lessonCueLine, relatedLessons, DECLINE_DAYS, DECLINE_MAX } from '../../functions/_lesson.js';
 let pass = 0, fail = 0;
 const check = (l, c, d) => { if (c) { pass++; console.log('  ✓ ' + l); } else { fail++; console.log('  ✗ ' + l + (d !== undefined ? '  -> ' + JSON.stringify(d).slice(0, 400) : '')); } };
@@ -77,7 +78,7 @@ check('no subject in common: no line', relatedLessons(nb, 'מה מצב הפיג�
 const hook = fs.readFileSync(new URL('../../functions/api/wa-hook.js', import.meta.url), 'utf8');
 check('the hook keeps the "no" before the fast lane, only against the message answered', hook.indexOf('noteDeclined(env') > 0 && hook.indexOf('noteDeclined(env') < hook.indexOf('const fr0 = wa') && /\(!m\.context \|\| tapIsPrev\(m, prev\)\)\) \{ const kept = await noteDeclined\(env, sbFrom\(env\), sbHdr\(sbKey\(env\), \{ 'Content-Type': 'application\/json' \}\)/.test(hook));
 check('the hook sends the three lines with the message', /declinedLine\(dr\[0\]\.value\)/.test(hook) && /relatedLessons\(lr\[0\]\.value/.test(hook) && /lessonCueLine\(m, VOICE_MARK\)/.test(hook));
-const topic = fs.readFileSync(new URL('../../project-files/wa-topics/learn.md', import.meta.url), 'utf8');
+const topic = fs.readFileSync(internalPath('project-files/wa-topics/learn.md'), 'utf8');
 check('the assistant is told what the server lines mean', topic.includes('declined') && topic.includes('related_lessons') && topic.includes('lesson (server)'));
 console.log('lesson-test: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
