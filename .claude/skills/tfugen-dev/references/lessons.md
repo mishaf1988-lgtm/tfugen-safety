@@ -1333,3 +1333,9 @@
 הכלל: כל עדכון של `tour_hazards` מזיז `ts`; בדיקה של נעילה או שמירה עוברת דרך המסלול שהמשתמש עובר, לא דרך הפונקציה הפנימית.
 נאכף: `data-lock-fixes-test.js`, ובדיקות השרת (`close-hazard`, `hazard-report`, `hazard-file`, `maint-hook`, `wa-fast`, `routine-db`).
 חזר: 0.
+
+**460. תוספת קוד באמצע פונקציה ארוכה עברה את תקרת הבלוקים (01/01/2027, #4017).**
+מה קרה: רצו רק בדיקות שמזכירות את המסך; `code-size-ratchet-test.py` לא מזכיר אותו, ו-CI יצא אדום.
+הכלל: שינוי ב-`index.html` מריצים עליו גם את `code-size-ratchet-test.py` לפני דחיפה.
+נאכף: `tests/harness/code-size-ratchet-test.py` (ב-CI).
+חזר: 0.
