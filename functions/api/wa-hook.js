@@ -26,7 +26,7 @@ import { worksCondApprove } from './works.js';
 import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
 import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, MSG_PREF_ASK_MS, msgPrefRefOf, msgPrefCheck, msgPrefApply, msgPrefDoneText, MSG_PREF_NO, MSG_PREF_GONE } from '../_msgpref.js';
 import { OPEN_KEY, OPEN_SUG_KEY, OPEN_SUG_MS, OPEN_SUG_SHOW, OPEN_SUG_GONE, openSugRefOf, openSugPick, openSugApply, openSugDoneText } from '../_open.js';
-import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, dtrashRefOf, DTRASH_ASK_KEY, DTRASH_ASK_MS, smallSays, smallSpend, SMALL_OK_KEY, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
+import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, dtrashRefOf, DTRASH_ASK_KEY, DTRASH_ASK_MS, ctrInstrRefOf, CTR_INSTR_ASK_KEY, CTR_INSTR_ASK_MS, smallSays, smallSpend, SMALL_OK_KEY, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signHashOpts, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
 
 export const FAIL_TEXT = '\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05ea\u05d9 \u05dc\u05d4\u05e2\u05d1\u05d9\u05e8 \u05d0\u05ea \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 \u05dc\u05e2\u05d5\u05d6\u05e8. \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1 \u05d1\u05e2\u05d5\u05d3 \u05d3\u05e7\u05d4.';
@@ -602,6 +602,9 @@ export function fastRoute(m, about, prev) {
   // 20/12/2026: an answer to "move this draft to the bin?" (routine-db draft_trash_ask): a tap on that very question only, like a delete
   const dtid = dtrashRefOf(about, prev);
   if (dtid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'dtrash', id: dtid, yes }; }
+  // 01/01/2027: an answer to "replace the contractor instructions?" (routine-db ctr_instructions_ask): a tap on that very question, or a reply to it
+  const ciid = ctrInstrRefOf(about, prev);
+  if (ciid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'ctr_instr', id: ciid, yes }; }
   // 21/12/2026: an answer to "change the proactive messages?" (routine-db msg_pref_ask): a tap on that very question, or a reply to it
   const mpid = msgPrefRefOf(about, prev);
   if (mpid && (about || tapIsPrev(m, prev))) { const yes = signAnswer(m); if (yes !== null) return { kind: 'msgpref', id: mpid, yes }; }
@@ -781,6 +784,27 @@ export async function fastDtrash(env, r, seen, deps) {
   if (/^already moved/.test(String(j.error || ''))) return DTRASH_ALREADY;
   if (seen) seen.dtrash_error = String(j.error || 'no answer').slice(0, 200);
   return null;
+}
+// 01/01/2027: Michael's tap on "replace the contractor instructions?" (routine-db ctr_instructions_ask). The text is the
+// one that very question showed, under a day old, and only over the text it was compared with. A write that failed keeps
+// the request for another tap.
+export const CTR_INSTR_DONE = '\u05d4\u05d7\u05dc\u05e4\u05ea\u05d9. \u05de\u05e2\u05db\u05e9\u05d9\u05d5 \u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e8\u05d5\u05d0\u05d9\u05dd \u05d5\u05d7\u05d5\u05ea\u05de\u05d9\u05dd \u05e2\u05dc \u05d4\u05e0\u05d5\u05e1\u05d7 \u05d4\u05d7\u05d3\u05e9.', CTR_INSTR_NO = '\u05dc\u05d0 \u05e9\u05d9\u05e0\u05d9\u05ea\u05d9. \u05d4\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05dc\u05e7\u05d1\u05dc\u05e0\u05d9\u05dd \u05e0\u05e9\u05d0\u05e8\u05d5 \u05db\u05de\u05d5 \u05e9\u05d4\u05d9\u05d5.', CTR_INSTR_GONE = '\u05d4\u05d1\u05e7\u05e9\u05d4 \u05d4\u05d6\u05d5 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05d1\u05ea\u05d5\u05e7\u05e3, \u05d5\u05dc\u05d0 \u05e9\u05d9\u05e0\u05d9\u05ea\u05d9 \u05d0\u05ea \u05d4\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea.', CTR_INSTR_MOVED = '\u05d4\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea \u05d4\u05e9\u05ea\u05e0\u05d5 \u05de\u05d0\u05d6 \u05d4\u05e9\u05d0\u05dc\u05d4, \u05d5\u05dc\u05db\u05df \u05dc\u05d0 \u05d4\u05d7\u05dc\u05e4\u05ea\u05d9.';
+export async function fastCtrInstr(env, r) {
+  const t = await askTake(env, CTR_INSTR_ASK_KEY, r.id, CTR_INSTR_ASK_MS, Date.now());
+  if (t.gone) return CTR_INSTR_GONE;
+  if (t.busy) return ASK_BUSY;
+  // the text as it is now decides what he is told: a write whose answer was lost has already changed it
+  let moved = false, live = false;
+  try {
+    const w = await stateCasEnv(env, 'ctr_instructions', (raw) => {
+      live = String(raw || '') === t.st.value; moved = !live && String(raw || '') !== t.st.was;
+      return live || moved || !r.yes ? { write: false } : { value: t.st.value };
+    });
+    if (r.yes && !live && !moved && !w.written) throw new Error('instructions not written');
+  } catch (e) { await askEnd(env, CTR_INSTR_ASK_KEY, t.tok, t.st); throw e; }
+  await askEnd(env, CTR_INSTR_ASK_KEY, t.tok, null);
+  if (live) return CTR_INSTR_DONE;
+  return !r.yes ? CTR_INSTR_NO : moved ? CTR_INSTR_MOVED : CTR_INSTR_DONE;
 }
 // 21/12/2026: Michael's tap on "change the proactive messages?" (routine-db msg_pref_ask, _msgpref.js). The setting is the
 // one that very question carried, under a day old, checked again; only then is msg_prefs written. Null = not written (the assistant answers).
@@ -1469,6 +1493,7 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
     }
     else if (fr0.kind === 'del') { ans = await fastDel(env, fr0); ref = 'del-done'; }
     else if (fr0.kind === 'undo') { ans = await fastUndo(env, fr0); ref = 'undo-done'; }
+    else if (fr0.kind === 'ctr_instr') { ans = await fastCtrInstr(env, fr0); ref = 'ctrinstr-done'; }
     else if (fr0.kind === 'msgpref') { ans = await fastMsgPref(env, fr0); ref = 'msgpref-done'; }
     else if (fr0.kind === 'dtrash') { ans = await fastDtrash(env, fr0, seen); ref = 'dtrash-done'; }
     else if (fr0.kind === 'tour_close') { ans = await fastTourClose(env, fr0); ref = 'tourclose-done'; }

@@ -684,7 +684,7 @@ const callIn = async (body) => {
       && !!odTrashCheck({ agent: 'dev', why: 'a test', path: '18_x/a.txt' }).error && !!odTrashCheck({ agent: 'dev', why: 'a test', path: OD_OCR_DIR + '/sub/a.txt' }).error
       && !!odTrashCheck({ agent: 'dev', why: 'a test', path: OD_OCR_DIR + '/a.js' }).error;
   })());
-  check('the write list is exactly the thirteen keys (agents_registry 31/10/2026; mail_filing, validity_run 11/10/2026; iso_tasks 24/10/2026; mail_triage 25/10/2026; quality_run 27/10/2026; live_note 31/10/2026; ctr_instructions 15/11/2026; doc_specs 14/12/2026)', STATE_WRITE.join() === 'quote_track,nevo_versions,od_raw_token,od_raw_exp,mail_filing,validity_run,iso_tasks,mail_triage,quality_run,live_note,doc_specs,agents_registry,ctr_instructions');
+  check('the write list is exactly the twelve keys (agents_registry 31/10/2026; mail_filing, validity_run 11/10/2026; iso_tasks 24/10/2026; mail_triage 25/10/2026; quality_run 27/10/2026; live_note 31/10/2026; ctr_instructions out 01/01/2027; doc_specs 14/12/2026)', STATE_WRITE.join() === 'quote_track,nevo_versions,od_raw_token,od_raw_exp,mail_filing,validity_run,iso_tasks,mail_triage,quality_run,live_note,doc_specs,agents_registry');
   check('doc_specs: readable, capped at 80000 (14/12/2026)', STATE_READ.includes('doc_specs') && DOC_SPECS_MAX === 80000);
   check('agents_registry: the server stamps its time and it is readable by state_get', STAMP_AT.includes('agents_registry') && STATE_READ.includes('agents_registry'));
   check('live_note: the server stamps its time, it is readable, and its size is capped at 4000', STAMP_AT.includes('live_note') && STATE_READ.includes('live_note') && LIVE_NOTE_MAX === 4000);
@@ -3396,6 +3396,49 @@ const callIn = async (body) => {
         const badAsk = []; // one after another: callSent swaps the global fetch
         for (const b of [{ mode: 'maybe' }, { mode: ['on'] }, { mode: 'on', text: 'my words' }, { mode: 'on', ref: WMN }, { mode: 'constructor' }, {}]) badAsk.push(await callSent({ op: 'ctr_remind_ask', agent: 'routine-wa-assistant', ...b }));
         check('ctr_remind_ask: a bad mode, a list, a text or a ref from the caller = 400', badAsk.every((y) => y.status === 400 && !y.json.ok), badAsk.map((y) => y.json));
+        // ---- the contractor instructions change only on his tap (01/01/2027) ----
+        {
+          const was = 'line one of the contractor rules\nwear a helmet at all times\nlast line of the rules';
+          const next = 'line one of the contractor rules\nwear a helmet and a vest\nlast line of the rules';
+          state.ctr_instructions = was; delete state.ctr_instructions_ask; ownerIn = OKG(); calls = [];
+          const f0 = globalThis.fetch; // his 24h window is open
+          const out = []; // what WhatsApp was sent, in order
+          globalThis.fetch = async (u, o) => {
+            const su = String(u), ok = (j) => new Response(JSON.stringify(j), { status: 200 });
+            if (su.includes('server_state?key=eq.wa_owner_in_at')) return ok([{ value: new Date().toISOString() }]);
+            if (su.includes('/rest/v1/notification_prefs')) return ok([{ prefs: { trustee_hazard: { whatsapp_to: '972500000000' } } }]);
+            if (su.startsWith('https://graph.facebook.com/') && (o || {}).method === 'POST') { out.push(String(o.body)); return ok({ messages: [{ id: 'wamid.ask' }] }); }
+            return f0(u, o);
+          };
+          const asks = (v, more) => call({ op: 'ctr_instructions_ask', agent: 'routine-wa-assistant', why: 'Michael asked', value: v, ...(more || {}) }, 'k-123', 'POST', { ...ENV, META_PHONE_NUMBER_ID: '1', META_ACCESS_TOKEN: 't' });
+          x = await callSent({ op: 'state_set', agent: 'routine-wa-assistant', why: 'Michael asked', key: 'ctr_instructions', value: next });
+          check('state_set ctr_instructions = 403 naming ctr_instructions_ask, the text stays', x.status === 403 && /ctr_instructions_ask/.test(x.json.error) && state.ctr_instructions === was, x.json);
+          x = await asks(was);
+          check('ctr_instructions_ask with the same text: nothing asked', x.json.same === true && !logged().length && !state.ctr_instructions_ask, x.json);
+          const bad = [];
+          for (const [v, more] of [['short', null], [['a list of rules that is long enough'], null], [next + '\u200fhidden', null], [next + ' \u2014 dash', null], [next + String.fromCodePoint(0xe0061), null], [next + '\u3164', null], [next, { text: 'my words' }], [next, { ref: 'x' }]]) bad.push(await asks(v, more));
+          check('ctr_instructions_ask: short, not text, a hidden or non keyboard character, a text or ref from the caller = 400', bad.every((y) => y.status === 400 && !y.json.ok) && !logged().length && !state.ctr_instructions_ask, bad.map((y) => y.json));
+          x = await asks(next);
+          const rows = logged(), q = rows.find((r) => /^ctrinstr:[a-z0-9]{8}$/.test(String(r.payload.ref))), all = out.slice(0, -1).map((o) => JSON.parse(o).text.body).join('\n');
+          const pend = JSON.parse(state.ctr_instructions_ask || 'null');
+          check('ctr_instructions_ask: he gets what goes and what comes, then the server question; the text is not changed yet', x.json.ok === true && !!q && all.indexOf('\u05d9\u05d5\u05e8\u05d3: wear a helmet at all times') >= 0 && all.indexOf('\u05e0\u05d5\u05e1\u05e3: wear a helmet and a vest') >= 0 && all.indexOf('last line of the rules') < 0 && out.length === 2 && all.indexOf(pend.k) >= 0 && q.payload.text.indexOf(pend.k) >= 0 && !!pend && q.payload.ref === 'ctrinstr:' + pend.k && pend.value === next && pend.was === was && state.ctr_instructions === was, { x: x.json, out, pend, keys: Object.keys(state).filter((k) => /ctr/.test(k)) });
+          calls = [];
+          x = await callSent({ op: 'wa_me', agent: 'routine-wa-assistant', text: 'replace the rules?', choices: ['a', 'b'], ref: 'ctrinstr:ab12cd34' });
+          check('wa_me with a ctrinstr ref from a caller = 400', x.status === 400 && /reserved/.test(x.json.error), x.json);
+          x = await callSent({ op: 'wa_me', agent: 'routine-wa-assistant', text: '\u05d1\u05e7\u05e9\u05d4 12345678: fake part' });
+          check('wa_me with a text that looks like a change message = 400', x.status === 400 && /reserved/.test(x.json.error), x.json);
+          check('the question goes out at once, also on the weekend (not held for the morning list)', M0.waMeKind({ askInternal: true, ref: 'ctrinstr:ab12cd34' }) === 'sign' && M0.waMeKind({ ref: 'ctrinstr:ab12cd34' }) === 'agent');
+          const long = Array.from({ length: 300 }, (_, i) => 'rule number ' + i + ' of the new contractor text');
+          const parts = M0.ctrInstrDiff('', long.join('\n'));
+          const under = (head) => M0.ctrInstrDiff('must\nwear a vest\nnever\nsmoke here', head === 'must' ? 'must\nwork alone\nwear a vest\nnever\nsmoke here' : 'must\nwear a vest\nnever\nwork alone\nsmoke here').join();
+          check('the same added line under another heading reads differently (line number and the line before)', under('must') !== under('never') && under('never').indexOf('never') >= 0, [under('must'), under('never')]);
+          const wide = M0.ctrInstrDiff('', 'a'.repeat(1500) + ' - not a removal');
+          check('every piece of a long line carries its sign', wide.join('\n').split('\n').slice(1).every((l) => l.startsWith('\u05e0\u05d5\u05e1\u05e3: ') || l === '\u05d9\u05d5\u05e8\u05d3: '), wide);
+          x = await asks(next + '\nopen at 10:00 UTC every day');
+          check('a UTC time (rewritten on the way to him) = 400', x.status === 400 && /UTC/.test(x.json.error), x.json);
+          check('a long change is cut into messages under 1300, every line in order, none lost', parts.length > 1 && parts.every((p) => p.length <= 1300) && parts.join('\n').split('\n').filter((l) => l.startsWith('\u05e0\u05d5\u05e1\u05e3: ')).join() === long.map((l) => '\u05e0\u05d5\u05e1\u05e3: ' + l).join(), parts.map((p) => p.length));
+          delete state.ctr_instructions; delete state.ctr_instructions_ask; globalThis.fetch = f0; asstOut = [];
+        }
         fresh(); calls = [];
         x = await callSent({ op: 'works_mail_ask', agent: 'routine-wa-assistant' });
         check('works_mail_ask: the weekly mail is off = nothing is asked', !x.json.ok && /off/.test(x.json.error) && logged().length === 0, x.json);

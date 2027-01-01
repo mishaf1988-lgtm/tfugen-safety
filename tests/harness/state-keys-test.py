@@ -43,6 +43,7 @@ STATE_PRIVATE = [
     'works_cond_ask', 'ctr_cond_ask',  # 25/12/2026: wa-hook takes them on his tap and puts them back on a passing failure (his own words)
     'talk_close_ask', 'talk_close_job_*',  # 30/12/2026: the close question waiting for his tap, and the job of a training closed on request (form links, how many signed)
     'talk_pub_ask',  # 24/12/2026: the publish question waiting for his tap; wa-hook takes it and puts it back on a failure
+    'ctr_instructions_ask',  # 01/01/2027: a new contractor instructions text waiting for his tap; only the server writes the live text from it
     'undo_log', 'undo_ask', 'draft_trash_ask', 'msg_pref_ask', 'del_ask', 'tour_close_ask', 'sign_requests', 'sign_pick', 'talk_publish', 'talk_made',
     'sign_mail', 'claude_log_q',
     # standing orders (25/12/2026, _standing.js): Michael's own orders in his words, and the one waiting for his tap; agents read them through standing_list
