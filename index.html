@@ -417,7 +417,8 @@ tbody tr:nth-child(even) td{background:rgba(15,23,42,.015)}
 /* (removed 2026-05-04) content-visibility:auto on tbody tr was causing
    short tables (1-3 rows) to render as blank 48px gaps in some browsers
    when innerHTML was set programmatically. The perf gain is real on
-   100+ row tables but doesn't justify breaking small tables. */
+   100+ row tables but doesn't justify breaking small tables.
+   01/01/2027: back, only from the 16th row on, so short tables cannot be hit (see .tsk-row below). */
 /* Larger action buttons inside tables — was: micro-dots, now: tappable. */
 .tbl-wrap tbody td .btn-d{min-width:30px;min-height:30px;padding:5px 8px;font-size:13px;display:inline-flex;align-items:center;justify-content:center;margin:1px}
 /* Phone QA sweep, 2026-09-19: the row above is sized for desktop density, and
@@ -463,6 +464,14 @@ tbody tr:nth-child(even) td{background:rgba(15,23,42,.015)}
   .tsk-row .tsk-act{flex:1 0 100%;white-space:normal;text-align:right;display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 }
 .tbl-wrap tbody tr:nth-child(even) td{background:transparent}
+/* Long lists on the phone (01/01/2027): the browser laid out every card of a 250-row list on each
+   screen switch. From the 16th row on, a card off screen is skipped until it is scrolled to. Short
+   lists are not touched (the 04/05 version of this made 1-3 row tables render as blank gaps). */
+@media screen{.tbl-wrap tbody tr:nth-child(n+16),.tsk-row:nth-child(n+16){content-visibility:auto;contain-intrinsic-size:auto 115px}}
+/* The skip above paints a row inside its own box, and at a fractional height the 1px bottom border
+   of a task row was cut away: the line is drawn 1px inside the row instead. */
+.tsk-row{position:relative;border-bottom-color:transparent!important}
+.tsk-row::after{content:'';position:absolute;left:0;right:0;bottom:1px;height:1px;background:var(--c-gray-100-3,#e5e7eb)}
 .tbl-wrap td{display:block;border:none;padding:0;text-align:right;white-space:normal;word-break:break-word;color:var(--c-gray-900);font-size:14px;line-height:1.5;min-width:0}
 .tbl-wrap td::before{content:attr(data-label);display:block;color:var(--t3);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;margin-bottom:2px}
 .tbl-wrap td:not([data-label])::before,.tbl-wrap td[data-label=""]::before{display:none}
@@ -2516,9 +2525,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div class="modal" id="m-inv" style="display:none;max-width:560px">
   <button aria-label="סגירה" class="close-btn" onclick="closeAsk('m-inv')">&#10005;</button>
   <div class="modal-title">&#128373;&#65039; חקירת תקרית <span style="font-size:11px;color:var(--t3);font-weight:600">(ISO 45001 &#167;10.2)</span></div>
-  <div class="field"><label>תקרית</label><select id="inv-inc" class="inp" onchange="_invPick(this.value)"></select></div>
+  <div class="field"><label>תקרית</label><select id="inv-inc" class="inp" onchange="_invPick(this.value);_invPickHint()"></select></div>
   <div id="inv-facts" style="font-size:12px;line-height:1.7;background:var(--c-blue-50-6,#f8fafc);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin:6px 0 10px"></div>
-  <div class="field"><label>ניתוח 5-Why</label><textarea id="inv-fw" rows="9" style="width:100%;font-family:inherit;font-size:13px;line-height:1.5;box-sizing:border-box" placeholder="1. למה זה קרה?&#10;   ...&#10;2. למה ...?&#10;   ..."></textarea></div>
+  <div class="field"><label>ניתוח 5-Why</label><textarea id="inv-fw" rows="9" style="width:100%;font-family:inherit;font-size:13px;line-height:1.5;box-sizing:border-box" placeholder="1. למה זה קרה?&#10;   ...&#10;   ראיה: מה ראינו או נבדק&#10;2. למה ...?&#10;   ...&#10;   ראיה: ..."></textarea><div id="inv-why-hint" style="font-size:12px;margin-top:4px" aria-live="polite"></div></div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px">
     <button class="btn btn-s" id="inv-ai-btn" onclick="_invAI()">&#129302; הצע 5 למה</button>
   </div>
@@ -2635,7 +2644,7 @@ id="m-ncr" style="display:none">
     <!-- 1.11 — a second dimension, not a duplicate of issue_types: that tree
          classifies the SYMPTOM (החלקות → שמן על הרצפה); this is the CAUSE. -->
     <div class="field"><label>&#1511;&#1496;&#1490;&#1493;&#1512;&#1497;&#1497;&#1514; &#1505;&#1497;&#1489;&#1492;</label><select id="ncr-rc-cat" class="inp"><option value="">&#1496;&#1512;&#1501; &#1505;&#1493;&#1493;&#1490;</option><option>&#1488;&#1491;&#1501;</option><option>&#1504;&#1493;&#1492;&#1500;</option><option>&#1510;&#1497;&#1493;&#1491;</option><option>&#1505;&#1489;&#1497;&#1489;&#1492;</option><option>&#1504;&#1497;&#1492;&#1493;&#1500;</option></select></div>
-    <div class="field fw"><label>&#1508;&#1506;&#1493;&#1500;&#1492; &#1502;&#1514;&#1511;&#1504;&#1514; (&#1502;&#1493;&#1504;&#1506;&#1514; &#1495;&#1494;&#1512;&#1492;)</label><textarea id="ncr-c" class="inp" rows="3" placeholder="&#1502;&#1492; &#1497;&#1502;&#1504;&#1506; &#1495;&#1494;&#1512;&#1492; &#1513;&#1500; &#1492;&#1489;&#1506;&#1497;&#1492;? &#1502;&#1497; &#1493;&#1506;&#1491; &#1502;&#1514;&#1497;"></textarea></div>
+    <div class="field fw"><label>&#1508;&#1506;&#1493;&#1500;&#1492; &#1502;&#1514;&#1511;&#1504;&#1514; (&#1502;&#1493;&#1504;&#1506;&#1514; &#1495;&#1494;&#1512;&#1492;)</label><textarea id="ncr-c" class="inp" rows="3" placeholder="&#1502;&#1492; &#1497;&#1502;&#1504;&#1506; &#1495;&#1494;&#1512;&#1492; &#1513;&#1500; &#1492;&#1489;&#1506;&#1497;&#1492;? &#1502;&#1497; &#1493;&#1506;&#1491; &#1502;&#1514;&#1497;"></textarea><div id="ncr-why-hint" style="font-size:12px;margin-top:4px" aria-live="polite"></div></div>
     <div class="field fw" style="background:var(--c-violet-50,#f3eafa);border:1px solid var(--c-violet-150,#d8b4fe);border-radius:6px;padding:6px 10px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><div style="font-size:11px;color:var(--c-gray-600,#5a6070)">&#129302; &#1492;&#1506;&#1493;&#1494;&#1512; &#1497;&#1502;&#1500;&#1488; "&#1508;&#1506;&#1493;&#1500;&#1492; &#1502;&#1497;&#1497;&#1491;&#1497;&#1514;", "&#1505;&#1497;&#1489;&#1514; &#1513;&#1493;&#1512;&#1513;" &#1493;-"&#1508;&#1506;&#1493;&#1500;&#1492; &#1502;&#1514;&#1511;&#1504;&#1514;" &#1506;&#1500; &#1505;&#1502;&#1498; &#1492;&#1514;&#1497;&#1488;&#1493;&#1512;.</div><button type="button" id="ncr-ai-rc-btn" onclick="_ncrAIRcAction()" style="padding:5px 12px;background:var(--c-violet-400,#7c3aed);border:none;border-radius:6px;color:var(--c-white,#fff);font-weight:700;cursor:pointer;font-family:inherit;font-size:11px">&#129302; &#1492;&#1510;&#1506; &#1505;&#1497;&#1489;&#1492; &#1493;&#1508;&#1506;&#1493;&#1500;&#1492;</button></div></div>
     <div class="field"><label>&#1506;&#1491;&#1497;&#1508;&#1493;&#1514;</label><select id="ncr-p" class="inp" onchange="_ncrAutoDue()"><option>&#1504;&#1502;&#1493;&#1499;&#1492;</option><option selected>&#1489;&#1497;&#1504;&#1493;&#1504;&#1497;&#1514;</option><option>&#1490;&#1489;&#1493;&#1492;&#1492;</option><option>&#1511;&#1512;&#1497;&#1496;&#1497;</option></select></div>
     <!-- 1.7 — §10.2.1e wants the measure recorded when the action is decided.
@@ -6152,6 +6161,8 @@ function openModal(id){
       if(typeof _nmDraftCheck==='function')try{_nmDraftCheck();}catch(e){}
       if(typeof _nmDraftStart==='function')try{_nmDraftStart();}catch(e){}
     }
+    // The fields of a stored record are filled after the window opens.
+    if(id==='m-ncr'||id==='m-inv')setTimeout(function(){try{_whyHint();}catch(e){}},200);
     // Scroll modal to top on open so user always sees the title first
     setTimeout(function(){try{mo.scrollTop=0;}catch(e){}},0);
     _mSnap[id]=null;
@@ -18184,7 +18195,39 @@ var _AI_THIN_MSG='\u05d1\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d0\u05d9\u05df \u05e4
 var _AI_THIN_ANS='\u05d4\u05e2\u05d5\u05d6\u05e8: \u05d0\u05d9\u05df \u05d1\u05ea\u05d9\u05d0\u05d5\u05e8 \u05de\u05e1\u05e4\u05d9\u05e7 \u05e4\u05e8\u05d8\u05d9\u05dd. \u05d4\u05e9\u05dc\u05dd \u05d0\u05ea \u05d4\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d5\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1';
 var _AI_THIN_RULE='\n\u05d0\u05dd \u05d0\u05d9\u05df \u05d1\u05ea\u05d9\u05d0\u05d5\u05e8 \u05de\u05e1\u05e4\u05d9\u05e7 \u05e4\u05e8\u05d8\u05d9\u05dd \u05db\u05d3\u05d9 \u05dc\u05e2\u05e0\u05d5\u05ea (\u05e8\u05e7 \u05db\u05d5\u05ea\u05e8\u05ea, \u05de\u05d9\u05dc\u05d4 \u05d0\u05d5 \u05e9\u05ea\u05d9\u05d9\u05dd), \u05d4\u05d7\u05d6\u05e8 \u05d0\u05ea \u05d4\u05e9\u05d3\u05d5\u05ea \u05e8\u05d9\u05e7\u05d9\u05dd ("") \u05d5\u05d0\u05dc \u05ea\u05e0\u05d7\u05e9.\n';
 var _AI_FW_NONE='\u05d0\u05d9\u05df \u05de\u05e1\u05e4\u05d9\u05e7 \u05e4\u05e8\u05d8\u05d9\u05dd';
-var _AI_FW_RULE='\n\u05d0\u05dd \u05d0\u05d9\u05df \u05d1\u05ea\u05d9\u05d0\u05d5\u05e8 \u05de\u05e1\u05e4\u05d9\u05e7 \u05e4\u05e8\u05d8\u05d9\u05dd \u05db\u05d3\u05d9 \u05dc\u05e0\u05ea\u05d7 (\u05e8\u05e7 \u05db\u05d5\u05ea\u05e8\u05ea, \u05de\u05d9\u05dc\u05d4 \u05d0\u05d5 \u05e9\u05ea\u05d9\u05d9\u05dd), \u05d4\u05d7\u05d6\u05e8 \u05e8\u05e7 \u05d0\u05ea \u05d4\u05de\u05d9\u05dc\u05d9\u05dd: \u05d0\u05d9\u05df \u05de\u05e1\u05e4\u05d9\u05e7 \u05e4\u05e8\u05d8\u05d9\u05dd. \u05d0\u05dc \u05ea\u05de\u05e6\u05d9\u05d0 \u05de\u05de\u05e6\u05d0.\n';
+var _AI_FW_RULE='\n\u05de\u05ea\u05d7\u05ea \u05dc\u05db\u05dc \u05ea\u05e9\u05d5\u05d1\u05d4 \u05d4\u05d5\u05e1\u05e3 \u05e9\u05d5\u05e8\u05d4 "\u05e8\u05d0\u05d9\u05d4:" \u05e2\u05dd \u05de\u05d4 \u05e9\u05db\u05ea\u05d5\u05d1 \u05d1\u05ea\u05d9\u05d0\u05d5\u05e8 \u05e9\u05de\u05d5\u05db\u05d9\u05d7 \u05d0\u05d5\u05ea\u05d4. \u05d0\u05dd \u05d0\u05d9\u05df \u05d1\u05ea\u05d9\u05d0\u05d5\u05e8, \u05db\u05ea\u05d5\u05d1 "\u05e8\u05d0\u05d9\u05d4: \u05dc\u05d1\u05d3\u05d5\u05e7" \u05d5\u05de\u05d4 \u05dc\u05d1\u05d3\u05d5\u05e7. \u05d0\u05dc \u05ea\u05de\u05e6\u05d9\u05d0 \u05e8\u05d0\u05d9\u05d4.\n\n\u05d0\u05dd \u05d0\u05d9\u05df \u05d1\u05ea\u05d9\u05d0\u05d5\u05e8 \u05de\u05e1\u05e4\u05d9\u05e7 \u05e4\u05e8\u05d8\u05d9\u05dd \u05db\u05d3\u05d9 \u05dc\u05e0\u05ea\u05d7 (\u05e8\u05e7 \u05db\u05d5\u05ea\u05e8\u05ea, \u05de\u05d9\u05dc\u05d4 \u05d0\u05d5 \u05e9\u05ea\u05d9\u05d9\u05dd), \u05d4\u05d7\u05d6\u05e8 \u05e8\u05e7 \u05d0\u05ea \u05d4\u05de\u05d9\u05dc\u05d9\u05dd: \u05d0\u05d9\u05df \u05de\u05e1\u05e4\u05d9\u05e7 \u05e4\u05e8\u05d8\u05d9\u05dd. \u05d0\u05dc \u05ea\u05de\u05e6\u05d9\u05d0 \u05de\u05de\u05e6\u05d0.\n';
+// Evidence per cause, and which cause an action breaks (01/01/2027). A convention in the free
+// text, so no schema change: "\u05e8\u05d0\u05d9\u05d4:" under each numbered why, "(\u05e1\u05d9\u05d1\u05d4 5)" in the action.
+// A hint only: saving is never blocked.
+function _whyCheck(fw,action){
+  var causes=[],cur=null;
+  String(fw||'').split('\n').forEach(function(line){
+    var m=line.match(/^\s*(\d{1,2})\s*[.)]/);
+    if(m){cur={n:Number(m[1]),ev:false};causes.push(cur);}
+    var e=line.match(/\u05e8\u05d0\u05d9\u05d4\s*:\s*(.*)$/);
+    if(e&&cur){var t=e[1].replace(/[\[\]\s.\-]+/g,' ').trim();if(t&&t.indexOf('\u05dc\u05d1\u05d3\u05d5\u05e7')!==0)cur.ev=true;}
+  });
+  var act=String(action||'').trim(),refs=[],re=/\u05e1\u05d9\u05d1\u05d4\s*(?:\u05de\u05e1(?:'|\u05e4\u05e8)?\s*)?(\d{1,2})/g,r;
+  while((r=re.exec(act)))refs.push(Number(r[1]));
+  var nums=causes.map(function(c){return c.n;});
+  return {causes:causes.length,
+    missing:causes.filter(function(c){return !c.ev;}).map(function(c){return c.n;}),
+    unlinked:!!(causes.length&&act&&!refs.length),
+    unknown:causes.length?refs.filter(function(n){return nums.indexOf(n)<0;}):[]};
+}
+var _WHY_BOXES=[{fw:'inv-fw',act:null,out:'inv-why-hint'},{fw:'ncr-five-why',act:'ncr-c',out:'ncr-why-hint'}];
+function _whyHint(){
+  _WHY_BOXES.forEach(function(b){
+    var out=g(b.out),fw=g(b.fw);if(!out||!fw)return;
+    var c=_whyCheck(fw.value,b.act?gv(b.act):''),msg=[];
+    if(c.missing.length)msg.push('\u05d7\u05e1\u05e8\u05d4 \u05e8\u05d0\u05d9\u05d4 \u05dc\u05e1\u05d9\u05d1\u05d4: '+c.missing.join(', '));
+    if(c.unlinked)msg.push('\u05d1\u05e4\u05e2\u05d5\u05dc\u05d4 \u05d4\u05de\u05ea\u05e7\u05e0\u05ea \u05dc\u05d0 \u05db\u05ea\u05d5\u05d1 \u05d0\u05d9\u05d6\u05d5 \u05e1\u05d9\u05d1\u05d4 \u05d4\u05d9\u05d0 \u05e9\u05d5\u05d1\u05e8\u05ea, \u05dc\u05de\u05e9\u05dc (\u05e1\u05d9\u05d1\u05d4 '+c.causes+')');
+    if(c.unknown.length)msg.push('\u05d0\u05d9\u05df \u05d1\u05e0\u05d9\u05ea\u05d5\u05d7 \u05e1\u05d9\u05d1\u05d4 \u05de\u05e1\u05e4\u05e8 '+c.unknown.join(', '));
+    out.textContent=!c.causes?'':msg.length?msg.join('. '):'\u2713 \u05dc\u05db\u05dc \u05e1\u05d9\u05d1\u05d4 \u05d9\u05e9 \u05e8\u05d0\u05d9\u05d4';
+    out.style.color=msg.length?'var(--c-orange-700,#92400e)':'var(--c-green-700,#15803d)';
+  });
+}
+document.addEventListener('input',function(e){var id=e.target&&e.target.id;if(id==='inv-fw'||id==='ncr-five-why'||id==='ncr-c')_whyHint();});
 function _aiFwNone(t){t=String(t||'').trim();return t.length<60&&t.indexOf(_AI_FW_NONE)>=0;}
 // ---- Incident Investigation Agent (B1, 2026-09-18) ----
 // intake (pick an incident) → 5-Why (typed or AI-suggested) → save to the
@@ -18260,6 +18303,7 @@ window._invPick=function(id){
   if(fw)fw.value=rec.five_why||'';
   if(rc)rc.value=rec.rc||'';
 };
+window._invPickHint=function(){setTimeout(_whyHint,0);};
 window._invAI=function(){
   var rec=window._invCur;if(!rec){toast('\u05d1\u05d7\u05e8 \u05ea\u05e7\u05e8\u05d9\u05ea');return;}
   var btn=g('inv-ai-btn');if(btn){btn.disabled=true;btn.textContent='⏳ \u05de\u05d7\u05e9\u05d1...';}
@@ -18270,10 +18314,11 @@ window._invAI=function(){
     // when that field is still empty.
     var rc=g('inv-rc');
     if(rc&&!rc.value.trim()){
-      var lines=txt.trim().split('\n').map(function(x){return x.trim();}).filter(Boolean);
+      var lines=txt.trim().split('\n').map(function(x){return x.trim();}).filter(function(x){return x&&x.indexOf('\u05e8\u05d0\u05d9\u05d4')!==0;});
       var last=lines[lines.length-1]||'';
       rc.value=last.replace(/^\[|\]$/g,'').replace(/^\d+\.\s*/,'').substring(0,160);
     }
+    _whyHint();
     toast('\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d4\u05e6\u05d9\u05e2 5-Why - \u05e2\u05e8\u05d5\u05da \u05d5\u05e9\u05de\u05d5\u05e8');
   }).catch(function(e){if(err)err.textContent=e&&e.thin?e.message:'\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05e0\u05d9\u05ea\u05d5\u05d7: '+(e&&e.message||e);})
   .then(function(){if(btn){btn.disabled=false;btn.textContent='🤖 \u05d4\u05e6\u05e2 5 \u05dc\u05de\u05d4';}});
@@ -18498,6 +18543,7 @@ window._ncrFiveWhyAI=function(){
       // Replace the textarea content. User can edit before clicking '\u05e9\u05de\u05d5\u05e8'.
       ta.value=content;
       ta.scrollTop=0;
+      _whyHint();
       toast('\u05d4\u05e2\u05d5\u05d6\u05e8 \u05d4\u05d7\u05d6\u05d9\u05e8 \u05e0\u05d9\u05ea\u05d5\u05d7 - \u05e2\u05d9\u05d9\u05df \u05d5\u05e2\u05e8\u05d5\u05da \u05dc\u05e4\u05e0\u05d9 \u05e9\u05de\u05d9\u05e8\u05d4');
     })
     .catch(function(e){
