@@ -35,4 +35,14 @@ check("rules checker on Stop: one prompt hook, reads last_assistant_message, nev
 hooks_stop = [h.get("command", "") for g in old["hooks"].get("Stop", []) for h in g["hooks"]]
 check("...the rules it dropped are still enforced in code: questionnaire-gate.py and hebrew-reply.py on Stop",
       any("questionnaire-gate.py" in c for c in hooks_stop) and any("hebrew-reply.py" in c for c in hooks_stop), hooks_stop)
+# 01/01/2027 (Michael on the card: "do it: the three small ones"): a guard that crashes, is missing or hangs must
+# block (Claude Code 2.1.295+). So a broken guard file stops every session: each one must compile here and
+# answer a harmless call with exit 0, or CI refuses the merge.
+import subprocess, sys
+GUARDS = ("guard-sql.py", "guard-365.py", "guard-destructive.py", "merge-gate.py")
+pre = {h["command"].split("/.claude/hooks/")[-1].strip('"'): h for e in old["hooks"]["PreToolUse"] for h in e["hooks"] if "command" in h}
+check("the four guards block when they fail (onFailure)", all(pre.get(g, {}).get("onFailure") == "block" for g in GUARDS), {g: pre.get(g, {}).get("onFailure") for g in GUARDS})
+for g in GUARDS:
+    r = subprocess.run([sys.executable, os.path.join(R, ".claude", "hooks", g)], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": R, "hook_event_name": "PreToolUse"}), capture_output=True, text=True, timeout=60)
+    check(g + " answers a harmless call with exit 0", r.returncode == 0, (r.returncode, r.stderr[-300:]))
 done()

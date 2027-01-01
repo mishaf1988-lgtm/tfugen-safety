@@ -20,12 +20,14 @@ check('by the bytes: webm (Android), mp4/m4a (iPhone), ogg, wav, mp3; a JPEG or 
   const big = new Uint8Array(100000); big.set(M4A);
   const r = await transcribe(env, big);
   check('Whisper large v3 turbo, in Hebrew, the whole recording as base64; the text comes back tidied', r.ok && r.text === 'הקורס אחרי ההמרה' && seen.m === STT_MODEL && seen.i.language === 'he' && seen.i.task === 'transcribe'
+    && /\u05d0\u05de\u05d5\u05e0\u05d9\u05d4/.test(seen.i.initial_prompt || '')
     && Buffer.from(seen.i.audio, 'base64').equals(Buffer.from(big)), { r, m: seen && seen.m });
   check('b64 matches Node for a buffer over one chunk', b64(big) === Buffer.from(big).toString('base64'));
   const over = new Uint8Array(STT_MAX + 1); over.set(WEBM);
   check('not audio, too big, no AI binding, silence, an AI error: each an answer, none a throw',
     (await transcribe(env, pad([0xFF, 0xD8, 0xFF]))).error.startsWith('not audio') && (await transcribe(env, over)).error.startsWith('audio over')
     && (await transcribe({}, WEBM)).error === 'no Workers AI binding' && (await transcribe({ AI: { run: async () => ({ text: ' ' }) } }, WEBM)).error === 'nothing heard'
+    && (await transcribe({ AI: { run: async (m, i) => ({ text: i.initial_prompt.slice(0, 40) }) } }, WEBM)).error === 'nothing heard'
     && /^stt: boom/.test((await transcribe({ AI: { run: async () => { throw new Error('boom'); } } }, WEBM)).error));
 }
 
