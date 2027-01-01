@@ -70,4 +70,6 @@
 - **שני עובדים באותו שם (26/12/2026):** `missingByDept` מחזיר `{n, dep}` ל-JSON ועוד `id` מוסתר (`defineProperty`). לא להתאים עובד לפי שם: להשתמש ב-`w.id`. דף המנהל: `functions/api/signers.js`, קישור `sgLink` (d ו-r ב-base64url).
 
 - **מסך המשימות בשתי תצוגות (01/01/2027):** בתצוגת עמודות `rTasks` מסיים אחרי הסינון והמיון ומעביר ל-`_tskBoard`, ו-`#tb-tasks-cards` ריק. תוספת לשורת משימה צריכה להגיע גם ל-`_tskCard`. ה-`tbody` של המסך ריק בשתי התצוגות, ולכן Excel ו-CSV לוקחים את השורות מ-`_tskExportRows` (`window._tskRows`) ולא מהטבלה.
+
+- **`_svUser()` is not the signed-in address** (01/01/2027): there is no `user-email` element in the page, so it returns the site's admin address. A row checked by RLS on the user's email takes the address from the session token (`_fiUser`).
 - **Excel ו-CSV של כל מסך (01/01/2027):** שניהם נבנים ב-`_expRows(table)` מהשורות שעל המסך (עם הסינון, ואחרי הסרת תקרת 200). תא מקוצר או סמל: `data-xt="<הערך המלא>"` (`_cut` כבר עושה את זה). עמודה בלי אותיות בכותרת או "פעולות" לא נכנסת לקובץ. גיליון מימין לשמאל: `wb.Workbook.Views`, לא `ws['!views']`. חלון "הוספת ..." הופך ל"עריכת ..." דרך `_modalTitleMode`.
