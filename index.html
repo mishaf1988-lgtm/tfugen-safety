@@ -1117,6 +1117,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   #exp-q{max-width:none!important}
   #m-notif .modal-footer{display:grid;grid-template-columns:1fr 1fr}
   #m-notif .modal-footer .btn-p{grid-column:1/-1}
+  /* Phone sweep (01/01/2027): an iPhone zooms the whole screen when a field under 16px gets focus, and inline sizes need !important */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}
+  .modal-body>.field{margin-bottom:10px}
+  [id$="-summary"] span[onclick]{display:inline-flex;align-items:center;min-height:32px}
+  input[name="tsk-row-cb"],#tsk-bulk-all{width:22px;height:22px}
   .sheet-grid{grid-template-columns:repeat(2,1fr)}
   .modal.sheet-modal{max-height:100%!important;height:100%!important;padding-top:0!important}
   .modal.sheet-modal .close-btn{float:none;display:block;width:100%;text-align:right;margin:0 0 6px}
@@ -1534,7 +1539,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <!-- NEAR-MISS PAGE -->
 <div id="pg-nm" class="page">
   <div class="row">
-    <div class="page-title">&#1499;&#1502;&#1506;&#1496; &#1493;&#1504;&#1508;&#1490;&#1506; <span>&#1491;&#1497;&#1493;&#1493;&#1495;&#1497;&#1501;</span></div>
+    <div class="page-title">&#1491;&#1497;&#1493;&#1493;&#1495;&#1497; <span>&#1499;&#1502;&#1506;&#1496; &#1493;&#1504;&#1508;&#1490;&#1506;</span></div>
     <button class="btn btn-p" onclick="openModal('m-nm')">+ &#1492;&#1493;&#1505;&#1507;</button>
   </div>
   <div class="row" style="flex-wrap:wrap;gap:6px;margin:0 0 10px">
@@ -1565,7 +1570,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <!-- USERS PAGE (admin only) -->
 <div id="pg-users" class="page">
   <div class="row">
-    <div class="page-title">&#128272; &#1502;&#1513;&#1514;&#1502;&#1513;&#1497;&#1501; &#1493;&#1505;&#1497;&#1505;&#1502;&#1488;&#1493;&#1514; <span>&#1504;&#1497;&#1492;&#1493;&#1500;</span></div>
+    <div class="page-title">&#128272; &#1504;&#1497;&#1492;&#1493;&#1500; &#1502;&#1513;&#1514;&#1502;&#1513;&#1497;&#1501; <span>&#1493;&#1505;&#1497;&#1505;&#1502;&#1488;&#1493;&#1514;</span></div>
     <button class="btn btn-p" onclick="openNewUserModal()">+ &#1502;&#1513;&#1514;&#1502;&#1513; &#1495;&#1491;&#1513;</button>
   </div>
   <div style="font-size:12px;color:var(--t3);margin-bottom:10px">10 &#1502;&#1511;&#1493;&#1502;&#1493;&#1514; &#1513;&#1502;&#1493;&#1512;&#1497;&#1501; &#1502;&#1512;&#1488;&#1513;. &#1506;&#1512;&#1493;&#1498; &#1513;&#1493;&#1512;&#1492; &#1499;&#1491;&#1497; &#1500;&#1513;&#1497;&#1497;&#1498; &#1488;&#1514; &#1492;&#1502;&#1511;&#1493;&#1501; &#1500;&#1488;&#1491;&#1501; &#1488;&#1502;&#1497;&#1514;&#1497;.</div>
@@ -2549,7 +2554,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
 <div class="overlay" id="ov-inv" onclick="closeAsk('m-inv')"></div>
 <div class="modal" id="m-inv" style="display:none;max-width:560px">
   <button aria-label="סגירה" class="close-btn" onclick="closeAsk('m-inv')">&#10005;</button>
-  <div class="modal-title">&#128373;&#65039; חקירת תקרית <span style="font-size:11px;color:var(--t3);font-weight:600">(ISO 45001 &#167;10.2)</span></div>
+  <div class="modal-title">&#128373;&#65039; חקירת תקרית <span dir="ltr" style="font-size:11px;color:var(--t3);font-weight:600;white-space:nowrap;display:inline-block">(ISO 45001 &#167;10.2)</span></div>
   <div class="field"><label>תקרית</label><select id="inv-inc" class="inp" onchange="_invPick(this.value);_invPickHint()"></select></div>
   <div id="inv-facts" style="font-size:12px;line-height:1.7;background:var(--c-blue-50-6,#f8fafc);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin:6px 0 10px"></div>
   <div class="field"><label>ניתוח 5-Why</label><textarea id="inv-fw" rows="9" style="width:100%;font-family:inherit;font-size:13px;line-height:1.5;box-sizing:border-box" placeholder="1. למה זה קרה?&#10;   ...&#10;   ראיה: מה ראינו או נבדק&#10;2. למה ...?&#10;   ...&#10;   ראיה: ..."></textarea><div id="inv-why-hint" style="font-size:12px;margin-top:4px" aria-live="polite"></div></div>
@@ -3856,7 +3861,7 @@ function fd(d){if(!d)return '-';try{if(/T\d{2}:\d{2}.*([Zz]|[+-]\d{2}:?\d{2})$/.
 // 30/12/2026: one display form for a moment in time, DD/MM/YYYY HH:MM in Israel (the screens mixed it with D.M.YYYY and seconds).
 function fdt(v){var d=(v===undefined||v===null||v==='')?new Date():new Date(v);if(isNaN(d))return '-';return d.toLocaleDateString('en-GB',{timeZone:'Asia/Jerusalem'})+' '+d.toLocaleTimeString('en-GB',{timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit'});}
 // 24/12/2026: a list cell of free text: cut to n characters, with "..." when something was left out, escaped after the cut.
-function _cut(t,n){t=String(t==null?'':t);return esc(t.length>n?t.substring(0,n).trim()+'...':t);}
+function _cut(t,n){t=String(t==null?'':t);return t.length>n?'<span data-xt="'+esc(t)+'">'+esc(t.substring(0,n).trim()+'...')+'</span>':esc(t);}
 // Days until a date. A plain YYYY-MM-DD is counted on the calendar of the device: parsed as UTC midnight it said "tomorrow" for today.
 function du(d){if(!d)return 9999;try{var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d));if(m){var n=new Date();return Math.round((Date.UTC(+m[1],m[2]-1,+m[3])-Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()))/86400000);}return Math.ceil((new Date(d)-new Date())/86400000);}catch(e){return 9999;}}
 function eb(d){
@@ -5897,6 +5902,13 @@ function _svLocal(tbl,id,r){var arr=DB[tbl]||(DB[tbl]=[]);for(var i=0;i<arr.leng
 // After \u270e+save on the record's own view page, show the saved values there.
 function _svViewRefresh(tbl,id){try{if(typeof CUR!=='undefined'&&CUR==='view'&&typeof showView==='function'&&id)showView(tbl,id);}catch(e){}}
 function _editableTbl(tbl){return !!_EDIT_MODS[tbl];}
+// A window titled "\u05d4\u05d5\u05e1\u05e4\u05ea ..." (add) says "\u05e2\u05e8\u05d9\u05db\u05ea" (edit) while an existing record is in it.
+function _modalTitleMode(id,edit){
+  var m=g(id),t=m&&m.querySelector('.modal-title');if(!t)return;
+  var add=t.getAttribute('data-add');
+  if(add===null){if(t.textContent.trim().indexOf('\u05d4\u05d5\u05e1\u05e4\u05ea ')!==0)return;add=t.textContent;t.setAttribute('data-add',add);}
+  t.textContent=edit?add.replace('\u05d4\u05d5\u05e1\u05e4\u05ea ','\u05e2\u05e8\u05d9\u05db\u05ea '):add;
+}
 function _genEdit(tbl,id){
   var cfg=_EDIT_MODS[tbl];if(!cfg)return;
   var rec=(DB[tbl]||[]).filter(function(r){return r.id===id;})[0];
@@ -5904,6 +5916,7 @@ function _genEdit(tbl,id){
   _genEditOpening=true;
   try{
     openModal(cfg.m);
+    _modalTitleMode(cfg.m,true);
     Object.keys(cfg.f).forEach(function(dom){
       var el=g(dom);if(!el)return;
       var v=rec[cfg.f[dom]];
@@ -6084,6 +6097,7 @@ function openModal(id){
   // overwrite of the one that was being edited.
   if(!_genEditOpening)_svEditing={};
   _closeAllOpenModals(id);
+  if(!_genEditOpening)_modalTitleMode(id,false);
   if(!_genEditOpening&&!_fill&&_formResetOn(id))_formReset(id);
   if(id==='m-drl'&&typeof _drlFndReset==='function')_drlFndReset();
   if(id==='m-tbt'&&typeof _tbtTrReset==='function')_tbtTrReset();
@@ -9878,7 +9892,7 @@ window._eqiExportCsv=function(forceFilter){
   // Empty set is a clear message, never a failure.
   if(!rows.length){toast(f==='exp'?'\u05d0\u05d9\u05df \u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e4\u05d2\u05d9 \u05ea\u05d5\u05e7\u05e3 - \u05d0\u05d9\u05df \u05de\u05d4 \u05dc\u05d9\u05d9\u05e6\u05d0':'\u05d0\u05d9\u05df \u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05dc\u05d9\u05d9\u05e6\u05d5\u05d0');return;}
   // Quote a single CSV field — wrap in "..." and escape internal quotes.
-  function q2(v){if(v===null||v===undefined)return '';var s=String(v);return '"'+s.replace(/"/g,'""').replace(/\n/g,' ')+'"';}
+  function q2(v){if(v===null||v===undefined)return '';var s=_csvSafe(v);return '"'+s.replace(/"/g,'""').replace(/\n/g,' ')+'"';}
   var headers=[
     '\u05e7\u05d8\u05d2\u05d5\u05e8\u05d9\u05d4','\u05e7\u05d5\u05d3','\u05ea\u05d9\u05d0\u05d5\u05e8 \u05d4\u05e6\u05d9\u05d5\u05d3',
     '\u05d9\u05e6\u05e8\u05df','\u05d3\u05d2\u05dd','\u05de\u05e1\u05f3 \u05e1\u05d9\u05d3\u05d5\u05e8\u05d9','\u05e9\u05e0\u05ea \u05d9\u05d9\u05e6\u05d5\u05e8',
@@ -10217,7 +10231,7 @@ function rEqi(){
       '<td class="eqi-v'+xc(r.vendor)+'">'+(r.vendor?esc(r.vendor):'-')+'</td>'+
       '<td class="eqi-l'+xc(locTxt)+'">'+(locTxt?esc(locTxt):'-')+'</td>'+
       '<td class="eqi-d'+xc(r.d)+'">'+fd(r.d)+'</td>'+
-      '<td class="eqi-e'+dueC+'">'+expCell+'</td>'+
+      '<td class="eqi-e'+dueC+'" data-xt="'+(r.e?fd(r.e):'-')+'">'+expCell+'</td>'+
       '<td class="eqi-s'+(r.s&&!sRedundant?'':' eqi-x')+'">'+sb(r.s)+'</td>'+
       '<td class="eqi-a" style="white-space:nowrap">'+acts+'</td></tr>';
   }).join('');
@@ -11359,7 +11373,7 @@ function rNm(){
     var pdfBtn='<button class="btn btn-d btn-sm" data-ptbl="near_miss" data-pid="'+esc(r.id)+'" onclick="printReport(this.dataset.ptbl,this.dataset.pid)" title="PDF">&#128424;&#65039;</button>';
     var areaTxt=r.location_id&&typeof _locName==='function'?_locName(r.location_id):'';
     if(!areaTxt)areaTxt=r.area||'-';
-    return '<tr><td>'+fd(r.d)+(r.t?' '+esc(r.t):'')+'</td><td>'+esc(areaTxt)+'</td><td style="max-width:160px;word-break:break-word">'+esc(String(r.descr||'').substring(0,60))+(String(r.descr||'').length>60?'...':'')+'</td><td>'+(r.rep?esc(r.rep):'-')+'</td><td><span class="b '+sc+'">'+(r.sev?esc(r.sev):'\u05d8\u05e8\u05dd \u05e1\u05d5\u05d5\u05d2')+'</span></td><td>'+sb(r.s)+'</td><td>'+ph+'</td><td>'+viewBtn+' '+pdfBtn+' <button class="btn btn-d btn-sm" data-dtbl="near_miss" data-did="'+esc(r.id)+'" onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';
+    return '<tr><td>'+fd(r.d)+(r.t?' '+esc(r.t):'')+'</td><td>'+esc(areaTxt)+'</td><td style="max-width:160px;word-break:break-word" data-xt="'+esc(r.descr||'')+'">'+esc(String(r.descr||'').substring(0,60))+(String(r.descr||'').length>60?'...':'')+'</td><td>'+(r.rep?esc(r.rep):'-')+'</td><td><span class="b '+sc+'">'+(r.sev?esc(r.sev):'\u05d8\u05e8\u05dd \u05e1\u05d5\u05d5\u05d2')+'</span></td><td>'+sb(r.s)+'</td><td>'+ph+'</td><td>'+viewBtn+' '+pdfBtn+' <button class="btn btn-d btn-sm" data-dtbl="near_miss" data-did="'+esc(r.id)+'" onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';
   }).join('');_signifyDom(tb);
 }
 // Near-miss draft autosave. Same pattern as NCR/Inc but the nm modal has
@@ -11910,7 +11924,7 @@ function rThz(){
     return '<tr><td>'+esc(r.n||'')+'</td>'
       +'<td>'+(r.d?fd(r.d):'<span style="color:var(--t3)">\u05d7\u05e1\u05e8</span>')+'<div style="font-size:11px;color:var(--t3)">'+(THZ_SRC[r.src]?'<span class="b bB">'+esc(_thzSrcLabel(r))+'</span>':esc(_thzSrcLabel(r))+(isNew?' | \u05d7\u05d3\u05e9':''))+'</div></td>'
       +'<td>'+esc(r.dept||'')+'<div style="font-size:11px;color:var(--t3)">'+esc(r.loc||'')+'</div></td>'
-      +'<td style="max-width:220px;word-break:break-word">'+esc(String(r.descr||'').substring(0,90))+'</td>'
+      +'<td style="max-width:220px;word-break:break-word" data-xt="'+esc(r.descr||'')+'">'+esc(String(r.descr||'').substring(0,90))+'</td>'
       +'<td><span class="b '+sevC+'">'+esc(r.sev||'')+'</span></td>'
       +'<td>'+esc(r.resp||'')+(r.resp2?'<div style="font-size:11px;color:var(--t3)">+ '+esc(r.resp2)+'</div>':'')+'</td>'
       +'<td>'+due+'</td>'
@@ -14275,13 +14289,13 @@ function rAudit(){
       var _uLbl={server:'\u05e9\u05e8\u05ea',db:'\u05de\u05e1\u05d3 \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd',anonymous:'\u05e0\u05d0\u05de\u05df'};
       var u=(r.user_email||'').split('@')[0]||'-';u=_uLbl[u]||u;
       var op=opLbl[r.op]||r.op;var oc=opColor[r.op]||'#666';
-      var t=r.title||'-';if(t.length>60)t=t.substring(0,60)+'...';
-      if(Array.isArray(r.changed)&&r.changed.length)t+=' - \u05e9\u05d3\u05d5\u05ea: '+r.changed.join(', ');
+      var t=r.title||'-',tFull=t;if(t.length>60)t=t.substring(0,60)+'...';
+      var tChg=Array.isArray(r.changed)&&r.changed.length?' - \u05e9\u05d3\u05d5\u05ea: '+r.changed.join(', '):'';t+=tChg;
       var viewBtn='';
       if(r.op!=='del'&&r.record_id&&r.table_name){
         viewBtn='<button class="btn btn-d btn-sm" data-vtbl="'+esc(r.table_name)+'" data-vid="'+esc(r.record_id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)" title="&#1510;&#1508;&#1492; &#1489;&#1512;&#1513;&#1493;&#1502;&#1492;">&#128065;&#65039;</button>';
       }
-      return '<tr><td style="font-size:11px;white-space:nowrap">'+dtStr+'</td><td><strong>'+esc(u)+'</strong></td><td><span style="color:'+oc+';font-weight:700">'+op+'</span></td><td><code style="font-size:11px">'+esc(r.table_name)+'</code></td><td style="max-width:240px;word-break:break-word">'+esc(t)+'</td><td>'+viewBtn+'</td></tr>';
+      return '<tr><td style="font-size:11px;white-space:nowrap">'+dtStr+'</td><td><strong>'+esc(u)+'</strong></td><td><span style="color:'+oc+';font-weight:700">'+op+'</span></td><td><code style="font-size:11px">'+esc(r.table_name)+'</code></td><td style="max-width:240px;word-break:break-word" data-xt="'+esc(tFull+tChg)+'">'+esc(t)+'</td><td>'+viewBtn+'</td></tr>';
     }).join('');
   }).catch(function(e){console.warn('audit fetch:',e);tb.innerHTML='<tr><td colspan="6" class="et">\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d8\u05e2\u05d9\u05e0\u05d4</td></tr>';});
 }
@@ -15820,7 +15834,7 @@ tb.innerHTML=_ncrShown.map(function(n){
     else if(n.p==='\u05d2\u05d1\u05d5\u05d4')priBadge=' <span title="\u05d2\u05d1\u05d5\u05d4" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c-orange-550-2,#e07a00);vertical-align:middle"></span>';
   }
   var staleBadge='';
-  if(n.s!=='\u05e1\u05d2\u05d5\u05e8'&&n.ts){var ageDays=Math.floor((Date.now()-new Date(n.ts).getTime())/86400000);if(ageDays>=30)staleBadge=' <span title="\u05dc\u05d0 \u05e2\u05d5\u05d3\u05db\u05df '+ageDays+' \u05d9\u05de\u05d9\u05dd" style="color:var(--t3);font-size:11px">⏳</span>';}
+  if(n.s!=='\u05e1\u05d2\u05d5\u05e8'&&n.ts){var ageDays=Math.floor((Date.now()-new Date(n.ts).getTime())/86400000);if(ageDays>=30)staleBadge=' <span title="\u05dc\u05d0 \u05e2\u05d5\u05d3\u05db\u05df '+ageDays+' \u05d9\u05de\u05d9\u05dd" style="color:var(--t3);font-size:11px" data-xt="">⏳</span>';}
   var loc=(n.location_id&&typeof _locName==='function'?_locName(n.location_id):'')||n.loc||n.location||'';
   var prj=(n.project_id&&typeof _prjName==='function')?_prjName(n.project_id):'';
   if(prj)loc=loc?(loc+', 🏗️'+prj.substring(0,12)):('🏗️'+prj.substring(0,15));
@@ -15838,7 +15852,7 @@ tb.innerHTML=_ncrShown.map(function(n){
   }
   return '<tr>'+
     '<td><span class="b bX" title="\u05dc\u05d7\u05e5 \u05dc\u05d4\u05e2\u05ea\u05e7\u05d4" style="cursor:pointer" onclick="event.stopPropagation();navigator.clipboard&&navigator.clipboard.writeText(this.textContent);toast(\'\u05d4\u05d5\u05e2\u05ea\u05e7\')">'+esc(n.num||'-')+'</span>'+priBadge+sensBadge+staleBadge+'</td>'+
-    '<td style="text-align:center">'+ ico +'</td>'+
+    '<td style="text-align:center" data-xt="'+(isSaf?'\u05d1\u05d8\u05d9\u05d7\u05d5\u05ea':'\u05e1\u05d1\u05d9\u05d1\u05d4')+'">'+ ico +'</td>'+
     '<td>'+fd(n.src_date||n.sd||'')+'</td>'+
     '<td title="'+esc(loc)+'">'+ _cut(loc,30) +'</td>'+
     '<td>'+_cut(n.d,50)+'</td>'+
@@ -15959,7 +15973,7 @@ function rInc(){
   }catch(e){}
   if(!DB.inc.length){tb.innerHTML='<tr><td colspan="7" class="et" data-label=""><span class="et-ic">✓</span>\u05d0\u05d9\u05df \u05d0\u05d9\u05e8\u05d5\u05e2\u05d9\u05dd \u05e8\u05e9\u05d5\u05de\u05d9\u05dd<br><span style="font-size:12px;color:var(--ok);font-weight:700">\u05db\u05dc \u05d4\u05db\u05d1\u05d5\u05d3 - \u05e8\u05e6\u05e3 \u05d1\u05d8\u05d9\u05d7\u05d5\u05ea\u05d9</span></td></tr>';return;}
   var sv_colors={'\u05e7\u05dc':'bG','\u05d1\u05d9\u05e0\u05d5\u05e0\u05d9':'bY','\u05d7\u05de\u05d5\u05e8':'bR','\u05e7\u05e8\u05d9\u05d8\u05d9':'bR'};
-  tb.innerHTML=DB.inc.slice().sort(function(a,b){return new Date(b.dt)-new Date(a.dt);}).map(function(i){var stAge=_incStaleAge(i);var stBadge=stAge?' <span title="\u05d7\u05de\u05d5\u05e8/\u05e7\u05e8\u05d9\u05d8\u05d9 \u05e4\u05ea\u05d5\u05d7 '+stAge+' \u05d9\u05de\u05d9\u05dd - \u05d7\u05e1\u05e8\u05d4 \u05d7\u05e7\u05d9\u05e8\u05d4" style="background:var(--c-red-50-4,#fde2e2);border:1px solid var(--c-red-600,#b91c1c);border-radius:10px;padding:1px 6px;color:var(--c-red-700,#7f1d1d);font-size:11px;font-weight:700">🔍</span>':'';return '<tr><td>'+fd(i.dt)+'</td><td>'+esc(String(i.d||'').substring(0,30))+(String(i.d||'').length>30?'...':'')+stBadge+'</td><td>'+esc(i.ty||'-')+'</td><td>'+(i.sv?'<span class="b '+(sv_colors[i.sv]||'bX')+'">'+esc(i.sv)+'</span>':'-')+'</td><td>'+(i.dy>0?'<span style="color:var(--bad);font-weight:700">'+i.dy+'</span>':(i.dy===null||i.dy===undefined||i.dy==='')?'<span style="color:var(--c-gray-450,#888)" title="\u05dc\u05d0 \u05d9\u05d3\u05d5\u05e2">?</span>':'0')+'</td><td>'+sb(i.s)+'</td><td><button class="btn btn-d btn-sm" data-vtbl="inc" data-vid="'+esc(i.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button> <button class="btn btn-d btn-sm" data-eid="'+esc(i.id)+'" onclick="editInc(this.dataset.eid)" title="\u05e2\u05e8\u05d5\u05da">&#9998;</button> <button class="btn btn-d btn-sm" data-ptbl="inc" data-pid="'+esc(i.id)+'" onclick="printReport(this.dataset.ptbl,this.dataset.pid)" title="PDF">&#128424;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="inc" data-did="'+esc(i.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';}).join('');
+  tb.innerHTML=DB.inc.slice().sort(function(a,b){return new Date(b.dt)-new Date(a.dt);}).map(function(i){var stAge=_incStaleAge(i);var stBadge=stAge?' <span title="\u05d7\u05de\u05d5\u05e8/\u05e7\u05e8\u05d9\u05d8\u05d9 \u05e4\u05ea\u05d5\u05d7 '+stAge+' \u05d9\u05de\u05d9\u05dd - \u05d7\u05e1\u05e8\u05d4 \u05d7\u05e7\u05d9\u05e8\u05d4" style="background:var(--c-red-50-4,#fde2e2);border:1px solid var(--c-red-600,#b91c1c);border-radius:10px;padding:1px 6px;color:var(--c-red-700,#7f1d1d);font-size:11px;font-weight:700">🔍</span>':'';return '<tr><td>'+fd(i.dt)+'</td><td><span data-xt="'+esc(i.d||'')+'">'+esc(String(i.d||'').substring(0,30))+(String(i.d||'').length>30?'...':'')+'</span>'+stBadge+'</td><td>'+esc(i.ty||'-')+'</td><td>'+(i.sv?'<span class="b '+(sv_colors[i.sv]||'bX')+'">'+esc(i.sv)+'</span>':'-')+'</td><td>'+(i.dy>0?'<span style="color:var(--bad);font-weight:700">'+i.dy+'</span>':(i.dy===null||i.dy===undefined||i.dy==='')?'<span style="color:var(--c-gray-450,#888)" title="\u05dc\u05d0 \u05d9\u05d3\u05d5\u05e2">?</span>':'0')+'</td><td>'+sb(i.s)+'</td><td><button class="btn btn-d btn-sm" data-vtbl="inc" data-vid="'+esc(i.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)">&#128065;&#65039;</button> <button class="btn btn-d btn-sm" data-eid="'+esc(i.id)+'" onclick="editInc(this.dataset.eid)" title="\u05e2\u05e8\u05d5\u05da">&#9998;</button> <button class="btn btn-d btn-sm" data-ptbl="inc" data-pid="'+esc(i.id)+'" onclick="printReport(this.dataset.ptbl,this.dataset.pid)" title="PDF">&#128424;&#65039;</button></td><td><button class="btn btn-d btn-sm" data-dtbl="inc" data-did="'+esc(i.id)+'"   onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button></td></tr>';}).join('');
 }
 // ---- 6.9 ----
 // \u00ab\u05d0\u05d9\u05d6\u05d5 \u05de\u05d7\u05dc\u05e7\u05d4 \u05d1\u05e4\u05d9\u05d2\u05d5\u05e8 \u05d1\u05d4\u05d3\u05e8\u05db\u05d5\u05ea\u00bb is the first question an ISO 45001 auditor asks
@@ -16218,7 +16232,7 @@ function rEasp(){
     var potBadge=rpnP?'<span style="background:'+_easpRpnColor(rpnP)+';color:'+(rpnP>=12?'#fff':'#1a1d23')+';padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700">'+(r.p_pot||'?')+'\u00d7'+(r.sv_pot||'?')+'='+rpnP+'</span>':'-';
     var sb=r.status?'<span class="b bX" style="font-size:11px">'+esc(r.status)+'</span>':'-';
     var clip=r.file_url?' <span title="\u05e7\u05d5\u05d1\u05e5 \u05de\u05e6\u05d5\u05e8\u05e3" style="font-size:11px">&#128206;</span>':'';
-    return '<tr><td><strong>'+esc(String(r.aspect||'').substring(0,30))+'</strong>'+clip+'<div style="font-size:11px;color:var(--t3)">'+esc(String(r.activity||'').substring(0,30))+'</div></td><td style="font-size:11px">'+esc(r.lifecycle||'-')+'</td><td>'+curBadge+'</td><td>'+potBadge+'</td><td>'+sb+'</td><td style="font-size:11px">'+esc(String(r.owner||'-').substring(0,25))+'</td><td>'+_easpReviewBadge(r)+'</td><td><button class="btn btn-d btn-sm" data-vtbl="env_aspects" data-vid="'+esc(r.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)" title="\u05e6\u05e4\u05d4">&#128065;&#65039;</button> <button class="btn btn-d btn-sm" data-eid="'+esc(r.id)+'" onclick="editEasp(this.dataset.eid)" title="\u05e2\u05e8\u05d5\u05da">&#9998;</button></td><td><button class="btn btn-d btn-sm" style="background:var(--c-red-550,#cc1f1f);color:var(--c-white,#fff)" data-dtbl="env_aspects" data-did="'+esc(r.id)+'" onclick="askDel(this.dataset.dtbl,this.dataset.did)" title="\u05de\u05d7\u05e7">&#128465;&#65039;</button></td></tr>';
+    return '<tr><td><strong data-xt="'+esc(r.aspect||'')+'">'+esc(String(r.aspect||'').substring(0,30))+'</strong>'+clip+'<div style="font-size:11px;color:var(--t3)" data-xt="'+esc(r.activity||'')+'">'+esc(String(r.activity||'').substring(0,30))+'</div></td><td style="font-size:11px">'+esc(r.lifecycle||'-')+'</td><td>'+curBadge+'</td><td>'+potBadge+'</td><td>'+sb+'</td><td style="font-size:11px" data-xt="'+esc(r.owner||'-')+'">'+esc(String(r.owner||'-').substring(0,25))+'</td><td>'+_easpReviewBadge(r)+'</td><td><button class="btn btn-d btn-sm" data-vtbl="env_aspects" data-vid="'+esc(r.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)" title="\u05e6\u05e4\u05d4">&#128065;&#65039;</button> <button class="btn btn-d btn-sm" data-eid="'+esc(r.id)+'" onclick="editEasp(this.dataset.eid)" title="\u05e2\u05e8\u05d5\u05da">&#9998;</button></td><td><button class="btn btn-d btn-sm" style="background:var(--c-red-550,#cc1f1f);color:var(--c-white,#fff)" data-dtbl="env_aspects" data-did="'+esc(r.id)+'" onclick="askDel(this.dataset.dtbl,this.dataset.did)" title="\u05de\u05d7\u05e7">&#128465;&#65039;</button></td></tr>';
   }).join('');
 }
 function svEasp(){
@@ -17023,7 +17037,7 @@ function _notifLogWriteCsv(serverRows){
     var csv='﻿\u05ea\u05d0\u05e8\u05d9\u05da,\u05de\u05e9\u05ea\u05de\u05e9,\u05d0\u05d9\u05e8\u05d5\u05e2,\u05e2\u05e8\u05d5\u05e5,\u05e4\u05e8\u05d8\u05d9\u05dd\n';
     rows.forEach(function(r){
       var fields=[r.ts||'',r.user_email||'',r.event_type||'',r.channel||'',(r.payload&&r.payload.title)||''];
-      csv+=fields.map(function(f){return '"'+String(f).replace(/"/g,'""')+'"';}).join(',')+'\n';
+      csv+=fields.map(function(f){return '"'+_csvSafe(f).replace(/"/g,'""')+'"';}).join(',')+'\n';
     });
     var blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
     _saveFile(blob,'notifications-'+_ilToday()+'.csv');
@@ -20314,35 +20328,19 @@ window._exportCSV=function(){
   try{ _exportCSVDo(on); } finally { _restoreCap(); }
 };
 function _exportCSVDo(on){
-  var table=on.querySelector('table');
+  // The data table of the screen, not the first table on it (the risk matrix sits above the aspects).
+  var tb=on.querySelector('table tbody[id^="tb-"]');
+  var table=tb?tb.closest('table'):on.querySelector('table');
   if(!table){toast('\u05d0\u05d9\u05df \u05d8\u05d1\u05dc\u05d4 \u05dc\u05d9\u05d9\u05e6\u05d5\u05d0 \u05d1\u05d3\u05e3 \u05d4\u05d6\u05d4');return;}
-  function cellTxt(td){
-    var clone=td.cloneNode(true);
-    clone.querySelectorAll('button,input').forEach(function(e){e.remove();});
-    return String(clone.textContent||'').replace(/\s+/g,' ').trim();
-  }
-  function quote(s){s=String(s||'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
-  var rows=[];
-  var heads=table.querySelectorAll('thead th');
-  if(heads.length)rows.push(Array.prototype.map.call(heads,cellTxt));
-  if(on.id==='pg-tasks')rows=_tskExportRows();
-  else table.querySelectorAll('tbody tr').forEach(function(tr){
-    var tds=tr.querySelectorAll('td');
-    if(!tds.length)return;
-    if(tr.classList.contains('cap-note'))return;
-    if(tds.length===1&&tds[0].classList.contains('et'))return;
-    rows.push(Array.prototype.map.call(tds,cellTxt));
-  });
+  var rows=_expRows(table);
   if(rows.length<=1){toast('\u05d0\u05d9\u05df \u05e9\u05d5\u05e8\u05d5\u05ea \u05dc\u05d9\u05d9\u05e6\u05d5\u05d0');return;}
+  // A cell that starts like a formula (a report typed by anyone) must open as text in Excel.
+  function quote(s){s=_csvSafe(s||'');return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
   var csv=rows.map(function(r){return r.map(quote).join(',');}).join('\r\n');
-  var titleEl=on.querySelector('.page-title');
-  var title=titleEl?String(titleEl.textContent||'').replace(/\s+/g,'_').trim():SITE.filePrefix;
-  var d=_ilToday();
-  var fname=SITE.filePrefix+'_'+title+'_'+d+'.csv';
   var blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
-  _saveFile(blob,fname);
+  _saveFile(blob,_expFileName(on,'csv'));
   toast('\u05d9\u05d9\u05e6\u05d5\u05d0 '+(rows.length-1)+' \u05e9\u05d5\u05e8\u05d5\u05ea \u2713');
-};
+}
 window._printPage=function(){
   var on=document.querySelector('.page.on');
   if(!on){toast('\u05d0\u05d9\u05df \u05d3\u05e3 \u05e4\u05e2\u05d9\u05dc \u05dc\u05d4\u05d3\u05e4\u05e1\u05d4');return;}
@@ -20896,7 +20894,7 @@ function rHearing(){
     var pdf='<button class="btn btn-d btn-sm" data-ptbl="hearing_tests" data-pid="'+esc(r.id)+'" onclick="printReport(this.dataset.ptbl,this.dataset.pid)" title="PDF">&#128424;&#65039;</button>';
     var del='<button class="btn btn-d btn-sm" data-dtbl="hearing_tests" data-did="'+esc(r.id)+'" onclick="askDel(this.dataset.dtbl,this.dataset.did)">&#128465;&#65039;</button>';
     var notes=(r.notes||'').replace(/</g,'&lt;');if(notes.length>160)notes=notes.substring(0,160).replace(/\s+\S*$/,'')+'...';
-    return '<tr><td><strong>'+(r.emp_name?esc(r.emp_name):'-')+'</strong></td><td>'+(r.age?esc(r.age):'')+'</td><td>'+(r.role?esc(r.role):'')+'</td><td>'+(r.dept?esc(r.dept):'')+'</td><td>'+fd(r.test_date)+'</td><td>'+(r.e?eb(r.e):'<button class="btn btn-d btn-sm" data-hid="'+esc(r.id)+'" onclick="_hearSetExp(this.dataset.hid)" title="\u05e7\u05d1\u05e2 \u05ea\u05d0\u05e8\u05d9\u05da \u05ea\u05e4\u05d5\u05d2\u05d4" style="font-size:11px">+ \u05ea\u05e4\u05d5\u05d2\u05d4</button>')+'</td><td style="max-width:200px">'+notes+'</td><td>'+(r.inspector?esc(r.inspector):'')+'</td><td>'+view+' '+pdf+'</td><td>'+del+'</td></tr>';
+    return '<tr><td><strong>'+(r.emp_name?esc(r.emp_name):'-')+'</strong></td><td>'+(r.age?esc(r.age):'')+'</td><td>'+(r.role?esc(r.role):'')+'</td><td>'+(r.dept?esc(r.dept):'')+'</td><td>'+fd(r.test_date)+'</td><td>'+(r.e?eb(r.e):'<button class="btn btn-d btn-sm" data-hid="'+esc(r.id)+'" onclick="_hearSetExp(this.dataset.hid)" title="\u05e7\u05d1\u05e2 \u05ea\u05d0\u05e8\u05d9\u05da \u05ea\u05e4\u05d5\u05d2\u05d4" style="font-size:11px">+ \u05ea\u05e4\u05d5\u05d2\u05d4</button>')+'</td><td style="max-width:200px">'+'<span data-xt="'+esc(r.notes||'')+'">'+notes+'</span>'+'</td><td>'+(r.inspector?esc(r.inspector):'')+'</td><td>'+view+' '+pdf+'</td><td>'+del+'</td></tr>';
   }).join('');
 }
 // The audiometric register is statutory health-surveillance data. This used to
@@ -20944,7 +20942,7 @@ var _HEAR_COLS=[
 ];
 function _hearingBackupCsv(rows){
   var hdr=_HEAR_COLS.map(function(c){return c[0];});
-  var q=function(v){v=(v===null||v===undefined)?'':String(v);return '"'+v.replace(/"/g,'""')+'"';};
+  var q=function(v){v=(v===null||v===undefined)?'':_csvSafe(v);return '"'+v.replace(/"/g,'""')+'"';};
   var lines=[hdr.map(q).join(',')];
   rows.forEach(function(r){lines.push(_HEAR_COLS.map(function(c){return q(r[c[1]]);}).join(','));});
   var blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
@@ -21134,7 +21132,7 @@ function rPtw(){
     var pmt=wk?(_ptwWkLine(p,_PTW_PERMITC)||_ptwWkLine(p,_PTW_PERMIT)):'';
     wkInfo+=(pmt?'<div style="font-size:11px;white-space:normal" title="'+esc(pmt)+'">\ud83d\udcc4 '+esc(pmt.split('/').pop())+'</div>':'');
     var rjbtn=wk&&p.s===_PTW_PEND?' <button class="btn btn-sm" style="background:var(--c-green-650,#16a34a);color:var(--c-white,#fff)" data-aid="'+vid+'" onclick="_ptwWkApprove(this.dataset.aid)" title="\u05d0\u05d9\u05e9\u05d5\u05e8">&#10004;</button> <button class="btn btn-d btn-sm" data-rid="'+vid+'" onclick="_ptwWkReject(this.dataset.rid)" title="'+_PTW_REJ+'">&#10006;</button>':'';
-    return '<tr><td><span class="b bX">'+esc(p.num||'')+'</span></td><td><strong>'+esc(p.con||'')+'</strong>'+wkInfo+'</td><td style="font-size:11px">'+esc((p.types||'').substring(0,25))+'</td><td>'+fd(p.ds)+'</td><td style="font-size:11px">'+esc(p.ts||'')+'-'+esc(p.te||'')+'</td><td>'+esc(areaTxt)+'</td><td>'+sb(p.s)+'</td><td>'+vbtn+rjbtn+'</td><td>'+dbtn+'</td></tr>';
+    return '<tr><td><span class="b bX">'+esc(p.num||'')+'</span></td><td><strong>'+esc(p.con||'')+'</strong>'+wkInfo+'</td><td style="font-size:11px" data-xt="'+esc(p.types||'')+'">'+esc((p.types||'').substring(0,25))+'</td><td>'+fd(p.ds)+'</td><td style="font-size:11px">'+esc(p.ts||'')+'-'+esc(p.te||'')+'</td><td>'+esc(areaTxt)+'</td><td>'+sb(p.s)+'</td><td>'+vbtn+rjbtn+'</td><td>'+dbtn+'</td></tr>';
   }).join('');
 }
 function rPpe(){
@@ -21325,10 +21323,10 @@ function rLeg(){
     var lt=l.law_type?'<span class="b bX">'+esc(l.law_type)+'</span>':'-';
     var srcBtn;
     if(l.src_url){
-      srcBtn='<a href="'+escU(l.src_url)+'" target="_blank" rel="noopener" class="btn btn-d btn-sm" title="&#1508;&#1514;&#1495; &#1489;&#1502;&#1511;&#1493;&#1512;" style="text-decoration:none">\u05de\u05e7\u05d5\u05e8</a>';
+      srcBtn='<a href="'+escU(l.src_url)+'" data-xt="'+esc(l.src_url)+'" target="_blank" rel="noopener" class="btn btn-d btn-sm" title="&#1508;&#1514;&#1495; &#1489;&#1502;&#1511;&#1493;&#1512;" style="text-decoration:none">\u05de\u05e7\u05d5\u05e8</a>';
     }else if(l.s){
       var q=encodeURIComponent('site:nevo.co.il "'+l.s+'"');
-      srcBtn='<a href="https://www.google.com/search?q='+q+'" target="_blank" rel="noopener" class="btn btn-d btn-sm" title="&#1495;&#1508;&#1513; &#1489;&#1504;&#1489;&#1493;" style="text-decoration:none">\ud83d\udd0d</a>';
+      srcBtn='<a href="https://www.google.com/search?q='+q+'" data-xt="" target="_blank" rel="noopener" class="btn btn-d btn-sm" title="&#1495;&#1508;&#1513; &#1489;&#1504;&#1489;&#1493;" style="text-decoration:none">\ud83d\udd0d</a>';
     }else{srcBtn='';}
     var viewBtn='<button class="btn btn-d btn-sm" data-vtbl="leg" data-vid="'+esc(l.id)+'" onclick="showView(this.dataset.vtbl,this.dataset.vid)" title="&#1510;&#1508;&#1497;&#1492;">&#128065;&#65039;</button>';
     // A3: edit + delete live behind one row menu (_legRowMenu) — two icons per row, not four.
@@ -23008,10 +23006,10 @@ function rTrustees(){
     // ...and what happened to it. A finding whose task is \u05d4\u05d5\u05e9\u05dc\u05dd but which is
     // still \u05e4\u05ea\u05d5\u05d7 is exactly the state 4.4 was about, so it is named here.
     var tskDone=tsk&&tsk.status===_TSK_DONE;
-    var tskHtml=tsk?('<div style="font-size:11px"><a onclick="goPage(\'tasks\')" style="cursor:pointer;color:var(--blue)">\ud83d\udcdd \u05de\u05e9\u05d9\u05de\u05d4: '+esc(String(tsk.title||'').substring(0,50))+'</a> <span style="color:'+(tskDone?'#15803d':'var(--t2)')+'">- '+esc(tsk.status||'')+'</span>'
+    var tskHtml=tsk?('<div style="font-size:11px"><a onclick="goPage(\'tasks\')" style="cursor:pointer;color:var(--blue)">\ud83d\udcdd \u05de\u05e9\u05d9\u05de\u05d4: <span data-xt="'+esc(tsk.title||'')+'">'+esc(String(tsk.title||'').substring(0,50))+'</span></a> <span style="color:'+(tskDone?'#15803d':'var(--t2)')+'">- '+esc(tsk.status||'')+'</span>'
       +((tskDone&&r.s!==TRUSTEE_S_CLOSED)?' <button class="btn btn-s btn-sm" style="padding:6px 10px;min-height:36px;font-size:12px" data-rid="'+esc(r.id)+'" onclick="_truMgrSetStatus(this.dataset.rid,TRUSTEE_S_CLOSED)">\u05e1\u05de\u05df \u05e0\u05e1\u05d2\u05e8</button>':'')
       +'</div>'):'';
-    var refHtml=(r.t===8&&r.ref)?'<div style="font-size:11px;color:var(--t2)">\u05e1\u05d5\u05d2\u05e8 \u05de\u05de\u05e6\u05d0: '+esc(String((_truFind(r.ref)||{}).f||r.ref).substring(0,50))+'</div>':'';
+    var refHtml=(r.t===8&&r.ref)?'<div style="font-size:11px;color:var(--t2)">\u05e1\u05d5\u05d2\u05e8 \u05de\u05de\u05e6\u05d0: <span data-xt="'+esc((_truFind(r.ref)||{}).f||r.ref)+'">'+esc(String((_truFind(r.ref)||{}).f||r.ref).substring(0,50))+'</span></div>':'';
     return '<tr data-tru-row="'+esc(r.id)+'">'
       +'<td data-label="" class="tru-head"><strong>'+esc(r.u)+'</strong> <span style="color:var(--t2)">- '+esc(r.t)+'. '+esc(t?t.t:'')+', '+fd(r.d)+'</span></td>'
       +'<td data-label="\u05d0\u05d6\u05d5\u05e8">'+esc(r.loc||(r.location_id?_locName(r.location_id):'')||'-')+'</td>'
@@ -23454,7 +23452,7 @@ function _truExportCsv(){
   var m=_truMgrMonth();
   var rows=_truRows(m).slice().sort(function(a,b){return (a.u||'').localeCompare(b.u||'','he')||String(a.d||'').localeCompare(String(b.d||''));});
   if(!rows.length){toast('\u05d0\u05d9\u05df \u05d3\u05d9\u05d5\u05d5\u05d7\u05d9\u05dd \u05d1\u05d7\u05d5\u05d3\u05e9 \u05d6\u05d4 - \u05d0\u05d9\u05df \u05de\u05d4 \u05dc\u05d9\u05d9\u05e6\u05d0');return;}
-  function q2(v){if(v===null||v===undefined)return '';var x=String(v);return '"'+x.replace(/"/g,'""').replace(/\n/g,' ')+'"';}
+  function q2(v){if(v===null||v===undefined)return '';var x=_csvSafe(v);return '"'+x.replace(/"/g,'""').replace(/\n/g,' ')+'"';}
   var lines=[];
   lines.push(['\u05dc\u05d5\u05d7 \u05e0\u05d9\u05e7\u05d5\u05d3 '+m].map(q2).join(','));
   lines.push(['\u05e0\u05d0\u05de\u05df','\u05de\u05e9\u05d9\u05de\u05d5\u05ea (\u05de\u05ea\u05d5\u05da '+_truTasksActive().length+')','\u05e0\u05e7\u05f3 \u05de\u05e9\u05d9\u05de\u05d5\u05ea','\u05de\u05e4\u05d2\u05e2\u05d9\u05dd \u05e9\u05e0\u05e1\u05d2\u05e8\u05d5','\u05e0\u05e7\u05f3 \u05de\u05e4\u05d2\u05e2\u05d9\u05dd','\u05e1\u05d4\u05f4\u05db','\u05d6\u05db\u05d0\u05d5\u05ea (\u2265'+_truMinTasks()+')','\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd'].map(q2).join(','));
@@ -26593,7 +26591,7 @@ function capDispatch(j){
 </script>
 
 
-<div id="ov-xl" onclick="closeXlModal()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:998;align-items:center;justify-content:center"></div><div id="m-xl" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:999;width:90%;max-width:460px;background:var(--c-white,#fff);border-radius:14px;padding:24px;direction:rtl;box-shadow:0 8px 32px rgba(0,0,0,.18)"><button aria-label="סגירה" onclick="closeXlModal()" style="position:absolute;left:12px;top:12px;background:none;border:none;font-size:18px;cursor:pointer;color:var(--c-gray-450,#888)">&#10005;</button><div style="font-size:16px;font-weight:700;color:var(--c-red-550,#cc1f1f);margin-bottom:14px">&#128196; &#1497;&#1497;&#1489;&#1493;&#1488; Excel</div><div style="background:var(--c-blue-50-10,#f0f4f8);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:var(--c-blue-650-2,#4a5568);line-height:1.8">&#8226; <b>&#1488;&#1497;&#1499;&#1493;&#1514; &#1505;&#1489;&#1497;&#1489;&#1492;</b>: &#1508;&#1497;&#1512;&#1493;&#1496; | &#1514;&#1488;&#1512;&#1497;&#1498; | &#1505;&#1497;&#1489;&#1492; | &#1508;&#1506;&#1493;&#1500;&#1492; | &#1488;&#1495;&#1512;&#1488;&#1497; | &#1505;&#1496;&#1496;&#1493;&#1505;<br>&#8226; <b>&#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</b>: &#1502;&#1495;&#1500;&#1511;&#1492; | &#1502;&#1508;&#1490;&#1506; | &#1508;&#1506;&#1493;&#1500;&#1492; | &#1514;&#1488;&#1512;&#1497;&#1498; | &#1488;&#1495;&#1512;&#1497;&#1493;&#1514; | &#1505;&#1496;&#1496;&#1493;&#1505;</div><div id="xl-dz" onclick="xlPickFile()" ondragover="event.preventDefault();this.style.background='#fdecea'" ondragleave="this.style.background='#fff'" ondrop="xlDrop(event)" style="border:2px dashed var(--c-red-550,#cc1f1f);border-radius:10px;padding:28px;text-align:center;cursor:pointer;background:var(--c-white,#fff)"><div style="font-size:36px">&#128196;</div><div style="font-weight:700;color:var(--c-red-550,#cc1f1f);margin:6px 0">&#1500;&#1495;&#1509; &#1500;&#1489;&#1495;&#1497;&#1512;&#1514; &#1511;&#1493;&#1489;&#1509;</div><div style="font-size:11px;color:var(--c-gray-350-2,#aaa)">xlsx / xls / csv</div></div><input type="file" id="xl-inp" accept=".xlsx,.xls,.csv" style="display:none" onchange="xlRead(this.files[0])"><div id="xl-st" style="margin-top:10px;min-height:20px;font-size:13px;text-align:center;color:var(--c-gray-600,#5a6070)"></div><div id="xl-pw" style="display:none;margin-top:6px"><div style="background:var(--c-blue-100-3,#e2e8f0);border-radius:4px;height:5px;overflow:hidden"><div id="xl-pb" style="background:var(--c-red-550,#cc1f1f);height:100%;width:0%;transition:width .3s"></div></div></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button onclick="closeXlModal()" style="padding:8px 16px;border:1px solid var(--c-gray-150,#ddd);border-radius:8px;background:var(--c-white,#fff);cursor:pointer">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button id="xl-ok" onclick="xlOk()" style="display:none;padding:8px 20px;background:var(--c-red-550,#cc1f1f);color:var(--c-white,#fff);border:none;border-radius:8px;font-weight:700;cursor:pointer">&#9654; &#1497;&#1497;&#1489;&#1488;</button></div></div>
+<div id="ov-xl" onclick="closeXlModal()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:998;align-items:center;justify-content:center"></div><div id="m-xl" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:999;width:90%;max-width:460px;background:var(--c-white,#fff);border-radius:14px;padding:24px;direction:rtl;box-shadow:0 8px 32px rgba(0,0,0,.18)"><button aria-label="סגירה" onclick="closeXlModal()" style="position:absolute;left:4px;top:4px;min-width:44px;min-height:44px;background:none;border:none;font-size:18px;cursor:pointer;color:var(--c-gray-450,#888)">&#10005;</button><div style="font-size:16px;font-weight:700;color:var(--c-red-550,#cc1f1f);margin-bottom:14px">&#128196; &#1497;&#1497;&#1489;&#1493;&#1488; Excel</div><div style="background:var(--c-blue-50-10,#f0f4f8);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:var(--c-blue-650-2,#4a5568);line-height:1.8">&#8226; <b>&#1488;&#1497;&#1499;&#1493;&#1514; &#1505;&#1489;&#1497;&#1489;&#1492;</b>: &#1508;&#1497;&#1512;&#1493;&#1496; | &#1514;&#1488;&#1512;&#1497;&#1498; | &#1505;&#1497;&#1489;&#1492; | &#1508;&#1506;&#1493;&#1500;&#1492; | &#1488;&#1495;&#1512;&#1488;&#1497; | &#1505;&#1496;&#1496;&#1493;&#1505;<br>&#8226; <b>&#1489;&#1496;&#1497;&#1495;&#1493;&#1514;</b>: &#1502;&#1495;&#1500;&#1511;&#1492; | &#1502;&#1508;&#1490;&#1506; | &#1508;&#1506;&#1493;&#1500;&#1492; | &#1514;&#1488;&#1512;&#1497;&#1498; | &#1488;&#1495;&#1512;&#1497;&#1493;&#1514; | &#1505;&#1496;&#1496;&#1493;&#1505;</div><div id="xl-dz" onclick="xlPickFile()" ondragover="event.preventDefault();this.style.background='#fdecea'" ondragleave="this.style.background='#fff'" ondrop="xlDrop(event)" style="border:2px dashed var(--c-red-550,#cc1f1f);border-radius:10px;padding:28px;text-align:center;cursor:pointer;background:var(--c-white,#fff)"><div style="font-size:36px">&#128196;</div><div style="font-weight:700;color:var(--c-red-550,#cc1f1f);margin:6px 0">&#1500;&#1495;&#1509; &#1500;&#1489;&#1495;&#1497;&#1512;&#1514; &#1511;&#1493;&#1489;&#1509;</div><div style="font-size:11px;color:var(--c-gray-350-2,#aaa)">xlsx / xls / csv</div></div><input type="file" id="xl-inp" accept=".xlsx,.xls,.csv" style="display:none" onchange="xlRead(this.files[0])"><div id="xl-st" style="margin-top:10px;min-height:20px;font-size:13px;text-align:center;color:var(--c-gray-600,#5a6070)"></div><div id="xl-pw" style="display:none;margin-top:6px"><div style="background:var(--c-blue-100-3,#e2e8f0);border-radius:4px;height:5px;overflow:hidden"><div id="xl-pb" style="background:var(--c-red-550,#cc1f1f);height:100%;width:0%;transition:width .3s"></div></div></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button onclick="closeXlModal()" style="padding:8px 16px;border:1px solid var(--c-gray-150,#ddd);border-radius:8px;background:var(--c-white,#fff);cursor:pointer">&#1489;&#1497;&#1496;&#1493;&#1500;</button><button id="xl-ok" onclick="xlOk()" style="display:none;padding:8px 20px;background:var(--c-red-550,#cc1f1f);color:var(--c-white,#fff);border:none;border-radius:8px;font-weight:700;cursor:pointer">&#9654; &#1497;&#1497;&#1489;&#1488;</button></div></div>
 
 <script id="app-tail-2">
 var _nmPhotoUrl=null,_eqiPhotoUrl=null;
@@ -29606,29 +29604,66 @@ document.addEventListener('keydown',function(e){
 });
 
 /* ---- EXP-B: Export PDF/Excel ---- */
+// One builder for both files (Excel button under a table, CSV from the menu): the painted rows with the
+// screen's filters, every row past the render cap, full text where the screen cuts it (data-xt), and no
+// button columns.
+// A value that starts like a spreadsheet formula (text typed by anyone) opens as text.
+function _csvSafe(s){s=String(s);return /^[=@]|^[+\-].*[(!|]/.test(s)?"'"+s:s;}
+function _expCellText(td){
+  var c=td.cloneNode(true);
+  Array.prototype.forEach.call(c.querySelectorAll('[data-xt]'),function(e){e.textContent=e.getAttribute('data-xt');});
+  if(c.hasAttribute('data-xt'))c.textContent=c.getAttribute('data-xt');
+  Array.prototype.forEach.call(c.querySelectorAll('button,input,select,textarea,svg,script,style'),function(e){e.remove();});
+  // Blocks and badges sit apart on screen; textContent alone would glue them into one word.
+  Array.prototype.forEach.call(c.querySelectorAll('div,p,br,li,span,a,small'),function(e){
+    e.parentNode.insertBefore(document.createTextNode(' '),e);
+    e.parentNode.insertBefore(document.createTextNode(' '),e.nextSibling);
+  });
+  return String(c.textContent||'').replace(/\s+/g,' ').trim();
+}
+function _expRows(tbl){
+  var tb=tbl.querySelector('tbody');
+  if(tb&&tb.id==='tb-tasks')return _tskExportRows();
+  var ths=Array.prototype.slice.call(tbl.querySelectorAll('thead th'));
+  var keep=[],head=[];
+  ths.forEach(function(th,i){
+    var t=_expCellText(th).replace(/\s*[\u2191\u2193\u2195\u25b2\u25bc]\s*/g,'').trim();
+    // No letters or digits = a buttons or photo column; the last one is the actions column.
+    if(!/[A-Za-z0-9\u0590-\u05ff]/.test(t)||t==='\u05e4\u05e2\u05d5\u05dc\u05d5\u05ea')return;
+    keep.push(i);head.push(t);
+  });
+  var rows=ths.length?[head]:[];
+  Array.prototype.forEach.call(tbl.querySelectorAll('tbody tr'),function(tr){
+    if(tr.classList.contains('cap-note'))return;
+    var tds=Array.prototype.filter.call(tr.children,function(e){return e.tagName==='TD'||e.tagName==='TH';});
+    if(!tds.length)return;
+    if(tds.length===1&&(tds[0].hasAttribute('colspan')||tds[0].classList.contains('et')))return;
+    rows.push((ths.length?keep.map(function(i){return tds[i];}):tds).map(function(td){return td?_expCellText(td):'';}));
+  });
+  return rows;
+}
+function _expFileName(page,ext){
+  var el=page&&page.querySelector('.page-title');
+  var t=el?String(el.textContent||'').replace(/[^A-Za-z0-9\u0590-\u05ff\s'-]/g,'').trim().replace(/\s+/g,'_'):'';
+  return SITE.filePrefix+(t?'_'+t:'')+'_'+_ilToday()+'.'+ext;
+}
 function _expXlsx(tbodyId){
   var tb=document.getElementById(tbodyId);if(!tb)return;
   var tbl=tb.closest('table');if(!tbl)return;
   function doExp(){
+    var restore=null;
     try{
-      var ths=tbl.querySelectorAll('thead th');
-      var keep=[];Array.prototype.forEach.call(ths,function(th,i){if((th.textContent||'').trim())keep.push(i);});
-      if(!keep.length)keep=Array.prototype.map.call(ths,function(_,i){return i;});
-      var head=keep.map(function(i){return (ths[i].textContent||'').trim();});
-      var rows=[head];
-      if(tbodyId==='tb-tasks')rows=_tskExportRows();
-      else tbl.querySelectorAll('tbody tr').forEach(function(tr){
-        var tds=tr.querySelectorAll('td');
-        if(tds.length===1&&tds[0].hasAttribute('colspan'))return;
-        rows.push(keep.map(function(i){return tds[i]?(tds[i].textContent||'').trim():'';}));
-      });
+      restore=_capLiftForExport();
+      var rows=_expRows(tbl);
+      if(rows.length<=1){toast('\u05d0\u05d9\u05df \u05e9\u05d5\u05e8\u05d5\u05ea \u05dc\u05d9\u05d9\u05e6\u05d5\u05d0');return;}
       var ws=XLSX.utils.aoa_to_sheet(rows);
-      ws['!views']=[{RTL:true}];
+      ws['!cols']=rows[0].map(function(_,i){return {wch:Math.min(60,Math.max.apply(null,rows.map(function(r){return String(r[i]||'').length;}))+2)};});
       var wb=XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb,ws,'Sheet1');
-      var fn=tbodyId.replace(/^tb-/,'')+'_'+_ilToday()+'.xlsx';
-      XLSX.writeFile(wb,fn);
+      wb.Workbook={Views:[{RTL:true}]};
+      XLSX.writeFile(wb,_expFileName(tb.closest('.page'),'xlsx'));
     }catch(e){alert('\u05e9\u05d2\u05d9\u05d0\u05d4 \u05d1\u05d9\u05d9\u05e6\u05d5\u05d0: '+e.message);}
+    finally{if(restore)restore();}
   }
   if(typeof XLSX==='undefined'){
     var s=document.createElement('script');
