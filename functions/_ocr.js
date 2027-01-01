@@ -6,14 +6,13 @@ import { SITE } from './_site.js';
 export const OD_OCR_DIR = '_\u05d8\u05e7\u05e1\u05d8 \u05e1\u05e8\u05d9\u05e7\u05d5\u05ea';
 // Workers AI fallback (24/10/2026, no Azure subscription; Michael in the questionnaire: "do it: test Workers AI"):
 // a scanned PDF holds each page as a JPEG stream (DCTDecode); the first OCR_PAGES of them go to a vision model.
-export const OCR_MODELS = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/mistralai/mistral-small-3.1-24b-instruct', '@cf/google/gemma-3-12b-it', '@cf/meta/llama-3.2-11b-vision-instruct'];
+export const OCR_MODELS = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/mistralai/mistral-small-3.1-24b-instruct', '@cf/meta/llama-3.2-11b-vision-instruct'];
 export const OCR_PAGES = 3, OCR_MAX_PAGES = 60;
 export const OCR_PROMPT = 'Transcribe all the text in this scanned document exactly, line by line, in its original language (mostly Hebrew). Keep numbers and dates as written. Output only the text, no comments.';
 // Reading aloud (13/11/2026, ideas-lab 37): the Workers AI models that can speak. None of them lists Hebrew
 // (checked 13/11/2026 in the Cloudflare catalogue), which is exactly what tts_probe is for. MeloTTS and Aura are
 // included in the Workers AI quota; ElevenLabs is billed per character, so it is last and only when asked by name.
 export const TTS_MODELS = [
-  { id: '@cf/myshell-ai/melotts', mime: 'audio/mpeg', lang: 'he' },
   { id: '@cf/deepgram/aura-1', mime: 'audio/mpeg' },
 ];
 // Pure-ish: one model, one line of text, the audio bytes. Each model answers differently (a stream, a base64 string

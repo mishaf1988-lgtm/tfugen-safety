@@ -5,7 +5,7 @@ import { talkPubAskText } from './_build/routine-db.mjs';
 import { stateMock } from './lib/state-mock.mjs';
 import * as WH from './_build/wa-hook.mjs';
 import { fastWorksCond, WORKS_COND_GONE, CAL_INVITE_GONE, fastCalMove, fastTalkPub, askPassing, CAL_MOVE_GONE, CAL_MOVE_NO, TALK_PUB_GONE, TALK_PUB_NO, TALK_PUB_ALREADY, TALK_PUB_UNSURE, ASK_BUSY } from './_build/wa-hook.mjs';
-import { fastHazard, failText, FAIL_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, runFast, fastTourClose, TOUR_CLOSE_GONE, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
+import { fastHazard, failText, FAIL_TEXT, LIMIT_TEXT, ownerInPayload, recentLine, RECENT_MAX, accountCmdOf, fastRoute, hazardRef, fastHazardText, FAST_BRIEF, FAST_MEET, rateOf, ownAnswer, rateAdd, RATE_MAX, joinCandidates, joinedLine, hasNewer, JOIN_MS, fireText, runFast, fastTourClose, TOUR_CLOSE_GONE, fastDel, DEL_NO, DEL_GONE, fastUndo, UNDO_NO, UNDO_GONE, fastDtrash, DTRASH_NO, DTRASH_GONE, DTRASH_ASKED, DTRASH_ALREADY, rateNote, calInviteManyText, calMovedManyText } from './_build/wa-hook.mjs';
 import { HAZARD_OPTIONS, hazardAsk, assistantFire, pickFire, accountOf, fireUrlOf, fastModel, fastFire, ASSISTANT_FAST_TRIGGER } from './_build/_wa.mjs';
 import { rateAgain } from './_build/chat.mjs';
 
@@ -186,6 +186,8 @@ console.log('\n9. move an event only on his yes to that question (26/10/2026 ret
   const fastNew = { ts: iso(t + 1000), event_type: 'fast_try', payload: { wamid: 'w2' } };
   check('a newer message the fast lane takes: no wait for a join that never comes', hasNewer([photo, text, fastNew], 'w1', t) === false);
   // retro 29/10/2026 (c): a failed fire that took earlier messages along names them, and forgets them for a retry
+  check('failText: a 429 (activation cap) says to wait, any other status keeps FAIL_TEXT, joined messages still named',
+    failText(0, 429) === LIMIT_TEXT && LIMIT_TEXT !== FAIL_TEXT && failText(0, 500) === FAIL_TEXT && failText(0, null) === FAIL_TEXT && failText(3, 429).startsWith(LIMIT_TEXT) && /\b3\b/.test(failText(3, 429).slice(LIMIT_TEXT.length)), [failText(0, 429), failText(3, 429)]);
   check('failText: no joins = FAIL_TEXT as before; 1 = asks to resend the earlier one too; 3 = says how many',
     failText(0) === FAIL_TEXT && failText(1).startsWith(FAIL_TEXT) && failText(1).length > FAIL_TEXT.length && /\b3\b/.test(failText(3)) && !/\b3\b/.test(failText(1)), [failText(1), failText(3)]);
   {

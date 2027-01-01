@@ -38,6 +38,13 @@ d.add_paragraph('3. נוסף'); d.save(f)
 bad = run('check', f, tsv)
 check('check: a changed file is stale (exit 1)', bad.returncode == 1 and 'STALE' in bad.stdout, bad.stdout)
 
+# 01/01/2027: Word auto-numbering is not in the paragraph text, so the numbers come from the LibreOffice text export
+t = si.from_text(['\ufeff    1. מטרה', '        1.1. להגדיר', '• נקודה', '15.4.2025 תאריך', '2026. שנה', '      כותרת'])
+check('from_text: numbered lines of the export, not bullets, dates or years', [x[0] for x in t] == ['1', '1.1', '15.4.2025'][:2], t)
+out = os.path.join(td, 'all.docx')
+r = run('bundle', tsv, '--out', out)
+check('bundle: one Word file with the keys and their file line', r.returncode == 0 and any('sha256=' in p.text for p in docx.Document(out).paragraphs), r.stderr)
+
 keys = sorted(glob.glob(internal_path('project-files/section-index/*.tsv')))
 check('the procedure keys 26.03 and 26.04 are in the repo', [os.path.basename(k) for k in keys][:2] == ['26.03.tsv', '26.04.tsv'], keys)
 for k in keys:
