@@ -448,6 +448,9 @@ tbody tr:nth-child(even) td{background:rgba(15,23,42,.015)}
 .tsk-row .tsk-act{white-space:nowrap;text-align:left}
 /* Tasks in columns by status (a second view beside the list). On a phone the columns are swiped sideways. */
 .tsk-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start;direction:rtl}
+/* The list / columns switch is not a .btn: the screen keeps one filled button. */
+.tsk-seg{min-height:36px;padding:6px 16px;border:1px solid var(--border);border-radius:8px;background:var(--c-white,#fff);color:var(--c-gray-900,#1a1d23);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.tsk-seg[aria-pressed="true"]{background:var(--c-blue-50-12,#dcecff);border:2px solid var(--c-blue-500,#1d4ed8);color:var(--c-blue-500,#1d4ed8)}
 .tsk-col{background:var(--c-gray-50-5,#f1f3f6);border:1px solid var(--border);border-radius:12px;padding:10px;min-width:0}
 .tsk-col h3{margin:0 0 8px;font-size:14px;font-weight:900;color:var(--c-gray-900,#1a1d23)}
 .tsk-card{background:var(--c-white,#fff);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;overflow-wrap:anywhere;font-size:13px;color:var(--c-gray-900,#1a1d23)}
@@ -1719,8 +1722,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--s-blue)}
   </div>
   <div id="tsk-active-chips" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"></div>
   <div class="row" style="gap:6px;margin:0 0 10px" role="group" aria-label="&#1505;&#1493;&#1490; &#1514;&#1510;&#1493;&#1490;&#1492;">
-    <button class="btn btn-p btn-sm" id="tsk-view-list" aria-pressed="true" onclick="tskView('list')">&#1512;&#1513;&#1497;&#1502;&#1492;</button>
-    <button class="btn btn-s btn-sm" id="tsk-view-cols" aria-pressed="false" onclick="tskView('cols')">&#1506;&#1502;&#1493;&#1491;&#1493;&#1514;</button>
+    <button class="tsk-seg" id="tsk-view-list" aria-pressed="true" onclick="tskView('list')">&#1512;&#1513;&#1497;&#1502;&#1492;</button>
+    <button class="tsk-seg" id="tsk-view-cols" aria-pressed="false" onclick="tskView('cols')">&#1506;&#1502;&#1493;&#1491;&#1493;&#1514;</button>
   </div>
   <div id="tsk-board" class="tsk-board" style="display:none"></div>
   <div class="card" id="tsk-list-card"><div class="tbl-wrap"><table><thead><tr>
@@ -15257,7 +15260,7 @@ function _tskViewShow(cols){
   var b=g('tsk-board'),l=g('tsk-list-card');
   if(b)b.style.display=cols?'':'none';
   if(l)l.style.display=cols?'none':'';
-  [['tsk-view-list',!cols],['tsk-view-cols',cols]].forEach(function(x){var el=g(x[0]);if(!el)return;el.className='btn btn-sm '+(x[1]?'btn-p':'btn-s');el.setAttribute('aria-pressed',x[1]?'true':'false');});
+  [['tsk-view-list',!cols],['tsk-view-cols',cols]].forEach(function(x){var el=g(x[0]);if(!el)return;el.setAttribute('aria-pressed',x[1]?'true':'false');});
 }
 function tskView(v){
   window._tskViewMode=v==='cols'?'cols':'list';
