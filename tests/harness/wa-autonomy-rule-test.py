@@ -16,6 +16,7 @@ rule = next((l for l in core.split("\n") if l.startswith("0-\u05e2\u05d5\u05e9\u
 check("the core has the do-and-report rule", bool(rule))
 check("it covers drafts, search, follow-up and filing", all(w in rule for w in ["\u05d8\u05d9\u05d5\u05d8\u05ea \u05de\u05d9\u05d9\u05dc", "\u05d7\u05d9\u05e4\u05d5\u05e9", "`promise`", "\u05ea\u05d9\u05d5\u05e7"]))
 check("approval stays for send, database, calendar, delete, money, mail-wake", all(w in rule for w in ["\u05e9\u05dc\u05d9\u05d7\u05d4", "\u05de\u05e1\u05d3", "\u05d9\u05d5\u05de\u05df", "\u05de\u05d7\u05d9\u05e7\u05d4", "\u05db\u05e1\u05e3", "mailwake.md"]))
+check("a forward still needs approval (no replaces in mail_forward)", "`mail_forward`" in rule.split("\u05e0\u05e9\u05d0\u05e8")[-1])
 check("the method no longer holds a draft for approval", "(\u05d8\u05d9\u05d5\u05d8\u05d4, \u05e8\u05e9\u05d5\u05de\u05d4" not in read("project-files/wa-topics/method.md"))
 check("mail wake still needs approval for a draft", "\u05d0\u05d5 \u05d8\u05d9\u05d5\u05d8\u05d4 \u05dc\u05d0\u05d3\u05dd \u05d1\u05dc\u05d9 \"\u05d1\u05e6\u05e2\"" in read("project-files/wa-topics/mailwake.md"))
 print("%d passed, %d failed" % (passed, failed))
