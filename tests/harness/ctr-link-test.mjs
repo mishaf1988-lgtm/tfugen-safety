@@ -273,6 +273,8 @@ console.log('\n4. the form, checked on the server');
 console.log('\n5. the op ctr_link (validation)');
 {
   check('field not allowed', /field not allowed: x/.test(ctrLinkCheck({ op: 'ctr_link', kind: 'perm', ins: true, x: 1 }, today).error));
+  // 01/01/2027: the mail of a permanent contractor, for the weekly reminder
+  check('email: a valid address, kind perm only', ctrLinkCheck({ kind: 'perm', ins: true, company: 'חברה', email: 'a@example.test' }, today).v.email === 'a@example.test' && !!ctrLinkCheck({ kind: 'perm', ins: true, email: 'a@example.test' }, today).error && !!ctrLinkCheck({ kind: 'perm', ins: true, email: 'a@x' }, today).error && !!ctrLinkCheck({ kind: 'temp', ins: true, ds: today, de: today, email: 'a@example.test' }, today).error);
   check('kind must be perm or temp', !!ctrLinkCheck({ kind: 'year', ins: true }, today).error);
   check('ins must be a real true/false (not "yes")', !!ctrLinkCheck({ kind: 'perm', ins: 'yes' }, today).error && !!ctrLinkCheck({ kind: 'perm' }, today).error);
   check('temp needs ds and de', !!ctrLinkCheck({ kind: 'temp', ins: false }, today).error && !!ctrLinkCheck({ kind: 'temp', ins: false, ds: today, de: addD(today, -1) }, today).error);
