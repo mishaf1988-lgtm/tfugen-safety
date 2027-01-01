@@ -465,9 +465,9 @@ export const proofKey = (agent) => { const a = String(agent || '').replace(/^rou
 export function proofGate(e, rows, nowIso) {
   const key = proofKey(e.agent);
   if (!key || !e.ok || !Array.isArray(rows)) return e;
-  if (key === 'mail_filing' && e.todo === 0 && !e.left) return e;
+  if (key === 'mail_filing' && e.todo === 0 && e.left === 0 && !e.done) return e;
   // a paused run ends with its closing line only (agent-common.md step 0)
-  if (/\u05de\u05d5\u05e9\u05d4\u05d4 \u05e2\u05d3 /.test(e.line)) return e;
+  if (/^\|?\s*\u05de\u05d5\u05e9\u05d4\u05d4 \u05e2\u05d3 /.test(e.line)) return e;
   const at = Date.parse((rows[0] && rows[0].updated_at) || '');
   if (Number.isFinite(at) && Date.parse(nowIso) - at <= PROOF_HOURS * 3600000) return e;
   const why = '\u05d3\u05d9\u05d5\u05d5\u05d7 "\u05d4\u05e6\u05dc\u05d9\u05d7" \u05d1\u05dc\u05d9 \u05ea\u05d5\u05e6\u05e8: \u05e8\u05e9\u05d5\u05de\u05ea \u05d4\u05e8\u05d9\u05e6\u05d4 \u05dc\u05d0 \u05e0\u05e9\u05de\u05e8\u05d4 (' + key + '). ';
@@ -7200,6 +7200,7 @@ async function routineDbHandle(context) {
       let e = agentEntry(body, new Date().toISOString());
       if (!e) return jsonResp({ ok: false, error: 'bad agent name' }, 400, {});
       e = languageGate(secondCheckGate(honestNotFound(e)));
+      const said = e.line; // the waits are read from the agent's own words: the gate's prefix pushes the end past 300
       if (proofKey(e.agent) && e.ok) e = proofGate(e, await stateRead([proofKey(e.agent)]).catch(() => null), e.at);
       if (asksApiCredit(e.for_michael)) return jsonResp({ ok: false, error: 'for_michael asks to load API credit: Michael decided no (22/10 and 26/10/2026). A scan is read with ocr_txt (_\u05d8\u05e7\u05e1\u05d8 \u05e1\u05e8\u05d9\u05e7\u05d5\u05ea); drop that line' }, 400, {});
       // 19/12/2026: for_michael reaches Michael like a wa_me, so "not found" and "moved to the bin" pass the same gate (searchGate)
@@ -7209,7 +7210,7 @@ async function routineDbHandle(context) {
       // and a later run read them as "runs that fell midway". A report with nothing in it is refused.
       if (!e.line && !e.for_michael) return jsonResp({ ok: false, error: 'line required (fields: ok, line, learned, for_michael)' }, 400, {});
       // the handoff (11/11/2026, waitParse above): every wait in the line gets an owner
-      const waits = waitParse(e.line).concat(leftWaits(e.left_what)).slice(0, WAIT_MAX);
+      const waits = waitParse(said).concat(leftWaits(e.left_what)).slice(0, WAIT_MAX);
       if (waits.length) e.wait = waits.map((w) => ({ to: w.to, what: w.what, key: w.key }));
       const fm0 = e.for_michael;
       let devWaits = [];

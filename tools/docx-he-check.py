@@ -12,6 +12,7 @@ from xml.etree import ElementTree as ET
 
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 HE = re.compile('[\u0590-\u05ff]')
+MAX_PART = 20_000_000
 PARTS = re.compile(r'word/(document|header\d*|footer\d*)\.xml$')
 
 
@@ -58,6 +59,9 @@ def check_file(path):
     with zipfile.ZipFile(path) as z:
         for name in z.namelist():
             if PARTS.match(name):
+                if z.getinfo(name).file_size > MAX_PART:
+                    errors.append(name + ': too large to check')
+                    continue
                 e, w = check_xml(z.read(name), name)
                 errors += e
                 warnings += w

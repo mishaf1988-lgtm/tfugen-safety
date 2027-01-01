@@ -801,6 +801,12 @@ const callIn = async (body) => {
     check('validity saves on every run: todo 0 does not excuse it', en.ok === false, en);
     en = await rep('mail-triage', { line: '| מושהה עד 05/01' });
     check('a paused run saves nothing and is not red', en.ok === true, en);
+    en = await rep('mail-triage', { line: 'read 20 mails, הקורס מושהה עד 05/01' });
+    check('"paused until" in the middle of a line does not excuse it', en.ok === false, en);
+    en = await rep('routine-mail-filing', { todo: 0, left: 0, done: 12 });
+    check('"nothing new" with work done is judged', en.ok === false, en);
+    const long = await rep('mail-triage', { line: 'x'.repeat(240) + '. מחכה למיכאל: אישור לתיוק' });
+    check('a wait at the end of a long line survives the prefix', (long.wait || []).some((w) => w.to === 'michael'), long);
     en = await rep('routine-quotes');
     check('another agent is not judged', en.ok === true && en.line === 'done', en);
     en = (await call({ op: 'agent_report', agent: 'mail-triage', ok: false, line: 'mailbox not read' })).json.entry;
