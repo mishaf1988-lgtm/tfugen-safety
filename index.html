@@ -28698,8 +28698,8 @@ function _markOpen(areaId,pic){
   var m=document.createElement('div');m.id='m-mark';
   m.style.cssText='position:fixed;inset:0;z-index:10060;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px';
   var btn=function(id,label){return '<button type="button" id="'+id+'" class="btn btn-s" style="min-height:44px">'+label+'</button>';};
-  m.innerHTML='<div dir="rtl" style="color:#fff;font-size:13px">\u05d2\u05e8\u05d5\u05e8 \u05e2\u05dc \u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05db\u05d3\u05d9 \u05dc\u05e1\u05de\u05df</div>'
-    +'<canvas id="mark-cv" style="max-width:100%;max-height:68vh;touch-action:none;background:#fff"></canvas>'
+  m.innerHTML='<div dir="rtl" style="color:var(--c-white);font-size:13px">\u05d2\u05e8\u05d5\u05e8 \u05e2\u05dc \u05d4\u05ea\u05de\u05d5\u05e0\u05d4 \u05db\u05d3\u05d9 \u05dc\u05e1\u05de\u05df</div>'
+    +'<canvas id="mark-cv" style="max-width:100%;max-height:68vh;touch-action:none;background:var(--c-white)"></canvas>'
     +'<div dir="rtl" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">'+btn('mark-circle','&#11093; \u05e2\u05d9\u05d2\u05d5\u05dc')+btn('mark-arrow','&#10145;&#65039; \u05d7\u05e5')+btn('mark-undo','\u05d1\u05d8\u05dc \u05d0\u05d7\u05e8\u05d5\u05df')+btn('mark-save','\u05e9\u05de\u05d5\u05e8')+btn('mark-cancel','\u05e1\u05d2\u05d5\u05e8')+'</div>';
   document.body.appendChild(m);
   var c=g('mark-cv');c.width=pic.width;c.height=pic.height;
