@@ -579,7 +579,7 @@ same('every handler that writes a file or mails is in the list', writes - g365.S
 # Every op of the server is sorted by hand: a write through a helper function is not seen above (ctr_batch, security review 29/12/2026).
 NOT_365 = set("""actlog agent_log_since agent_report agents_pause agents_resume allowed_card assistant_account budget_get cal_clash
 cal_invite_ask cal_move_ask cal_warn claim claims client_errors coach_prep ctr_add ctr_close ctr_cond_ask ctr_doc_bad
-ctr_doc_ok ctr_docs_check ctr_link ctr_rem_from ctr_remind ctr_remind_ask ctr_req_cc ctr_req_link ctr_req_off ctr_revoke
+ctr_doc_ok ctr_docs_check ctr_instructions_ask ctr_link ctr_rem_from ctr_remind ctr_remind_ask ctr_req_cc ctr_req_link ctr_req_off ctr_revoke
 ctr_tpl ctr_wa_link ctr_works_drop data_gaps del_ask dev_done dev_request doc_read docs_add draft_status draft_trash_ask
 drill_ask drl_add emp_names env_add equip_add equip_folders expiry_set fact_get fact_set filing_prep forms_check gemini_ask
 hazard_choice hazard_photo_probe inc_action_done inc_add inc_reported inc_similar invoice_find invoice_set item_card learn
