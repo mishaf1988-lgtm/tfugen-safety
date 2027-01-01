@@ -146,7 +146,7 @@ const post = async (raw, sig) => hook({ request: new Request('https://x/api/wa-h
   check('Michael\'s signed message fires the assistant once', r1.status === 200 && fires.length === 1, fires);
   // 01/01/2027: no "got it" on small talk or a button tap
   check('no "got it" needed for a greeting, thanks or a tap', ['\u05d4\u05d9\u05d9', '\u05ea\u05d5\u05d3\u05d4 \u05e8\u05d1\u05d4!', '\ud83d\udc4d'].every((body) => noAckNeeded({ type: 'text', text: { body } })) && noAckNeeded({ type: 'interactive' }));
-  check('a question or a photo still gets it', !noAckNeeded({ type: 'text', text: { body: '\u05ea\u05d5\u05d3\u05d4, \u05d5\u05de\u05d4 \u05e2\u05dd \u05d4\u05e9\u05e4\u05db\u05d9\u05dd?' } }) && !noAckNeeded({ type: 'image' }));
+  check('a question or a photo still gets it', !noAckNeeded({ type: 'text', text: { body: '\u05ea\u05d5\u05d3\u05d4, \u05d5\u05de\u05d4 \u05e2\u05dd \u05d4\u05e9\u05e4\u05db\u05d9\u05dd?' } }) && !noAckNeeded({ type: 'image' }) && ['\u05d1\u05e6\u05e2 \u05d8\u05d9\u05d5\u05d8\u05d4', '\u05d4\u05d9\u05d9, \u05d9\u05e9 \u05d3\u05dc\u05d9\u05e4\u05d4'].every((body) => !noAckNeeded({ type: 'text', text: { body } })));
   ENV.ACK_GAP_MS = '0';
   // 28/12/2026 (Michael: 195 of 555 messages in a week were "got it"): only when nothing went to him meanwhile
   { const n = metas.length, wait = ENV.ACK_WAIT_MS; ENV.ACK_WAIT_MS = '80';
