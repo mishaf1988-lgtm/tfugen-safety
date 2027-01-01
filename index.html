@@ -4234,7 +4234,21 @@ function _obBadge(state){
 // and UPDATE rights he does not have, so every near-miss from a phone was refused for ever
 // (01/01/2027, proved against the live policies): a plain insert, and "already there" is done.
 var _ANON_INSERT_ONLY={near_miss:1,rounds:1,equip_inspections:1,tr:1};
-function _obPlain(op,s){return !!(op.op==='ins'&&_ANON_INSERT_ONLY[op.tbl]&&s&&s.user&&s.user.is_anonymous);}
+function _obPlain(op,s){return !!(op.op==='ins'&&_ANON_INSERT_ONLY[op.tbl]&&(op.plain||(s&&s.user&&s.user.is_anonymous)));}
+// Why a plain insert was refused, and what still gets the report in (security review 01/01/2027).
+// null = nothing to change; 'done' = it already landed; 'again' = changed, send once more.
+function _obPlainFix(op,status,body){
+  if(status!==409)return null;
+  // Only the primary key says "this row is here". A second unique key (an equipment code someone
+  // else holds) is another row: dropping ours would lose the fault report.
+  if(/23505/.test(body)&&body.indexOf(op.tbl+'_pkey')>=0)return 'done';
+  if(/equip_inspections_code_uq/.test(body)&&op.row.code&&op.row.code!=='?'){
+    op.row.notes='\u05e7\u05d5\u05d3 \u05e9\u05db\u05d1\u05e8 \u05e7\u05d9\u05d9\u05dd \u05d1\u05e8\u05e9\u05d9\u05de\u05d4: '+op.row.code+(op.row.notes?'. '+op.row.notes:'');op.row.code='?';return 'again';
+  }
+  // The poster's area was deleted since it was printed: send without the id, the name stays in area.
+  if(/23503/.test(body)&&/location_id/.test(body)&&op.row.location_id){op.row.location_id=null;return 'again';}
+  return null;
+}
 function _obSend(op){
   return _sbAuth().then(function(sess){
     var plain=_obPlain(op,sess);
@@ -4354,8 +4368,12 @@ function _obSend(op){
         // An audit row the server refuses for good (403: a session that may not write or read it back,
         // 400: a bad op) is not data anyone typed: drop it rather than keep the queue red for ever.
         if(op.tbl==='audit_log'&&(r.status===400||r.status===403))return r;
-        // The worker cannot read back to check; the duplicate key says our row landed.
-        if(plain&&r.status===409&&/23505/.test(body))return r;
+        // A worker cannot read back to check, so the database's own answer decides.
+        var fix=plain?_obPlainFix(op,r.status,body):null;
+        if(fix==='done')return r;
+        if(fix==='again')return _obSend(op);
+        // A named reporter may also only insert: refused by RLS once, then sent as a plain insert.
+        if(!plain&&!op.plain&&op.op==='ins'&&_ANON_INSERT_ONLY[op.tbl]&&r.status===403&&/42501/.test(body)){op.plain=1;return _obSend(op);}
         if(op.op==='ins'&&op.row&&op.row.id&&(r.status===401||r.status===403||r.status===409)){
           return _fetchT(SBU+'/rest/v1/'+op.tbl+'?id=eq.'+encodeURIComponent(op.row.id)+'&select=id',{headers:sbH()},15000)
             .then(function(g2){return g2.ok?g2.json():[];}).then(function(rows){
@@ -11257,6 +11275,7 @@ function _nmDraftCheck(){
   var preview=(d.snap['nm-desc']||'').substring(0,60);
   var ok=confirm('\u05de\u05e6\u05d0\u05ea\u05d9 \u05d8\u05d9\u05d5\u05d8\u05ea \u05db\u05de\u05e2\u05d8-\u05e0\u05e4\u05d2\u05e2 \u05dc\u05d0 \u05e9\u05de\u05d5\u05e8\u05d4 \u05de\u05dc\u05e4\u05e0\u05d9 '+ageLabel+':\n\n"'+preview+'..."\n\n\u05dc\u05e9\u05d7\u05d6\u05e8?');
   if(ok){
+    window._nmDraftRestored=true;
     Object.keys(d.snap).forEach(function(f){var el=g(f);if(el)el.value=d.snap[f]||'';});
     toast('\u05d8\u05d9\u05d5\u05d8\u05d4 \u05e9\u05d5\u05d7\u05d6\u05e8\u05d4 \u05de '+ageLabel);
   }else{
@@ -29152,7 +29171,7 @@ var _NM_AREA_KEY='tfgn_nm_area';
   try{
     var q=new URLSearchParams(window.location.search||''),id=q.get('area')||'';
     if(!/^[A-Za-z0-9_-]{1,64}$/.test(id))return;
-    sessionStorage.setItem(_NM_AREA_KEY,JSON.stringify({id:id,n:String(q.get('an')||'').slice(0,80)}));
+    sessionStorage.setItem(_NM_AREA_KEY,JSON.stringify({id:id,n:String(q.get('an')||'').slice(0,80),at:Date.now()}));
     q['delete']('area');q['delete']('an');
     var rest=q.toString();
     history.replaceState(null,'',location.pathname+(rest?'?'+rest:'')+location.hash);
@@ -29161,12 +29180,16 @@ var _NM_AREA_KEY='tfgn_nm_area';
 function _nmPosterRun(){
   var a=null;
   try{a=JSON.parse(sessionStorage.getItem(_NM_AREA_KEY)||'null');sessionStorage.removeItem(_NM_AREA_KEY);}catch(e){}
-  if(!a||!a.id)return;
+  // Ten minutes: a scan left in the tab must not open a form at a later login.
+  if(!a||!a.id||!(Date.now()-a.at<600000))return;
   // A tick later: the screen behind the form is still being built.
   setTimeout(function(){
+    window._nmDraftRestored=false;
     openModal('m-nm');
     if(typeof _nmEmpPrefill==='function')_nmEmpPrefill();
-    var sel=g('nm-location-id');if(!sel)return;
+    // A restored draft is a report about another place: it keeps its own area.
+    var sel=g('nm-location-id');if(!sel||window._nmDraftRestored)return;
+    sel.onchange=function(){var t=g('nm-area');if(t)t.value='';};
     var known=(DB.locations||[]).find(function(r){return r.id===a.id;});
     var has=[].some.call(sel.options,function(o){return o.value===a.id;});
     // A device that has the catalogue and not this id: the area was deleted, and saving the id

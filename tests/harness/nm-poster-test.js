@@ -83,7 +83,7 @@ const NAME = '?emp=1&area=loc_7&an=' + encodeURIComponent('אולם טיגון')
     window._sbAuth = () => Promise.resolve({ user: { is_anonymous: true } });
     window._fetchT = (u, o) => { calls.push({ u, prefer: o.headers.Prefer || '', method: o.method }); const a = answer(); return Promise.resolve({ ok: a.ok, status: a.status, json: async () => [], text: async () => a.body || '' }); };
     await _obSend({ op: 'ins', tbl: 'near_miss', row: { id: 'n1' } });
-    answer = () => ({ ok: false, status: 409, body: '{"code":"23505"}' });
+    answer = () => ({ ok: false, status: 409, body: '{"code":"23505","message":"near_miss_pkey"}' });
     let again = 'done'; try { await _obSend({ op: 'ins', tbl: 'near_miss', row: { id: 'n1' } }); } catch (e) { again = 'refused'; }
     answer = () => ({ ok: true, status: 201 });
     await _obSend({ op: 'ins', tbl: 'trustee_reports', row: { id: 't1' } });
@@ -95,6 +95,47 @@ const NAME = '?emp=1&area=loc_7&an=' + encodeURIComponent('אולם טיגון')
   check('a retry of a report that already landed is done', sent.again === 'done', sent);
   check('the trustee report keeps its upsert', /merge-duplicates/.test(sent.calls[2].prefer), sent.calls[2]);
   check('a signed-in user keeps the upsert', /merge-duplicates/.test(sent.calls[3].prefer), sent.calls[3]);
+  await page.context().close();
+
+  // The refusals a worker's phone cannot look up (security review 01/01/2027).
+  page = await open(browser, '?emp=1', () => { try { localStorage.setItem('tfgn_emp_code', '1234'); } catch (e) {} });
+  const hard = await page.evaluate(async () => {
+    const bodies = [], prefers = [];
+    let queue = [];
+    window._sbAuth = () => Promise.resolve({ user: { is_anonymous: window.__anon } });
+    window._fetchT = (u, o) => {
+      if (o.method !== 'POST') return Promise.resolve({ ok: true, status: 200, json: async () => [], text: async () => '[]' });
+      bodies.push(JSON.parse(o.body)); prefers.push(o.headers.Prefer || '');
+      const a = queue.shift() || { ok: true, status: 201 };
+      return Promise.resolve({ ok: a.ok, status: a.status, json: async () => [], text: async () => a.body || '' });
+    };
+    const send = async (tbl, row) => { try { await _obSend({ op: 'ins', tbl, row }); return 'sent'; } catch (e) { return 'kept'; } };
+    window.__anon = true;
+    queue = [{ ok: false, status: 409, body: '{"code":"23503","details":"Key (location_id)=(x1) is not present"}' }];
+    const gone = await send('near_miss', { id: 'n3', location_id: 'x1', area: 'fry' });
+    const goneBody = bodies[bodies.length - 1];
+    queue = [{ ok: false, status: 409, body: '{"code":"23505","message":"equip_inspections_code_uq"}' }];
+    const code = await send('equip_inspections', { id: 'e1', code: 'A-1', notes: 'brake' });
+    const codeBody = bodies[bodies.length - 1];
+    queue = [{ ok: false, status: 409, body: '{"code":"23505","message":"other_uq"}' }];
+    const other = await send('near_miss', { id: 'n4' });
+    window.__anon = false; prefers.length = 0;
+    queue = [{ ok: false, status: 403, body: '{"code":"42501"}' }];
+    const reporter = await send('near_miss', { id: 'n5' });
+    return { gone, goneBody, code, codeBody, other, reporter, prefers };
+  });
+  check('a deleted area does not block the report', hard.gone === 'sent' && hard.goneBody.location_id === null && hard.goneBody.area === 'fry', hard.goneBody);
+  check('a taken equipment code keeps the fault report', hard.code === 'sent' && hard.codeBody.code === '?' && hard.codeBody.notes.includes('A-1') && hard.codeBody.notes.includes('brake'), hard.codeBody);
+  check('another duplicate key is not counted as delivered', hard.other === 'kept', hard.other);
+  check('a reporter refused by RLS is sent as a plain insert', hard.reporter === 'sent' && hard.prefers[1] === 'return=minimal', hard.prefers);
+  await page.context().close();
+
+  page = await open(browser, '?emp=1', () => { try {
+    localStorage.setItem('tfgn_emp_code', '1234');
+    sessionStorage.setItem('tfgn_nm_area', JSON.stringify({ id: 'loc_7', n: 'x', at: Date.now() - 3600000 }));
+  } catch (e) {} });
+  s = await state(page);
+  check('an old scan left in the tab opens nothing', !s.open, s);
   await page.context().close();
 
   await browser.close();
