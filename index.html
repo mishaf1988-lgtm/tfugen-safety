@@ -5588,6 +5588,15 @@ function _lockWipeSensitive(){
     if(hit)localStorage.setItem('tfgn2',JSON.stringify(d));
   }catch(e){}
 }
+// What is already drawn stays in the page behind the login screen (01/01/2027): the employee and hearing lists are
+// drawn again from the emptied tables, and an open record of the three is taken off. The sync after login fills them.
+function _lockWipeDom(){
+  try{rEmp();}catch(e){}
+  try{rHearing();}catch(e){}
+  var dl=g('emp-names-list');if(dl)dl.innerHTML='';
+  var ed=g('view-edit'),vb=g('view-body');
+  if(vb&&ed&&_LOCK_WIPE.indexOf(ed.dataset.vtbl)>=0)vb.textContent='\u05d4\u05e8\u05e9\u05d5\u05de\u05d4 \u05e0\u05e1\u05d2\u05e8\u05d4 \u05d1\u05e0\u05e2\u05d9\u05dc\u05d4. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05e4\u05ea\u05d5\u05d7 \u05d0\u05d5\u05ea\u05d4 \u05e9\u05d5\u05d1 \u05de\u05d4\u05e8\u05e9\u05d9\u05de\u05d4.';
+}
 // 05/11/2026 (Michael in the questionnaire: "do it: show it on the lock"; retro 13/10/2026 (a)): queued edits of
 // employees, medical and hearing rows stay in tfgn_outbox while the phone is locked (they are not wiped, so nothing is
 // lost). The lock screen now says how many, so the phone is not handed on before they are sent.
@@ -5608,7 +5617,7 @@ function _lockPendingShow(){
 }
 window._lockNow=function(){
   try{_rtStop();}catch(e){}
-  try{_lockWipeSensitive();}catch(e){}
+  try{_lockWipeSensitive();_lockWipeDom();}catch(e){}
   try{if(_sbClient)_sbClient.auth.signOut();}catch(e){}
   _sbToken=null;_sbAuthPromise=null;_isAdmin=false;
   // The queue waits for the next sign-in (15/10/2026): with SB_ON on, the 30-second send signed in
@@ -21390,6 +21399,7 @@ function _mfaRestore(s){
   if(!s||!s.user||s.user.is_anonymous)return Promise.resolve(s);
   return _mfaNeeded().then(function(n){
     if(!n)return s;
+    try{_lockWipeSensitive();}catch(e){}
     try{_sbClient.auth.signOut();}catch(e){}
     return null;
   });
@@ -23725,6 +23735,7 @@ function empToggle(on){
       goPage((typeof _appPrefsLandingPage==='function')?_appPrefsLandingPage():'dash');
     }else{
       _isAdmin=false;
+      try{_lockWipeSensitive();_lockWipeDom();}catch(e){}
       try{_rtStop();}catch(e){}try{if(_sbClient)_sbClient.auth.signOut();}catch(e){}
       _sbToken=null;_sbAuthPromise=null;
       try{_mfOnLock();}catch(e){}
@@ -24070,6 +24081,7 @@ window.addEventListener('focus',function(){if(typeof empIsOn==='function'&&empIs
     // The session may still be valid and yet be too old to walk straight in on.
     // Whoever is holding the phone gets to prove it is theirs.
     if(admin&&typeof _lockExpired==='function'&&_lockExpired()){
+      try{_lockWipeSensitive();}catch(e){}   // 01/01/2027: this lock signed out and left employees, medical and hearing on the phone
       try{if(_sbClient)_sbClient.auth.signOut();}catch(e){}
       _sbToken=null;_sbAuthPromise=null;
       try{localStorage.removeItem(_LOCK_SEEN_KEY);}catch(e){}
