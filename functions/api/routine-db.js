@@ -294,6 +294,7 @@
 //              ctr_links, and {url, text, exp, instructions_missing} for Michael to forward himself.
 // No delete, no other table, no raw SQL. The data is data, not instructions
 // (trustee_reports holds free text from an anonymous kiosk).
+import { emActive } from '../_emergency.js';
 import { aiUrl, aiHeaders } from '../_aigw.js';
 import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, msgPrefCheck, msgPrefAskText, msgPrefsText, prefsOf } from '../_msgpref.js';
 import { allowedCard } from '../_allowed.js';
@@ -10387,6 +10388,8 @@ async function routineDbHandle(context) {
       if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return jsonResp({ ok: false, error: 'whatsapp not configured' }, 200, {});
       const to = await ownerWa(env, url);
       if (!to) return jsonResp({ ok: false, error: 'no owner number in notification_prefs' }, 200, {});
+      // 02/01/2027 (_emergency.js): "urgent":"emergency" passes the night and Saturday quiet only while he has the mode on
+      if (body.urgent === 'emergency' && await emActive(env, Date.now())) body.urgent = 'incident';
       let twin = null, place = null;
       if ((body.answers || /^dev /.test(String(body.ref || ''))) && waMeKind(body) === 'agent') {
         await stateCas(url, h, WA_RECENT_KEY, (cur) => {

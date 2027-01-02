@@ -19,6 +19,7 @@
 //   body {calendar: true} only the calendar requests, now; no WhatsApp (a check after the flow is built)
 //   body {watch: true}  the watchdog for a stuck run, every 5 minutes (watchVerdict)
 // The same run writes calendar requests for upcoming expiries (calendarStep, below).
+import { emergencyStep } from '../_emergency.js';
 import { meetPrepare } from '../_meet.js';
 import { MSG_PREF_KEY, prefsOf, prefAllows } from '../_msgpref.js';
 import { OPEN_KEY, openLists } from '../_open.js';
@@ -881,6 +882,10 @@ async function ocrAuto(env, now) {
 // steps in one request had grown past it. pg_cron now calls three parts (private.wa_watch_tick, migrations/2026-12-07_wa_watch_parts.sql),
 // each a request of its own with its own budget; part 0 (no part: the tests, an old cron) still runs everything.
 export const WATCH_PARTS = [1, 2, 3];
+async function emSay(env, text) {
+  const to = await ownerWa(env, sbFrom(env));
+  return to ? sendToOwner(env, to, text, { kind: 'incident' }) : null;
+}
 export const watchPart = (x) => (WATCH_PARTS.indexOf(Number(x)) >= 0 ? Number(x) : 0);
 const inPart = (part, n) => !part || part === n;
 const skip = () => Promise.resolve(null);
@@ -930,6 +935,9 @@ export async function watch(env, now, partIn) {
   // 21/12/2026 (Michael: "do it: a watch that wakes when a mail arrives"): a new file from flow 1 while something waits for
   // another (a contractor link, waiting for another, a quote) wakes the assistant now to check it (functions/_mailwake.js)
   const mw = await (inPart(part, 2) && odConfigured(env) ? mailWakeStep(env, now.getTime(), { token: async (e) => (await accessToken(e)).token }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
+  // 02/01/2027 (Michael: "do it: build", emergency mode): while it is on, a check every 2 hours and on a new file, day and
+  // night (functions/_emergency.js); off = one state read
+  const em = await (inPart(part, 2) ? emergencyStep(env, now.getTime(), { token: odConfigured(env) ? async (e) => (await accessToken(e)).token : null, say: emSay }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
   // 25/12/2026 ("tell me when..."): a watch Michael asked for (a hazard closed, a contractor's documents in, a valid-until date
   // changed) = one WhatsApp when it happened, no model; waits while his "reminders" setting is off (functions/_notifywhen.js)
   const nw = await (inPart(part, 2) ? notifyWhenStep(env, now.getTime(), { allow: remindOn }) : skip()).catch((e) => ({ error: String(e.message || e).slice(0, 120) }));
@@ -953,7 +961,7 @@ export async function watch(env, now, partIn) {
   // 14/12/2026 (Michael in the questionnaire via the main chat: "do it: an outside guard as a backup"): part 1 stamps that the
   // watch ran, so /api/watch-health (and the tapugan-clock Worker outside the server) can tell when pg_cron stopped calling it.
   if (inPart(part, 1)) await stateSet(env, WATCH_RAN_KEY, now.toISOString()).catch(() => null);
-  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, tc ? { talkClose: tc } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, mw ? { mailWake: mw } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {}, nw ? { notifyWhen: nw } : {}, so ? { standing: so } : {}, pm ? { people: pm } : {});
+  return Object.assign({}, r, pr ? { promises: pr } : {}, dv ? { dev: dv } : {}, pc ? { check: pc } : {}, oc ? { ocr: oc } : {}, st ? { staging: st } : {}, dk ? { deck: dk } : {}, im ? { invMonth: im } : {}, um ? { usage: um } : {}, wk ? { works: wk } : {}, fp && (fp.ran || fp.error) ? { formProbe: fp } : {}, tm ? { talk0801: tm } : {}, tc ? { talkClose: tc } : {}, ia ? { indMail: ia } : {}, ni ? { incNew: ni } : {}, em ? { emergency: em } : {}, mw ? { mailWake: mw } : {}, dl ? { draftLate: dl } : {}, dt ? { draftTrash: dt } : {}, nw ? { notifyWhen: nw } : {}, so ? { standing: so } : {}, pm ? { people: pm } : {});
 }
 async function watchReply(env, now) {
   const rows = await sb(env, 'notifications_log?select=ts,payload&event_type=eq.owner_in&order=ts.desc&limit=1').catch(() => []);
