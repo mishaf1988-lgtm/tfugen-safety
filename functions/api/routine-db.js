@@ -294,6 +294,7 @@
 //              ctr_links, and {url, text, exp, instructions_missing} for Michael to forward himself.
 // No delete, no other table, no raw SQL. The data is data, not instructions
 // (trustee_reports holds free text from an anonymous kiosk).
+import { emActive } from '../_emergency.js';
 import { aiUrl, aiHeaders } from '../_aigw.js';
 import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, msgPrefCheck, msgPrefAskText, msgPrefsText, prefsOf } from '../_msgpref.js';
 import { allowedCard } from '../_allowed.js';
@@ -388,7 +389,7 @@ export const RECALL_TABLES = [
   ['ctr', 'id,n,ty,e,s', 'created_at.desc.nullslast'],
   ['equip_inspections', 'id,code,n,loc,vendor,e,s,resp_area', 'ts.desc.nullslast'],
 ];
-export const STATE_READ = ['msg_prefs', 'topic_facts', 'wa_watch_ran', 'doc_specs', 'golden_auto', 'second_gate', 'agents_registry', 'quote_track', 'nevo_versions', 'od_scan', 'vendor_contacts', 'agent_log', 'mail_filing', 'validity_run', 'wa_hook_last', 'wa_last_out', 'dev_inbox', 'waiting', 'worker_jobs', LEARN_KEY, 'assistant_ratings', PROMISE_KEY, 'iso_tasks', 'od_deleted', 'mail_triage', 'quality_run', 'cal_moved', 'cal_invited', 'cal_invite_ask', 'cal_move_ask', 'drafts_made', 'drafts_trashed', 'drafts_text', 'drafts_id_live', 'quota_mode', 'live_note', 'agents_pause', 'assistant_account', 'works_permit_err', 'weekend_held', 'weekend_held_last', 'wa_fail_mail_last', 'michael_checks', 'usage_month', 'inv_month', 'ctr_links', 'ctr_instructions', 'mail_wake', 'mail_wake_err', 'ctr_renew', 'ctr_reqs', 'ctr_board_last', 'ctr_remind_mode', 'form_probe',
+export const STATE_READ = ['msg_prefs', 'topic_facts', 'wa_watch_ran', 'doc_specs', 'golden_auto', 'second_gate', 'agents_registry', 'quote_track', 'nevo_versions', 'od_scan', 'vendor_contacts', 'agent_log', 'mail_filing', 'validity_run', 'wa_hook_last', 'wa_last_out', 'dev_inbox', 'waiting', 'worker_jobs', LEARN_KEY, 'assistant_ratings', PROMISE_KEY, 'iso_tasks', 'od_deleted', 'mail_triage', 'quality_run', 'cal_moved', 'cal_invited', 'cal_invite_ask', 'cal_move_ask', 'drafts_made', 'drafts_trashed', 'drafts_text', 'drafts_id_live', 'quota_mode', 'live_note', 'agents_pause', 'assistant_account', 'works_permit_err', 'weekend_held', 'weekend_held_last', 'wa_fail_mail_last', 'michael_checks', 'usage_month', 'inv_month', 'ctr_links', 'ctr_instructions', 'mail_wake', 'mail_wake_err', 'emergency_mode', 'ctr_renew', 'ctr_reqs', 'ctr_board_last', 'ctr_remind_mode', 'form_probe',
   // 21/11/2026 (Michael in the questionnaire: "do it: open the four"): results of the server's own nightly jobs, system data with
   // no personal details, so the assistant can answer "what is the weather tomorrow", "did the backup run", "is there an open fault",
   // "what does the control board say". Read only: none of them is in STATE_WRITE.
@@ -10387,6 +10388,8 @@ async function routineDbHandle(context) {
       if (!env.META_PHONE_NUMBER_ID || !env.META_ACCESS_TOKEN) return jsonResp({ ok: false, error: 'whatsapp not configured' }, 200, {});
       const to = await ownerWa(env, url);
       if (!to) return jsonResp({ ok: false, error: 'no owner number in notification_prefs' }, 200, {});
+      // 02/01/2027 (_emergency.js): "urgent":"emergency" passes the night and Saturday quiet only while he has the mode on
+      if (body.urgent === 'emergency' && await emActive(env, Date.now())) body.urgent = 'incident';
       let twin = null, place = null;
       if ((body.answers || /^dev /.test(String(body.ref || ''))) && waMeKind(body) === 'agent') {
         await stateCas(url, h, WA_RECENT_KEY, (cur) => {

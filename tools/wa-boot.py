@@ -70,6 +70,8 @@ ROUTES = {
     "people.md": ["שלח הודעה", "תשלח הודעה", "תשלח וואטסאפ", "שלח וואטסאפ", "הודעות לאנשים", "תזכורת למנהל", "תזמן הודעה", "תזמון", "נמען", "נמענים", "מה מתוזמן"],
     # 20/12/2026: live view of the assistant's browser (wa-topics/live-view.md)
     "live-view.md": ["צפייה חיה", "תן לי לראות", "לראות מה אתה עושה", "דפדפן"],
+    # 02/01/2027: emergency mode (the server's check, or a message about a Home Front Command standby)
+    "emergency.md": ["בדיקת חירום", "מצב חירום", "פיקוד העורף", "כוננות"],
     "mailwake.md": ["מייל ממי שמחכים לו", "מחכים לו", "מסמכי קבלן", "מסמכים מקבלן"],
     "calsign.md": ["יומן", "זימון", "תזמן", "חתימ", "תחתום", "לחתום", "חתום", "הזז", "פגיש", "teams", "טימס", "התנגש",
                    # 24/12/2026: closing or publishing a training (talk_close, talk_publish) is written here

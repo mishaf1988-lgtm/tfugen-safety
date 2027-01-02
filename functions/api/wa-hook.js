@@ -28,6 +28,7 @@ import { worksCondApprove } from './works.js';
 import { LC_KEY, LC_MS, LC_SHOW, LC_GONE, learnCheckRefOf, learnCheckPick, learnCheckApply, learnCheckDoneText } from '../_learncheck.js';
 import { MSG_PREF_KEY, MSG_PREF_ASK_KEY, MSG_PREF_ASK_MS, msgPrefRefOf, msgPrefCheck, msgPrefApply, msgPrefDoneText, MSG_PREF_NO, MSG_PREF_GONE } from '../_msgpref.js';
 import { OPEN_KEY, OPEN_SUG_KEY, OPEN_SUG_MS, OPEN_SUG_SHOW, OPEN_SUG_GONE, openSugRefOf, openSugPick, openSugApply, openSugDoneText } from '../_open.js';
+import { emWord, emSwitch } from '../_emergency.js';
 import { onRequest as routineDb, DEV_INBOX_KEY, devInboxAdd, devRequestOpen, DEV_ANSWER_AGENT, DEV_ANSWER_HEAD, DEV_REF, OD_ROOT, isAutoTop, OD_INBOX, delRefOf, DEL_ASK_KEY, DEL_ASK_MS, DEL_TABLES, UNDO_KEY, UNDO_MAX, undoRefOf, undoPick, UNDO_ASK_KEY, UNDO_ASK_MS, dtrashRefOf, DTRASH_ASK_KEY, DTRASH_ASK_MS, ctrInstrRefOf, CTR_INSTR_ASK_KEY, CTR_INSTR_ASK_MS, smallSays, smallSpend, SMALL_OK_KEY, tourRefOf, incActionOf, incPDoneWrite, TOUR_CLOSE_KEY, TOUR_CLOSE_MS, TOUR_OPEN, TOUR_CLOSED, calInviteRefOf, calInviteRuns, CAL_INVITE_ASK_KEY, CAL_INVITE_ASK_MS, calMoveRefOf, CAL_MOVE_ASK_KEY, CAL_MOVE_ASK_MS } from './routine-db.js';
 import { SIGN_KEY, SIGN_TTL_MS, signRefOf, signAnswer, signTake, signMark, signRun, signHashOpts, signDoneText, SIGN_CANCEL_TEXT, SIGN_EXPIRED_TEXT, SIGN_DONE_TEXT } from '../_sign.js';
 
@@ -584,6 +585,9 @@ export function fastRoute(m, about, prev) {
   // and sign_now). It goes to the assistant, marked as forwarded (fireText).
   if (m && m.forwarded) return null;
   const raw = String((m && m.text) || '').trim();
+  // 02/01/2027 (_emergency.js): the switch is the whole message, his own (a forwarded one returned above), never a caption
+  const em = m && !m.media && m.type !== 'reaction' ? emWord(raw) : null;
+  if (em) return { kind: 'emergency', word: em };
   // an answer to the signature question first: "\u05ea\u05d7\u05ea\u05d5\u05dd" there is a yes, not a new request
   // 02/11/2026 (Michael in the questionnaire: "do it: only signing"; retro 29/10/2026 (a)): a signature in his name
   // cannot be undone, so a yes counts only as a tap on that question or a reply to it (like a delete). A bare "no"
@@ -1502,6 +1506,7 @@ async function runFastIn(env, owner, m, fr0, seen, chat) {
     else if (fr0.kind === 'del') { ans = await fastDel(env, fr0); ref = 'del-done'; }
     else if (fr0.kind === 'undo') { ans = await fastUndo(env, fr0); ref = 'undo-done'; }
     else if (fr0.kind === 'ctr_instr') { ans = await fastCtrInstr(env, fr0); ref = 'ctrinstr-done'; }
+    else if (fr0.kind === 'emergency') { ans = await emSwitch(env, fr0.word, Date.now()); ref = 'emergency-' + fr0.word; }
     else if (fr0.kind === 'msgpref') { ans = await fastMsgPref(env, fr0); ref = 'msgpref-done'; }
     else if (fr0.kind === 'dtrash') { ans = await fastDtrash(env, fr0, seen); ref = 'dtrash-done'; }
     else if (fr0.kind === 'tour_close') { ans = await fastTourClose(env, fr0); ref = 'tourclose-done'; }
