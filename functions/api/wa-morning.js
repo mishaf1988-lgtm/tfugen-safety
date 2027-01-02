@@ -26,6 +26,7 @@ import { CLAUDE_LOG_Q, logDay, logBriefLine } from '../_claudelog.js';
 import { jsonResp, sbFrom, SB_TIMEOUT_MS, tmo, SITE, secretOk, sbKey, sbHdr } from '../_shared.js';
 import { GOALS_KEY, goalLine, goalShort } from '../_goals.js';
 import { chagIL, initiativeAdd, ownerWa, sendToOwner, ownerWindowOpen, noteLastOut, stripInternalIds, WEEKEND_KEY, WEEKEND_LAST_KEY, weekendList, PROMISE_KEY, promiseDue, promiseRemindText, promiseToCheck, promiseRetryCand, promiseRunAlive, promiseRetrySet, eveningAdd, isoWeekAdd, promiseCheckDue, promiseCheckFireText, assistantFire, assistantFireNow } from '../_wa.js';
+import { DECLINE_KEY, filterDeclined, declinedCheckNote, hiddenLine } from '../_lesson.js';
 import { odConfigured, accessToken, putFile, sendMailTo } from '../_onedrive.js';
 import { worksTick, ptwOverdue, ptwOverdueLine, PTW_OVERDUE_Q, daysHe } from './works.js';
 import { stateCas } from '../_cas.js';
@@ -536,7 +537,7 @@ export async function moreExpiryRead(env, now) {
     q('tr', 'tr', 'n,e', '&n=not.ilike.*' + encodeURIComponent('\u05d2\u05d5\u05d1\u05d4') + '*'), q('hearing_tests', 'hear', 'e'), q('ctr', 'ctr', 'n,e,s')]);
   return { tr: tr || [], hear: hear || [], ctr: ctr || [], fail };
 }
-export const GATHER_KEYS = [GOALS_KEY, 'agent_log', 'weather_tomorrow', 'dev_inbox', 'assistant_learned', OPEN_KEY, CLAUDE_LOG_Q, MSG_PREF_KEY, LAST_KEY];
+export const GATHER_KEYS = [DECLINE_KEY, GOALS_KEY, 'agent_log', 'weather_tomorrow', 'dev_inbox', 'assistant_learned', OPEN_KEY, CLAUDE_LOG_Q, MSG_PREF_KEY, LAST_KEY];
 export async function gather(env, now, moreIn, brief) {
   const today = ilDay(now);
   const week = ilDay(new Date(now.getTime() + 7 * 86400000));
@@ -835,7 +836,7 @@ export async function promiseCheck(env, now) {
   if (!marked || !e) return null;
   const fr = await fetch(af.url, { method: 'POST', signal: tmo(20000),
     headers: { Authorization: 'Bearer ' + af.token, 'anthropic-beta': 'experimental-cc-routine-2026-04-01', 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: promiseCheckFireText(e, now.toISOString()) }) }).catch(() => null);
+    body: JSON.stringify({ text: promiseCheckFireText(e, now.toISOString()) + (/^p-(evening|init)-/.test(String(e.id)) ? declinedCheckNote(await stateGet(env, DECLINE_KEY).catch(() => null), now.getTime()) : '') }) }).catch(() => null);
   const fj = fr && fr.ok ? await fr.json().catch(() => null) : null;
   await sb(env, 'notifications_log', { method: 'POST', headers: { Prefer: 'return=minimal' },
     body: JSON.stringify([{ id: 'wc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), user_email: 'server', ts: now.toISOString(),
@@ -1283,6 +1284,9 @@ export async function run(env, now, body) {
   // database, a failed agent) and the list kept from the night and the weekend, so a held fault or work permit is never
   // stuck (security review 21/12/2026). Nothing of these = nothing at all.
   const prefs = prefsOf(g.st && g.st[MSG_PREF_KEY] != null ? g.st[MSG_PREF_KEY] : null); // a failed read = none, as before
+  // 01/01/2027 (_lesson.js, Michael: "filter, except expired validity"): what he said no to leaves the update
+  const dec = filterDeclined(g.items, g.notes, g.st && g.st[DECLINE_KEY], g.today, now.getTime());
+  g.items = dec.items; g.notes = dec.notes;
   const expired = (x) => x && x.e && String(x.e) <= g.today;
   if (!prefAllows(prefs, 'expiry', g.today, ilDow(now))) g.items = (g.items || []).filter(expired);
   const morningOff = !body.force && !prefAllows(prefs, 'morning', g.today, ilDow(now));
@@ -1309,7 +1313,9 @@ export async function run(env, now, body) {
   // 25/12/2026 (_draftunsent.js): a draft the server made 2 working days ago and the mail-triage agent still saw in Drafts:
   // one line at the end, once per draft, only when it fits whole; not on a morning Michael turned the update off
   const duFits = !!du && text0.length + du.line.length + 3 <= (open ? 4096 : 1000) - 20;
-  const text = duFits ? text0 + (open ? '\n\n' : SEP) + du.line : text0;
+  const text1 = duFits ? text0 + (open ? '\n\n' : SEP) + du.line : text0;
+  const hl = hiddenLine(dec.hidden);
+  const text = hl && text1.length + hl.length + 3 <= (open ? 4096 : 1000) - 20 ? text1 + (open ? '\n' : SEP) + hl : text1;
   if (body.dry) return { ok: true, sent: false, dry: true, text, cal, weekend: wk.total, pref: morningOff ? 'morning off' : undefined };
   // 25/12/2026 (review, finding 9): when the joined read of the state failed (g.st = null) the day of the last update was
   // taken as "not sent", so a second call the same morning sent again. Now the day is read once more, with the weekend
