@@ -3,7 +3,7 @@
 // inside the safety folder, the path rebuilt from parent ids (delta has no
 // path), a run that runs out of budget going on from the same page, a 410
 // starting over from now, and the two lines of the weekly mail.
-import { onRequest, relPath, keepFiles, scanPages, STATE_KEY, PAGE_MAX, LOOKUP_MAX } from './_build/od-scan.mjs';
+import { onRequest, relPath, keepFiles, scanPages, STATE_KEY, PAGE_MAX, LOOKUP_MAX, KEEP_MAX } from './_build/od-scan.mjs';
 import { ROOT } from './_build/od-read.mjs';
 import { odScanProblem, odScanFiles, digestHtml, T } from './_build/weekly-digest.mjs';
 
@@ -48,6 +48,17 @@ function getter(pages, o) {
   check('percent-encoded path is decoded', relPath(encodeURI(BASE) + '/01', 'b') === '01/b');
   check('outside: null', relPath('/drive/root:/Documents', 'x') === null);
   check('a sibling whose name starts the same: outside', relPath(BASE + 'X', 'x') === null && relPath('/drive/root:/' + ROOT.split('/')[0], ROOT.split('/')[1] + 'X') === null);
+
+  console.log('\n1b. folders left out of the kept list');
+  {
+    const nowK = Date.parse('2027-01-02T00:00:00Z'), c = '2027-01-01T00:00:00Z';
+    const mk = (id, p) => ({ id, p, c });
+    const auto = '_\u05d0\u05d5\u05d8\u05d5\u05de\u05e6\u05d9\u05d4', txt = '_\u05d8\u05e7\u05e1\u05d8 \u05e1\u05e8\u05d9\u05e7\u05d5\u05ea', del = '\u05dc\u05de\u05d7\u05d9\u05e7\u05d4';
+    const kept = keepFiles([mk('o', auto + '/x/old.json')], [mk('t', txt + '/a.txt'), mk('d', '01/' + del + '/b.pdf'), mk('ok', '01/c.pdf'), mk('name', '01/' + del)], nowK).map((f) => f.id).sort();
+    check('automation, scan text and to-delete folders are dropped, also from the stored list; a file with that name stays', kept.join('|') === 'name|ok', kept);
+    const noise = Array.from({ length: KEEP_MAX }, (_, i) => ({ id: 'n' + i, p: auto + '/f' + i, c }));
+    check('the filter runs before the cut', keepFiles(noise, [{ id: 'real', p: '01/r.pdf', c: '2026-12-01T00:00:00Z' }], nowK).length === 1);
+  }
 
   console.log('\n2. one pass over the feed');
   // Page 0 has the folders as parents (delta sends them); page 1 a file whose parent was on page 0.
