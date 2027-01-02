@@ -1,6 +1,6 @@
 ---
 name: tfugen-ref
-description: Reference sheet for TFUGEN Safety (tfugen-safety repo). Load this BEFORE grepping index.html for tables, helper functions, or Hebrew strings. Contains all 21 table schemas, helper function names (find them with grep), pre-converted Hebrew-to-\\uXXXX dictionary, and copy-paste skeletons for new views/modals/saves. Trigger whenever editing index.html or adding a new module, table, view, or Hebrew UI string.
+description: Reference sheet for TFUGEN Safety (tfugen-safety repo). Load this BEFORE grepping index.html for tables, helper functions, or Hebrew strings. Contains table schemas, helper function names (find them with grep), pre-converted Hebrew-to-\\uXXXX dictionary, and copy-paste skeletons for new views/modals/saves. Trigger whenever editing index.html or adding a new module, table, view, or Hebrew UI string.
 ---
 
 # TFUGEN Safety - Quick Reference (token-saver)
@@ -16,9 +16,9 @@ Use this file as the FIRST source of truth. Only grep `index.html` if the answer
 - Storage bucket for photos/files: `incidents-photos` (via `_PHOTO_BUCKET`)
 - Outbox keys: `OB_KEY`, `OB_ERR_KEY` (localStorage)
 
-## Tables (21) - field map
+## Tables - field map
 
-Stored as `DB.{name}[]` in localStorage key `tfgn2`. `var DB=` is at line 3318 of index.html (measured 02/10/2026).
+Stored as `DB.{name}[]` in localStorage key `tfgn2`. The full list of tables is the `var DB=` line in index.html (find it with `grep -n "var DB=" index.html`).
 
 | Table | Purpose | Key fields (beyond `id`) |
 |---|---|---|

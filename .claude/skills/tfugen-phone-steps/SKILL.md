@@ -31,7 +31,7 @@ description: How to hand Michael a step he must do himself on his phone (create 
 - **מחבר לריצה (Routine)** (25/10/2026, C46): `create_trigger` עם `connectors` נדחה ("not available for this organization"), ובלעדיו הריצה נוצרת בלי מחבר (אזהרה "stores no MCP connectors"). מיכאל הוסיף מהטלפון: `claude.ai/code/routines/<trig_id>` בדפדפן, Edit, Connectors, Microsoft 365, Save (דף: `UAc3LoDAUYPKkyPo4yqkUi`). אימות: `get_trigger` מראה אותו ב-`mcp_connections`, ואז `fire_trigger` אחד ובדיקה של התוצאה במסד. **קודם לבדוק אם אפשר בלי המחבר** (27/10/2026, C52, מיכאל: "העשה לבד"): אם הריצה רק קוראת מה שהשרת שלנו עצמו יצר (טיוטות, בקשות), השרת שומר עותק ב-`server_state` והריצה קוראת ב-`state_get` (`drafts_text`). מחבר נשאר רק למה שלא עובר דרך השרת.
 
 ## כללי הטקסט
-רק תווים שיש במקלדת (CLAUDE.md, טקסט לאנשים): בלי מקף ארוך, בלי « », בלי חצים, בלי תו כיוון נסתר (U+200E, נמצא ונוקה ב-17/10/2026). בדיקה מהירה לפני פרסום: `python3 -c` שמדפיס כל תו מעל U+2000 בקובץ.
+רק תווים שיש במקלדת (`.claude/rules/people-text.md`): בלי מקף ארוך, בלי « », בלי חצים, בלי תו כיוון נסתר (U+200E, נמצא ונוקה ב-17/10/2026). בדיקה מהירה לפני פרסום: `python3 -c` שמדפיס כל תו מעל U+2000 בקובץ.
 
 ## משימה ל-Claude בכרום: דפדפן אחד בלבד (25/10/2026, C47)
 בבניית "הזזות ביומן" החיבור נותק פעמיים ("Tab is not in Claude's tab group", "failed in the extension"), כי שני דפדפנים (שני מחשבים או שני פרופילים) היו מחוברים לתוסף, וכל פקודה הגיעה לדפדפן אחר. לכן בכל טקסט לכרום:
