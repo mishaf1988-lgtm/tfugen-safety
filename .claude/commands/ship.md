@@ -5,7 +5,7 @@ description: לסיים את המשימה: בדיקות, PR עם כל השורו
 
 1. **מצב:** `git status -sb` ו-`git branch --show-current`. על `main` בלי branch: לפתוח `routine/<שם>-YYYY-MM-DD` קודם. אין שינויים: לכתוב למיכאל "אין מה לשלוח" ולעצור.
 2. **בדיקות מקומיות:** להריץ את הסוויטות שנוגעות בקבצים ששונו (`bash tests/harness/run.sh <חלק משם>`). אדום = לתקן, לא לעקוף. קבצים שנבנים מקובץ אחר (`tools/od-allowed.py --write`, `project-files/system-map/build-map.py`, `tools/domains-build.py`): לבנות מחדש בסדר הזה לפני הדחיפה (לקח 249).
-3. **מעקב:** `python3 tools/status-queue.py` חייב להיות `ok` לפני דחיפה (אחרת: `git merge origin/main`, ו-`bash tools/claim.sh status-md "<שם ה-branch>"`).
+3. **מעקב:** `python3 tools/status-queue.py` חייב להיות `ok` לפני דחיפה (אחרת: `git merge origin/main`; את `status-md` הדחיפה תופסת לבד, לא ביד).
 4. **commit ו-push** בנפרד (hook חוסם פקודה מורכבת, לקח 110), בסוף ההודעה הקבועה של Co-Authored-By ו-Claude-Session.
 5. **PR** בעברית עם כל השורות שנוגעות לשינוי: `רטרו:`, `skill:` (או `skill: אין` עם `בלי לקח:`), `עוזר:`, `צילום:` כש-`index.html` השתנה (`tools/pr-shot.js`), `מה לא נבדק:` בקוד שרת, `בדיקה שונתה:` כשנגעת בבדיקה קיימת, `זוגות:` כשנגעת בביטוי רגולרי או מסנן טקסט. PR רגיש (כניסה, קודים, משתמשים, חתימות, הרשאות, קובץ או כתובת מבחוץ): קודם סוכן `security-reviewer` לפי `project-files/security-review.md`, ושורות `סקירה:` ו-`הפרכה:`.
 6. **המתנה:** `bash .claude/hooks/ci-wait.sh <branch> mishaf1988-lgtm/tfugen-safety` ברקע (`run_in_background`, בלי כלום אחרי הפקודה). 0 = ירוק, 1 = אדום (לקרוא את הכשל, לתקן, לא להריץ שוב עד ירוק), 2 = לבדוק בעצמך.

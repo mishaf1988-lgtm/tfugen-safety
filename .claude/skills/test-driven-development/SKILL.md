@@ -10,6 +10,7 @@ description: Use when implementing any feature or bugfix, before writing impleme
 - הבדיקות: `tests/harness/` (Python ו-JS, נטען ב-CI לכל PR). בקונטיינר רצות רק בדיקות ה-Python (`tfugen-dev`); בדיקת JS: לכתוב אותה, ולראות אותה נכשלת ועוברת ב-CI.
 - `index.html` בלי framework: בדיקה שקוראת את הקוד (grep/regex על הפונקציה) או harness בדפדפן. עברית בבדיקות ובקוד: `\uXXXX`.
 - לא מוחקים ולא מדלגים על בדיקה כדי להגיע לירוק (`merge-gate.py`).
+- אין `package.json` ואין `npm`: כש-`npm test` מופיע למטה = `bash tests/harness/run.sh <חלק משם הקובץ>`. החבילה המלאה רצה ב-CI, ומיזוג רק כשהיא ירוקה (CLAUDE.md, "בדיקות" וחוק 8).
 
 ## Overview
 
@@ -121,7 +122,7 @@ Vague name, tests mock not code
 **MANDATORY. Never skip.**
 
 ```bash
-npm test path/to/test.test.ts
+bash tests/harness/run.sh <חלק משם הקובץ>
 ```
 
 Confirm:
@@ -176,7 +177,7 @@ Don't add features, refactor other code, or "improve" beyond the test.
 **MANDATORY.**
 
 ```bash
-npm test path/to/test.test.ts
+bash tests/harness/run.sh <חלק משם הקובץ>
 ```
 
 Confirm:
