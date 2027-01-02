@@ -75,6 +75,33 @@ check('a folded correction of his rides again when the subject comes up', rl.sta
 check('not a fact, not a guess, not a line already in the notebook', !rl.includes('כפר סבא') && !rl.includes('יום שני') && !rl.includes('ביומן'), rl);
 check('no subject in common: no line', relatedLessons(nb, 'מה מצב הפיגום') === '');
 
+// the morning update (the server's own list): filtered, except what already expired
+const { filterDeclined, declinedCheckNote, hiddenLine } = await import('../../functions/_lesson.js');
+const kept = (...items) => JSON.stringify(items.map((item) => ({ at: new Date(T).toISOString(), item, said: 'לא צריך' })));
+const no = kept('תסקיר מנוף 12 תוקף עד 05/01/2027', 'להזמין בדיקה למלגזה 4?');
+const it = [{ n: 'תסקיר מנוף 12', e: '2027-01-05' }, { n: 'תסקיר מנוף 12', e: '2026-12-30' }, { n: 'תסקיר מנוף 13', e: '2027-01-05' }, { n: 'בדיקה למלגזה 4', e: '2027-01-05' }];
+const f = filterDeclined(it, [], no, '2027-01-01', T);
+check('a coming expiry he said no to leaves the update', f.hidden === 1 && !f.items.includes(it[0]), f.items);
+check('the same item already expired stays', f.items.includes(it[1]));
+check('another number stays', f.items.includes(it[2]));
+check('a "no" to a question (an action) hides no item', f.items.includes(it[3]));
+check('expiring today counts as expired', filterDeclined([{ n: 'תסקיר מנוף 12', e: '2027-01-01' }], [], no, '2027-01-01', T).hidden === 0);
+const other = (l, d, n) => check(l, filterDeclined([{ n, e: '2027-01-05' }], [{ text: n }], kept(d), '2027-01-01', T).hidden === 0);
+other('gate crane A is not gate crane B', 'מנוף גשר א', 'מנוף גשר ב');
+other('a number inside a date is not the equipment number', 'מלגזה היסטר 4 תוקף עד 12/01/2027', 'מלגזה היסטר 12');
+other('an action without a question mark hides no equipment', 'להכין טיוטה לבודק על מנוף גשר 12', 'מנוף גשר 12');
+other('a cut long question hides nothing', 'מנוף גשר 12 ' + 'אבג '.repeat(40), 'מנוף גשר 12');
+other('an alarm about the same detectors stays', 'בדיקת גלאי אמוניה בחדר מכונות', 'בדיקת גלאי אמוניה בחדר מכונות נכשלה, דליפה');
+check('the update says how many were left out', hiddenLine(2).includes('2') && hiddenLine(0) === '');
+const nn = JSON.stringify([{ at: new Date(T).toISOString(), item: 'מעקב ניתוקי מוני החשמל', said: 'לא צריך' }]);
+const notes = [{ agent: 'a', text: 'מעקב ניתוקי מוני החשמל' }, { agent: 'b', text: 'מעקב ניתוקי מוני החשמל נמשך, ובנוסף דליפת אמוניה בחדר המכונות מאז הבוקר דורשת טיפול' }];
+const g = filterDeclined([], notes, nn, '2027-01-01', T);
+check('a note that is what he declined is left out, one that says more stays', g.notes.length === 1 && g.notes[0].agent === 'b', g.notes);
+check('nothing declined: the lists as they are', filterDeclined(it, notes, null, '2027-01-01', T).hidden === 0);
+check('the evening check carries the "no" and keeps expired and safety', declinedCheckNote(no, T).includes('Leave these out') && declinedCheckNote(no, T).includes('already passed') && declinedCheckNote('[]', T) === '');
+const morning = fs.readFileSync(new URL('../../functions/api/wa-morning.js', import.meta.url), 'utf8');
+check('the morning update filters, and the evening and initiative checks carry the line', /filterDeclined\(g\.items, g\.notes, g\.st && g\.st\[DECLINE_KEY\]/.test(morning) && /p-\(evening\|init\)-\/\.test\(String\(e\.id\)\) \? declinedCheckNote/.test(morning));
+
 const hook = fs.readFileSync(new URL('../../functions/api/wa-hook.js', import.meta.url), 'utf8');
 check('the hook keeps the "no" before the fast lane, only against the message answered', hook.indexOf('noteDeclined(env') > 0 && hook.indexOf('noteDeclined(env') < hook.indexOf('const fr0 = wa') && /\(!m\.context \|\| tapIsPrev\(m, prev\)\)\) \{ const kept = await noteDeclined\(env, sbFrom\(env\), sbHdr\(sbKey\(env\), \{ 'Content-Type': 'application\/json' \}\)/.test(hook));
 check('the hook sends the three lines with the message', /declinedLine\(dr\[0\]\.value\)/.test(hook) && /relatedLessons\(lr\[0\]\.value/.test(hook) && /lessonCueLine\(m, VOICE_MARK\)/.test(hook));

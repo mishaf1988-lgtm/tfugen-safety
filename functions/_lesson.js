@@ -117,3 +117,28 @@ export function relatedLessons(notebookRaw, msg) {
   const hits = recallRank(msg, items, 10).filter((r) => r.words >= 2).slice(0, 3);
   return hits.length ? 'related_lessons (his earlier corrections that touch this message; apply them, a newer message of his wins): ' + hits.map((r) => dmy(r.item.at) + ' ' + clean(r.item.text, 300)).join(' / ') : '';
 }
+
+// The morning update, which the server writes itself (01/01/2027, Michael on the card: "filter, except expired validity").
+// A line is left out only when what he said no to IS that line: the same words in the same order once dates and the
+// validity words are taken off. Looser matching was tried and hid other equipment (gate A for gate B, number 12 taken
+// from a date, an alarm about the same detectors): a hidden safety line costs far more than a repeated one.
+// An expiry that already passed, disqualified equipment, contradictions and failed agents are never filtered.
+const FILLER = new Set(['\u05ea\u05d5\u05e7\u05e3','\u05e2\u05d3','\u05e4\u05d2','\u05d9\u05e4\u05d5\u05d2','\u05d1\u05ea\u05d0\u05e8\u05d9\u05da','\u05d1']);
+const same = (t) => String(t || '').replace(/\d{1,2}[./]\d{1,2}[./]\d{2,4}|\d{4}-\d{2}-\d{2}/g, ' ').split(/[^\u05d0-\u05eaa-zA-Z0-9]+/).filter((w) => w && !FILLER.has(w)).join(' ').toLowerCase();
+// a question is an offer of an action ("order a check?"), and a cut item may have lost its question mark
+const statements = (raw, nowMs) => new Set(live(parse(raw), nowMs).map((x) => x.item).filter((t) => !t.includes('?') && t.length < 150).map(same).filter((t) => t.includes(' ')));
+
+export function filterDeclined(items, notes, raw, today, nowMs) {
+  const no = statements(raw, nowMs || Date.now());
+  if (!no.size) return { items, notes, hidden: 0 };
+  const keptItems = (items || []).filter((x) => !(x && String(x.e) > today && no.has(same(x.n))));
+  const keptNotes = (notes || []).filter((x) => !(x && no.has(same(x.text))));
+  return { items: keptItems, notes: keptNotes, hidden: (items || []).length - keptItems.length + (notes || []).length - keptNotes.length };
+}
+export const hiddenLine = (n) => (n > 0 ? '\u05dc\u05d0 \u05de\u05d5\u05e4\u05d9\u05e2\u05d9\u05dd \u05db\u05d0\u05df, \u05db\u05d9 \u05d0\u05de\u05e8\u05ea \u05dc\u05d0 \u05e6\u05e8\u05d9\u05da: ' + n + '.' : '');
+
+// For the lists the assistant writes (evening list, weekly summary, initiative): the same "no" rides with the check.
+export function declinedCheckNote(raw, nowMs) {
+  const line = declinedLine(raw, nowMs);
+  return line ? '\n' + line + '\nLeave these out of this list; an expiry that already passed and a safety event are still written.' : '';
+}
