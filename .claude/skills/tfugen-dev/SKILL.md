@@ -73,8 +73,7 @@ description: Use when developing features for the TFUGEN Safety Management Syste
    - [ ] האפליקציה נטענת ללא שגיאות console
    - [ ] עברית מוצגת נכון (לא \uXXXX raw)
 6. **עדכן STATUS.md** - פריט שנסגר עובר ל-`project-files/STATUS-archive.md` באותו PR
-7. **tag**: `stable-YYYY-MM-DD`
-8. **Push + PR**
+7. **Push + PR**
 
 ## לפני שכותבים קוד: הסולם (31/10/2026, מ-Ponytail)
 מיכאל בשאלון: "בצע: לקרוא ולקחת רק כללים (מומלץ)" (DECISIONS 31/10/2026). קודם מבינים את הבעיה וקוראים את הקוד שהשינוי נוגע בו, ואז עוצרים בשלב הראשון שעונה:
@@ -154,7 +153,6 @@ fetch('/api/claude', {
 - [ ] תאריכים ריקים = null
 - [ ] אין console.error ב-DevTools
 - [ ] STATUS.md עודכן
-- [ ] tag נוצר
 
 - [ ] קובץ `project-files/routine-*.md` חדש: לרשום ב-`wa-worker-map-test.py` וב-`ACCOUNT-INVENTORY.md` ולהריץ את שתי הבדיקות לפני הדחיפה (לקח 186). עריכת קובץ ב-`functions/` עם עברית: להריץ `rule1-hebrew-test.js` (לקח 185).
 - [ ] קובץ ב-`functions/` שנערך בסקריפט: לאמת בהרצת הבדיקה שלו (`bash tests/harness/run.sh <שם>`), לא ב-`node --check`. ב-03/10/2026 `node --check` עבר על `talk.js` עם שגיאת תחביר (מודול ESM בקובץ `.js`), ורק `talk-test.mjs` תפס אותה.
