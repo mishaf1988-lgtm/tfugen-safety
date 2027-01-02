@@ -5,7 +5,7 @@ description: Use when a tfugen-safety PR touches medical or personal details, se
 
 # הפרכה בהרצה: סוכן נפרד שמריץ קלט עוין
 
-לקח 326 (28/11/2026, `tfugen-orchestrate` "לקחים מ-28/11/2026"): סקירת אבטחה אחת לא מספיקה. בשני PR באותו יום סוכן נפרד שהריץ קלט עוין בפועל תפס מה שהסקירה פספסה. הסקירה עצמה ושלב ההפרכה של ממצא מאושר: `project-files/security-review.md`. ה-skill הזה מוסיף את השלב שאחרי: הפרכה **של התיקון**, בהרצה, לא בקריאה.
+מ-28/11/2026 (`tfugen-orchestrate`, "לקחים מ-28/11/2026"): סקירת אבטחה אחת לא מספיקה. בשני PR באותו יום סוכן נפרד שהריץ קלט עוין בפועל תפס מה שהסקירה פספסה. הסקירה עצמה ושלב ההפרכה של ממצא מאושר: `project-files/security-review.md`. ה-skill הזה מוסיף את השלב שאחרי: הפרכה **של התיקון**, בהרצה, לא בקריאה.
 
 ## מתי חובה
 אחרי הסקירה (`security-reviewer`, `.claude/agents/security-reviewer.md`), כשהשינוי נוגע ב:
@@ -17,7 +17,7 @@ description: Use when a tfugen-safety PR touches medical or personal details, se
 
 ## איך מריצים
 1. **סוכן חדש** (`Agent`), שלא ראה את הסקירה ולא את המסקנה שלי. מודל: שיקול דעת שטעות בו יקרה = `opus`, או `Plan` עם `model: "fable"` כמו ב-3192 (`tfugen-orchestrate`, "מודל לפי סוג עבודה" ו"תכנון עם Fable").
-2. **בענף משלו או בקריאה בלבד**, לא `git checkout` בעץ הראשי בזמן שסוכן אחר קורא ממנו, ולא `isolation: worktree` (לקח 327).
+2. **בענף משלו או בקריאה בלבד**, לא `git checkout` בעץ הראשי בזמן שסוכן אחר קורא ממנו (סוכן שכותב: `isolation: "worktree"`).
 3. **הרצה, לא קריאה:** הסוכן כותב סקריפט ב-node בתיקיית scratchpad, מייבא את הקוד ששונה (או mock כמו ב-`tests/harness/routine-db-test.mjs` ו-`clock-worker-test.mjs`), מזין קלט עוין ומדפיס את הפלט.
 4. **מדווח רק מה שהוכח:** לכל ממצא הקלט המדויק, הפלט שהתקבל, ומה היה צריך לצאת. מה שלא הורץ = "לא נבדק", לא ממצא.
 
