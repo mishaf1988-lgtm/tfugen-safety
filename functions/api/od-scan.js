@@ -29,7 +29,12 @@ import { ROOT } from './od-read.js';
 
 export const STATE_KEY = 'od_scan';
 export const PAGE_MAX = 25, LOOKUP_MAX = 10;
-export const KEEP_DAYS = 62, KEEP_MAX = 200;
+export const KEEP_DAYS = 62, KEEP_MAX = 800;
+// Folders that hold automation copies, extracted scan text and files waiting to be
+// deleted (02/01/2027: they took most of the list and it reached 4 days back, not 35).
+// _\u05d0\u05d5\u05d8\u05d5\u05de\u05e6\u05d9\u05d4, _\u05d8\u05e7\u05e1\u05d8 \u05e1\u05e8\u05d9\u05e7\u05d5\u05ea, \u05dc\u05de\u05d7\u05d9\u05e7\u05d4
+export const SKIP_DIRS = ['_\u05d0\u05d5\u05d8\u05d5\u05de\u05e6\u05d9\u05d4', '_\u05d8\u05e7\u05e1\u05d8 \u05e1\u05e8\u05d9\u05e7\u05d5\u05ea', '\u05dc\u05de\u05d7\u05d9\u05e7\u05d4'];
+const skipped = (p) => String(p || '').split('/').slice(0, -1).some((d) => SKIP_DIRS.includes(d));
 const G = 'https://graph.microsoft.com/v1.0/me/drive';
 const DAY = 86400000;
 const BASE = '/drive/root:/' + ROOT.replace(/\/$/, '');
@@ -45,12 +50,12 @@ export function relPath(parentPath, name) {
   return null;
 }
 
-// Newest first, one per id, nothing older than KEEP_DAYS, at most KEEP_MAX.
+// Newest first, one per id, nothing older than KEEP_DAYS or inside SKIP_DIRS, at most KEEP_MAX.
 export function keepFiles(old, found, nowMs) {
   const by = new Map();
   [...(old || []), ...(found || [])].forEach((f) => { if (f && f.id) by.set(f.id, f); });
   return [...by.values()]
-    .filter((f) => nowMs - Date.parse(f.c) <= KEEP_DAYS * DAY)
+    .filter((f) => nowMs - Date.parse(f.c) <= KEEP_DAYS * DAY && !skipped(f.p))
     .sort((a, b) => String(b.c).localeCompare(String(a.c)))
     .slice(0, KEEP_MAX);
 }
