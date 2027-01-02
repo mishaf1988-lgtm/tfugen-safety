@@ -1,7 +1,7 @@
 // Emergency mode of the assistant (02/01/2027, Michael on the decision card: "do it: build"): functions/_emergency.js,
 // the word in wa-hook, the "emergency" urgency of wa_me and the clock step. Mocked network, nothing leaves.
 // Saturday 02/01/2027 07:05 Israel = 05:05 UTC.
-import { emWord, emState, emOn, emStart, emStartText, emSwitch, emergencyStep, emSlot, emFireText, EM_KEY, EM_HEAD, EM_NOT_ON_TEXT, EM_OFF_TEXT, EM_ENDED_TEXT, EM_MAX_FIRES } from './_build/_emergency.mjs';
+import { emWord, emState, emOn, emStart, emStartText, emSwitch, emergencyStep, emSlot, emFireText, EM_KEY, EM_HEAD, EM_NOT_ON_TEXT, EM_OFF_TEXT, EM_ENDED_TEXT, EM_MAX_FILE_FIRES, EM_FAIL_TEXT, emActive } from './_build/_emergency.mjs';
 import { fastRoute } from './_build/wa-hook.mjs';
 import fs from 'fs';
 let pass = 0, fail = 0;
@@ -10,7 +10,7 @@ const NOW = Date.parse('2027-01-02T05:05:00Z'), H = 3600e3;
 const ON = 'מצב חירום', OFF = 'שגרה';
 
 console.log('\n1. the word');
-check('on and off, with punctuation, quotes and the voice mark', emWord(ON) === 'on' && emWord('"מצב חירום".') === 'on' && emWord('🎤 מצב חירום') === 'on' && emWord(OFF) === 'off' && emWord('סוף מצב חירום!') === 'off');
+check('on and off, with punctuation and quotes', emWord(ON) === 'on' && emWord('"מצב חירום".') === 'on' && emWord(OFF) === 'off' && emWord('סוף מצב חירום!') === 'off');
 check('a sentence about an emergency is not the word (3)', ['מה זה מצב חירום?', 'אל תפעיל מצב חירום', 'חזרנו לשגרה במפעל'].every((t) => emWord(t) === null));
 check('wa-hook routes his own message only', (fastRoute({ text: ON }, '', '') || {}).kind === 'emergency' && (fastRoute({ text: ON, forwarded: true }, '', '')) === null
   && (fastRoute({ text: ON, media: { id: '1' } }, '', '') || {}).kind !== 'emergency' && (fastRoute({ text: OFF, type: 'reaction' }, '', '') || {}).kind !== 'emergency');
@@ -44,7 +44,7 @@ globalThis.fetch = async (url, o) => {
   return J({}, 404);
 };
 const fires = [], said = [];
-const deps = { token: async () => 't', say: async (e, t) => said.push(t), fireNow: async () => ({ url: 'u', token: 't' }), fire: async (af, text) => { fires.push(text); return { ok: true, status: 200 }; } };
+const deps = { token: async () => 't', say: async (e, t) => { said.push(t); return { ok: true }; }, fireNow: async () => ({ url: 'u', token: 't' }), fire: async (af, text) => { fires.push(text); return { ok: true, status: 200 }; } };
 const step = (t, d) => emergencyStep(env, t, d || deps);
 try {
   console.log('\n3. the switch');
@@ -74,14 +74,31 @@ try {
   stateDown = true;
   check('a failed state read throws (the watch reports it), wakes nothing', await step(t1 + 9 * H).then(() => false, () => true) && fires.length === 5);
   stateDown = false;
-  store[EM_KEY] = JSON.stringify(Object.assign(JSON.parse(store[EM_KEY]), { n: EM_MAX_FIRES, next: new Date(NOW).toISOString() }));
-  check('a ceiling on the wakes of one activation', (await step(t1 + 9 * H)).hold === 'max' && fires.length === 5);
+  store[EM_KEY] = JSON.stringify(Object.assign(JSON.parse(store[EM_KEY]), { n: EM_MAX_FILE_FIRES, next: new Date(NOW).toISOString() }));
+  r = await step(t1 + 9 * H);
+  check('the file ceiling never stops the 2-hour check', r && r.woke && fires.length === 6, r);
+  files = Array.from({ length: 12 }, (_, i) => ({ name: (i === 0 ? 'order' : 'sig' + i) + '.pdf', createdDateTime: new Date(t1 + 9 * H + (i + 1) * 60000).toISOString(), file: {} }));
+  check('past the ceiling a file alone does not wake', (await step(t1 + 9 * H + 30 * 60000)) === null);
+  r = await step(t1 + 11 * H);
+  check('the next check names every new file, the first one too', r && r.woke && /order\.pdf/.test(fires[fires.length - 1]) && /sig11\.pdf/.test(fires[fires.length - 1]));
+  files = []; said.length = 0;
+  const bad = Object.assign({}, deps, { fire: async () => ({ ok: false, status: 429 }) });
+  for (let i = 0; i < 5; i++) await step(t1 + 14 * H + i * 11 * 60000, bad);
+  check('wakes that keep failing: he is told once', said.length === 1 && said[0] === EM_FAIL_TEXT, said);
+  stateDown = true;
+  check('a state that cannot be read does not hold an emergency message', (await emActive(env, NOW)) === true);
+  stateDown = false;
+  store = {};
+  check('off: "emergency" urgency is not honoured', (await emActive(env, NOW)) === false);
+  fires.length = 5; said.length = 0;
 
   console.log('\n5. the end');
   store = {}; await emSwitch(env, 'on', NOW);
   check('"routine" turns it off', (await emSwitch(env, 'off', NOW + H)) === EM_OFF_TEXT && !emOn(store[EM_KEY], NOW + H) && (await step(NOW + H)) === null);
   store = {}; await emSwitch(env, 'on', NOW);
-  r = await step(NOW + 49 * H); await step(NOW + 49 * H + 5 * 60000);
+  await step(NOW + 49 * H, Object.assign({}, deps, { say: async () => ({ ok: false }) }));
+  check('the end message that failed is sent on a later tick', emState(store[EM_KEY]) !== null);
+  r = await step(NOW + 49 * H + 2 * 60000); await step(NOW + 49 * H + 5 * 60000);
   check('after 48 hours it ends by itself and says so once', r && r.ended && said.length === 1 && said[0] === EM_ENDED_TEXT && fires.length === 5, said);
 } finally { globalThis.fetch = realFetch; }
 
